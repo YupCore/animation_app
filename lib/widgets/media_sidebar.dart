@@ -2,6 +2,7 @@ import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/icons.dart';
 import 'package:animation_app/widgets/shared/app_icon_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class MediaSidebar extends StatelessWidget {
   const MediaSidebar({super.key});
@@ -29,7 +30,7 @@ class _MediaHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 33,
+      height: 28,
       color: kBgMediaHeader,
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       child: Row(
@@ -42,10 +43,9 @@ class _MediaHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(2),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                AppIconButton(CustomIcon.picture, size: 15),
-                SizedBox(width: 4),
+                SvgPicture.asset(CustomIcon.picture, width: 18, height: 18),
+                SizedBox(width: 8),
                 Text(
                   'Media',
                   style: TextStyle(

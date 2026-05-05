@@ -17,7 +17,8 @@ class AppIconButton extends StatelessWidget {
   final double size;
   final bool selected;
   final bool hoverGlow;
-  final VoidCallback? onTap;
+  final Color? iconColor;
+  final VoidCallback? onClick;
 
   const AppIconButton(
     this.asset, {
@@ -26,13 +27,14 @@ class AppIconButton extends StatelessWidget {
     this.size = AppDims.iconSm,
     this.selected = false,
     this.hoverGlow = false,
-    this.onTap,
+    this.iconColor = Colors.white,
+    this.onClick,
   });
 
   @override
   Widget build(BuildContext context) {
     final btn = HoverWidget(
-      onTap: onTap,
+      onClick: onClick,
       builder: (context, hovered) => hoverGlow
           ? UnconstrainedBox(
               child: AnimatedContainer(
@@ -68,10 +70,9 @@ class AppIconButton extends StatelessWidget {
                 padding: const EdgeInsets.all(4),
                 child: SvgPicture.asset(
                   asset,
-                  colorFilter: const ColorFilter.mode(
-                    Colors.white,
-                    BlendMode.srcIn,
-                  ),
+                  colorFilter: iconColor != null
+                      ? ColorFilter.mode(iconColor!, BlendMode.srcIn)
+                      : null,
                 ),
               ),
             ),

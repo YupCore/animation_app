@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 /// Eliminates the StatefulWidget + MouseRegion + bool _hovered boilerplate.
 class HoverWidget extends StatefulWidget {
   final Widget Function(BuildContext context, bool hovered) builder;
-  final VoidCallback? onTap;
+  final VoidCallback? onClick;
 
-  const HoverWidget({required this.builder, this.onTap, super.key});
+  const HoverWidget({required this.builder, this.onClick, super.key});
 
   @override
   State<HoverWidget> createState() => _HoverWidgetState();
@@ -22,7 +22,7 @@ class _HoverWidgetState extends State<HoverWidget> {
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
-        onTap: widget.onTap,
+        onTap: widget.onClick,
         child: widget.builder(context, _hovered),
       ),
     );

@@ -87,7 +87,10 @@ class _ToolbarState extends State<Toolbar> {
           tooltip: tool.tooltip,
           size: AppDims.toolSize,
           selected: _selectedTool == i,
-          onTap: () => setState(() => _selectedTool = i),
+          iconColor: tool.asset == CustomIcon.gradientRect
+              ? null
+              : Colors.white,
+          onClick: () => setState(() => _selectedTool = i),
         );
       }),
     );
@@ -130,7 +133,7 @@ class _ToolbarState extends State<Toolbar> {
             child: AppIconButton(
               CustomIcon.convert,
               hoverGlow: true,
-              onTap: () {},
+              onClick: () {},
             ),
           ),
           const Positioned(

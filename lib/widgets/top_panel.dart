@@ -37,7 +37,7 @@ class TopPanel extends StatelessWidget {
           ),
           ...List.generate(
             _menuItems.length,
-            (i) => _MenuItem(label: _menuItems[i], onTap: () {}),
+            (i) => _MenuItem(label: _menuItems[i], onClick: () {}),
           ),
         ],
       ),
@@ -47,14 +47,14 @@ class TopPanel extends StatelessWidget {
 
 class _MenuItem extends StatelessWidget {
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback onClick;
 
-  const _MenuItem({required this.label, required this.onTap});
+  const _MenuItem({required this.label, required this.onClick});
 
   @override
   Widget build(BuildContext context) {
     return HoverWidget(
-      onTap: onTap,
+      onClick: onClick,
       builder: (context, hovered) => Container(
         height: 45,
         padding: const EdgeInsets.symmetric(horizontal: 12),
