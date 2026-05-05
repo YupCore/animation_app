@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__clangd__workspace_symbol_search",
+      "mcp__clangd__get_diagnostics",
+      "Bash(claude mcp *)",
+      "Read(//c/Users/yup_c/AppData/Local/**)",
+      "Read(//c/Users/yup_c/AppData/Roaming/**)",
+      "Bash(claude plugins *)",
+      "mcp__avalonia-docs__lookup_avalonia_api",
+      "mcp__avalonia-docs__search_avalonia_docs",
+      "Bash(xargs grep *)",
+      "mcp__sharplens__roslyn_health_check",
+      "mcp__sharplens__roslyn_get_diagnostics",
+      "Read(//d/source/sharplens-mcp/**)",
+      "Bash(dotnet build *)",
+      "Bash(dotnet tool *)",
+      "Bash(dotnet pack *)",
+      "mcp__figma__get_metadata",
+      "mcp__figma__get_design_context",
+      "mcp__figma__get_screenshot",
+      "mcp__dart-mcp-server__analyze_files",
+      "PowerShell(dart *)",
+      "PowerShell(Get-Content *)"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "clangd"
+  ]
+}

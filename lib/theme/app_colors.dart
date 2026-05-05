@@ -1,0 +1,23 @@
+import 'package:flutter/material.dart';
+
+const Color kBgDark = Color(0xFF1F1F1F);
+const Color kBgPanel = Color(0xFF2D2D2D);
+const Color kBgTopBar = Color(0xFF4B4B4B);
+const Color kBgMenuItem = Color(0xFF616161);
+const Color kBgTrackNames = Color(0xFF555555);
+const Color kBgTrackItem = Color(0xFF454545);
+const Color kBgTracksHeader = Color(0xFF2A2A2A);
+const Color kBgMediaHeader = Color(0xFF151515);
+const Color kBgCompBar = Color(0xFF000000);
+const Color kBgTimeline = Color(0xFF000000);
+const Color kTimelineStripe = Color(0xFF717171);
+const Color kWorkArea = Color(0xFF8C8C8C);
+const Color kAccentBlue = Color(0xFF008CFF);
+const Color kViewport = Color(0xFF1C3A70);
+const Color kBottomBar = Color(0xFF7E7E7E);
+const Color kScrollbarBg = Color(0xFFD9D9D9);
+const Color kScrollbarThumb = Color(0xFF4A4A4A);
+const Color kMediaTabActive = Color(0xFFA7A7A7);
+const Color kCompBtn = Color(0xFF828282);
+const Color kToolSelected = Color(0xFF3A3A3A);
+const Color kToolHovered = Color(0xFF2A2A2A);

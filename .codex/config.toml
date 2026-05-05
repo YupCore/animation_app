@@ -1,0 +1,14 @@
+[mcp_servers.clangd]
+command = "clangd-mcp-server"
+env = { PROJECT_ROOT = "D:/source/AnimationAPP/EngineCore", COMPILE_COMMANDS_DIR = "D:/source/AnimationAPP/EngineCore/out/build/x64-debug", CLANGD_PATH = "H:/LLVM/bin/clangd.exe", CLANGD_ARGS = "--background-index" }
+cwd = "D:/source/AnimationAPP/EngineCore"
+startup_timeout_sec = 20
+tool_timeout_sec = 60
+
+[mcp_servers.sharplens]
+command = "npx"
+args = ["-y", "sharplens-mcp"]
+env = { DOTNET_SOLUTION_PATH = "D:/source/AnimationAPP/AnimationAPP.slnx" }
+cwd = "D:/source/AnimationAPP"
+startup_timeout_sec = 30
+tool_timeout_sec = 60
