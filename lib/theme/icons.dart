@@ -23,4 +23,8 @@ class CustomIcon {
   static const String transform = '$_iconPath/ic_transform.svg';
   static const String convert = '$_iconPath/ic_arrows_convert.svg';
   static const String picture = '$_iconPath/ic_picture.svg';
+  static const String eye = '$_iconPath/ic_eye.svg';
+  static const String soundSpeaker = '$_iconPath/ic_sound.svg';
+  static const String lock = '$_iconPath/ic_lock.svg';
+  static const String eyeHalfObscured = '$_iconPath/ic_eye_half_obscured.svg';
 }

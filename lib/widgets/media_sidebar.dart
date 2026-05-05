@@ -10,7 +10,7 @@ class MediaSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const SizedBox(
-      width: 300,
+      width: 500,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -30,7 +30,7 @@ class _MediaHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 28,
+      height: 33,
       color: kBgMediaHeader,
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       child: Row(
@@ -44,7 +44,7 @@ class _MediaHeader extends StatelessWidget {
             ),
             child: Row(
               children: [
-                SvgPicture.asset(CustomIcon.picture, width: 18, height: 18),
+                SvgPicture.asset(CustomIcon.picture, width: 22, height: 22),
                 SizedBox(width: 8),
                 Text(
                   'Media',

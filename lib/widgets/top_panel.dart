@@ -19,19 +19,18 @@ class TopPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 45,
+      height: 35,
       color: kBgTopBar,
       child: Row(
         children: [
           Container(
-            width: 45,
-            height: 45,
+            width: 35,
             color: Colors.white,
             alignment: Alignment.center,
             child: Text(
               'AA',
               style: GoogleFonts.gravitasOne(
-                textStyle: const TextStyle(color: Colors.black, fontSize: 16),
+                textStyle: const TextStyle(color: Colors.black, fontSize: 14),
               ),
             ),
           ),
@@ -56,7 +55,6 @@ class _MenuItem extends StatelessWidget {
     return HoverWidget(
       onClick: onClick,
       builder: (context, hovered) => Container(
-        height: 45,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         color: hovered ? const Color(0xFF7A7A7A) : kBgMenuItem,
         alignment: Alignment.center,

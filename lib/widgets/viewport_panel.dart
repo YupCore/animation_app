@@ -11,10 +11,7 @@ class ViewportPanel extends StatelessWidget {
       children: [
         const _CompositionBar(),
         const Expanded(
-          child: ColoredBox(
-            color: kViewport,
-            child: SizedBox.expand(),
-          ),
+          child: ColoredBox(color: kViewport, child: SizedBox.expand()),
         ),
       ],
     );
@@ -42,10 +39,7 @@ class _CompositionBar extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'x',
-                  style: TextStyle(color: Colors.grey[300], fontSize: 12),
-                ),
+                Icon(Icons.close, size: 16),
                 const SizedBox(width: 4),
                 const Text(
                   'Composition 1',

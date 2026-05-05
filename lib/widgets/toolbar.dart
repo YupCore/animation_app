@@ -46,23 +46,23 @@ class _ToolbarState extends State<Toolbar> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 140,
+      width: 150,
       color: kBgPanel,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppDims.panelPad),
+        padding: const EdgeInsets.fromLTRB(5, 13, 5, 5),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SectionLabel('TOOLS'),
-            const SizedBox(height: 4),
+            const SizedBox(height: 13),
             _buildToolGrid(),
-            const SizedBox(height: AppDims.gapMd),
+            const SizedBox(height: 13),
             const SectionLabel('COLORS'),
-            const SizedBox(height: 4),
+            const SizedBox(height: 13),
             _buildColorSwatch(),
-            const SizedBox(height: AppDims.gapMd),
+            const SizedBox(height: 13),
             const SectionLabel('Last used'),
-            const SizedBox(height: 4),
+            const SizedBox(height: 13),
             _buildLastUsedGrid(),
           ],
         ),
@@ -98,12 +98,12 @@ class _ToolbarState extends State<Toolbar> {
 
   Widget _buildColorSwatch() {
     return SizedBox(
-      height: 72,
+      height: 68,
       child: Stack(
         children: [
           // Secondary (black) — behind, lower-right
           Positioned(
-            left: 78,
+            left: 77,
             top: 29,
             child: Container(
               width: AppDims.toolSize,
@@ -116,7 +116,7 @@ class _ToolbarState extends State<Toolbar> {
           ),
           // Primary (white) — front, upper
           Positioned(
-            left: 51,
+            left: 50,
             top: 0,
             child: Container(
               width: AppDims.toolSize,
@@ -129,16 +129,17 @@ class _ToolbarState extends State<Toolbar> {
           ),
           Positioned(
             left: 95,
-            top: 6,
+            top: 3,
             child: AppIconButton(
               CustomIcon.convert,
               hoverGlow: true,
+              size: 20,
               onClick: () {},
             ),
           ),
           const Positioned(
             left: 0,
-            top: 10,
+            top: 12,
             child: Text(
               'Primary',
               style: TextStyle(
@@ -149,8 +150,8 @@ class _ToolbarState extends State<Toolbar> {
             ),
           ),
           const Positioned(
-            left: 0,
-            top: 44,
+            left: 9,
+            top: 46,
             child: Text(
               'Secondary',
               style: TextStyle(
@@ -166,18 +167,17 @@ class _ToolbarState extends State<Toolbar> {
   }
 
   Widget _buildLastUsedGrid() {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: AppDims.gapSm,
-        crossAxisSpacing: AppDims.gapSm,
-        childAspectRatio: 1,
+    return Wrap(
+      spacing: AppDims.gapSm,
+      runSpacing: AppDims.gapSm,
+      children: List.generate(
+        12,
+        (_) => Container(
+          width: AppDims.toolSize,
+          height: AppDims.toolSize,
+          color: const Color(0xFFD9D9D9),
+        ),
       ),
-      itemCount: 12,
-      itemBuilder: (context, index) =>
-          Container(color: const Color(0xFFD9D9D9)),
     );
   }
 }
