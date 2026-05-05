@@ -83,8 +83,9 @@ class _ToolbarState extends State<Toolbar> {
           );
         }
         return AppIconButton(
-          asset: tool.asset,
+          tool.asset,
           tooltip: tool.tooltip,
+          size: AppDims.toolSize,
           selected: _selectedTool == i,
           onTap: () => setState(() => _selectedTool = i),
         );
@@ -127,7 +128,7 @@ class _ToolbarState extends State<Toolbar> {
             left: 95,
             top: 6,
             child: AppIconButton(
-              asset: CustomIcon.convert,
+              CustomIcon.convert,
               hoverGlow: true,
               onTap: () {},
             ),

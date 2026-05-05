@@ -19,14 +19,14 @@ class AppIconButton extends StatelessWidget {
   final bool hoverGlow;
   final VoidCallback? onTap;
 
-  const AppIconButton({
-    required this.asset,
+  const AppIconButton(
+    this.asset, {
+    super.key,
     this.tooltip,
     this.size = AppDims.iconSm,
     this.selected = false,
     this.hoverGlow = false,
     this.onTap,
-    super.key,
   });
 
   @override
@@ -34,40 +34,44 @@ class AppIconButton extends StatelessWidget {
     final btn = HoverWidget(
       onTap: onTap,
       builder: (context, hovered) => hoverGlow
-          ? AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppDims.radius),
-                boxShadow: hovered
-                    ? [
-                        BoxShadow(
-                          color: Colors.white.withValues(alpha: 0.45),
-                          blurRadius: 10,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : [],
+          ? UnconstrainedBox(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppDims.radius),
+                  boxShadow: hovered
+                      ? [
+                          BoxShadow(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            blurRadius: 10,
+                            spreadRadius: 1,
+                          ),
+                        ]
+                      : [],
+                ),
+                child: SvgPicture.asset(asset, width: size, height: size),
               ),
-              child: SvgPicture.asset(asset, width: size, height: size),
             )
-          : AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: AppDims.toolSize,
-              height: AppDims.toolSize,
-              decoration: BoxDecoration(
-                color: selected
-                    ? kToolSelected
-                    : hovered
-                        ? kToolHovered
-                        : kBgDark,
-                borderRadius: BorderRadius.circular(AppDims.radius),
-              ),
-              padding: const EdgeInsets.all(4),
-              child: SvgPicture.asset(
-                asset,
-                colorFilter: const ColorFilter.mode(
-                  Colors.white,
-                  BlendMode.srcIn,
+          : UnconstrainedBox(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? kToolSelected
+                      : hovered
+                      ? kToolHovered
+                      : kBgDark,
+                  borderRadius: BorderRadius.circular(AppDims.radius),
+                ),
+                padding: const EdgeInsets.all(4),
+                child: SvgPicture.asset(
+                  asset,
+                  colorFilter: const ColorFilter.mode(
+                    Colors.white,
+                    BlendMode.srcIn,
+                  ),
                 ),
               ),
             ),

@@ -41,10 +41,10 @@ class _MediaHeader extends StatelessWidget {
               color: kMediaTabActive,
               borderRadius: BorderRadius.circular(2),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.perm_media, size: 15, color: Colors.white),
+                AppIconButton(CustomIcon.picture, size: 15),
                 SizedBox(width: 4),
                 Text(
                   'Media',
@@ -66,10 +66,10 @@ class _MediaHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(2),
             ),
             child: AppIconButton(
-              asset: CustomIcon.fx,
+              CustomIcon.fx,
               tooltip: 'Effect Library',
               hoverGlow: true,
-              size: 1,
+              size: 16,
             ),
           ),
         ],
