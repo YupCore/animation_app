@@ -1,5 +1,7 @@
 import 'package:animation_app/theme/app_colors.dart';
+import 'package:animation_app/theme/icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class Track {
   final int index;
@@ -7,10 +9,7 @@ class Track {
   const Track(this.index, this.name);
 }
 
-const tracks = [
-  Track(1, '[WhiteSolid]'),
-  Track(2, '[BlackSolid]'),
-];
+const tracks = [Track(1, '[WhiteSolid]'), Track(2, '[BlackSolid]')];
 
 class TrackNamesPanel extends StatelessWidget {
   const TrackNamesPanel({super.key});
@@ -39,32 +38,46 @@ class TrackNamesPanel extends StatelessWidget {
             height: 20,
             color: kBgTracksHeader,
             padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.visibility, size: 12, color: Colors.white),
-                SizedBox(width: 4),
-                Icon(Icons.headphones, size: 12, color: Colors.white),
-                SizedBox(width: 4),
-                Icon(Icons.lock_outline, size: 12, color: Colors.white),
-                SizedBox(width: 6),
-                Text('#', style: TextStyle(color: Colors.white, fontSize: 11)),
-                SizedBox(width: 6),
-                Expanded(
+                SvgPicture.asset(CustomIcon.eye, width: 20),
+                const SizedBox(width: 10),
+                SvgPicture.asset(CustomIcon.soundSpeaker, width: 19),
+                const SizedBox(width: 10),
+                SvgPicture.asset(CustomIcon.lock, width: 11),
+                const SizedBox(width: 10),
+                const Text(
+                  '#',
+                  style: TextStyle(color: Colors.white, fontSize: 11),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
                   child: Text(
                     'Layer Name',
                     style: TextStyle(color: Colors.white, fontSize: 11),
                   ),
                 ),
-                Text(
-                  'Mode',
-                  style: TextStyle(color: Colors.white, fontSize: 11),
+                SizedBox(
+                  width: 23,
+                  child: SvgPicture.asset(CustomIcon.eye, width: 19),
+                ),
+                const SizedBox(width: 6),
+                const SizedBox(width: 18),
+                const SizedBox(width: 8),
+                const SizedBox(
+                  width: 65,
+                  child: Text(
+                    'Mode',
+                    style: TextStyle(color: Colors.white, fontSize: 11),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ],
             ),
           ),
           // Track items
           Padding(
-            padding: const EdgeInsets.only(top: 4, left: 1, right: 1),
+            padding: const EdgeInsets.only(left: 1, right: 1),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: tracks
@@ -90,26 +103,35 @@ class TrackItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 22,
+      height: 18,
       color: kBgTrackItem,
       padding: const EdgeInsets.symmetric(horizontal: 5),
       child: Row(
         children: [
-          const Icon(Icons.visibility, size: 12, color: Colors.white),
-          const SizedBox(width: 3),
-          const Icon(Icons.headphones, size: 12, color: Colors.white),
-          const SizedBox(width: 3),
-          const Icon(Icons.lock_outline, size: 12, color: Colors.white),
-          const SizedBox(width: 5),
+          _IconBox(
+            width: 21,
+            child: SvgPicture.asset(CustomIcon.eye, width: 15),
+          ),
+          const SizedBox(width: 8),
+          _IconBox(
+            width: 23,
+            child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
+          ),
+          const SizedBox(width: 6),
+          _IconBox(
+            width: 15,
+            child: SvgPicture.asset(CustomIcon.lock, width: 14),
+          ),
+          const SizedBox(width: 10),
           SizedBox(
-            width: 12,
+            width: 10,
             child: Text(
               '${track.index}',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 11),
+              style: const TextStyle(color: Colors.white, fontSize: 9),
             ),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 14),
           Expanded(
             child: Text(
               track.name,
@@ -117,14 +139,16 @@ class TrackItem extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Text(
-            'fx',
-            style: TextStyle(color: Colors.white, fontSize: 10),
+          _IconBox(
+            width: 23,
+            child: SvgPicture.asset(CustomIcon.fx, width: 14),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
+          _IconBox(width: 18, child: const SizedBox()),
+          const SizedBox(width: 8),
           Container(
             width: 65,
-            height: 14,
+            height: 13,
             color: Colors.black,
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: const Row(
@@ -132,18 +156,31 @@ class TrackItem extends StatelessWidget {
               children: [
                 Text(
                   'Normal',
-                  style: TextStyle(color: Colors.white, fontSize: 10),
+                  style: TextStyle(color: Colors.white, fontSize: 9),
                 ),
-                Icon(
-                  Icons.keyboard_arrow_down,
-                  color: Colors.white,
-                  size: 12,
-                ),
+                Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 10),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _IconBox extends StatelessWidget {
+  final double width;
+  final Widget child;
+  const _IconBox({required this.width, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: 16,
+      color: const Color(0xFF0F0F0F),
+      alignment: Alignment.center,
+      child: child,
     );
   }
 }

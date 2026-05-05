@@ -12,7 +12,7 @@ class TimelinePanel extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: 341, child: TrackNamesPanel()),
+          SizedBox(width: 310, child: TrackNamesPanel()),
           Expanded(child: TimelineArea()),
         ],
       ),

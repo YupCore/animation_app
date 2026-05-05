@@ -55,7 +55,7 @@ class TimelineArea extends StatelessWidget {
           // Track content bars
           Positioned(
             left: 9,
-            top: 54,
+            top: 50,
             right: 0,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
