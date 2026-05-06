@@ -12,3 +12,10 @@ env = { DOTNET_SOLUTION_PATH = "D:/source/AnimationAPP/AnimationAPP.slnx" }
 cwd = "D:/source/AnimationAPP"
 startup_timeout_sec = 30
 tool_timeout_sec = 60
+
+[mcp_servers."dart-mcp-server"]
+command = "dart"
+args = ["mcp-server"]
+env = {}
+startup_timeout_sec = 20
+tool_timeout_sec = 60

@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Preset paintopid="paintbrush" name="g)_Dry_Brushing">
+   <param type="string" name="ColorSource/Type"><![CDATA[plain]]></param>
+   <param type="string" name="CompositeOp"><![CDATA[normal]]></param>
+   <param type="string" name="DarkenSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="DarkenUseCurve">true</param>
+   <param type="internal" name="DarkenUseSameCurve">true</param>
+   <param type="internal" name="DarkenValue">1</param>
+   <param type="internal" name="DarkencurveMode">0</param>
+   <param type="internal" name="EraserMode">false</param>
+   <param type="string" name="FlowSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="FlowUseCurve">false</param>
+   <param type="internal" name="FlowUseSameCurve">true</param>
+   <param type="internal" name="FlowValue">1</param>
+   <param type="internal" name="FlowcurveMode">0</param>
+   <param type="internal" name="HorizontalMirrorEnabled">false</param>
+   <param type="internal" name="KisPrecisionOption/AutoPrecisionEnabled">false</param>
+   <param type="internal" name="KisPrecisionOption/DeltaValue">15</param>
+   <param type="internal" name="KisPrecisionOption/SizeToStartFrom">0</param>
+   <param type="internal" name="KisPrecisionOption/precisionLevel">1</param>
+   <param type="internal" name="MaskingBrush/Enabled">false</param>
+   <param type="string" name="MaskingBrush/MaskingCompositeOp"><![CDATA[multiply]]></param>
+   <param type="internal" name="MaskingBrush/MasterSizeCoeff">0.022320980635065525</param>
+   <param type="string" name="MaskingBrush/Preset/FlowSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/FlowUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/FlowUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/FlowValue">1</param>
+   <param type="internal" name="MaskingBrush/Preset/FlowcurveMode">0</param>
+   <param type="internal" name="MaskingBrush/Preset/HorizontalMirrorEnabled">false</param>
+   <param type="string" name="MaskingBrush/Preset/MirrorSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/MirrorUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/MirrorUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/MirrorValue">1</param>
+   <param type="internal" name="MaskingBrush/Preset/MirrorcurveMode">0</param>
+   <param type="string" name="MaskingBrush/Preset/OpacitySensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/OpacityUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/OpacityUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/OpacityValue">1</param>
+   <param type="internal" name="MaskingBrush/Preset/OpacitycurveMode">0</param>
+   <param type="internal" name="MaskingBrush/Preset/PressureMirror">false</param>
+   <param type="internal" name="MaskingBrush/Preset/PressureRatio">false</param>
+   <param type="internal" name="MaskingBrush/Preset/PressureRotation">false</param>
+   <param type="internal" name="MaskingBrush/Preset/PressureScatter">false</param>
+   <param type="internal" name="MaskingBrush/Preset/PressureSize">false</param>
+   <param type="string" name="MaskingBrush/Preset/RatioSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/RatioUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/RatioUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/RatioValue">1</param>
+   <param type="internal" name="MaskingBrush/Preset/RatiocurveMode">0</param>
+   <param type="string" name="MaskingBrush/Preset/RotationSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/RotationUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/RotationUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/RotationValue">1</param>
+   <param type="internal" name="MaskingBrush/Preset/RotationcurveMode">0</param>
+   <param type="string" name="MaskingBrush/Preset/ScatterSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/ScatterUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/ScatterUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/ScatterValue">5</param>
+   <param type="internal" name="MaskingBrush/Preset/ScattercurveMode">0</param>
+   <param type="internal" name="MaskingBrush/Preset/Scattering/AxisX">true</param>
+   <param type="internal" name="MaskingBrush/Preset/Scattering/AxisY">true</param>
+   <param type="string" name="MaskingBrush/Preset/SizeSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="MaskingBrush/Preset/SizeUseCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/SizeUseSameCurve">true</param>
+   <param type="internal" name="MaskingBrush/Preset/SizeValue">1</param>
+   <param type="internal" name="MaskingBrush/Preset/SizecurveMode">0</param>
+   <param type="internal" name="MaskingBrush/Preset/VerticalMirrorEnabled">false</param>
+   <param type="string" name="MaskingBrush/Preset/brush_definition"><![CDATA[<Brush type="auto_brush" useAutoSpacing="0" autoSpacingCoeff="1" angle="0" spacing="0.1" BrushVersion="2" density="1" randomness="0"> <MaskGenerator ratio="1" vfade="0.5" spikes="2" type="circle" hfade="0.5" antialiasEdges="0" diameter="1.56247" id="default"/> </Brush>]]></param>
+   <param type="string" name="MaskingBrush/Preset/requiredBrushFile" />
+   <param type="string" name="MaskingBrush/Preset/requiredBrushFilesList" />
+   <param type="internal" name="MaskingBrush/UseMasterSize">true</param>
+   <param type="string" name="MirrorSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="MirrorUseCurve">true</param>
+   <param type="internal" name="MirrorUseSameCurve">true</param>
+   <param type="internal" name="MirrorValue">1</param>
+   <param type="internal" name="MirrorcurveMode">0</param>
+   <param type="string" name="MixSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="MixUseCurve">true</param>
+   <param type="internal" name="MixUseSameCurve">true</param>
+   <param type="internal" name="MixValue">1</param>
+   <param type="internal" name="MixcurveMode">0</param>
+   <param type="string" name="OpacitySensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;0.316063,0.200873;0.761658,1;</curve> </params>]]></param>
+   <param type="internal" name="OpacityUseCurve">true</param>
+   <param type="internal" name="OpacityUseSameCurve">true</param>
+   <param type="internal" name="OpacityValue">1</param>
+   <param type="internal" name="OpacitycurveMode">0</param>
+   <param type="internal" name="PaintOpAction">2</param>
+   <param type="internal" name="PaintOpSettings/ignoreSpacing">false</param>
+   <param type="internal" name="PaintOpSettings/isAirbrushing">false</param>
+   <param type="internal" name="PaintOpSettings/rate">20</param>
+   <param type="internal" name="PaintOpSettings/updateSpacingBetweenDabs">false</param>
+   <param type="internal" name="PressureDarken">false</param>
+   <param type="internal" name="PressureMirror">false</param>
+   <param type="internal" name="PressureMix">false</param>
+   <param type="internal" name="PressureRate">false</param>
+   <param type="internal" name="PressureRatio">false</param>
+   <param type="internal" name="PressureRotation">false</param>
+   <param type="internal" name="PressureScatter">false</param>
+   <param type="internal" name="PressureSharpness">false</param>
+   <param type="internal" name="PressureSize">false</param>
+   <param type="internal" name="PressureSoftness">false</param>
+   <param type="internal" name="PressureSpacing">false</param>
+   <param type="internal" name="PressureTexture/Strength/">true</param>
+   <param type="internal" name="Pressureh">false</param>
+   <param type="internal" name="Pressures">false</param>
+   <param type="internal" name="Pressurev">false</param>
+   <param type="string" name="RateSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="RateUseCurve">true</param>
+   <param type="internal" name="RateUseSameCurve">true</param>
+   <param type="internal" name="RateValue">1</param>
+   <param type="internal" name="RatecurveMode">0</param>
+   <param type="string" name="RatioSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="RatioUseCurve">true</param>
+   <param type="internal" name="RatioUseSameCurve">true</param>
+   <param type="internal" name="RatioValue">1</param>
+   <param type="internal" name="RatiocurveMode">0</param>
+   <param type="string" name="RotationSensor"><![CDATA[<!DOCTYPE params> <params id="sensorslist"> <ChildSensor id="xtilt"> <curve>0,0;1,1;</curve> </ChildSensor> <ChildSensor id="ytilt"> <curve>0,0;1,1;</curve> </ChildSensor> </params>]]></param>
+   <param type="internal" name="RotationUseCurve">true</param>
+   <param type="internal" name="RotationUseSameCurve">true</param>
+   <param type="internal" name="RotationValue">1</param>
+   <param type="internal" name="RotationcurveMode">0</param>
+   <param type="string" name="ScatterSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="ScatterUseCurve">true</param>
+   <param type="internal" name="ScatterUseSameCurve">true</param>
+   <param type="internal" name="ScatterValue">1</param>
+   <param type="internal" name="ScattercurveMode">0</param>
+   <param type="internal" name="Scattering/AxisX">true</param>
+   <param type="internal" name="Scattering/AxisY">true</param>
+   <param type="internal" name="Sharpness/threshold">40</param>
+   <param type="string" name="SharpnessSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="SharpnessUseCurve">true</param>
+   <param type="internal" name="SharpnessUseSameCurve">true</param>
+   <param type="internal" name="SharpnessValue">1</param>
+   <param type="internal" name="SharpnesscurveMode">0</param>
+   <param type="string" name="SizeSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0.244542;0.763052,1;</curve> </params>]]></param>
+   <param type="internal" name="SizeUseCurve">true</param>
+   <param type="internal" name="SizeUseSameCurve">true</param>
+   <param type="internal" name="SizeValue">1</param>
+   <param type="internal" name="SizecurveMode">0</param>
+   <param type="string" name="SoftnessSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="SoftnessUseCurve">true</param>
+   <param type="internal" name="SoftnessUseSameCurve">true</param>
+   <param type="internal" name="SoftnessValue">1</param>
+   <param type="internal" name="SoftnesscurveMode">0</param>
+   <param type="internal" name="Spacing/Isotropic">false</param>
+   <param type="string" name="SpacingSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;0.696682,0.370166;1,0.994475;</curve> </params>]]></param>
+   <param type="internal" name="SpacingUseCurve">true</param>
+   <param type="internal" name="SpacingUseSameCurve">true</param>
+   <param type="internal" name="SpacingValue">1</param>
+   <param type="internal" name="SpacingcurveMode">0</param>
+   <param type="internal" name="Texture/Pattern/Brightness">0</param>
+   <param type="internal" name="Texture/Pattern/Contrast">1</param>
+   <param type="internal" name="Texture/Pattern/CutoffLeft">0</param>
+   <param type="internal" name="Texture/Pattern/CutoffPolicy">0</param>
+   <param type="internal" name="Texture/Pattern/CutoffRight">255</param>
+   <param type="internal" name="Texture/Pattern/Enabled">true</param>
+   <param type="internal" name="Texture/Pattern/Invert">false</param>
+   <param type="internal" name="Texture/Pattern/MaximumOffsetX">140</param>
+   <param type="internal" name="Texture/Pattern/MaximumOffsetY">140</param>
+   <param type="string" name="Texture/Pattern/Name"><![CDATA[4-paper-soft-grain_testtweak2.png]]></param>
+   <param type="internal" name="Texture/Pattern/OffsetX">0</param>
+   <param type="internal" name="Texture/Pattern/OffsetY">0</param>
+   <param type="string" name="Texture/Pattern/PatternFileName"><![CDATA[/home/deevad/.local/share/krita/patterns//4-paper-soft-grain_testtweak2.png.pat]]></param>
+   <param type="bytearray" name="Texture/Pattern/PatternMD5" />
+   <param type="internal" name="Texture/Pattern/Scale">1</param>
+   <param type="internal" name="Texture/Pattern/Strength">1</param>
+   <param type="internal" name="Texture/Pattern/TexturingMode">1</param>
+   <param type="internal" name="Texture/Pattern/isRandomOffsetX">false</param>
+   <param type="internal" name="Texture/Pattern/isRandomOffsetY">false</param>
+   <param type="string" name="Texture/Strength/Sensor"><![CDATA[<!DOCTYPE params> <params id="pressure"/>]]></param>
+   <param type="internal" name="Texture/Strength/StrengthVersion">2</param>
+   <param type="internal" name="Texture/Strength/UseCurve">true</param>
+   <param type="internal" name="Texture/Strength/UseSameCurve">true</param>
+   <param type="internal" name="Texture/Strength/Value">1</param>
+   <param type="internal" name="Texture/Strength/curveMode">0</param>
+   <param type="internal" name="VerticalMirrorEnabled">false</param>
+   <param type="string" name="brush_definition"><![CDATA[<Brush scale="0.273438" type="png_brush" useAutoSpacing="1" autoSpacingCoeff="0.16" angle="0" spacing="0.1" BrushVersion="2" filename="random_particles.png"/>]]></param>
+   <param type="string" name="hSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="hUseCurve">true</param>
+   <param type="internal" name="hUseSameCurve">true</param>
+   <param type="internal" name="hValue">1</param>
+   <param type="internal" name="hcurveMode">0</param>
+   <param type="internal" name="lodUserAllowed">false</param>
+   <param type="string" name="paintop"><![CDATA[paintbrush]]></param>
+   <param type="string" name="requiredBrushFile"><![CDATA[random_particles.png]]></param>
+   <param type="string" name="requiredBrushFilesList"><![CDATA[random_particles.png]]></param>
+   <param type="string" name="sSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="sUseCurve">true</param>
+   <param type="internal" name="sUseSameCurve">true</param>
+   <param type="internal" name="sValue">1</param>
+   <param type="internal" name="scurveMode">0</param>
+   <param type="string" name="vSensor"><![CDATA[<!DOCTYPE params> <params id="pressure"> <curve>0,0;1,1;</curve> </params>]]></param>
+   <param type="internal" name="vUseCurve">true</param>
+   <param type="internal" name="vUseSameCurve">true</param>
+   <param type="internal" name="vValue">1</param>
+   <param type="internal" name="vcurveMode">0</param>
+</Preset>

@@ -1,0 +1,176 @@
+#include "rendering/gl/mesh.h"
+#include <cstring>
+#include <SDL3/SDL_log.h>
+
+namespace AnimationAPP {
+
+Mesh::Mesh()
+{
+    recreate();
+}
+
+Mesh::~Mesh()
+{
+    destroy();
+}
+
+bool Mesh::recreate()
+{
+    if (m_vao != 0) {
+        destroy();
+    }
+
+    glGenVertexArrays(1, &m_vao);
+    return m_vao != 0;
+}
+
+void Mesh::destroy()
+{
+    if (m_instanceVbo != 0) glDeleteBuffers(1, &m_instanceVbo);
+    if (m_ebo != 0) glDeleteBuffers(1, &m_ebo);
+    if (m_vbo != 0) glDeleteBuffers(1, &m_vbo);
+    if (m_vao != 0) glDeleteVertexArrays(1, &m_vao);
+
+    m_instanceVbo = 0;
+    m_ebo = 0;
+    m_vbo = 0;
+    m_vao = 0;
+}
+
+void Mesh::bind() const
+{
+    if (isValid()) glBindVertexArray(m_vao);
+}
+
+void Mesh::applyLayout(const std::vector<VertexAttribute>& layout)
+{
+    for (const auto& attr : layout) {
+        glEnableVertexAttribArray(attr.index);
+        // Polezno
+        bool isIntegerType = (attr.type == GL_UNSIGNED_INT || 
+                              attr.type == GL_INT ||
+                              attr.type == GL_UNSIGNED_SHORT ||
+                              attr.type == GL_SHORT) && 
+                             attr.normalized == GL_FALSE;
+        
+        if (isIntegerType) {
+            glVertexAttribIPointer(attr.index, attr.size, attr.type, attr.stride, attr.pointer);
+        } else {
+            glVertexAttribPointer(attr.index, attr.size, attr.type, attr.normalized, attr.stride, attr.pointer);
+        }
+        
+        glVertexAttribDivisor(attr.index, attr.divisor);
+    }
+}
+
+void Mesh::setVertexData(const void* data, size_t size, const std::vector<VertexAttribute>& layout, GLenum usage)
+{
+    if (!isValid()) return;
+
+    if (m_vbo == 0) glGenBuffers(1, &m_vbo);
+
+    glBindVertexArray(m_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+    glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+
+    applyLayout(layout);
+    
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    m_vboConfig.layout = layout;
+    m_vboConfig.usage = usage;
+    m_vboConfig.size = size;
+    m_vboConfig.active = true;
+}
+
+void Mesh::setIndexData(const void* data, GLsizei count, GLenum type, GLenum usage)
+{
+    if (!isValid()) return;
+
+    if (m_ebo == 0) glGenBuffers(1, &m_ebo);
+
+    m_indexCount = count;
+    m_indexType = type;
+
+    // Calculate bytes per index based on type
+    size_t bytesPerIndex = (type == GL_UNSIGNED_INT) ? 4 : (type == GL_UNSIGNED_SHORT) ? 2 : 1;
+    size_t bufferSize = count * bytesPerIndex;
+
+    glBindVertexArray(m_vao);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, bufferSize, data, usage);
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    
+    m_eboConfig.usage = usage;
+    m_eboConfig.active = true;
+    m_eboConfig.size = bufferSize;
+}
+
+void Mesh::setInstanceData(const void* data, size_t size, const std::vector<VertexAttribute>& layout, GLenum usage)
+{
+    if (!isValid()) return;
+
+    if (m_instanceVbo == 0) glGenBuffers(1, &m_instanceVbo);
+
+    glBindVertexArray(m_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
+    glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+
+    applyLayout(layout);
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    m_instanceConfig.layout = layout;
+    m_instanceConfig.usage = usage;
+    m_instanceConfig.size = size;
+    m_instanceConfig.active = true;
+
+    // Auto-register with GLResourceManager on first data setup (if managed by shared_ptr)
+    if (!m_registered) {
+        if (auto self = weak_from_this().lock()) {
+            GLResourceManager::instance().registerResource(self);
+            m_registered = true;
+        }
+    }
+}
+
+void Mesh::updateInstanceData(const void* data, size_t size)
+{
+    if (!isValid() || m_instanceVbo == 0) return;
+
+    glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
+    glBufferData(GL_ARRAY_BUFFER, size, data, m_instanceConfig.usage);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void Mesh::draw(GLenum primitiveType, GLsizei vertexCount)
+{
+    if (!isValid()) return;
+
+    glBindVertexArray(m_vao);
+    if (m_ebo != 0 && m_indexCount > 0) {
+        glDrawElements(primitiveType, m_indexCount, m_indexType, nullptr);
+    } else {
+        glDrawArrays(primitiveType, 0, vertexCount);
+    }
+    glBindVertexArray(0);
+}
+
+void Mesh::drawInstanced(GLenum primitiveType, GLsizei vertexCount, GLsizei instanceCount)
+{
+    if (!isValid()) return;
+
+    glBindVertexArray(m_vao);
+    if (m_ebo != 0 && m_indexCount > 0) {
+        glDrawElementsInstanced(primitiveType, m_indexCount, m_indexType, nullptr, instanceCount);
+    } else {
+        glDrawArraysInstanced(primitiveType, 0, vertexCount, instanceCount);
+    }
+    glBindVertexArray(0);
+}
+
+} // namespace AnimationAPP

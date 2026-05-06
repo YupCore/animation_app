@@ -1,0 +1,6 @@
+CompileFlags:
+  CompilationDatabase: out/build/x64-debug
+
+Diagnostics:
+  ClangTidy:
+    Add: []
