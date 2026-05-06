@@ -7,7 +7,8 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 part 'toolbar_repository.g.dart';
 
 @Riverpod(keepAlive: true)
-ToolbarRepository toolbarRepository(Ref ref) => const InMemoryToolbarRepository();
+ToolbarRepository toolbarRepository(Ref ref) =>
+    const InMemoryToolbarRepository();
 
 abstract interface class ToolbarRepository {
   ToolbarState initialState();
@@ -63,9 +64,19 @@ class InMemoryToolbarRepository implements ToolbarRepository {
     ColorDerivative color, {
     bool commit = false,
   }) {
-    final previous = slot == ColorSlot.primary ? current.primary : current.secondary;
+    final previous = slot == ColorSlot.primary
+        ? current.primary
+        : current.secondary;
     if (previous == color) {
-      return current;
+      if (!commit) {
+        return current;
+      }
+
+      final updatedHistory = _pushHistory(current.lastUsed, color);
+      if (identical(updatedHistory, current.lastUsed)) {
+        return current;
+      }
+      return current.copyWith(lastUsed: updatedHistory);
     }
 
     final nextState = current.copyWith(
@@ -123,4 +134,3 @@ class InMemoryToolbarRepository implements ToolbarRepository {
     return List.unmodifiable(next);
   }
 }
-

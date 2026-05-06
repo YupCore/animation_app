@@ -108,15 +108,6 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
-    final primary = ref.watch(
-      toolbarControllerProvider.select((state) => state.primary),
-    );
-    final secondary = ref.watch(
-      toolbarControllerProvider.select((state) => state.secondary),
-    );
-    final lastUsed = ref.watch(
-      toolbarControllerProvider.select((state) => state.lastUsed),
-    );
 
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -148,16 +139,35 @@ class _ToolbarState extends ConsumerState<Toolbar> {
             const SizedBox(height: AppDims.sectionGap),
             TapRegion(
               groupId: _colorPickerRegionGroup,
-              child: _buildColorSwatch(
-                colors,
-                primary: primary,
-                secondary: secondary,
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final primary = ref.watch(
+                    toolbarControllerProvider.select((state) => state.primary),
+                  );
+                  final secondary = ref.watch(
+                    toolbarControllerProvider.select(
+                      (state) => state.secondary,
+                    ),
+                  );
+                  return _buildColorSwatch(
+                    colors,
+                    primary: primary,
+                    secondary: secondary,
+                  );
+                },
               ),
             ),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('Last Used'),
             const SizedBox(height: AppDims.sectionGap),
-            _buildLastUsedGrid(colors, lastUsed),
+            Consumer(
+              builder: (context, ref, _) {
+                final lastUsed = ref.watch(
+                  toolbarControllerProvider.select((state) => state.lastUsed),
+                );
+                return _buildLastUsedGrid(colors, lastUsed);
+              },
+            ),
           ],
         ),
       ),
@@ -238,9 +248,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
       children: List.generate(12, (i) {
-        final color = i < lastUsed.length
-            ? lastUsed[i]
-            : null;
+        final color = i < lastUsed.length ? lastUsed[i] : null;
         return SizedBox.square(
           dimension: AppDims.toolSize,
           child: color != null
