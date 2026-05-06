@@ -2,6 +2,7 @@ import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/app_dimensions.dart';
 import 'package:animation_app/theme/icons.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class MediaSidebar extends StatefulWidget {
@@ -60,13 +61,22 @@ class _MediaHeader extends StatelessWidget {
               _MediaTab(
                 selected: activeTab == 0,
                 width: 114,
+                padding: const EdgeInsets.only(left: 7, right: 5),
+                alignment: Alignment.centerLeft,
                 onPressed: () => onTabChanged(0),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SvgPicture.asset(CustomIcon.picture, width: 22, height: 22),
-                    const SizedBox(width: 6),
-                    const Text('Media').bold.xSmall.foreground,
+                    const SizedBox(width: 12),
+                    Text(
+                      'Media',
+                      style: GoogleFonts.inter(
+                        color: colors.foreground,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -74,8 +84,10 @@ class _MediaHeader extends StatelessWidget {
               _MediaTab(
                 selected: activeTab == 1,
                 width: 28,
+                padding: EdgeInsets.zero,
+                alignment: Alignment.center,
                 onPressed: () => onTabChanged(1),
-                child: SvgPicture.asset(CustomIcon.fx, width: 22, height: 22),
+                child: SvgPicture.asset(CustomIcon.fx, width: 16, height: 16),
               ),
             ],
           ),
@@ -88,12 +100,16 @@ class _MediaHeader extends StatelessWidget {
 class _MediaTab extends StatelessWidget {
   final bool selected;
   final double width;
+  final EdgeInsetsGeometry padding;
+  final AlignmentGeometry alignment;
   final VoidCallback onPressed;
   final Widget child;
 
   const _MediaTab({
     required this.selected,
     required this.width,
+    required this.padding,
+    required this.alignment,
     required this.onPressed,
     required this.child,
   });
@@ -115,11 +131,11 @@ class _MediaTab extends StatelessWidget {
                   : colors.mediaTabInactive,
               borderRadius: BorderRadius.circular(AppDims.radiusSm),
             ),
-            padding: (context, states, padding) =>
-                const EdgeInsets.symmetric(horizontal: 5),
+            padding: (context, states, padding) => this.padding,
           ),
-          density: ButtonDensity.compact,
+          density: ButtonDensity.normal,
         ),
+        alignment: alignment,
         child: child,
       ),
     );

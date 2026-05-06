@@ -1,5 +1,6 @@
 import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/app_dimensions.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class ViewportPanel extends StatefulWidget {
@@ -56,13 +57,27 @@ class _CompositionBar extends StatelessWidget {
               selected: activeTab == 0,
               onPressed: () => onTabChanged(0),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.close, size: 16),
-                  SizedBox(width: 4),
-                  const Text(
+                  Text(
+                    'x',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      color: colors.mutedForeground,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
                     'Composition 1',
                     textAlign: TextAlign.center,
-                  ).xSmall.foreground,
+                    style: GoogleFonts.inter(
+                      color: colors.foreground,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -100,11 +115,11 @@ class _CompositionTab extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppDims.radius),
             ),
             padding: (context, states, padding) =>
-                const EdgeInsets.symmetric(horizontal: 8),
+                const EdgeInsets.fromLTRB(7, 0, 6, 0),
           ),
-          density: ButtonDensity.compact,
+          density: ButtonDensity.normal,
         ),
-        alignment: Alignment.center,
+        alignment: Alignment.centerLeft,
         child: child,
       ),
     );
