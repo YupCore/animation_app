@@ -1,5 +1,5 @@
-import 'package:animation_app/theme/app_colors.dart';
-import 'package:animation_app/theme/app_dimensions.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -237,3 +237,4 @@ class _TopMenuText extends StatelessWidget {
     );
   }
 }
+

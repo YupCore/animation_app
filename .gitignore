@@ -62,3 +62,6 @@ app.*.map.json
 /EngineCore/**/.ninja_log
 /EngineCore/**/build.ninja
 /EngineCore/**/rules.ninja
+
+# LLMs
+plans/

@@ -1,4 +1,4 @@
-import 'package:animation_app/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TimelineArea extends StatelessWidget {
@@ -124,3 +124,4 @@ class _TimelineScrollbar extends StatelessWidget {
     );
   }
 }
+

@@ -1,9 +1,9 @@
-import 'package:animation_app/theme/app_colors.dart';
-import 'package:animation_app/widgets/media_sidebar.dart';
-import 'package:animation_app/widgets/timeline/timeline_panel.dart';
-import 'package:animation_app/widgets/toolbar.dart';
-import 'package:animation_app/widgets/top_panel.dart';
-import 'package:animation_app/widgets/viewport_panel.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/features/media/presentation/media_sidebar.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
+import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
+import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class MainWindow extends StatelessWidget {
@@ -32,3 +32,4 @@ class MainWindow extends StatelessWidget {
     );
   }
 }
+

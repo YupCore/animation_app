@@ -1,5 +1,5 @@
-import 'package:animation_app/widgets/timeline/timeline_area.dart';
-import 'package:animation_app/widgets/timeline/track_names_panel.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
+import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TimelinePanel extends StatelessWidget {
@@ -19,3 +19,4 @@ class TimelinePanel extends StatelessWidget {
     );
   }
 }
+

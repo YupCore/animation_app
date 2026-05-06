@@ -1,5 +1,5 @@
-import 'package:animation_app/theme/app_colors.dart';
-import 'package:animation_app/theme/icons.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/icons.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -201,3 +201,4 @@ class _IconBox extends StatelessWidget {
     );
   }
 }
+

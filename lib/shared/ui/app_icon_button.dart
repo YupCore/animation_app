@@ -1,5 +1,5 @@
-import 'package:animation_app/theme/app_colors.dart';
-import 'package:animation_app/theme/app_dimensions.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -158,3 +158,4 @@ class _GlowIconButton extends StatelessWidget {
     );
   }
 }
+

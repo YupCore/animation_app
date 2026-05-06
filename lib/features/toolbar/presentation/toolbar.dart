@@ -1,10 +1,10 @@
-import 'package:animation_app/theme/app_colors.dart';
-import 'package:animation_app/theme/app_dimensions.dart';
-import 'package:animation_app/theme/icons.dart';
-import 'package:animation_app/widgets/shared/app_icon_button.dart';
-import 'package:animation_app/widgets/shared/section_label.dart';
-import 'package:animation_app/widgets/toolbar/color_picker_panel.dart';
-import 'package:animation_app/widgets/toolbar/color_state.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/app_icon_button.dart';
+import 'package:animation_app/shared/ui/section_label.dart';
+import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
+import 'package:animation_app/features/toolbar/application/color_state.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -326,3 +326,4 @@ class _ColorSwatch extends StatelessWidget {
     );
   }
 }
+
