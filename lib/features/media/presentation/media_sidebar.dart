@@ -1,3 +1,5 @@
+import 'package:animation_app/features/media/application/media_panel_controller.dart';
+import 'package:animation_app/features/media/application/media_panel_state.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
@@ -5,21 +7,18 @@ import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/editor_panel_header.dart';
 import 'package:animation_app/shared/ui/editor_tab_button.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class MediaSidebar extends StatefulWidget {
+class MediaSidebar extends ConsumerWidget {
   const MediaSidebar({super.key});
 
   @override
-  State<MediaSidebar> createState() => _MediaSidebarState();
-}
-
-class _MediaSidebarState extends State<MediaSidebar> {
-  int _activeTab = 0;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
+    final activeTab = ref.watch(
+      mediaPanelControllerProvider.select((state) => state.activeTab),
+    );
 
     return SizedBox(
       width: AppDims.mediaSidebarWidth,
@@ -27,8 +26,10 @@ class _MediaSidebarState extends State<MediaSidebar> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _MediaHeader(
-            activeTab: _activeTab,
-            onTabChanged: (i) => setState(() => _activeTab = i),
+            activeTab: activeTab,
+            onTabChanged: (tab) => ref
+                .read(mediaPanelControllerProvider.notifier)
+                .setActiveTab(tab),
           ),
           Expanded(
             child: ColoredBox(
@@ -43,8 +44,8 @@ class _MediaSidebarState extends State<MediaSidebar> {
 }
 
 class _MediaHeader extends StatelessWidget {
-  final int activeTab;
-  final ValueChanged<int> onTabChanged;
+  final MediaPanelTab activeTab;
+  final ValueChanged<MediaPanelTab> onTabChanged;
 
   const _MediaHeader({required this.activeTab, required this.onTabChanged});
 
@@ -62,7 +63,7 @@ class _MediaHeader extends StatelessWidget {
       child: Row(
         children: [
           EditorTabButton(
-            selected: activeTab == 0,
+            selected: activeTab == MediaPanelTab.media,
             width: 114,
             height: AppDims.mediaTabHeight,
             padding: const EdgeInsets.only(
@@ -73,7 +74,7 @@ class _MediaHeader extends StatelessWidget {
             borderRadius: AppDims.radiusSm,
             activeColor: colors.mediaTabActive,
             inactiveColor: colors.mediaTabInactive,
-            onPressed: () => onTabChanged(0),
+            onPressed: () => onTabChanged(MediaPanelTab.media),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -85,13 +86,13 @@ class _MediaHeader extends StatelessWidget {
           ),
           const SizedBox(width: AppDims.gapSm),
           EditorTabButton(
-            selected: activeTab == 1,
+            selected: activeTab == MediaPanelTab.effects,
             width: AppDims.mediaTabHeight,
             height: AppDims.mediaTabHeight,
             borderRadius: AppDims.radiusSm,
             activeColor: colors.mediaTabActive,
             inactiveColor: colors.mediaTabInactive,
-            onPressed: () => onTabChanged(1),
+            onPressed: () => onTabChanged(MediaPanelTab.effects),
             child: SvgPicture.asset(CustomIcon.fx, width: 16, height: 16),
           ),
         ],

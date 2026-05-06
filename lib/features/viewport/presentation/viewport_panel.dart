@@ -1,30 +1,31 @@
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_state.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
 import 'package:animation_app/shared/ui/editor_panel_header.dart';
 import 'package:animation_app/shared/ui/editor_tab_button.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class ViewportPanel extends StatefulWidget {
+class ViewportPanel extends ConsumerWidget {
   const ViewportPanel({super.key});
 
   @override
-  State<ViewportPanel> createState() => _ViewportPanelState();
-}
-
-class _ViewportPanelState extends State<ViewportPanel> {
-  int _activeTab = 0;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
+    final activeTab = ref.watch(
+      viewportPanelControllerProvider.select((state) => state.activeTab),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CompositionBar(
-          activeTab: _activeTab,
-          onTabChanged: (i) => setState(() => _activeTab = i),
+          activeTab: activeTab,
+          onTabChanged: (tab) => ref
+              .read(viewportPanelControllerProvider.notifier)
+              .setActiveTab(tab),
         ),
         Expanded(
           child: ColoredBox(
@@ -38,8 +39,8 @@ class _ViewportPanelState extends State<ViewportPanel> {
 }
 
 class _CompositionBar extends StatelessWidget {
-  final int activeTab;
-  final ValueChanged<int> onTabChanged;
+  final ViewportTabId activeTab;
+  final ValueChanged<ViewportTabId> onTabChanged;
 
   const _CompositionBar({required this.activeTab, required this.onTabChanged});
 
@@ -57,8 +58,8 @@ class _CompositionBar extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: EditorTabButton(
-          selected: activeTab == 0,
-          onPressed: () => onTabChanged(0),
+          selected: activeTab == ViewportTabId.composition1,
+          onPressed: () => onTabChanged(ViewportTabId.composition1),
           constraints: const BoxConstraints(
             minWidth: AppDims.compositionTabMinWidth,
             minHeight: AppDims.compositionTabHeight,

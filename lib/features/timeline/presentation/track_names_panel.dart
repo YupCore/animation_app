@@ -1,44 +1,22 @@
+import 'package:animation_app/features/timeline/application/timeline_models.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class Track {
-  final int index;
-  final String name;
-  const Track(this.index, this.name);
-}
-
-const tracks = [Track(1, '[WhiteSolid]'), Track(2, '[BlackSolid]')];
-
-const _blendModes = [
-  'Normal',
-  'Dissolve',
-  'Darken',
-  'Multiply',
-  'Color Burn',
-  'Lighten',
-  'Screen',
-  'Color Dodge',
-  'Overlay',
-  'Soft Light',
-  'Hard Light',
-  'Difference',
-  'Exclusion',
-  'Hue',
-  'Saturation',
-  'Color',
-  'Luminosity',
-];
-
-class TrackNamesPanel extends StatelessWidget {
+class TrackNamesPanel extends ConsumerWidget {
   const TrackNamesPanel({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
+    final tracks = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.tracks),
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -103,20 +81,18 @@ class TrackNamesPanel extends StatelessWidget {
   }
 }
 
-class TrackItem extends StatefulWidget {
-  final Track track;
+class TrackItem extends ConsumerWidget {
+  final TimelineTrack track;
   const TrackItem({required this.track, super.key});
 
   @override
-  State<TrackItem> createState() => _TrackItemState();
-}
-
-class _TrackItemState extends State<TrackItem> {
-  String _blendMode = 'Normal';
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
+    final blendMode = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.blendModesByTrackId[track.id] ?? BlendModeId.normal,
+      ),
+    );
 
     return Container(
       height: AppDims.timelineTrackRowHeight,
@@ -142,14 +118,14 @@ class _TrackItemState extends State<TrackItem> {
           SizedBox(
             width: 10,
             child: (Text(
-              '${widget.track.index}',
+              '${track.index}',
               textAlign: TextAlign.center,
             ).xSmall.foreground),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: (Text(
-              widget.track.name,
+              track.name,
               overflow: TextOverflow.ellipsis,
             ).xSmall.singleLine.ellipsis.foreground),
           ),
@@ -161,19 +137,24 @@ class _TrackItemState extends State<TrackItem> {
           SizedBox(
             width: AppDims.timelineBlendModeWidth,
             height: 14,
-            child: Select<String>(
-              value: _blendMode,
+            child: Select<BlendModeId>(
+              value: blendMode,
               constraints: const BoxConstraints(maxHeight: 14),
               padding: const EdgeInsets.symmetric(horizontal: 3),
               onChanged: (v) {
-                if (v != null) setState(() => _blendMode = v);
+                if (v != null) {
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setBlendMode(track.id, v);
+                }
               },
-              itemBuilder: (context, value) => Text(value).xSmall.foreground,
+              itemBuilder: (context, value) =>
+                  Text(value.label).xSmall.foreground,
               popup: SelectPopup(
                 items: SelectItemList(
                   children: [
-                    for (final mode in _blendModes)
-                      SelectItemButton(value: mode, child: Text(mode)),
+                    for (final mode in BlendModeId.values)
+                      SelectItemButton(value: mode, child: Text(mode.label)),
                   ],
                 ),
               ).call,
