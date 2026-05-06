@@ -3,53 +3,27 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_models.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_state.dart';
 import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
 import 'package:animation_app/features/toolbar/application/color_state.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class _ToolDef {
-  final String asset;
-  final String tooltip;
-  const _ToolDef(this.asset, this.tooltip);
-}
-
-final List<_ToolDef?> _tools = [
-  const _ToolDef(CustomIcon.cursor, 'Selection'),
-  const _ToolDef(CustomIcon.transform, 'Transform'),
-  const _ToolDef(CustomIcon.crop, 'Crop'),
-  const _ToolDef(CustomIcon.brush, 'Paint'),
-  const _ToolDef(CustomIcon.penTool, 'Pen'),
-  const _ToolDef(CustomIcon.eraser, 'Eraser'),
-  const _ToolDef(CustomIcon.colorPicker, 'Color Picker'),
-  const _ToolDef(CustomIcon.paintBucket, 'Fill Bucket'),
-  const _ToolDef(CustomIcon.gradientRect, 'Gradient'),
-  const _ToolDef(CustomIcon.shapeRect, 'Shapes'),
-  const _ToolDef(CustomIcon.textLetter, 'Text'),
-  const _ToolDef(CustomIcon.lasso, 'Lasso'),
-  const _ToolDef(CustomIcon.selectArea, 'Area Select'),
-  const _ToolDef(CustomIcon.magnifyingGlass, 'Zoom'),
-  const _ToolDef(CustomIcon.droplet, 'Blur'),
-  const _ToolDef(CustomIcon.handMovingRight, 'Smudge'),
-  const _ToolDef(CustomIcon.lightbulb, 'Auto-Lighting'),
-  const _ToolDef(CustomIcon.skeleton, 'Skeletal Mesh'),
-  const _ToolDef(CustomIcon.ruler, 'Ruler'),
-];
-
-class Toolbar extends StatefulWidget {
+class Toolbar extends ConsumerStatefulWidget {
   const Toolbar({super.key, this.onToolChanged, this.onColorsChanged});
 
-  final ValueChanged<int>? onToolChanged;
+  final ValueChanged<ToolId>? onToolChanged;
   final ValueChanged<ToolbarColorSnapshot>? onColorsChanged;
 
   @override
-  State<Toolbar> createState() => _ToolbarState();
+  ConsumerState<Toolbar> createState() => _ToolbarState();
 }
 
-class _ToolbarState extends State<Toolbar> {
+class _ToolbarState extends ConsumerState<Toolbar> {
   static const String _colorPickerRegionGroup = 'toolbar-color-picker';
 
-  int _selectedTool = 0;
-  late final ToolbarColorState _colorState;
   final GlobalKey<OverlayHandlerStateMixin> _pickerOverlayKey =
       GlobalKey<OverlayHandlerStateMixin>(debugLabel: 'toolbar-color-picker');
 
@@ -60,46 +34,36 @@ class _ToolbarState extends State<Toolbar> {
   ValueNotifier<ColorDerivative>? _pickerValueNotifier;
 
   @override
-  void initState() {
-    super.initState();
-    _colorState = ToolbarColorState();
-    _colorState.addListener(_onColorStateChanged);
-  }
-
-  @override
   void dispose() {
-    _colorState.removeListener(_onColorStateChanged);
     _pickerValueNotifier?.dispose();
     super.dispose();
   }
 
-  void _onColorStateChanged() {
-    widget.onColorsChanged?.call(_colorState.toSnapshot());
-  }
-
-  void _onToolSelected(int index) {
-    setState(() => _selectedTool = index);
-    widget.onToolChanged?.call(index);
+  void _onToolSelected(ToolId tool) {
+    ref.read(toolbarControllerProvider.notifier).selectTool(tool);
   }
 
   void _openColorPicker(BuildContext context, ColorSlot slot) {
+    final toolbarState = ref.read(toolbarControllerProvider);
+    final controller = ref.read(toolbarControllerProvider.notifier);
+
     // If a popover is already open, just switch its slot/value.
     if (_pickerCompleter != null && !_pickerCompleter!.isCompleted) {
       _pickerSlot = slot;
-      _colorState.setActiveSlot(slot);
+      controller.setActiveSlot(slot);
       _pickerOverlayKey.currentState?.anchorContext = context;
       _pickerValueNotifier?.value = slot == ColorSlot.primary
-          ? _colorState.primary
-          : _colorState.secondary;
+          ? toolbarState.primary
+          : toolbarState.secondary;
       return;
     }
 
     _pickerSlot = slot;
-    _colorState.setActiveSlot(slot);
+    controller.setActiveSlot(slot);
 
     _pickerValueNotifier?.dispose();
     _pickerValueNotifier = ValueNotifier(
-      slot == ColorSlot.primary ? _colorState.primary : _colorState.secondary,
+      slot == ColorSlot.primary ? toolbarState.primary : toolbarState.secondary,
     );
 
     _pickerCompleter = showPopover(
@@ -113,14 +77,14 @@ class _ToolbarState extends State<Toolbar> {
       regionGroupId: _colorPickerRegionGroup,
       builder: (context) => ColorPickerPanel(
         value: slot == ColorSlot.primary
-            ? _colorState.primary
-            : _colorState.secondary,
+            ? toolbarState.primary
+            : toolbarState.secondary,
         externalValue: _pickerValueNotifier,
         onChanging: (color) {
-          _colorState.setSlotColor(_pickerSlot, color, commit: false);
+          controller.setSlotColor(_pickerSlot, color, commit: false);
         },
         onChanged: (color) {
-          _colorState.setSlotColor(_pickerSlot, color, commit: true);
+          controller.setSlotColor(_pickerSlot, color, commit: true);
         },
       ),
     );
@@ -134,12 +98,24 @@ class _ToolbarState extends State<Toolbar> {
   }
 
   void _applyHistoryColor(ColorDerivative color) {
-    _colorState.applyToActiveSlot(color, commit: true);
+    ref
+        .read(toolbarControllerProvider.notifier)
+        .applyToActiveSlot(color, commit: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final toolbarState = ref.watch(toolbarControllerProvider);
+
+    ref.listen(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+      (previous, next) => widget.onToolChanged?.call(next),
+    );
+    ref.listen(
+      toolbarControllerProvider.select((state) => state.colorSnapshot),
+      (previous, next) => widget.onColorsChanged?.call(next),
+    );
 
     return Container(
       width: AppDims.toolbarWidth,
@@ -156,55 +132,42 @@ class _ToolbarState extends State<Toolbar> {
           children: [
             const SectionLabel('TOOLS'),
             const SizedBox(height: AppDims.sectionGap),
-            _buildToolGrid(),
+            _buildToolGrid(toolbarState.selectedTool),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('COLORS'),
             const SizedBox(height: AppDims.sectionGap),
             TapRegion(
               groupId: _colorPickerRegionGroup,
-              child: ListenableBuilder(
-                listenable: _colorState.colorListenable,
-                builder: (context, _) => _buildColorSwatch(colors),
-              ),
+              child: _buildColorSwatch(colors, toolbarState),
             ),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('Last Used'),
             const SizedBox(height: AppDims.sectionGap),
-            ListenableBuilder(
-              listenable: _colorState.historyListenable,
-              builder: (context, _) => _buildLastUsedGrid(colors),
-            ),
+            _buildLastUsedGrid(colors, toolbarState),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildToolGrid() {
+  Widget _buildToolGrid(ToolId selectedTool) {
     return Wrap(
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
-      children: List.generate(_tools.length, (i) {
-        final tool = _tools[i];
-        if (tool == null) {
-          return const SizedBox(
-            width: AppDims.toolSize,
-            height: AppDims.toolSize,
-          );
-        }
+      children: toolbarTools.map((tool) {
         return AppIconButton(
           tool.asset,
           tooltip: tool.tooltip,
           size: AppDims.toolSize,
-          selected: _selectedTool == i,
-          preserveIconColors: tool.asset == CustomIcon.gradientRect,
-          onClick: () => _onToolSelected(i),
+          selected: selectedTool == tool.id,
+          preserveIconColors: tool.preserveIconColors,
+          onClick: () => _onToolSelected(tool.id),
         );
-      }),
+      }).toList(),
     );
   }
 
-  Widget _buildColorSwatch(ColorScheme colors) {
+  Widget _buildColorSwatch(ColorScheme colors, ToolbarState toolbarState) {
     return SizedBox(
       height: 92,
       child: Stack(
@@ -215,7 +178,7 @@ class _ToolbarState extends State<Toolbar> {
             left: 56,
             top: 0,
             child: _ColorSwatch(
-              color: _colorState.primary,
+              color: toolbarState.primary,
               tooltip: 'Primary color',
               onTap: (context) => _openColorPicker(context, ColorSlot.primary),
             ),
@@ -224,7 +187,7 @@ class _ToolbarState extends State<Toolbar> {
             left: 83,
             top: 29,
             child: _ColorSwatch(
-              color: _colorState.secondary,
+              color: toolbarState.secondary,
               tooltip: 'Secondary color',
               onTap: (context) =>
                   _openColorPicker(context, ColorSlot.secondary),
@@ -238,7 +201,9 @@ class _ToolbarState extends State<Toolbar> {
               hoverGlow: true,
               size: 24,
               tooltip: 'Swap colors',
-              onClick: () => _colorState.swapPrimarySecondary(),
+              onClick: () => ref
+                  .read(toolbarControllerProvider.notifier)
+                  .swapPrimarySecondary(),
             ),
           ),
           Positioned(left: 12, top: 48, child: const SectionLabel('Secondary')),
@@ -247,13 +212,13 @@ class _ToolbarState extends State<Toolbar> {
     );
   }
 
-  Widget _buildLastUsedGrid(ColorScheme colors) {
+  Widget _buildLastUsedGrid(ColorScheme colors, ToolbarState toolbarState) {
     return Wrap(
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
       children: List.generate(12, (i) {
-        final color = i < _colorState.lastUsed.length
-            ? _colorState.lastUsed[i]
+        final color = i < toolbarState.lastUsed.length
+            ? toolbarState.lastUsed[i]
             : null;
         return SizedBox.square(
           dimension: AppDims.toolSize,
