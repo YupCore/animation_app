@@ -3,6 +3,8 @@ import 'package:animation_app/theme/app_dimensions.dart';
 import 'package:animation_app/theme/icons.dart';
 import 'package:animation_app/widgets/shared/app_icon_button.dart';
 import 'package:animation_app/widgets/shared/section_label.dart';
+import 'package:animation_app/widgets/toolbar/color_picker_panel.dart';
+import 'package:animation_app/widgets/toolbar/color_state.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -35,7 +37,14 @@ final List<_ToolDef?> _tools = [
 ];
 
 class Toolbar extends StatefulWidget {
-  const Toolbar({super.key});
+  const Toolbar({
+    super.key,
+    this.onToolChanged,
+    this.onColorsChanged,
+  });
+
+  final ValueChanged<int>? onToolChanged;
+  final ValueChanged<ToolbarColorSnapshot>? onColorsChanged;
 
   @override
   State<Toolbar> createState() => _ToolbarState();
@@ -43,27 +52,58 @@ class Toolbar extends StatefulWidget {
 
 class _ToolbarState extends State<Toolbar> {
   int _selectedTool = 0;
-  ColorDerivative? _primaryColor;
-  ColorDerivative? _secondaryColor;
+  late final ToolbarColorState _colorState;
 
-  void _ensureColorInputs(ColorScheme colors) {
-    _primaryColor ??= ColorDerivative.fromColor(colors.foreground);
-    _secondaryColor ??= ColorDerivative.fromColor(colors.background);
+  @override
+  void initState() {
+    super.initState();
+    _colorState = ToolbarColorState();
+    _colorState.addListener(_notifyColorsChanged);
   }
 
-  void _swapColors() {
-    setState(() {
-      if (_primaryColor == null || _secondaryColor == null) return;
-      final tmp = _primaryColor;
-      _primaryColor = _secondaryColor;
-      _secondaryColor = tmp;
-    });
+  @override
+  void dispose() {
+    _colorState.removeListener(_notifyColorsChanged);
+    super.dispose();
+  }
+
+  void _notifyColorsChanged() {
+    setState(() {});
+    widget.onColorsChanged?.call(_colorState.toSnapshot());
+  }
+
+  void _onToolSelected(int index) {
+    setState(() => _selectedTool = index);
+    widget.onToolChanged?.call(index);
+  }
+
+  void _openColorPicker(BuildContext context, ColorSlot slot) {
+    _colorState.setActiveSlot(slot);
+    showPopover(
+      context: context,
+      alignment: Alignment.topLeft,
+      anchorAlignment: Alignment.topRight,
+      widthConstraint: PopoverConstraint.intrinsic,
+      heightConstraint: PopoverConstraint.intrinsic,
+      builder: (context) => ColorPickerPanel(
+        value: slot == ColorSlot.primary ? _colorState.primary : _colorState.secondary,
+        onChanging: (color) {
+          _colorState.setSlotColor(slot, color, commit: false);
+        },
+        onChanged: (color) {
+          _colorState.setSlotColor(slot, color, commit: true);
+        },
+      ),
+    );
+  }
+
+  void _applyHistoryColor(ColorDerivative color) {
+    _colorState.applyToActiveSlot(color, commit: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    _ensureColorInputs(colors);
 
     return Container(
       width: AppDims.toolbarWidth,
@@ -108,7 +148,7 @@ class _ToolbarState extends State<Toolbar> {
           size: AppDims.toolSize,
           selected: _selectedTool == i,
           preserveIconColors: tool.asset == CustomIcon.gradientRect,
-          onClick: () => setState(() => _selectedTool = i),
+          onClick: () => _onToolSelected(i),
         );
       }),
     );
@@ -124,23 +164,19 @@ class _ToolbarState extends State<Toolbar> {
           Positioned(
             left: 56,
             top: 0,
-            child: _ToolbarColorInput(
-              value: _primaryColor!,
+            child: _ColorSwatch(
+              color: _colorState.primary,
               tooltip: 'Primary color',
-              onChanged: (value) {
-                setState(() => _primaryColor = value);
-              },
+              onTap: (context) => _openColorPicker(context, ColorSlot.primary),
             ),
           ),
           Positioned(
             left: 83,
             top: 29,
-            child: _ToolbarColorInput(
-              value: _secondaryColor!,
+            child: _ColorSwatch(
+              color: _colorState.secondary,
               tooltip: 'Secondary color',
-              onChanged: (value) {
-                setState(() => _secondaryColor = value);
-              },
+              onTap: (context) => _openColorPicker(context, ColorSlot.secondary),
             ),
           ),
           Positioned(
@@ -151,7 +187,9 @@ class _ToolbarState extends State<Toolbar> {
               hoverGlow: true,
               size: 24,
               tooltip: 'Swap colors',
-              onClick: _swapColors,
+              onClick: () {
+                setState(() => _colorState.swapPrimarySecondary());
+              },
             ),
           ),
           Positioned(
@@ -170,10 +208,20 @@ class _ToolbarState extends State<Toolbar> {
       runSpacing: AppDims.gapSm,
       children: List.generate(
         12,
-        (_) => SizedBox.square(
-          dimension: AppDims.toolSize,
-          child: ColoredBox(color: colors.timelineClip),
-        ),
+        (i) {
+          final color = i < _colorState.lastUsed.length ? _colorState.lastUsed[i] : null;
+          return SizedBox.square(
+            dimension: AppDims.toolSize,
+            child: color != null
+                ? GestureDetector(
+                    onTap: () => _applyHistoryColor(color),
+                    child: ColoredBox(
+                      color: color.toColor(),
+                    ),
+                  )
+                : ColoredBox(color: colors.timelineClip),
+          );
+        },
       ),
     );
   }
@@ -198,51 +246,28 @@ class _ToolbarLabel extends StatelessWidget {
   }
 }
 
-class _ToolbarColorInput extends StatelessWidget {
-  final ColorDerivative value;
+class _ColorSwatch extends StatelessWidget {
+  final ColorDerivative color;
   final String tooltip;
-  final ValueChanged<ColorDerivative> onChanged;
+  final void Function(BuildContext) onTap;
 
-  const _ToolbarColorInput({
-    required this.value,
+  const _ColorSwatch({
+    required this.color,
     required this.tooltip,
-    required this.onChanged,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       tooltip: (context) => Text(tooltip),
-      child: ControlledColorInput(
-        initialValue: value,
-        onChanged: onChanged,
-        onChanging: onChanged,
-
-        // Keeps your toolbar clean.
-        showLabel: false,
-
-        // Most useful for editor colors.
-        showAlpha: true,
-
-        // Desktop/editor-style popover instead of a full dialog.
-        promptMode: PromptMode.popover,
-
-        // Usually fits better in a narrow vertical toolbar.
-        orientation: Axis.vertical,
-
-        // Nice for an animation/image editor.
-        enableEyeDropper: true,
-
-        // Start on HEX because precise color entry is useful.
-        initialMode: ColorPickerMode.hex,
-
-        // This is the important part:
-        // your own swatch stays the visible trigger.
-        placeholder: Container(
+      child: GestureDetector(
+        onTap: () => onTap(context),
+        child: Container(
           width: AppDims.toolSize,
           height: AppDims.toolSize,
           decoration: BoxDecoration(
-            color: value.toColor(),
+            color: color.toColor(),
             border: Border.all(
               color: ColorScheme.of(context).background,
               width: 2,
@@ -255,10 +280,6 @@ class _ToolbarColorInput extends StatelessWidget {
             ),
           ),
         ),
-
-        popoverAnchorAlignment: Alignment.topRight,
-        popoverAlignment: Alignment.topLeft,
-        popoverPadding: const EdgeInsets.all(8),
       ),
     );
   }
