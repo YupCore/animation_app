@@ -86,3 +86,4 @@ const toolbarTools = <ToolDefinition>[
 extension ToolIdIndexX on ToolId {
   int get index => ToolId.values.indexOf(this);
 }
+

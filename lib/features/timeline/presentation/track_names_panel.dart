@@ -1,4 +1,4 @@
-import 'package:animation_app/features/timeline/application/timeline_models.dart';
+import 'package:animation_app/features/timeline/domain/timeline_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';

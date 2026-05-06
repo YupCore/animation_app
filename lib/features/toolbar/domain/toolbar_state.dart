@@ -1,5 +1,5 @@
-import 'package:animation_app/features/toolbar/application/color_state.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_models.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class ToolbarState {
@@ -46,3 +46,4 @@ class ToolbarState {
     );
   }
 }
+

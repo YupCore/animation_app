@@ -1,5 +1,5 @@
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/features/viewport/application/viewport_panel_state.dart';
+import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';

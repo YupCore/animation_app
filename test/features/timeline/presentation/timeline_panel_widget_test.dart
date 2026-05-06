@@ -1,4 +1,4 @@
-import 'package:animation_app/features/timeline/application/timeline_models.dart';
+import 'package:animation_app/features/timeline/domain/timeline_models.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';

@@ -12,3 +12,4 @@ class MediaPanelState {
     return MediaPanelState(activeTab: activeTab ?? this.activeTab);
   }
 }
+

@@ -1,6 +1,6 @@
-import 'package:animation_app/features/toolbar/application/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_models.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -8,8 +8,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 void main() {
   group('ToolbarController', () {
     test('selectTool updates selected tool', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test();
 
       container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);
 
@@ -17,8 +16,7 @@ void main() {
     });
 
     test('swapPrimarySecondary swaps colors', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test();
       final controller = container.read(toolbarControllerProvider.notifier);
 
       final red = ColorDerivative.fromColor(Colors.red);
@@ -34,8 +32,7 @@ void main() {
     });
 
     test('committed colors push history with dedup and cap', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test();
       final controller = container.read(toolbarControllerProvider.notifier);
 
       final c1 = ColorDerivative.fromColor(Colors.red);

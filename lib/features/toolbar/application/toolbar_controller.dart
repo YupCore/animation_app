@@ -1,30 +1,25 @@
-import 'package:animation_app/features/toolbar/application/color_state.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_state.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_models.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:animation_app/features/toolbar/data/toolbar_repository.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_state.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-const _historyCapacity = 12;
+part 'toolbar_controller.g.dart';
 
-final toolbarControllerProvider =
-    NotifierProvider<ToolbarController, ToolbarState>(ToolbarController.new);
+@Riverpod(keepAlive: true)
+class ToolbarController extends _$ToolbarController {
+  ToolbarRepository get _repository => ref.watch(toolbarRepositoryProvider);
 
-class ToolbarController extends Notifier<ToolbarState> {
   @override
-  ToolbarState build() => ToolbarState.initial();
+  ToolbarState build() => _repository.initialState();
 
   void selectTool(ToolId tool) {
-    if (state.selectedTool == tool) {
-      return;
-    }
-    state = state.copyWith(selectedTool: tool);
+    _update(_repository.selectTool(state, tool));
   }
 
   void setActiveSlot(ColorSlot slot) {
-    if (state.activeSlot == slot) {
-      return;
-    }
-    state = state.copyWith(activeSlot: slot);
+    _update(_repository.setActiveSlot(state, slot));
   }
 
   void setSlotColor(
@@ -32,53 +27,21 @@ class ToolbarController extends Notifier<ToolbarState> {
     ColorDerivative color, {
     bool commit = false,
   }) {
-    final previous = slot == ColorSlot.primary ? state.primary : state.secondary;
-    if (previous == color) {
-      return;
-    }
-
-    final nextState = state.copyWith(
-      primary: slot == ColorSlot.primary ? color : state.primary,
-      secondary: slot == ColorSlot.secondary ? color : state.secondary,
-    );
-
-    if (!commit) {
-      state = nextState;
-      return;
-    }
-
-    state = nextState.copyWith(lastUsed: _pushHistory(nextState.lastUsed, color));
+    _update(_repository.setSlotColor(state, slot, color, commit: commit));
   }
 
   void applyToActiveSlot(ColorDerivative color, {bool commit = true}) {
-    setSlotColor(state.activeSlot, color, commit: commit);
+    _update(_repository.applyToActiveSlot(state, color, commit: commit));
   }
 
   void swapPrimarySecondary() {
-    if (state.primary == state.secondary) {
-      return;
-    }
-
-    state = state.copyWith(primary: state.secondary, secondary: state.primary);
+    _update(_repository.swapPrimarySecondary(state));
   }
 
-  List<ColorDerivative> _pushHistory(
-    List<ColorDerivative> current,
-    ColorDerivative color,
-  ) {
-    final colorArgb = color.toColor().toARGB32();
-
-    if (current.isNotEmpty && current.first.toColor().toARGB32() == colorArgb) {
-      return current;
+  void _update(ToolbarState next) {
+    if (identical(next, state)) {
+      return;
     }
-
-    final next = List<ColorDerivative>.from(current)
-      ..removeWhere((c) => c.toColor().toARGB32() == colorArgb)
-      ..insert(0, color);
-
-    if (next.length > _historyCapacity) {
-      next.removeRange(_historyCapacity, next.length);
-    }
-    return List.unmodifiable(next);
+    state = next;
   }
 }

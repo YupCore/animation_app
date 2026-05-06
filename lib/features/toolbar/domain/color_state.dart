@@ -9,3 +9,4 @@ class ToolbarColorSnapshot {
 
   const ToolbarColorSnapshot({required this.primary, required this.secondary});
 }
+

@@ -4,10 +4,9 @@ import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_models.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_state.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
-import 'package:animation_app/features/toolbar/application/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -106,7 +105,18 @@ class _ToolbarState extends ConsumerState<Toolbar> {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final toolbarState = ref.watch(toolbarControllerProvider);
+    final selectedTool = ref.watch(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+    final primary = ref.watch(
+      toolbarControllerProvider.select((state) => state.primary),
+    );
+    final secondary = ref.watch(
+      toolbarControllerProvider.select((state) => state.secondary),
+    );
+    final lastUsed = ref.watch(
+      toolbarControllerProvider.select((state) => state.lastUsed),
+    );
 
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -132,18 +142,22 @@ class _ToolbarState extends ConsumerState<Toolbar> {
           children: [
             const SectionLabel('TOOLS'),
             const SizedBox(height: AppDims.sectionGap),
-            _buildToolGrid(toolbarState.selectedTool),
+            _buildToolGrid(selectedTool),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('COLORS'),
             const SizedBox(height: AppDims.sectionGap),
             TapRegion(
               groupId: _colorPickerRegionGroup,
-              child: _buildColorSwatch(colors, toolbarState),
+              child: _buildColorSwatch(
+                colors,
+                primary: primary,
+                secondary: secondary,
+              ),
             ),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('Last Used'),
             const SizedBox(height: AppDims.sectionGap),
-            _buildLastUsedGrid(colors, toolbarState),
+            _buildLastUsedGrid(colors, lastUsed),
           ],
         ),
       ),
@@ -167,7 +181,11 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     );
   }
 
-  Widget _buildColorSwatch(ColorScheme colors, ToolbarState toolbarState) {
+  Widget _buildColorSwatch(
+    ColorScheme colors, {
+    required ColorDerivative primary,
+    required ColorDerivative secondary,
+  }) {
     return SizedBox(
       height: 92,
       child: Stack(
@@ -178,7 +196,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
             left: 56,
             top: 0,
             child: _ColorSwatch(
-              color: toolbarState.primary,
+              color: primary,
               tooltip: 'Primary color',
               onTap: (context) => _openColorPicker(context, ColorSlot.primary),
             ),
@@ -187,7 +205,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
             left: 83,
             top: 29,
             child: _ColorSwatch(
-              color: toolbarState.secondary,
+              color: secondary,
               tooltip: 'Secondary color',
               onTap: (context) =>
                   _openColorPicker(context, ColorSlot.secondary),
@@ -212,13 +230,16 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     );
   }
 
-  Widget _buildLastUsedGrid(ColorScheme colors, ToolbarState toolbarState) {
+  Widget _buildLastUsedGrid(
+    ColorScheme colors,
+    List<ColorDerivative> lastUsed,
+  ) {
     return Wrap(
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
       children: List.generate(12, (i) {
-        final color = i < toolbarState.lastUsed.length
-            ? toolbarState.lastUsed[i]
+        final color = i < lastUsed.length
+            ? lastUsed[i]
             : null;
         return SizedBox.square(
           dimension: AppDims.toolSize,

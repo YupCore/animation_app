@@ -1,4 +1,4 @@
-import 'package:animation_app/features/timeline/application/timeline_models.dart';
+import 'package:animation_app/features/timeline/domain/timeline_models.dart';
 
 class TimelinePanelState {
   final List<TimelineTrack> tracks;
@@ -29,3 +29,4 @@ class TimelinePanelState {
     );
   }
 }
+

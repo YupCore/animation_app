@@ -50,3 +50,4 @@ const timelineTracks = [
   TimelineTrack(id: TrackId(1), index: 1, name: '[WhiteSolid]'),
   TimelineTrack(id: TrackId(2), index: 2, name: '[BlackSolid]'),
 ];
+

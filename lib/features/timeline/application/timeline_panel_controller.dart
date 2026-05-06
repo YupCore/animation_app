@@ -1,25 +1,22 @@
-import 'package:animation_app/features/timeline/application/timeline_models.dart';
-import 'package:animation_app/features/timeline/application/timeline_panel_state.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:animation_app/features/timeline/data/timeline_repository.dart';
+import 'package:animation_app/features/timeline/domain/timeline_models.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-final timelinePanelControllerProvider =
-    NotifierProvider<TimelinePanelController, TimelinePanelState>(
-      TimelinePanelController.new,
-    );
+part 'timeline_panel_controller.g.dart';
 
-class TimelinePanelController extends Notifier<TimelinePanelState> {
+@Riverpod(keepAlive: true)
+class TimelinePanelController extends _$TimelinePanelController {
+  TimelineRepository get _repository => ref.watch(timelineRepositoryProvider);
+
   @override
-  TimelinePanelState build() => TimelinePanelState.initial();
+  TimelinePanelState build() => _repository.initialState();
 
   void setBlendMode(TrackId trackId, BlendModeId blendMode) {
-    final current = state.blendModesByTrackId[trackId];
-    if (current == blendMode) {
+    final next = _repository.setBlendMode(state, trackId, blendMode);
+    if (identical(next, state)) {
       return;
     }
-
-    final updated = Map<TrackId, BlendModeId>.from(state.blendModesByTrackId)
-      ..[trackId] = blendMode;
-
-    state = state.copyWith(blendModesByTrackId: Map.unmodifiable(updated));
+    state = next;
   }
 }
