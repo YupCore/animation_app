@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Small all-caps section header used in panel sidebars.
 class SectionLabel extends StatelessWidget {
@@ -9,14 +9,6 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      textAlign: textAlign,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 13,
-        fontWeight: FontWeight.bold,
-      ),
-    );
+    return Text(text, textAlign: textAlign).semiBold.small;
   }
 }

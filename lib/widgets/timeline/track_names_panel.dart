@@ -1,7 +1,7 @@
 import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/icons.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class Track {
   final int index;
@@ -11,15 +11,37 @@ class Track {
 
 const tracks = [Track(1, '[WhiteSolid]'), Track(2, '[BlackSolid]')];
 
+const _blendModes = [
+  'Normal',
+  'Dissolve',
+  'Darken',
+  'Multiply',
+  'Color Burn',
+  'Lighten',
+  'Screen',
+  'Color Dodge',
+  'Overlay',
+  'Soft Light',
+  'Hard Light',
+  'Difference',
+  'Exclusion',
+  'Hue',
+  'Saturation',
+  'Color',
+  'Luminosity',
+];
+
 class TrackNamesPanel extends StatelessWidget {
   const TrackNamesPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: kBgTrackNames,
-        border: Border(right: BorderSide(color: Colors.black)),
+      decoration: BoxDecoration(
+        color: colors.trackNames,
+        border: Border(right: BorderSide(color: colors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -28,15 +50,12 @@ class TrackNamesPanel extends StatelessWidget {
           Container(
             height: 30,
             alignment: Alignment.center,
-            child: const Text(
-              '00:00:00:00',
-              style: TextStyle(color: Colors.white, fontSize: 15),
-            ),
+            child: const Text('00:00:00:00').medium.small.foreground,
           ),
           // Track header icons row
           Container(
             height: 20,
-            color: kBgTracksHeader,
+            color: colors.tracksHeader,
             padding: const EdgeInsets.symmetric(horizontal: 5),
             child: Row(
               children: [
@@ -46,29 +65,17 @@ class TrackNamesPanel extends StatelessWidget {
                 const SizedBox(width: 10),
                 SvgPicture.asset(CustomIcon.lock, width: 11),
                 const SizedBox(width: 10),
-                const Text(
-                  '#',
-                  style: TextStyle(color: Colors.white, fontSize: 11),
-                ),
+                const Text('#').xSmall.foreground,
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Layer Name',
-                    style: TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                ),
+                Expanded(child: const Text('Layer Name').xSmall.foreground),
                 SizedBox(
                   width: 23,
                   child: SvgPicture.asset(CustomIcon.fx, width: 19),
                 ),
                 const SizedBox(width: 6),
-                const SizedBox(
+                SizedBox(
                   width: 65,
-                  child: Text(
-                    'Mode',
-                    style: TextStyle(color: Colors.white, fontSize: 11),
-                    textAlign: TextAlign.center,
-                  ),
+                  child: const Text('Mode').xSmall.textCenter.foreground,
                 ),
               ],
             ),
@@ -94,15 +101,24 @@ class TrackNamesPanel extends StatelessWidget {
   }
 }
 
-class TrackItem extends StatelessWidget {
+class TrackItem extends StatefulWidget {
   final Track track;
   const TrackItem({required this.track, super.key});
 
   @override
+  State<TrackItem> createState() => _TrackItemState();
+}
+
+class _TrackItemState extends State<TrackItem> {
+  String _blendMode = 'Normal';
+
+  @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
     return Container(
       height: 18,
-      color: kBgTrackItem,
+      color: colors.trackItem,
       padding: const EdgeInsets.symmetric(horizontal: 5),
       child: Row(
         children: [
@@ -123,39 +139,42 @@ class TrackItem extends StatelessWidget {
           const SizedBox(width: 10),
           SizedBox(
             width: 10,
-            child: Text(
-              '${track.index}',
+            child: (Text(
+              '${widget.track.index}',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 9),
-            ),
+            ).xSmall.foreground),
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Text(
-              track.name,
-              style: const TextStyle(color: Colors.white, fontSize: 11),
+            child: (Text(
+              widget.track.name,
               overflow: TextOverflow.ellipsis,
-            ),
+            ).xSmall.singleLine.ellipsis.foreground),
           ),
           _IconBox(
             width: 23,
             child: SvgPicture.asset(CustomIcon.fx, width: 14),
           ),
           const SizedBox(width: 6),
-          Container(
+          SizedBox(
             width: 65,
-            height: 13,
-            color: Colors.black,
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Normal',
-                  style: TextStyle(color: Colors.white, fontSize: 9),
+            height: 14,
+            child: Select<String>(
+              value: _blendMode,
+              constraints: const BoxConstraints(maxHeight: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              onChanged: (v) {
+                if (v != null) setState(() => _blendMode = v);
+              },
+              itemBuilder: (context, value) => Text(value).xSmall.foreground,
+              popup: SelectPopup(
+                items: SelectItemList(
+                  children: [
+                    for (final mode in _blendModes)
+                      SelectItemButton(value: mode, child: Text(mode)),
+                  ],
                 ),
-                Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 10),
-              ],
+              ).call,
             ),
           ),
         ],
@@ -171,10 +190,12 @@ class _IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
     return Container(
       width: width,
       height: 16,
-      color: const Color(0xFF0F0F0F),
+      color: colors.iconSlot,
       alignment: Alignment.center,
       child: child,
     );

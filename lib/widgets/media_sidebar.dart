@@ -1,21 +1,36 @@
 import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/icons.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class MediaSidebar extends StatelessWidget {
+class MediaSidebar extends StatefulWidget {
   const MediaSidebar({super.key});
 
   @override
+  State<MediaSidebar> createState() => _MediaSidebarState();
+}
+
+class _MediaSidebarState extends State<MediaSidebar> {
+  int _activeTab = 0;
+
+  @override
   Widget build(BuildContext context) {
-    return const SizedBox(
+    final colors = ColorScheme.of(context);
+
+    return SizedBox(
       width: 500,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _MediaHeader(),
+          _MediaHeader(
+            activeTab: _activeTab,
+            onTabChanged: (i) => setState(() => _activeTab = i),
+          ),
           Expanded(
-            child: ColoredBox(color: kBgPanel, child: SizedBox.expand()),
+            child: ColoredBox(
+              color: colors.panel,
+              child: const SizedBox.expand(),
+            ),
           ),
         ],
       ),
@@ -24,49 +39,41 @@ class MediaSidebar extends StatelessWidget {
 }
 
 class _MediaHeader extends StatelessWidget {
-  const _MediaHeader();
+  final int activeTab;
+  final ValueChanged<int> onTabChanged;
+
+  const _MediaHeader({required this.activeTab, required this.onTabChanged});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final colors = ColorScheme.of(context);
+
+    return SizedBox(
       height: 33,
-      color: kBgMediaHeader,
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      child: Row(
-        children: [
-          Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: kMediaTabActive,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: Row(
-              children: [
-                SvgPicture.asset(CustomIcon.picture, width: 22, height: 22),
-                SizedBox(width: 8),
-                Text(
-                  'Media',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
+      child: ColoredBox(
+        color: colors.mediaHeader,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: TabList(
+            index: activeTab,
+            onChanged: onTabChanged,
+            children: [
+              TabItem(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SvgPicture.asset(CustomIcon.picture, width: 16, height: 16),
+                    const SizedBox(width: 6),
+                    const Text('Media'),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              TabItem(
+                child: SvgPicture.asset(CustomIcon.fx, width: 16, height: 16),
+              ),
+            ],
           ),
-          const SizedBox(width: 5),
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: kBgPanel,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: SvgPicture.asset(CustomIcon.fx, fit: BoxFit.scaleDown),
-          ),
-        ],
+        ),
       ),
     );
   }

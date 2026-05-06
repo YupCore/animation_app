@@ -1,17 +1,32 @@
 import 'package:animation_app/theme/app_colors.dart';
-import 'package:flutter/material.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class ViewportPanel extends StatelessWidget {
+class ViewportPanel extends StatefulWidget {
   const ViewportPanel({super.key});
 
   @override
+  State<ViewportPanel> createState() => _ViewportPanelState();
+}
+
+class _ViewportPanelState extends State<ViewportPanel> {
+  int _activeTab = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _CompositionBar(),
-        const Expanded(
-          child: ColoredBox(color: kViewport, child: SizedBox.expand()),
+        _CompositionBar(
+          activeTab: _activeTab,
+          onTabChanged: (i) => setState(() => _activeTab = i),
+        ),
+        Expanded(
+          child: ColoredBox(
+            color: colors.viewport,
+            child: const SizedBox.expand(),
+          ),
         ),
       ],
     );
@@ -19,36 +34,27 @@ class ViewportPanel extends StatelessWidget {
 }
 
 class _CompositionBar extends StatelessWidget {
-  const _CompositionBar();
+  final int activeTab;
+  final ValueChanged<int> onTabChanged;
+
+  const _CompositionBar({required this.activeTab, required this.onTabChanged});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final colors = ColorScheme.of(context);
+
+    return SizedBox(
       height: 33,
-      color: kBgCompBar,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        children: [
-          Container(
-            height: 25,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: BoxDecoration(
-              color: kCompBtn,
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.close, size: 16),
-                const SizedBox(width: 4),
-                const Text(
-                  'Composition 1',
-                  style: TextStyle(color: Colors.white, fontSize: 12),
-                ),
-              ],
-            ),
+      child: ColoredBox(
+        color: colors.compBar,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: TabList(
+            index: activeTab,
+            onChanged: onTabChanged,
+            children: const [TabItem(child: Text('Composition 1'))],
           ),
-        ],
+        ),
       ),
     );
   }

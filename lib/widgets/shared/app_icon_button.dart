@@ -1,15 +1,13 @@
-import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/app_dimensions.dart';
-import 'package:animation_app/widgets/shared/hover_widget.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-/// Unified pressable icon button used throughout the app.
+/// Unified icon button used throughout the app.
 ///
 /// Two visual variants:
-/// - Default (fill): 40×40 container whose background shifts on hover/selection.
+/// - Default (fill): toggle-style button whose background shifts on selection.
 ///   Used for tool palette buttons.
-/// - Glow ([hoverGlow] = true): bare icon that emits a white shadow on hover.
+/// - Glow ([hoverGlow] = true): ghost icon button with a white glow on hover.
 ///   Used for small action icons (e.g. swap colours).
 class AppIconButton extends StatelessWidget {
   final String asset;
@@ -17,6 +15,7 @@ class AppIconButton extends StatelessWidget {
   final double size;
   final bool selected;
   final bool hoverGlow;
+  final bool preserveIconColors;
   final Color? iconColor;
   final VoidCallback? onClick;
 
@@ -27,60 +26,123 @@ class AppIconButton extends StatelessWidget {
     this.size = AppDims.iconSm,
     this.selected = false,
     this.hoverGlow = false,
-    this.iconColor = Colors.white,
+    this.preserveIconColors = false,
+    this.iconColor,
     this.onClick,
   });
 
   @override
   Widget build(BuildContext context) {
-    final btn = HoverWidget(
-      onClick: onClick,
-      builder: (context, hovered) => hoverGlow
-          ? UnconstrainedBox(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppDims.radius),
-                  boxShadow: hovered
-                      ? [
-                          BoxShadow(
-                            color: Colors.white.withValues(alpha: 0.45),
-                            blurRadius: 10,
-                            spreadRadius: 1,
-                          ),
-                        ]
-                      : [],
-                ),
-                child: SvgPicture.asset(asset, width: size, height: size),
-              ),
-            )
-          : UnconstrainedBox(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? kToolSelected
-                      : hovered
-                      ? kToolHovered
-                      : kBgDark,
-                  borderRadius: BorderRadius.circular(AppDims.radius),
-                ),
-                padding: const EdgeInsets.all(4),
-                child: SvgPicture.asset(
-                  asset,
-                  colorFilter: iconColor != null
-                      ? ColorFilter.mode(iconColor!, BlendMode.srcIn)
-                      : null,
-                ),
-              ),
-            ),
-    );
+    final Widget btn = hoverGlow
+        ? _GlowIconButton(asset: asset, size: size, onPressed: onClick)
+        : _FillIconButton(
+            asset: asset,
+            size: size,
+            selected: selected,
+            preserveIconColors: preserveIconColors,
+            iconColor: iconColor,
+            onPressed: onClick,
+          );
 
     if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: btn);
+      return Tooltip(tooltip: (context) => Text(tooltip!), child: btn);
     }
     return btn;
+  }
+}
+
+/// Toggle-style tool button with selected/hovered background.
+class _FillIconButton extends StatelessWidget {
+  final String asset;
+  final double size;
+  final bool selected;
+  final bool preserveIconColors;
+  final Color? iconColor;
+  final VoidCallback? onPressed;
+
+  const _FillIconButton({
+    required this.asset,
+    required this.size,
+    required this.selected,
+    required this.preserveIconColors,
+    this.iconColor,
+    this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final tint = preserveIconColors ? null : iconColor ?? colors.foreground;
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Toggle(
+        value: selected,
+        onChanged: (_) => onPressed?.call(),
+        style: const ButtonStyle.ghost(density: ButtonDensity.icon),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: SvgPicture.asset(
+            asset,
+            colorFilter: tint != null
+                ? ColorFilter.mode(tint, BlendMode.srcIn)
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ghost icon button that uses shadcn button states for hover glow.
+class _GlowIconButton extends StatelessWidget {
+  final String asset;
+  final double size;
+  final VoidCallback? onPressed;
+
+  const _GlowIconButton({
+    required this.asset,
+    required this.size,
+    this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
+    return SizedBox.square(
+      dimension: size,
+      child: Button(
+        onPressed: onPressed,
+        style: ButtonStyle(
+          variance: ButtonVariance.ghost
+              .withBackgroundColor(hoverColor: colors.muted)
+              .copyWith(
+                decoration: (context, states, decoration) {
+                  final box = decoration is BoxDecoration
+                      ? decoration
+                      : const BoxDecoration();
+
+                  return box.copyWith(
+                    borderRadius: BorderRadius.circular(AppDims.radius),
+                    boxShadow: states.hovered
+                        ? [
+                            BoxShadow(
+                              color: colors.foreground.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  );
+                },
+                padding: (context, states, padding) => EdgeInsets.zero,
+              ),
+          density: ButtonDensity.icon,
+        ),
+        child: SvgPicture.asset(asset, width: size, height: size),
+      ),
+    );
   }
 }

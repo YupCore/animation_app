@@ -1,30 +1,32 @@
 import 'package:animation_app/theme/app_colors.dart';
-import 'package:flutter/material.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TimelineArea extends StatelessWidget {
   const TimelineArea({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
     return Container(
-      color: kBgTimeline,
+      color: colors.timeline,
       child: Stack(
         children: [
           // Playhead stripe
-          const Positioned(
+          Positioned(
             left: 0,
             top: 0,
             bottom: 0,
             width: 9,
-            child: ColoredBox(color: kTimelineStripe),
+            child: ColoredBox(color: colors.timelineStripe),
           ),
           // Work area bar
-          const Positioned(
+          Positioned(
             left: 9,
             top: 31,
             right: 50,
             height: 18,
-            child: ColoredBox(color: kWorkArea),
+            child: ColoredBox(color: colors.workArea),
           ),
           // Work area start handle
           Positioned(
@@ -33,9 +35,9 @@ class TimelineArea extends StatelessWidget {
             width: 9,
             height: 18,
             child: Container(
-              decoration: const BoxDecoration(
-                color: kAccentBlue,
-                borderRadius: BorderRadius.all(Radius.circular(2)),
+              decoration: BoxDecoration(
+                color: colors.accentBlue,
+                borderRadius: const BorderRadius.all(Radius.circular(2)),
               ),
             ),
           ),
@@ -46,9 +48,9 @@ class TimelineArea extends StatelessWidget {
             width: 9,
             height: 18,
             child: Container(
-              decoration: const BoxDecoration(
-                color: kAccentBlue,
-                borderRadius: BorderRadius.all(Radius.circular(2)),
+              decoration: BoxDecoration(
+                color: colors.accentBlue,
+                borderRadius: const BorderRadius.all(Radius.circular(2)),
               ),
             ),
           ),
@@ -59,10 +61,16 @@ class TimelineArea extends StatelessWidget {
             right: 0,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: const [
-                SizedBox(height: 18, child: ColoredBox(color: Color(0xFFD9D9D9))),
-                SizedBox(height: 4),
-                SizedBox(height: 18, child: ColoredBox(color: Color(0xFFD9D9D9))),
+              children: [
+                SizedBox(
+                  height: 18,
+                  child: ColoredBox(color: colors.timelineClip),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 18,
+                  child: ColoredBox(color: colors.timelineClip),
+                ),
               ],
             ),
           ),
@@ -72,7 +80,7 @@ class TimelineArea extends StatelessWidget {
             top: 3,
             bottom: 3,
             width: 16,
-            child: const _TimelineScrollbar(),
+            child: _TimelineScrollbar(colors: colors),
           ),
         ],
       ),
@@ -81,15 +89,17 @@ class TimelineArea extends StatelessWidget {
 }
 
 class _TimelineScrollbar extends StatelessWidget {
-  const _TimelineScrollbar();
+  final ColorScheme colors;
+
+  const _TimelineScrollbar({required this.colors});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: kScrollbarBg,
+        color: colors.scrollbarBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF848484)),
+        border: Border.all(color: colors.border),
       ),
       child: Align(
         alignment: Alignment.topCenter,
@@ -98,11 +108,11 @@ class _TimelineScrollbar extends StatelessWidget {
           widthFactor: 0.75,
           child: Container(
             decoration: BoxDecoration(
-              color: kScrollbarThumb,
+              color: colors.scrollbarThumb,
               borderRadius: BorderRadius.circular(20),
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                  color: Color(0x73000000),
+                  color: colors.scrollbarShadow,
                   blurRadius: 3,
                   offset: Offset(0, 6),
                 ),

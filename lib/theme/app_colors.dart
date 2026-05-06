@@ -1,23 +1,35 @@
-import 'package:flutter/material.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-const Color kBgDark = Color.fromARGB(255, 31, 31, 31);
-const Color kBgPanel = Color.fromARGB(255, 45, 45, 45);
-const Color kBgTopBar = Color.fromARGB(255, 75, 75, 75);
-const Color kBgMenuItem = Color.fromARGB(255, 97, 97, 97);
-const Color kBgTrackNames = Color.fromARGB(255, 85, 85, 85);
-const Color kBgTrackItem = Color.fromARGB(255, 69, 69, 69);
-const Color kBgTracksHeader = Color.fromARGB(255, 42, 42, 42);
-const Color kBgMediaHeader = Color.fromARGB(255, 21, 21, 21);
-const Color kBgCompBar = Color.fromARGB(255, 0, 0, 0);
-const Color kBgTimeline = Color.fromARGB(255, 0, 0, 0);
-const Color kTimelineStripe = Color.fromARGB(255, 113, 113, 113);
-const Color kWorkArea = Color.fromARGB(255, 140, 140, 140);
-const Color kAccentBlue = Color.fromARGB(255, 0, 140, 255);
-const Color kViewport = Color.fromARGB(255, 28, 58, 112);
-const Color kBottomBar = Color.fromARGB(255, 126, 126, 126);
-const Color kScrollbarBg = Color.fromARGB(255, 217, 217, 217);
-const Color kScrollbarThumb = Color.fromARGB(255, 74, 74, 74);
-const Color kMediaTabActive = Color.fromARGB(255, 167, 167, 167);
-const Color kCompBtn = Color.fromARGB(255, 130, 130, 130);
-const Color kToolSelected = Color.fromARGB(255, 92, 92, 92);
-const Color kToolHovered = Color.fromARGB(255, 72, 72, 72);
+/// Extension on [ColorScheme] for editor-specific color tokens that don't map
+/// to standard shadcn semantic tokens.
+extension EditorColors on ColorScheme {
+  // Panels and surfaces.
+  Color get panel => muted;
+  Color get topBar => secondary;
+  Color get bottomBar => secondary;
+  Color get mediaHeader => background;
+  Color get compBar => background;
+
+  // Timeline.
+  Color get timeline => background;
+  Color get timelineStripe => muted;
+  Color get workArea => mutedForeground.withValues(alpha: 0.55);
+  Color get tracksHeader => card;
+  Color get trackNames => secondary;
+  Color get trackItem => muted;
+  Color get timelineClip => mutedForeground;
+  Color get iconSlot => background;
+
+  // Viewport.
+  Color get viewport => const Color(0xFF1C3A70);
+
+  // Editor accent and specialized chrome.
+  Color get accentBlue => primary;
+  Color get scrollbarBg => mutedForeground;
+  Color get scrollbarThumb => muted;
+  Color get scrollbarShadow => background.withValues(alpha: 0.55);
+
+  // Tool palette.
+  Color get toolSelected => accent;
+  Color get toolHovered => muted;
+}

@@ -1,17 +1,15 @@
 import 'package:animation_app/screens/main_window.dart';
-import 'package:flutter/material.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class AnimationApp extends StatelessWidget {
   const AnimationApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ShadcnApp(
       title: 'Animation App',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: false).copyWith(
-        scaffoldBackgroundColor: const Color(0xFF2D2D2D),
-      ),
+      theme: ThemeData.dark(colorScheme: ColorSchemes.darkZinc),
       home: const MainWindow(),
     );
   }
