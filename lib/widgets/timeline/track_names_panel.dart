@@ -59,11 +59,9 @@ class TrackNamesPanel extends StatelessWidget {
                 ),
                 SizedBox(
                   width: 23,
-                  child: SvgPicture.asset(CustomIcon.eye, width: 19),
+                  child: SvgPicture.asset(CustomIcon.fx, width: 19),
                 ),
                 const SizedBox(width: 6),
-                const SizedBox(width: 18),
-                const SizedBox(width: 8),
                 const SizedBox(
                   width: 65,
                   child: Text(
@@ -144,8 +142,6 @@ class TrackItem extends StatelessWidget {
             child: SvgPicture.asset(CustomIcon.fx, width: 14),
           ),
           const SizedBox(width: 6),
-          _IconBox(width: 18, child: const SizedBox()),
-          const SizedBox(width: 8),
           Container(
             width: 65,
             height: 13,

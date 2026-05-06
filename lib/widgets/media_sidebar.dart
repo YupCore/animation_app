@@ -1,6 +1,5 @@
 import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/icons.dart';
-import 'package:animation_app/widgets/shared/app_icon_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -65,12 +64,7 @@ class _MediaHeader extends StatelessWidget {
               color: kBgPanel,
               borderRadius: BorderRadius.circular(2),
             ),
-            child: AppIconButton(
-              CustomIcon.fx,
-              tooltip: 'Effect Library',
-              hoverGlow: true,
-              size: 16,
-            ),
+            child: SvgPicture.asset(CustomIcon.fx, fit: BoxFit.scaleDown),
           ),
         ],
       ),
