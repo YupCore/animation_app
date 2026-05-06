@@ -37,11 +37,7 @@ final List<_ToolDef?> _tools = [
 ];
 
 class Toolbar extends StatefulWidget {
-  const Toolbar({
-    super.key,
-    this.onToolChanged,
-    this.onColorsChanged,
-  });
+  const Toolbar({super.key, this.onToolChanged, this.onColorsChanged});
 
   final ValueChanged<int>? onToolChanged;
   final ValueChanged<ToolbarColorSnapshot>? onColorsChanged;
@@ -51,24 +47,34 @@ class Toolbar extends StatefulWidget {
 }
 
 class _ToolbarState extends State<Toolbar> {
+  static const String _colorPickerRegionGroup = 'toolbar-color-picker';
+
   int _selectedTool = 0;
   late final ToolbarColorState _colorState;
+  final GlobalKey<OverlayHandlerStateMixin> _pickerOverlayKey =
+      GlobalKey<OverlayHandlerStateMixin>(debugLabel: 'toolbar-color-picker');
+
+  // Popover reuse: track the open picker so clicking the other swatch
+  // just switches slot instead of close-then-reopen.
+  OverlayCompleter<void>? _pickerCompleter;
+  ColorSlot _pickerSlot = ColorSlot.primary;
+  ValueNotifier<ColorDerivative>? _pickerValueNotifier;
 
   @override
   void initState() {
     super.initState();
     _colorState = ToolbarColorState();
-    _colorState.addListener(_notifyColorsChanged);
+    _colorState.addListener(_onColorStateChanged);
   }
 
   @override
   void dispose() {
-    _colorState.removeListener(_notifyColorsChanged);
+    _colorState.removeListener(_onColorStateChanged);
+    _pickerValueNotifier?.dispose();
     super.dispose();
   }
 
-  void _notifyColorsChanged() {
-    setState(() {});
+  void _onColorStateChanged() {
     widget.onColorsChanged?.call(_colorState.toSnapshot());
   }
 
@@ -78,23 +84,54 @@ class _ToolbarState extends State<Toolbar> {
   }
 
   void _openColorPicker(BuildContext context, ColorSlot slot) {
+    // If a popover is already open, just switch its slot/value.
+    if (_pickerCompleter != null && !_pickerCompleter!.isCompleted) {
+      _pickerSlot = slot;
+      _colorState.setActiveSlot(slot);
+      _pickerOverlayKey.currentState?.anchorContext = context;
+      _pickerValueNotifier?.value = slot == ColorSlot.primary
+          ? _colorState.primary
+          : _colorState.secondary;
+      return;
+    }
+
+    _pickerSlot = slot;
     _colorState.setActiveSlot(slot);
-    showPopover(
+
+    _pickerValueNotifier?.dispose();
+    _pickerValueNotifier = ValueNotifier(
+      slot == ColorSlot.primary ? _colorState.primary : _colorState.secondary,
+    );
+
+    _pickerCompleter = showPopover(
       context: context,
       alignment: Alignment.topLeft,
       anchorAlignment: Alignment.topRight,
+      key: _pickerOverlayKey,
       widthConstraint: PopoverConstraint.intrinsic,
       heightConstraint: PopoverConstraint.flexible,
+      modal: false,
+      regionGroupId: _colorPickerRegionGroup,
       builder: (context) => ColorPickerPanel(
-        value: slot == ColorSlot.primary ? _colorState.primary : _colorState.secondary,
+        value: slot == ColorSlot.primary
+            ? _colorState.primary
+            : _colorState.secondary,
+        externalValue: _pickerValueNotifier,
         onChanging: (color) {
-          _colorState.setSlotColor(slot, color, commit: false);
+          _colorState.setSlotColor(_pickerSlot, color, commit: false);
         },
         onChanged: (color) {
-          _colorState.setSlotColor(slot, color, commit: true);
+          _colorState.setSlotColor(_pickerSlot, color, commit: true);
         },
       ),
     );
+
+    // Clean up when the popover closes.
+    _pickerCompleter!.animationFuture.then((_) {
+      _pickerCompleter = null;
+      _pickerValueNotifier?.dispose();
+      _pickerValueNotifier = null;
+    });
   }
 
   void _applyHistoryColor(ColorDerivative color) {
@@ -119,11 +156,20 @@ class _ToolbarState extends State<Toolbar> {
             const SizedBox(height: 13),
             const SectionLabel('COLORS'),
             const SizedBox(height: 13),
-            _buildColorSwatch(colors),
+            TapRegion(
+              groupId: _colorPickerRegionGroup,
+              child: ListenableBuilder(
+                listenable: _colorState.colorListenable,
+                builder: (context, _) => _buildColorSwatch(colors),
+              ),
+            ),
             const SizedBox(height: 13),
             const SectionLabel('Last Used'),
             const SizedBox(height: 13),
-            _buildLastUsedGrid(colors),
+            ListenableBuilder(
+              listenable: _colorState.historyListenable,
+              builder: (context, _) => _buildLastUsedGrid(colors),
+            ),
           ],
         ),
       ),
@@ -176,7 +222,8 @@ class _ToolbarState extends State<Toolbar> {
             child: _ColorSwatch(
               color: _colorState.secondary,
               tooltip: 'Secondary color',
-              onTap: (context) => _openColorPicker(context, ColorSlot.secondary),
+              onTap: (context) =>
+                  _openColorPicker(context, ColorSlot.secondary),
             ),
           ),
           Positioned(
@@ -187,9 +234,7 @@ class _ToolbarState extends State<Toolbar> {
               hoverGlow: true,
               size: 24,
               tooltip: 'Swap colors',
-              onClick: () {
-                setState(() => _colorState.swapPrimarySecondary());
-              },
+              onClick: () => _colorState.swapPrimarySecondary(),
             ),
           ),
           Positioned(
@@ -206,23 +251,20 @@ class _ToolbarState extends State<Toolbar> {
     return Wrap(
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
-      children: List.generate(
-        12,
-        (i) {
-          final color = i < _colorState.lastUsed.length ? _colorState.lastUsed[i] : null;
-          return SizedBox.square(
-            dimension: AppDims.toolSize,
-            child: color != null
-                ? GestureDetector(
-                    onTap: () => _applyHistoryColor(color),
-                    child: ColoredBox(
-                      color: color.toColor(),
-                    ),
-                  )
-                : ColoredBox(color: colors.timelineClip),
-          );
-        },
-      ),
+      children: List.generate(12, (i) {
+        final color = i < _colorState.lastUsed.length
+            ? _colorState.lastUsed[i]
+            : null;
+        return SizedBox.square(
+          dimension: AppDims.toolSize,
+          child: color != null
+              ? GestureDetector(
+                  onTap: () => _applyHistoryColor(color),
+                  child: ColoredBox(color: color.toColor()),
+                )
+              : ColoredBox(color: colors.timelineClip),
+        );
+      }),
     );
   }
 }

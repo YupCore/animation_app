@@ -19,3 +19,6 @@ args = ["mcp-server"]
 env = {}
 startup_timeout_sec = 20
 tool_timeout_sec = 60
+
+[features]
+codex_hooks = true
