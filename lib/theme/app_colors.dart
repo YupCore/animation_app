@@ -42,5 +42,5 @@ extension EditorColors on ColorScheme {
   // Tool palette.
   Color get toolSlot => background;
   Color get toolSelected => _accentSurface(secondary, Colors.white, 0.25);
-  Color get toolHovered => _accentSurface(secondary, Colors.white, 0.05);
+  Color get toolHovered => _accentSurface(secondary, Colors.white, 0.08);
 }

@@ -31,158 +31,177 @@ class TopPanel extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Menubar(
-                border: false,
-                children: [
-                  MenuButton(
-                    subMenu: [
+              child: SizedBox(
+                height: AppDims.topBarHeight,
+                child: ComponentTheme<MenubarButtonTheme>(
+                  data: MenubarButtonTheme(
+                    padding: (context, states, value) => EdgeInsets.zero,
+                    decoration: (context, states, value) {
+                      final colors = ColorScheme.of(context);
+                      final hovered =
+                          states.contains(WidgetState.hovered) ||
+                          states.contains(WidgetState.focused) ||
+                          states.contains(WidgetState.selected);
+
+                      return BoxDecoration(
+                        color: hovered ? colors.toolHovered : colors.menuItem,
+                      );
+                    },
+                  ),
+                  child: Menubar(
+                    border: false,
+                    children: [
                       MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('New Composition'),
+                        subMenu: [
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('New Composition'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Open...'),
+                          ),
+                          const MenuDivider(),
+                          MenuButton(
+                            trailing: Text('Ctrl+S').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Save'),
+                          ),
+                          MenuButton(
+                            trailing: Text('Ctrl+Shift+S').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Save As...'),
+                          ),
+                          const MenuDivider(),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Export'),
+                          ),
+                        ],
+                        child: const _TopMenuText('File'),
                       ),
                       MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Open...'),
+                        subMenu: [
+                          MenuButton(
+                            trailing: Text('Ctrl+Z').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Undo'),
+                          ),
+                          MenuButton(
+                            trailing: Text('Ctrl+Y').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Redo'),
+                          ),
+                          const MenuDivider(),
+                          MenuButton(
+                            trailing: Text('Ctrl+X').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Cut'),
+                          ),
+                          MenuButton(
+                            trailing: Text('Ctrl+C').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Copy'),
+                          ),
+                          MenuButton(
+                            trailing: Text('Ctrl+V').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Paste'),
+                          ),
+                        ],
+                        child: const _TopMenuText('Edit'),
                       ),
-                      const MenuDivider(),
                       MenuButton(
-                        trailing: Text('Ctrl+S').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Save'),
+                        subMenu: [
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('New Layer'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Duplicate Layer'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Delete Layer'),
+                          ),
+                          const MenuDivider(),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Merge Down'),
+                          ),
+                        ],
+                        child: const _TopMenuText('Layer'),
                       ),
                       MenuButton(
-                        trailing: Text('Ctrl+Shift+S').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Save As...'),
+                        subMenu: [
+                          MenuButton(
+                            trailing: Text('Ctrl+A').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Select All'),
+                          ),
+                          MenuButton(
+                            trailing: Text('Ctrl+D').textSmall().muted(),
+                            onPressed: (ctx) {},
+                            child: const Text('Deselect All'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Invert Selection'),
+                          ),
+                        ],
+                        child: const _TopMenuText('Selection'),
                       ),
-                      const MenuDivider(),
                       MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Export'),
+                        subMenu: [
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Blur'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Glow'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Color Correction'),
+                          ),
+                        ],
+                        child: const _TopMenuText('Effects'),
+                      ),
+                      MenuButton(
+                        subMenu: [
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Timeline'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Media Library'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Properties'),
+                          ),
+                        ],
+                        child: const _TopMenuText('Windows'),
+                      ),
+                      MenuButton(
+                        subMenu: [
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('Documentation'),
+                          ),
+                          MenuButton(
+                            onPressed: (ctx) {},
+                            child: const Text('About'),
+                          ),
+                        ],
+                        child: const _TopMenuText('Help'),
                       ),
                     ],
-                    child: const _TopMenuText('File'),
                   ),
-                  MenuButton(
-                    subMenu: [
-                      MenuButton(
-                        trailing: Text('Ctrl+Z').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Undo'),
-                      ),
-                      MenuButton(
-                        trailing: Text('Ctrl+Y').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Redo'),
-                      ),
-                      const MenuDivider(),
-                      MenuButton(
-                        trailing: Text('Ctrl+X').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Cut'),
-                      ),
-                      MenuButton(
-                        trailing: Text('Ctrl+C').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Copy'),
-                      ),
-                      MenuButton(
-                        trailing: Text('Ctrl+V').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Paste'),
-                      ),
-                    ],
-                    child: const _TopMenuText('Edit'),
-                  ),
-                  MenuButton(
-                    subMenu: [
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('New Layer'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Duplicate Layer'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Delete Layer'),
-                      ),
-                      const MenuDivider(),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Merge Down'),
-                      ),
-                    ],
-                    child: const _TopMenuText('Layer'),
-                  ),
-                  MenuButton(
-                    subMenu: [
-                      MenuButton(
-                        trailing: Text('Ctrl+A').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Select All'),
-                      ),
-                      MenuButton(
-                        trailing: Text('Ctrl+D').textSmall().muted(),
-                        onPressed: (ctx) {},
-                        child: const Text('Deselect All'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Invert Selection'),
-                      ),
-                    ],
-                    child: const _TopMenuText('Selection'),
-                  ),
-                  MenuButton(
-                    subMenu: [
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Blur'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Glow'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Color Correction'),
-                      ),
-                    ],
-                    child: const _TopMenuText('Effects'),
-                  ),
-                  MenuButton(
-                    subMenu: [
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Timeline'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Media Library'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Properties'),
-                      ),
-                    ],
-                    child: const _TopMenuText('Windows'),
-                  ),
-                  MenuButton(
-                    subMenu: [
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('Documentation'),
-                      ),
-                      MenuButton(
-                        onPressed: (ctx) {},
-                        child: const Text('About'),
-                      ),
-                    ],
-                    child: const _TopMenuText('Help'),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
@@ -199,13 +218,21 @@ class _TopMenuText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      textAlign: TextAlign.center,
-      style: GoogleFonts.inter(
-        color: ColorScheme.of(context).foreground,
-        fontSize: 16,
-        fontWeight: FontWeight.w400,
+    return SizedBox(
+      height: AppDims.topBarHeight,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              color: ColorScheme.of(context).foreground,
+              fontSize: 16,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
       ),
     );
   }

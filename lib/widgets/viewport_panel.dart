@@ -89,6 +89,8 @@ class _CompositionBar extends StatelessWidget {
 }
 
 class _CompositionTab extends StatelessWidget {
+  static const double _horizontalPadding = 7;
+
   final bool selected;
   final VoidCallback onPressed;
   final Widget child;
@@ -103,9 +105,12 @@ class _CompositionTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
 
-    return SizedBox(
-      width: 96,
-      height: 25,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: 96,
+        minHeight: 25,
+        maxHeight: 25,
+      ),
       child: Button(
         onPressed: onPressed,
         style: ButtonStyle(
@@ -115,7 +120,7 @@ class _CompositionTab extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppDims.radius),
             ),
             padding: (context, states, padding) =>
-                const EdgeInsets.fromLTRB(7, 0, 6, 0),
+                const EdgeInsets.symmetric(horizontal: _horizontalPadding),
           ),
           density: ButtonDensity.normal,
         ),
