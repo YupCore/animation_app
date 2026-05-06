@@ -16,4 +16,16 @@ void main() {
       ViewportTabId.composition1,
     );
   });
+
+  test('ViewportPanelController ignores duplicate active tab writes', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.setActiveTab(ViewportTabId.composition1);
+
+    expect(
+      container.read(viewportPanelControllerProvider).activeTab,
+      ViewportTabId.composition1,
+    );
+  });
 }

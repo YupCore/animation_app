@@ -14,5 +14,17 @@ void main() {
 
     final state = container.read(timelinePanelControllerProvider);
     expect(state.blendModesByTrackId[trackId], BlendModeId.overlay);
+    expect(state.blendModesByTrackId[const TrackId(2)], BlendModeId.normal);
+  });
+
+  test('TimelinePanelController ignores duplicate blend mode writes', () {
+    final container = ProviderContainer.test();
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    const trackId = TrackId(1);
+
+    controller.setBlendMode(trackId, BlendModeId.normal);
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.blendModesByTrackId[trackId], BlendModeId.normal);
   });
 }

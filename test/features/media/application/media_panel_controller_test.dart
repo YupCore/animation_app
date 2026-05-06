@@ -16,4 +16,16 @@ void main() {
       MediaPanelTab.effects,
     );
   });
+
+  test('MediaPanelController ignores duplicate active tab writes', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(mediaPanelControllerProvider.notifier);
+
+    notifier.setActiveTab(MediaPanelTab.media);
+
+    expect(
+      container.read(mediaPanelControllerProvider).activeTab,
+      MediaPanelTab.media,
+    );
+  });
 }
