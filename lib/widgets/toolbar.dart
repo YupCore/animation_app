@@ -124,12 +124,24 @@ class _ToolbarState extends State<Toolbar> {
           Positioned(
             left: 56,
             top: 0,
-            child: _ColorSquare(color: _primaryColor!.toColor()),
+            child: _ToolbarColorInput(
+              value: _primaryColor!,
+              tooltip: 'Primary color',
+              onChanged: (value) {
+                setState(() => _primaryColor = value);
+              },
+            ),
           ),
           Positioned(
             left: 83,
             top: 29,
-            child: _ColorSquare(color: _secondaryColor!.toColor()),
+            child: _ToolbarColorInput(
+              value: _secondaryColor!,
+              tooltip: 'Secondary color',
+              onChanged: (value) {
+                setState(() => _secondaryColor = value);
+              },
+            ),
           ),
           Positioned(
             left: 97,
@@ -186,25 +198,67 @@ class _ToolbarLabel extends StatelessWidget {
   }
 }
 
-class _ColorSquare extends StatelessWidget {
-  final Color color;
+class _ToolbarColorInput extends StatelessWidget {
+  final ColorDerivative value;
+  final String tooltip;
+  final ValueChanged<ColorDerivative> onChanged;
 
-  const _ColorSquare({required this.color});
+  const _ToolbarColorInput({
+    required this.value,
+    required this.tooltip,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: AppDims.toolSize,
-      height: AppDims.toolSize,
-      decoration: BoxDecoration(
-        color: color,
-        border: Border.all(color: ColorScheme.of(context).background, width: 2),
-      ),
-      foregroundDecoration: BoxDecoration(
-        border: Border.all(
-          color: ColorScheme.of(context).foreground.withValues(alpha: 0.2),
-          width: 2,
+    return Tooltip(
+      tooltip: (context) => Text(tooltip),
+      child: ControlledColorInput(
+        initialValue: value,
+        onChanged: onChanged,
+        onChanging: onChanged,
+
+        // Keeps your toolbar clean.
+        showLabel: false,
+
+        // Most useful for editor colors.
+        showAlpha: true,
+
+        // Desktop/editor-style popover instead of a full dialog.
+        promptMode: PromptMode.popover,
+
+        // Usually fits better in a narrow vertical toolbar.
+        orientation: Axis.vertical,
+
+        // Nice for an animation/image editor.
+        enableEyeDropper: true,
+
+        // Start on HEX because precise color entry is useful.
+        initialMode: ColorPickerMode.hex,
+
+        // This is the important part:
+        // your own swatch stays the visible trigger.
+        placeholder: Container(
+          width: AppDims.toolSize,
+          height: AppDims.toolSize,
+          decoration: BoxDecoration(
+            color: value.toColor(),
+            border: Border.all(
+              color: ColorScheme.of(context).background,
+              width: 2,
+            ),
+          ),
+          foregroundDecoration: BoxDecoration(
+            border: Border.all(
+              color: ColorScheme.of(context).foreground.withValues(alpha: 0.2),
+              width: 2,
+            ),
+          ),
         ),
+
+        popoverAnchorAlignment: Alignment.topRight,
+        popoverAlignment: Alignment.topLeft,
+        popoverPadding: const EdgeInsets.all(8),
       ),
     );
   }

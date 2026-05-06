@@ -12,6 +12,7 @@ class AnimationApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(
         colorScheme: ColorSchemes.darkZinc,
+        platform: TargetPlatform.windows,
         typography: Typography.geist(
           sans: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
           base: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
