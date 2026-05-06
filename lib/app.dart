@@ -1,4 +1,5 @@
 import 'package:animation_app/screens/main_window.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class AnimationApp extends StatelessWidget {
@@ -9,7 +10,17 @@ class AnimationApp extends StatelessWidget {
     return ShadcnApp(
       title: 'Animation App',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(colorScheme: ColorSchemes.darkZinc),
+      theme: ThemeData.dark(
+        colorScheme: ColorSchemes.darkZinc,
+        typography: Typography.geist(
+          sans: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
+          base: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
+          textSmall: GoogleFonts.inter(
+            fontSize: 16,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+      ),
       home: const MainWindow(),
     );
   }

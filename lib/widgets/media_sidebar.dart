@@ -1,4 +1,5 @@
 import 'package:animation_app/theme/app_colors.dart';
+import 'package:animation_app/theme/app_dimensions.dart';
 import 'package:animation_app/theme/icons.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -49,31 +50,77 @@ class _MediaHeader extends StatelessWidget {
     final colors = ColorScheme.of(context);
 
     return SizedBox(
-      height: 33,
+      height: AppDims.editorTabBarHeight,
       child: ColoredBox(
         color: colors.mediaHeader,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-          child: TabList(
-            index: activeTab,
-            onChanged: onTabChanged,
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2.5),
+          child: Row(
             children: [
-              TabItem(
+              _MediaTab(
+                selected: activeTab == 0,
+                width: 114,
+                onPressed: () => onTabChanged(0),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SvgPicture.asset(CustomIcon.picture, width: 16, height: 16),
+                    SvgPicture.asset(CustomIcon.picture, width: 22, height: 22),
                     const SizedBox(width: 6),
-                    const Text('Media'),
+                    const Text('Media').bold.xSmall.foreground,
                   ],
                 ),
               ),
-              TabItem(
-                child: SvgPicture.asset(CustomIcon.fx, width: 16, height: 16),
+              const SizedBox(width: 5),
+              _MediaTab(
+                selected: activeTab == 1,
+                width: 28,
+                onPressed: () => onTabChanged(1),
+                child: SvgPicture.asset(CustomIcon.fx, width: 22, height: 22),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MediaTab extends StatelessWidget {
+  final bool selected;
+  final double width;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  const _MediaTab({
+    required this.selected,
+    required this.width,
+    required this.onPressed,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
+    return SizedBox(
+      width: width,
+      height: 28,
+      child: Button(
+        onPressed: onPressed,
+        style: ButtonStyle(
+          variance: ButtonVariance.ghost.copyWith(
+            decoration: (context, states, decoration) => BoxDecoration(
+              color: selected || states.hovered
+                  ? colors.mediaTabActive
+                  : colors.mediaTabInactive,
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            ),
+            padding: (context, states, padding) =>
+                const EdgeInsets.symmetric(horizontal: 5),
+          ),
+          density: ButtonDensity.compact,
+        ),
+        child: child,
       ),
     );
   }

@@ -1,4 +1,6 @@
 import 'package:animation_app/theme/app_colors.dart';
+import 'package:animation_app/theme/app_dimensions.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TopPanel extends StatelessWidget {
@@ -9,16 +11,24 @@ class TopPanel extends StatelessWidget {
     final colors = ColorScheme.of(context);
 
     return SizedBox(
-      height: 35,
+      height: AppDims.topBarHeight,
       child: ColoredBox(
         color: colors.topBar,
         child: Row(
           children: [
             Container(
-              width: 35,
-              color: colors.primary,
+              width: AppDims.topBarHeight,
+              color: colors.foreground,
               alignment: Alignment.center,
-              child: const Text('AA').black.small.primaryForeground,
+              child: Text(
+                'AA',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.gravitasOne(
+                  color: colors.background,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
             ),
             Expanded(
               child: Menubar(
@@ -51,7 +61,7 @@ class TopPanel extends StatelessWidget {
                         child: const Text('Export'),
                       ),
                     ],
-                    child: const Text('File'),
+                    child: const _TopMenuText('File'),
                   ),
                   MenuButton(
                     subMenu: [
@@ -82,7 +92,7 @@ class TopPanel extends StatelessWidget {
                         child: const Text('Paste'),
                       ),
                     ],
-                    child: const Text('Edit'),
+                    child: const _TopMenuText('Edit'),
                   ),
                   MenuButton(
                     subMenu: [
@@ -104,7 +114,7 @@ class TopPanel extends StatelessWidget {
                         child: const Text('Merge Down'),
                       ),
                     ],
-                    child: const Text('Layer'),
+                    child: const _TopMenuText('Layer'),
                   ),
                   MenuButton(
                     subMenu: [
@@ -123,7 +133,7 @@ class TopPanel extends StatelessWidget {
                         child: const Text('Invert Selection'),
                       ),
                     ],
-                    child: const Text('Selection'),
+                    child: const _TopMenuText('Selection'),
                   ),
                   MenuButton(
                     subMenu: [
@@ -140,7 +150,7 @@ class TopPanel extends StatelessWidget {
                         child: const Text('Color Correction'),
                       ),
                     ],
-                    child: const Text('Effects'),
+                    child: const _TopMenuText('Effects'),
                   ),
                   MenuButton(
                     subMenu: [
@@ -157,7 +167,7 @@ class TopPanel extends StatelessWidget {
                         child: const Text('Properties'),
                       ),
                     ],
-                    child: const Text('Windows'),
+                    child: const _TopMenuText('Windows'),
                   ),
                   MenuButton(
                     subMenu: [
@@ -170,13 +180,32 @@ class TopPanel extends StatelessWidget {
                         child: const Text('About'),
                       ),
                     ],
-                    child: const Text('Help'),
+                    child: const _TopMenuText('Help'),
                   ),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TopMenuText extends StatelessWidget {
+  final String text;
+
+  const _TopMenuText(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: GoogleFonts.inter(
+        color: ColorScheme.of(context).foreground,
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
       ),
     );
   }

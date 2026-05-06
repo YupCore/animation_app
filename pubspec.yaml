@@ -33,6 +33,7 @@ dependencies:
 
   shadcn_flutter:
   flutter_svg: ^2.2.4
+  google_fonts: ^6.3.3
 
 dev_dependencies:
   flutter_test:

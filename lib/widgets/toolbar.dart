@@ -3,6 +3,7 @@ import 'package:animation_app/theme/app_dimensions.dart';
 import 'package:animation_app/theme/icons.dart';
 import 'package:animation_app/widgets/shared/app_icon_button.dart';
 import 'package:animation_app/widgets/shared/section_label.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class _ToolDef {
@@ -65,7 +66,7 @@ class _ToolbarState extends State<Toolbar> {
     _ensureColorInputs(colors);
 
     return Container(
-      width: 150,
+      width: AppDims.toolbarWidth,
       color: colors.panel,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(5, 13, 5, 5),
@@ -78,9 +79,9 @@ class _ToolbarState extends State<Toolbar> {
             const SizedBox(height: 13),
             const SectionLabel('COLORS'),
             const SizedBox(height: 13),
-            _buildColorSwatch(),
+            _buildColorSwatch(colors),
             const SizedBox(height: 13),
-            const SectionLabel('Last used'),
+            const SectionLabel('Last Used'),
             const SizedBox(height: 13),
             _buildLastUsedGrid(colors),
           ],
@@ -113,42 +114,41 @@ class _ToolbarState extends State<Toolbar> {
     );
   }
 
-  Widget _buildColorSwatch() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Text('Primary').bold.small,
-            const Spacer(),
-            AppIconButton(
+  Widget _buildColorSwatch(ColorScheme colors) {
+    return SizedBox(
+      height: 92,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Positioned(left: 0, top: 19, child: _ToolbarLabel('Primary')),
+          Positioned(
+            left: 56,
+            top: 0,
+            child: _ColorSquare(color: _primaryColor!.toColor()),
+          ),
+          Positioned(
+            left: 83,
+            top: 29,
+            child: _ColorSquare(color: _secondaryColor!.toColor()),
+          ),
+          Positioned(
+            left: 97,
+            top: 4,
+            child: AppIconButton(
               CustomIcon.convert,
               hoverGlow: true,
-              size: 20,
+              size: 24,
               tooltip: 'Swap colors',
               onClick: _swapColors,
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ColorInput(
-          value: _primaryColor!,
-          onChanged: (c) => setState(() => _primaryColor = c),
-          showAlpha: false,
-          enableEyeDropper: false,
-          showHistory: false,
-        ),
-        const SizedBox(height: 10),
-        const Text('Secondary').bold.small,
-        const SizedBox(height: 6),
-        ColorInput(
-          value: _secondaryColor!,
-          onChanged: (c) => setState(() => _secondaryColor = c),
-          showAlpha: false,
-          enableEyeDropper: false,
-          showHistory: false,
-        ),
-      ],
+          ),
+          Positioned(
+            left: 12,
+            top: 48,
+            child: const _ToolbarLabel('Secondary'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -158,10 +158,52 @@ class _ToolbarState extends State<Toolbar> {
       runSpacing: AppDims.gapSm,
       children: List.generate(
         12,
-        (_) => Container(
-          width: AppDims.toolSize,
-          height: AppDims.toolSize,
-          color: colors.muted,
+        (_) => SizedBox.square(
+          dimension: AppDims.toolSize,
+          child: ColoredBox(color: colors.timelineClip),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolbarLabel extends StatelessWidget {
+  final String text;
+
+  const _ToolbarLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: GoogleFonts.inriaSans(
+        color: ColorScheme.of(context).foreground,
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+class _ColorSquare extends StatelessWidget {
+  final Color color;
+
+  const _ColorSquare({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: AppDims.toolSize,
+      height: AppDims.toolSize,
+      decoration: BoxDecoration(
+        color: color,
+        border: Border.all(color: ColorScheme.of(context).background, width: 2),
+      ),
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(
+          color: ColorScheme.of(context).foreground.withValues(alpha: 0.2),
+          width: 2,
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:animation_app/theme/app_colors.dart';
+import 'package:animation_app/theme/app_dimensions.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class ViewportPanel extends StatefulWidget {
@@ -44,17 +45,57 @@ class _CompositionBar extends StatelessWidget {
     final colors = ColorScheme.of(context);
 
     return SizedBox(
-      height: 33,
+      height: AppDims.editorTabBarHeight,
       child: ColoredBox(
         color: colors.compBar,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: TabList(
-            index: activeTab,
-            onChanged: onTabChanged,
-            children: const [TabItem(child: Text('Composition 1'))],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: _CompositionTab(
+              selected: activeTab == 0,
+              onPressed: () => onTabChanged(0),
+              child: const Text('Composition 1').xSmall.foreground,
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CompositionTab extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  const _CompositionTab({
+    required this.selected,
+    required this.onPressed,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+
+    return SizedBox(
+      width: 96,
+      height: 25,
+      child: Button(
+        onPressed: onPressed,
+        style: ButtonStyle(
+          variance: ButtonVariance.ghost.copyWith(
+            decoration: (context, states, decoration) => BoxDecoration(
+              color: selected || states.hovered ? colors.compTab : colors.muted,
+              borderRadius: BorderRadius.circular(AppDims.radius),
+            ),
+            padding: (context, states, padding) =>
+                const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          density: ButtonDensity.compact,
+        ),
+        child: child,
       ),
     );
   }

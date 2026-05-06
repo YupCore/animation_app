@@ -1,3 +1,4 @@
+import 'package:animation_app/theme/app_colors.dart';
 import 'package:animation_app/theme/app_dimensions.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -73,14 +74,25 @@ class _FillIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final tint = preserveIconColors ? null : iconColor ?? colors.foreground;
+    final background = selected ? colors.toolSelected : colors.toolSlot;
 
     return SizedBox(
       width: size,
       height: size,
-      child: Toggle(
-        value: selected,
-        onChanged: (_) => onPressed?.call(),
-        style: const ButtonStyle.ghost(density: ButtonDensity.icon),
+      child: Button(
+        onPressed: onPressed,
+        style: ButtonStyle(
+          variance: ButtonVariance.ghost.copyWith(
+            decoration: (context, states, decoration) => BoxDecoration(
+              color: states.hovered && !selected
+                  ? colors.toolHovered
+                  : background,
+              borderRadius: BorderRadius.circular(AppDims.radius),
+            ),
+            padding: (context, states, padding) => EdgeInsets.zero,
+          ),
+          density: ButtonDensity.icon,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(4),
           child: SvgPicture.asset(
