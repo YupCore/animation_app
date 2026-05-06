@@ -84,7 +84,7 @@ class _ToolbarState extends State<Toolbar> {
       alignment: Alignment.topLeft,
       anchorAlignment: Alignment.topRight,
       widthConstraint: PopoverConstraint.intrinsic,
-      heightConstraint: PopoverConstraint.intrinsic,
+      heightConstraint: PopoverConstraint.flexible,
       builder: (context) => ColorPickerPanel(
         value: slot == ColorSlot.primary ? _colorState.primary : _colorState.secondary,
         onChanging: (color) {

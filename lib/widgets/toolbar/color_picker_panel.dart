@@ -48,10 +48,15 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
   Widget build(BuildContext context) {
     final radius = Theme.of(context).radiusSmRadius;
 
-    return SurfaceCard(
+    final colors = ColorScheme.of(context);
+    return Container(
+      width: 252,
       padding: const EdgeInsets.all(12),
-      child: SizedBox(
-        width: 240,
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.muted),
+      ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -217,7 +222,6 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
             ),
           ],
         ),
-      ),
     );
   }
 }
