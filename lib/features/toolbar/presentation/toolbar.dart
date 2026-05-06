@@ -5,7 +5,6 @@ import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
 import 'package:animation_app/features/toolbar/application/color_state.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class _ToolDef {
@@ -146,16 +145,21 @@ class _ToolbarState extends State<Toolbar> {
       width: AppDims.toolbarWidth,
       color: colors.panel,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(5, 13, 5, 5),
+        padding: const EdgeInsets.fromLTRB(
+          AppDims.panelPad,
+          AppDims.sectionGap,
+          AppDims.panelPad,
+          AppDims.panelPad,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SectionLabel('TOOLS'),
-            const SizedBox(height: 13),
+            const SizedBox(height: AppDims.sectionGap),
             _buildToolGrid(),
-            const SizedBox(height: 13),
+            const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('COLORS'),
-            const SizedBox(height: 13),
+            const SizedBox(height: AppDims.sectionGap),
             TapRegion(
               groupId: _colorPickerRegionGroup,
               child: ListenableBuilder(
@@ -163,9 +167,9 @@ class _ToolbarState extends State<Toolbar> {
                 builder: (context, _) => _buildColorSwatch(colors),
               ),
             ),
-            const SizedBox(height: 13),
+            const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('Last Used'),
-            const SizedBox(height: 13),
+            const SizedBox(height: AppDims.sectionGap),
             ListenableBuilder(
               listenable: _colorState.historyListenable,
               builder: (context, _) => _buildLastUsedGrid(colors),
@@ -206,7 +210,7 @@ class _ToolbarState extends State<Toolbar> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          const Positioned(left: 0, top: 19, child: _ToolbarLabel('Primary')),
+          const Positioned(left: 0, top: 19, child: SectionLabel('Primary')),
           Positioned(
             left: 56,
             top: 0,
@@ -237,11 +241,7 @@ class _ToolbarState extends State<Toolbar> {
               onClick: () => _colorState.swapPrimarySecondary(),
             ),
           ),
-          Positioned(
-            left: 12,
-            top: 48,
-            child: const _ToolbarLabel('Secondary'),
-          ),
+          Positioned(left: 12, top: 48, child: const SectionLabel('Secondary')),
         ],
       ),
     );
@@ -265,25 +265,6 @@ class _ToolbarState extends State<Toolbar> {
               : ColoredBox(color: colors.timelineClip),
         );
       }),
-    );
-  }
-}
-
-class _ToolbarLabel extends StatelessWidget {
-  final String text;
-
-  const _ToolbarLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      textAlign: TextAlign.center,
-      style: GoogleFonts.inriaSans(
-        color: ColorScheme.of(context).foreground,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-      ),
     );
   }
 }
@@ -326,4 +307,3 @@ class _ColorSwatch extends StatelessWidget {
     );
   }
 }
-

@@ -1,14 +1,44 @@
 class AppDims {
   AppDims._();
 
+  // Core control sizing.
   static const double toolSize = 40;
   static const double iconSm = 18;
-  static const double topBarHeight = 45;
-  static const double toolbarWidth = 150;
-  static const double editorTabBarHeight = 33;
   static const double radius = 4;
   static const double radiusSm = 2;
+
+  // Shell layout.
+  static const double topBarHeight = 45;
+  static const double shellBottomBarHeight = 34;
+
+  // Sidebars and panes.
+  static const double toolbarWidth = 150;
+  static const double mediaSidebarWidth = 500;
+  static const double timelinePanelHeight = 256;
+  static const double timelineTrackNamesWidth = 280;
+
+  // Header/tab bars.
+  static const double editorTabBarHeight = 33;
+  static const double mediaTabHeight = 28;
+  static const double compositionTabHeight = 25;
+  static const double compositionTabMinWidth = 96;
+
+  // Spacing scale.
   static const double gapSm = 5;
   static const double gapMd = 6;
+  static const double gapLg = 8;
+  static const double gapXl = 10;
+  static const double sectionGap = 13;
+
+  // Shared paddings.
   static const double panelPad = 5;
+  static const double panelPadMd = 7;
+  static const double panelPadLg = 12;
+
+  // Timeline.
+  static const double timelineTrackRowHeight = 18;
+  static const double timelineTrackHeaderHeight = 20;
+  static const double timelineTimecodeHeight = 30;
+  static const double timelineIconSlotHeight = 16;
+  static const double timelineBlendModeWidth = 65;
 }

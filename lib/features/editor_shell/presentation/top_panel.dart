@@ -1,5 +1,6 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/theme/app_typography.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -222,19 +223,14 @@ class _TopMenuText extends StatelessWidget {
       height: AppDims.topBarHeight,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
           child: Text(
             text,
             textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              color: ColorScheme.of(context).foreground,
-              fontSize: 16,
-              fontWeight: FontWeight.w400,
-            ),
+            style: context.menuLabelTextStyle,
           ),
         ),
       ),
     );
   }
 }
-

@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/features/media/presentation/media_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
@@ -27,9 +28,11 @@ class MainWindow extends StatelessWidget {
           ),
         ),
         const TimelinePanel(),
-        Container(height: 34, color: colors.bottomBar),
+        Container(
+          height: AppDims.shellBottomBarHeight,
+          color: colors.bottomBar,
+        ),
       ],
     );
   }
 }
-

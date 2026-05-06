@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TimelineArea extends StatelessWidget {
@@ -25,7 +26,7 @@ class TimelineArea extends StatelessWidget {
             left: 9,
             top: 31,
             right: 50,
-            height: 18,
+            height: AppDims.timelineTrackRowHeight,
             child: ColoredBox(color: colors.workArea),
           ),
           // Work area start handle
@@ -33,7 +34,7 @@ class TimelineArea extends StatelessWidget {
             left: 0,
             top: 31,
             width: 9,
-            height: 18,
+            height: AppDims.timelineTrackRowHeight,
             child: Container(
               decoration: BoxDecoration(
                 color: colors.accentBlue,
@@ -46,7 +47,7 @@ class TimelineArea extends StatelessWidget {
             right: 50,
             top: 31,
             width: 9,
-            height: 18,
+            height: AppDims.timelineTrackRowHeight,
             child: Container(
               decoration: BoxDecoration(
                 color: colors.accentBlue,
@@ -63,12 +64,12 @@ class TimelineArea extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  height: 18,
+                  height: AppDims.timelineTrackRowHeight,
                   child: ColoredBox(color: colors.timelineClip),
                 ),
                 const SizedBox(height: 4),
                 SizedBox(
-                  height: 18,
+                  height: AppDims.timelineTrackRowHeight,
                   child: ColoredBox(color: colors.timelineClip),
                 ),
               ],
@@ -124,4 +125,3 @@ class _TimelineScrollbar extends StatelessWidget {
     );
   }
 }
-

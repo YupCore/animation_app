@@ -1,5 +1,7 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/editor_icon_slot.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -48,33 +50,33 @@ class TrackNamesPanel extends StatelessWidget {
         children: [
           // Timecode
           Container(
-            height: 30,
+            height: AppDims.timelineTimecodeHeight,
             alignment: Alignment.center,
             child: const Text('00:00:00:00').medium.small.foreground,
           ),
           // Track header icons row
           Container(
-            height: 20,
+            height: AppDims.timelineTrackHeaderHeight,
             color: colors.tracksHeader,
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
             child: Row(
               children: [
                 SvgPicture.asset(CustomIcon.eye, width: 20),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppDims.gapXl),
                 SvgPicture.asset(CustomIcon.soundSpeaker, width: 19),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppDims.gapXl),
                 SvgPicture.asset(CustomIcon.lock, width: 11),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppDims.gapXl),
                 const Text('#').xSmall.foreground,
-                const SizedBox(width: 12),
+                const SizedBox(width: AppDims.panelPadLg),
                 Expanded(child: const Text('Layer Name').xSmall.foreground),
                 SizedBox(
                   width: 23,
                   child: SvgPicture.asset(CustomIcon.fx, width: 19),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppDims.gapMd),
                 SizedBox(
-                  width: 65,
+                  width: AppDims.timelineBlendModeWidth,
                   child: const Text('Mode').xSmall.textCenter.foreground,
                 ),
               ],
@@ -117,26 +119,26 @@ class _TrackItemState extends State<TrackItem> {
     final colors = ColorScheme.of(context);
 
     return Container(
-      height: 18,
+      height: AppDims.timelineTrackRowHeight,
       color: colors.trackItem,
-      padding: const EdgeInsets.symmetric(horizontal: 5),
+      padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
       child: Row(
         children: [
-          _IconBox(
+          EditorIconSlot(
             width: 21,
             child: SvgPicture.asset(CustomIcon.eye, width: 15),
           ),
-          const SizedBox(width: 8),
-          _IconBox(
+          const SizedBox(width: AppDims.gapLg),
+          EditorIconSlot(
             width: 23,
             child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
           ),
-          const SizedBox(width: 6),
-          _IconBox(
+          const SizedBox(width: AppDims.gapMd),
+          EditorIconSlot(
             width: 15,
             child: SvgPicture.asset(CustomIcon.lock, width: 14),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppDims.gapXl),
           SizedBox(
             width: 10,
             child: (Text(
@@ -151,13 +153,13 @@ class _TrackItemState extends State<TrackItem> {
               overflow: TextOverflow.ellipsis,
             ).xSmall.singleLine.ellipsis.foreground),
           ),
-          _IconBox(
+          EditorIconSlot(
             width: 23,
             child: SvgPicture.asset(CustomIcon.fx, width: 14),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppDims.gapMd),
           SizedBox(
-            width: 65,
+            width: AppDims.timelineBlendModeWidth,
             height: 14,
             child: Select<String>(
               value: _blendMode,
@@ -182,23 +184,3 @@ class _TrackItemState extends State<TrackItem> {
     );
   }
 }
-
-class _IconBox extends StatelessWidget {
-  final double width;
-  final Widget child;
-  const _IconBox({required this.width, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-
-    return Container(
-      width: width,
-      height: 16,
-      color: colors.iconSlot,
-      alignment: Alignment.center,
-      child: child,
-    );
-  }
-}
-

@@ -1,4 +1,4 @@
-import 'package:google_fonts/google_fonts.dart';
+import 'package:animation_app/shared/theme/app_typography.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Small all-caps section header used in panel sidebars.
@@ -13,11 +13,7 @@ class SectionLabel extends StatelessWidget {
     return Text(
       text,
       textAlign: textAlign,
-      style: GoogleFonts.inriaSans(
-        color: ColorScheme.of(context).foreground,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-      ),
+      style: context.sectionLabelTextStyle,
     );
   }
 }
