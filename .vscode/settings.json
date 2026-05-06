@@ -15,15 +15,15 @@
     "editor.formatOnSave": true
   },
 
-  "clangd.fallbackFlags": ["--std=c++17"],
+  "clangd.fallbackFlags": ["-std=c++17"],
   "clangd.path": "H:/LLVM/bin/clangd.exe",
   "clangd.arguments": [
-    "--compile-commands-dir=D:/source/AnimationAPP/EngineCore/out/build/x64-debug",
+    "--compile-commands-dir=D:/source/animation_app/EngineCore/out/build/x64-debug",
     "--background-index",
     "--clang-tidy",
     "--completion-style=detailed",
-    "--header-insertion=iwyu",
-    "--query-driver=H:/LLVM/bin/clang*.exe,H:/LLVM/bin/clang-cl.exe"
+    "--header-insertion=never",
+    "--query-driver=H:/LLVM/bin/clang-cl.exe,H:/LLVM/bin/clang++.exe,H:/LLVM/bin/clang.exe"
   ],
   "C_Cpp.intelliSenseEngine": "disabled"
 }

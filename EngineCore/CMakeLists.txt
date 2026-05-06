@@ -146,7 +146,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     include
     ${IMGUI_DIR}
     ${IMGUI_DIR}/backends
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glm
+    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/imguizmo
+    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glm/glm
     ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glad/include
     ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/vendor/miniaudio

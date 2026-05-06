@@ -1,6 +1,11 @@
 CompileFlags:
-  CompilationDatabase: out/build/x64-debug
+  CompilationDatabase: D:/source/animation_app/EngineCore/out/build/x64-debug
 
 Diagnostics:
   ClangTidy:
     Add: []
+  Suppress:
+    - -Wunused-command-line-argument
+
+Index:
+  Background: Build

@@ -21,7 +21,9 @@
       "mcp__figma__get_screenshot",
       "mcp__dart-mcp-server__analyze_files",
       "PowerShell(dart *)",
-      "PowerShell(Get-Content *)"
+      "PowerShell(Get-Content *)",
+      "Bash(\"H:/LLVM/bin/clang-cl.exe\" --version)",
+      "Bash(cmake --build out/build/x64-debug)"
     ]
   },
   "enableAllProjectMcpServers": true,
