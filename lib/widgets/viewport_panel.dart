@@ -55,7 +55,16 @@ class _CompositionBar extends StatelessWidget {
             child: _CompositionTab(
               selected: activeTab == 0,
               onPressed: () => onTabChanged(0),
-              child: const Text('Composition 1').xSmall.foreground,
+              child: Row(
+                children: [
+                  Icon(Icons.close, size: 16),
+                  SizedBox(width: 4),
+                  const Text(
+                    'Composition 1',
+                    textAlign: TextAlign.center,
+                  ).xSmall.foreground,
+                ],
+              ),
             ),
           ),
         ),
@@ -95,6 +104,7 @@ class _CompositionTab extends StatelessWidget {
           ),
           density: ButtonDensity.compact,
         ),
+        alignment: Alignment.center,
         child: child,
       ),
     );
