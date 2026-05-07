@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
+option(ENGINECORE_BUILD_TESTS "Build EngineCore unit tests" OFF)
 
 # Common assets source path
 set(ASSETS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -21,6 +22,7 @@ add_subdirectory(vendor/json EXCLUDE_FROM_ALL)
 # zlib setup
 
 option(ZLIB_BUILD_EXAMPLES "Build ZLib examples" OFF)
+set(ZLIB_BUILD_TESTING OFF CACHE BOOL "Disable ZLib tests" FORCE)
 add_subdirectory(vendor/zlib EXCLUDE_FROM_ALL)
 
 add_library(ZLIB::ZLIB ALIAS zlibstatic)
@@ -60,6 +62,13 @@ set(SKIP_INSTALL_ALL ON CACHE BOOL "Skip libpng install" FORCE)
 
 # Point libpng to our vendored zlib
 add_subdirectory(vendor/lpng1653 EXCLUDE_FROM_ALL)
+
+if(ENGINECORE_BUILD_TESTS)
+    set(BUILD_GMOCK OFF CACHE BOOL "Build GoogleMock" FORCE)
+    set(INSTALL_GTEST OFF CACHE BOOL "Install GoogleTest" FORCE)
+    set(gtest_force_shared_crt ON CACHE BOOL "Use shared CRT for GoogleTest on MSVC" FORCE)
+    add_subdirectory(vendor/googletest EXCLUDE_FROM_ALL)
+endif()
 
 
 # --- SOURCES SETUP ---
@@ -237,6 +246,12 @@ if(ipo_supported)
     message(STATUS "LTO/IPO enabled for Release builds")
 else()
     message(WARNING "LTO/IPO not supported: ${ipo_error}")
+endif()
+
+if(ENGINECORE_BUILD_TESTS)
+    include(CTest)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
 
 # --- ANDROID DEPLOYMENT COMMANDS ---

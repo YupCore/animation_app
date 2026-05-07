@@ -8,8 +8,9 @@
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "installDir": "${sourceDir}/out/install/${presetName}",
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "cl.exe",
-        "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_C_COMPILER": "D:/VS2026/VC/Tools/MSVC/14.50.35717/bin/Hostx64/x64/cl.exe",
+        "CMAKE_CXX_COMPILER": "D:/VS2026/VC/Tools/MSVC/14.50.35717/bin/Hostx64/x64/cl.exe",
+        "CMAKE_LINKER": "D:/VS2026/VC/Tools/MSVC/14.50.35717/bin/Hostx64/x64/link.exe",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_MAKE_PROGRAM": "D:/source/ninja/ninja.exe"
       },
@@ -47,6 +48,14 @@
       },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "x64-debug-tests",
+      "displayName": "x64 Debug Tests",
+      "inherits": "x64-debug",
+      "cacheVariables": {
+        "ENGINECORE_BUILD_TESTS": "ON"
       }
     },
     {
@@ -122,6 +131,14 @@
       "configurePreset": "x64-debug"
     },
     {
+      "name": "x64-debug-tests",
+      "displayName": "x64 Debug Test Build",
+      "configurePreset": "x64-debug-tests",
+      "targets": [
+        "engine_core_tests"
+      ]
+    },
+    {
       "name": "x64-release",
       "displayName": "x64 Release Build",
       "configurePreset": "x64-release"
@@ -135,6 +152,16 @@
       "name": "android-v8a-rel",
       "displayName": "Android ARMv8-A Release Build",
       "configurePreset": "android-v8a-rel"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "x64-debug-tests",
+      "displayName": "x64 Debug Tests",
+      "configurePreset": "x64-debug-tests",
+      "output": {
+        "outputOnFailure": true
+      }
     }
   ]
 }

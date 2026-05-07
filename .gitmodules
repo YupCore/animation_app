@@ -22,3 +22,6 @@
 [submodule "EngineCore/vendor/miniaudio"]
 	path = EngineCore/vendor/miniaudio
 	url = https://github.com/mackron/miniaudio.git
+[submodule "EngineCore/vendor/googletest"]
+	path = EngineCore/vendor/googletest
+	url = https://github.com/google/googletest
