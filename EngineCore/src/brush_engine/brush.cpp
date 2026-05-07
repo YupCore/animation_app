@@ -1,7 +1,6 @@
 #include "brush_engine/brush.h"
 #include <nlohmann/json.hpp>
-#include "rendering/gl/texture.h"
-#include "rendering/gl/texture_array.h"
+
 using json = nlohmann::json;
 
 namespace AnimationAPP {

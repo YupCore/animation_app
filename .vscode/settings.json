@@ -1,18 +1,16 @@
 {
   "cmake.sourceDirectory": "D:/source/animation_app/EngineCore",
   "cmake.useCMakePresets": "always",
-  "cmake.configurePreset": "x64-debug",
-  "cmake.buildPreset": "x64-debug",
   "cmake.configureSettings": {
     "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
   },
 
   "[cpp]": {
-    "editor.formatOnSave": true
+    "editor.formatOnSave": false
   },
 
   "[c]": {
-    "editor.formatOnSave": true
+    "editor.formatOnSave": false
   },
 
   "clangd.fallbackFlags": ["-std=c++17"],

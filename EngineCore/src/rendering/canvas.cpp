@@ -108,7 +108,6 @@ namespace AnimationAPP {
     {
         shutdown();
     }
-#pragma endregion
 
     #pragma region Initializers
 

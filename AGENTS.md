@@ -1,89 +1,185 @@
 # AnimationAPP Agent Guide
 
-## Project Scope
+AnimationAPP is a cross-platform motion graphics, drawing, and video compositing editor. It should evolve like a serious creative tool: dense Flutter editor UI, fast native rendering, strong drawing workflows, clean timeline/layer fundamentals, and code that future agents can extend without chaos.
 
-AnimationAPP is intended to become a cross-platform motion graphics and video editing application in the style of After Effects or Alight Motion. The target experience is a slick, professional, verbose creative tool that supports deep editing workflows across desktop and mobile.
+## Skill Use Requirement
 
-The high-level architecture is:
-- Flutter owns the cross-platform retained UI, widget tree, state management, input routing, and platform shell.
-- A fast native OpenGL renderer/compositor handles the viewport, timeline preview, visual effects, transforms, and heavy rendering work.
-- Effects should stay on the GPU and in shaders whenever practical.
-- Memory use should remain small and predictable, especially for mobile.
-- Native code should expose a clear engine/core boundary that Flutter can drive from Dart code.
+Before planning large refactors or architecture work, inspect the skills available in the current agent environment and use the relevant ones. For this repo, Flutter/Riverpod work should use Flutter and Riverpod guidance; native rendering work should use C++/OpenGL guidance; design-heavy UI work should use frontend/design guidance when available.
 
-Do not treat the current codebase shape as the final architecture if it conflicts with this direction. Prefer changes that move the project toward the architecture above.
+## Current Project State
 
-## Core Technologies
+The current app is an integrated Flutter shell plus native C++ engine.
 
-- UI: Flutter with Dart.
-- Rendering: OpenGL 3.3 on desktop, GLES 3 on mobile.
-- Flutter/OpenGL bridge: Flutter owns presentation; native rendering should be surfaced through platform texture/external view integration and explicit frame invalidation.
-- Audio: miniaudio.
-- In-viewport UI and tooling: ImGui and ImGuizmo for transform gizmos, scale/lattice tools, viewport overlays, and debug menus inside the viewport.
-- Native support libraries: glad, glm, stb.
-- Image and compression libraries: libpng and zlib.
-- Serialization: nlohmann/json, using JSON for human-readable files and MessagePack for compact storage.
+- Flutter app shell in `lib/`
+  - Entry is `lib/main.dart` with `ProviderScope`.
+  - App root is `lib/app.dart` with `ShadcnApp`, `shadcn_flutter`, and shared theme setup.
+  - Feature folders currently include `editor_shell`, `toolbar`, `viewport`, `media`, and `timeline`.
+  - Riverpod 3 codegen is used through `flutter_riverpod`, `riverpod_annotation`, `riverpod_generator`, and `riverpod_lint`.
+  - Shared editor UI/theme primitives live under `lib/shared/ui` and `lib/shared/theme`.
+  - Native engine access currently lives under `lib/shared/engine`, using Flutter `MethodChannel`s and an engine texture provider.
 
-## LLM Docs Folder
+- Flutter Windows native host in `windows/`
+  - `windows/CMakeLists.txt` builds `EngineCore` as an `ExternalProject`.
+  - `windows/runner/engine_plugin.*` registers `engine/lifecycle` and `engine/input` method channels.
+  - The Windows plugin owns a hidden WGL context, a render thread, and a Flutter `PixelBufferTexture`.
+  - Flutter displays the native frame with `Texture(textureId: ...)` in the viewport.
 
-- The repository includes an `@llms` (`llms/`) folder for LLM-centered project guidance.
-- Current contents are the `shadcdn_flutter` guidance at `llms/shadcdn_flutter/llms-full.txt`.
-- Treat this folder as expandable. Additional model-facing docs may be added over time and should be checked before making major UI, architecture, or workflow changes.
+- Native engine in `EngineCore/`
+  - CMake C++17 shared library target named `AnimationAPP`.
+  - Public C ABI is `EngineCore/include/engine_api.h`; implementation is `EngineCore/src/engine_api.cpp`.
+  - Current modules include assets, brush engine, canvas, renderer, GL wrappers, IO, platform logging/time, and utilities.
+  - Renderer currently renders to an offscreen FBO, reads pixels through `engine_render_frame`, and feeds Flutter through the Windows pixel-buffer texture path.
+  - Brush/canvas rendering, brush presets/resources, asset loading, and GL resource/context-loss work are valuable engine code.
+  - Tests live under `EngineCore/tests` and include core tests plus Windows WGL GL integration tests.
 
-## Required MCP Servers and Skills
+## Required Reading Before Large Changes
 
-Use the available code-intelligence MCPs instead of guessing through large code areas manually:
+Read the relevant docs before significant changes:
 
-- `clangd` local MCP: use for C++ symbol search, definitions, references, implementations, hover/type information, call hierarchy, and diagnostics.
-- `dart-mcp-server`: run via `dart mcp-server` over stdio. Use it as the primary Dart/Flutter MCP for tools and resources (and roots when available).
-- If the MCP client claims roots support but does not set roots correctly, run the Dart MCP server with `--force-roots-fallback`.
-- Use Dart MCP tools to analyze/fix code errors, resolve symbols and docs/signatures, manage `pubspec.yaml` dependencies, run tests, format code, inspect running apps, and search pub.dev packages.
-- Dart and Flutter analysis tooling: use for Dart symbol navigation, references, refactors, diagnostics, and compile/error checks.
-- Flutter API and docs references: use to resolve current Flutter framework, rendering, input, platform-channel, plugin, and widget behavior questions before changing UI or integration code.
-- Flutter-focused implementation guidance: prefer focused guidance for widgets, state, theming, rendering interop, platform services, and app lifecycle.
-- Figma MCP: use when a request mentions Figma, design nodes, design-to-code, Code Connect, component mapping, or pushing/capturing designs in Figma.
+- Flutter/UI architecture: `docs/flutter_guidance.md`
+- Native engine and Flutter bridge: `docs/cpp_opengl_flutter_bridge.md`
+- Quality gates: `docs/quality_gates.md`
+- Shadcn Flutter reference: `llms/shadcdn_flutter/llms-full.txt` when touching shadcn-heavy UI
 
-## Flutter and Dart Guidance
+If a change touches both Flutter and C++, read both Flutter and native guidance first.
 
-- Flutter is not other UI stacks. Do not import framework-specific assumptions from elsewhere.
-- Use Dart/Flutter project structure, widgets, themes, and composition patterns.
-- Prefer clear unidirectional data flow and testable state orchestration.
-- Keep business logic out of widget build methods; use controllers/services/view models as appropriate.
-- Confirm Flutter API behavior when uncertain.
-- Prefer reusable widgets and explicit separation between UI, orchestration, and native interop boundaries.
+## Ownership Boundaries
 
-## OpenGL and Flutter Integration Rules
+Flutter owns:
 
-Flutter owns app lifecycle, input, and frame presentation. Native rendering must respect Flutter embedding and texture lifecycle:
+- App shell and window layout.
+- Editor panels, toolbar, media panel, timeline, viewport chrome, tabs, menus, dialogs, and inspector-style UI.
+- High-level editor state and commands.
+- Input capture and normalization before native dispatch.
+- File picker UX and platform shell workflows.
+- Native texture hosting and viewport layout.
 
-- Render only when the native surface/context is valid and attached.
-- Render to the framebuffer/target associated with the Flutter-managed texture or external surface; do not assume default framebuffer semantics.
-- Do not manually perform window-level swaps that conflict with Flutter-managed presentation.
-- Trigger redraws through explicit invalidation signaling from native to Flutter and Flutter to native as needed.
-- Treat Flutter as the input owner. Pointer, keyboard, gesture, and platform input should flow from Flutter into the native core through explicit interfaces.
+C++ owns:
 
-OpenGL resources must always be treated as potentially destructible. Android and iOS can destroy GL resources when the app goes out of scope, sleeps, or loses its surface/context. Implement textures, buffers, shaders, framebuffers, pipelines, and cached GPU state so they can be recreated from CPU-side descriptors, source data, or asset references.
+- Rendering and compositing.
+- Brush engine internals and canvas render targets.
+- GPU resources, effects, shaders, and preview/cache rendering.
+- Performance-critical image/video/audio primitives.
+- Native asset decoding/loading used by rendering.
+- Engine-side save/load implementation behind explicit API calls.
+- GL context resource lifecycle and context-loss recovery.
 
-## C++ Development Guidance
+The Flutter/native boundary must stay small, explicit, and stable. Current production flow is:
 
-- Keep native code focused on rendering, compositing, GPU effects, audio integration, serialization support, and performance-critical primitives.
-- Use RAII for ownership, but design GL object wrappers with explicit context-loss/recreate behavior.
-- Separate durable engine state from transient GPU resources.
-- Keep shader/effect descriptions serializable and reconstructible.
-- Avoid pushing UI policy into C++. Flutter should own application UI, input routing, and platform surface behavior.
-- Use `clangd` MCP for navigation, references, type checks, and diagnostics before broad C++ changes.
-- Prefer small, well-bounded native APIs that are easy for Dart-side services to call and test.
+```text
+Flutter widgets
+  -> Riverpod controllers/services
+  -> lib/shared/engine EngineService
+  -> MethodChannel: engine/lifecycle, engine/input
+  -> windows/runner/engine_plugin.*
+  -> EngineCore engine_api.h C ABI
+  -> C++ renderer/canvas/brush systems
+  -> PixelBufferTexture
+  -> Flutter Texture widget
+```
 
-## Dart/Flutter Development Guidance
+Do not let random Flutter widgets call platform channels or native bindings directly. Do not let native code own Flutter editor UI policy.
 
-- Keep Dart responsible for Flutter UI, app state orchestration, commands/actions, platform integration, and managed/native boundary wiring.
-- Use analyzer/tests for Dart navigation, refactors, diagnostics, and compile/error analysis.
-- Keep state holders testable and UI-framework-light where possible.
-- Keep native interop isolated behind clear service abstractions and platform-channel boundaries.
-- Use async patterns carefully so rendering and UI input stay responsive.
-- Do not block the UI thread with native work, asset loading, serialization, or effect compilation.
+## Flutter Rules
+
+- Keep widgets small, declarative, and styled through shared theme tokens.
+- Use Riverpod intentionally for shared/editor-significant state.
+- Prefer `ConsumerWidget`/`ConsumerStatefulWidget` with `.select(...)` for narrow rebuilds.
+- Use local widget state for hover/focus/popover/draft-only UI state.
+- Keep business logic out of `build()` methods.
+- Keep feature code under `lib/features/<feature>/`.
+- Use `domain`, `application`, `data`, and `presentation` only when each layer has a real job.
+- For pure UI-shell state, prefer `domain + application + presentation`.
+- Add `data/repository` only for a real external boundary: native bridge, disk persistence, network, cache, background work, or nontrivial policy that benefits from isolated tests.
+- Do not hand-edit generated `*.g.dart` files.
+- Do not introduce another state management library.
+
+## Native Rules
+
+- Use modern C++17.
+- Prefer RAII, explicit ownership, move-only GPU wrappers, and clear lifecycle paths.
+- Keep C ABI types plain and stable; no STL or exceptions across the ABI.
+- Keep engine/core logic separate from platform/window glue.
+- Keep Windows plugin code in `windows/runner` as Flutter host glue, not engine logic.
+- Keep renderer, canvas, brush, assets, GL resources, and interop responsibilities separate.
+- Treat GL context loss as real from the start.
+- Do not expose raw OpenGL handles or internal C++ object pointers to Dart.
+- Do not bind brush/canvas/rendering code to Flutter, Windows, WGL, ImGui, or any single platform adapter unless that file is specifically adapter glue.
+- Do not modify `EngineCore/vendor/` unless explicitly requested.
+
+## ImGui Policy
+
+Flutter owns production editor UI.
+
+Current ImGui usage is native-side rendering plumbing for a full-viewport canvas blit and future in-viewport overlays/gizmos. Keep it scoped to:
+
+- Canvas blit or temporary render tooling.
+- Debug overlays.
+- Transform gizmos, bounds overlays, brush cursor overlays, or similar in-viewport aids.
+
+Do not build toolbar, timeline, media, inspector, project, export, or settings panels in ImGui when Flutter owns them.
+
+## Validation
+
+For Dart/Flutter:
+
+```bash
+flutter analyze
+dart run build_runner build --delete-conflicting-outputs
+flutter test -r compact
+```
+
+For native engine on Windows, prefer the existing presets:
+
+```bash
+cmake --preset x64-debug-tests -S EngineCore
+cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests
+cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests
+ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure
+```
+
+For integrated Windows app changes:
+
+```bash
+flutter build windows --debug
+```
+
+If tools cannot be run, say exactly what was not run.
+
+## Generated And Build Files
+
+Do not hand-edit:
+
+- Dart `*.g.dart` files.
+- Generated font/image/resource files.
+- Flutter generated plugin files.
+- Vendor dependency files.
+- Build output under `build/`, `.dart_tool/`, `EngineCore/out/`, or generated platform build folders.
+
+Regenerate instead.
+
+## Architecture Change Policy
+
+Before large architectural changes, identify:
+
+- Which layer owns the responsibility.
+- Which existing files/patterns already solve part of the problem.
+- Whether the change affects Flutter, native engine, Windows host glue, or the bridge.
+- How the change can be tested.
+- What migration path avoids rewriting unrelated systems.
+
+Prefer incremental migration. Keep current working integration intact while improving boundaries.
 
 ## Product Direction
 
-The finished application should feel like a serious creative editor rather than a demo shell. Prioritize dense but legible professional UI, deep inspection and editing controls, fast viewport feedback, GPU-first effects, reliable timeline preview, and cross-platform behavior from the beginning.
+Prioritize:
 
+- Fast viewport feedback.
+- Dense but readable editor UI.
+- Strong drawing workflow.
+- Timeline/layer/keyframe fundamentals.
+- Clean selection and transform workflows.
+- GPU-first effects.
+- Reliable preview/export pipeline.
+- Cross-platform behavior, while recognizing Windows is the currently wired host path.
+- Code that future agents can extend without inventing a second architecture.
