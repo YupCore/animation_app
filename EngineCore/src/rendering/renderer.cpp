@@ -413,12 +413,6 @@ namespace AnimationAPP
         }
     }
 
-    void Renderer::setBrushColor(float r, float g, float b, float a)
-    {
-        if (m_canvas)
-            m_canvas->getBrushSettings().color = glm::vec4(r, g, b, a);
-    }
-
     void Renderer::setDialogCallback(DialogRequestCallback cb)
     {
         m_dialogCallback = std::move(cb);

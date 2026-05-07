@@ -50,8 +50,11 @@ public:
     // Input — forwarded from Flutter / platform layer.
     void handlePointer(const EnginePointerEvent& event);
 
-    // Brush settings — Flutter shell sets these via engine API.
-    void setBrushColor(float r, float g, float b, float a);
+    void setBrushSettings(const BrushSettings& settings) {
+        if (m_canvas) {
+            m_canvas->getBrushSettings() = settings;
+        }
+    }
 
     // File dialog integration — platform hooks this and shows native/flutter picker.
     // Callback receives (requestId, isSave). Returns result via deliverDialogResult.

@@ -14,9 +14,9 @@ namespace {
 enum class EngineCommandType {
     Resize,
     Pointer,
-    BrushColor,
     Save,
     Load,
+    BrushSettings
 };
 
 struct EngineCommand {
@@ -61,7 +61,7 @@ static void enqueueCommand(EngineCore_* core, EngineCommand command) {
             core->frameDirty = true;
             return;
         }
-        if (last.type == EngineCommandType::BrushColor && command.type == EngineCommandType::BrushColor) {
+        if (last.type == EngineCommandType::BrushSettings && command.type == EngineCommandType::BrushSettings) {
             last = std::move(command);
             core->frameDirty = true;
             return;
@@ -94,8 +94,8 @@ static bool drainCommands(EngineCore_* core) {
         case EngineCommandType::Pointer:
             core->renderer->handlePointer(command.pointer);
             break;
-        case EngineCommandType::BrushColor:
-            core->renderer->setBrushColor(
+        case EngineCommandType::BrushSettings:
+            core->renderer->setBrushSettings(
                 command.color[0], command.color[1], command.color[2], command.color[3]);
             break;
         case EngineCommandType::Save:
