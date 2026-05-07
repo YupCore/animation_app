@@ -1,0 +1,97 @@
+#pragma once
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <flutter/encodable_value.h>
+#include <flutter/method_channel.h>
+#include <flutter/plugin_registrar_windows.h>
+#include <flutter/texture_registrar.h>
+
+#include "engine_api.h"
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+class EnginePlugin : public flutter::Plugin {
+ public:
+  static void RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar);
+
+  explicit EnginePlugin(flutter::PluginRegistrarWindows* registrar);
+  ~EnginePlugin() override;
+
+  EnginePlugin(const EnginePlugin&)            = delete;
+  EnginePlugin& operator=(const EnginePlugin&) = delete;
+
+ private:
+  // Method channel handlers
+  void HandleLifecycleCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+
+  void HandleInputCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+
+  // Lifecycle implementation
+  int64_t Init(int width, int height,
+               const std::string& assets, const std::string& docs);
+  void Resize(int width, int height);
+  void Shutdown();
+
+  // GL context management
+  bool CreateGLContext();
+  void DestroyGLContext();
+
+  // Render thread entry point
+  void RenderLoop();
+  void AllocateBuffers(int width, int height);
+
+  // PixelBufferTexture callback — called on Flutter raster thread
+  const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
+
+  // Flutter objects
+  flutter::TextureRegistrar* texture_registrar_ = nullptr;
+  std::unique_ptr<flutter::TextureVariant> texture_variant_;
+  int64_t texture_id_ = -1;
+  FlutterDesktopPixelBuffer desktop_pixel_buffer_{};
+
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      lifecycle_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      input_channel_;
+
+  // WGL / OpenGL context (offscreen; no visible window)
+  HWND  gl_hwnd_ = nullptr;
+  HDC   gl_hdc_  = nullptr;
+  HGLRC gl_ctx_  = nullptr;
+
+  // Engine
+  EngineHandle engine_ = nullptr;
+
+  // Buffer dimensions (set in Init/Resize)
+  int buf_width_  = 0;
+  int buf_height_ = 0;
+
+  // back_buf_: render thread writes engine_read_pixels here.
+  // pres_buf_: presentation copy served to the Flutter raster thread.
+  // buf_in_use_: true while Flutter holds a pointer into pres_buf_.
+  //   Render thread busy-waits until false before overwriting pres_buf_.
+  std::vector<uint8_t> back_buf_;
+  std::vector<uint8_t> pres_buf_;
+  std::atomic<bool>    buf_in_use_{false};
+  bool                 buf_ready_ = false;
+
+  // Render thread control
+  std::thread       render_thread_;
+  std::atomic<bool> running_{false};
+  std::atomic<int>  resize_w_{0};
+  std::atomic<int>  resize_h_{0};
+  std::atomic<bool> resize_pending_{false};
+  uint64_t          frame_id_ = 0;
+};

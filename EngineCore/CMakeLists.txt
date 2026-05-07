@@ -41,6 +41,12 @@ set(BUILD_REGRESS  OFF CACHE INTERNAL "" FORCE)
 set(BUILD_OSSFUZZ  OFF CACHE INTERNAL "" FORCE)
 set(BUILD_EXAMPLES OFF CACHE INTERNAL "" FORCE)
 set(BUILD_DOC      OFF CACHE INTERNAL "" FORCE)
+# Shadow a generator-expression CMAKE_INSTALL_PREFIX (injected by Flutter's
+# Windows CMake) with a concrete path so libzip's pkgconfig file() calls work.
+string(FIND "${CMAKE_INSTALL_PREFIX}" "$<" _prefix_genex_pos)
+if(_prefix_genex_pos GREATER_EQUAL 0)
+  set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/_install")
+endif()
 add_subdirectory(vendor/libzip EXCLUDE_FROM_ALL)
 
 # libpng setup
@@ -111,49 +117,31 @@ if(PLATFORM_ANDROID)
     add_custom_target(copy_assets_android ALL DEPENDS "${ANDROID_ASSETS_DST}/.timestamp")
     add_dependencies(${PROJECT_NAME} copy_assets_android)
 else()
-    add_executable(${PROJECT_NAME}
+    add_library(${PROJECT_NAME} SHARED
         ${APP_SOURCES}
         ${APP_HEADERS}
         ${IMGUI_SOURCES}
     )
-
-    # Desktop: Copy resource files (uses build directory path, not generator expression)
-    set(ASSETS_DST "${CMAKE_CURRENT_BINARY_DIR}/assets")
-
-    add_custom_command(
-        OUTPUT "${ASSETS_DST}/.timestamp"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${ASSETS_DST}"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${ASSETS_SRC}" "${ASSETS_DST}"
-        COMMAND ${CMAKE_COMMAND} -E touch "${ASSETS_DST}/.timestamp"
-        DEPENDS ${ASSET_FILES}
-        COMMENT "Copying assets to runtime directory"
-    )
-
-    add_custom_target(copy_assets ALL DEPENDS "${ASSETS_DST}/.timestamp")
-    add_dependencies(${PROJECT_NAME} copy_assets)
-
-    # Also copy to the actual executable directory after build (for multi-config generators like Visual Studio)
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory 
-            "${ASSETS_SRC}" 
-            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
-        COMMENT "Copying assets to executable directory"
-    )
+    # Export all C symbols from the DLL so engine_api.h functions are reachable
+    # by the Flutter plugin without requiring __declspec(dllexport) on each one.
+    set_target_properties(${PROJECT_NAME} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
 
 # --- INCLUDE DIRECTORIES ---
-target_include_directories(${PROJECT_NAME} PRIVATE
-    include
-    ${IMGUI_DIR}
-    ${IMGUI_DIR}/backends
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/imguizmo
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glm/glm
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glad/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/miniaudio
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/json/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/libzip/lib
-    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lpng1653
+target_include_directories(${PROJECT_NAME}
+    PUBLIC
+        include
+    PRIVATE
+        ${IMGUI_DIR}
+        ${IMGUI_DIR}/backends
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/imguizmo
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glm/glm
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glad/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/miniaudio
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/json/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/libzip/lib
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lpng1653
 )
 
 # --- RELEASE OPTIMIZATIONS (SIZE & PERFORMANCE) ---

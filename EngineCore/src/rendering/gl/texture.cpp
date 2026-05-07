@@ -63,7 +63,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
                        GLenum format, GLenum type, bool keepData)
 {
     if (width <= 0 || height <= 0) {
-        SDL_Log("Texture2D::create - Invalid dimensions: %dx%d", width, height);
+        ENGINE_LOG("Texture2D::create - Invalid dimensions: %dx%d", width, height);
         return false;
     }
 
@@ -78,7 +78,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
 
     glGenTextures(1, &m_textureID);
     if (m_textureID == 0) {
-        SDL_Log("Texture2D::create - Failed to generate texture");
+        ENGINE_LOG("Texture2D::create - Failed to generate texture");
         return false;
     }
 
@@ -109,7 +109,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
 void Texture2D::update(const void* data, int x, int y, int width, int height)
 {
     if (!m_created || m_textureID == 0) {
-        SDL_Log("Texture2D::update - Texture not created");
+        ENGINE_LOG("Texture2D::update - Texture not created");
         return;
     }
 
@@ -146,7 +146,7 @@ void Texture2D::clear(float r, float g, float b, float a)
 std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) const
 {
     if (!m_created || m_textureID == 0) {
-        SDL_Log("Texture2D::read - Texture not created");
+        ENGINE_LOG("Texture2D::read - Texture not created");
         return {};
     }
 
@@ -156,7 +156,7 @@ std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) 
 
     // Validate bounds
     if (x < 0 || y < 0 || x + width > m_width || y + height > m_height) {
-        SDL_Log("Texture2D::read - Invalid region: x=%d y=%d w=%d h=%d (texture: %dx%d)",
+        ENGINE_LOG("Texture2D::read - Invalid region: x=%d y=%d w=%d h=%d (texture: %dx%d)",
                 x, y, width, height, m_width, m_height);
         return {};
     }
@@ -186,11 +186,11 @@ std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) 
 
         GLenum error = glGetError();
         if (error != GL_NO_ERROR) {
-            SDL_Log("Texture2D::read - glReadPixels failed: 0x%x (format: 0x%x)", error, m_format);
+            ENGINE_LOG("Texture2D::read - glReadPixels failed: 0x%x (format: 0x%x)", error, m_format);
             result.clear();
         }
     } else {
-        SDL_Log("Texture2D::read - FBO incomplete");
+        ENGINE_LOG("Texture2D::read - FBO incomplete");
     }
 
     // Cleanup
@@ -231,7 +231,7 @@ bool Texture2D::recreate()
 
     glGenTextures(1, &m_textureID);
     if (m_textureID == 0) {
-        SDL_Log("Texture2D::recreate - Failed to generate texture");
+        ENGINE_LOG("Texture2D::recreate - Failed to generate texture");
         return false;
     }
 

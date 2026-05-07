@@ -1,5 +1,5 @@
 #include "rendering/gl/texture_array.h"
-#include <SDL3/SDL_log.h>
+#include "platform/log.h"
 #include <cstring>
 
 namespace AnimationAPP {
@@ -60,12 +60,12 @@ bool Texture2DArray::create(int width, int height, int layers,
                             const std::vector<const void*>& layerData,
                             GLenum internalFormat, GLenum format, GLenum type) {
     if (width <= 0 || height <= 0 || layers <= 0) {
-        SDL_Log("Texture2DArray::create - Invalid dimensions: %dx%dx%d", width, height, layers);
+        ENGINE_LOG("Texture2DArray::create - Invalid dimensions: %dx%dx%d", width, height, layers);
         return false;
     }
 
     if (layerData.size() != static_cast<size_t>(layers)) {
-        SDL_Log("Texture2DArray::create - Layer data count mismatch: got %zu, expected %d", 
+        ENGINE_LOG("Texture2DArray::create - Layer data count mismatch: got %zu, expected %d", 
                 layerData.size(), layers);
         return false;
     }
@@ -81,7 +81,7 @@ bool Texture2DArray::create(int width, int height, int layers,
 
     glGenTextures(1, &m_textureID);
     if (m_textureID == 0) {
-        SDL_Log("Texture2DArray::create - Failed to generate texture");
+        ENGINE_LOG("Texture2DArray::create - Failed to generate texture");
         return false;
     }
 
@@ -117,7 +117,7 @@ bool Texture2DArray::create(int width, int height, int layers,
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 
-    SDL_Log("Texture2DArray created: %dx%dx%d layers [%s]", width, height, layers, m_name.c_str());
+    ENGINE_LOG("Texture2DArray created: %dx%dx%d layers [%s]", width, height, layers, m_name.c_str());
     return true;
 }
 
@@ -127,12 +127,12 @@ bool Texture2DArray::createFromAtlas(const void* atlasData,
                                      int cols, int rows,
                                      GLenum internalFormat, GLenum format, GLenum type) {
     if (!atlasData || atlasWidth <= 0 || atlasHeight <= 0) {
-        SDL_Log("Texture2DArray::createFromAtlas - Invalid atlas data");
+        ENGINE_LOG("Texture2DArray::createFromAtlas - Invalid atlas data");
         return false;
     }
 
     if (cellWidth <= 0 || cellHeight <= 0 || cols <= 0 || rows <= 0) {
-        SDL_Log("Texture2DArray::createFromAtlas - Invalid cell dimensions");
+        ENGINE_LOG("Texture2DArray::createFromAtlas - Invalid cell dimensions");
         return false;
     }
 
@@ -180,7 +180,7 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
                                                  int width, int height, int layers,
                                                  GLenum internalFormat, GLenum format, GLenum type) {
     if (!data || width <= 0 || height <= 0 || layers <= 0) {
-        SDL_Log("Texture2DArray::createFromContiguousBuffer - Invalid parameters");
+        ENGINE_LOG("Texture2DArray::createFromContiguousBuffer - Invalid parameters");
         return false;
     }
 
@@ -195,7 +195,7 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
 
     glGenTextures(1, &m_textureID);
     if (m_textureID == 0) {
-        SDL_Log("Texture2DArray::createFromContiguousBuffer - Failed to generate texture");
+        ENGINE_LOG("Texture2DArray::createFromContiguousBuffer - Failed to generate texture");
         return false;
     }
 
@@ -218,7 +218,7 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
     setParameters(m_minFilter, m_magFilter, m_wrapS, m_wrapT);
     glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 
-    SDL_Log("Texture2DArray created from contiguous buffer: %dx%dx%d layers [%s]", 
+    ENGINE_LOG("Texture2DArray created from contiguous buffer: %dx%dx%d layers [%s]", 
             width, height, layers, m_name.c_str());
     return true;
 }
@@ -239,7 +239,7 @@ void Texture2DArray::destroy() {
 
 bool Texture2DArray::recreate() {
     if (m_backupData.empty() || m_width <= 0 || m_height <= 0 || m_layerCount <= 0) {
-        SDL_Log("Texture2DArray::recreate - No backup data available for %s", m_name.c_str());
+        ENGINE_LOG("Texture2DArray::recreate - No backup data available for %s", m_name.c_str());
         return false;
     }
 

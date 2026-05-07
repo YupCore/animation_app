@@ -1,6 +1,5 @@
 #include "utils/icon_lib.h"
 #include "core/gl_includes.h"
-#include <SDL3/SDL.h>
 #include <stb_image.h>
 
 #include "utils/utilities.h"
@@ -23,7 +22,7 @@ namespace AnimationAPP
 
 		std::vector<uint8_t> fileData;
 
-        if (AnimationAPP::Utilities::LoadFileSDL3(filepath.c_str(), fileData))
+        if (AnimationAPP::Utilities::LoadFile(filepath.c_str(), fileData))
         {
             int w, h, c;
             std::uint8_t* data = stbi_load_from_memory(fileData.data(), fileData.size(), & w, &h, &c, 4);
@@ -44,7 +43,7 @@ namespace AnimationAPP
         }
         else
         {
-			SDL_Log("IconLib::LoadIcon - Failed to load icon file: %s", filepath.c_str());
+			ENGINE_LOG("IconLib::LoadIcon - Failed to load icon file: %s", filepath.c_str());
             return false;
         }
       
@@ -88,13 +87,13 @@ namespace AnimationAPP
 
     void IconLib::ReloadAllIcons()
     {
-        SDL_Log("Reloading all icons after context restoration...");
+        ENGINE_LOG("Reloading all icons after context restoration...");
         for (auto& pair : s_Icons)
         {
             pair.second.first.destroy();
             
             std::vector<uint8_t> fileData;
-            if (AnimationAPP::Utilities::LoadFileSDL3(pair.second.second.c_str(), fileData))
+            if (AnimationAPP::Utilities::LoadFile(pair.second.second.c_str(), fileData))
             {
                 int w, h, c;
                 std::uint8_t* data = stbi_load_from_memory(fileData.data(), fileData.size(), &w, &h, &c, 4);
@@ -103,12 +102,12 @@ namespace AnimationAPP
                 {
                     if (!pair.second.first.create(pair.first, w, h, data))
                     {
-						SDL_Log("Failed to recreate icon texture for %s", pair.first.c_str());
+						ENGINE_LOG("Failed to recreate icon texture for %s", pair.first.c_str());
                     }
                     stbi_image_free(data);
                 }
             } else {
-                 SDL_Log("Skipping reload for %s (might be memory-loaded)", pair.first.c_str());
+                 ENGINE_LOG("Skipping reload for %s (might be memory-loaded)", pair.first.c_str());
             }
         }
     }

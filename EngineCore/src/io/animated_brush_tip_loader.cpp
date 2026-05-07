@@ -1,7 +1,7 @@
 #include "io/animated_brush_tip_loader.h"
 #include "utils/utilities.h"
 #include "utils/zip_util.h"
-#include <SDL3/SDL_log.h>
+#include "platform/log.h"
 #include <stb_image.h>
 #include <sstream>
 #include <algorithm>
@@ -110,7 +110,7 @@ namespace AnimationAPP {
 
     GBRPixelData AnimatedBrushTipLoader::loadGBRFromMemory(const uint8_t* data, size_t size) {
         if (size < 28) {
-            SDL_Log("AnimatedBrushTipLoader::loadGBRFromMemory - Data too small for GBR header");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Data too small for GBR header");
             return {};
         }
 
@@ -121,23 +121,23 @@ namespace AnimationAPP {
         uint32_t bytesPerPixel = readBE32(data + 16);
 
         if (version < 1 || version > 3) {
-            SDL_Log("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported GBR version: %u", version);
+            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported GBR version: %u", version);
             return {};
         }
 
         if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
-            SDL_Log("AnimatedBrushTipLoader::loadGBRFromMemory - Invalid dimensions: %dx%d", width, height);
+            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Invalid dimensions: %dx%d", width, height);
             return {};
         }
 
         if (bytesPerPixel != 1 && bytesPerPixel != 4) {
-            SDL_Log("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported bytes per pixel: %u", bytesPerPixel);
+            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported bytes per pixel: %u", bytesPerPixel);
             return {};
         }
 
         size_t pixelDataSize = static_cast<size_t>(width) * height * bytesPerPixel;
         if (headerSize + pixelDataSize > size) {
-            SDL_Log("AnimatedBrushTipLoader::loadGBRFromMemory - Insufficient data for pixels");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Insufficient data for pixels");
             return {};
         }
 
@@ -154,7 +154,7 @@ namespace AnimationAPP {
 
     std::optional<AnimatedBrushTip> AnimatedBrushTipLoader::loadGIHFromMemory(const uint8_t* data, size_t size) {
         if (!data || size < 64) {
-            SDL_Log("AnimatedBrushTipLoader::loadFromMemory - Invalid data");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Invalid data");
             return std::nullopt;
         }
 
@@ -165,7 +165,7 @@ namespace AnimationAPP {
         // Line 1: Brush name
         const uint8_t* nameEnd = std::find(ptr, end, '\n');
         if (nameEnd == end) {
-            SDL_Log("AnimatedBrushTipLoader::loadFromMemory - Could not find brush name");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Could not find brush name");
             return std::nullopt;
         }
         std::string brushName(reinterpret_cast<const char*>(ptr), nameEnd - ptr);
@@ -174,7 +174,7 @@ namespace AnimationAPP {
         // Line 2: Parameters
         const uint8_t* paramsEnd = std::find(ptr, end, '\n');
         if (paramsEnd == end) {
-            SDL_Log("AnimatedBrushTipLoader::loadFromMemory - Could not find parameters line");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Could not find parameters line");
             return std::nullopt;
         }
         std::string paramsLine(reinterpret_cast<const char*>(ptr), paramsEnd - ptr);
@@ -185,11 +185,11 @@ namespace AnimationAPP {
         std::vector<GIHDimensionInfo> dims;
 
         if (!parseGIHHeader(paramsLine, cellCount, cellWidth, cellHeight, spacing, dims)) {
-            SDL_Log("AnimatedBrushTipLoader::loadFromMemory - Failed to parse GIH header");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Failed to parse GIH header");
             return std::nullopt;
         }
 
-        SDL_Log("AnimatedBrushTipLoader: Loading '%s' with %d cells (%dx%d)",
+        ENGINE_LOG("AnimatedBrushTipLoader: Loading '%s' with %d cells (%dx%d)",
             brushName.c_str(), cellCount, cellWidth, cellHeight);
 
         // First pass: determine consistent format from first valid layer
@@ -205,14 +205,14 @@ namespace AnimationAPP {
 
             uint32_t headerSize = readBE32(layerPtr);
             if (headerSize < 28 || headerSize > remaining) {
-                SDL_Log("AnimatedBrushTipLoader: Invalid GBR header size: %u", headerSize);
+                ENGINE_LOG("AnimatedBrushTipLoader: Invalid GBR header size: %u", headerSize);
                 return std::nullopt;
             }
 
             auto gbrData = loadGBRFromMemory(layerPtr, remaining);
 
             if (gbrData.empty()) {
-                SDL_Log("AnimatedBrushTipLoader: Failed to load GBR layer %d", loadedLayers);
+                ENGINE_LOG("AnimatedBrushTipLoader: Failed to load GBR layer %d", loadedLayers);
                 return std::nullopt;
             }
 
@@ -220,7 +220,7 @@ namespace AnimationAPP {
             if (loadedLayers == 0) {
                 nativeBytesPerPixel = gbrData.bytesPerPixel;
                 if (gbrData.width != cellWidth || gbrData.height != cellHeight) {
-                    SDL_Log("AnimatedBrushTipLoader: Header dimensions (%dx%d) differ from first layer (%dx%d). Using layer dimensions.",
+                    ENGINE_LOG("AnimatedBrushTipLoader: Header dimensions (%dx%d) differ from first layer (%dx%d). Using layer dimensions.",
                         cellWidth, cellHeight, gbrData.width, gbrData.height);
                     cellWidth = gbrData.width;
                     cellHeight = gbrData.height;
@@ -232,12 +232,12 @@ namespace AnimationAPP {
             else {
                 // Validate dimensions and format consistency
                 if (gbrData.width != cellWidth || gbrData.height != cellHeight) {
-                    SDL_Log("AnimatedBrushTipLoader: Layer %d dimension mismatch (%dx%d). Expected %dx%d.",
+                    ENGINE_LOG("AnimatedBrushTipLoader: Layer %d dimension mismatch (%dx%d). Expected %dx%d.",
                         loadedLayers, gbrData.width, gbrData.height, cellWidth, cellHeight);
                     return std::nullopt;
                 }
                 if (gbrData.bytesPerPixel != nativeBytesPerPixel) {
-                    SDL_Log("AnimatedBrushTipLoader: Layer %d format mismatch (%d bpp). Expected %d bpp. Mixed formats not supported.",
+                    ENGINE_LOG("AnimatedBrushTipLoader: Layer %d format mismatch (%d bpp). Expected %d bpp. Mixed formats not supported.",
                         loadedLayers, gbrData.bytesPerPixel, nativeBytesPerPixel);
                     return std::nullopt;
                 }
@@ -251,14 +251,14 @@ namespace AnimationAPP {
             uint32_t bytesPerPixelGBR = readBE32(layerPtr + 16);
             size_t gbrSize = headerSize + static_cast<size_t>(gbrData.width) * gbrData.height * bytesPerPixelGBR;
             if (gbrSize > remaining) {
-                SDL_Log("AnimatedBrushTipLoader: GBR chunk size calculation error");
+                ENGINE_LOG("AnimatedBrushTipLoader: GBR chunk size calculation error");
                 return std::nullopt;
             }
             layerPtr += gbrSize;
         }
 
         if (loadedLayers == 0) {
-            SDL_Log("AnimatedBrushTipLoader::loadFromMemory - No valid brush layers found");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - No valid brush layers found");
             return std::nullopt;
         }
 
@@ -267,12 +267,12 @@ namespace AnimationAPP {
         if (nativeBytesPerPixel == 1) {
             internalFormat = GL_R8;
             format = GL_RED;
-            SDL_Log("AnimatedBrushTipLoader: Using grayscale format (GL_R8) - %d bpp", nativeBytesPerPixel);
+            ENGINE_LOG("AnimatedBrushTipLoader: Using grayscale format (GL_R8) - %d bpp", nativeBytesPerPixel);
         }
         else {
             internalFormat = GL_RGBA8;
             format = GL_RGBA;
-            SDL_Log("AnimatedBrushTipLoader: Using RGBA format (GL_RGBA8) - %d bpp", nativeBytesPerPixel);
+            ENGINE_LOG("AnimatedBrushTipLoader: Using RGBA format (GL_RGBA8) - %d bpp", nativeBytesPerPixel);
         }
 
         // Create texture array directly from contiguous buffer - single GPU upload
@@ -282,7 +282,7 @@ namespace AnimationAPP {
         if (!textureArray->createFromContiguousBuffer(allLayersData.data(),
             cellWidth, cellHeight, loadedLayers,
             internalFormat, format, GL_UNSIGNED_BYTE)) {
-            SDL_Log("AnimatedBrushTipLoader::loadFromMemory - Failed to create texture array");
+            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Failed to create texture array");
             return std::nullopt;
         }
 
@@ -299,23 +299,16 @@ namespace AnimationAPP {
         result.dimensions = dims;
         result.selectionMode = dims.empty() ? LayerSelectionMode::Random : dims[0].selection;
 
-        SDL_Log("AnimatedBrushTipLoader: Loaded brush '%s' with %d layers (%s format)",
+        ENGINE_LOG("AnimatedBrushTipLoader: Loaded brush '%s' with %d layers (%s format)",
             brushName.c_str(), result.cellCount,
             nativeBytesPerPixel == 1 ? "grayscale" : "RGBA");
         return result;
     }
 
     std::optional<AnimatedBrushTip> AnimatedBrushTipLoader::loadABTT(const std::string& path) {
-        SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
-        if (!io) {
-            SDL_Log("Failed to open ABTT file: %s", path.c_str());
-            return std::nullopt;
-        }
-
-        zip_t* zip = ZipUtil::LoadZipFromSDL_IO(io);
+        zip_t* zip = ZipUtil::LoadZip(path);
         if (!zip) {
-            SDL_CloseIO(io);
-            SDL_Log("Failed to parse zip from ABTT file");
+            ENGINE_LOG("Failed to open ABTT file: %s", path.c_str());
             return std::nullopt;
         }
 
@@ -335,7 +328,7 @@ namespace AnimationAPP {
 
         if (metadataFilename.empty() || textureFilename.empty()) {
             ZipUtil::CloseZip(zip); // Closes IO too
-            SDL_Log("ABTT missing required files (need .metadata.txt and .png)");
+            ENGINE_LOG("ABTT missing required files (need .metadata.txt and .png)");
             return std::nullopt;
         }
 
@@ -363,12 +356,12 @@ namespace AnimationAPP {
         uint8_t* pixels = stbi_load_from_memory(textureData.data(), textureData.size(), &w, &h, &c, 0);
 
         if (!pixels) {
-            SDL_Log("Failed to decode PNG in ABTT");
+            ENGINE_LOG("Failed to decode PNG in ABTT");
             return std::nullopt;
         }
 
         if (w != meta.cellWidth) {
-            SDL_Log("ABTT texture width mismatch. Meta says %d, PNG is %d", meta.cellWidth, w);
+            ENGINE_LOG("ABTT texture width mismatch. Meta says %d, PNG is %d", meta.cellWidth, w);
             stbi_image_free(pixels);
             return std::nullopt;
         }
@@ -376,12 +369,12 @@ namespace AnimationAPP {
         // Calculate layers from height
         int layers = h / meta.cellHeight;
         if (h % meta.cellHeight != 0) {
-            SDL_Log("ABTT texture height %d not divisible by cell height %d", h, meta.cellHeight);
+            ENGINE_LOG("ABTT texture height %d not divisible by cell height %d", h, meta.cellHeight);
             // Warning, but proceed?
         }
         
         if (layers != meta.cellCount) {
-             SDL_Log("ABTT layer count mismatch. Meta says %d, Texture implies %d", meta.cellCount, layers);
+             ENGINE_LOG("ABTT layer count mismatch. Meta says %d, Texture implies %d", meta.cellCount, layers);
              // Update meta?
              meta.cellCount = layers;
         }
@@ -406,7 +399,7 @@ namespace AnimationAPP {
         
         if (!textureArray->createFromContiguousBuffer(pixels, meta.cellWidth, meta.cellHeight, meta.cellCount, internalFormat, format, GL_UNSIGNED_BYTE)) {
              stbi_image_free(pixels);
-             SDL_Log("Failed to create texture array from ABTT");
+             ENGINE_LOG("Failed to create texture array from ABTT");
              return std::nullopt;
         }
         
@@ -428,8 +421,8 @@ namespace AnimationAPP {
 
         // Fallback to GIH
         std::vector<uint8_t> fileData;
-        if (!Utilities::LoadFileSDL3(path.c_str(), fileData)) {
-            SDL_Log("AnimatedBrushTipLoader::load - Failed to load file: %s", path.c_str());
+        if (!Utilities::LoadFile(path.c_str(), fileData)) {
+            ENGINE_LOG("AnimatedBrushTipLoader::load - Failed to load file: %s", path.c_str());
             return std::nullopt;
         }
         return loadGIHFromMemory(fileData.data(), fileData.size());
@@ -441,8 +434,8 @@ namespace AnimationAPP {
 
     std::shared_ptr<Texture2D> AnimatedBrushTipLoader::loadGBR(const std::string& path) {
         std::vector<uint8_t> fileData;
-        if (!Utilities::LoadFileSDL3(path.c_str(), fileData)) {
-            SDL_Log("AnimatedBrushTipLoader::loadGBR - Failed to load file: %s", path.c_str());
+        if (!Utilities::LoadFile(path.c_str(), fileData)) {
+            ENGINE_LOG("AnimatedBrushTipLoader::loadGBR - Failed to load file: %s", path.c_str());
             return nullptr;
         }
 
@@ -469,7 +462,7 @@ namespace AnimationAPP {
         }
         texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
 
-        SDL_Log("AnimatedBrushTipLoader::loadGBR - Loaded '%s' (%dx%d, %s format)",
+        ENGINE_LOG("AnimatedBrushTipLoader::loadGBR - Loaded '%s' (%dx%d, %s format)",
             path.c_str(), gbrData.width, gbrData.height,
             gbrData.isGrayscale() ? "grayscale" : "RGBA");
         return texture;

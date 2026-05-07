@@ -1,6 +1,7 @@
 ﻿#include <cmath>
 #include <utility>
 #include <algorithm>
+#include <fstream>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
 #include <stb_image.h>
@@ -8,6 +9,7 @@
 #include <nlohmann/json.hpp>
 using json = nlohmann::json;
 
+#include "platform/log.h"
 #include "rendering/canvas.h"
 #include "rendering/renderer.h"
 #include "rendering/gl/texture_array.h"
@@ -113,7 +115,7 @@ namespace AnimationAPP {
     bool Canvas::initialize(int width, int height)
     {
         if (width <= 0 || height <= 0) {
-            SDL_Log("Canvas::initialize - Invalid dimensions: %dx%d", width, height);
+            ENGINE_LOG("Canvas::initialize - Invalid dimensions: %dx%d", width, height);
             return false;
         }
 
@@ -123,24 +125,24 @@ namespace AnimationAPP {
         // Create framebuffers as shared_ptr and register with GLResourceManager
         m_scratch = std::make_shared<Framebuffer>();
         if (!m_scratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
-            SDL_Log("Canvas::initialize - Failed to create scratch framebuffer");
+            ENGINE_LOG("Canvas::initialize - Failed to create scratch framebuffer");
             return false;
         }
 
         m_bufferA = std::make_shared<Framebuffer>();
         if (!m_bufferA->create("Ping", width, height, false)) {
-            SDL_Log("Canvas::initialize - Failed to create ping framebuffer");
+            ENGINE_LOG("Canvas::initialize - Failed to create ping framebuffer");
             return false;
         }
 
         m_bufferB = std::make_shared<Framebuffer>();
         if (!m_bufferB->create("Pong", width, height, false)) {
-            SDL_Log("Canvas::initialize - Failed to create pong framebuffer");
+            ENGINE_LOG("Canvas::initialize - Failed to create pong framebuffer");
             return false;
         }
 
         if (!initializeShaders()) {
-            SDL_Log("Canvas::initialize - Failed to initialize shaders");
+            ENGINE_LOG("Canvas::initialize - Failed to initialize shaders");
             return false;
         }
 
@@ -162,7 +164,7 @@ namespace AnimationAPP {
 
         // Load noise map texture
         std::vector<std::uint8_t> out;
-        if (Utilities::LoadFileSDL3("assets/textures/noise.png", out))
+        if (Utilities::LoadFile("assets/textures/noise.png", out))
         {
             m_noiseMap = std::make_shared<Texture2D>();
 
@@ -174,7 +176,7 @@ namespace AnimationAPP {
                 m_noiseMap->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
                 stbi_image_free(data);
                 
-                SDL_Log("Canvas initialized: %dx%d (Instanced Rendering Enabled)", width, height);
+                ENGINE_LOG("Canvas initialized: %dx%d (Instanced Rendering Enabled)", width, height);
 
                 createDefaultBrushes();
 
@@ -183,7 +185,7 @@ namespace AnimationAPP {
             stbi_image_free(data);
         }
 
-        SDL_Log("Canvas initialization FAILED: could not load \"assets/textures/noise.png\"");
+        ENGINE_LOG("Canvas initialization FAILED: could not load \"assets/textures/noise.png\"");
         return false;
     }
 
@@ -213,17 +215,17 @@ namespace AnimationAPP {
 
         std::string compositeVertSrc, brushVertSrc, compositeFragSrc, brushFragSrc;
 
-        if (!Utilities::LoadStringSDL3("assets/shaders/composite.vert", compositeVertSrc) ||
-            !Utilities::LoadStringSDL3("assets/shaders/composite.frag", compositeFragSrc) ||
-            !Utilities::LoadStringSDL3("assets/shaders/brush.vert", brushVertSrc) ||
-            !Utilities::LoadStringSDL3("assets/shaders/brush.frag", brushFragSrc))
+        if (!Utilities::LoadString("assets/shaders/composite.vert", compositeVertSrc) ||
+            !Utilities::LoadString("assets/shaders/composite.frag", compositeFragSrc) ||
+            !Utilities::LoadString("assets/shaders/brush.vert", brushVertSrc) ||
+            !Utilities::LoadString("assets/shaders/brush.frag", brushFragSrc))
         {
-            SDL_Log("Failed to load shader source files");
+            ENGINE_LOG("Failed to load shader source files");
             return false;
         }
 
         if (!m_brushShader->loadFromSource(brushVertSrc, brushFragSrc)) {
-            SDL_Log("Failed to compile BRUSH shader");
+            ENGINE_LOG("Failed to compile BRUSH shader");
             return false;
         }
 
@@ -233,7 +235,7 @@ namespace AnimationAPP {
         }
 
         if (!m_compositeShader->loadFromSource(compositeVertSrc, compositeFragSrc)) {
-            SDL_Log("Failed to compile COMPOSITE shader");
+            ENGINE_LOG("Failed to compile COMPOSITE shader");
             return false;
         }
 
@@ -1283,7 +1285,7 @@ namespace AnimationAPP {
 
     void Canvas::onResourcesRecreated()
     {
-        SDL_Log("Canvas::onResourcesRecreated - Restoring canvas state after context loss...");
+        ENGINE_LOG("Canvas::onResourcesRecreated - Restoring canvas state after context loss...");
 
         // Reassign flip-flop pointers (resources already recreated by GLResourceManager)
         m_cleanSource = m_bufferA.get();
@@ -1295,7 +1297,7 @@ namespace AnimationAPP {
 
         // Restore canvas content from backup
         if (m_backupValid && !m_backupPixels.empty()) {
-            SDL_Log("Canvas::onResourcesRecreated - Restoring content from backup (%zu bytes)...", m_backupPixels.size());
+            ENGINE_LOG("Canvas::onResourcesRecreated - Restoring content from backup (%zu bytes)...", m_backupPixels.size());
             
             if (m_cleanSource && m_cleanSource->getColorTexture()) {
                 m_cleanSource->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
@@ -1305,16 +1307,16 @@ namespace AnimationAPP {
             
             GLenum error = glGetError();
             if (error != GL_NO_ERROR) {
-                SDL_Log("Canvas::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
+                ENGINE_LOG("Canvas::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
                 clear(1.0f, 1.0f, 1.0f, 1.0f);
             } else {
-                SDL_Log("Canvas::onResourcesRecreated - Content restored successfully");
+                ENGINE_LOG("Canvas::onResourcesRecreated - Content restored successfully");
             }
         } else {
             if (!m_backupPixels.empty()) {
-                SDL_Log("Canvas::onResourcesRecreated - Backup exists but marked invalid, clearing canvas");
+                ENGINE_LOG("Canvas::onResourcesRecreated - Backup exists but marked invalid, clearing canvas");
             } else {
-                SDL_Log("Canvas::onResourcesRecreated - No backup available, clearing canvas");
+                ENGINE_LOG("Canvas::onResourcesRecreated - No backup available, clearing canvas");
             }
             clear(1.0f, 1.0f, 1.0f, 1.0f);
         }
@@ -1322,7 +1324,7 @@ namespace AnimationAPP {
         // Reset GL State for brush rendering
         setupBrushBlendState();
 
-        SDL_Log("Canvas restoration complete");
+        ENGINE_LOG("Canvas restoration complete");
     }
 
     bool Canvas::saveToFile(const std::string& filename)
@@ -1338,11 +1340,11 @@ namespace AnimationAPP {
         Framebuffer::bindDefault();
 
         if (!Utilities::WritePNG(filename.c_str(), pixels.data(), m_width, m_height, 4, true)) {
-            SDL_Log("Failed to write image to %s", filename.c_str());
+            ENGINE_LOG("Failed to write image to %s", filename.c_str());
             return false;
         }
 
-        SDL_Log("Saved canvas to %s", filename.c_str());
+        ENGINE_LOG("Saved canvas to %s", filename.c_str());
         return true;
     }
 
@@ -1353,7 +1355,7 @@ namespace AnimationAPP {
         unsigned char* data = stbi_load(filename.c_str(), &w, &h, &c, 4); // Force 4 channels (RGBA)
 
         if (!data) {
-            SDL_Log("Failed to load image from %s", filename.c_str());
+            ENGINE_LOG("Failed to load image from %s", filename.c_str());
             return false;
         }
 
@@ -1368,7 +1370,7 @@ namespace AnimationAPP {
         m_cleanSource->getColorTexture()->update(data, 0, 0, w, h);
 
         stbi_image_free(data);
-        SDL_Log("Loaded canvas from %s", filename.c_str());
+        ENGINE_LOG("Loaded canvas from %s", filename.c_str());
         return true;
     }
 
@@ -1378,7 +1380,7 @@ namespace AnimationAPP {
 
         // Load new texture
         std::vector<std::uint8_t> out;
-        if (Utilities::LoadFileSDL3(path.c_str(), out)) {
+        if (Utilities::LoadFile(path.c_str(), out)) {
             int w, h, channels;
             std::uint8_t* data = stbi_load_from_memory(out.data(), out.size(), &w, &h, &channels, 0);
 
@@ -1414,7 +1416,7 @@ namespace AnimationAPP {
             }
         }
 
-        SDL_Log("Failed to load brush texture: %s", path.c_str());
+        ENGINE_LOG("Failed to load brush texture: %s", path.c_str());
         return nullptr;
     }
 
@@ -1422,14 +1424,14 @@ namespace AnimationAPP {
     {
         AssetURI uri = AssetURI::parse(uriString);
         if (!uri.isValid()) {
-            SDL_Log("Invalid texture URI: %s", uriString.c_str());
+            ENGINE_LOG("Invalid texture URI: %s", uriString.c_str());
             return;
         }
 
         // Resolve URI to local filesystem path
         std::string resolvedPath = AssetResolver::instance().resolve(uri);
         if (resolvedPath.empty()) {
-            SDL_Log("Failed to resolve texture URI: %s", uriString.c_str());
+            ENGINE_LOG("Failed to resolve texture URI: %s", uriString.c_str());
             return;
         }
 
@@ -1454,10 +1456,10 @@ namespace AnimationAPP {
                     m_brushSettings.textureLayout.height = result->cellHeight;
                     m_brushSettings.textureLayout.layers = result->cellCount;
                 }
-                SDL_Log("Loaded animated brush tip from URI: %s (%d layers)", 
+                ENGINE_LOG("Loaded animated brush tip from URI: %s (%d layers)", 
                         uriString.c_str(), result->cellCount);
             } else {
-                SDL_Log("Failed to load animated brush tip from URI: %s", uriString.c_str());
+                ENGINE_LOG("Failed to load animated brush tip from URI: %s", uriString.c_str());
             }
         } else {
             // Load as single texture (PNG)
@@ -1468,7 +1470,7 @@ namespace AnimationAPP {
                 } else {
                     m_brushSettings.brushTexture = texture;
                 }
-                SDL_Log("Loaded texture from URI: %s", uriString.c_str());
+                ENGINE_LOG("Loaded texture from URI: %s", uriString.c_str());
             }
         }
     }
@@ -1481,33 +1483,33 @@ namespace AnimationAPP {
         std::string finalPath = brushDir + filename + BRUSH_FILE_EXT;
         
         // Check if file already exists
-        SDL_PathInfo info;
-        if (SDL_GetPathInfo(finalPath.c_str(), &info)) return false;
+        if (fs::exists(finalPath)) return false;
 
         // Serialize to compact binary format
         std::vector<uint8_t> data = BrushPreset::serialize(m_brushSettings);
         if (data.empty()) {
-            SDL_Log("Failed to serialize brush preset: %s", filename.c_str());
+            ENGINE_LOG("Failed to serialize brush preset: %s", filename.c_str());
             return false;
         }
 
         // Write binary data to file
-        SDL_IOStream* io = SDL_IOFromFile(finalPath.c_str(), "wb");
-        if (!io) {
-            SDL_Log("Failed to create brush preset file: %s", finalPath.c_str());
+        std::ofstream outFile(finalPath, std::ios::binary);
+        if (!outFile.is_open()) {
+            ENGINE_LOG("Failed to create brush preset file: %s", finalPath.c_str());
             return false;
         }
+        outFile.write(reinterpret_cast<const char*>(data.data()),
+                      static_cast<std::streamsize>(data.size()));
+        bool writeOk = outFile.good();
+        outFile.close();
 
-        size_t written = SDL_WriteIO(io, data.data(), data.size());
-        SDL_CloseIO(io);
-
-        if (written != data.size()) {
-            SDL_Log("Failed to write brush preset: %s", filename.c_str());
+        if (!writeOk) {
+            ENGINE_LOG("Failed to write brush preset: %s", filename.c_str());
             fs::remove(finalPath);
             return false;
         }
 
-        SDL_Log("Saved brush preset: %s (%zu bytes)", filename.c_str(), data.size());
+        ENGINE_LOG("Saved brush preset: %s (%zu bytes)", filename.c_str(), data.size());
         return true;
     }
 
@@ -1520,15 +1522,15 @@ namespace AnimationAPP {
 
         // Read binary file
         std::vector<uint8_t> data;
-        if (!Utilities::LoadFileSDL3(finalPath.c_str(), data)) {
-            SDL_Log("Failed to read brush preset: %s", finalPath.c_str());
+        if (!Utilities::LoadFile(finalPath.c_str(), data)) {
+            ENGINE_LOG("Failed to read brush preset: %s", finalPath.c_str());
             return false;
         }
 
         // Deserialize from compact binary format
         auto brush = BrushPreset::deserialize(data);
         if (!brush) {
-            SDL_Log("Failed to deserialize brush preset: %s", filename.c_str());
+            ENGINE_LOG("Failed to deserialize brush preset: %s", filename.c_str());
             return false;
         }
 
@@ -1543,7 +1545,7 @@ namespace AnimationAPP {
             loadTextureFromURI(m_brushSettings.maskURI, true);
         }
 
-        SDL_Log("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), data.size());
+        ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), data.size());
         return true;
     }
 
@@ -1706,7 +1708,7 @@ namespace AnimationAPP {
     void Canvas::backup()
     {
         if (!m_cleanSource || !m_cleanSource->isValid()) {
-            SDL_Log("Canvas::backup - No valid source to backup from");
+            ENGINE_LOG("Canvas::backup - No valid source to backup from");
             return;
         }
 
@@ -1731,7 +1733,7 @@ namespace AnimationAPP {
         // Check for GL errors - if context is already invalid, this will fail
         GLenum error = glGetError();
         if (error != GL_NO_ERROR) {
-            SDL_Log("Canvas::backup - glReadPixels failed with error 0x%x, backup may be invalid", error);
+            ENGINE_LOG("Canvas::backup - glReadPixels failed with error 0x%x, backup may be invalid", error);
             // Don't clear the previous backup - it might still be valid from an earlier backup
             Framebuffer::bindDefault();
             return;
@@ -1739,6 +1741,6 @@ namespace AnimationAPP {
 
         m_backupValid = true;
         Framebuffer::bindDefault();
-        SDL_Log("Canvas backed up to RAM (%zu bytes)", neededSize);
+        ENGINE_LOG("Canvas backed up to RAM (%zu bytes)", neededSize);
     }
 } // namespace AnimationAPP

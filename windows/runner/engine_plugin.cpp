@@ -1,0 +1,414 @@
+#include "engine_plugin.h"
+
+#include <GL/gl.h>  // WGL declarations (wglCreateContext, wglMakeCurrent, etc.)
+
+#include <flutter/method_result_functions.h>
+#include <flutter/standard_method_codec.h>
+
+#include <cassert>
+#include <chrono>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+
+// ---------------------------------------------------------------------------
+// WGL extension declarations (not in standard headers)
+// ---------------------------------------------------------------------------
+#ifndef WGL_ARB_create_context
+#define WGL_ARB_create_context 1
+#define WGL_CONTEXT_MAJOR_VERSION_ARB    0x2091
+#define WGL_CONTEXT_MINOR_VERSION_ARB    0x2092
+#define WGL_CONTEXT_PROFILE_MASK_ARB     0x9126
+#define WGL_CONTEXT_CORE_PROFILE_BIT_ARB 0x00000001
+typedef HGLRC(WINAPI* PFNWGLCREATECONTEXTATTRIBSARBPROC)(
+    HDC hDC, HGLRC hShareContext, const int* attribList);
+#endif
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+namespace {
+
+template <typename T>
+static T GetArg(const flutter::EncodableMap& map, const char* key,
+                T default_val) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return default_val;
+  const T* val = std::get_if<T>(&it->second);
+  return val ? *val : default_val;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Static registration
+// ---------------------------------------------------------------------------
+
+/*static*/
+void EnginePlugin::RegisterWithRegistrar(
+    flutter::PluginRegistrarWindows* registrar) {
+  auto plugin = std::make_unique<EnginePlugin>(registrar);
+  registrar->AddPlugin(std::move(plugin));
+}
+
+// ---------------------------------------------------------------------------
+// Constructor / destructor
+// ---------------------------------------------------------------------------
+
+EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
+    : texture_registrar_(registrar->texture_registrar()) {
+  using namespace flutter;
+
+  // engine/lifecycle  —  init / resize / dispose / save / load
+  lifecycle_channel_ = std::make_unique<MethodChannel<EncodableValue>>(
+      registrar->messenger(), "engine/lifecycle",
+      &StandardMethodCodec::GetInstance());
+
+  lifecycle_channel_->SetMethodCallHandler(
+      [this](const MethodCall<EncodableValue>& call,
+             std::unique_ptr<MethodResult<EncodableValue>> result) {
+        HandleLifecycleCall(call, std::move(result));
+      });
+
+  // engine/input  —  pointer events forwarded from Dart
+  input_channel_ = std::make_unique<MethodChannel<EncodableValue>>(
+      registrar->messenger(), "engine/input",
+      &StandardMethodCodec::GetInstance());
+
+  input_channel_->SetMethodCallHandler(
+      [this](const MethodCall<EncodableValue>& call,
+             std::unique_ptr<MethodResult<EncodableValue>> result) {
+        HandleInputCall(call, std::move(result));
+      });
+}
+
+EnginePlugin::~EnginePlugin() {
+  Shutdown();
+}
+
+// ---------------------------------------------------------------------------
+// WGL context
+// ---------------------------------------------------------------------------
+
+bool EnginePlugin::CreateGLContext() {
+  // Hidden 1x1 window — only used to obtain an HDC for the WGL context.
+  gl_hwnd_ = CreateWindowExW(
+      0, L"STATIC", L"", WS_OVERLAPPED,
+      0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (!gl_hwnd_) return false;
+
+  gl_hdc_ = GetDC(gl_hwnd_);
+  if (!gl_hdc_) return false;
+
+  // Set a basic pixel format (we render to an FBO, so this just needs to be
+  // valid enough to create a WGL context).
+  PIXELFORMATDESCRIPTOR pfd{};
+  pfd.nSize      = sizeof(PIXELFORMATDESCRIPTOR);
+  pfd.nVersion   = 1;
+  pfd.dwFlags    = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+  pfd.iPixelType = PFD_TYPE_RGBA;
+  pfd.cColorBits = 32;
+  pfd.cDepthBits = 24;
+  pfd.cStencilBits = 8;
+  pfd.iLayerType = PFD_MAIN_PLANE;
+
+  int pf = ChoosePixelFormat(gl_hdc_, &pfd);
+  if (!pf || !SetPixelFormat(gl_hdc_, pf, &pfd)) return false;
+
+  // Bootstrap context — needed to obtain wglCreateContextAttribsARB.
+  HGLRC bootstrap = wglCreateContext(gl_hdc_);
+  if (!bootstrap) return false;
+  wglMakeCurrent(gl_hdc_, bootstrap);
+
+  auto wglCreateContextAttribsARB =
+      reinterpret_cast<PFNWGLCREATECONTEXTATTRIBSARBPROC>(
+          wglGetProcAddress("wglCreateContextAttribsARB"));
+
+  wglMakeCurrent(nullptr, nullptr);
+  wglDeleteContext(bootstrap);
+
+  if (!wglCreateContextAttribsARB) return false;
+
+  // Create OpenGL 3.3 core profile context.
+  const int attribs[] = {
+      WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
+      WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+      WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+      0,
+  };
+  gl_ctx_ = wglCreateContextAttribsARB(gl_hdc_, nullptr, attribs);
+  return gl_ctx_ != nullptr;
+}
+
+void EnginePlugin::DestroyGLContext() {
+  if (gl_ctx_) {
+    wglMakeCurrent(nullptr, nullptr);
+    wglDeleteContext(gl_ctx_);
+    gl_ctx_ = nullptr;
+  }
+  if (gl_hdc_ && gl_hwnd_) {
+    ReleaseDC(gl_hwnd_, gl_hdc_);
+    gl_hdc_ = nullptr;
+  }
+  if (gl_hwnd_) {
+    DestroyWindow(gl_hwnd_);
+    gl_hwnd_ = nullptr;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Buffer management
+// ---------------------------------------------------------------------------
+
+void EnginePlugin::AllocateBuffers(int width, int height) {
+  size_t bytes = static_cast<size_t>(width) * height * 4;
+  back_buf_.assign(bytes, 0);
+  pres_buf_.assign(bytes, 0);
+  buf_ready_ = false;
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+int64_t EnginePlugin::Init(int width, int height,
+                           const std::string& assets,
+                           const std::string& docs) {
+  if (engine_) {
+    // Already initialised — return existing texture id.
+    return texture_id_;
+  }
+
+  if (!CreateGLContext()) return -1;
+
+  buf_width_  = width;
+  buf_height_ = height;
+  AllocateBuffers(width, height);
+
+  // Make context current on THIS (platform) thread to call engine_create
+  // (which calls gladLoadGL and creates GL resources).
+  wglMakeCurrent(gl_hdc_, gl_ctx_);
+
+  EngineInitParams params{};
+  params.viewport_width  = width;
+  params.viewport_height = height;
+  params.assets_path     = assets.c_str();
+  params.docs_path       = docs.c_str();
+  params.log_callback    = nullptr;  // Phase 5 wires up Dart log sink.
+
+  engine_ = engine_create(&params);
+
+  // Release context — render thread will own it from now on.
+  wglMakeCurrent(nullptr, nullptr);
+
+  if (!engine_) {
+    DestroyGLContext();
+    return -1;
+  }
+
+  // Register pixel-buffer texture.
+  texture_variant_ = std::make_unique<flutter::TextureVariant>(
+      flutter::PixelBufferTexture(
+          [this](size_t w, size_t h) -> const FlutterDesktopPixelBuffer* {
+            return CopyPixelBuffer(w, h);
+          }));
+  texture_id_ = texture_registrar_->RegisterTexture(texture_variant_.get());
+
+  // Start render thread.
+  running_.store(true);
+  render_thread_ = std::thread([this] { RenderLoop(); });
+
+  return texture_id_;
+}
+
+void EnginePlugin::Resize(int width, int height) {
+  if (!engine_) return;
+  resize_w_.store(width);
+  resize_h_.store(height);
+  resize_pending_.store(true);
+}
+
+void EnginePlugin::Shutdown() {
+  if (!engine_) return;
+
+  running_.store(false);
+  if (render_thread_.joinable()) render_thread_.join();
+
+  // engine_destroy must be called with the context current.
+  wglMakeCurrent(gl_hdc_, gl_ctx_);
+  engine_destroy(engine_);
+  engine_ = nullptr;
+  wglMakeCurrent(nullptr, nullptr);
+
+  if (texture_id_ != -1) {
+    texture_registrar_->UnregisterTexture(texture_id_);
+    texture_id_ = -1;
+    texture_variant_.reset();
+  }
+
+  DestroyGLContext();
+}
+
+// ---------------------------------------------------------------------------
+// Render loop (runs on dedicated thread)
+// ---------------------------------------------------------------------------
+
+void EnginePlugin::RenderLoop() {
+  wglMakeCurrent(gl_hdc_, gl_ctx_);
+
+  using clock    = std::chrono::steady_clock;
+  using ms16     = std::chrono::duration<int, std::ratio<1, 60>>;  // ~16.67 ms
+  auto next_tick = clock::now();
+
+  while (running_.load()) {
+    // Apply pending resize before rendering.
+    if (resize_pending_.exchange(false)) {
+      int w = resize_w_.load();
+      int h = resize_h_.load();
+      if (w > 0 && h > 0) {
+        engine_resize(engine_, w, h);
+
+        // Reallocate buffers — wait for Flutter to release pres_buf_ first.
+        while (buf_in_use_.load()) {
+          std::this_thread::yield();
+        }
+        buf_width_  = w;
+        buf_height_ = h;
+        AllocateBuffers(w, h);
+      }
+    }
+
+    engine_render(engine_, frame_id_++);
+    engine_read_pixels(engine_, back_buf_.data(), 0);
+
+    // Wait until Flutter is done reading pres_buf_, then update it.
+    while (buf_in_use_.load()) {
+      std::this_thread::yield();
+    }
+    std::memcpy(pres_buf_.data(), back_buf_.data(), back_buf_.size());
+    buf_ready_ = true;
+
+    texture_registrar_->MarkTextureFrameAvailable(texture_id_);
+
+    // Throttle to ~60 fps.
+    next_tick += std::chrono::duration_cast<clock::duration>(ms16{1});
+    std::this_thread::sleep_until(next_tick);
+  }
+
+  wglMakeCurrent(nullptr, nullptr);
+}
+
+// ---------------------------------------------------------------------------
+// PixelBufferTexture callback (Flutter raster thread)
+// ---------------------------------------------------------------------------
+
+const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBuffer(
+    size_t /*width*/, size_t /*height*/) {
+  if (!buf_ready_) return nullptr;
+
+  buf_in_use_.store(true, std::memory_order_release);
+
+  desktop_pixel_buffer_.buffer = pres_buf_.data();
+  desktop_pixel_buffer_.width  = static_cast<size_t>(buf_width_);
+  desktop_pixel_buffer_.height = static_cast<size_t>(buf_height_);
+  desktop_pixel_buffer_.release_callback = [](void* release_context) {
+    static_cast<EnginePlugin*>(release_context)
+        ->buf_in_use_.store(false, std::memory_order_release);
+  };
+  desktop_pixel_buffer_.release_context = this;
+
+  return &desktop_pixel_buffer_;
+}
+
+// ---------------------------------------------------------------------------
+// Method channel — lifecycle
+// ---------------------------------------------------------------------------
+
+void EnginePlugin::HandleLifecycleCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const auto& name = call.method_name();
+
+  if (name == "init") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "init expects a map"); return; }
+
+    int  w      = GetArg<int>(*args, "width",      800);
+    int  h      = GetArg<int>(*args, "height",     600);
+    auto assets = GetArg<std::string>(*args, "assetsPath", "assets/");
+    auto docs   = GetArg<std::string>(*args, "docsPath",   "");
+
+    int64_t tid = Init(w, h, assets, docs);
+    if (tid == -1) {
+      result->Error("INIT_FAILED", "engine_create failed");
+    } else {
+      result->Success(flutter::EncodableValue(tid));
+    }
+
+  } else if (name == "resize") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "resize expects a map"); return; }
+    Resize(GetArg<int>(*args, "width", 0), GetArg<int>(*args, "height", 0));
+    result->Success();
+
+  } else if (name == "dispose") {
+    Shutdown();
+    result->Success();
+
+  } else if (name == "save") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "save expects a map"); return; }
+    auto path = GetArg<std::string>(*args, "path", "");
+    if (!path.empty() && engine_) engine_save(engine_, path.c_str());
+    result->Success();
+
+  } else if (name == "load") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "load expects a map"); return; }
+    auto path = GetArg<std::string>(*args, "path", "");
+    if (!path.empty() && engine_) engine_load(engine_, path.c_str());
+    result->Success();
+
+  } else if (name == "setBrushColor") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setBrushColor expects a map"); return; }
+    auto r = static_cast<float>(GetArg<double>(*args, "r", 0.0));
+    auto g = static_cast<float>(GetArg<double>(*args, "g", 0.0));
+    auto b = static_cast<float>(GetArg<double>(*args, "b", 0.0));
+    auto a = static_cast<float>(GetArg<double>(*args, "a", 1.0));
+    if (engine_) engine_set_brush_color(engine_, r, g, b, a);
+    result->Success();
+
+  } else {
+    result->NotImplemented();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Method channel — input
+// ---------------------------------------------------------------------------
+
+void EnginePlugin::HandleInputCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() != "pointer" || !engine_) {
+    result->NotImplemented();
+    return;
+  }
+
+  const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+  if (!args) { result->Error("BAD_ARGS", "pointer expects a map"); return; }
+
+  EnginePointerEvent ev{};
+  ev.type     = static_cast<EnginePointerEventType>(GetArg<int>(*args, "type", 0));
+  ev.kind     = static_cast<EnginePointerKind>(GetArg<int>(*args, "kind", 1));
+  ev.x        = static_cast<float>(GetArg<double>(*args, "x", 0.0));
+  ev.y        = static_cast<float>(GetArg<double>(*args, "y", 0.0));
+  ev.pressure = static_cast<float>(GetArg<double>(*args, "pressure", 1.0));
+  ev.tilt_x   = static_cast<float>(GetArg<double>(*args, "tiltX", 0.0));
+  ev.tilt_y   = static_cast<float>(GetArg<double>(*args, "tiltY", 0.0));
+  ev.button   = GetArg<int>(*args, "button", 0);
+
+  engine_post_pointer(engine_, &ev);
+  result->Success();
+}

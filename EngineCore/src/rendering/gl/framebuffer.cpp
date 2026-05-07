@@ -50,7 +50,7 @@ bool Framebuffer::create(const std::string& debugName, int width, int height, bo
     GLenum dataType, GLint filter, GLint wrap)
 {
     if (width <= 0 || height <= 0) {
-        SDL_Log("Framebuffer::create - Invalid dimensions: %dx%d", width, height);
+        ENGINE_LOG("Framebuffer::create - Invalid dimensions: %dx%d", width, height);
         return false;
     }
 
@@ -72,7 +72,7 @@ bool Framebuffer::create(const std::string& debugName, int width, int height, bo
     // 1. Create color texture with explicit Data Type
     // explicit dataType allows for GL_FLOAT or GL_HALF_FLOAT
     if (!m_colorTexture.create(debugName + "_fbotex", width, height, nullptr, internalFormat, format, dataType)) {
-        SDL_Log("Framebuffer::create - Failed to create color texture");
+        ENGINE_LOG("Framebuffer::create - Failed to create color texture");
         return false;
     }
 
@@ -83,7 +83,7 @@ bool Framebuffer::create(const std::string& debugName, int width, int height, bo
     // Create framebuffer object
     glGenFramebuffers(1, &m_fboID);
     if (m_fboID == 0) {
-        SDL_Log("Framebuffer::create - Failed to generate framebuffer");
+        ENGINE_LOG("Framebuffer::create - Failed to generate framebuffer");
         m_colorTexture.destroy();
         return false;
     }
@@ -109,7 +109,7 @@ bool Framebuffer::create(const std::string& debugName, int width, int height, bo
 
     // Check framebuffer status
     if (!checkStatus()) {
-        SDL_Log("Framebuffer::create - Framebuffer incomplete");
+        ENGINE_LOG("Framebuffer::create - Framebuffer incomplete");
         destroy();
         return false;
     }
@@ -216,7 +216,7 @@ bool Framebuffer::checkStatus() const
                 statusStr = "Unsupported format";
                 break;
         }
-        SDL_Log("Framebuffer status error: %s", statusStr);
+        ENGINE_LOG("Framebuffer status error: %s", statusStr);
         return false;
     }
 

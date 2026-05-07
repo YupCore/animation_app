@@ -49,6 +49,58 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+# EngineCore native rendering library.
+# Built as an isolated ExternalProject using Ninja + MSVC. Ninja keeps
+# compile_commands.json available for clangd while cl.exe matches Flutter's
+# Windows toolchain.
+include(ExternalProject)
+
+find_program(NINJA_EXECUTABLE ninja REQUIRED
+  HINTS "D:/source/ninja" ENV PATH)
+
+set(_engine_src "${CMAKE_CURRENT_SOURCE_DIR}/../EngineCore")
+set(_engine_bin "${CMAKE_BINARY_DIR}/EngineCore-out")
+
+# Map Flutter multi-config to a single build type for the Ninja child project.
+# flutter build windows --debug  → CMAKE_BUILD_TYPE=Debug (default here)
+# flutter build windows --release → override with -DENGINE_BUILD_TYPE=Release
+if(NOT DEFINED ENGINE_BUILD_TYPE)
+  set(ENGINE_BUILD_TYPE "Debug")
+endif()
+
+ExternalProject_Add(EngineCoreProject
+  SOURCE_DIR    "${_engine_src}"
+  BINARY_DIR    "${_engine_bin}"
+  # Use CONFIGURE_COMMAND to prevent CMake from appending the outer VS
+  # generator args ("-GVisual Studio 18 2026" -Ax64) after our -G Ninja.
+  CONFIGURE_COMMAND
+    "${CMAKE_COMMAND}"
+    -G Ninja
+    "-DCMAKE_MAKE_PROGRAM=${NINJA_EXECUTABLE}"
+    -DCMAKE_C_COMPILER=cl.exe
+    -DCMAKE_CXX_COMPILER=cl.exe
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    "-DCMAKE_BUILD_TYPE=${ENGINE_BUILD_TYPE}"
+    -DPLATFORM_DESKTOP=ON
+    -S "${_engine_src}"
+    -B "${_engine_bin}"
+  BUILD_COMMAND
+    "${CMAKE_COMMAND}" --build "${_engine_bin}" --config "${ENGINE_BUILD_TYPE}"
+  BUILD_BYPRODUCTS
+    "${_engine_bin}/AnimationAPP.dll"
+    "${_engine_bin}/AnimationAPP.lib"
+  INSTALL_COMMAND  ""
+  BUILD_ALWAYS     FALSE
+)
+
+add_library(AnimationAPP SHARED IMPORTED GLOBAL)
+add_dependencies(AnimationAPP EngineCoreProject)
+set_target_properties(AnimationAPP PROPERTIES
+  IMPORTED_LOCATION             "${_engine_bin}/AnimationAPP.dll"
+  IMPORTED_IMPLIB               "${_engine_bin}/AnimationAPP.lib"
+  INTERFACE_INCLUDE_DIRECTORIES "${_engine_src}/include"
+)
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 

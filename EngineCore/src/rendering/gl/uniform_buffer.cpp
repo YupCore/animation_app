@@ -1,5 +1,5 @@
 #include "rendering/gl/uniform_buffer.h"
-#include <SDL3/SDL_log.h>
+#include "platform/log.h"
 
 namespace AnimationAPP {
 
@@ -70,7 +70,7 @@ void UniformBufferObject::update(const void* data, size_t size, size_t offset)
     if (!isValid()) return;
 
     if (offset + size > m_size) {
-        SDL_Log("UniformBufferObject::update - Error: Update range out of bounds");
+        ENGINE_LOG("UniformBufferObject::update - Error: Update range out of bounds");
         return;
     }
 

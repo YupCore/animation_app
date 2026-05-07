@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/log.h"
+
 // Undefine Windows macros that conflict with our code
 #ifdef _WIN32
 #define WIN_32_LEAN_AND_MEAN
@@ -42,14 +44,11 @@
 #undef GL_MAJOR_VERSION
 #undef GL_MINOR_VERSION
 
-// Helper macro for OpenGL version
+// GL version constants (no SDL dependency)
 #if defined(USING_GLES)
-#define GL_CONTEXT_PROFILE SDL_GL_CONTEXT_PROFILE_ES
-#define GL_MAJOR_VERSION 3
-#define GL_MINOR_VERSION 0
+#define ENGINE_GL_MAJOR_VERSION 3
+#define ENGINE_GL_MINOR_VERSION 0
 #else
-// Use OpenGL 3.3 Core with ES compatibility
-#define GL_CONTEXT_PROFILE SDL_GL_CONTEXT_PROFILE_CORE
-#define GL_MAJOR_VERSION 3
-#define GL_MINOR_VERSION 3
+#define ENGINE_GL_MAJOR_VERSION 3
+#define ENGINE_GL_MINOR_VERSION 3
 #endif

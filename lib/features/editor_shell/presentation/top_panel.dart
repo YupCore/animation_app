@@ -1,14 +1,17 @@
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class TopPanel extends StatelessWidget {
+class TopPanel extends ConsumerWidget {
   const TopPanel({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final engine = ref.read(engineServiceProvider.notifier);
     final colors = ColorScheme.of(context);
 
     return SizedBox(
@@ -59,18 +62,18 @@ class TopPanel extends StatelessWidget {
                             child: const Text('New Composition'),
                           ),
                           MenuButton(
-                            onPressed: (ctx) {},
+                            onPressed: (ctx) => engine.loadWithDialog(),
                             child: const Text('Open...'),
                           ),
                           const MenuDivider(),
                           MenuButton(
                             trailing: Text('Ctrl+S').textSmall().muted(),
-                            onPressed: (ctx) {},
+                            onPressed: (ctx) => engine.saveWithDialog(),
                             child: const Text('Save'),
                           ),
                           MenuButton(
                             trailing: Text('Ctrl+Shift+S').textSmall().muted(),
-                            onPressed: (ctx) {},
+                            onPressed: (ctx) => engine.saveAsWithDialog(),
                             child: const Text('Save As...'),
                           ),
                           const MenuDivider(),

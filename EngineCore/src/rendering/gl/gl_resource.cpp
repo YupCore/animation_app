@@ -94,7 +94,7 @@ void GLResourceManager::registerResource(std::weak_ptr<IGLResource> resource) {
 
     m_resources.push_back(std::move(resource));
     
-    SDL_Log("GLResourceManager: Registered %s resource '%s' (total: %zu)",
+    ENGINE_LOG("GLResourceManager: Registered %s resource '%s' (total: %zu)",
             resourceTypeName(locked->getResourceType()),
             locked->getResourceName().c_str(),
             m_resources.size());
@@ -111,7 +111,7 @@ void GLResourceManager::unregisterResource(const std::shared_ptr<IGLResource>& r
 
     if (it != m_resources.end()) {
         m_resources.erase(it, m_resources.end());
-        SDL_Log("GLResourceManager: Unregistered %s resource '%s'",
+        ENGINE_LOG("GLResourceManager: Unregistered %s resource '%s'",
                 resourceTypeName(resource->getResourceType()),
                 resource->getResourceName().c_str());
     }
@@ -129,14 +129,14 @@ void GLResourceManager::cleanupExpired() {
 
     size_t removed = beforeCount - m_resources.size();
     if (removed > 0) {
-        SDL_Log("GLResourceManager: Cleaned up %zu expired resources", removed);
+        ENGINE_LOG("GLResourceManager: Cleaned up %zu expired resources", removed);
     }
 }
 
 bool GLResourceManager::recreateAll() {
     cleanupExpired();
 
-    SDL_Log("GLResourceManager: Recreating %zu resources...", m_resources.size());
+    ENGINE_LOG("GLResourceManager: Recreating %zu resources...", m_resources.size());
 
     bool allSuccess = true;
     size_t successCount = 0;
@@ -151,15 +151,15 @@ bool GLResourceManager::recreateAll() {
 
         if (resource->recreate()) {
             successCount++;
-            SDL_Log("  [OK] %s '%s'", typeName, name.c_str());
+            ENGINE_LOG("  [OK] %s '%s'", typeName, name.c_str());
         } else {
             failCount++;
             allSuccess = false;
-            SDL_Log("  [FAIL] %s '%s'", typeName, name.c_str());
+            ENGINE_LOG("  [FAIL] %s '%s'", typeName, name.c_str());
         }
     }
 
-    SDL_Log("GLResourceManager: Recreation complete (%zu succeeded, %zu failed)",
+    ENGINE_LOG("GLResourceManager: Recreation complete (%zu succeeded, %zu failed)",
             successCount, failCount);
 
     return allSuccess;
@@ -168,7 +168,7 @@ bool GLResourceManager::recreateAll() {
 void GLResourceManager::destroyAll() {
     cleanupExpired();
 
-    SDL_Log("GLResourceManager: Destroying %zu resources...", m_resources.size());
+    ENGINE_LOG("GLResourceManager: Destroying %zu resources...", m_resources.size());
 
     // Destroy in reverse order (LIFO - last registered, first destroyed)
     for (auto it = m_resources.rbegin(); it != m_resources.rend(); ++it) {
@@ -179,26 +179,26 @@ void GLResourceManager::destroyAll() {
     }
 
     m_resources.clear();
-    SDL_Log("GLResourceManager: All resources destroyed");
+    ENGINE_LOG("GLResourceManager: All resources destroyed");
 }
 
 void GLResourceManager::onContextLost() {
     if (m_contextLost) {
-        SDL_Log("GLResourceManager: Context already marked as lost");
+        ENGINE_LOG("GLResourceManager: Context already marked as lost");
         return;
     }
 
     m_contextLost = true;
-    SDL_Log("GLResourceManager: Context lost - %zu resources will need recreation",
+    ENGINE_LOG("GLResourceManager: Context lost - %zu resources will need recreation",
             getResourceCount());
 }
 
 bool GLResourceManager::onContextRestored() {
     if (!m_contextLost) {
-        SDL_Log("GLResourceManager: Context was not marked as lost, recreating anyway");
+        ENGINE_LOG("GLResourceManager: Context was not marked as lost, recreating anyway");
     }
 
-    SDL_Log("GLResourceManager: Context restored - beginning recreation...");
+    ENGINE_LOG("GLResourceManager: Context restored - beginning recreation...");
 
     // Recreate all registered resources
     bool success = recreateAll();
@@ -206,7 +206,7 @@ bool GLResourceManager::onContextRestored() {
     // Call post-recreate callback (e.g., Canvas pixel restoration)
     // This runs before GL state restore so app can set up its own state.
     if (m_postRecreateCallback) {
-        SDL_Log("GLResourceManager: Calling post-recreate callback...");
+        ENGINE_LOG("GLResourceManager: Calling post-recreate callback...");
         m_postRecreateCallback();
     }
 
@@ -215,7 +215,7 @@ bool GLResourceManager::onContextRestored() {
 
     // Call additional restore callback if set (e.g., for ImGui resources)
     if (m_restoreCallback) {
-        SDL_Log("GLResourceManager: Calling restoration callback...");
+        ENGINE_LOG("GLResourceManager: Calling restoration callback...");
         m_restoreCallback();
     }
 
@@ -225,7 +225,7 @@ bool GLResourceManager::onContextRestored() {
 }
 
 void GLResourceManager::restoreGLState() {
-    SDL_Log("GLResourceManager: Restoring GL state...");
+    ENGINE_LOG("GLResourceManager: Restoring GL state...");
     m_stateCache.apply();
 }
 
@@ -240,27 +240,27 @@ size_t GLResourceManager::getResourceCount() const {
 }
 
 void GLResourceManager::logResources() const {
-    SDL_Log("=== GLResourceManager: Registered Resources ===");
-    SDL_Log("Total: %zu (including possibly expired)", m_resources.size());
-    SDL_Log("Active: %zu", getResourceCount());
-    SDL_Log("");
+    ENGINE_LOG("=== GLResourceManager: Registered Resources ===");
+    ENGINE_LOG("Total: %zu (including possibly expired)", m_resources.size());
+    ENGINE_LOG("Active: %zu", getResourceCount());
+    ENGINE_LOG("");
 
     size_t index = 0;
     for (const auto& weak : m_resources) {
         auto resource = weak.lock();
         if (resource) {
-            SDL_Log("  [%zu] %s '%s' (valid: %s)",
+            ENGINE_LOG("  [%zu] %s '%s' (valid: %s)",
                     index,
                     resourceTypeName(resource->getResourceType()),
                     resource->getResourceName().c_str(),
                     resource->isValid() ? "yes" : "no");
         } else {
-            SDL_Log("  [%zu] <expired>", index);
+            ENGINE_LOG("  [%zu] <expired>", index);
         }
         index++;
     }
 
-    SDL_Log("==============================================");
+    ENGINE_LOG("==============================================");
 }
 
 } // namespace AnimationAPP

@@ -28,7 +28,14 @@
       "Bash(Get-ChildItem -Path \"D:\\\\source\\\\animation_app\" -Force)",
       "Bash(Select-Object Name)",
       "Bash(xargs ls *)",
-      "Bash(xargs wc *)"
+      "Bash(xargs wc *)",
+      "Bash(Get-ChildItem -Path \"D:\\\\source\\\\animation_app\" -Directory)",
+      "Bash(Select-Object -ExpandProperty Name)",
+      "mcp__dart-mcp-server__pub",
+      "Bash(flutter pub *)",
+      "Bash(dart run *)",
+      "Bash(flutter analyze *)",
+      "Bash(flutter build *)"
     ]
   },
   "enableAllProjectMcpServers": true,

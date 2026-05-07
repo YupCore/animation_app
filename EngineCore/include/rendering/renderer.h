@@ -1,71 +1,88 @@
 #pragma once
 
-#include "rendering/gl/shader.h"
-#include "rendering/gl/texture.h"
+#include "rendering/gl/framebuffer.h"
 #include "rendering/canvas.h"
+#include "engine_api.h"
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 
 struct ImFont;
 
 namespace AnimationAPP
 {
-    class Renderer {
-    public:
-        Renderer();
-        ~Renderer();
 
-        bool initialize(SDL_Window* window);
-        void shutdown();
+class Renderer {
+public:
+    using DialogRequestCallback = std::function<void(int requestId, bool isSave)>;
 
-        void render();
+    Renderer();
+    ~Renderer();
 
-        void setClearColor(float r, float g, float b, float a);
-        void clear();
+    // Context must already be bound by the platform layer before calling initialize.
+    bool initialize(int width, int height);
+    void shutdown();
 
-        SDL_GLContext getContext() const { return glContext; }
+    void render();
 
-        // Context restoration for Android/Mobile
-        void onContextLost();
-        void onContextRestored();
+    void setClearColor(float r, float g, float b, float a);
+    void clear();
 
-        // Viewport management
-        void setViewport(int x, int y, int width, int height);
+    // Context lifecycle — platform calls these on context loss/restore.
+    // Context must be rebound before calling onContextRestored().
+    void onContextLost();
+    void onContextRestored();
 
-        void recreateImGuiResources();
+    void setViewport(int x, int y, int width, int height);
 
-        inline static ImFont* g_fontIcons = nullptr;
+    // Read the last rendered frame (RGBA, top-to-bottom) into dst.
+    // dst must hold at least width * height * 4 bytes.
+    // stride is the row pitch in bytes; pass 0 to use width*4.
+    void readPixels(void* dst, int stride) const;
 
-        // File Dialog Callbacks
-        static void SDLCALL onSaveDialog(void* userdata, const char* const* filelist, int filter);
-        static void SDLCALL onLoadDialog(void* userdata, const char* const* filelist, int filter);
+    void recreateImGuiResources();
 
-    private:
-        SDL_GLContext glContext;
-        SDL_Window* window;
-        bool m_needsLayoutReset = true;
-        
-        std::unique_ptr<Canvas> m_canvas;
-        bool m_brushToolActive = false;
-        bool m_isDrawing = false;
-        float m_penPressure = 1.0f;  // Current pen/touch pressure (0.0 to 1.0)
-        float m_smoothPressure = 1.0f; // Smoothed pressure for touch inputs
-        glm::vec2 m_penTilt = glm::vec2(0.0f, 0.0f); // Current pen tilt (X, Y)
-        bool m_penDown = false;      // Track if pen/finger is touching
+    // Input — forwarded from Flutter / platform layer.
+    void handlePointer(const EnginePointerEvent& event);
 
-        // File Dialog State
-        std::mutex m_dialogMutex;
-        std::string m_pendingSavePath;
-        std::string m_pendingLoadPath;
-        Uint64 m_lastCounter = 0;
+    // Brush settings — Flutter shell sets these via engine API.
+    void setBrushColor(float r, float g, float b, float a);
 
-        bool initializeGLFunctions();
+    // File dialog integration — platform hooks this and shows native/flutter picker.
+    // Callback receives (requestId, isSave). Returns result via deliverDialogResult.
+    void setDialogCallback(DialogRequestCallback cb);
+    void deliverDialogResult(bool isSave, const std::string& path);
 
-    public:
-        // Handle pen/touch events for pressure sensitivity
-        void handlePenEvent(const SDL_Event& event);
-    };
-}
+    inline static ImFont* g_fontIcons = nullptr;
 
-// Helper function to check GL errors
+private:
+    int m_viewportWidth  = 0;
+    int m_viewportHeight = 0;
+
+    std::chrono::steady_clock::time_point m_lastFrameTime{};
+    bool m_frameTimerStarted = false;
+
+    std::unique_ptr<Canvas> m_canvas;
+    Framebuffer m_renderFBO;
+
+    bool  m_isDrawing       = false;
+    float m_penPressure     = 1.0f;
+    float m_smoothPressure  = 1.0f;
+    glm::vec2 m_penTilt     = glm::vec2(0.0f);
+    bool  m_penDown         = false;
+
+    // File dialog state
+    DialogRequestCallback m_dialogCallback;
+    std::mutex  m_dialogMutex;
+    std::string m_pendingSavePath;
+    std::string m_pendingLoadPath;
+    int  m_nextDialogRequestId = 0;
+
+    bool initializeGLFunctions();
+};
+
+} // namespace AnimationAPP
+
 void checkGLError(const char* operation);

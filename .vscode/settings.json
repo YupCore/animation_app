@@ -23,7 +23,7 @@
     "--clang-tidy",
     "--completion-style=detailed",
     "--header-insertion=never",
-    "--query-driver=H:/LLVM/bin/clang-cl.exe,H:/LLVM/bin/clang++.exe,H:/LLVM/bin/clang.exe"
+    "--query-driver=D:/VS2026/VC/Tools/MSVC/*/bin/Hostx64/x64/cl.exe,H:/LLVM/bin/clang++.exe,H:/LLVM/bin/clang.exe"
   ],
   "C_Cpp.intelliSenseEngine": "disabled"
 }

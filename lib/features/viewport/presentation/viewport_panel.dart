@@ -1,36 +1,114 @@
+import 'dart:math' as math;
+
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
+import 'package:animation_app/shared/engine/engine_input.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_texture_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
 import 'package:animation_app/shared/ui/editor_panel_header.dart';
 import 'package:animation_app/shared/ui/editor_tab_button.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class ViewportPanel extends ConsumerWidget {
+class ViewportPanel extends ConsumerStatefulWidget {
   const ViewportPanel({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ViewportPanel> createState() => _ViewportPanelState();
+}
+
+class _ViewportPanelState extends ConsumerState<ViewportPanel> {
+  Size? _lastSize;
+
+  void _onLayout(Size size) {
+    if (size == _lastSize) return;
+    final w = size.width.toInt();
+    final h = size.height.toInt();
+    if (w <= 0 || h <= 0) return;
+
+    final service = ref.read(engineServiceProvider.notifier);
+    if (!ref.read(engineServiceProvider).initialized) {
+      service.init(w, h);
+    } else {
+      service.resize(w, h);
+    }
+    _lastSize = size;
+  }
+
+  EnginePointerKind _kind(PointerDeviceKind kind) => switch (kind) {
+    PointerDeviceKind.touch => EnginePointerKind.touch,
+    PointerDeviceKind.stylus ||
+    PointerDeviceKind.invertedStylus => EnginePointerKind.stylus,
+    _ => EnginePointerKind.mouse,
+  };
+
+  int _primaryButton(int buttons) {
+    if (buttons & kPrimaryButton != 0) return 0;
+    if (buttons & kSecondaryButton != 0) return 1;
+    if (buttons & kTertiaryButton != 0) return 2;
+    return 0;
+  }
+
+  void _post(EnginePointerEventType type, PointerEvent e) {
+    ref.read(engineServiceProvider.notifier).postPointer(
+      EnginePointerEvent(
+        type: type,
+        kind: _kind(e.kind),
+        x: e.localPosition.dx,
+        y: e.localPosition.dy,
+        pressure: e.pressure,
+        // Flutter tilt is inclination magnitude (radians); orientation is
+        // azimuth. Decompose into X/Y tilt and convert to degrees.
+        tiltX: e.tilt * math.cos(e.orientation) * (180.0 / math.pi),
+        tiltY: e.tilt * math.sin(e.orientation) * (180.0 / math.pi),
+        button: _primaryButton(e.buttons),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final activeTab = ref.watch(
-      viewportPanelControllerProvider.select((state) => state.activeTab),
+      viewportPanelControllerProvider.select((s) => s.activeTab),
     );
+    final textureId = ref.watch(engineTextureIdProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CompositionBar(
           activeTab: activeTab,
-          onTabChanged: (tab) => ref
-              .read(viewportPanelControllerProvider.notifier)
-              .setActiveTab(tab),
+          onTabChanged: (tab) =>
+              ref.read(viewportPanelControllerProvider.notifier).setActiveTab(tab),
         ),
         Expanded(
-          child: ColoredBox(
-            color: colors.viewport,
-            child: const SizedBox.expand(),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                _onLayout(
+                  Size(constraints.maxWidth, constraints.maxHeight),
+                );
+              });
+
+              return Listener(
+                onPointerDown: (e) => _post(EnginePointerEventType.down, e),
+                onPointerMove: (e) => _post(EnginePointerEventType.move, e),
+                onPointerUp: (e) => _post(EnginePointerEventType.up, e),
+                onPointerCancel: (e) => _post(EnginePointerEventType.cancel, e),
+                child: ColoredBox(
+                  color: colors.viewport,
+                  child: textureId != -1
+                      ? Texture(textureId: textureId)
+                      : const SizedBox.expand(),
+                ),
+              );
+            },
           ),
         ),
       ],

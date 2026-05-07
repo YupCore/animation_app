@@ -1,6 +1,6 @@
 #include "rendering/gl/mesh.h"
 #include <cstring>
-#include <SDL3/SDL_log.h>
+#include "platform/log.h"
 
 namespace AnimationAPP {
 

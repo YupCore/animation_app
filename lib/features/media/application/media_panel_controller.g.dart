@@ -42,7 +42,7 @@ final class MediaPanelControllerProvider
 }
 
 String _$mediaPanelControllerHash() =>
-    r'ca451e024439a9158a0cf17053fe77c4a17ccec6';
+    r'09c01bbe3808c2fe5957de907f810903afab1ae3';
 
 abstract class _$MediaPanelController extends $Notifier<MediaPanelState> {
   MediaPanelState build();
