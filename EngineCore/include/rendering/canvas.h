@@ -6,6 +6,7 @@
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/typed_uniform_buffer.h"
 #include "brush_engine/brush.h"
+#include <cassert>
 #include <glm.hpp>
 #include <vector>
 #include <memory>
@@ -119,9 +120,13 @@ public:
     void backup();
 
     // Get texture for display
-    GLuint getTextureID() const {
-        return m_isDrawing ? m_workDest->getColorTexture()->getID()
-            : m_cleanSource->getColorTexture()->getID();
+    GLuint getDisplayTextureID() const {
+        assert(m_cleanSource && m_workDest);
+        if (!m_cleanSource || !m_workDest) return 0;
+        const Framebuffer* displayFBO = m_isDrawing ? m_workDest : m_cleanSource;
+        const Texture2D* texture = displayFBO->getColorTexture();
+        assert(texture && texture->isValid());
+        return texture && texture->isValid() ? texture->getID() : 0;
     }
 
     int getWidth() const { return m_width; }
@@ -136,6 +141,7 @@ public:
 	}
 	bool isValid() const { return m_scratch && m_scratch->isValid() && m_bufferA && m_bufferA->isValid() && m_bufferB && m_bufferB->isValid(); }
     bool isDrawing() const { return m_isDrawing; }
+    bool needsContinuousRendering() const { return m_isDrawing && m_brushSettings.airbrush.enabled; }
 
 private:
     std::shared_ptr<Framebuffer> m_scratch; // Render current brush stroke here

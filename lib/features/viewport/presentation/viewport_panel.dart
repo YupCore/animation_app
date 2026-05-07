@@ -22,13 +22,14 @@ class ViewportPanel extends ConsumerStatefulWidget {
 }
 
 class _ViewportPanelState extends ConsumerState<ViewportPanel> {
-  Size? _lastSize;
+  int? _lastWidth;
+  int? _lastHeight;
 
   void _onLayout(Size size) {
-    if (size == _lastSize) return;
     final w = size.width.toInt();
     final h = size.height.toInt();
     if (w <= 0 || h <= 0) return;
+    if (w == _lastWidth && h == _lastHeight) return;
 
     final service = ref.read(engineServiceProvider.notifier);
     if (!ref.read(engineServiceProvider).initialized) {
@@ -36,7 +37,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     } else {
       service.resize(w, h);
     }
-    _lastSize = size;
+    _lastWidth = w;
+    _lastHeight = h;
   }
 
   EnginePointerKind _kind(PointerDeviceKind kind) => switch (kind) {

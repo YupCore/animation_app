@@ -56,6 +56,12 @@ typedef struct {
     void  (*log_callback)(int level, const char* msg);
 } EngineInitParams;
 
+typedef struct {
+    int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
+    int width;
+    int height;
+} EngineFrameInfo;
+
 // ============================================================================
 // API - Phase 2 will provide implementations
 // ============================================================================
@@ -70,6 +76,10 @@ void         engine_render(EngineHandle handle, uint64_t frame_id);
 
 // Copy the last rendered frame into dst. dst must be at least width*height*4 bytes.
 void         engine_read_pixels(EngineHandle handle, void* dst, int stride);
+
+// Preferred render-thread entry point. Applies queued commands, renders only
+// when dirty/active, and copies pixels when a fresh frame exists.
+EngineFrameInfo engine_render_frame(EngineHandle handle, uint64_t frame_id, void* dst, int stride);
 
 void         engine_post_pointer(EngineHandle handle, const EnginePointerEvent* event);
 void         engine_post_key(EngineHandle handle, const EngineKeyEvent* event);

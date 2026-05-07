@@ -232,6 +232,7 @@ void EnginePlugin::Shutdown() {
   if (!engine_) return;
 
   running_.store(false);
+  buffer_cv_.notify_all();
   if (render_thread_.joinable()) render_thread_.join();
 
   // engine_destroy must be called with the context current.
@@ -268,9 +269,12 @@ void EnginePlugin::RenderLoop() {
       if (w > 0 && h > 0) {
         engine_resize(engine_, w, h);
 
-        // Reallocate buffers — wait for Flutter to release pres_buf_ first.
-        while (buf_in_use_.load()) {
-          std::this_thread::yield();
+        std::unique_lock<std::mutex> lock(buffer_mutex_);
+        buffer_cv_.wait(lock, [this] {
+          return pres_buf_readers_ == 0 || !running_.load();
+        });
+        if (!running_.load()) {
+          break;
         }
         buf_width_  = w;
         buf_height_ = h;
@@ -278,17 +282,23 @@ void EnginePlugin::RenderLoop() {
       }
     }
 
-    engine_render(engine_, frame_id_++);
-    engine_read_pixels(engine_, back_buf_.data(), 0);
+    EngineFrameInfo frame =
+        engine_render_frame(engine_, frame_id_++, back_buf_.data(), 0);
+    if (frame.rendered) {
+      std::unique_lock<std::mutex> lock(buffer_mutex_);
+      buffer_cv_.wait(lock, [this] {
+        return pres_buf_readers_ == 0 || !running_.load();
+      });
+      if (!running_.load()) {
+        break;
+      }
 
-    // Wait until Flutter is done reading pres_buf_, then update it.
-    while (buf_in_use_.load()) {
-      std::this_thread::yield();
+      std::memcpy(pres_buf_.data(), back_buf_.data(), back_buf_.size());
+      buf_ready_ = true;
+      lock.unlock();
+
+      texture_registrar_->MarkTextureFrameAvailable(texture_id_);
     }
-    std::memcpy(pres_buf_.data(), back_buf_.data(), back_buf_.size());
-    buf_ready_ = true;
-
-    texture_registrar_->MarkTextureFrameAvailable(texture_id_);
 
     // Throttle to ~60 fps.
     next_tick += std::chrono::duration_cast<clock::duration>(ms16{1});
@@ -304,16 +314,22 @@ void EnginePlugin::RenderLoop() {
 
 const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBuffer(
     size_t /*width*/, size_t /*height*/) {
-  if (!buf_ready_) return nullptr;
+  std::lock_guard<std::mutex> lock(buffer_mutex_);
+  if (!buf_ready_ || pres_buf_.empty()) return nullptr;
 
-  buf_in_use_.store(true, std::memory_order_release);
-
+  ++pres_buf_readers_;
   desktop_pixel_buffer_.buffer = pres_buf_.data();
   desktop_pixel_buffer_.width  = static_cast<size_t>(buf_width_);
   desktop_pixel_buffer_.height = static_cast<size_t>(buf_height_);
   desktop_pixel_buffer_.release_callback = [](void* release_context) {
-    static_cast<EnginePlugin*>(release_context)
-        ->buf_in_use_.store(false, std::memory_order_release);
+    auto* plugin = static_cast<EnginePlugin*>(release_context);
+    {
+      std::lock_guard<std::mutex> lock(plugin->buffer_mutex_);
+      if (plugin->pres_buf_readers_ > 0) {
+        --plugin->pres_buf_readers_;
+      }
+    }
+    plugin->buffer_cv_.notify_all();
   };
   desktop_pixel_buffer_.release_context = this;
 

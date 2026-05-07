@@ -5,16 +5,40 @@
 
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
+#include <vector>
+
+namespace {
+
+enum class EngineCommandType {
+    Resize,
+    Pointer,
+    BrushColor,
+    Save,
+    Load,
+};
+
+struct EngineCommand {
+    EngineCommandType type;
+    EnginePointerEvent pointer{};
+    int width = 0;
+    int height = 0;
+    float color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    std::string path;
+};
+
+} // namespace
 
 struct EngineCore_ {
     std::unique_ptr<AnimationAPP::Renderer> renderer;
 
-    // Guards renderer access across the render thread and the Flutter UI thread.
-    std::mutex renderMutex;
-
     int width  = 0;
     int height = 0;
+    bool frameDirty = true;
+
+    std::mutex commandMutex;
+    std::vector<EngineCommand> pendingCommands;
 
     // Dialog callback — called by the engine when it needs a file dialog.
     EngineDialogRequestCallback dialogCb   = nullptr;
@@ -24,6 +48,69 @@ struct EngineCore_ {
     std::unordered_map<int, bool> pendingDialogs;
     std::mutex dialogMapMutex;
 };
+
+static void enqueueCommand(EngineCore_* core, EngineCommand command) {
+    if (!core) return;
+    std::lock_guard<std::mutex> lock(core->commandMutex);
+
+    // Coalesce back-to-back state updates that do not need intermediate frames.
+    if (!core->pendingCommands.empty()) {
+        EngineCommand& last = core->pendingCommands.back();
+        if (last.type == EngineCommandType::Resize && command.type == EngineCommandType::Resize) {
+            last = std::move(command);
+            core->frameDirty = true;
+            return;
+        }
+        if (last.type == EngineCommandType::BrushColor && command.type == EngineCommandType::BrushColor) {
+            last = std::move(command);
+            core->frameDirty = true;
+            return;
+        }
+    }
+
+    core->pendingCommands.push_back(std::move(command));
+    core->frameDirty = true;
+}
+
+static bool drainCommands(EngineCore_* core) {
+    if (!core || !core->renderer) return false;
+
+    std::vector<EngineCommand> commands;
+    {
+        std::lock_guard<std::mutex> lock(core->commandMutex);
+        commands.swap(core->pendingCommands);
+    }
+
+    bool dirty = !commands.empty();
+    for (const EngineCommand& command : commands) {
+        switch (command.type) {
+        case EngineCommandType::Resize:
+            if (command.width > 0 && command.height > 0) {
+                core->width = command.width;
+                core->height = command.height;
+                core->renderer->setViewport(0, 0, command.width, command.height);
+            }
+            break;
+        case EngineCommandType::Pointer:
+            core->renderer->handlePointer(command.pointer);
+            break;
+        case EngineCommandType::BrushColor:
+            core->renderer->setBrushColor(
+                command.color[0], command.color[1], command.color[2], command.color[3]);
+            break;
+        case EngineCommandType::Save:
+            if (!command.path.empty())
+                core->renderer->deliverDialogResult(/*isSave=*/true, command.path);
+            break;
+        case EngineCommandType::Load:
+            if (!command.path.empty())
+                core->renderer->deliverDialogResult(/*isSave=*/false, command.path);
+            break;
+        }
+    }
+
+    return dirty;
+}
 
 extern "C" {
 
@@ -72,28 +159,61 @@ void engine_destroy(EngineHandle handle) {
 
 void engine_resize(EngineHandle handle, int width, int height) {
     if (!handle || !handle->renderer) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
-    handle->width  = width;
-    handle->height = height;
-    handle->renderer->setViewport(0, 0, width, height);
+    EngineCommand command{};
+    command.type = EngineCommandType::Resize;
+    command.width = width;
+    command.height = height;
+    enqueueCommand(handle, std::move(command));
 }
 
 void engine_render(EngineHandle handle, uint64_t /*frame_id*/) {
     if (!handle || !handle->renderer) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
+    bool dirty = drainCommands(handle);
+    {
+        std::lock_guard<std::mutex> lock(handle->commandMutex);
+        dirty = dirty || handle->frameDirty;
+        handle->frameDirty = false;
+    }
+    if (!dirty && !handle->renderer->needsContinuousRendering()) return;
     handle->renderer->render();
 }
 
 void engine_read_pixels(EngineHandle handle, void* dst, int stride) {
     if (!handle || !handle->renderer || !dst) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
     handle->renderer->readPixels(dst, stride);
+}
+
+EngineFrameInfo engine_render_frame(EngineHandle handle, uint64_t frame_id, void* dst, int stride) {
+    (void)frame_id;
+    EngineFrameInfo info{};
+    if (!handle || !handle->renderer || !dst) return info;
+
+    bool dirty = drainCommands(handle);
+    {
+        std::lock_guard<std::mutex> lock(handle->commandMutex);
+        dirty = dirty || handle->frameDirty;
+        handle->frameDirty = false;
+    }
+
+    const bool shouldRender = dirty || handle->renderer->needsContinuousRendering();
+    info.width = handle->width;
+    info.height = handle->height;
+    if (!shouldRender) return info;
+
+    handle->renderer->render();
+    handle->renderer->readPixels(dst, stride);
+    info.rendered = 1;
+    info.width = handle->width;
+    info.height = handle->height;
+    return info;
 }
 
 void engine_post_pointer(EngineHandle handle, const EnginePointerEvent* event) {
     if (!handle || !handle->renderer || !event) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
-    handle->renderer->handlePointer(*event);
+    EngineCommand command{};
+    command.type = EngineCommandType::Pointer;
+    command.pointer = *event;
+    enqueueCommand(handle, std::move(command));
 }
 
 void engine_post_key(EngineHandle handle, const EngineKeyEvent* event) {
@@ -103,20 +223,29 @@ void engine_post_key(EngineHandle handle, const EngineKeyEvent* event) {
 
 void engine_set_brush_color(EngineHandle handle, float r, float g, float b, float a) {
     if (!handle || !handle->renderer) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
-    handle->renderer->setBrushColor(r, g, b, a);
+    EngineCommand command{};
+    command.type = EngineCommandType::BrushColor;
+    command.color[0] = r;
+    command.color[1] = g;
+    command.color[2] = b;
+    command.color[3] = a;
+    enqueueCommand(handle, std::move(command));
 }
 
 void engine_save(EngineHandle handle, const char* path) {
     if (!handle || !handle->renderer || !path || !*path) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
-    handle->renderer->deliverDialogResult(/*isSave=*/true, path);
+    EngineCommand command{};
+    command.type = EngineCommandType::Save;
+    command.path = path;
+    enqueueCommand(handle, std::move(command));
 }
 
 void engine_load(EngineHandle handle, const char* path) {
     if (!handle || !handle->renderer || !path || !*path) return;
-    std::lock_guard<std::mutex> lock(handle->renderMutex);
-    handle->renderer->deliverDialogResult(/*isSave=*/false, path);
+    EngineCommand command{};
+    command.type = EngineCommandType::Load;
+    command.path = path;
+    enqueueCommand(handle, std::move(command));
 }
 
 void engine_set_log_callback(void (*callback)(int level, const char* msg)) {
@@ -150,8 +279,10 @@ void engine_deliver_dialog_result(EngineHandle handle, int request_id, const cha
 
     std::string pathStr = path ? path : "";
     if (!pathStr.empty()) {
-        std::lock_guard<std::mutex> lock(handle->renderMutex);
-        handle->renderer->deliverDialogResult(isSave, pathStr);
+        EngineCommand command{};
+        command.type = isSave ? EngineCommandType::Save : EngineCommandType::Load;
+        command.path = std::move(pathStr);
+        enqueueCommand(handle, std::move(command));
     }
 }
 

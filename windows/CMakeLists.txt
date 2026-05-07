@@ -90,7 +90,9 @@ ExternalProject_Add(EngineCoreProject
     "${_engine_bin}/AnimationAPP.dll"
     "${_engine_bin}/AnimationAPP.lib"
   INSTALL_COMMAND  ""
-  BUILD_ALWAYS     FALSE
+  # Always invoke the child build; Ninja keeps this incremental while ensuring
+  # EngineCore source/header edits are not hidden behind a stale imported DLL.
+  BUILD_ALWAYS     TRUE
 )
 
 add_library(AnimationAPP SHARED IMPORTED GLOBAL)

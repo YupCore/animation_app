@@ -132,6 +132,11 @@ namespace AnimationAPP
         // Advance canvas compositing (brush strokes → FBO ping-pong)
         m_canvas->update();
 
+        // Canvas compositing binds scratch/work/default FBOs internally.
+        // Restore the platform-readback target before drawing the display image.
+        if (m_renderFBO.isValid())
+            m_renderFBO.bind(/*setViewport=*/true);
+
         // ImGui frame — bare canvas blit, no editor shell.
         // Flutter owns all UI; ImGui stays linked for future viewport overlays/gizmos.
         ImGuiIO& io = ImGui::GetIO();
@@ -152,7 +157,7 @@ namespace AnimationAPP
         ImGui::SetCursorPos(ImVec2(0.0f, 0.0f));
         if (m_canvas && m_canvas->isValid()) {
             ImGui::Image(
-                reinterpret_cast<void*>(static_cast<intptr_t>(m_canvas->getTextureID())),
+                reinterpret_cast<void*>(static_cast<intptr_t>(m_canvas->getDisplayTextureID())),
                 ImVec2((float)m_viewportWidth, (float)m_viewportHeight),
                 ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
         }
@@ -253,7 +258,9 @@ namespace AnimationAPP
         GLResourceManager::instance().setPostRecreateCallback([this]() {
             if (m_canvas) m_canvas->onResourcesRecreated();
         });
-        GLResourceManager::instance().onContextRestored();
+        if (!GLResourceManager::instance().onContextRestored()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - resource recreation failed");
+        }
 
         setViewport(0, 0, m_viewportWidth, m_viewportHeight);
 
@@ -272,6 +279,11 @@ namespace AnimationAPP
 
     void Renderer::setViewport(int x, int y, int width, int height)
     {
+        if (width <= 0 || height <= 0) {
+            ENGINE_LOG("Renderer::setViewport - Invalid dimensions: %dx%d", width, height);
+            return;
+        }
+
         if (width == m_viewportWidth && height == m_viewportHeight)
             return;
 
@@ -281,29 +293,35 @@ namespace AnimationAPP
 
         if (m_renderFBO.isValid()) {
             m_renderFBO.destroy();
-            m_renderFBO.create("RendererOutput", width, height, false,
-                GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, GL_CLAMP_TO_EDGE);
+            if (!m_renderFBO.create("RendererOutput", width, height, false,
+                    GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
+                ENGINE_LOG_ERROR("Renderer::setViewport - failed to recreate render FBO");
+            }
         }
+
+        m_readbackScratch.clear();
     }
 
-    void Renderer::readPixels(void* dst, int stride) const
+    void Renderer::readPixels(void* dst, int stride)
     {
         if (!dst || !m_renderFBO.isValid()) return;
 
         const int w = m_viewportWidth;
         const int h = m_viewportHeight;
+        if (w <= 0 || h <= 0) return;
+
         const int rowBytes = (stride > 0) ? stride : w * 4;
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO.getID());
 
         if (rowBytes == w * 4) {
             // Flip rows: GL stores bottom-to-top, callers expect top-to-bottom.
-            std::vector<uint8_t> tmp(static_cast<size_t>(w) * h * 4);
-            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, tmp.data());
+            m_readbackScratch.resize(static_cast<size_t>(w) * h * 4);
+            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, m_readbackScratch.data());
             uint8_t* out = static_cast<uint8_t*>(dst);
             for (int row = 0; row < h; ++row) {
                 std::memcpy(out + row * rowBytes,
-                            tmp.data() + (h - 1 - row) * w * 4,
+                            m_readbackScratch.data() + (h - 1 - row) * w * 4,
                             static_cast<size_t>(w) * 4);
             }
         } else {
@@ -318,6 +336,11 @@ namespace AnimationAPP
         }
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    }
+
+    bool Renderer::needsContinuousRendering() const
+    {
+        return m_canvas && m_canvas->needsContinuousRendering();
     }
 
     void Renderer::handlePointer(const EnginePointerEvent& event)

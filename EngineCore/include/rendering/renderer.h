@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 struct ImFont;
 
@@ -40,7 +41,9 @@ public:
     // Read the last rendered frame (RGBA, top-to-bottom) into dst.
     // dst must hold at least width * height * 4 bytes.
     // stride is the row pitch in bytes; pass 0 to use width*4.
-    void readPixels(void* dst, int stride) const;
+    void readPixels(void* dst, int stride);
+
+    bool needsContinuousRendering() const;
 
     void recreateImGuiResources();
 
@@ -66,6 +69,7 @@ private:
 
     std::unique_ptr<Canvas> m_canvas;
     Framebuffer m_renderFBO;
+    std::vector<uint8_t> m_readbackScratch;
 
     bool  m_isDrawing       = false;
     float m_penPressure     = 1.0f;

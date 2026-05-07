@@ -11,6 +11,7 @@
 #include "engine_api.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -80,11 +81,12 @@ class EnginePlugin : public flutter::Plugin {
 
   // back_buf_: render thread writes engine_read_pixels here.
   // pres_buf_: presentation copy served to the Flutter raster thread.
-  // buf_in_use_: true while Flutter holds a pointer into pres_buf_.
-  //   Render thread busy-waits until false before overwriting pres_buf_.
+  // pres_buf_readers_: count of Flutter-held pointers into pres_buf_.
   std::vector<uint8_t> back_buf_;
   std::vector<uint8_t> pres_buf_;
-  std::atomic<bool>    buf_in_use_{false};
+  std::mutex           buffer_mutex_;
+  std::condition_variable buffer_cv_;
+  int                  pres_buf_readers_ = 0;
   bool                 buf_ready_ = false;
 
   // Render thread control
