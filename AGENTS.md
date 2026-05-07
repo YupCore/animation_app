@@ -18,7 +18,7 @@ Do not treat the current codebase shape as the final architecture if it conflict
 - UI: Flutter with Dart.
 - Rendering: OpenGL 3.3 on desktop, GLES 3 on mobile.
 - Flutter/OpenGL bridge: Flutter owns presentation; native rendering should be surfaced through platform texture/external view integration and explicit frame invalidation.
-- Audio: SDL_mixer.
+- Audio: miniaudio.
 - In-viewport UI and tooling: ImGui and ImGuizmo for transform gizmos, scale/lattice tools, viewport overlays, and debug menus inside the viewport.
 - Native support libraries: glad, glm, stb.
 - Image and compression libraries: libpng and zlib.

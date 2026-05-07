@@ -23,7 +23,12 @@
       "PowerShell(dart *)",
       "PowerShell(Get-Content *)",
       "Bash(\"H:/LLVM/bin/clang-cl.exe\" --version)",
-      "Bash(cmake --build out/build/x64-debug)"
+      "Bash(cmake --build out/build/x64-debug)",
+      "Bash(dir /s \"D:\\\\source\\\\animation_app\\\\EngineCore\")",
+      "Bash(Get-ChildItem -Path \"D:\\\\source\\\\animation_app\" -Force)",
+      "Bash(Select-Object Name)",
+      "Bash(xargs ls *)",
+      "Bash(xargs wc *)"
     ]
   },
   "enableAllProjectMcpServers": true,
