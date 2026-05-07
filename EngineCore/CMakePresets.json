@@ -139,6 +139,14 @@
       ]
     },
     {
+      "name": "x64-debug-gl-tests",
+      "displayName": "x64 Debug GL Test Build",
+      "configurePreset": "x64-debug-tests",
+      "targets": [
+        "engine_gl_tests"
+      ]
+    },
+    {
       "name": "x64-release",
       "displayName": "x64 Release Build",
       "configurePreset": "x64-release"
@@ -161,6 +169,19 @@
       "configurePreset": "x64-debug-tests",
       "output": {
         "outputOnFailure": true
+      }
+    },
+    {
+      "name": "x64-debug-gl-tests",
+      "displayName": "x64 Debug GL Tests",
+      "configurePreset": "x64-debug-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "WglOpenGLFixture\\..*"
+        }
       }
     }
   ]

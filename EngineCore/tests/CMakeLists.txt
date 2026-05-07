@@ -20,3 +20,39 @@ target_link_libraries(engine_core_tests
 
 include(GoogleTest)
 gtest_discover_tests(engine_core_tests)
+
+if(WIN32)
+    add_executable(engine_gl_tests
+        gl_integration_test.cpp
+        wgl_test_context.cpp
+        gl_error_stub.cpp
+        ../src/rendering/gl/gl_resource.cpp
+        ../src/rendering/gl/texture.cpp
+        ../src/rendering/gl/framebuffer.cpp
+        ../src/rendering/gl/shader.cpp
+    )
+
+    target_include_directories(engine_gl_tests
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/stb
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imguizmo
+    )
+
+    target_link_libraries(engine_gl_tests
+        PRIVATE
+            GTest::gtest_main
+            glad
+            opengl32
+    )
+
+    gtest_discover_tests(engine_gl_tests)
+endif()
