@@ -39,6 +39,16 @@ static T GetArg(const flutter::EncodableMap& map, const char* key,
   return val ? *val : default_val;
 }
 
+// Specialization for std::vector<uint8_t> (used for binary payloads)
+template <>
+static std::vector<uint8_t> GetArg(const flutter::EncodableMap& map, const char* key,
+                std::vector<uint8_t> default_val) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return default_val;
+  const std::vector<uint8_t>* val = std::get_if<std::vector<uint8_t>>(&it->second);
+  return val ? *val : default_val;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -452,26 +462,34 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success();
 
+    // ---------------------------------------------------------------------------
+    // Engine Command - uses MessagePack for binary serialization
+    // ---------------------------------------------------------------------------
+    // The engine uses MessagePack for binary serialization of command payloads.
+    // MessagePack provides compact binary representation compared to JSON.
+    // See: https://msgpack.org/
   } else if (name == "engineCommand") {
-    
+     
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "engineCommand expects a map"); return; }
     
     int type = GetArg<int>(*args, "type", -1);
-    std::string payload = GetArg<std::string>(*args, "payload", "");
+    std::vector<uint8_t> payload = GetArg<std::vector<uint8_t>>(*args, "payload", {});
 
     if (type != -1 && engine_) {
       EngineResponse resp{};
       try {
-        RunEngineTaskSync([this, &resp, type, payload]() {
+        RunEngineTaskSync([this, &resp, type, &payload]() {
           if (!engine_) {
             resp.statusCode = -1;
             return;
           }
+          // The payload is already MessagePack-encoded binary data.
+          // engine_post_command expects MessagePack format for ENGINE_COMMAND_BRUSH_SETTINGS.
           resp = engine_post_command(
               engine_,
               static_cast<EngineCommandType>(type),
-              payload.empty() ? nullptr : payload.data(),
+              payload.empty() ? nullptr : reinterpret_cast<const char*>(payload.data()),
               payload.size());
         });
       } catch (const std::exception& e) {

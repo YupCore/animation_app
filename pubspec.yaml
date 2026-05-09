@@ -39,6 +39,7 @@ dependencies:
   path_provider: ^2.1.5
   file_picker: ^9.2.2
   path: ^1.9.1
+  msgpack_codec: ^2.0.2
 
 dev_dependencies:
   flutter_test:
