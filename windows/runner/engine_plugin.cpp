@@ -8,6 +8,7 @@
 #include <cassert>
 #include <chrono>
 #include <cstring>
+#include <future>
 #include <stdexcept>
 #include <string>
 
@@ -167,6 +168,43 @@ void EnginePlugin::AllocateBuffers(int width, int height) {
   buf_ready_ = false;
 }
 
+void EnginePlugin::PostEngineTask(std::function<void()> task) {
+  {
+    std::lock_guard<std::mutex> lock(task_mutex_);
+    pending_tasks_.push(std::move(task));
+  }
+  task_cv_.notify_one();
+}
+
+void EnginePlugin::DrainEngineTasks() {
+  std::queue<std::function<void()>> local;
+  {
+    std::lock_guard<std::mutex> lock(task_mutex_);
+    std::swap(local, pending_tasks_);
+  }
+
+  while (!local.empty()) {
+    local.front()();
+    local.pop();
+  }
+}
+
+void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
+  auto done = std::make_shared<std::promise<void>>();
+  auto fut = done->get_future();
+
+  PostEngineTask([task, done]() {
+    try {
+      task();
+      done->set_value();
+    } catch (...) {
+      done->set_exception(std::current_exception());
+    }
+  });
+
+  fut.get();
+}
+
 // ---------------------------------------------------------------------------
 // Lifecycle
 // ---------------------------------------------------------------------------
@@ -233,6 +271,7 @@ void EnginePlugin::Shutdown() {
 
   running_.store(false);
   buffer_cv_.notify_all();
+  task_cv_.notify_all();
   if (render_thread_.joinable()) render_thread_.join();
 
   // engine_destroy must be called with the context current.
@@ -262,6 +301,8 @@ void EnginePlugin::RenderLoop() {
   auto next_tick = clock::now();
 
   while (running_.load()) {
+    DrainEngineTasks();
+
     // Apply pending resize before rendering.
     if (resize_pending_.exchange(false)) {
       int w = resize_w_.load();
@@ -300,9 +341,12 @@ void EnginePlugin::RenderLoop() {
       texture_registrar_->MarkTextureFrameAvailable(texture_id_);
     }
 
-    // Throttle to ~60 fps.
+    // Do we really need 60fps throttle?
     next_tick += std::chrono::duration_cast<clock::duration>(ms16{1});
-    std::this_thread::sleep_until(next_tick);
+    std::unique_lock<std::mutex> wait_lock(task_mutex_);
+    task_cv_.wait_until(wait_lock, next_tick, [this] {
+      return !pending_tasks_.empty() || !running_.load();
+    });
   }
 
   wglMakeCurrent(nullptr, nullptr);
@@ -376,14 +420,36 @@ void EnginePlugin::HandleLifecycleCall(
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "save expects a map"); return; }
     std::string path = GetArg<std::string>(*args, "path", "");
-    if (!path.empty() && engine_) engine_save(engine_, path.c_str());
+    if (!path.empty() && engine_) {
+      try {
+        RunEngineTaskSync([this, path]() {
+          if (engine_) {
+            engine_save(engine_, path.c_str());
+          }
+        });
+      } catch (const std::exception& e) {
+        result->Error("SAVE_FAILED", e.what());
+        return;
+      }
+    }
     result->Success();
 
   } else if (name == "load") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "load expects a map"); return; }
     std::string path = GetArg<std::string>(*args, "path", "");
-    if (!path.empty() && engine_) engine_load(engine_, path.c_str());
+    if (!path.empty() && engine_) {
+      try {
+        RunEngineTaskSync([this, path]() {
+          if (engine_) {
+            engine_load(engine_, path.c_str());
+          }
+        });
+      } catch (const std::exception& e) {
+        result->Error("LOAD_FAILED", e.what());
+        return;
+      }
+    }
     result->Success();
 
   } else if (name == "engineCommand") {
@@ -395,10 +461,34 @@ void EnginePlugin::HandleLifecycleCall(
     std::string payload = GetArg<std::string>(*args, "payload", "");
 
     if (type != -1 && engine_) {
-      EngineResponse resp = engine_post_command(engine_, static_cast<EngineCommandType>(type), payload.data(), payload.size());
+      EngineResponse resp{};
+      try {
+        RunEngineTaskSync([this, &resp, type, payload]() {
+          if (!engine_) {
+            resp.statusCode = -1;
+            return;
+          }
+          resp = engine_post_command(
+              engine_,
+              static_cast<EngineCommandType>(type),
+              payload.empty() ? nullptr : payload.data(),
+              payload.size());
+        });
+      } catch (const std::exception& e) {
+        result->Error("ENGINE_COMMAND_FAILED", e.what());
+        return;
+      }
+
+      std::vector<uint8_t> payload_bytes;
+      if (resp.json_payload != nullptr && resp.payload_size > 0) {
+        const auto* begin = reinterpret_cast<const uint8_t*>(resp.json_payload);
+        payload_bytes.assign(begin, begin + resp.payload_size);
+      }
+
       flutter::EncodableMap resp_map{
           {flutter::EncodableValue("statusCode"), flutter::EncodableValue(resp.statusCode)},
-          {flutter::EncodableValue("jsonPayload"), flutter::EncodableValue(std::string(resp.json_payload, resp.payload_size))},
+          {flutter::EncodableValue("payload"), flutter::EncodableValue(payload_bytes)},
+          {flutter::EncodableValue("payloadSize"), flutter::EncodableValue(static_cast<int64_t>(payload_bytes.size()))},
       };
       result->Success(flutter::EncodableValue(resp_map));
 
@@ -435,6 +525,10 @@ void EnginePlugin::HandleInputCall(
   ev.tilt_y   = static_cast<float>(GetArg<double>(*args, "tiltY", 0.0));
   ev.button   = GetArg<int>(*args, "button", 0);
 
-  engine_post_movement(engine_, &ev);
+  PostEngineTask([this, ev]() {
+    if (engine_) {
+      engine_post_movement(engine_, &ev);
+    }
+  });
   result->Success();
 }

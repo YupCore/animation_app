@@ -49,7 +49,6 @@ void engine_read_pixels(void* handle, void* dst, int stride) {
 }
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride) {
-    (void)frame_id;
     EngineFrameInfo info{};
     if (!handle || !dst) return info;
 
@@ -59,7 +58,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.width = renderer->getViewportWidth();
     info.height = renderer->getViewportHeight();
 
-    const bool shouldRender = static_cast<AnimationAPP::Renderer*>(handle)->needsContinuousRendering();
+    const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
 
     if (!shouldRender) return info;
 
@@ -118,7 +117,8 @@ EngineResponse engine_post_command(void* handle, const EngineCommandType type, c
     EngineResponse response{};
     response.statusCode = 1;
     
-     if (!handle || !json_command || payload_size == 0) return response;
+    if (!handle) return response;
+    if (payload_size > 0 && !json_command) return response;
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer) return response;

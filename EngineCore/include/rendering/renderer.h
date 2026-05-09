@@ -79,6 +79,7 @@ private:
     std::unique_ptr<Canvas> m_canvas;
     Framebuffer m_renderFBO;
     std::vector<uint8_t> m_readbackScratch;
+    std::vector<char> m_commandResponseScratch;
 
     bool  m_isDrawing       = false;
     float m_penPressure     = 1.0f;

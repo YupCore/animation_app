@@ -301,7 +301,11 @@ namespace AnimationAPP
 
     bool Renderer::needsContinuousRendering() const
     {
-        return m_canvas && m_canvas->needsContinuousRendering();
+        if (!m_canvas) return false;
+
+        // Render while a stroke is active. Airbrush and other time-based modes
+        // may still request continuous updates via Canvas::needsContinuousRendering().
+        return m_canvas->isDrawing() || m_canvas->needsContinuousRendering();
     }
 
     void Renderer::handlePointer(const EnginePointerEvent& event)
@@ -443,6 +447,10 @@ namespace AnimationAPP
     EngineResponse Renderer::handleCommand(int type, const char* payload, size_t payload_size)
     {
         EngineResponse response{};
+        if (!m_canvas) {
+            response.statusCode = -2;
+            return response;
+        }
 
         response.statusCode = -1; // Default to unhandled/unknown command
 
@@ -451,20 +459,32 @@ namespace AnimationAPP
             case 0: // Get Current Brush Settings
             {
                 auto settings = m_canvas->getBrushSettings();
-                // Serialize to compact binary format
+                // Serialize to compact binary format. Keep storage alive after return.
                 std::vector<uint8_t> data = BrushPreset::serialize(settings);
+                m_commandResponseScratch.assign(data.begin(), data.end());
 
-                response.json_payload = reinterpret_cast<const char*>(data.data());
-                response.payload_size = data.size();
+                response.json_payload = m_commandResponseScratch.empty()
+                    ? nullptr
+                    : m_commandResponseScratch.data();
+                response.payload_size = m_commandResponseScratch.size();
                 response.statusCode = 0; // Success
 
                 break;
             }
             case 1: // Set brush settings
             {
+                if (!payload || payload_size == 0) {
+                    response.statusCode = 1;
+                    break;
+                }
                 response.statusCode = m_canvas->loadBrushPreset(payload, payload_size);
                 break;
             }
+            default:
+                response.statusCode = -1;
+                response.json_payload = nullptr;
+                response.payload_size = 0;
+                break;
         }
         return response;
     }

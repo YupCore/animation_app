@@ -1,15 +1,14 @@
-enum MediaPanelTab { media, effects }
+enum RightPanelTab { properties, media, effects }
 
 class MediaPanelState {
-  final MediaPanelTab activeTab;
+  final RightPanelTab activeTab;
 
   const MediaPanelState({required this.activeTab});
 
   factory MediaPanelState.initial() =>
-      const MediaPanelState(activeTab: MediaPanelTab.media);
+      const MediaPanelState(activeTab: RightPanelTab.properties);
 
-  MediaPanelState copyWith({MediaPanelTab? activeTab}) {
+  MediaPanelState copyWith({RightPanelTab? activeTab}) {
     return MediaPanelState(activeTab: activeTab ?? this.activeTab);
   }
 }
-

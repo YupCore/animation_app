@@ -8,7 +8,7 @@ class MediaPanelController extends _$MediaPanelController {
   @override
   MediaPanelState build() => MediaPanelState.initial();
 
-  void setActiveTab(MediaPanelTab tab) {
+  void setActiveTab(RightPanelTab tab) {
     if (state.activeTab == tab) {
       return;
     }

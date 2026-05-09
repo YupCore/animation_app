@@ -63,7 +63,7 @@ typedef enum {
 
 typedef struct {
     int statusCode; // 0 = success, nonzero = error code
-    const char* json_payload; // UTF-8 JSON string with command data
+    const char* json_payload; // Command payload bytes (ownership stays in engine)
     size_t payload_size;      // Size of json_payload in bytes
 } EngineResponse;
 

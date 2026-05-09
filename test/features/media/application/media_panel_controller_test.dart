@@ -9,11 +9,11 @@ void main() {
 
     container
         .read(mediaPanelControllerProvider.notifier)
-        .setActiveTab(MediaPanelTab.effects);
+        .setActiveTab(RightPanelTab.effects);
 
     expect(
       container.read(mediaPanelControllerProvider).activeTab,
-      MediaPanelTab.effects,
+      RightPanelTab.effects,
     );
   });
 
@@ -21,11 +21,11 @@ void main() {
     final container = ProviderContainer.test();
     final notifier = container.read(mediaPanelControllerProvider.notifier);
 
-    notifier.setActiveTab(MediaPanelTab.media);
+    notifier.setActiveTab(RightPanelTab.media);
 
     expect(
       container.read(mediaPanelControllerProvider).activeTab,
-      MediaPanelTab.media,
+      RightPanelTab.media,
     );
   });
 }

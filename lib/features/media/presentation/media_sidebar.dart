@@ -44,8 +44,8 @@ class MediaSidebar extends ConsumerWidget {
 }
 
 class _MediaHeader extends StatelessWidget {
-  final MediaPanelTab activeTab;
-  final ValueChanged<MediaPanelTab> onTabChanged;
+  final RightPanelTab activeTab;
+  final ValueChanged<RightPanelTab> onTabChanged;
 
   const _MediaHeader({required this.activeTab, required this.onTabChanged});
 
@@ -63,8 +63,7 @@ class _MediaHeader extends StatelessWidget {
       child: Row(
         children: [
           EditorTabButton(
-            selected: activeTab == MediaPanelTab.media,
-            width: 114,
+            selected: activeTab == RightPanelTab.properties,
             height: AppDims.mediaTabHeight,
             padding: const EdgeInsets.only(
               left: AppDims.panelPadMd,
@@ -74,25 +73,39 @@ class _MediaHeader extends StatelessWidget {
             borderRadius: AppDims.radiusSm,
             activeColor: colors.mediaTabActive,
             inactiveColor: colors.mediaTabInactive,
-            onPressed: () => onTabChanged(MediaPanelTab.media),
+            onPressed: () => onTabChanged(RightPanelTab.properties),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SvgPicture.asset(CustomIcon.picture, width: 22, height: 22),
+                Icon(Icons.settings_input_component, size: 22),
                 const SizedBox(width: AppDims.panelPadLg),
-                Text('Media', style: context.mediaHeaderTextStyle),
+                Text(
+                  'Properties',
+                  style: context.mediaHeaderTextStyle.copyWith(fontSize: 14),
+                ),
               ],
             ),
           ),
           const SizedBox(width: AppDims.gapSm),
           EditorTabButton(
-            selected: activeTab == MediaPanelTab.effects,
+            selected: activeTab == RightPanelTab.media,
             width: AppDims.mediaTabHeight,
             height: AppDims.mediaTabHeight,
             borderRadius: AppDims.radiusSm,
             activeColor: colors.mediaTabActive,
             inactiveColor: colors.mediaTabInactive,
-            onPressed: () => onTabChanged(MediaPanelTab.effects),
+            onPressed: () => onTabChanged(RightPanelTab.media),
+            child: SvgPicture.asset(CustomIcon.picture, width: 22, height: 22),
+          ),
+          const SizedBox(width: AppDims.gapSm),
+          EditorTabButton(
+            selected: activeTab == RightPanelTab.effects,
+            width: AppDims.mediaTabHeight,
+            height: AppDims.mediaTabHeight,
+            borderRadius: AppDims.radiusSm,
+            activeColor: colors.mediaTabActive,
+            inactiveColor: colors.mediaTabInactive,
+            onPressed: () => onTabChanged(RightPanelTab.effects),
             child: SvgPicture.asset(CustomIcon.fx, width: 16, height: 16),
           ),
         ],

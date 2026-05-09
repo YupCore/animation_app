@@ -13,8 +13,11 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
+#include <queue>
 #include <string>
 #include <thread>
 #include <vector>
@@ -52,6 +55,9 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread entry point
   void RenderLoop();
   void AllocateBuffers(int width, int height);
+  void PostEngineTask(std::function<void()> task);
+  void DrainEngineTasks();
+  void RunEngineTaskSync(const std::function<void()>& task);
 
   // PixelBufferTexture callback — called on Flutter raster thread
   const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
@@ -87,6 +93,11 @@ class EnginePlugin : public flutter::Plugin {
   std::condition_variable buffer_cv_;
   int                  pres_buf_readers_ = 0;
   bool                 buf_ready_ = false;
+
+  // Render-thread command queue.
+  std::mutex task_mutex_;
+  std::condition_variable task_cv_;
+  std::queue<std::function<void()>> pending_tasks_;
 
   // Render thread control
   std::thread       render_thread_;
