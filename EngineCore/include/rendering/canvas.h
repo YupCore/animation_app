@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/gl_resource.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/typed_uniform_buffer.h"
@@ -10,7 +9,6 @@
 #include <glm.hpp>
 #include <vector>
 #include <memory>
-#include <fstream>
 #include <deque>
 
 namespace AnimationAPP {
