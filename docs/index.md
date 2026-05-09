@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (123): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (35): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (37): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -152,7 +152,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (35)
+- `lib/` (37)
   - `features/` (21)
     - `toolbar/` (7)
       - `domain/` (3)
@@ -194,7 +194,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `presentation/` (2)
         - `main_window.dart`
         - `top_panel.dart`
-  - `shared/` (12)
+  - `shared/` (14)
+    - `engine/` (5)
+      - `brush_settings.dart`
+      - `brush_settings_service.dart`
+      - `engine_input.dart`
+      - `engine_service.dart`
+      - `engine_texture_controller.dart`
     - `ui/` (5)
       - `app_icon_button.dart`
       - `editor_icon_slot.dart`
@@ -206,10 +212,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `app_dimensions.dart`
       - `app_typography.dart`
       - `icons.dart`
-    - `engine/` (3)
-      - `engine_input.dart`
-      - `engine_service.dart`
-      - `engine_texture_controller.dart`
   - `main.dart`
   - `app.dart`
 - `assets/` (26)
