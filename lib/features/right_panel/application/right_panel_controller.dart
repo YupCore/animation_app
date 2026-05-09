@@ -1,12 +1,12 @@
-import 'package:animation_app/features/media/domain/media_panel_state.dart';
+import 'package:animation_app/features/right_panel/domain/right_panel_state.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-part 'media_panel_controller.g.dart';
+part 'right_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
-class MediaPanelController extends _$MediaPanelController {
+class RightPanelController extends _$RightPanelController {
   @override
-  MediaPanelState build() => MediaPanelState.initial();
+  RightPanelState build() => RightPanelState.initial();
 
   void setActiveTab(RightPanelTab tab) {
     if (state.activeTab == tab) {

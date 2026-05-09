@@ -54,7 +54,7 @@ final class BrushSettingsServiceProvider
 }
 
 String _$brushSettingsServiceHash() =>
-    r'ba12ad39991d5fa5b73e99f47a82f8a4d8168bc9';
+    r'987bf4d89d889ffaca3ba2ec79931ca1e2f4d302';
 
 /// Service for managing brush settings communication with the native engine.
 ///

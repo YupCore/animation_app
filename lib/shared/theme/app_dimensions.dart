@@ -13,13 +13,13 @@ class AppDims {
 
   // Sidebars and panes.
   static const double toolbarWidth = 150;
-  static const double mediaSidebarWidth = 500;
+  static const double rightPanelSidebarWidth = 500;
   static const double timelinePanelHeight = 256;
   static const double timelineTrackNamesWidth = 280;
 
   // Header/tab bars.
   static const double editorTabBarHeight = 33;
-  static const double mediaTabHeight = 28;
+  static const double rightPanelTabHeight = 28;
   static const double compositionTabHeight = 25;
   static const double compositionTabMinWidth = 96;
 

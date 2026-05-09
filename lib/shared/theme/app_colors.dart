@@ -14,9 +14,9 @@ extension EditorColors on ColorScheme {
   Color get topBar => _surface(this, 0.12);
   Color get menuItem => secondary;
   Color get bottomBar => muted;
-  Color get mediaHeader => background;
-  Color get mediaTabActive => _surface(this, 0.18);
-  Color get mediaTabInactive => secondary;
+  Color get rightPanelHeader => background;
+  Color get rightPanelTabActive => _surface(this, 0.18);
+  Color get rightPanelTabInactive => secondary;
   Color get compBar => background;
   Color get compTab => secondary;
 

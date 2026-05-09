@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_texture_controller.dart';
@@ -14,6 +16,32 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+bool canForwardViewportPointer({
+  required EnginePointerEventType type,
+  required ToolId selectedTool,
+  required bool forwardedStrokeActive,
+}) {
+  switch (type) {
+    case EnginePointerEventType.down:
+      return selectedTool == ToolId.brush;
+    case EnginePointerEventType.move:
+      return selectedTool == ToolId.brush && forwardedStrokeActive;
+    case EnginePointerEventType.up:
+    case EnginePointerEventType.cancel:
+      return forwardedStrokeActive;
+  }
+}
+
+bool shouldCancelStrokeOnToolSwitch({
+  required ToolId? previous,
+  required ToolId next,
+  required bool forwardedStrokeActive,
+}) {
+  return previous == ToolId.brush &&
+      next != ToolId.brush &&
+      forwardedStrokeActive;
+}
+
 class ViewportPanel extends ConsumerStatefulWidget {
   const ViewportPanel({super.key});
 
@@ -24,6 +52,7 @@ class ViewportPanel extends ConsumerStatefulWidget {
 class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   int? _lastWidth;
   int? _lastHeight;
+  bool _forwardedStrokeActive = false;
 
   void _onLayout(Size size) {
     final w = size.width.toInt();
@@ -56,20 +85,35 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   }
 
   void _post(EnginePointerEventType type, PointerEvent e) {
-    ref.read(engineServiceProvider.notifier).postPointer(
-      EnginePointerEvent(
-        type: type,
-        kind: _kind(e.kind),
-        x: e.localPosition.dx,
-        y: e.localPosition.dy,
-        pressure: e.pressure,
-        // Flutter tilt is inclination magnitude (radians); orientation is
-        // azimuth. Decompose into X/Y tilt and convert to degrees.
-        tiltX: e.tilt * math.cos(e.orientation) * (180.0 / math.pi),
-        tiltY: e.tilt * math.sin(e.orientation) * (180.0 / math.pi),
-        button: _primaryButton(e.buttons),
-      ),
-    );
+    ref
+        .read(engineServiceProvider.notifier)
+        .postPointer(
+          EnginePointerEvent(
+            type: type,
+            kind: _kind(e.kind),
+            x: e.localPosition.dx,
+            y: e.localPosition.dy,
+            pressure: e.pressure,
+            // Flutter tilt is inclination magnitude (radians); orientation is
+            // azimuth. Decompose into X/Y tilt and convert to degrees.
+            tiltX: e.tilt * math.cos(e.orientation) * (180.0 / math.pi),
+            tiltY: e.tilt * math.sin(e.orientation) * (180.0 / math.pi),
+            button: _primaryButton(e.buttons),
+          ),
+        );
+  }
+
+  void _postSyntheticCancel() {
+    ref
+        .read(engineServiceProvider.notifier)
+        .postPointer(
+          const EnginePointerEvent(
+            type: EnginePointerEventType.cancel,
+            kind: EnginePointerKind.mouse,
+            x: 0,
+            y: 0,
+          ),
+        );
   }
 
   @override
@@ -79,30 +123,85 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       viewportPanelControllerProvider.select((s) => s.activeTab),
     );
     final textureId = ref.watch(engineTextureIdProvider);
+    final selectedTool = ref.watch(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+
+    ref.listen(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+      (previous, next) {
+        if (shouldCancelStrokeOnToolSwitch(
+          previous: previous,
+          next: next,
+          forwardedStrokeActive: _forwardedStrokeActive,
+        )) {
+          _postSyntheticCancel();
+          _forwardedStrokeActive = false;
+        }
+      },
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CompositionBar(
           activeTab: activeTab,
-          onTabChanged: (tab) =>
-              ref.read(viewportPanelControllerProvider.notifier).setActiveTab(tab),
+          onTabChanged: (tab) => ref
+              .read(viewportPanelControllerProvider.notifier)
+              .setActiveTab(tab),
         ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
-                _onLayout(
-                  Size(constraints.maxWidth, constraints.maxHeight),
-                );
+                _onLayout(Size(constraints.maxWidth, constraints.maxHeight));
               });
 
               return Listener(
-                onPointerDown: (e) => _post(EnginePointerEventType.down, e),
-                onPointerMove: (e) => _post(EnginePointerEventType.move, e),
-                onPointerUp: (e) => _post(EnginePointerEventType.up, e),
-                onPointerCancel: (e) => _post(EnginePointerEventType.cancel, e),
+                onPointerDown: (e) {
+                  if (!canForwardViewportPointer(
+                    type: EnginePointerEventType.down,
+                    selectedTool: selectedTool,
+                    forwardedStrokeActive: _forwardedStrokeActive,
+                  )) {
+                    return;
+                  }
+                  _post(EnginePointerEventType.down, e);
+                  _forwardedStrokeActive = true;
+                },
+                onPointerMove: (e) {
+                  if (!canForwardViewportPointer(
+                    type: EnginePointerEventType.move,
+                    selectedTool: selectedTool,
+                    forwardedStrokeActive: _forwardedStrokeActive,
+                  )) {
+                    return;
+                  }
+                  _post(EnginePointerEventType.move, e);
+                },
+                onPointerUp: (e) {
+                  if (!canForwardViewportPointer(
+                    type: EnginePointerEventType.up,
+                    selectedTool: selectedTool,
+                    forwardedStrokeActive: _forwardedStrokeActive,
+                  )) {
+                    return;
+                  }
+                  _post(EnginePointerEventType.up, e);
+                  _forwardedStrokeActive = false;
+                },
+                onPointerCancel: (e) {
+                  if (!canForwardViewportPointer(
+                    type: EnginePointerEventType.cancel,
+                    selectedTool: selectedTool,
+                    forwardedStrokeActive: _forwardedStrokeActive,
+                  )) {
+                    return;
+                  }
+                  _post(EnginePointerEventType.cancel, e);
+                  _forwardedStrokeActive = false;
+                },
                 child: ColoredBox(
                   color: colors.viewport,
                   child: textureId != -1

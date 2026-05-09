@@ -58,7 +58,10 @@ typedef struct {
 } EngineFrameInfo;
 
 typedef enum {
-    ENGINE_COMMAND_BRUSH_SETTINGS = 0,
+    ENGINE_COMMAND_BRUSH_SETTINGS_GET = 0,
+    ENGINE_COMMAND_BRUSH_SETTINGS_SET = 1,
+    ENGINE_COMMAND_BRUSH_PRESET_LIST = 2,
+    ENGINE_COMMAND_BRUSH_PRESET_LOAD = 3,
 } EngineCommandType;
 
 typedef struct {

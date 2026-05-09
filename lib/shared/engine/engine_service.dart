@@ -15,8 +15,10 @@ part 'engine_service.g.dart';
 /// Uses MessagePack-style binary encoding for efficient serialization.
 /// The native side expects binary payloads that are MessagePack-encoded.
 enum EngineCommandType {
-  brushSettings(0),
-  ;
+  brushSettingsGet(0),
+  brushSettingsSet(1),
+  brushPresetList(2),
+  brushPresetLoad(3);
 
   const EngineCommandType(this.value);
   final int value;
@@ -30,10 +32,7 @@ class EngineResponse {
   final int statusCode;
   final Uint8List? payload;
 
-  const EngineResponse({
-    required this.statusCode,
-    this.payload,
-  });
+  const EngineResponse({required this.statusCode, this.payload});
 
   bool get isSuccess => statusCode == 0;
 }
@@ -140,10 +139,7 @@ class EngineService extends _$EngineService {
     try {
       final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
         'engineCommand',
-        {
-          'type': type.value,
-          'payload': payload ?? Uint8List(0),
-        },
+        {'type': type.value, 'payload': payload ?? Uint8List(0)},
       );
 
       if (result == null) {
@@ -152,13 +148,9 @@ class EngineService extends _$EngineService {
 
       final statusCode = result['statusCode'] as int? ?? -1;
       final payloadBytes = result['payload'];
-      final responsePayload =
-          payloadBytes is Uint8List ? payloadBytes : null;
+      final responsePayload = payloadBytes is Uint8List ? payloadBytes : null;
 
-      return EngineResponse(
-        statusCode: statusCode,
-        payload: responsePayload,
-      );
+      return EngineResponse(statusCode: statusCode, payload: responsePayload);
     } catch (e) {
       return const EngineResponse(statusCode: -1);
     }

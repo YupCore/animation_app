@@ -26,7 +26,7 @@ extension EditorTypography on BuildContext {
     fontWeight: FontWeight.w400,
   );
 
-  TextStyle get mediaHeaderTextStyle => GoogleFonts.inter(
+  TextStyle get rightPanelHeaderTextStyle => GoogleFonts.inter(
     color: ColorScheme.of(this).foreground,
     fontSize: 20,
     fontWeight: FontWeight.w700,

@@ -1,6 +1,6 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:animation_app/features/media/presentation/media_sidebar.dart';
+import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
@@ -23,7 +23,7 @@ class MainWindow extends StatelessWidget {
             children: const [
               Toolbar(),
               Expanded(child: ViewportPanel()),
-              MediaSidebar(),
+              RightSidebar(),
             ],
           ),
         ),

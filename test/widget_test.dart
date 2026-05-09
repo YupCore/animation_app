@@ -1,4 +1,4 @@
-import 'package:animation_app/features/media/presentation/media_sidebar.dart';
+import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
@@ -14,7 +14,7 @@ void main() {
     expect(find.text('Composition 1'), findsOneWidget);
     expect(find.byType(Toolbar), findsOneWidget);
     expect(find.byType(ViewportPanel), findsOneWidget);
-    expect(find.byType(MediaSidebar), findsOneWidget);
+    expect(find.byType(RightSidebar), findsOneWidget);
     expect(find.byType(TimelinePanel), findsOneWidget);
   });
 }

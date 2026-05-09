@@ -113,6 +113,7 @@ public:
     bool saveBrushPreset(const std::string& filename);
     bool loadBrushPreset(const std::string& filename);
     int loadBrushPreset(const char* data, size_t size);
+    int applyBrushSettings(const BrushSettings& settings);
     void createDefaultBrushes(); // Helper to generate defaults
 
     // Context backup (Android)

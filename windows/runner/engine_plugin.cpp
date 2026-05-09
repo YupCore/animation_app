@@ -41,7 +41,7 @@ static T GetArg(const flutter::EncodableMap& map, const char* key,
 
 // Specialization for std::vector<uint8_t> (used for binary payloads)
 template <>
-static std::vector<uint8_t> GetArg(const flutter::EncodableMap& map, const char* key,
+std::vector<uint8_t> GetArg<std::vector<uint8_t>>(const flutter::EncodableMap& map, const char* key,
                 std::vector<uint8_t> default_val) {
   auto it = map.find(flutter::EncodableValue(key));
   if (it == map.end()) return default_val;

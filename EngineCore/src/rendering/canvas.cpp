@@ -1572,6 +1572,59 @@ namespace AnimationAPP {
         return 0;
     }
 
+    int Canvas::applyBrushSettings(const BrushSettings& settings)
+    {
+        const std::string previousBrushTipUri = m_brushSettings.brushTipURI;
+        const std::string previousMaskUri = m_brushSettings.maskURI;
+        auto previousBrushTexture = m_brushSettings.brushTexture;
+        auto previousBrushTextureArray = m_brushSettings.brushTextureArray;
+        auto previousLayerSelection = m_brushSettings.layerSelection;
+        auto previousGihDimensions = m_brushSettings.gihDimensions;
+        auto previousDimensionCounters = m_brushSettings.dimensionCounters;
+        auto previousTextureLayout = m_brushSettings.textureLayout;
+        const int previousStampCounter = m_brushSettings.stampCounter;
+        auto previousMaskTexture = m_brushSettings.maskingBrush.maskTexture;
+        auto previousMaskTextureArray = m_brushSettings.maskingBrush.maskTextureArray;
+        auto previousMaskLayerSelection = m_brushSettings.maskingBrush.maskLayerSelection;
+
+        m_brushSettings = settings;
+
+        if (m_brushSettings.brushTipURI.empty()) {
+            m_brushSettings.brushTexture.reset();
+            m_brushSettings.brushTextureArray.reset();
+            m_brushSettings.gihDimensions.clear();
+            m_brushSettings.dimensionCounters.clear();
+            m_brushSettings.textureLayout = {};
+            m_brushSettings.stampCounter = 0;
+        } else if (m_brushSettings.brushTipURI == previousBrushTipUri &&
+                   (previousBrushTexture || previousBrushTextureArray)) {
+            m_brushSettings.brushTexture = std::move(previousBrushTexture);
+            m_brushSettings.brushTextureArray = std::move(previousBrushTextureArray);
+            m_brushSettings.layerSelection = previousLayerSelection;
+            m_brushSettings.gihDimensions = std::move(previousGihDimensions);
+            m_brushSettings.dimensionCounters = std::move(previousDimensionCounters);
+            m_brushSettings.textureLayout = previousTextureLayout;
+            m_brushSettings.stampCounter = previousStampCounter;
+        } else {
+            loadTextureFromURI(m_brushSettings.brushTipURI, false);
+        }
+
+        if (m_brushSettings.maskURI.empty()) {
+            m_brushSettings.maskingBrush.maskTexture.reset();
+            m_brushSettings.maskingBrush.maskTextureArray.reset();
+        } else if (m_brushSettings.maskURI == previousMaskUri &&
+                   (previousMaskTexture || previousMaskTextureArray)) {
+            m_brushSettings.maskingBrush.maskTexture = std::move(previousMaskTexture);
+            m_brushSettings.maskingBrush.maskTextureArray = std::move(previousMaskTextureArray);
+            m_brushSettings.maskingBrush.maskLayerSelection = previousMaskLayerSelection;
+        } else {
+            loadTextureFromURI(m_brushSettings.maskURI, true);
+        }
+
+        updateUBO();
+        return 0;
+    }
+
     void Canvas::createDefaultBrushes() {
 
         m_brushSettings = BrushSettings();
