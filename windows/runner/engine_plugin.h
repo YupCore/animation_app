@@ -73,18 +73,17 @@ class EnginePlugin : public flutter::Plugin {
   HGLRC gl_ctx_  = nullptr;
 
   // Engine
-  EngineHandle engine_ = nullptr;
+  void* engine_ = nullptr;
 
   // Buffer dimensions (set in Init/Resize)
   int buf_width_  = 0;
   int buf_height_ = 0;
 
-  // back_buf_: render thread writes engine_read_pixels here.
-  // pres_buf_: presentation copy served to the Flutter raster thread.
+  std::vector<uint8_t> back_buf_;   // back_buf_: render thread writes engine_read_pixels here.
+  std::vector<uint8_t> pres_buf_;  // pres_buf_: presentation copy served to the Flutter raster thread.
+
   // pres_buf_readers_: count of Flutter-held pointers into pres_buf_.
-  std::vector<uint8_t> back_buf_;
-  std::vector<uint8_t> pres_buf_;
-  std::mutex           buffer_mutex_;
+  std::mutex           buffer_mutex_; 
   std::condition_variable buffer_cv_;
   int                  pres_buf_readers_ = 0;
   bool                 buf_ready_ = false;

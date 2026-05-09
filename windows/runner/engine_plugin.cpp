@@ -351,8 +351,9 @@ void EnginePlugin::HandleLifecycleCall(
 
     int  w      = GetArg<int>(*args, "width",      800);
     int  h      = GetArg<int>(*args, "height",     600);
-    auto assets = GetArg<std::string>(*args, "assetsPath", "assets/");
-    auto docs   = GetArg<std::string>(*args, "docsPath",   "");
+
+    std::string assets = GetArg<std::string>(*args, "assetsPath", "assets/");
+    std::string docs   = GetArg<std::string>(*args, "docsPath",   "");
 
     int64_t tid = Init(w, h, assets, docs);
     if (tid == -1) {
@@ -361,7 +362,8 @@ void EnginePlugin::HandleLifecycleCall(
       result->Success(flutter::EncodableValue(tid));
     }
 
-  } else if (name == "resize") {
+  } 
+  else if (name == "resize") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "resize expects a map"); return; }
     Resize(GetArg<int>(*args, "width", 0), GetArg<int>(*args, "height", 0));
@@ -370,31 +372,39 @@ void EnginePlugin::HandleLifecycleCall(
   } else if (name == "dispose") {
     Shutdown();
     result->Success();
-
   } else if (name == "save") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "save expects a map"); return; }
-    auto path = GetArg<std::string>(*args, "path", "");
+    std::string path = GetArg<std::string>(*args, "path", "");
     if (!path.empty() && engine_) engine_save(engine_, path.c_str());
     result->Success();
 
   } else if (name == "load") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "load expects a map"); return; }
-    auto path = GetArg<std::string>(*args, "path", "");
+    std::string path = GetArg<std::string>(*args, "path", "");
     if (!path.empty() && engine_) engine_load(engine_, path.c_str());
     result->Success();
 
-  } else if (name == "setBrushColor") {
+  } else if (name == "engineCommand") {
+    
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "setBrushColor expects a map"); return; }
-    auto r = static_cast<float>(GetArg<double>(*args, "r", 0.0));
-    auto g = static_cast<float>(GetArg<double>(*args, "g", 0.0));
-    auto b = static_cast<float>(GetArg<double>(*args, "b", 0.0));
-    auto a = static_cast<float>(GetArg<double>(*args, "a", 1.0));
-    if (engine_) engine_set_brush_color(engine_, r, g, b, a);
-    result->Success();
+    if (!args) { result->Error("BAD_ARGS", "engineCommand expects a map"); return; }
+    
+    int type = GetArg<int>(*args, "type", -1);
+    std::string payload = GetArg<std::string>(*args, "payload", "");
 
+    if (type != -1 && engine_) {
+      EngineResponse resp = engine_post_command(engine_, static_cast<EngineCommandType>(type), payload.data(), payload.size());
+      flutter::EncodableMap resp_map{
+          {flutter::EncodableValue("statusCode"), flutter::EncodableValue(resp.statusCode)},
+          {flutter::EncodableValue("jsonPayload"), flutter::EncodableValue(std::string(resp.json_payload, resp.payload_size))},
+      };
+      result->Success(flutter::EncodableValue(resp_map));
+
+    } else {
+      result->Error("BAD_ARGS", "Invalid command type or missing engine instance");
+    }
   } else {
     result->NotImplemented();
   }
@@ -425,6 +435,6 @@ void EnginePlugin::HandleInputCall(
   ev.tilt_y   = static_cast<float>(GetArg<double>(*args, "tiltY", 0.0));
   ev.button   = GetArg<int>(*args, "button", 0);
 
-  engine_post_pointer(engine_, &ev);
+  engine_post_movement(engine_, &ev);
   result->Success();
 }

@@ -22,8 +22,7 @@ public:
     Renderer();
     ~Renderer();
 
-    // Context must already be bound by the platform layer before calling initialize.
-    bool initialize(int width, int height);
+    bool initEngine(const EngineInitParams* params);
     void shutdown();
 
     void render();
@@ -43,7 +42,7 @@ public:
     // stride is the row pitch in bytes; pass 0 to use width*4.
     void readPixels(void* dst, int stride);
 
-    bool needsContinuousRendering() const;
+    bool needsContinuousRendering() const; // Call this instead of frameDirty
 
     void recreateImGuiResources();
 
@@ -62,6 +61,13 @@ public:
     void deliverDialogResult(bool isSave, const std::string& path);
 
     inline static ImFont* g_fontIcons = nullptr;
+
+    int& getViewportWidth() { return m_viewportWidth; }
+    int& getViewportHeight() { return m_viewportHeight; }
+
+    Canvas* getCanvas() { return m_canvas.get(); }
+
+    EngineResponse handleCommand(int type, const char* payload, size_t payload_size);
 
 private:
     int m_viewportWidth  = 0;

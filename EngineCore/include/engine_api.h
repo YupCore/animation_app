@@ -6,11 +6,6 @@ extern "C" {
 #endif
 
 // ============================================================================
-// Opaque engine handle
-// ============================================================================
-typedef struct EngineCore_* EngineHandle;
-
-// ============================================================================
 // Input types
 // ============================================================================
 
@@ -62,46 +57,33 @@ typedef struct {
     int height;
 } EngineFrameInfo;
 
-// ============================================================================
-// API - Phase 2 will provide implementations
-// ============================================================================
+typedef enum {
+    ENGINE_COMMAND_BRUSH_SETTINGS = 0,
+} EngineCommandType;
 
-EngineHandle engine_create(const EngineInitParams* params);
-void         engine_destroy(EngineHandle handle);
+typedef struct {
+    int statusCode; // 0 = success, nonzero = error code
+    const char* json_payload; // UTF-8 JSON string with command data
+    size_t payload_size;      // Size of json_payload in bytes
+} EngineResponse;
 
-void         engine_resize(EngineHandle handle, int width, int height);
+void*        engine_create(const EngineInitParams* params);
+void         engine_destroy(void* handle);
 
-// Assumes caller has already bound the appropriate GL context.
-void         engine_render(EngineHandle handle, uint64_t frame_id);
+void         engine_resize(void* handle, int width, int height);
 
 // Copy the last rendered frame into dst. dst must be at least width*height*4 bytes.
-void         engine_read_pixels(EngineHandle handle, void* dst, int stride);
+void         engine_read_pixels(void* handle, void* dst, int stride);
 
-// Preferred render-thread entry point. Applies queued commands, renders only
-// when dirty/active, and copies pixels when a fresh frame exists.
-EngineFrameInfo engine_render_frame(EngineHandle handle, uint64_t frame_id, void* dst, int stride);
+EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
 
-void         engine_post_pointer(EngineHandle handle, const EnginePointerEvent* event);
-void         engine_post_key(EngineHandle handle, const EngineKeyEvent* event);
+void         engine_post_movement(void* handle, const EnginePointerEvent* event);
+void         engine_post_key(void* handle, const EngineKeyEvent* event);
 
-void         engine_set_log_callback(void (*callback)(int level, const char* msg));
-void         engine_set_paths(EngineHandle handle, const char* assets, const char* docs);
+void         engine_save(void* handle, const char* path);
+void         engine_load(void* handle, const char* path);
 
-// Brush settings — Flutter shell owns the parameter UI; engine applies values each frame.
-void         engine_set_brush_color(EngineHandle handle, float r, float g, float b, float a);
-
-// Direct file I/O — Flutter calls these after showing its own file picker.
-void         engine_save(EngineHandle handle, const char* path);
-void         engine_load(EngineHandle handle, const char* path);
-
-// File dialog integration.
-// Flutter calls engine_set_dialog_callback to hook native file-picker requests.
-// When the engine needs a file dialog, it fires cb(handle, request_id, is_save, user_data).
-// Flutter then shows file_picker and calls engine_deliver_dialog_result with the chosen path.
-// path is NULL on cancel.
-typedef void (*EngineDialogRequestCallback)(EngineHandle handle, int request_id, int is_save, void* user_data);
-void         engine_set_dialog_callback(EngineHandle handle, EngineDialogRequestCallback cb, void* user_data);
-void         engine_deliver_dialog_result(EngineHandle handle, int request_id, const char* path);
+EngineResponse engine_post_command(void* handle, const EngineCommandType type, const char* json_command, size_t payload_size);
 
 #ifdef __cplusplus
 }

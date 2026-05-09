@@ -9,9 +9,9 @@
 #include "utils/icon_lib.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
-#include "utils/utilities.h"
 #include <cstring>
 #include <vector>
+#include "brush_engine/brush_preset.h"
 
 namespace AnimationAPP
 {
@@ -29,45 +29,6 @@ namespace AnimationAPP
     Renderer::~Renderer()
     {
         shutdown();
-    }
-
-    bool Renderer::initialize(int width, int height)
-    {
-        m_viewportWidth  = width;
-        m_viewportHeight = height;
-
-        // GL function loading (desktop only — platform already bound the context)
-        if (!initializeGLFunctions()) {
-            ENGINE_LOG_ERROR("Failed to initialize OpenGL functions");
-            return false;
-        }
-
-        ENGINE_LOG("OpenGL Version: %s", glGetString(GL_VERSION));
-        ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
-        ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
-
-        setViewport(0, 0, width, height);
-
-        // Initialize ImGui
-        recreateImGuiResources();
-
-        if (!m_renderFBO.create("RendererOutput", width, height, /*depth=*/false,
-                GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG_ERROR("Failed to create render FBO");
-            return false;
-        }
-
-        checkGLError("Renderer initialization");
-
-        IconLib::LoadIconFromMem("AAIcon", Resources::appIconPNG, sizeof(Resources::appIconPNG));
-
-        m_canvas = std::make_unique<Canvas>();
-        if (!m_canvas->initialize(1920, 1080)) {
-            ENGINE_LOG_ERROR("Failed to initialize canvas");
-            return false;
-        }
-
-        return true;
     }
 
     bool Renderer::initializeGLFunctions()
@@ -426,6 +387,86 @@ namespace AnimationAPP
         } else {
             m_pendingLoadPath = path;
         }
+    }
+
+    bool Renderer::initEngine(const EngineInitParams* params)
+    {
+        m_viewportWidth  = params->viewport_width;
+        m_viewportHeight = params->viewport_height;
+
+
+        //     // Wire renderer dialog requests → Flutter callback.
+        // setDialogCallback(
+        // [this](int requestId, bool isSave) {
+        //     {
+        //         std::lock_guard<std::mutex> lk(m_dialogMapMutex);
+        //         m_pendingDialogs[requestId] = isSave;
+        //     }
+        //     if (core->dialogCb)
+        //         core->dialogCb(core, requestId, isSave ? 1 : 0, core->dialogData);
+        // });
+
+        // GL function loading (desktop only — platform already bound the context)
+        if (!initializeGLFunctions()) {
+            ENGINE_LOG_ERROR("Failed to initialize OpenGL functions");
+            return false;
+        }
+
+        ENGINE_LOG("OpenGL Version: %s", glGetString(GL_VERSION));
+        ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
+        ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
+
+        setViewport(0, 0, m_viewportWidth, m_viewportHeight);
+
+        // Initialize ImGui
+        recreateImGuiResources();
+
+        if (!m_renderFBO.create("RendererOutput", m_viewportWidth, m_viewportHeight, /*depth=*/false,
+                GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
+            ENGINE_LOG_ERROR("Failed to create render FBO");
+            return false;
+        }
+
+        checkGLError("Renderer initialization");
+
+        IconLib::LoadIconFromMem("AAIcon", Resources::appIconPNG, sizeof(Resources::appIconPNG));
+
+        m_canvas = std::make_unique<Canvas>();
+        if (!m_canvas->initialize(m_viewportWidth, m_viewportHeight)) {
+            ENGINE_LOG_ERROR("Failed to initialize canvas");
+            return false;
+        }
+
+        return true;
+    }
+
+    EngineResponse Renderer::handleCommand(int type, const char* payload, size_t payload_size)
+    {
+        EngineResponse response{};
+
+        response.statusCode = -1; // Default to unhandled/unknown command
+
+        // TODO: proper enum
+        switch (type) {
+            case 0: // Get Current Brush Settings
+            {
+                auto settings = m_canvas->getBrushSettings();
+                // Serialize to compact binary format
+                std::vector<uint8_t> data = BrushPreset::serialize(settings);
+
+                response.json_payload = reinterpret_cast<const char*>(data.data());
+                response.payload_size = data.size();
+                response.statusCode = 0; // Success
+
+                break;
+            }
+            case 1: // Set brush settings
+            {
+                response.statusCode = m_canvas->loadBrushPreset(payload, payload_size);
+                break;
+            }
+        }
+        return response;
     }
 
 } // namespace AnimationAPP

@@ -1548,6 +1548,30 @@ namespace AnimationAPP {
         return true;
     }
 
+    int Canvas::loadBrushPreset(const char* data, size_t size)
+    {
+        // Deserialize from compact binary format
+        auto brush = BrushPreset::deserialize(std::vector<uint8_t>(data, data + size));
+        if (!brush) {
+            ENGINE_LOG("Failed to deserialize brush preset");
+            return 1;
+        }
+
+        m_brushSettings = *brush;
+
+        // Resolve textures via URIs
+        if (!m_brushSettings.brushTipURI.empty()) {
+            loadTextureFromURI(m_brushSettings.brushTipURI, false);
+        }
+
+        if (!m_brushSettings.maskURI.empty()) {
+            loadTextureFromURI(m_brushSettings.maskURI, true);
+        }
+
+        ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), size);
+        return 0;
+    }
+
     void Canvas::createDefaultBrushes() {
 
         m_brushSettings = BrushSettings();

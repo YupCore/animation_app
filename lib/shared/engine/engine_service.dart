@@ -22,9 +22,9 @@ class EngineState {
   });
 
   const EngineState.initial()
-      : initialized = false,
-        textureId = -1,
-        currentFilePath = null;
+    : initialized = false,
+      textureId = -1,
+      currentFilePath = null;
 
   EngineState copyWith({
     bool? initialized,
@@ -33,8 +33,9 @@ class EngineState {
   }) => EngineState(
     initialized: initialized ?? this.initialized,
     textureId: textureId ?? this.textureId,
-    currentFilePath:
-        currentFilePath != null ? currentFilePath() : this.currentFilePath,
+    currentFilePath: currentFilePath != null
+        ? currentFilePath()
+        : this.currentFilePath,
   );
 }
 
@@ -70,16 +71,6 @@ class EngineService extends _$EngineService {
   void resize(int width, int height) {
     if (!state.initialized) return;
     _lifecycle.invokeMethod<void>('resize', {'width': width, 'height': height});
-  }
-
-  void setBrushColor(double r, double g, double b, double a) {
-    if (!state.initialized) return;
-    _lifecycle.invokeMethod<void>('setBrushColor', {
-      'r': r,
-      'g': g,
-      'b': b,
-      'a': a,
-    });
   }
 
   void save(String path) {
