@@ -1,0 +1,291 @@
+# AnimationAPP Project Index
+
+Condensed navigation map for agents. Built from tracked and unignored files; ignored/build output, generated code, large vendor internals, and deferred iOS/macOS/Linux host scaffolds are omitted. Deferred Android host scaffolding is summarized only.
+
+## Agent Entrypoints
+- `AGENTS.md`: required repo instructions and ownership boundaries
+- `docs/flutter_guidance.md`: Flutter architecture and UI guidance
+- `docs/cpp_opengl_flutter_bridge.md`: native engine and bridge guidance
+- `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
+
+## Roots
+- `EngineCore/` (123): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (35): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `assets/` (26): Flutter app assets
+- `android/` (19): deferred Flutter host scaffold
+- `windows/` (18): current wired host path and Flutter/native plugin glue
+- `test/` (11): Flutter widget and controller tests
+- `docs/` (4): repo guidance and generated project index
+- `.codex/` (2)
+- `.gitignore` (1)
+- `.gitmodules` (1)
+- `.mcp.json` (1)
+- `.metadata` (1)
+- `.vscode/` (1)
+- `AGENTS.md` (1)
+- `analysis_options.yaml` (1)
+- `CLAUDE.md` (1)
+- `extract_icons.py` (1)
+- `llms/` (1): local reference docs used by agents
+- `pubspec.lock` (1)
+- `pubspec.yaml` (1)
+- `...` (+2 root entries)
+
+## Tree
+_Limits: depth 5, 12 dirs/level, 12 files/level._
+
+- `EngineCore/` (123)
+  - `assets/` (42)
+    - `brush_resources/` (37)
+    - `shaders/` (4)
+      - `brush.frag`
+      - `brush.vert`
+      - `composite.frag`
+      - `composite.vert`
+    - `textures/` (1)
+      - `noise.png`
+  - `include/` (25)
+    - `rendering/` (10)
+      - `gl/` (8)
+        - `framebuffer.h`
+        - `gl_resource.h`
+        - `mesh.h`
+        - `shader.h`
+        - `texture.h`
+        - `texture_array.h`
+        - `typed_uniform_buffer.h`
+        - `uniform_buffer.h`
+      - `canvas.h`
+      - `renderer.h`
+    - `utils/` (4)
+      - `compression.h`
+      - `icon_lib.h`
+      - `utilities.h`
+      - `zip_util.h`
+    - `brush_engine/` (3)
+      - `brush.h`
+      - `brush_preset.h`
+      - `parameter_curve.h`
+    - `assets/` (2)
+      - `asset_resolver.h`
+      - `asset_uri.h`
+    - `core/` (2)
+      - `constants.h`
+      - `gl_includes.h`
+    - `platform/` (2)
+      - `log.h`
+      - `time.h`
+    - `io/` (1)
+      - `animated_brush_tip_loader.h`
+    - `engine_api.h`
+  - `src/` (17)
+    - `rendering/` (9)
+      - `gl/` (7)
+        - `framebuffer.cpp`
+        - `gl_resource.cpp`
+        - `mesh.cpp`
+        - `shader.cpp`
+        - `texture.cpp`
+        - `texture_array.cpp`
+        - `uniform_buffer.cpp`
+      - `canvas.cpp`
+      - `renderer.cpp`
+    - `brush_engine/` (2)
+      - `brush.cpp`
+      - `parameter_curve.cpp`
+    - `utils/` (2)
+      - `icon_lib.cpp`
+      - `zip_util.cpp`
+    - `assets/` (1)
+      - `asset_resolver.cpp`
+    - `io/` (1)
+      - `animated_brush_tip_loader.cpp`
+    - `third_party/` (1)
+      - `stb_impl.cpp`
+    - `engine_api.cpp`
+  - `vendor/` (16)
+    - `stb/` (4)
+      - `stb_image.h`
+      - `stb_image_resize2.h`
+      - `stb_image_write.h`
+      - `stb_perlin.h`
+    - `glad/` (3)
+      - `include/` (2)
+        - `glad/` (1)
+          - `...` (0 dirs, 1 files)
+        - `KHR/` (1)
+          - `...` (0 dirs, 1 files)
+      - `src/` (1)
+        - `glad.c`
+    - `glm`
+    - `googletest`
+    - `imgui`
+    - `imguizmo`
+    - `json`
+    - `libzip`
+    - `lpng1653`
+    - `miniaudio`
+    - `zlib`
+  - `scripts/` (11)
+    - `base64-convert.py`
+    - `check_brush_resources.py`
+    - `color_gen.py`
+    - `decode_brush.py`
+    - `distinct_colors.txt`
+    - `generate_brushes.py`
+    - `generate_qr.py`
+    - `gih_gbr_converter.py`
+    - `preset_extractor.py`
+    - `view_hose.py`
+    - `web_qr.png`
+  - `tests/` (8)
+    - `CMakeLists.txt`
+    - `asset_uri_test.cpp`
+    - `compression_test.cpp`
+    - `gl_error_stub.cpp`
+    - `gl_integration_test.cpp`
+    - `parameter_curve_test.cpp`
+    - `wgl_test_context.cpp`
+    - `wgl_test_context.h`
+  - `docs/` (1)
+    - `ReadmeUKR.txt`
+  - `CMakeLists.txt`
+  - `CMakePresets.json`
+  - `.clangd`
+- `lib/` (35)
+  - `features/` (21)
+    - `toolbar/` (7)
+      - `domain/` (3)
+        - `color_state.dart`
+        - `toolbar_models.dart`
+        - `toolbar_state.dart`
+      - `presentation/` (2)
+        - `color_picker_panel.dart`
+        - `toolbar.dart`
+      - `application/` (1)
+        - `toolbar_controller.dart`
+      - `data/` (1)
+        - `toolbar_repository.dart`
+    - `timeline/` (6)
+      - `presentation/` (3)
+        - `timeline_area.dart`
+        - `timeline_panel.dart`
+        - `track_names_panel.dart`
+      - `domain/` (2)
+        - `timeline_models.dart`
+        - `timeline_panel_state.dart`
+      - `application/` (1)
+        - `timeline_panel_controller.dart`
+    - `media/` (3)
+      - `application/` (1)
+        - `media_panel_controller.dart`
+      - `domain/` (1)
+        - `media_panel_state.dart`
+      - `presentation/` (1)
+        - `media_sidebar.dart`
+    - `viewport/` (3)
+      - `application/` (1)
+        - `viewport_panel_controller.dart`
+      - `domain/` (1)
+        - `viewport_panel_state.dart`
+      - `presentation/` (1)
+        - `viewport_panel.dart`
+    - `editor_shell/` (2)
+      - `presentation/` (2)
+        - `main_window.dart`
+        - `top_panel.dart`
+  - `shared/` (12)
+    - `ui/` (5)
+      - `app_icon_button.dart`
+      - `editor_icon_slot.dart`
+      - `editor_panel_header.dart`
+      - `editor_tab_button.dart`
+      - `section_label.dart`
+    - `theme/` (4)
+      - `app_colors.dart`
+      - `app_dimensions.dart`
+      - `app_typography.dart`
+      - `icons.dart`
+    - `engine/` (3)
+      - `engine_input.dart`
+      - `engine_service.dart`
+      - `engine_texture_controller.dart`
+  - `main.dart`
+  - `app.dart`
+- `assets/` (26)
+  - `icons/` (26)
+- `android/` (19)
+- `windows/` (18)
+  - `runner/` (15)
+    - `resources/` (1)
+      - `app_icon.ico`
+    - `CMakeLists.txt`
+    - `engine_plugin.cpp`
+    - `engine_plugin.h`
+    - `flutter_window.cpp`
+    - `flutter_window.h`
+    - `main.cpp`
+    - `resource.h`
+    - `utils.cpp`
+    - `utils.h`
+    - `win32_window.cpp`
+    - `win32_window.h`
+    - `.clangd`
+    - `...` (+0 dirs, +2 files)
+  - `flutter/` (1)
+    - `CMakeLists.txt`
+  - `CMakeLists.txt`
+  - `.gitignore`
+- `test/` (11)
+  - `features/` (9)
+    - `toolbar/` (3)
+      - `application/` (1)
+        - `toolbar_controller_test.dart`
+      - `data/` (1)
+        - `toolbar_repository_test.dart`
+      - `presentation/` (1)
+        - `toolbar_widget_test.dart`
+    - `media/` (2)
+      - `application/` (1)
+        - `media_panel_controller_test.dart`
+      - `presentation/` (1)
+        - `media_sidebar_widget_test.dart`
+    - `timeline/` (2)
+      - `application/` (1)
+        - `timeline_panel_controller_test.dart`
+      - `presentation/` (1)
+        - `timeline_panel_widget_test.dart`
+    - `viewport/` (2)
+      - `application/` (1)
+        - `viewport_panel_controller_test.dart`
+      - `presentation/` (1)
+        - `viewport_panel_widget_test.dart`
+  - `test_helpers/` (1)
+    - `app_harness.dart`
+  - `widget_test.dart`
+- `docs/` (4)
+  - `cpp_opengl_flutter_bridge.md`
+  - `feature_checklist.md`
+  - `flutter_guidance.md`
+  - `index.md`
+- `.codex/` (2)
+  - `config.toml`
+  - `hooks.json`
+- `.vscode/` (1)
+  - `settings.json`
+- `llms/` (1)
+  - `shadcdn_flutter/` (1)
+    - `llms-full.txt`
+- `tools/` (1)
+  - `rebuild_project_structure.py`
+- `AGENTS.md`
+- `CLAUDE.md`
+- `pubspec.yaml`
+- `README.md`
+- `.mcp.json`
+- `analysis_options.yaml`
+- `extract_icons.py`
+- `.gitignore`
+- `.gitmodules`
+- `.metadata`
+- `pubspec.lock`

@@ -4,26 +4,6 @@ AnimationAPP's Flutter layer is the retained editor UI, input owner, and platfor
 
 Flutter should not become the renderer. Flutter owns editor UI and high-level state, then drives the native engine through the existing bridge.
 
-## Current Flutter Shape
-
-Current source facts:
-
-- `lib/main.dart` wraps `AnimationApp` in `ProviderScope`.
-- `lib/app.dart` uses `ShadcnApp`, `shadcn_flutter`, `GoogleFonts`, and dark zinc theme setup.
-- Feature folders currently include:
-  - `editor_shell/presentation`
-  - `toolbar/{domain,application,data,presentation}`
-  - `viewport/{domain,application,data,presentation}`
-  - `media/{domain,application,data,presentation}`
-  - `timeline/{domain,application,data,presentation}`
-- Generated Riverpod providers use `@Riverpod(keepAlive: true)` and `*.g.dart` parts.
-- Shared editor components live in `lib/shared/ui`.
-- Shared color/dimension/type/icon tokens live in `lib/shared/theme`.
-- Native bridge facade/state currently lives in `lib/shared/engine`.
-- The viewport watches `engineTextureIdProvider` and renders `Texture(textureId: id)` when initialized.
-
-Preserve this shape unless the change has a concrete reason and a migration path.
-
 ## Main Rules
 
 - Keep widgets small.

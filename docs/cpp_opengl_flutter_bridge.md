@@ -4,36 +4,6 @@ AnimationAPP's native side is the high-performance engine core. It handles rende
 
 The current native side is already integrated with the Flutter Windows host through a shared library, C ABI, method channels, a hidden WGL context, a render thread, and a Flutter pixel-buffer texture.
 
-## Current Native Shape
-
-Current source layout:
-
-```text
-EngineCore/
-  CMakeLists.txt
-  CMakePresets.json
-  include/
-    engine_api.h
-    assets/
-    brush_engine/
-    core/
-    io/
-    platform/
-    rendering/
-    utils/
-  src/
-    engine_api.cpp
-    assets/
-    brush_engine/
-    io/
-    rendering/
-    third_party/
-    utils/
-  assets/
-  tests/
-  vendor/
-```
-
 Current facts:
 
 - `EngineCore` builds a C++17 shared library target named `AnimationAPP`.
@@ -43,7 +13,7 @@ Current facts:
 - `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
 - `windows/runner/engine_plugin.*` creates a hidden WGL context, starts the render thread, registers a Flutter `PixelBufferTexture`, and forwards method-channel commands to the C ABI.
 - `EngineCore/tests` has core tests and Windows GL integration tests.
-- ImGui is still vendored, built, and used by `Renderer` for the full-viewport canvas image pass and future overlays/gizmos. It is not the production editor UI.
+- ImGui is still vendored, built, and will be used by `Renderer` for future overlays/gizmos. It is not the production editor UI.
 
 Treat existing brush/canvas, GL wrappers, asset loading, compression, and context-loss work as valuable. Refactor toward clearer architecture instead of throwing it away.
 
@@ -62,26 +32,7 @@ Flutter ViewportPanel / EngineService
   -> Flutter Texture widget
 ```
 
-This is the production path today. Improve it incrementally.
-
-## Current C ABI
-
-The current C ABI includes:
-
-- `engine_create`
-- `engine_destroy`
-- `engine_resize`
-- `engine_render`
-- `engine_read_pixels`
-- `engine_render_frame`
-- `engine_post_pointer`
-- `engine_post_key`
-- `engine_set_log_callback`
-- `engine_set_paths`
-- `engine_set_brush_color`
-- `engine_save`
-- `engine_load`
-- dialog callback functions
+This is the production path today. Improve it incre
 
 Rules:
 
@@ -121,43 +72,6 @@ Flutter owns:
 
 Keep these boundaries clear. Do not move engine logic into `windows/runner`, and do not move editor UI policy into `EngineCore`.
 
-## Recommended Native Architecture Direction
-
-The current code does not need a huge rewrite, but future native work should move toward explicit modules:
-
-```text
-EngineCore/
-  include/
-    engine_api.h              # C ABI, stable external surface
-    engine/                   # C++ engine/session API when needed
-    rendering/
-    brush_engine/
-    assets/
-    project/
-    platform/
-    interop/
-  src/
-    engine/
-    rendering/
-    brush_engine/
-    assets/
-    project/
-    platform/
-    interop/
-```
-
-Suggested ownership:
-
-- `engine/`: lifecycle, command dispatch, document/session coordination.
-- `rendering/`: renderer, canvas, compositing, GL abstractions, effects.
-- `brush_engine/`: brush models, stroke processing, dynamics, stamp generation.
-- `assets/` and `io/`: native resource loading and file formats.
-- `project/`: durable project/document models and serialization when mature enough.
-- `platform/`: small platform helpers that are not Flutter host glue.
-- `interop/`: stable native APIs exposed to Dart/platform plugins when split out from `engine_api.*`.
-
-Do not create these directories speculatively if a focused change only needs one file. Let real seams emerge from implementation pressure.
-
 ## Core Design Rules
 
 - Separate durable CPU state from transient GPU state.
@@ -172,51 +86,6 @@ Do not create these directories speculatively if a focused change only needs one
 - Avoid raw owning pointers.
 - Avoid hidden cross-system dependencies.
 - Keep non-GL math/data logic unit-testable.
-
-## Modern C++17 Rules
-
-Use C++17 consistently.
-
-Prefer:
-
-- `enum class`
-- `std::unique_ptr`
-- `std::shared_ptr` only when shared ownership is real
-- `std::weak_ptr` for non-owning references to shared resources
-- `std::optional`
-- `std::variant` when appropriate
-- `std::string_view` for non-owning string parameters where lifetime is safe
-- `constexpr` for constants and simple compile-time helpers
-- `[[nodiscard]]` on functions where ignoring the result is likely a bug
-- `noexcept` on move constructors/destructors/swap where appropriate
-- `final` on classes not intended for inheritance
-- deleted copy operations for resource owners
-
-Avoid:
-
-- Owning raw pointers.
-- Manual `new`/`delete` outside narrow ABI/legacy ownership points.
-- Global mutable state.
-- Giant managers that know about every subsystem.
-- Catch-all utility files.
-- Exceptions crossing C ABI boundaries.
-- Returning raw GL object handles across the Flutter boundary.
-
-## RAII and OpenGL
-
-OpenGL handles require careful RAII because context loss is possible.
-
-A good GL wrapper should:
-
-- Own exactly one kind of GL object.
-- Delete the object in `destroy()` / destructor only when a valid context exists.
-- Be move-only unless shared ownership is intentional.
-- Store enough descriptor/source data to recreate the GPU object.
-- Provide `isValid()`.
-- Avoid accidental copies.
-- Be explicit about context requirements.
-
-Do not rely on destructors alone for mobile lifecycle. Explicit shutdown/context-loss paths are required.
 
 ## Context Loss
 
@@ -308,45 +177,6 @@ Flutter owns:
 - Export UI.
 
 Do not build full production panels in ImGui. Do not describe ImGui as the current editor shell.
-
-## Viewport Integration
-
-Current Windows integration uses `PixelBufferTexture` and CPU readback. This is simple and functional, but it is not the final highest-performance texture-sharing path.
-
-Native rendering must:
-
-- Render only when the target/context is valid.
-- Respect Flutter texture lifecycle.
-- Avoid owning a visible production window.
-- Avoid swap/present behavior that conflicts with Flutter presentation.
-- Support explicit frame invalidation.
-- Handle resize cleanly.
-- Avoid unsafe presentation-buffer mutation while Flutter raster thread reads it.
-
-Future platform work can move from CPU readback to external texture/surface sharing, but keep the public boundary semantic while doing it.
-
-## Input Model
-
-Flutter is the input owner in the integrated app.
-
-Current C ABI input includes:
-
-- Pointer type: down, move, up, cancel.
-- Pointer kind: touch, mouse, stylus.
-- Viewport-local `x`/`y`.
-- Pressure.
-- Tilt X/Y.
-- Button.
-
-Future additions should stay explicit:
-
-- Pointer id.
-- Hover phase.
-- Keyboard modifiers.
-- Timestamp.
-- Device pixel ratio or viewport transform.
-
-The brush engine should not depend directly on Flutter, Windows, WGL or ImGui events. Platform events should convert into engine input structs.
 
 ## CMake Guidance
 
