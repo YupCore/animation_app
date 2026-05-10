@@ -31,7 +31,7 @@ extension EditorColors on ColorScheme {
   Color get iconSlot => _surface(this, 0.11);
 
   // Viewport.
-  Color get viewport => _accentSurface(background, chart1, 0.42);
+  Color get viewport => _accentSurface(timeline, Colors.black, 0.12);
 
   // Editor accent and specialized chrome.
   Color get accentBlue => primary;
