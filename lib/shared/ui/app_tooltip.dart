@@ -1,5 +1,4 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
-import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class AppTooltip extends StatelessWidget {
@@ -24,20 +23,12 @@ class AppTooltip extends StatelessWidget {
       tooltip: (context) {
         final colors = ColorScheme.of(context);
         return TooltipContainer(
-          surfaceOpacity: 1,
-          surfaceBlur: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          backgroundColor: colors.tooltipBackground,
-          borderRadius: BorderRadius.circular(AppDims.radius),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: Text(
-              message,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
+          child: Text(
+            message,
+            style: TextStyle(
+              color: colors.tooltipForeground,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         );

@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/presentation/main_window.dart';
+import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -27,7 +28,9 @@ class AnimationApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const MainWindow(),
+      home: Builder(
+        builder: (context) => const EditorComponentThemes(child: MainWindow()),
+      ),
     );
   }
 }

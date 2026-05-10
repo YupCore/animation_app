@@ -39,6 +39,29 @@ extension EditorColors on ColorScheme {
   Color get scrollbarThumb => mutedForeground;
   Color get scrollbarShadow => background.withValues(alpha: 0.55);
   Color get tooltipBackground => Color.lerp(background, Colors.black, 0.55)!;
+  Color get tooltipForeground => Colors.white;
+  Color get editorControlSurface => _surface(this, 0.075);
+  Color get editorControlSurfaceRaised => _surface(this, 0.105);
+  Color get editorControlBorder => _surface(this, 0.28);
+  Color get editorControlBorderStrong => _surface(this, 0.42);
+  Color get editorSectionSurface => _surface(this, 0.045);
+  Color get editorSubsectionSurface => _surface(this, 0.065);
+  Color get editorSliderTrack => _surface(this, 0.34);
+  Color get editorSliderValue => _surface(this, 0.86);
+  Color get editorSliderTrackDisabled => _surface(this, 0.22);
+  Color get editorSliderValueDisabled => _surface(this, 0.44);
+  Color get editorSliderThumb => foreground;
+  Color get editorSwitchTrackActive =>
+      _accentSurface(primary, Colors.white, 0.16);
+  Color get editorSwitchTrackInactive => _surface(this, 0.26);
+  Color get editorSwitchThumbActive => Colors.white;
+  Color get editorSwitchThumbInactive => _surface(this, 0.82);
+  Color get editorCheckboxBackground => editorControlSurfaceRaised;
+  Color get editorCheckboxBorder => editorControlBorderStrong;
+  Color get editorCheckboxActive => primary;
+  Color get editorRadioBackground => editorControlSurfaceRaised;
+  Color get editorRadioBorder => editorControlBorderStrong;
+  Color get editorRadioActive => primary;
 
   // Tool palette.
   Color get toolSlot => _surface(this, 0.10);

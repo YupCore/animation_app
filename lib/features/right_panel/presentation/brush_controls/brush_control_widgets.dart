@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
@@ -8,6 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'brush_control_specs.dart';
+
+const double _controlHeight = 30;
+const double _labelWidth = 104;
+const double _numberInputWidth = 78;
 
 class BrushSection extends StatefulWidget {
   const BrushSection({
@@ -39,13 +44,13 @@ class _BrushSectionState extends State<BrushSection> {
     final colors = ColorScheme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppDims.panelPad,
+        horizontal: AppDims.panelPadMd,
         vertical: AppDims.gapSm,
       ),
       decoration: BoxDecoration(
-        color: colors.card,
+        color: colors.editorSectionSurface,
         borderRadius: BorderRadius.circular(AppDims.radius),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.editorControlBorder),
       ),
       child: Collapsible(
         isExpanded: _expanded,
@@ -59,16 +64,18 @@ class _BrushSectionState extends State<BrushSection> {
               key: Key('brush-section-${widget.title}-trigger'),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.start,
-                children: [SectionLabel(widget.title, textAlign: TextAlign.left)],
+                children: [
+                  SectionLabel(widget.title, textAlign: TextAlign.left),
+                ],
               ),
             ),
           ),
           CollapsibleContent(
             child: Padding(
               padding: const EdgeInsets.only(
-                top: AppDims.gapSm,
-                left: AppDims.gapSm,
-                right: AppDims.gapSm,
+                top: AppDims.gapLg,
+                left: AppDims.gapMd,
+                right: AppDims.gapMd,
               ),
               child: widget.child,
             ),
@@ -89,22 +96,23 @@ class BrushSubsection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     return Container(
-      padding: const EdgeInsets.all(AppDims.gapSm),
+      padding: const EdgeInsets.all(AppDims.gapLg),
       decoration: BoxDecoration(
-        color: colors.muted.withValues(alpha: 0.45),
+        color: colors.editorSubsectionSurface,
         borderRadius: BorderRadius.circular(AppDims.radiusSm),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.editorControlBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppDims.gapSm,
+        spacing: AppDims.gapMd,
         children: [
           Text(
             title,
             style: TextStyle(
               color: colors.foreground,
               fontSize: 12,
-              fontWeight: FontWeight.w700,
+              height: 1,
+              fontWeight: FontWeight.w800,
             ),
           ),
           child,
@@ -161,53 +169,53 @@ class _BrushFloatFieldState extends State<BrushFloatField> {
   @override
   Widget build(BuildContext context) {
     final clamped = _clamp(widget.value, widget.spec);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
-      children: [
-        Text(widget.label),
-        Row(
-          spacing: 6,
-          children: [
-            Expanded(
-              child: Slider(
-                key: Key('brush-${widget.fieldId}-slider'),
-                value: SliderValue.single(clamped),
-                min: widget.spec.min,
-                max: widget.spec.max,
-                divisions: widget.spec.divisions,
-                onChanged: (next) =>
-                    widget.onChanged(_clamp(next.value, widget.spec)),
-              ),
-            ),
-            SizedBox(
-              width: 86,
-              child: Focus(
-                onFocusChange: (focused) {
-                  _focused = focused;
-                  if (!focused) {
-                    _commitController();
-                  }
-                },
-                child: TextField(
-                  key: Key('brush-${widget.fieldId}-input'),
-                  controller: _controller,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[-0-9.]')),
-                  ],
-                  onChanged: (raw) {
-                    final parsed = double.tryParse(raw);
-                    if (parsed == null) return;
-                    final next = _clamp(parsed, widget.spec);
-                    widget.onChanged(next);
-                  },
-                  onSubmitted: (_) => _commitController(),
+    return _ControlRow(
+      label: widget.label,
+      child: Row(
+        spacing: AppDims.gapLg,
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: _controlHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Slider(
+                  key: Key('brush-${widget.fieldId}-slider'),
+                  value: SliderValue.single(clamped),
+                  min: widget.spec.min,
+                  max: widget.spec.max,
+                  divisions: widget.spec.divisions,
+                  onChanged: (next) =>
+                      widget.onChanged(_clamp(next.value, widget.spec)),
                 ),
               ),
             ),
-          ],
-        ),
-      ],
+          ),
+          Focus(
+            onFocusChange: (focused) {
+              _focused = focused;
+              if (!focused) _commitController();
+            },
+            child: SizedBox(
+              width: _numberInputWidth,
+              child: _DenseTextField(
+                fieldKey: Key('brush-${widget.fieldId}-input'),
+                controller: _controller,
+                textAlign: TextAlign.right,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[-0-9.]')),
+                ],
+                onChanged: (raw) {
+                  final parsed = double.tryParse(raw);
+                  if (parsed == null) return;
+                  widget.onChanged(_clamp(parsed, widget.spec));
+                },
+                onSubmitted: (_) => _commitController(),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -239,16 +247,16 @@ class BrushBoolField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(child: Text(label)),
-        Switch(
+    return _ControlRow(
+      label: label,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Switch(
           key: Key('brush-bool-$label'),
           value: value,
           onChanged: onChanged,
         ),
-      ],
+      ),
     );
   }
 }
@@ -295,19 +303,15 @@ class _BrushTextFieldState extends State<BrushTextField> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
-      children: [
-        Text(widget.label),
-        Focus(
-          onFocusChange: (focused) => _focused = focused,
-          child: TextField(
-            controller: _controller,
-            onChanged: widget.onChanged,
-          ),
+    return _ControlRow(
+      label: widget.label,
+      child: Focus(
+        onFocusChange: (focused) => _focused = focused,
+        child: _DenseTextField(
+          controller: _controller,
+          onChanged: widget.onChanged,
         ),
-      ],
+      ),
     );
   }
 }
@@ -330,32 +334,28 @@ class BrushEnumField<T extends Enum> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      spacing: 6,
-      children: [
-        Expanded(flex: 2, child: Text(label)),
-        Expanded(
-          flex: 3,
-          child: Select<T>(
-            value: value,
-            itemBuilder: (context, item) => Text(labelBuilder(item)),
-            onChanged: (next) {
-              if (next != null) onChanged(next);
-            },
-            popup: SelectPopup(
-              items: SelectItemList(
-                children: [
-                  for (final item in values)
-                    SelectItemButton(
-                      value: item,
-                      child: Text(labelBuilder(item)),
-                    ),
-                ],
-              ),
-            ).call,
-          ),
+    return _ControlRow(
+      label: label,
+      child: _ControlFrame(
+        child: Select<T>(
+          value: value,
+          itemBuilder: (context, item) => Text(labelBuilder(item)),
+          onChanged: (next) {
+            if (next != null) onChanged(next);
+          },
+          popup: SelectPopup(
+            items: SelectItemList(
+              children: [
+                for (final item in values)
+                  SelectItemButton(
+                    value: item,
+                    child: Text(labelBuilder(item)),
+                  ),
+              ],
+            ),
+          ).call,
         ),
-      ],
+      ),
     );
   }
 }
@@ -381,7 +381,7 @@ class BrushParameterField extends StatelessWidget {
     return BrushSubsection(
       title: label,
       child: Column(
-        spacing: AppDims.gapSm,
+        spacing: AppDims.gapMd,
         children: [
           BrushFloatField(
             fieldId: '$fieldId.base',
@@ -422,6 +422,96 @@ class BrushParameterField extends StatelessWidget {
       case InputSource.random:
         return 'Random';
     }
+  }
+}
+
+class _ControlRow extends StatelessWidget {
+  const _ControlRow({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      spacing: AppDims.gapLg,
+      children: [
+        SizedBox(
+          width: _labelWidth,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.mutedForeground,
+              fontSize: 12,
+              height: 1.1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
+}
+
+class _ControlFrame extends StatelessWidget {
+  const _ControlFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      height: _controlHeight,
+      decoration: BoxDecoration(
+        color: colors.editorControlSurface,
+        borderRadius: BorderRadius.circular(AppDims.radius),
+        border: Border.all(color: colors.editorControlBorder),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppDims.radius),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _DenseTextField extends StatelessWidget {
+  const _DenseTextField({
+    required this.controller,
+    required this.onChanged,
+    this.fieldKey,
+    this.inputFormatters,
+    this.textAlign = TextAlign.start,
+    this.onSubmitted,
+  });
+
+  final Key? fieldKey;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: _controlHeight,
+      child: TextField(
+        key: fieldKey,
+        controller: controller,
+        textAlign: textAlign,
+        style: const TextStyle(fontSize: 13, height: 1.2),
+        inputFormatters: inputFormatters,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+      ),
+    );
   }
 }
 
