@@ -1,6 +1,6 @@
-import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
-import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
+import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
@@ -15,9 +15,8 @@ class TopPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final engine = ref.read(engineServiceProvider.notifier);
     final dockState = ref.watch(editorDockControllerProvider);
-    final dockController = ref.read(editorDockControllerProvider.notifier);
+    final actions = ref.read(topMenuControllerProvider);
     final colors = ColorScheme.of(context);
 
     return SizedBox(
@@ -61,141 +60,24 @@ class TopPanel extends ConsumerWidget {
                   child: Menubar(
                     border: false,
                     children: [
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('New Composition'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) => engine.loadWithDialog(),
-                            child: const Text('Open...'),
-                          ),
-                          const MenuDivider(),
-                          MenuButton(
-                            trailing: Text('Ctrl+S').textSmall().muted(),
-                            onPressed: (ctx) => engine.saveWithDialog(),
-                            child: const Text('Save'),
-                          ),
-                          MenuButton(
-                            trailing: Text('Ctrl+Shift+S').textSmall().muted(),
-                            onPressed: (ctx) => engine.saveAsWithDialog(),
-                            child: const Text('Save As...'),
-                          ),
-                          const MenuDivider(),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Export'),
-                          ),
-                        ],
-                        child: _TopMenuText('File', scale: scale),
-                      ),
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            trailing: Text('Ctrl+Z').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Undo'),
-                          ),
-                          MenuButton(
-                            trailing: Text('Ctrl+Y').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Redo'),
-                          ),
-                          const MenuDivider(),
-                          MenuButton(
-                            trailing: Text('Ctrl+X').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Cut'),
-                          ),
-                          MenuButton(
-                            trailing: Text('Ctrl+C').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Copy'),
-                          ),
-                          MenuButton(
-                            trailing: Text('Ctrl+V').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Paste'),
-                          ),
-                        ],
-                        child: _TopMenuText('Edit', scale: scale),
-                      ),
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('New Layer'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Duplicate Layer'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Delete Layer'),
-                          ),
-                          const MenuDivider(),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Merge Down'),
-                          ),
-                        ],
-                        child: _TopMenuText('Layer', scale: scale),
-                      ),
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            trailing: Text('Ctrl+A').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Select All'),
-                          ),
-                          MenuButton(
-                            trailing: Text('Ctrl+D').textSmall().muted(),
-                            onPressed: (ctx) {},
-                            child: const Text('Deselect All'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Invert Selection'),
-                          ),
-                        ],
-                        child: _TopMenuText('Selection', scale: scale),
-                      ),
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Blur'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Glow'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Color Correction'),
-                          ),
-                        ],
-                        child: _TopMenuText('Effects', scale: scale),
-                      ),
+                      for (final group in topMenuGroups)
+                        _buildMenuGroup(group, actions),
                       MenuButton(
                         subMenu: [
                           MenuButton(
                             trailing: dockState.toolsVisible
                                 ? const Icon(Icons.check, size: 16)
                                 : null,
-                            onPressed: (ctx) => dockController.togglePanel(
-                              EditorDockPanelId.tools,
-                            ),
+                            onPressed: (ctx) =>
+                                actions.run(TopMenuActionId.toggleToolsPanel),
                             child: const Text('Tools'),
                           ),
                           MenuButton(
                             trailing: dockState.viewportVisible
                                 ? const Icon(Icons.check, size: 16)
                                 : null,
-                            onPressed: (ctx) => dockController.togglePanel(
-                              EditorDockPanelId.viewport,
+                            onPressed: (ctx) => actions.run(
+                              TopMenuActionId.toggleViewportPanel,
                             ),
                             child: const Text('Viewport'),
                           ),
@@ -203,8 +85,8 @@ class TopPanel extends ConsumerWidget {
                             trailing: dockState.timelineVisible
                                 ? const Icon(Icons.check, size: 16)
                                 : null,
-                            onPressed: (ctx) => dockController.togglePanel(
-                              EditorDockPanelId.timeline,
+                            onPressed: (ctx) => actions.run(
+                              TopMenuActionId.toggleTimelinePanel,
                             ),
                             child: const Text('Timeline'),
                           ),
@@ -212,31 +94,19 @@ class TopPanel extends ConsumerWidget {
                             trailing: dockState.propertiesVisible
                                 ? const Icon(Icons.check, size: 16)
                                 : null,
-                            onPressed: (ctx) => dockController.togglePanel(
-                              EditorDockPanelId.properties,
+                            onPressed: (ctx) => actions.run(
+                              TopMenuActionId.togglePropertiesPanel,
                             ),
                             child: const Text('Properties'),
                           ),
                           const MenuDivider(),
                           MenuButton(
-                            onPressed: (ctx) => dockController.resetLayout(),
+                            onPressed: (ctx) =>
+                                actions.run(TopMenuActionId.resetLayout),
                             child: const Text('Reset Layout'),
                           ),
                         ],
                         child: _TopMenuText('Windows', scale: scale),
-                      ),
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Documentation'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('About'),
-                          ),
-                        ],
-                        child: _TopMenuText('Help', scale: scale),
                       ),
                     ],
                   ),
@@ -246,6 +116,33 @@ class TopPanel extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  MenuButton _buildMenuGroup(TopMenuGroup group, TopMenuController actions) {
+    return MenuButton(
+      subMenu: [
+        for (final item in group.items) _buildMenuItem(item, actions),
+      ],
+      child: _TopMenuText(group.label, scale: scale),
+    );
+  }
+
+  MenuItem _buildMenuItem(TopMenuItem item, TopMenuController actions) {
+    if (item.divider) {
+      return const MenuDivider();
+    }
+
+    final action = item.action;
+    final trailing = item.shortcut != null
+        ? Text(item.shortcut!).textSmall().muted()
+        : null;
+    return MenuButton(
+      trailing: trailing,
+      onPressed: item.enabled && action != null
+          ? (ctx) => actions.run(action)
+          : null,
+      child: Text(item.label ?? ''),
     );
   }
 }

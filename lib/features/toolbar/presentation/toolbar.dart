@@ -1,26 +1,17 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:animation_app/shared/theme/icons.dart';
-import 'package:animation_app/shared/ui/app_icon_button.dart';
-import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/presentation/toolbar_sections.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class Toolbar extends ConsumerStatefulWidget {
-  const Toolbar({
-    super.key,
-    this.onToolChanged,
-    this.onColorsChanged,
-    this.width,
-  });
+  const Toolbar({super.key, this.width});
 
-  final ValueChanged<ToolId>? onToolChanged;
-  final ValueChanged<ToolbarColorSnapshot>? onColorsChanged;
   final double? width;
 
   @override
@@ -115,14 +106,14 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
-
-    ref.listen(
-      toolbarControllerProvider.select((state) => state.selectedTool),
-      (previous, next) => widget.onToolChanged?.call(next),
+    final primary = ref.watch(
+      toolbarControllerProvider.select((state) => state.primary),
     );
-    ref.listen(
-      toolbarControllerProvider.select((state) => state.colorSnapshot),
-      (previous, next) => widget.onColorsChanged?.call(next),
+    final secondary = ref.watch(
+      toolbarControllerProvider.select((state) => state.secondary),
+    );
+    final lastUsed = ref.watch(
+      toolbarControllerProvider.select((state) => state.lastUsed),
     );
 
     return Container(
@@ -140,169 +131,35 @@ class _ToolbarState extends ConsumerState<Toolbar> {
           children: [
             const SectionLabel('TOOLS'),
             const SizedBox(height: AppDims.sectionGap),
-            _buildToolGrid(selectedTool),
+            ToolbarToolGrid(
+              selectedTool: selectedTool,
+              onToolSelected: _onToolSelected,
+            ),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('COLORS'),
             const SizedBox(height: AppDims.sectionGap),
             TapRegion(
               groupId: _colorPickerRegionGroup,
-              child: Consumer(
-                builder: (context, ref, _) {
-                  final primary = ref.watch(
-                    toolbarControllerProvider.select((state) => state.primary),
-                  );
-                  final secondary = ref.watch(
-                    toolbarControllerProvider.select(
-                      (state) => state.secondary,
-                    ),
-                  );
-                  return _buildColorSwatch(
-                    colors,
-                    primary: primary,
-                    secondary: secondary,
-                  );
-                },
+              child: ToolbarColorSection(
+                primary: primary,
+                secondary: secondary,
+                onPrimaryTap: (ctx) => _openColorPicker(ctx, ColorSlot.primary),
+                onSecondaryTap: (ctx) =>
+                    _openColorPicker(ctx, ColorSlot.secondary),
+                onSwap: () => ref
+                    .read(toolbarControllerProvider.notifier)
+                    .swapPrimarySecondary(),
               ),
             ),
             const SizedBox(height: AppDims.sectionGap),
             const SectionLabel('Last Used'),
             const SizedBox(height: AppDims.sectionGap),
-            Consumer(
-              builder: (context, ref, _) {
-                final lastUsed = ref.watch(
-                  toolbarControllerProvider.select((state) => state.lastUsed),
-                );
-                return _buildLastUsedGrid(colors, lastUsed);
-              },
+            ToolbarLastUsedGrid(
+              colors: colors,
+              lastUsed: lastUsed,
+              onTapColor: _applyHistoryColor,
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildToolGrid(ToolId selectedTool) {
-    return Wrap(
-      spacing: AppDims.gapSm,
-      runSpacing: AppDims.gapSm,
-      children: toolbarTools.map((tool) {
-        return AppIconButton(
-          tool.asset,
-          tooltip: tool.tooltip,
-          size: AppDims.toolSize,
-          selected: selectedTool == tool.id,
-          preserveIconColors: tool.preserveIconColors,
-          onClick: () => _onToolSelected(tool.id),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildColorSwatch(
-    ColorScheme colors, {
-    required ColorDerivative primary,
-    required ColorDerivative secondary,
-  }) {
-    return SizedBox(
-      height: 92,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Positioned(left: 0, top: 19, child: SectionLabel('Primary')),
-          Positioned(
-            left: 56,
-            top: 0,
-            child: _ColorSwatch(
-              color: primary,
-              tooltip: 'Primary color',
-              onTap: (context) => _openColorPicker(context, ColorSlot.primary),
-            ),
-          ),
-          Positioned(
-            left: 83,
-            top: 29,
-            child: _ColorSwatch(
-              color: secondary,
-              tooltip: 'Secondary color',
-              onTap: (context) =>
-                  _openColorPicker(context, ColorSlot.secondary),
-            ),
-          ),
-          Positioned(
-            left: 97,
-            top: 4,
-            child: AppIconButton(
-              CustomIcon.convert,
-              hoverGlow: true,
-              size: 24,
-              tooltip: 'Swap colors',
-              onClick: () => ref
-                  .read(toolbarControllerProvider.notifier)
-                  .swapPrimarySecondary(),
-            ),
-          ),
-          Positioned(left: 12, top: 48, child: const SectionLabel('Secondary')),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLastUsedGrid(
-    ColorScheme colors,
-    List<ColorDerivative> lastUsed,
-  ) {
-    return Wrap(
-      spacing: AppDims.gapSm,
-      runSpacing: AppDims.gapSm,
-      children: List.generate(12, (i) {
-        final color = i < lastUsed.length ? lastUsed[i] : null;
-        return SizedBox.square(
-          dimension: AppDims.toolSize,
-          child: color != null
-              ? GestureDetector(
-                  onTap: () => _applyHistoryColor(color),
-                  child: ColoredBox(color: color.toColor()),
-                )
-              : ColoredBox(color: colors.timelineClip),
-        );
-      }),
-    );
-  }
-}
-
-class _ColorSwatch extends StatelessWidget {
-  final ColorDerivative color;
-  final String tooltip;
-  final void Function(BuildContext) onTap;
-
-  const _ColorSwatch({
-    required this.color,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AppTooltip(
-      message: tooltip,
-      child: GestureDetector(
-        onTap: () => onTap(context),
-        child: Container(
-          width: AppDims.toolSize,
-          height: AppDims.toolSize,
-          decoration: BoxDecoration(
-            color: color.toColor(),
-            border: Border.all(
-              color: ColorScheme.of(context).background,
-              width: 2,
-            ),
-          ),
-          foregroundDecoration: BoxDecoration(
-            border: Border.all(
-              color: ColorScheme.of(context).foreground.withValues(alpha: 0.2),
-              width: 2,
-            ),
-          ),
         ),
       ),
     );

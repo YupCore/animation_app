@@ -12,9 +12,15 @@ class BrushPropertiesPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(rightPanelBrushControllerProvider);
-    final settings = state.settings;
-    final presets = state.presetNames;
+    final settings = ref.watch(
+      rightPanelBrushControllerProvider.select((state) => state.settings),
+    );
+    final presets = ref.watch(
+      rightPanelBrushControllerProvider.select((state) => state.presetNames),
+    );
+    final busy = ref.watch(
+      rightPanelBrushControllerProvider.select((state) => state.busy),
+    );
     final selectedPreset = presets.contains(settings.name)
         ? settings.name
         : (presets.isEmpty ? null : presets.first);
@@ -1032,7 +1038,7 @@ class BrushPropertiesPanel extends ConsumerWidget {
               ],
             ),
           ),
-          if (state.busy) const Text('Syncing brush with engine...'),
+          if (busy) const Text('Syncing brush with engine...'),
         ],
       ),
     );

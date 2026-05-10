@@ -1,6 +1,7 @@
 import 'package:animation_app/features/right_panel/application/right_panel_controller.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/domain/right_panel_state.dart';
+import 'package:animation_app/features/right_panel/domain/tool_properties_kind.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_properties_panel.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
@@ -14,19 +15,6 @@ import 'package:animation_app/shared/ui/editor_tab_button.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-
-enum ToolPropertiesKind { brush, eraser, generic }
-
-ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
-  switch (tool) {
-    case ToolId.brush:
-      return ToolPropertiesKind.brush;
-    case ToolId.eraser:
-      return ToolPropertiesKind.eraser;
-    default:
-      return ToolPropertiesKind.generic;
-  }
-}
 
 class RightSidebar extends ConsumerStatefulWidget {
   const RightSidebar({super.key, this.width});
@@ -50,6 +38,7 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
               .initializeIfReady();
         }
       },
+      fireImmediately: true,
     );
 
     ref.listenManual(
@@ -59,6 +48,7 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
             .read(rightPanelBrushControllerProvider.notifier)
             .syncPrimaryColor(color);
       },
+      fireImmediately: true,
     );
   }
 
@@ -71,8 +61,6 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
-    ref.read(rightPanelBrushControllerProvider.notifier).initializeIfReady();
-
     return SizedBox(
       width: widget.width,
       child: Column(

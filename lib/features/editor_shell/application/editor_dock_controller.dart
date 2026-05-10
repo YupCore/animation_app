@@ -1,7 +1,10 @@
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-class EditorDockController extends Notifier<EditorDockState> {
+part 'editor_dock_controller.g.dart';
+
+@Riverpod(keepAlive: true)
+class EditorDockController extends _$EditorDockController {
   @override
   EditorDockState build() => const EditorDockState.initial();
 
@@ -26,8 +29,3 @@ class EditorDockController extends Notifier<EditorDockState> {
     state = const EditorDockState.initial();
   }
 }
-
-final editorDockControllerProvider =
-    NotifierProvider<EditorDockController, EditorDockState>(
-      EditorDockController.new,
-    );

@@ -82,8 +82,3 @@ const toolbarTools = <ToolDefinition>[
   ToolDefinition(id: ToolId.skeleton, asset: CustomIcon.skeleton, tooltip: 'Skeletal Mesh'),
   ToolDefinition(id: ToolId.ruler, asset: CustomIcon.ruler, tooltip: 'Ruler'),
 ];
-
-extension ToolIdIndexX on ToolId {
-  int get index => ToolId.values.indexOf(this);
-}
-
