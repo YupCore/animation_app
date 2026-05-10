@@ -63,33 +63,19 @@ void main() {
   testWidgets('collapsible section can hide and show content', (tester) async {
     await pumpAndSelectBrush(tester);
     final generalSection = find.byKey(const Key('brush-section-general'));
-    final expandedIcon = find.descendant(
-      of: generalSection,
-      matching: find.byIcon(Icons.expand_less),
-    );
-    await tester.ensureVisible(expandedIcon.first);
-    await tester.pumpAndSettle();
-
     final collapsibleFinder = find.descendant(
       of: generalSection,
       matching: find.byType(Collapsible),
     );
     final collapsible = tester.widget<Collapsible>(collapsibleFinder.first);
+
     collapsible.onExpansionChanged?.call(false);
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: generalSection, matching: find.byIcon(Icons.expand_more)),
-      findsOneWidget,
-    );
+    expect(find.text('Preset Name'), findsNothing);
 
-    final expandedCollapsible = tester.widget<Collapsible>(
-      collapsibleFinder.first,
-    );
-    expandedCollapsible.onExpansionChanged?.call(true);
+    final collapsed = tester.widget<Collapsible>(collapsibleFinder.first);
+    collapsed.onExpansionChanged?.call(true);
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: generalSection, matching: find.byIcon(Icons.expand_less)),
-      findsOneWidget,
-    );
+    expect(find.text('Preset Name'), findsOneWidget);
   });
 }

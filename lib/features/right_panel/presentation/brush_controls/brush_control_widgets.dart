@@ -51,21 +51,16 @@ class _BrushSectionState extends State<BrushSection> {
         isExpanded: _expanded,
         onExpansionChanged: (_) => setState(() => _expanded = !_expanded),
         children: [
-          CollapsibleTrigger(
-            key: Key('brush-section-${widget.title}-trigger'),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                SectionLabel(widget.title, textAlign: TextAlign.left),
-                AppTooltip(
-                  message: _expanded ? 'Collapse section' : 'Expand section',
-                  child: Icon(
-                    _expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 16,
-                    color: colors.mutedForeground,
-                  ),
-                ),
-              ],
+          AppTooltip(
+            message: _expanded ? 'Collapse section' : 'Expand section',
+            alignment: Alignment.topRight,
+            anchorAlignment: Alignment.bottomRight,
+            child: CollapsibleTrigger(
+              key: Key('brush-section-${widget.title}-trigger'),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [SectionLabel(widget.title, textAlign: TextAlign.left)],
+              ),
             ),
           ),
           CollapsibleContent(
