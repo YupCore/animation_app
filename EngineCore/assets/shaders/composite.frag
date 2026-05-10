@@ -15,6 +15,7 @@ layout(std140) uniform bufferBrushSettings {
     float bufferUniformSharpnessThreshold;
     float bufferUniformDarken;
     float bufferUniformMix;
+    float bufferUniformAntiAliasing;
     vec3 bufferUniformHSVShift;
 };
 

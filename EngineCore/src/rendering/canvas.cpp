@@ -319,7 +319,7 @@ namespace AnimationAPP {
 
     void Canvas::updateUBO()
     {
-        BrushSettingsLayout settings;
+        BrushSettingsLayout settings{};
         settings.bufferUniformColor = m_brushSettings.color;
         settings.bufferUniformStrokeOpacity = m_brushSettings.opacity.baseValue;
         settings.bufferUniformSharpness = m_brushSettings.sharpness.baseValue;
@@ -582,6 +582,8 @@ namespace AnimationAPP {
             glEnable(GL_SCISSOR_TEST);
             glScissor(scX, m_height - scY - scH, scW, scH);
         }
+
+        m_brushSettingsUBO->bindBase(0);
 
         m_compositeShader->use();
         m_compositeShader->setInt("uCanvas", 0);

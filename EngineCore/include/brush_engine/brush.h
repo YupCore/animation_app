@@ -1,5 +1,6 @@
 #pragma once
 #include "parameter_curve.h"
+#include <cstddef>
 #include <cmath>
 #include <glm.hpp>
 #include <memory>
@@ -358,18 +359,15 @@ struct alignas(16) BrushSettingsLayout {
   int bufferUniformMode;             // Offset 28 (4 bytes)
   int bufferUniformAccumulationMode; // Offset 32 (4 bytes)
 
-  // NEW: Extended parameters
+  // Extended parameters
   float bufferUniformSoftness;           // Offset 36 (4 bytes)
   float bufferUniformSharpnessThreshold; // Offset 40 (4 bytes)
   float bufferUniformDarken;             // Offset 44 (4 bytes)
   float bufferUniformMix;                // Offset 48 (4 bytes)
   float bufferUniformAntiAliasing;       // Offset 52 (4 bytes)
-  glm::vec3 bufferUniformHSVShift; // Offset 64 (12 bytes, 16-byte aligned)
-
-  // Padding to maintain 16-byte alignment
-  // float _padding; // Replaced by AntiAliasing
-
-  // Total: 68 bytes, padded to 80 bytes (5 x 16)
+  float _std140Padding0 = 0.0f;          // Offset 56 (std140 padding)
+  float _std140Padding1 = 0.0f;          // Offset 60 (std140 padding)
+  alignas(16) glm::vec3 bufferUniformHSVShift; // Offset 64 (12 bytes)
 
   bool operator==(const BrushSettingsLayout &other) const {
     return bufferUniformColor == other.bufferUniformColor &&
@@ -388,6 +386,8 @@ struct alignas(16) BrushSettingsLayout {
                     other.bufferUniformSharpnessThreshold) < 0.001f &&
            std::abs(bufferUniformDarken - other.bufferUniformDarken) < 0.001f &&
            std::abs(bufferUniformMix - other.bufferUniformMix) < 0.001f &&
+           std::abs(bufferUniformAntiAliasing -
+                    other.bufferUniformAntiAliasing) < 0.001f &&
            glm::all(glm::lessThan(
                glm::abs(bufferUniformHSVShift - other.bufferUniformHSVShift),
                glm::vec3(0.001f)));
@@ -397,6 +397,23 @@ struct alignas(16) BrushSettingsLayout {
     return !(*this == other);
   }
 };
+
+static_assert(alignof(BrushSettingsLayout) == 16,
+              "BrushSettingsLayout must keep std140 block alignment");
+static_assert(sizeof(BrushSettingsLayout) == 80,
+              "BrushSettingsLayout must match the std140 shader block size");
+static_assert(offsetof(BrushSettingsLayout, bufferUniformColor) == 0);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformStrokeOpacity) == 16);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformSharpness) == 20);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformHardness) == 24);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformMode) == 28);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformAccumulationMode) == 32);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformSoftness) == 36);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformSharpnessThreshold) == 40);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformDarken) == 44);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformMix) == 48);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformAntiAliasing) == 52);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformHSVShift) == 64);
 
 /**
  * @brief Complete brush settings for painting operations
