@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (123): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (37): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (43): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
-- `test/` (11): Flutter widget and controller tests
+- `test/` (16): Flutter widget and controller tests
 - `docs/` (4): repo guidance and generated project index
 - `.codex/` (2)
 - `.gitignore` (1)
@@ -152,8 +152,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (37)
-  - `features/` (21)
+- `lib/` (43)
+  - `features/` (27)
     - `toolbar/` (7)
       - `domain/` (3)
         - `color_state.dart`
@@ -166,6 +166,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_controller.dart`
       - `data/` (1)
         - `toolbar_repository.dart`
+    - `right_panel/` (6)
+      - `application/` (2)
+        - `right_panel_brush_controller.dart`
+        - `right_panel_controller.dart`
+      - `domain/` (2)
+        - `right_panel_brush_state.dart`
+        - `right_panel_state.dart`
+      - `presentation/` (2)
+        - `brush_properties_panel.dart`
+        - `right_sidebar.dart`
     - `timeline/` (6)
       - `presentation/` (3)
         - `timeline_area.dart`
@@ -176,13 +186,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_state.dart`
       - `application/` (1)
         - `timeline_panel_controller.dart`
-    - `media/` (3)
+    - `editor_shell/` (5)
+      - `presentation/` (3)
+        - `docked_editor_shell.dart`
+        - `main_window.dart`
+        - `top_panel.dart`
       - `application/` (1)
-        - `media_panel_controller.dart`
+        - `editor_dock_controller.dart`
       - `domain/` (1)
-        - `media_panel_state.dart`
-      - `presentation/` (1)
-        - `media_sidebar.dart`
+        - `editor_dock_models.dart`
     - `viewport/` (3)
       - `application/` (1)
         - `viewport_panel_controller.dart`
@@ -190,10 +202,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_panel_state.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-    - `editor_shell/` (2)
-      - `presentation/` (2)
-        - `main_window.dart`
-        - `top_panel.dart`
   - `shared/` (14)
     - `engine/` (5)
       - `brush_settings.dart`
@@ -238,8 +246,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `CMakeLists.txt`
   - `CMakeLists.txt`
   - `.gitignore`
-- `test/` (11)
-  - `features/` (9)
+- `test/` (16)
+  - `features/` (13)
+    - `right_panel/` (4)
+      - `application/` (2)
+        - `right_panel_brush_controller_test.dart`
+        - `right_panel_controller_test.dart`
+      - `presentation/` (2)
+        - `right_sidebar_properties_widget_test.dart`
+        - `right_sidebar_widget_test.dart`
     - `toolbar/` (3)
       - `application/` (1)
         - `toolbar_controller_test.dart`
@@ -247,21 +262,23 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_repository_test.dart`
       - `presentation/` (1)
         - `toolbar_widget_test.dart`
-    - `media/` (2)
-      - `application/` (1)
-        - `media_panel_controller_test.dart`
+    - `viewport/` (3)
+      - `application/` (2)
+        - `viewport_input_gating_test.dart`
+        - `viewport_panel_controller_test.dart`
       - `presentation/` (1)
-        - `media_sidebar_widget_test.dart`
+        - `viewport_panel_widget_test.dart`
     - `timeline/` (2)
       - `application/` (1)
         - `timeline_panel_controller_test.dart`
       - `presentation/` (1)
         - `timeline_panel_widget_test.dart`
-    - `viewport/` (2)
-      - `application/` (1)
-        - `viewport_panel_controller_test.dart`
+    - `editor_shell/` (1)
       - `presentation/` (1)
-        - `viewport_panel_widget_test.dart`
+        - `docked_editor_shell_widget_test.dart`
+  - `shared/` (1)
+    - `engine/` (1)
+      - `brush_settings_test.dart`
   - `test_helpers/` (1)
     - `app_harness.dart`
   - `widget_test.dart`

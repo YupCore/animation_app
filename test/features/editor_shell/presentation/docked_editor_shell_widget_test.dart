@@ -1,0 +1,63 @@
+import 'dart:ui';
+
+import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
+import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
+import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../../test_helpers/app_harness.dart';
+
+void main() {
+  testWidgets('docked editor shell shows all panels by default', (
+    tester,
+  ) async {
+    await pumpAnimationApp(tester);
+
+    expect(find.byType(Toolbar), findsOneWidget);
+    expect(find.byType(ViewportPanel), findsOneWidget);
+    expect(find.byType(RightSidebar), findsOneWidget);
+    expect(find.byType(TimelinePanel), findsOneWidget);
+  });
+
+  testWidgets('docked editor shell hides panels when toggled', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(editorDockControllerProvider.notifier)
+        .setPanelVisible(EditorDockPanelId.tools, false);
+    container
+        .read(editorDockControllerProvider.notifier)
+        .setPanelVisible(EditorDockPanelId.timeline, false);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Toolbar), findsNothing);
+    expect(find.byType(TimelinePanel), findsNothing);
+    expect(find.byType(ViewportPanel), findsOneWidget);
+    expect(find.byType(RightSidebar), findsOneWidget);
+  });
+
+  testWidgets('docked editor shell uses original default panel sizes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await pumpAnimationApp(tester);
+
+    expect(tester.getSize(find.byType(Toolbar)).width, AppDims.toolbarWidth);
+    final rightWidth = tester.getSize(find.byType(RightSidebar)).width;
+    expect(rightWidth, lessThanOrEqualTo(AppDims.rightPanelSidebarWidth));
+    expect(rightWidth, greaterThan(320));
+    final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
+    expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
+    expect(timelineHeight, greaterThan(200));
+  });
+}

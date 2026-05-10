@@ -1,4 +1,6 @@
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
@@ -12,6 +14,8 @@ class TopPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final engine = ref.read(engineServiceProvider.notifier);
+    final dockState = ref.watch(editorDockControllerProvider);
+    final dockController = ref.read(editorDockControllerProvider.notifier);
     final colors = ColorScheme.of(context);
 
     return SizedBox(
@@ -176,16 +180,45 @@ class TopPanel extends ConsumerWidget {
                       MenuButton(
                         subMenu: [
                           MenuButton(
-                            onPressed: (ctx) {},
+                            trailing: dockState.toolsVisible
+                                ? const Icon(Icons.check, size: 16)
+                                : null,
+                            onPressed: (ctx) => dockController.togglePanel(
+                              EditorDockPanelId.tools,
+                            ),
+                            child: const Text('Tools'),
+                          ),
+                          MenuButton(
+                            trailing: dockState.viewportVisible
+                                ? const Icon(Icons.check, size: 16)
+                                : null,
+                            onPressed: (ctx) => dockController.togglePanel(
+                              EditorDockPanelId.viewport,
+                            ),
+                            child: const Text('Viewport'),
+                          ),
+                          MenuButton(
+                            trailing: dockState.timelineVisible
+                                ? const Icon(Icons.check, size: 16)
+                                : null,
+                            onPressed: (ctx) => dockController.togglePanel(
+                              EditorDockPanelId.timeline,
+                            ),
                             child: const Text('Timeline'),
                           ),
                           MenuButton(
-                            onPressed: (ctx) {},
-                            child: const Text('Media Library'),
-                          ),
-                          MenuButton(
-                            onPressed: (ctx) {},
+                            trailing: dockState.propertiesVisible
+                                ? const Icon(Icons.check, size: 16)
+                                : null,
+                            onPressed: (ctx) => dockController.togglePanel(
+                              EditorDockPanelId.properties,
+                            ),
                             child: const Text('Properties'),
+                          ),
+                          const MenuDivider(),
+                          MenuButton(
+                            onPressed: (ctx) => dockController.resetLayout(),
+                            child: const Text('Reset Layout'),
                           ),
                         ],
                         child: const _TopMenuText('Windows'),
