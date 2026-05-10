@@ -152,7 +152,7 @@ class _DockingState extends State<Docking> {
         key: row.key,
         axis: Axis.horizontal,
         controller: row.controller,
-        builder: (context, area) => children[area.index],
+        builder: (context, area) => children[_splitChildIndex(row, area)],
         antiAliasingWorkaround: widget.antiAliasingWorkaround);
   }
 
@@ -166,8 +166,25 @@ class _DockingState extends State<Docking> {
         key: column.key,
         axis: Axis.vertical,
         controller: column.controller,
-        builder: (context, area) => children[area.index],
+        builder: (context, area) => children[_splitChildIndex(column, area)],
         antiAliasingWorkaround: widget.antiAliasingWorkaround);
+  }
+
+  int _splitChildIndex(DockingParentArea parent, Area area) {
+    if (area is DockingArea) {
+      final index = parent.indexOf(area);
+      if (index != -1) {
+        return index;
+      }
+    }
+
+    final index = area.index;
+    if (index >= 0 && index < parent.childrenCount) {
+      return index;
+    }
+
+    throw StateError(
+        'Cannot resolve split area ${area.id} in ${parent.runtimeType}.');
   }
 
   void _forceRebuild() {
