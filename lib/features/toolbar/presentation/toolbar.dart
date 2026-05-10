@@ -2,6 +2,7 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
@@ -282,8 +283,8 @@ class _ColorSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      tooltip: (context) => Text(tooltip),
+    return AppTooltip(
+      message: tooltip,
       child: GestureDetector(
         onTap: () => onTap(context),
         child: Container(

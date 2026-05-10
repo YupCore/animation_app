@@ -22,7 +22,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('General'), findsOneWidget);
-    expect(find.text('Future Sections'), findsOneWidget);
+    expect(find.text('Masking Brush'), findsOneWidget);
 
     await tester.tap(toolButtons.at(5)); // eraser
     await tester.pumpAndSettle();

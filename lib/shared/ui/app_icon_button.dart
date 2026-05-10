@@ -1,5 +1,6 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -46,7 +47,7 @@ class AppIconButton extends StatelessWidget {
           );
 
     if (tooltip != null) {
-      return Tooltip(tooltip: (context) => Text(tooltip!), child: btn);
+      return AppTooltip(message: tooltip!, child: btn);
     }
     return btn;
   }

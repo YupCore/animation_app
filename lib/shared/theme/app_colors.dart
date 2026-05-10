@@ -38,6 +38,7 @@ extension EditorColors on ColorScheme {
   Color get scrollbarBg => muted;
   Color get scrollbarThumb => mutedForeground;
   Color get scrollbarShadow => background.withValues(alpha: 0.55);
+  Color get tooltipBackground => Color.lerp(background, Colors.black, 0.55)!;
 
   // Tool palette.
   Color get toolSlot => _surface(this, 0.10);
