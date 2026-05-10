@@ -4,20 +4,20 @@ import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('canForwardViewportPointer enforces brush-only down', () {
+  test('canForwardEngineViewportPointer enforces brush-only down', () {
     expect(
-      canForwardViewportPointer(
+      canForwardEngineViewportPointer(
         type: EnginePointerEventType.down,
         selectedTool: ToolId.cursor,
-        forwardedStrokeActive: false,
+        forwardedEngineStrokeActive: false,
       ),
       isFalse,
     );
     expect(
-      canForwardViewportPointer(
+      canForwardEngineViewportPointer(
         type: EnginePointerEventType.down,
         selectedTool: ToolId.brush,
-        forwardedStrokeActive: false,
+        forwardedEngineStrokeActive: false,
       ),
       isTrue,
     );
@@ -25,34 +25,34 @@ void main() {
 
   test('move/up/cancel depend on active forwarded stroke', () {
     expect(
-      canForwardViewportPointer(
+      canForwardEngineViewportPointer(
         type: EnginePointerEventType.move,
         selectedTool: ToolId.brush,
-        forwardedStrokeActive: false,
+        forwardedEngineStrokeActive: false,
       ),
       isFalse,
     );
     expect(
-      canForwardViewportPointer(
+      canForwardEngineViewportPointer(
         type: EnginePointerEventType.move,
         selectedTool: ToolId.brush,
-        forwardedStrokeActive: true,
+        forwardedEngineStrokeActive: true,
       ),
       isTrue,
     );
     expect(
-      canForwardViewportPointer(
+      canForwardEngineViewportPointer(
         type: EnginePointerEventType.up,
         selectedTool: ToolId.cursor,
-        forwardedStrokeActive: true,
+        forwardedEngineStrokeActive: true,
       ),
       isTrue,
     );
     expect(
-      canForwardViewportPointer(
+      canForwardEngineViewportPointer(
         type: EnginePointerEventType.cancel,
         selectedTool: ToolId.cursor,
-        forwardedStrokeActive: false,
+        forwardedEngineStrokeActive: false,
       ),
       isFalse,
     );
@@ -60,26 +60,26 @@ void main() {
 
   test('switching away from brush cancels only active stroke', () {
     expect(
-      shouldCancelStrokeOnToolSwitch(
+      shouldCancelForwardedEngineStrokeOnToolSwitch(
         previous: ToolId.brush,
         next: ToolId.cursor,
-        forwardedStrokeActive: true,
+        forwardedEngineStrokeActive: true,
       ),
       isTrue,
     );
     expect(
-      shouldCancelStrokeOnToolSwitch(
+      shouldCancelForwardedEngineStrokeOnToolSwitch(
         previous: ToolId.cursor,
         next: ToolId.brush,
-        forwardedStrokeActive: true,
+        forwardedEngineStrokeActive: true,
       ),
       isFalse,
     );
     expect(
-      shouldCancelStrokeOnToolSwitch(
+      shouldCancelForwardedEngineStrokeOnToolSwitch(
         previous: ToolId.brush,
         next: ToolId.eraser,
-        forwardedStrokeActive: false,
+        forwardedEngineStrokeActive: false,
       ),
       isFalse,
     );

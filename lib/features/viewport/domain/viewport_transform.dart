@@ -92,3 +92,20 @@ Offset? mapViewportToCanvas({
 
   return Offset(x, y);
 }
+
+Offset smoothZoomedOutCanvasPoint({
+  required Offset? previous,
+  required Offset next,
+  required double displayScale,
+}) {
+  if (previous == null || displayScale >= 1.0) {
+    return next;
+  }
+
+  final zoomOutT = ((1.0 - displayScale) / 0.9).clamp(0.0, 1.0);
+  final alpha = lerpDouble(0.72, 0.30, zoomOutT)!;
+  return Offset(
+    previous.dx + (next.dx - previous.dx) * alpha,
+    previous.dy + (next.dy - previous.dy) * alpha,
+  );
+}

@@ -14,30 +14,30 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-bool canForwardViewportPointer({
+bool canForwardEngineViewportPointer({
   required EnginePointerEventType type,
   required ToolId selectedTool,
-  required bool forwardedStrokeActive,
+  required bool forwardedEngineStrokeActive,
 }) {
   switch (type) {
     case EnginePointerEventType.down:
       return selectedTool == ToolId.brush;
     case EnginePointerEventType.move:
-      return selectedTool == ToolId.brush && forwardedStrokeActive;
+      return selectedTool == ToolId.brush && forwardedEngineStrokeActive;
     case EnginePointerEventType.up:
     case EnginePointerEventType.cancel:
-      return forwardedStrokeActive;
+      return forwardedEngineStrokeActive;
   }
 }
 
-bool shouldCancelStrokeOnToolSwitch({
+bool shouldCancelForwardedEngineStrokeOnToolSwitch({
   required ToolId? previous,
   required ToolId next,
-  required bool forwardedStrokeActive,
+  required bool forwardedEngineStrokeActive,
 }) {
   return previous == ToolId.brush &&
       next != ToolId.brush &&
-      forwardedStrokeActive;
+      forwardedEngineStrokeActive;
 }
 
 class ViewportPanel extends ConsumerStatefulWidget {
@@ -51,10 +51,11 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
   int? _engineWidth;
   int? _engineHeight;
-  bool _forwardedStrokeActive = false;
+  bool _forwardedEngineStrokeActive = false;
   int? _strokePointer;
   int? _panPointer;
   Offset _lastPanPosition = Offset.zero;
+  Offset? _smoothedCanvasPoint;
   bool _spaceHeld = false;
 
   @override
@@ -166,14 +167,15 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),
       (previous, next) {
-        if (shouldCancelStrokeOnToolSwitch(
+        if (shouldCancelForwardedEngineStrokeOnToolSwitch(
           previous: previous,
           next: next,
-          forwardedStrokeActive: _forwardedStrokeActive,
+          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
         )) {
           _postSyntheticCancel();
-          _forwardedStrokeActive = false;
+          _forwardedEngineStrokeActive = false;
           _strokePointer = null;
+          _smoothedCanvasPoint = null;
         }
       },
     );
@@ -226,10 +228,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 _lastPanPosition = event.localPosition;
                 return;
               }
-              if (!canForwardViewportPointer(
+              if (!canForwardEngineViewportPointer(
                 type: EnginePointerEventType.down,
                 selectedTool: selectedTool,
-                forwardedStrokeActive: _forwardedStrokeActive,
+                forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
               )) {
                 return;
               }
@@ -243,8 +245,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               if (canvasPoint == null) {
                 return;
               }
-              _post(EnginePointerEventType.down, event, canvasPoint);
-              _forwardedStrokeActive = true;
+              _smoothedCanvasPoint = canvasPoint;
+              _post(EnginePointerEventType.down, event, _smoothedCanvasPoint!);
+              _forwardedEngineStrokeActive = true;
               _strokePointer = event.pointer;
             },
             onPointerMove: (event) {
@@ -256,10 +259,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                     .panBy(delta: delta, viewportSize: viewportSize);
                 return;
               }
-              if (!canForwardViewportPointer(
+              if (!canForwardEngineViewportPointer(
                 type: EnginePointerEventType.move,
                 selectedTool: selectedTool,
-                forwardedStrokeActive: _forwardedStrokeActive,
+                forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
               )) {
                 return;
               }
@@ -276,17 +279,22 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               if (canvasPoint == null) {
                 return;
               }
-              _post(EnginePointerEventType.move, event, canvasPoint);
+              _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
+                previous: _smoothedCanvasPoint,
+                next: canvasPoint,
+                displayScale: metrics.displayScale,
+              );
+              _post(EnginePointerEventType.move, event, _smoothedCanvasPoint!);
             },
             onPointerUp: (event) {
               if (_panPointer == event.pointer) {
                 _panPointer = null;
                 return;
               }
-              if (!canForwardViewportPointer(
+              if (!canForwardEngineViewportPointer(
                 type: EnginePointerEventType.up,
                 selectedTool: selectedTool,
-                forwardedStrokeActive: _forwardedStrokeActive,
+                forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
               )) {
                 return;
               }
@@ -303,19 +311,25 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               if (canvasPoint == null) {
                 return;
               }
-              _post(EnginePointerEventType.up, event, canvasPoint);
-              _forwardedStrokeActive = false;
+              _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
+                previous: _smoothedCanvasPoint,
+                next: canvasPoint,
+                displayScale: metrics.displayScale,
+              );
+              _post(EnginePointerEventType.up, event, _smoothedCanvasPoint!);
+              _forwardedEngineStrokeActive = false;
               _strokePointer = null;
+              _smoothedCanvasPoint = null;
             },
             onPointerCancel: (event) {
               if (_panPointer == event.pointer) {
                 _panPointer = null;
                 return;
               }
-              if (!canForwardViewportPointer(
+              if (!canForwardEngineViewportPointer(
                 type: EnginePointerEventType.cancel,
                 selectedTool: selectedTool,
-                forwardedStrokeActive: _forwardedStrokeActive,
+                forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
               )) {
                 return;
               }
@@ -332,9 +346,14 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               if (canvasPoint == null) {
                 return;
               }
-              _post(EnginePointerEventType.cancel, event, canvasPoint);
-              _forwardedStrokeActive = false;
+              _post(
+                EnginePointerEventType.cancel,
+                event,
+                _smoothedCanvasPoint ?? canvasPoint,
+              );
+              _forwardedEngineStrokeActive = false;
               _strokePointer = null;
+              _smoothedCanvasPoint = null;
             },
             child: ColoredBox(
               color: colors.viewport,
