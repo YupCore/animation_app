@@ -1,0 +1,75 @@
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_sections_shared.dart';
+
+const BrushPanelSectionDescriptor generalBrushSection =
+    BrushPanelSectionDescriptor(
+      id: 'general',
+      build: _buildGeneralBrushSection,
+    );
+
+Widget _buildGeneralBrushSection(BrushPanelContext ctx) {
+  final settings = ctx.settings;
+  return BrushSection(
+    key: const Key('brush-section-general'),
+    title: 'General',
+    child: Column(
+      spacing: AppDims.gapSm,
+      children: [
+        BrushTextField(
+          label: 'Preset Name',
+          value: settings.name,
+          onChanged: (next) =>
+              brushPanelUpdate(ctx, (current) => current.copyWith(name: next)),
+        ),
+        BrushEnumField<BrushType>(
+          label: 'Brush Type',
+          value: settings.type,
+          values: BrushType.values,
+          labelBuilder: brushTypeName,
+          onChanged: (next) =>
+              brushPanelUpdate(ctx, (current) => current.copyWith(type: next)),
+        ),
+        BrushEnumField<BrushBlendMode>(
+          label: 'Blend Mode',
+          value: settings.blendMode,
+          values: BrushBlendMode.values,
+          labelBuilder: brushBlendName,
+          onChanged: (next) => brushPanelUpdate(
+            ctx,
+            (current) => current.copyWith(blendMode: next),
+          ),
+        ),
+        BrushEnumField<AccumulationMode>(
+          label: 'Accumulation',
+          value: settings.accumulationMode,
+          values: AccumulationMode.values,
+          labelBuilder: accumulationName,
+          onChanged: (next) => brushPanelUpdate(
+            ctx,
+            (current) => current.copyWith(accumulationMode: next),
+          ),
+        ),
+        BrushFloatField(
+          fieldId: 'textureScale',
+          label: 'Texture Scale',
+          value: settings.textureScale,
+          spec: BrushControlSpecs.resolve('textureScale'),
+          onChanged: (next) => brushPanelUpdate(
+            ctx,
+            (current) => current.copyWith(textureScale: next),
+          ),
+        ),
+        BrushFloatField(
+          fieldId: 'smoothing',
+          label: 'Smoothing',
+          value: settings.smoothing,
+          spec: BrushControlSpecs.resolve('smoothing'),
+          onChanged: (next) => brushPanelUpdate(
+            ctx,
+            (current) => current.copyWith(smoothing: next),
+          ),
+        ),
+      ],
+    ),
+  );
+}

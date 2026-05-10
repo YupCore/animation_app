@@ -1,0 +1,126 @@
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_sections_shared.dart';
+
+const BrushPanelSectionDescriptor rotationScatterMirrorBrushSection =
+    BrushPanelSectionDescriptor(
+      id: 'rotation_scatter_mirror',
+      build: _buildRotationScatterMirrorBrushSection,
+    );
+
+Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
+  final settings = ctx.settings;
+  return BrushSection(
+    key: const Key('brush-section-rotation-scatter-mirror'),
+    title: 'Rotation / Scatter / Mirror',
+    child: Column(
+      spacing: AppDims.gapSm,
+      children: [
+        BrushFloatField(
+          fieldId: 'angle',
+          label: 'Angle',
+          value: settings.angle,
+          spec: BrushControlSpecs.resolve('angle'),
+          onChanged: (next) =>
+              brushPanelUpdate(ctx, (current) => current.copyWith(angle: next)),
+        ),
+        BrushEnumField<RotationMode>(
+          label: 'Rotation Mode',
+          value: settings.rotationMode,
+          values: RotationMode.values,
+          labelBuilder: rotationModeName,
+          onChanged: (next) => brushPanelUpdate(
+            ctx,
+            (current) => current.copyWith(rotationMode: next),
+          ),
+        ),
+        brushPanelParam(
+          ctx: ctx,
+          fieldId: 'rotationAmount',
+          label: 'Rotation Amount',
+          value: settings.rotationAmount,
+          baseSpec: BrushControlSpecs.resolve('rotationAmount.baseValue'),
+          onChanged: (next) =>
+              (current) => current.copyWith(rotationAmount: next),
+        ),
+        BrushSubsection(
+          title: 'Scatter',
+          child: Column(
+            spacing: AppDims.gapSm,
+            children: [
+              BrushBoolField(
+                label: 'Scatter X Axis',
+                value: settings.scatter.axisX,
+                onChanged: (next) => brushPanelUpdate(
+                  ctx,
+                  (current) => current.copyWith(
+                    scatter: current.scatter.copyWith(axisX: next),
+                  ),
+                ),
+              ),
+              BrushBoolField(
+                label: 'Scatter Y Axis',
+                value: settings.scatter.axisY,
+                onChanged: (next) => brushPanelUpdate(
+                  ctx,
+                  (current) => current.copyWith(
+                    scatter: current.scatter.copyWith(axisY: next),
+                  ),
+                ),
+              ),
+              brushPanelParam(
+                ctx: ctx,
+                fieldId: 'scatter.amount',
+                label: 'Scatter Amount',
+                value: settings.scatter.amount,
+                baseSpec: BrushControlSpecs.resolve('scatter.amount.baseValue'),
+                onChanged: (next) =>
+                    (current) => current.copyWith(
+                      scatter: current.scatter.copyWith(amount: next),
+                    ),
+              ),
+            ],
+          ),
+        ),
+        BrushSubsection(
+          title: 'Mirror',
+          child: Column(
+            spacing: AppDims.gapSm,
+            children: [
+              BrushBoolField(
+                label: 'Mirror Horizontal',
+                value: settings.mirror.horizontalEnabled,
+                onChanged: (next) => brushPanelUpdate(
+                  ctx,
+                  (current) => current.copyWith(
+                    mirror: current.mirror.copyWith(horizontalEnabled: next),
+                  ),
+                ),
+              ),
+              BrushBoolField(
+                label: 'Mirror Vertical',
+                value: settings.mirror.verticalEnabled,
+                onChanged: (next) => brushPanelUpdate(
+                  ctx,
+                  (current) => current.copyWith(
+                    mirror: current.mirror.copyWith(verticalEnabled: next),
+                  ),
+                ),
+              ),
+              brushPanelParam(
+                ctx: ctx,
+                fieldId: 'mirror.sensor',
+                label: 'Mirror Sensor',
+                value: settings.mirror.sensor,
+                baseSpec: BrushControlSpecs.resolve('mirror.sensor.baseValue'),
+                onChanged: (next) =>
+                    (current) => current.copyWith(
+                      mirror: current.mirror.copyWith(sensor: next),
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
