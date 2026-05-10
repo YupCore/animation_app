@@ -1,0 +1,136 @@
+import 'dart:ui';
+
+import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  const compositionSize = Size(1920, 1080);
+
+  test('fit keeps 16:9 centered in wide viewport', () {
+    const viewportSize = Size(1600, 800);
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.fit,
+      manualScale: 1.0,
+      pan: Offset.zero,
+    );
+
+    expect(
+      metrics.canvasRect.width / metrics.canvasRect.height,
+      closeTo(16 / 9, 0.0001),
+    );
+    expect(
+      metrics.canvasRect.center.dx,
+      closeTo(viewportSize.width / 2, 0.0001),
+    );
+    expect(
+      metrics.canvasRect.center.dy,
+      closeTo(viewportSize.height / 2, 0.0001),
+    );
+  });
+
+  test('fit keeps 16:9 centered in tall viewport', () {
+    const viewportSize = Size(900, 900);
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.fit,
+      manualScale: 1.0,
+      pan: Offset.zero,
+    );
+
+    expect(
+      metrics.canvasRect.width / metrics.canvasRect.height,
+      closeTo(16 / 9, 0.0001),
+    );
+    expect(
+      metrics.canvasRect.center.dx,
+      closeTo(viewportSize.width / 2, 0.0001),
+    );
+    expect(
+      metrics.canvasRect.center.dy,
+      closeTo(viewportSize.height / 2, 0.0001),
+    );
+  });
+
+  test('viewport center maps to canvas center in fit mode', () {
+    const viewportSize = Size(1600, 800);
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.fit,
+      manualScale: 1.0,
+      pan: Offset.zero,
+    );
+    final canvasPoint = mapViewportToCanvas(
+      viewportPoint: const Offset(800, 400),
+      compositionSize: compositionSize,
+      canvasRect: metrics.canvasRect,
+      requireInside: true,
+      clampToBounds: false,
+    );
+
+    expect(canvasPoint, isNotNull);
+    expect(canvasPoint!.dx, closeTo(960, 0.5));
+    expect(canvasPoint.dy, closeTo(540, 0.5));
+  });
+
+  test('manual pan shifts mapping by delta', () {
+    const viewportSize = Size(1600, 900);
+    final fitMetrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.fit,
+      manualScale: 1.0,
+      pan: Offset.zero,
+    );
+    final panMetrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.manual,
+      manualScale: fitMetrics.displayScale,
+      pan: const Offset(120, 40),
+    );
+    final sample = fitMetrics.canvasRect.topLeft + const Offset(300, 200);
+    final fitCanvas = mapViewportToCanvas(
+      viewportPoint: sample,
+      compositionSize: compositionSize,
+      canvasRect: fitMetrics.canvasRect,
+      requireInside: true,
+      clampToBounds: false,
+    );
+    final panCanvas = mapViewportToCanvas(
+      viewportPoint: sample + const Offset(120, 40),
+      compositionSize: compositionSize,
+      canvasRect: panMetrics.canvasRect,
+      requireInside: true,
+      clampToBounds: false,
+    );
+
+    expect(fitCanvas, isNotNull);
+    expect(panCanvas, isNotNull);
+    expect(panCanvas!.dx, closeTo(fitCanvas!.dx, 0.0001));
+    expect(panCanvas.dy, closeTo(fitCanvas.dy, 0.0001));
+  });
+
+  test('outside point returns null when requireInside=true', () {
+    const viewportSize = Size(800, 600);
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.fit,
+      manualScale: 1.0,
+      pan: Offset.zero,
+    );
+    final canvasPoint = mapViewportToCanvas(
+      viewportPoint: const Offset(2, 2),
+      compositionSize: compositionSize,
+      canvasRect: metrics.canvasRect,
+      requireInside: true,
+      clampToBounds: false,
+    );
+
+    expect(canvasPoint, isNull);
+  });
+}

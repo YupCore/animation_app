@@ -1,10 +1,17 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'viewport_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
 class ViewportPanelController extends _$ViewportPanelController {
+  static const double minManualScale = 0.02;
+  static const double maxManualScale = 8.0;
+
   @override
   ViewportPanelState build() => ViewportPanelState.initial();
 
@@ -32,11 +39,115 @@ class ViewportPanelController extends _$ViewportPanelController {
     final nextId = 'comp-${state.compositions.length + 1}';
     final nextCompositions = [
       ...state.compositions,
-      ViewportComposition(id: nextId, title: trimmedTitle),
+      ViewportComposition(
+        id: nextId,
+        title: trimmedTitle,
+        width: 1920,
+        height: 1080,
+      ),
     ];
     state = state.copyWith(
       compositions: nextCompositions,
       activeCompositionId: nextId,
     );
+  }
+
+  void panBy({required Offset delta, required Size viewportSize}) {
+    if (delta == Offset.zero) {
+      return;
+    }
+    final transform = state.transform;
+    final activeComposition = state.activeComposition;
+    final compositionSize = Size(
+      activeComposition.width.toDouble(),
+      activeComposition.height.toDouble(),
+    );
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: transform.zoomMode,
+      manualScale: transform.manualScale,
+      pan: transform.pan,
+    );
+    state = state.copyWith(
+      transform: transform.copyWith(
+        zoomMode: ViewportZoomMode.manual,
+        manualScale: metrics.displayScale,
+        pan: transform.pan + delta,
+      ),
+    );
+  }
+
+  void resetView() {
+    final transform = state.transform;
+    if (transform.zoomMode == ViewportZoomMode.fit &&
+        transform.pan == Offset.zero &&
+        transform.manualScale == 1.0) {
+      return;
+    }
+    state = state.copyWith(transform: ViewportTransformState.initial());
+  }
+
+  void zoomAt({
+    required Offset anchor,
+    required Size viewportSize,
+    required double zoomFactor,
+  }) {
+    final activeComposition = state.activeComposition;
+    final compositionSize = Size(
+      activeComposition.width.toDouble(),
+      activeComposition.height.toDouble(),
+    );
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: viewportSize,
+      compositionSize: compositionSize,
+      zoomMode: state.transform.zoomMode,
+      manualScale: state.transform.manualScale,
+      pan: state.transform.pan,
+    );
+    final currentScale = metrics.displayScale;
+    if (currentScale <= 0 || zoomFactor <= 0) {
+      return;
+    }
+
+    final nextScale = (currentScale * zoomFactor).clamp(
+      minManualScale,
+      maxManualScale,
+    );
+    if ((nextScale - currentScale).abs() < 0.0001) {
+      return;
+    }
+
+    final canvasPoint = mapViewportToCanvas(
+      viewportPoint: anchor,
+      compositionSize: compositionSize,
+      canvasRect: metrics.canvasRect,
+      requireInside: false,
+      clampToBounds: false,
+    );
+    if (canvasPoint == null) {
+      return;
+    }
+
+    final nextCenterLeft =
+        (viewportSize.width - compositionSize.width * nextScale) * 0.5;
+    final nextCenterTop =
+        (viewportSize.height - compositionSize.height * nextScale) * 0.5;
+    final nextPan = Offset(
+      anchor.dx - nextCenterLeft - canvasPoint.dx * nextScale,
+      anchor.dy - nextCenterTop - canvasPoint.dy * nextScale,
+    );
+
+    state = state.copyWith(
+      transform: state.transform.copyWith(
+        zoomMode: ViewportZoomMode.manual,
+        manualScale: nextScale,
+        pan: nextPan,
+      ),
+    );
+  }
+
+  double zoomFactorFromScrollDelta(double scrollDeltaDy) {
+    return math.exp(-scrollDeltaDy * 0.0015);
   }
 }

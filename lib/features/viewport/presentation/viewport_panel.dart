@@ -1,12 +1,16 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_texture_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -44,24 +48,37 @@ class ViewportPanel extends ConsumerStatefulWidget {
 }
 
 class _ViewportPanelState extends ConsumerState<ViewportPanel> {
-  int? _lastWidth;
-  int? _lastHeight;
+  final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
+  int? _engineWidth;
+  int? _engineHeight;
   bool _forwardedStrokeActive = false;
+  int? _strokePointer;
+  int? _panPointer;
+  Offset _lastPanPosition = Offset.zero;
+  bool _spaceHeld = false;
 
-  void _onLayout(Size size, double devicePixelRatio) {
-    final w = (size.width * devicePixelRatio).round();
-    final h = (size.height * devicePixelRatio).round();
-    if (w <= 0 || h <= 0) return;
-    if (w == _lastWidth && h == _lastHeight) return;
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _ensureEngineSize(int width, int height) {
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    if (_engineWidth == width && _engineHeight == height) {
+      return;
+    }
 
     final service = ref.read(engineServiceProvider.notifier);
     if (!ref.read(engineServiceProvider).initialized) {
-      service.init(w, h);
+      service.init(width, height);
     } else {
-      service.resize(w, h);
+      service.resize(width, height);
     }
-    _lastWidth = w;
-    _lastHeight = h;
+    _engineWidth = width;
+    _engineHeight = height;
   }
 
   EnginePointerKind _kind(PointerDeviceKind kind) => switch (kind) {
@@ -78,19 +95,15 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     return 0;
   }
 
-  void _post(
-    EnginePointerEventType type,
-    PointerEvent e,
-    double devicePixelRatio,
-  ) {
+  void _post(EnginePointerEventType type, PointerEvent e, Offset canvasPoint) {
     ref
         .read(engineServiceProvider.notifier)
         .postPointer(
           EnginePointerEvent(
             type: type,
             kind: _kind(e.kind),
-            x: e.localPosition.dx * devicePixelRatio,
-            y: e.localPosition.dy * devicePixelRatio,
+            x: canvasPoint.dx,
+            y: canvasPoint.dy,
             pressure: e.pressure,
             // Flutter tilt is inclination magnitude (radians); orientation is
             // azimuth. Decompose into X/Y tilt and convert to degrees.
@@ -114,13 +127,40 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         );
   }
 
+  bool _shouldStartPan(PointerDownEvent event) {
+    final isMiddleDown = event.buttons & kMiddleMouseButton != 0;
+    final isSpacePanPrimary =
+        _spaceHeld && event.buttons & kPrimaryMouseButton != 0;
+    return isMiddleDown || isSpacePanPrimary;
+  }
+
+  KeyEventResult _onKeyEvent(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      _spaceHeld = true;
+      return KeyEventResult.handled;
+    }
+    if (event is KeyUpEvent) {
+      _spaceHeld = false;
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final textureId = ref.watch(engineTextureIdProvider);
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+    final viewportState = ref.watch(viewportPanelControllerProvider);
+    final activeComposition = viewportState.activeComposition;
+    final compositionSize = Size(
+      activeComposition.width.toDouble(),
+      activeComposition.height.toDouble(),
     );
 
     ref.listen(
@@ -133,79 +173,190 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         )) {
           _postSyntheticCancel();
           _forwardedStrokeActive = false;
+          _strokePointer = null;
         }
       },
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                _onLayout(
-                  Size(constraints.maxWidth, constraints.maxHeight),
-                  devicePixelRatio,
-                );
-              });
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: (_, event) => _onKeyEvent(event),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportSize = Size(
+            constraints.maxWidth,
+            constraints.maxHeight,
+          );
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _ensureEngineSize(
+              activeComposition.width,
+              activeComposition.height,
+            );
+          });
 
-              return Listener(
-                onPointerDown: (e) {
-                  if (!canForwardViewportPointer(
-                    type: EnginePointerEventType.down,
-                    selectedTool: selectedTool,
-                    forwardedStrokeActive: _forwardedStrokeActive,
-                  )) {
-                    return;
-                  }
-                  _post(EnginePointerEventType.down, e, devicePixelRatio);
-                  _forwardedStrokeActive = true;
-                },
-                onPointerMove: (e) {
-                  if (!canForwardViewportPointer(
-                    type: EnginePointerEventType.move,
-                    selectedTool: selectedTool,
-                    forwardedStrokeActive: _forwardedStrokeActive,
-                  )) {
-                    return;
-                  }
-                  _post(EnginePointerEventType.move, e, devicePixelRatio);
-                },
-                onPointerUp: (e) {
-                  if (!canForwardViewportPointer(
-                    type: EnginePointerEventType.up,
-                    selectedTool: selectedTool,
-                    forwardedStrokeActive: _forwardedStrokeActive,
-                  )) {
-                    return;
-                  }
-                  _post(EnginePointerEventType.up, e, devicePixelRatio);
-                  _forwardedStrokeActive = false;
-                },
-                onPointerCancel: (e) {
-                  if (!canForwardViewportPointer(
-                    type: EnginePointerEventType.cancel,
-                    selectedTool: selectedTool,
-                    forwardedStrokeActive: _forwardedStrokeActive,
-                  )) {
-                    return;
-                  }
-                  _post(EnginePointerEventType.cancel, e, devicePixelRatio);
-                  _forwardedStrokeActive = false;
-                },
-                child: ColoredBox(
-                  color: colors.viewport,
-                  child: textureId != -1
-                      ? Texture(textureId: textureId)
-                      : const SizedBox.expand(),
-                ),
-              );
+          final metrics = computeViewportDisplayMetrics(
+            viewportSize: viewportSize,
+            compositionSize: compositionSize,
+            zoomMode: viewportState.transform.zoomMode,
+            manualScale: viewportState.transform.manualScale,
+            pan: viewportState.transform.pan,
+          );
+
+          return Listener(
+            onPointerSignal: (event) {
+              if (event is! PointerScrollEvent) {
+                return;
+              }
+              final zoomFactor = ref
+                  .read(viewportPanelControllerProvider.notifier)
+                  .zoomFactorFromScrollDelta(event.scrollDelta.dy);
+              ref
+                  .read(viewportPanelControllerProvider.notifier)
+                  .zoomAt(
+                    anchor: event.localPosition,
+                    viewportSize: viewportSize,
+                    zoomFactor: zoomFactor,
+                  );
             },
-          ),
-        ),
-      ],
+            onPointerDown: (event) {
+              _focusNode.requestFocus();
+              if (_shouldStartPan(event)) {
+                _panPointer = event.pointer;
+                _lastPanPosition = event.localPosition;
+                return;
+              }
+              if (!canForwardViewportPointer(
+                type: EnginePointerEventType.down,
+                selectedTool: selectedTool,
+                forwardedStrokeActive: _forwardedStrokeActive,
+              )) {
+                return;
+              }
+              final canvasPoint = mapViewportToCanvas(
+                viewportPoint: event.localPosition,
+                compositionSize: compositionSize,
+                canvasRect: metrics.canvasRect,
+                requireInside: true,
+                clampToBounds: false,
+              );
+              if (canvasPoint == null) {
+                return;
+              }
+              _post(EnginePointerEventType.down, event, canvasPoint);
+              _forwardedStrokeActive = true;
+              _strokePointer = event.pointer;
+            },
+            onPointerMove: (event) {
+              if (_panPointer == event.pointer) {
+                final delta = event.localPosition - _lastPanPosition;
+                _lastPanPosition = event.localPosition;
+                ref
+                    .read(viewportPanelControllerProvider.notifier)
+                    .panBy(delta: delta, viewportSize: viewportSize);
+                return;
+              }
+              if (!canForwardViewportPointer(
+                type: EnginePointerEventType.move,
+                selectedTool: selectedTool,
+                forwardedStrokeActive: _forwardedStrokeActive,
+              )) {
+                return;
+              }
+              if (_strokePointer != event.pointer) {
+                return;
+              }
+              final canvasPoint = mapViewportToCanvas(
+                viewportPoint: event.localPosition,
+                compositionSize: compositionSize,
+                canvasRect: metrics.canvasRect,
+                requireInside: false,
+                clampToBounds: true,
+              );
+              if (canvasPoint == null) {
+                return;
+              }
+              _post(EnginePointerEventType.move, event, canvasPoint);
+            },
+            onPointerUp: (event) {
+              if (_panPointer == event.pointer) {
+                _panPointer = null;
+                return;
+              }
+              if (!canForwardViewportPointer(
+                type: EnginePointerEventType.up,
+                selectedTool: selectedTool,
+                forwardedStrokeActive: _forwardedStrokeActive,
+              )) {
+                return;
+              }
+              if (_strokePointer != event.pointer) {
+                return;
+              }
+              final canvasPoint = mapViewportToCanvas(
+                viewportPoint: event.localPosition,
+                compositionSize: compositionSize,
+                canvasRect: metrics.canvasRect,
+                requireInside: false,
+                clampToBounds: true,
+              );
+              if (canvasPoint == null) {
+                return;
+              }
+              _post(EnginePointerEventType.up, event, canvasPoint);
+              _forwardedStrokeActive = false;
+              _strokePointer = null;
+            },
+            onPointerCancel: (event) {
+              if (_panPointer == event.pointer) {
+                _panPointer = null;
+                return;
+              }
+              if (!canForwardViewportPointer(
+                type: EnginePointerEventType.cancel,
+                selectedTool: selectedTool,
+                forwardedStrokeActive: _forwardedStrokeActive,
+              )) {
+                return;
+              }
+              if (_strokePointer != event.pointer) {
+                return;
+              }
+              final canvasPoint = mapViewportToCanvas(
+                viewportPoint: event.localPosition,
+                compositionSize: compositionSize,
+                canvasRect: metrics.canvasRect,
+                requireInside: false,
+                clampToBounds: true,
+              );
+              if (canvasPoint == null) {
+                return;
+              }
+              _post(EnginePointerEventType.cancel, event, canvasPoint);
+              _forwardedStrokeActive = false;
+              _strokePointer = null;
+            },
+            child: ColoredBox(
+              color: colors.viewport,
+              child: ClipRect(
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: metrics.canvasRect.left,
+                      top: metrics.canvasRect.top,
+                      width: metrics.canvasRect.width,
+                      height: metrics.canvasRect.height,
+                      child: textureId != -1
+                          ? Texture(textureId: textureId)
+                          : const SizedBox.expand(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
