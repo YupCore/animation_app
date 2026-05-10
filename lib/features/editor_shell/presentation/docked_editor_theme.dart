@@ -1,9 +1,9 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:docking/docking.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
+import 'package:tabbed_view/tabbed_view.dart';
 
 TabbedViewThemeData buildTabbedTheme(shadcn.ColorScheme colors) {
   final borderColor = colors.background.withValues(alpha: 0.92);
@@ -15,15 +15,26 @@ TabbedViewThemeData buildTabbedTheme(shadcn.ColorScheme colors) {
   final inactiveTabColor = m.Color.lerp(tabBarColor, colors.panel, 0.28)!;
   final hoveredTabColor = m.Color.lerp(tabBarColor, colors.panel, 0.42)!;
   final buttonRadius = m.BorderRadius.circular(AppDims.radius);
-  const tabRadius = m.BorderRadius.only(
+  const topTabRadius = m.BorderRadius.only(
     topLeft: Radius.circular(AppDims.radius),
     topRight: Radius.circular(AppDims.radius),
   );
 
-  final theme = TabbedViewThemeData.minimalist();
+  final theme = TabbedViewThemeData.minimalist(
+    brightness: m.Brightness.dark,
+    fontSize: 11,
+    initialGap: AppDims.gapSm,
+    gap: 2,
+    tabRadius: AppDims.radius,
+  );
+  theme
+    ..divider = m.BorderSide(color: borderColor, width: 1)
+    ..isDividerWithinTabArea = false;
   theme.tabsArea
     ..color = tabBarColor
-    ..border = m.Border(bottom: m.BorderSide(color: borderColor, width: 1))
+    ..border = m.BorderSide(color: borderColor, width: 1)
+    ..position = TabBarPosition.top
+    ..sideTabsLayout = SideTabsLayout.stacked
     ..buttonsAreaDecoration = m.BoxDecoration(color: tabBarColor)
     ..buttonsAreaPadding = const EdgeInsets.symmetric(
       horizontal: AppDims.gapSm,
@@ -33,18 +44,17 @@ TabbedViewThemeData buildTabbedTheme(shadcn.ColorScheme colors) {
     ..buttonsGap = 2
     ..buttonsOffset = AppDims.gapSm
     ..buttonIconSize = 13
-    ..normalButtonColor = iconColor
-    ..hoverButtonColor = textColor
+    ..buttonColor = iconColor
+    ..hoveredButtonColor = textColor
     ..disabledButtonColor = iconColor.withValues(alpha: 0.45)
-    ..normalButtonBackground = m.BoxDecoration(
+    ..buttonBackground = m.BoxDecoration(
       color: m.Colors.transparent,
       borderRadius: buttonRadius,
     )
-    ..hoverButtonBackground = m.BoxDecoration(
+    ..hoveredButtonBackground = m.BoxDecoration(
       color: colors.toolHovered,
       borderRadius: buttonRadius,
-    )
-    ..menuIcon = IconProvider.data(m.Icons.keyboard_arrow_down_rounded);
+    );
 
   theme.tab
     ..closeIcon = IconProvider.data(m.Icons.close_rounded)
@@ -55,66 +65,69 @@ TabbedViewThemeData buildTabbedTheme(shadcn.ColorScheme colors) {
     )
     ..padding = const EdgeInsets.fromLTRB(10, 6, 6, 5)
     ..paddingWithoutButton = const EdgeInsets.fromLTRB(10, 6, 10, 5)
-    ..margin = const EdgeInsets.fromLTRB(1, 3, 1, 0)
     ..buttonsOffset = 2
     ..buttonPadding = const EdgeInsets.all(2)
     ..buttonsGap = 1
     ..buttonIconSize = 12
-    ..normalButtonColor = iconColor
-    ..hoverButtonColor = textColor
+    ..buttonColor = iconColor
+    ..hoveredButtonColor = textColor
     ..disabledButtonColor = iconColor.withValues(alpha: 0.45)
-    ..decoration = m.BoxDecoration(
-      color: inactiveTabColor,
-      borderRadius: tabRadius,
-      border: m.Border.all(color: outlineColor, width: 1),
-    )
+    ..decorationBuilder = ({required tabBarPosition, required styleContext}) {
+      final background = switch (styleContext.status) {
+        TabStatus.selected => selectedTabColor,
+        TabStatus.hovered => hoveredTabColor,
+        TabStatus.unselected => inactiveTabColor,
+      };
+      return TabDecoration(
+        color: background,
+        borderRadius: topTabRadius,
+        border: m.Border.all(color: outlineColor, width: 1),
+      );
+    }
     ..draggingDecoration = m.BoxDecoration(
       color: selectedTabColor,
-      borderRadius: tabRadius,
+      borderRadius: topTabRadius,
       border: m.Border.all(color: outlineColor, width: 1),
     )
-    ..normalButtonBackground = m.BoxDecoration(
+    ..buttonBackground = m.BoxDecoration(
       color: m.Colors.transparent,
       borderRadius: buttonRadius,
     )
-    ..hoverButtonBackground = m.BoxDecoration(
+    ..hoveredButtonBackground = m.BoxDecoration(
       color: colors.toolHovered,
       borderRadius: buttonRadius,
-    )
-    ..selectedStatus = TabStatusThemeData(
-      decoration: m.BoxDecoration(
-        color: selectedTabColor,
-        borderRadius: tabRadius,
-        border: m.Border.all(color: outlineColor, width: 1),
-      ),
-      innerBottomBorder: m.BorderSide(
-        color: colors.primary.withValues(alpha: 0.9),
-        width: 1.5,
-      ),
-      fontColor: textColor,
-    )
-    ..highlightedStatus = TabStatusThemeData(
-      decoration: m.BoxDecoration(
-        color: hoveredTabColor,
-        borderRadius: tabRadius,
-        border: m.Border.all(color: outlineColor, width: 1),
-      ),
-      fontColor: textColor,
     );
-
-  theme.contentArea = ContentAreaThemeData(
-    decoration: m.BoxDecoration(color: colors.panel),
-    decorationNoTabsArea: m.BoxDecoration(color: colors.panel),
+  theme.tab.selectedStatus = TabStatusThemeData(
+    fontColor: textColor,
+    buttonColor: textColor,
+    hoveredButtonBackground: m.BoxDecoration(
+      color: colors.toolHovered,
+      borderRadius: buttonRadius,
+    ),
   );
+  theme.tab.hoveredStatus = TabStatusThemeData(fontColor: textColor);
+
+  theme.contentArea = ContentAreaThemeData(color: colors.panel);
   theme.menu = TabbedViewMenuThemeData(
     textStyle: m.TextStyle(fontSize: 12, color: textColor),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-    menuItemPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    dividerColor: borderColor,
-    dividerThickness: 1,
-    color: colors.panel,
-    hoverColor: colors.toolHovered,
-    border: m.Border.all(color: borderColor, width: 1),
+    menuIcon: IconProvider.data(m.Icons.keyboard_arrow_down_rounded),
+    style: m.MenuStyle(
+      backgroundColor: m.WidgetStatePropertyAll(colors.panel),
+      shape: m.WidgetStatePropertyAll(
+        m.RoundedRectangleBorder(
+          borderRadius: m.BorderRadius.circular(AppDims.radius),
+          side: m.BorderSide(color: borderColor, width: 1),
+        ),
+      ),
+    ),
+    menuItemStyle: m.ButtonStyle(
+      foregroundColor: m.WidgetStatePropertyAll(textColor),
+      overlayColor: m.WidgetStatePropertyAll(colors.toolHovered),
+      padding: const m.WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      ),
+    ),
   );
 
   return theme;

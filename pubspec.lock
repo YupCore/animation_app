@@ -276,11 +276,10 @@ packages:
   docking:
     dependency: "direct main"
     description:
-      name: docking
-      sha256: cdb5cd08dd675a5709ce7a5af83108492fd35f7231a414b1e7b4157a40b6950b
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.16.2"
+      path: "third_party/docking"
+      relative: true
+    source: path
+    version: "1.16.2+animationapp.1"
   email_validator:
     dependency: transitive
     description:
@@ -627,7 +626,7 @@ packages:
       path: "third_party/multi_split_view"
       relative: true
     source: path
-    version: "2.4.0"
+    version: "3.6.1"
   native_toolchain_c:
     dependency: transitive
     description:
@@ -970,13 +969,12 @@ packages:
     source: hosted
     version: "1.4.1"
   tabbed_view:
-    dependency: transitive
+    dependency: "direct main"
     description:
-      name: tabbed_view
-      sha256: "67720d28c556b7db7336d2d9b12c68e4336dd2c00e2ecfa8b3fe4945a247200b"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.18.1"
+      path: "third_party/tabbed_view"
+      relative: true
+    source: path
+    version: "3.1.0"
   term_glyph:
     dependency: transitive
     description:

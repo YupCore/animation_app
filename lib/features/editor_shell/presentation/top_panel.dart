@@ -99,6 +99,22 @@ class TopPanel extends ConsumerWidget {
                             ),
                             child: const Text('Properties'),
                           ),
+                          MenuButton(
+                            trailing: dockState.mediaVisible
+                                ? const Icon(Icons.check, size: 16)
+                                : null,
+                            onPressed: (ctx) =>
+                                actions.run(TopMenuActionId.toggleMediaPanel),
+                            child: const Text('Media'),
+                          ),
+                          MenuButton(
+                            trailing: dockState.effectsVisible
+                                ? const Icon(Icons.check, size: 16)
+                                : null,
+                            onPressed: (ctx) =>
+                                actions.run(TopMenuActionId.toggleEffectsPanel),
+                            child: const Text('FX'),
+                          ),
                           const MenuDivider(),
                           MenuButton(
                             onPressed: (ctx) =>
@@ -121,9 +137,7 @@ class TopPanel extends ConsumerWidget {
 
   MenuButton _buildMenuGroup(TopMenuGroup group, TopMenuController actions) {
     return MenuButton(
-      subMenu: [
-        for (final item in group.items) _buildMenuItem(item, actions),
-      ],
+      subMenu: [for (final item in group.items) _buildMenuItem(item, actions)],
       child: _TopMenuText(group.label, scale: scale),
     );
   }

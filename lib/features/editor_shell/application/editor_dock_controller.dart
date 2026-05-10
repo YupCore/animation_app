@@ -22,6 +22,10 @@ class EditorDockController extends _$EditorDockController {
         state = state.copyWith(timelineVisible: visible);
       case EditorDockPanelId.properties:
         state = state.copyWith(propertiesVisible: visible);
+      case EditorDockPanelId.media:
+        state = state.copyWith(mediaVisible: visible);
+      case EditorDockPanelId.effects:
+        state = state.copyWith(effectsVisible: visible);
     }
   }
 

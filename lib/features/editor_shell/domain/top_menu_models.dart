@@ -1,8 +1,5 @@
 class TopMenuGroup {
-  const TopMenuGroup({
-    required this.label,
-    required this.items,
-  });
+  const TopMenuGroup({required this.label, required this.items});
 
   final String label;
   final List<TopMenuItem> items;
@@ -51,6 +48,8 @@ enum TopMenuActionId {
   toggleViewportPanel,
   toggleTimelinePanel,
   togglePropertiesPanel,
+  toggleMediaPanel,
+  toggleEffectsPanel,
   resetLayout,
 }
 

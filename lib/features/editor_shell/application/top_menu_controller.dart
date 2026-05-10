@@ -38,6 +38,14 @@ class TopMenuController {
         _ref
             .read(editorDockControllerProvider.notifier)
             .togglePanel(EditorDockPanelId.properties);
+      case TopMenuActionId.toggleMediaPanel:
+        _ref
+            .read(editorDockControllerProvider.notifier)
+            .togglePanel(EditorDockPanelId.media);
+      case TopMenuActionId.toggleEffectsPanel:
+        _ref
+            .read(editorDockControllerProvider.notifier)
+            .togglePanel(EditorDockPanelId.effects);
       case TopMenuActionId.resetLayout:
         _ref.read(editorDockControllerProvider.notifier).resetLayout();
       default:

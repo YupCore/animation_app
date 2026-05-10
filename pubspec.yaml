@@ -40,7 +40,10 @@ dependencies:
   file_picker: ^9.2.2
   path: ^1.9.1
   msgpack_codec: ^2.0.2
-  docking: ^1.16.2
+  docking:
+    path: third_party/docking
+  tabbed_view:
+    path: third_party/tabbed_view
 
 dev_dependencies:
   flutter_test:
@@ -57,6 +60,8 @@ dev_dependencies:
   riverpod_lint: ^3.0.3
 
 dependency_overrides:
+  tabbed_view:
+    path: third_party/tabbed_view
   multi_split_view:
     path: third_party/multi_split_view
 

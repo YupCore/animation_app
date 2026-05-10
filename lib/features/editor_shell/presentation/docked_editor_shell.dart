@@ -24,8 +24,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
   late DockingLayout _layout;
   EditorDockState? _lastDockState;
   String? _lastViewportTitle;
-  double? _lastScale;
-  Size? _lastWindowSize;
+  bool _syncingRightTabs = false;
 
   @override
   void initState() {
@@ -38,8 +37,19 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     );
     _lastDockState = initialState;
     _lastViewportTitle = initialViewportTitle;
-    _lastScale = widget.scale;
-    _layout = buildDockingLayout(initialState, initialViewportTitle, widget.scale);
+    _layout = buildDockingLayout(
+      initialState,
+      initialViewportTitle,
+      widget.scale,
+    );
+    _layout.addListener(_onLayoutChanged);
+    _syncRightDockTabPresentation();
+  }
+
+  @override
+  void dispose() {
+    _layout.removeListener(_onLayoutChanged);
+    super.dispose();
   }
 
   @override
@@ -50,16 +60,24 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         (state) => state.activeComposition.title,
       ),
     );
-    final windowSize = MediaQuery.sizeOf(context);
-    if (_lastDockState != dockState ||
-        _lastViewportTitle != viewportWindowTitle ||
-        _lastScale != widget.scale ||
-        _lastWindowSize != windowSize) {
-      _layout = buildDockingLayout(dockState, viewportWindowTitle, widget.scale);
+    if (_lastDockState != dockState) {
+      _layout.removeListener(_onLayoutChanged);
+      _layout = buildDockingLayout(
+        dockState,
+        viewportWindowTitle,
+        widget.scale,
+      );
+      _layout.addListener(_onLayoutChanged);
       _lastDockState = dockState;
       _lastViewportTitle = viewportWindowTitle;
-      _lastScale = widget.scale;
-      _lastWindowSize = windowSize;
+      _syncRightDockTabPresentation();
+    } else if (_lastViewportTitle != viewportWindowTitle) {
+      final viewportItem = _layout.findDockingItem(EditorDockPanelId.viewport);
+      if (viewportItem != null && viewportItem.name != viewportWindowTitle) {
+        viewportItem.name = viewportWindowTitle;
+        _layout.rebuild();
+      }
+      _lastViewportTitle = viewportWindowTitle;
     }
 
     final colors = shadcn.ColorScheme.of(context);
@@ -67,11 +85,14 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
       data: MultiSplitViewThemeData(
         dividerThickness: AppDims.dividerAreaThickness,
         dividerHandleBuffer: AppDims.dividerInvisibleThickness,
-        dividerPainter: DividerPainters.centerLine(
+        dividerPainter: DividerPainters.grooved1(
+          backgroundColor: colors.background.withValues(alpha: 0.95),
+          highlightedBackgroundColor: colors.background.withValues(alpha: 0.95),
           color: colors.background.withValues(alpha: 0.95),
           highlightedColor: colors.toolHovered,
           thickness: AppDims.dividerThickness,
           highlightedThickness: AppDims.dividerHighlightThickness,
+          size: 44,
         ),
       ),
       child: TabbedViewTheme(
@@ -81,9 +102,72 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
             maximizeIcon: IconProvider.data(m.Icons.open_in_full_rounded),
             restoreIcon: IconProvider.data(m.Icons.close_fullscreen_rounded),
           ),
-          child: Docking(layout: _layout, antiAliasingWorkaround: true),
+          child: Docking(
+            layout: _layout,
+            antiAliasingWorkaround: true,
+            onItemSelection: (_) => _syncRightDockTabPresentation(),
+          ),
         ),
       ),
     );
+  }
+
+  void _onLayoutChanged() {
+    _syncRightDockTabPresentation();
+  }
+
+  void _syncRightDockTabPresentation() {
+    if (_syncingRightTabs) {
+      return;
+    }
+    _syncingRightTabs = true;
+    try {
+      var changed = false;
+      for (final panelId in rightPanelIds) {
+        final item = _layout.findDockingItem(panelId);
+        if (item == null) {
+          continue;
+        }
+        final grouped = _isGroupedRightItem(item);
+        final expectedName = grouped ? '' : _rightPanelTitle(panelId);
+        if (item.name != expectedName) {
+          item.name = expectedName;
+          changed = true;
+        }
+      }
+      if (changed) {
+        _layout.rebuild();
+      }
+    } finally {
+      _syncingRightTabs = false;
+    }
+  }
+
+  String _rightPanelTitle(EditorDockPanelId panelId) {
+    switch (panelId) {
+      case EditorDockPanelId.properties:
+        return 'Properties';
+      case EditorDockPanelId.media:
+        return 'Media';
+      case EditorDockPanelId.effects:
+        return 'FX';
+      default:
+        return '';
+    }
+  }
+
+  bool _isGroupedRightItem(DockingItem item) {
+    final parent = item.parent;
+    if (parent is! DockingTabs) {
+      return false;
+    }
+    var rightCount = 0;
+    parent.forEach((child) {
+      if (child.id is EditorDockPanelId &&
+          rightPanelIds.contains(child.id as EditorDockPanelId)) {
+        rightCount++;
+      }
+    });
+    return rightCount >= 2;
   }
 }

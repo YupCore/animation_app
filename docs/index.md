@@ -9,14 +9,14 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
+- `third_party/` (124)
 - `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (64): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (68): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (44): repo guidance and generated project index
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
+- `test/` (18): Flutter widget and controller tests
 - `windows/` (18): current wired host path and Flutter/native plugin glue
-- `test/` (17): Flutter widget and controller tests
-- `third_party/` (14)
 - `.codex/` (2)
 - `.gitignore` (1)
 - `.gitmodules` (1)
@@ -34,6 +34,69 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
+- `third_party/` (124)
+  - `tabbed_view/` (73)
+    - `lib/` (71)
+      - `src/` (70)
+        - `theme/` (21)
+          - `...` (1 dirs, 17 files)
+        - `internal/` (19)
+          - `...` (2 dirs, 6 files)
+        - `typedefs/` (15)
+          - `...` (0 dirs, 15 files)
+        - `draggable_config.dart`
+        - `draggable_tab_data.dart`
+        - `icon_provider.dart`
+        - `tab_bar_position.dart`
+        - `tab_button.dart`
+        - `tab_data.dart`
+        - `tab_leading_builder.dart`
+        - `tab_selection.dart`
+        - `tab_status.dart`
+        - `tabbed_view.dart`
+        - `tabbed_view_controller.dart`
+        - `tabbed_view_icons.dart`
+        - `...` (+0 dirs, +3 files)
+      - `tabbed_view.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
+  - `docking/` (33)
+    - `lib/` (31)
+      - `src/` (30)
+        - `internal/` (17)
+          - `...` (2 dirs, 2 files)
+        - `layout/` (5)
+          - `...` (0 dirs, 5 files)
+        - `theme/` (2)
+          - `...` (0 dirs, 2 files)
+        - `docking.dart`
+        - `docking_buttons_builder.dart`
+        - `docking_icons.dart`
+        - `drag_over_position.dart`
+        - `on_item_close.dart`
+        - `on_item_selection.dart`
+      - `docking.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
+  - `multi_split_view/` (18)
+    - `lib/` (16)
+      - `src/` (15)
+        - `internal/` (4)
+          - `...` (0 dirs, 4 files)
+        - `area.dart`
+        - `area_widget_builder.dart`
+        - `controller.dart`
+        - `divider_painter.dart`
+        - `divider_tap_typedefs.dart`
+        - `divider_widget.dart`
+        - `draft.dart`
+        - `multi_split_view.dart`
+        - `policies.dart`
+        - `theme_data.dart`
+        - `theme_widget.dart`
+      - `multi_split_view.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
 - `EngineCore/` (122)
   - `assets/` (42)
     - `brush_resources/` (37)
@@ -150,15 +213,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (64)
-  - `features/` (45)
-    - `right_panel/` (19)
-      - `presentation/` (14)
+- `lib/` (68)
+  - `features/` (48)
+    - `right_panel/` (21)
+      - `presentation/` (16)
         - `brush_sections/` (10)
           - `...` (0 dirs, 10 files)
         - `brush_controls/` (2)
           - `...` (0 dirs, 2 files)
         - `brush_properties_panel.dart`
+        - `right_fx_panel.dart`
+        - `right_media_panel.dart`
         - `right_sidebar.dart`
       - `domain/` (3)
         - `right_panel_brush_state.dart`
@@ -203,14 +268,23 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_state.dart`
       - `application/` (1)
         - `timeline_panel_controller.dart`
-    - `viewport/` (3)
+    - `viewport/` (4)
+      - `domain/` (2)
+        - `viewport_panel_state.dart`
+        - `viewport_transform.dart`
       - `application/` (1)
         - `viewport_panel_controller.dart`
-      - `domain/` (1)
-        - `viewport_panel_state.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (17)
+  - `shared/` (18)
+    - `ui/` (7)
+      - `app_icon_button.dart`
+      - `app_tooltip.dart`
+      - `editor_icon_slot.dart`
+      - `editor_panel_header.dart`
+      - `editor_switch.dart`
+      - `editor_tab_button.dart`
+      - `section_label.dart`
     - `theme/` (6)
       - `app_colors.dart`
       - `app_dimensions.dart`
@@ -218,13 +292,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `editor_component_themes.dart`
       - `editor_scale.dart`
       - `icons.dart`
-    - `ui/` (6)
-      - `app_icon_button.dart`
-      - `app_tooltip.dart`
-      - `editor_icon_slot.dart`
-      - `editor_panel_header.dart`
-      - `editor_tab_button.dart`
-      - `section_label.dart`
     - `engine/` (5)
       - `brush_settings.dart`
       - `brush_settings_service.dart`
@@ -270,6 +337,45 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `assets/` (26)
   - `icons/` (26)
 - `android/` (19)
+- `test/` (18)
+  - `features/` (15)
+    - `right_panel/` (5)
+      - `presentation/` (3)
+        - `brush_properties_panel_widget_test.dart`
+        - `right_sidebar_properties_widget_test.dart`
+        - `right_sidebar_widget_test.dart`
+      - `application/` (2)
+        - `right_panel_brush_controller_test.dart`
+        - `right_panel_controller_test.dart`
+    - `viewport/` (4)
+      - `application/` (2)
+        - `viewport_input_gating_test.dart`
+        - `viewport_panel_controller_test.dart`
+      - `domain/` (1)
+        - `viewport_transform_test.dart`
+      - `presentation/` (1)
+        - `viewport_panel_widget_test.dart`
+    - `toolbar/` (3)
+      - `application/` (1)
+        - `toolbar_controller_test.dart`
+      - `data/` (1)
+        - `toolbar_repository_test.dart`
+      - `presentation/` (1)
+        - `toolbar_widget_test.dart`
+    - `timeline/` (2)
+      - `application/` (1)
+        - `timeline_panel_controller_test.dart`
+      - `presentation/` (1)
+        - `timeline_panel_widget_test.dart`
+    - `editor_shell/` (1)
+      - `presentation/` (1)
+        - `docked_editor_shell_widget_test.dart`
+  - `shared/` (1)
+    - `engine/` (1)
+      - `brush_settings_test.dart`
+  - `test_helpers/` (1)
+    - `app_harness.dart`
+  - `widget_test.dart`
 - `windows/` (18)
   - `runner/` (15)
     - `resources/` (1)
@@ -291,61 +397,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `CMakeLists.txt`
   - `CMakeLists.txt`
   - `.gitignore`
-- `test/` (17)
-  - `features/` (14)
-    - `right_panel/` (5)
-      - `presentation/` (3)
-        - `brush_properties_panel_widget_test.dart`
-        - `right_sidebar_properties_widget_test.dart`
-        - `right_sidebar_widget_test.dart`
-      - `application/` (2)
-        - `right_panel_brush_controller_test.dart`
-        - `right_panel_controller_test.dart`
-    - `toolbar/` (3)
-      - `application/` (1)
-        - `toolbar_controller_test.dart`
-      - `data/` (1)
-        - `toolbar_repository_test.dart`
-      - `presentation/` (1)
-        - `toolbar_widget_test.dart`
-    - `viewport/` (3)
-      - `application/` (2)
-        - `viewport_input_gating_test.dart`
-        - `viewport_panel_controller_test.dart`
-      - `presentation/` (1)
-        - `viewport_panel_widget_test.dart`
-    - `timeline/` (2)
-      - `application/` (1)
-        - `timeline_panel_controller_test.dart`
-      - `presentation/` (1)
-        - `timeline_panel_widget_test.dart`
-    - `editor_shell/` (1)
-      - `presentation/` (1)
-        - `docked_editor_shell_widget_test.dart`
-  - `shared/` (1)
-    - `engine/` (1)
-      - `brush_settings_test.dart`
-  - `test_helpers/` (1)
-    - `app_harness.dart`
-  - `widget_test.dart`
-- `third_party/` (14)
-  - `multi_split_view/` (14)
-    - `lib/` (12)
-      - `src/` (11)
-        - `internal/` (2)
-          - `...` (0 dirs, 2 files)
-        - `area.dart`
-        - `controller.dart`
-        - `divider_painter.dart`
-        - `divider_tap_typedefs.dart`
-        - `divider_widget.dart`
-        - `multi_split_view.dart`
-        - `theme_data.dart`
-        - `theme_widget.dart`
-        - `typedefs.dart`
-      - `multi_split_view.dart`
-    - `pubspec.yaml`
-    - `LICENSE`
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`
