@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (48): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (64): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (44): repo guidance and generated project index
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -150,28 +150,45 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (48)
-  - `features/` (29)
-    - `right_panel/` (8)
-      - `presentation/` (4)
+- `lib/` (64)
+  - `features/` (45)
+    - `right_panel/` (19)
+      - `presentation/` (14)
+        - `brush_sections/` (10)
+          - `...` (0 dirs, 10 files)
         - `brush_controls/` (2)
           - `...` (0 dirs, 2 files)
         - `brush_properties_panel.dart`
         - `right_sidebar.dart`
+      - `domain/` (3)
+        - `right_panel_brush_state.dart`
+        - `right_panel_state.dart`
+        - `tool_properties_kind.dart`
       - `application/` (2)
         - `right_panel_brush_controller.dart`
         - `right_panel_controller.dart`
+    - `editor_shell/` (9)
+      - `presentation/` (5)
+        - `docked_editor_layout.dart`
+        - `docked_editor_shell.dart`
+        - `docked_editor_theme.dart`
+        - `main_window.dart`
+        - `top_panel.dart`
+      - `application/` (2)
+        - `editor_dock_controller.dart`
+        - `top_menu_controller.dart`
       - `domain/` (2)
-        - `right_panel_brush_state.dart`
-        - `right_panel_state.dart`
-    - `toolbar/` (7)
+        - `editor_dock_models.dart`
+        - `top_menu_models.dart`
+    - `toolbar/` (8)
       - `domain/` (3)
         - `color_state.dart`
         - `toolbar_models.dart`
         - `toolbar_state.dart`
-      - `presentation/` (2)
+      - `presentation/` (3)
         - `color_picker_panel.dart`
         - `toolbar.dart`
+        - `toolbar_sections.dart`
       - `application/` (1)
         - `toolbar_controller.dart`
       - `data/` (1)
@@ -186,15 +203,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_state.dart`
       - `application/` (1)
         - `timeline_panel_controller.dart`
-    - `editor_shell/` (5)
-      - `presentation/` (3)
-        - `docked_editor_shell.dart`
-        - `main_window.dart`
-        - `top_panel.dart`
-      - `application/` (1)
-        - `editor_dock_controller.dart`
-      - `domain/` (1)
-        - `editor_dock_models.dart`
     - `viewport/` (3)
       - `application/` (1)
         - `viewport_panel_controller.dart`

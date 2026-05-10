@@ -34,6 +34,19 @@ Flutter ViewportPanel / EngineService
 
 This is the production path today. Improve it incre
 
+## Viewport Resize Contract (Critical)
+
+`engine_resize(width, height)` is a viewport/output resize call, not a document/canvas resize call.
+
+Rules:
+
+- Resize of Flutter dock panel or app window must only change renderer viewport and presentation buffers.
+- Do not call `Canvas::resize` from viewport resize handlers (`engine_resize`, `Renderer::setViewport`, or Windows plugin resize path).
+- Canvas/document raster size is independent from viewport size and must remain stable across viewport resizes.
+- Current default canvas size for early builds is `1920x1080` unless an explicit composition/document resize command is added.
+- Repeated viewport resize must never re-sample committed stroke pixels into the document raster.
+- During Windows pixel-buffer resize, keep previous presentation frame valid until a new resized frame is rendered; do not transiently return `nullptr` to Flutter texture callback solely due to resize.
+
 Rules:
 
 - No C++ exceptions across the C ABI.

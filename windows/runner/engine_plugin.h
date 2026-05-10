@@ -54,7 +54,7 @@ class EnginePlugin : public flutter::Plugin {
 
   // Render thread entry point
   void RenderLoop();
-  void AllocateBuffers(int width, int height);
+  void AllocateBuffers(int width, int height, bool reset_presentation);
   void PostEngineTask(std::function<void()> task);
   void DrainEngineTasks();
   void RunEngineTaskSync(const std::function<void()>& task);

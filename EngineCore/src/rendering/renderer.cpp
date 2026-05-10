@@ -242,10 +242,6 @@ namespace AnimationAPP
             }
         }
 
-        if (m_canvas && m_canvas->isValid() && !m_canvas->resize(width, height)) {
-            ENGINE_LOG_ERROR("Renderer::setViewport - failed to resize canvas");
-        }
-
         m_readbackScratch.clear();
     }
 
@@ -415,8 +411,11 @@ namespace AnimationAPP
 
         IconLib::LoadIconFromMem("AAIcon", Resources::appIconPNG, sizeof(Resources::appIconPNG));
 
+        constexpr int kBootstrapCanvasWidth = 1920;
+        constexpr int kBootstrapCanvasHeight = 1080;
+
         m_canvas = std::make_unique<Canvas>();
-        if (!m_canvas->initialize(m_viewportWidth, m_viewportHeight)) {
+        if (!m_canvas->initialize(kBootstrapCanvasWidth, kBootstrapCanvasHeight)) {
             ENGINE_LOG_ERROR("Failed to initialize canvas");
             return false;
         }

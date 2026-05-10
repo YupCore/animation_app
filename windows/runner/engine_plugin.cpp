@@ -171,11 +171,15 @@ void EnginePlugin::DestroyGLContext() {
 // Buffer management
 // ---------------------------------------------------------------------------
 
-void EnginePlugin::AllocateBuffers(int width, int height) {
+void EnginePlugin::AllocateBuffers(int width, int height, bool reset_presentation) {
   size_t bytes = static_cast<size_t>(width) * height * 4;
   back_buf_.assign(bytes, 0);
-  pres_buf_.assign(bytes, 0);
-  buf_ready_ = false;
+  if (reset_presentation) {
+    pres_buf_.assign(bytes, 0);
+    buf_ready_ = false;
+  } else if (pres_buf_.empty()) {
+    pres_buf_.assign(bytes, 0);
+  }
 }
 
 void EnginePlugin::PostEngineTask(std::function<void()> task) {
@@ -231,7 +235,7 @@ int64_t EnginePlugin::Init(int width, int height,
 
   buf_width_  = width;
   buf_height_ = height;
-  AllocateBuffers(width, height);
+  AllocateBuffers(width, height, /*reset_presentation=*/true);
 
   // Make context current on THIS (platform) thread to call engine_create
   // (which calls gladLoadGL and creates GL resources).
@@ -309,6 +313,9 @@ void EnginePlugin::RenderLoop() {
   using clock    = std::chrono::steady_clock;
   using ms16     = std::chrono::duration<int, std::ratio<1, 60>>;  // ~16.67 ms
   auto next_tick = clock::now();
+  bool presentation_resize_pending = false;
+  int pending_pres_width = 0;
+  int pending_pres_height = 0;
 
   while (running_.load()) {
     DrainEngineTasks();
@@ -328,9 +335,10 @@ void EnginePlugin::RenderLoop() {
         if (!running_.load()) {
           break;
         }
-        buf_width_  = w;
-        buf_height_ = h;
-        AllocateBuffers(w, h);
+        AllocateBuffers(w, h, /*reset_presentation=*/false);
+        presentation_resize_pending = true;
+        pending_pres_width = w;
+        pending_pres_height = h;
         force_render = true;
       }
     }
@@ -345,6 +353,15 @@ void EnginePlugin::RenderLoop() {
       });
       if (!running_.load()) {
         break;
+      }
+
+      if (presentation_resize_pending) {
+        pres_buf_.assign(back_buf_.size(), 0);
+        buf_width_ = pending_pres_width;
+        buf_height_ = pending_pres_height;
+        presentation_resize_pending = false;
+      } else if (pres_buf_.size() != back_buf_.size()) {
+        pres_buf_.assign(back_buf_.size(), 0);
       }
 
       std::memcpy(pres_buf_.data(), back_buf_.data(), back_buf_.size());
