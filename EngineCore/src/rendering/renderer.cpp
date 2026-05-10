@@ -77,9 +77,6 @@ namespace AnimationAPP
 
         // Delta time
         auto frameNow = Time::now();
-        double dt = 0.0;
-        if (m_frameTimerStarted)
-            dt = Time::elapsedSeconds(m_lastFrameTime, frameNow);
         m_lastFrameTime     = frameNow;
         m_frameTimerStarted = true;
 
@@ -99,39 +96,18 @@ namespace AnimationAPP
         // Advance canvas compositing (brush strokes → FBO ping-pong)
         m_canvas->update();
 
-        // Canvas compositing binds scratch/work/default FBOs internally.
-        // Restore the platform-readback target before drawing the display image.
-        if (m_renderFBO.isValid())
-            m_renderFBO.bind(/*setViewport=*/true);
-
-        // ImGui frame — bare canvas blit, no editor shell.
-        // Flutter owns all UI; ImGui stays linked for future viewport overlays/gizmos.
-        ImGuiIO& io = ImGui::GetIO();
-        io.DisplaySize = ImVec2((float)m_viewportWidth, (float)m_viewportHeight);
-        io.DeltaTime   = dt > 0.0 ? (float)dt : 1.0f / 60.0f;
-
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui::NewFrame();
-
-        // Full-viewport canvas background — no title bar, no decorations, no input capture.
-        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-        ImGui::SetNextWindowSize(ImVec2((float)m_viewportWidth, (float)m_viewportHeight));
-        ImGui::Begin("##canvas_bg", nullptr,
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus |
-            ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoInputs);
-        ImGui::SetCursorPos(ImVec2(0.0f, 0.0f));
-        if (m_canvas && m_canvas->isValid()) {
-            ImGui::Image(
-                reinterpret_cast<void*>(static_cast<intptr_t>(m_canvas->getDisplayTextureID())),
-                ImVec2((float)m_viewportWidth, (float)m_viewportHeight),
-                ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+        if (m_renderFBO.isValid() && m_canvas && m_canvas->isValid()) {
+            glDisable(GL_SCISSOR_TEST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, m_canvas->getDisplayFramebufferID());
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_renderFBO.getID());
+            glBlitFramebuffer(
+                0, 0, m_canvas->getWidth(), m_canvas->getHeight(),
+                0, 0, m_viewportWidth, m_viewportHeight,
+                GL_COLOR_BUFFER_BIT,
+                (m_canvas->getWidth() == m_viewportWidth && m_canvas->getHeight() == m_viewportHeight)
+                    ? GL_NEAREST
+                    : GL_LINEAR);
         }
-        ImGui::End();
-
-        ImGui::Render();
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
@@ -266,6 +242,10 @@ namespace AnimationAPP
             }
         }
 
+        if (m_canvas && m_canvas->isValid() && !m_canvas->resize(width, height)) {
+            ENGINE_LOG_ERROR("Renderer::setViewport - failed to resize canvas");
+        }
+
         m_readbackScratch.clear();
     }
 
@@ -318,10 +298,6 @@ namespace AnimationAPP
     {
         if (!m_canvas || !m_canvas->isValid()) return;
 
-        // Feed position into ImGui IO (for future overlay/gizmo hit-testing).
-        ImGuiIO& io = ImGui::GetIO();
-        io.MousePos = ImVec2(event.x, event.y);
-
         // Map viewport coords → canvas pixel coords.
         float canvasX = 0.0f, canvasY = 0.0f;
         if (m_viewportWidth > 0 && m_viewportHeight > 0) {
@@ -339,7 +315,6 @@ namespace AnimationAPP
         switch (event.type) {
         case ENGINE_POINTER_DOWN:
             m_penDown       = true;
-            io.MouseDown[0] = true;
             if (event.kind == ENGINE_POINTER_KIND_STYLUS) {
                 m_penPressure = event.pressure > 0.0f ? event.pressure : 1.0f;
                 m_penTilt.x   = event.tilt_x;
@@ -375,7 +350,6 @@ namespace AnimationAPP
         case ENGINE_POINTER_CANCEL:
             m_penDown       = false;
             m_penPressure   = 1.0f;
-            io.MouseDown[0] = false;
             if (m_isDrawing) {
                 m_canvas->endStroke();
                 m_isDrawing = false;

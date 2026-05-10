@@ -39,6 +39,12 @@ public:
     bool initialize(int width, int height);
 
     /**
+     * @brief Resize GPU canvas surfaces to match the viewport backing size.
+     * Existing content is scaled into the new clean surface.
+     */
+    bool resize(int width, int height);
+
+    /**
      * @brief Shutdown and free resources
      */
     void shutdown();
@@ -127,6 +133,12 @@ public:
         const Texture2D* texture = displayFBO->getColorTexture();
         assert(texture && texture->isValid());
         return texture && texture->isValid() ? texture->getID() : 0;
+    }
+
+    GLuint getDisplayFramebufferID() const {
+        assert(m_cleanSource && m_workDest);
+        const Framebuffer* displayFBO = m_isDrawing ? m_workDest : m_cleanSource;
+        return displayFBO ? displayFBO->getID() : 0;
     }
 
     int getWidth() const { return m_width; }

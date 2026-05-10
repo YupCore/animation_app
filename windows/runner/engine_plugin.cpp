@@ -312,6 +312,7 @@ void EnginePlugin::RenderLoop() {
 
   while (running_.load()) {
     DrainEngineTasks();
+    bool force_render = false;
 
     // Apply pending resize before rendering.
     if (resize_pending_.exchange(false)) {
@@ -330,11 +331,13 @@ void EnginePlugin::RenderLoop() {
         buf_width_  = w;
         buf_height_ = h;
         AllocateBuffers(w, h);
+        force_render = true;
       }
     }
 
     EngineFrameInfo frame =
-        engine_render_frame(engine_, frame_id_++, back_buf_.data(), 0);
+        engine_render_frame(engine_, force_render ? 0 : frame_id_, back_buf_.data(), 0);
+    ++frame_id_;
     if (frame.rendered) {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       buffer_cv_.wait(lock, [this] {

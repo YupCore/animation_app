@@ -28,6 +28,33 @@ Read the relevant docs before significant changes:
 
 If a change touches both Flutter and C++, read both Flutter and native guidance first.
 
+## Windows MSVC Environment
+
+Native Windows builds require the Visual Studio toolchain environment. In an interactive terminal, open it with:
+
+```cmd
+%comspec% /k "D:\VS2026\VC\Auxiliary\Build\vcvars64.bat"
+```
+
+For one-shot agent commands, do not use `/k` because it leaves the shell open. Use `cmd /c` plus `call`:
+
+```cmd
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"
+```
+
+After activation, verify the MSVC tools are visible before diagnosing build failures:
+
+```cmd
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && where cl && where lib && where link"
+```
+
+If CMake was configured before the MSVC environment was active, the cache can keep wrong tools from another environment, such as MSYS `ar.exe`, and static library links will fail with `invalid option -- /`. Reconfigure from a fresh cache before building:
+
+```cmd
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"
+```
+
 ## Ownership Boundaries
 
 Flutter owns:

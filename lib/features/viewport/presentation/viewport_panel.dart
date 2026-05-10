@@ -54,9 +54,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   int? _lastHeight;
   bool _forwardedStrokeActive = false;
 
-  void _onLayout(Size size) {
-    final w = size.width.toInt();
-    final h = size.height.toInt();
+  void _onLayout(Size size, double devicePixelRatio) {
+    final w = (size.width * devicePixelRatio).round();
+    final h = (size.height * devicePixelRatio).round();
     if (w <= 0 || h <= 0) return;
     if (w == _lastWidth && h == _lastHeight) return;
 
@@ -84,15 +84,19 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     return 0;
   }
 
-  void _post(EnginePointerEventType type, PointerEvent e) {
+  void _post(
+    EnginePointerEventType type,
+    PointerEvent e,
+    double devicePixelRatio,
+  ) {
     ref
         .read(engineServiceProvider.notifier)
         .postPointer(
           EnginePointerEvent(
             type: type,
             kind: _kind(e.kind),
-            x: e.localPosition.dx,
-            y: e.localPosition.dy,
+            x: e.localPosition.dx * devicePixelRatio,
+            y: e.localPosition.dy * devicePixelRatio,
             pressure: e.pressure,
             // Flutter tilt is inclination magnitude (radians); orientation is
             // azimuth. Decompose into X/Y tilt and convert to degrees.
@@ -119,6 +123,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final activeTab = ref.watch(
       viewportPanelControllerProvider.select((s) => s.activeTab),
     );
@@ -155,7 +160,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             builder: (context, constraints) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
-                _onLayout(Size(constraints.maxWidth, constraints.maxHeight));
+                _onLayout(
+                  Size(constraints.maxWidth, constraints.maxHeight),
+                  devicePixelRatio,
+                );
               });
 
               return Listener(
@@ -167,7 +175,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   )) {
                     return;
                   }
-                  _post(EnginePointerEventType.down, e);
+                  _post(EnginePointerEventType.down, e, devicePixelRatio);
                   _forwardedStrokeActive = true;
                 },
                 onPointerMove: (e) {
@@ -178,7 +186,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   )) {
                     return;
                   }
-                  _post(EnginePointerEventType.move, e);
+                  _post(EnginePointerEventType.move, e, devicePixelRatio);
                 },
                 onPointerUp: (e) {
                   if (!canForwardViewportPointer(
@@ -188,7 +196,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   )) {
                     return;
                   }
-                  _post(EnginePointerEventType.up, e);
+                  _post(EnginePointerEventType.up, e, devicePixelRatio);
                   _forwardedStrokeActive = false;
                 },
                 onPointerCancel: (e) {
@@ -199,7 +207,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   )) {
                     return;
                   }
-                  _post(EnginePointerEventType.cancel, e);
+                  _post(EnginePointerEventType.cancel, e, devicePixelRatio);
                   _forwardedStrokeActive = false;
                 },
                 child: ColoredBox(

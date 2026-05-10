@@ -188,6 +188,85 @@ namespace AnimationAPP {
         return false;
     }
 
+    bool Canvas::resize(int width, int height)
+    {
+        if (width <= 0 || height <= 0) {
+            ENGINE_LOG("Canvas::resize - Invalid dimensions: %dx%d", width, height);
+            return false;
+        }
+
+        if (width == m_width && height == m_height) {
+            return true;
+        }
+
+        if (!isValid()) {
+            return initialize(width, height);
+        }
+
+        Framebuffer* oldDisplay = m_isDrawing ? m_workDest : m_cleanSource;
+        const int oldWidth = m_width;
+        const int oldHeight = m_height;
+
+        auto newScratch = std::make_shared<Framebuffer>();
+        if (!newScratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
+            ENGINE_LOG("Canvas::resize - Failed to create scratch framebuffer");
+            return false;
+        }
+
+        auto newBufferA = std::make_shared<Framebuffer>();
+        if (!newBufferA->create("Ping", width, height, false)) {
+            ENGINE_LOG("Canvas::resize - Failed to create ping framebuffer");
+            return false;
+        }
+
+        auto newBufferB = std::make_shared<Framebuffer>();
+        if (!newBufferB->create("Pong", width, height, false)) {
+            ENGINE_LOG("Canvas::resize - Failed to create pong framebuffer");
+            return false;
+        }
+
+        newScratch->clear(0, 0, 0, 0);
+        newBufferA->clear(1, 1, 1, 1);
+        newBufferB->clear(1, 1, 1, 1);
+
+        if (oldDisplay && oldDisplay->isValid()) {
+            oldDisplay->bind(false, GL_READ_FRAMEBUFFER);
+            newBufferA->bind(false, GL_DRAW_FRAMEBUFFER);
+            glBlitFramebuffer(
+                0, 0, oldWidth, oldHeight,
+                0, 0, width, height,
+                GL_COLOR_BUFFER_BIT,
+                GL_LINEAR);
+        }
+
+        m_scratch = std::move(newScratch);
+        m_bufferA = std::move(newBufferA);
+        m_bufferB = std::move(newBufferB);
+        m_cleanSource = m_bufferA.get();
+        m_workDest = m_bufferB.get();
+        m_width = width;
+        m_height = height;
+
+        m_isDrawing = false;
+        m_currentStroke.clear();
+        m_inputHistory.clear();
+        m_instanceData.clear();
+        m_strokeStamps.clear();
+        m_lastDrawnIndex = 0;
+        m_lastRenderedStamp = 0;
+        m_distanceRemainder = 0.0f;
+        m_strokeTotalDistance = 0.0f;
+        m_dirtyMin = glm::vec2(static_cast<float>(m_width), static_cast<float>(m_height));
+        m_dirtyMax = glm::vec2(0.0f, 0.0f);
+        m_backupValid = false;
+
+        setupBrushBlendState();
+        Framebuffer::bindDefault();
+
+        ENGINE_LOG("Canvas resized: %dx%d", width, height);
+        return true;
+    }
+
     void Canvas::shutdown()
     {
         m_quadMesh.reset();
