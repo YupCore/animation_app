@@ -10,28 +10,28 @@ Color _accentSurface(Color base, Color accent, double amount) =>
 /// to standard shadcn semantic tokens.
 extension EditorColors on ColorScheme {
   // Panels and surfaces.
-  Color get panel => _surface(this, 0.08);
-  Color get topBar => _surface(this, 0.12);
-  Color get menuItem => secondary;
-  Color get bottomBar => muted;
-  Color get rightPanelHeader => background;
-  Color get rightPanelTabActive => _surface(this, 0.18);
-  Color get rightPanelTabInactive => secondary;
-  Color get compBar => background;
-  Color get compTab => secondary;
+  Color get panel => _surface(this, 0.10);
+  Color get topBar => _surface(this, 0.16);
+  Color get menuItem => _surface(this, 0.14);
+  Color get bottomBar => _surface(this, 0.13);
+  Color get rightPanelHeader => _surface(this, 0.11);
+  Color get rightPanelTabActive => _surface(this, 0.22);
+  Color get rightPanelTabInactive => _surface(this, 0.15);
+  Color get compBar => _surface(this, 0.10);
+  Color get compTab => _surface(this, 0.14);
 
   // Timeline.
-  Color get timeline => background;
-  Color get timelineStripe => _surface(this, 0.16);
-  Color get workArea => _surface(this, 0.24);
-  Color get tracksHeader => _surface(this, 0.06);
-  Color get trackNames => secondary;
-  Color get trackItem => _surface(this, 0.10);
+  Color get timeline => _surface(this, 0.07);
+  Color get timelineStripe => _surface(this, 0.20);
+  Color get workArea => _surface(this, 0.28);
+  Color get tracksHeader => _surface(this, 0.12);
+  Color get trackNames => _surface(this, 0.14);
+  Color get trackItem => _surface(this, 0.16);
   Color get timelineClip => mutedForeground;
-  Color get iconSlot => background;
+  Color get iconSlot => _surface(this, 0.11);
 
   // Viewport.
-  Color get viewport => _accentSurface(background, chart1, 0.5);
+  Color get viewport => _accentSurface(background, chart1, 0.42);
 
   // Editor accent and specialized chrome.
   Color get accentBlue => primary;
@@ -40,7 +40,7 @@ extension EditorColors on ColorScheme {
   Color get scrollbarShadow => background.withValues(alpha: 0.55);
 
   // Tool palette.
-  Color get toolSlot => background;
-  Color get toolSelected => _accentSurface(secondary, Colors.white, 0.25);
-  Color get toolHovered => _accentSurface(secondary, Colors.white, 0.08);
+  Color get toolSlot => _surface(this, 0.10);
+  Color get toolSelected => _accentSurface(secondary, Colors.white, 0.30);
+  Color get toolHovered => _accentSurface(secondary, Colors.white, 0.12);
 }

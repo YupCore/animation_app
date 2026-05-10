@@ -9,7 +9,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TopPanel extends ConsumerWidget {
-  const TopPanel({super.key});
+  const TopPanel({super.key, this.scale = 1.0});
+
+  final double scale;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,13 +21,13 @@ class TopPanel extends ConsumerWidget {
     final colors = ColorScheme.of(context);
 
     return SizedBox(
-      height: AppDims.topBarHeight,
+      height: AppDims.topBarHeight * scale,
       child: ColoredBox(
         color: colors.topBar,
         child: Row(
           children: [
             Container(
-              width: AppDims.topBarHeight,
+              width: AppDims.topBarHeight * scale,
               color: colors.foreground,
               alignment: Alignment.center,
               child: Text(
@@ -40,7 +42,7 @@ class TopPanel extends ConsumerWidget {
             ),
             Expanded(
               child: SizedBox(
-                height: AppDims.topBarHeight,
+                height: AppDims.topBarHeight * scale,
                 child: ComponentTheme<MenubarButtonTheme>(
                   data: MenubarButtonTheme(
                     padding: (context, states, value) => EdgeInsets.zero,
@@ -86,7 +88,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('Export'),
                           ),
                         ],
-                        child: const _TopMenuText('File'),
+                        child: _TopMenuText('File', scale: scale),
                       ),
                       MenuButton(
                         subMenu: [
@@ -117,7 +119,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('Paste'),
                           ),
                         ],
-                        child: const _TopMenuText('Edit'),
+                        child: _TopMenuText('Edit', scale: scale),
                       ),
                       MenuButton(
                         subMenu: [
@@ -139,7 +141,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('Merge Down'),
                           ),
                         ],
-                        child: const _TopMenuText('Layer'),
+                        child: _TopMenuText('Layer', scale: scale),
                       ),
                       MenuButton(
                         subMenu: [
@@ -158,7 +160,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('Invert Selection'),
                           ),
                         ],
-                        child: const _TopMenuText('Selection'),
+                        child: _TopMenuText('Selection', scale: scale),
                       ),
                       MenuButton(
                         subMenu: [
@@ -175,7 +177,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('Color Correction'),
                           ),
                         ],
-                        child: const _TopMenuText('Effects'),
+                        child: _TopMenuText('Effects', scale: scale),
                       ),
                       MenuButton(
                         subMenu: [
@@ -221,7 +223,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('Reset Layout'),
                           ),
                         ],
-                        child: const _TopMenuText('Windows'),
+                        child: _TopMenuText('Windows', scale: scale),
                       ),
                       MenuButton(
                         subMenu: [
@@ -234,7 +236,7 @@ class TopPanel extends ConsumerWidget {
                             child: const Text('About'),
                           ),
                         ],
-                        child: const _TopMenuText('Help'),
+                        child: _TopMenuText('Help', scale: scale),
                       ),
                     ],
                   ),
@@ -250,16 +252,17 @@ class TopPanel extends ConsumerWidget {
 
 class _TopMenuText extends StatelessWidget {
   final String text;
+  final double scale;
 
-  const _TopMenuText(this.text);
+  const _TopMenuText(this.text, {this.scale = 1.0});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: AppDims.topBarHeight,
+      height: AppDims.topBarHeight * scale,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
+          padding: EdgeInsets.symmetric(horizontal: AppDims.panelPadLg * scale),
           child: Text(
             text,
             textAlign: TextAlign.center,

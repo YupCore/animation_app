@@ -47,21 +47,36 @@ void main() {
     expect(find.byType(RightSidebar), findsOneWidget);
   });
 
-  testWidgets('docked editor shell uses original default panel sizes', (
+  testWidgets(
+    'docked editor shell uses scaled panel sizes on smaller windows',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await pumpAnimationApp(tester);
+
+      expect(
+        tester.getSize(find.byType(Toolbar)).width,
+        lessThan(AppDims.toolbarWidth),
+      );
+      final rightWidth = tester.getSize(find.byType(RightSidebar)).width;
+      expect(rightWidth, lessThanOrEqualTo(AppDims.rightPanelSidebarWidth));
+      expect(rightWidth, greaterThan(320));
+      final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
+      expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
+      expect(timelineHeight, greaterThan(200));
+    },
+  );
+
+  testWidgets('toolbar does not exceed 150 on maximized windows', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1800, 1000));
+    await tester.binding.setSurfaceSize(const Size(3200, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await pumpAnimationApp(tester);
 
     expect(tester.getSize(find.byType(Toolbar)).width, AppDims.toolbarWidth);
-    final rightWidth = tester.getSize(find.byType(RightSidebar)).width;
-    expect(rightWidth, lessThanOrEqualTo(AppDims.rightPanelSidebarWidth));
-    expect(rightWidth, greaterThan(320));
-    final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
-    expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
-    expect(timelineHeight, greaterThan(200));
   });
 
   testWidgets('viewport window title follows active composition', (

@@ -11,10 +11,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class Toolbar extends ConsumerStatefulWidget {
-  const Toolbar({super.key, this.onToolChanged, this.onColorsChanged});
+  const Toolbar({
+    super.key,
+    this.onToolChanged,
+    this.onColorsChanged,
+    this.width,
+  });
 
   final ValueChanged<ToolId>? onToolChanged;
   final ValueChanged<ToolbarColorSnapshot>? onColorsChanged;
+  final double? width;
 
   @override
   ConsumerState<Toolbar> createState() => _ToolbarState();
@@ -119,7 +125,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     );
 
     return Container(
-      width: AppDims.toolbarWidth,
+      width: widget.width,
       color: colors.panel,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(

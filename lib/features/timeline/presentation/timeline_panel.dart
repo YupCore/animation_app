@@ -8,18 +8,15 @@ class TimelinePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      height: AppDims.timelinePanelHeight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: AppDims.timelineTrackNamesWidth,
-            child: TrackNamesPanel(),
-          ),
-          Expanded(child: TimelineArea()),
-        ],
-      ),
+    return const Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: AppDims.timelineTrackNamesWidth,
+          child: TrackNamesPanel(),
+        ),
+        Expanded(child: TimelineArea()),
+      ],
     );
   }
 }

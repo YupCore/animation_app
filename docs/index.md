@@ -9,13 +9,13 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (123): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (43): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `docs/` (44): repo guidance and generated project index
+- `lib/` (44): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
 - `test/` (16): Flutter widget and controller tests
-- `docs/` (4): repo guidance and generated project index
 - `.codex/` (2)
 - `.gitignore` (1)
 - `.gitmodules` (1)
@@ -34,7 +34,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (123)
+- `EngineCore/` (122)
   - `assets/` (42)
     - `brush_resources/` (37)
     - `shaders/` (4)
@@ -147,12 +147,44 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `parameter_curve_test.cpp`
     - `wgl_test_context.cpp`
     - `wgl_test_context.h`
-  - `docs/` (1)
-    - `ReadmeUKR.txt`
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (43)
+- `docs/` (44)
+  - `TabbedView/` (23)
+    - `classic_theme.dart.txt`
+    - `close_button_tooltip.dart.txt`
+    - `declarative_mode.dart.txt`
+    - `draggable.md`
+    - `folder_theme.dart.txt`
+    - `get_started.dart.txt`
+    - `icon_data.dart.txt`
+    - `icon_path.dart.txt`
+    - `individual_tab_theming.dart.txt`
+    - `keep_alive.dart.txt`
+    - `leading.dart.txt`
+    - `max_tab_size.dart.txt`
+    - `...` (+0 dirs, +11 files)
+  - `MultiSplitView/` (16)
+    - `anti_aliasing_workaround.md`
+    - `area_flex.md`
+    - `area_size.md`
+    - `area_widget.md`
+    - `axis.md`
+    - `divider_customization.md`
+    - `divider_listener.dart.txt`
+    - `divider_push_mode.dart.txt`
+    - `divider_tap_gestures.dart.txt`
+    - `inconsistency_fix_size_overflow.md`
+    - `inconsistency_fix_size_underflow.md`
+    - `inconsistency_fix_zero_flex.md`
+    - `...` (+0 dirs, +4 files)
+  - `cpp_opengl_flutter_bridge.md`
+  - `feature_checklist.md`
+  - `flutter_docking.md`
+  - `flutter_guidance.md`
+  - `index.md`
+- `lib/` (44)
   - `features/` (27)
     - `toolbar/` (7)
       - `domain/` (3)
@@ -202,24 +234,25 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_panel_state.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (14)
+  - `shared/` (15)
     - `engine/` (5)
       - `brush_settings.dart`
       - `brush_settings_service.dart`
       - `engine_input.dart`
       - `engine_service.dart`
       - `engine_texture_controller.dart`
+    - `theme/` (5)
+      - `app_colors.dart`
+      - `app_dimensions.dart`
+      - `app_typography.dart`
+      - `editor_scale.dart`
+      - `icons.dart`
     - `ui/` (5)
       - `app_icon_button.dart`
       - `editor_icon_slot.dart`
       - `editor_panel_header.dart`
       - `editor_tab_button.dart`
       - `section_label.dart`
-    - `theme/` (4)
-      - `app_colors.dart`
-      - `app_dimensions.dart`
-      - `app_typography.dart`
-      - `icons.dart`
   - `main.dart`
   - `app.dart`
 - `assets/` (26)
@@ -282,11 +315,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `test_helpers/` (1)
     - `app_harness.dart`
   - `widget_test.dart`
-- `docs/` (4)
-  - `cpp_opengl_flutter_bridge.md`
-  - `feature_checklist.md`
-  - `flutter_guidance.md`
-  - `index.md`
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`

@@ -14,7 +14,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 class DockedEditorShell extends ConsumerStatefulWidget {
-  const DockedEditorShell({super.key});
+  const DockedEditorShell({super.key, this.scale = 1.0});
+
+  final double scale;
 
   @override
   ConsumerState<DockedEditorShell> createState() => _DockedEditorShellState();
@@ -24,6 +26,8 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
   late DockingLayout _layout;
   EditorDockState? _lastDockState;
   String? _lastViewportTitle;
+  double? _lastScale;
+  Size? _lastWindowSize;
 
   @override
   void initState() {
@@ -36,6 +40,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     );
     _lastDockState = initialState;
     _lastViewportTitle = initialViewportTitle;
+    _lastScale = widget.scale;
     _layout = _buildLayout(initialState, initialViewportTitle);
   }
 
@@ -47,19 +52,28 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         (state) => state.activeComposition.title,
       ),
     );
+    final windowSize = MediaQuery.sizeOf(context);
     if (_lastDockState != dockState ||
-        _lastViewportTitle != viewportWindowTitle) {
+        _lastViewportTitle != viewportWindowTitle ||
+        _lastScale != widget.scale ||
+        _lastWindowSize != windowSize) {
       _layout = _buildLayout(dockState, viewportWindowTitle);
       _lastDockState = dockState;
       _lastViewportTitle = viewportWindowTitle;
+      _lastScale = widget.scale;
+      _lastWindowSize = windowSize;
     }
+
     final colors = shadcn.ColorScheme.of(context);
     return MultiSplitViewTheme(
       data: MultiSplitViewThemeData(
-        dividerThickness: 2,
-        dividerPainter: DividerPainters.background(
-          color: colors.background,
+        dividerThickness: AppDims.dividerAreaThickness,
+        dividerHandleBuffer: AppDims.dividerInvisibleThickness,
+        dividerPainter: DividerPainters.centerLine(
+          color: colors.background.withValues(alpha: 0.95),
           highlightedColor: colors.toolHovered,
+          thickness: AppDims.dividerThickness,
+          highlightedThickness: AppDims.dividerHighlightThickness,
         ),
       ),
       child: TabbedViewTheme(
@@ -69,7 +83,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
             maximizeIcon: IconProvider.data(m.Icons.crop_square),
             restoreIcon: IconProvider.data(m.Icons.filter_none),
           ),
-          child: Docking(layout: _layout),
+          child: Docking(layout: _layout, antiAliasingWorkaround: true),
         ),
       ),
     );
@@ -83,7 +97,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         ? DockingItem(
             id: EditorDockPanelId.tools,
             name: 'Tools',
-            widget: const Toolbar(),
+            widget: Toolbar(),
           )
         : null;
     final viewport = state.viewportVisible
@@ -97,7 +111,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         ? DockingItem(
             id: EditorDockPanelId.properties,
             name: 'Properties',
-            widget: const RightSidebar(),
+            widget: RightSidebar(),
           )
         : null;
     final timeline = state.timelineVisible
@@ -126,7 +140,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
       final rootColumn = DockingColumn([topArea, timeline], weight: 1);
       rootColumn.controller.areas = [
         Area(),
-        Area(size: AppDims.timelinePanelHeight),
+        Area(size: AppDims.timelinePanelHeight * widget.scale),
       ];
       root = rootColumn;
     } else {
@@ -141,9 +155,9 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     for (final child in children) {
       final id = child.id;
       if (id == EditorDockPanelId.tools) {
-        areas.add(Area(size: AppDims.toolbarWidth));
+        areas.add(Area(size: AppDims.toolbarWidth * widget.scale));
       } else if (id == EditorDockPanelId.properties) {
-        areas.add(Area(size: AppDims.rightPanelSidebarWidth));
+        areas.add(Area(size: AppDims.rightPanelSidebarWidth * widget.scale));
       } else {
         areas.add(Area());
       }
@@ -164,9 +178,9 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         border: m.Border(bottom: m.BorderSide(color: borderColor, width: 1)),
         buttonsAreaDecoration: m.BoxDecoration(color: tabBarColor),
         buttonsAreaPadding: const EdgeInsets.symmetric(horizontal: 2),
-        buttonPadding: const EdgeInsets.all(4),
-        buttonsGap: 2,
-        buttonIconSize: 13,
+        buttonPadding: const EdgeInsets.all(3),
+        buttonsGap: 1,
+        buttonIconSize: 12,
         normalButtonColor: iconColor,
         hoverButtonColor: textColor,
         normalButtonBackground: m.BoxDecoration(
@@ -180,16 +194,16 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
       ),
       tab: TabThemeData(
         textStyle: m.TextStyle(
-          fontSize: 12,
+          fontSize: 11,
           color: textColor,
           fontWeight: m.FontWeight.w500,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         paddingWithoutButton: const EdgeInsets.symmetric(
           horizontal: 8,
-          vertical: 6,
+          vertical: 5,
         ),
-        margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+        margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
         decoration: m.BoxDecoration(
           color: tabBarColor,
           borderRadius: m.BorderRadius.circular(AppDims.radiusSm),
@@ -211,8 +225,8 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         normalButtonColor: iconColor,
         hoverButtonColor: textColor,
         buttonPadding: const EdgeInsets.all(2),
-        buttonsGap: 2,
-        buttonIconSize: 13,
+        buttonsGap: 1,
+        buttonIconSize: 12,
         normalButtonBackground: m.BoxDecoration(
           color: m.Colors.transparent,
           borderRadius: m.BorderRadius.circular(AppDims.radiusSm),
@@ -231,6 +245,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         menuItemPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         dividerColor: borderColor,
+        dividerThickness: 1,
         color: colors.panel,
         hoverColor: colors.toolHovered,
         border: m.Border.all(color: borderColor, width: 1),

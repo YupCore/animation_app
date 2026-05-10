@@ -10,6 +10,8 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  exclude:
+    - third_party/**
   plugins:
     - riverpod_lint
 

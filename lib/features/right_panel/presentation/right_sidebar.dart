@@ -29,7 +29,9 @@ ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
 }
 
 class RightSidebar extends ConsumerStatefulWidget {
-  const RightSidebar({super.key});
+  const RightSidebar({super.key, this.width});
+
+  final double? width;
 
   @override
   ConsumerState<RightSidebar> createState() => _RightSidebarState();
@@ -72,7 +74,7 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
     ref.read(rightPanelBrushControllerProvider.notifier).initializeIfReady();
 
     return SizedBox(
-      width: AppDims.rightPanelSidebarWidth,
+      width: widget.width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

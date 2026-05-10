@@ -11,14 +11,19 @@ class AnimationApp extends StatelessWidget {
       title: 'Animation App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(
-        colorScheme: ColorSchemes.darkZinc,
+        colorScheme: ColorSchemes.darkSlate,
         platform: TargetPlatform.windows,
+        radius: 0.35,
+        scaling: 1.0,
+        density: Density.compactDensity,
+        surfaceOpacity: 0.96,
+        surfaceBlur: 4,
         typography: Typography.geist(
-          sans: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
-          base: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
+          sans: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w400),
+          base: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w400),
           textSmall: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w400,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -26,4 +31,3 @@ class AnimationApp extends StatelessWidget {
     );
   }
 }
-

@@ -11,6 +11,12 @@ class AppDims {
   static const double topBarHeight = 45;
   static const double shellBottomBarHeight = 34;
 
+  // Shell tabs.
+  static const double dividerAreaThickness = 2;
+  static const double dividerThickness = 1;
+  static const double dividerHighlightThickness = 3;
+  static const double dividerInvisibleThickness = 4;
+
   // Sidebars and panes.
   static const double toolbarWidth = 150;
   static const double rightPanelSidebarWidth = 500;
