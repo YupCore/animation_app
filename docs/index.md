@@ -16,6 +16,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
 - `test/` (16): Flutter widget and controller tests
+- `third_party/` (14)
 - `.codex/` (2)
 - `.gitignore` (1)
 - `.gitmodules` (1)
@@ -28,8 +29,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `extract_icons.py` (1)
 - `llms/` (1): local reference docs used by agents
 - `pubspec.lock` (1)
-- `pubspec.yaml` (1)
-- `...` (+2 root entries)
+- `...` (+3 root entries)
 
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
@@ -315,6 +315,24 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `test_helpers/` (1)
     - `app_harness.dart`
   - `widget_test.dart`
+- `third_party/` (14)
+  - `multi_split_view/` (14)
+    - `lib/` (12)
+      - `src/` (11)
+        - `internal/` (2)
+          - `...` (0 dirs, 2 files)
+        - `area.dart`
+        - `controller.dart`
+        - `divider_painter.dart`
+        - `divider_tap_typedefs.dart`
+        - `divider_widget.dart`
+        - `multi_split_view.dart`
+        - `theme_data.dart`
+        - `theme_widget.dart`
+        - `typedefs.dart`
+      - `multi_split_view.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`
