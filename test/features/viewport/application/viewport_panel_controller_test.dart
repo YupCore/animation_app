@@ -110,4 +110,44 @@ void main() {
     expect(state.transform.manualScale, closeTo(0.5, 0.0001));
     expect(state.transform.pan, const Offset(24, 12));
   });
+
+  test('ViewportPanelController zoomAt snaps near actual size', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.zoomAt(
+      anchor: const Offset(480, 270),
+      viewportSize: const Size(960, 540),
+      zoomFactor: 2.02,
+    );
+
+    final state = container.read(viewportPanelControllerProvider);
+    expect(state.transform.zoomMode, ViewportZoomMode.manual);
+    expect(state.transform.manualScale, 1.0);
+  });
+
+  test('ViewportPanelController zoomAt snaps close to fit mode', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.zoomAt(
+      anchor: const Offset(480, 270),
+      viewportSize: const Size(960, 540),
+      zoomFactor: 2.0,
+    );
+    notifier.panBy(
+      delta: const Offset(20, 10),
+      viewportSize: const Size(960, 540),
+    );
+    notifier.zoomAt(
+      anchor: const Offset(480, 270),
+      viewportSize: const Size(960, 540),
+      zoomFactor: 0.51,
+    );
+
+    final state = container.read(viewportPanelControllerProvider);
+    expect(state.transform.zoomMode, ViewportZoomMode.fit);
+    expect(state.transform.manualScale, 1.0);
+    expect(state.transform.pan, Offset.zero);
+  });
 }

@@ -51,11 +51,11 @@ extension EditorColors on ColorScheme {
   Color get editorSliderTrackDisabled => _surface(this, 0.22);
   Color get editorSliderValueDisabled => _surface(this, 0.44);
   Color get editorSliderThumb => foreground;
-  Color get editorSwitchTrackActive =>
-      _accentSurface(primary, Colors.white, 0.16);
+  Color get editorSwitchTrackActive => _accentSurface(primary, chart1, 0.88);
   Color get editorSwitchTrackInactive => _surface(this, 0.26);
-  Color get editorSwitchThumbActive => Colors.white;
-  Color get editorSwitchThumbInactive => _surface(this, 0.82);
+  Color get editorSwitchThumbActive =>
+      _accentSurface(primary, foreground, 0.64);
+  Color get editorSwitchThumbInactive => _surface(this, 0.72);
   Color get editorCheckboxBackground => editorControlSurfaceRaised;
   Color get editorCheckboxBorder => editorControlBorderStrong;
   Color get editorCheckboxActive => primary;

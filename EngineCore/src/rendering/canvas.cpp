@@ -465,6 +465,21 @@ namespace AnimationAPP {
         return speed / (speed + SPEED_NORMALIZE_FACTOR);
     }
 
+    static float computeSampleSpacingAlpha(float baseAlpha, float sampleDistance, float brushSize) {
+        // Dense input should stay crisp. Sparse canvas-space input is usually
+        // produced by zoomed-out drawing or very fast pointer movement, where
+        // raw samples otherwise form visible stair steps in the committed
+        // stroke.
+        const float denseDistance = std::max(1.0f, brushSize * 0.20f);
+        const float sparseDistance = std::max(denseDistance + 1.0f, brushSize * 1.25f);
+        const float sparseT = glm::clamp(
+            (sampleDistance - denseDistance) / (sparseDistance - denseDistance),
+            0.0f,
+            1.0f);
+        const float spacingAlphaLimit = glm::mix(1.0f, 0.42f, sparseT);
+        return std::min(baseAlpha, spacingAlphaLimit);
+    }
+
     static float computeStartFadeMultiplier(float distanceFromStart, const FadeSettings& fade, float brushSize) {
         if (fade.fadeDistance <= 0.0f || std::abs(fade.start - 1.0f) < 0.001f) {
             return fade.start; // No fade or start is already 1.0
@@ -1018,6 +1033,12 @@ namespace AnimationAPP {
 
             float targetDt = 1.0f / TARGET_SMOOTHING_FPS;
             float adjustedAlpha = 1.0f - std::pow(1.0f - baseAlpha, dt / targetDt);
+            const float brushSize = std::max(
+                1.0f,
+                m_brushSettings.size.compute(
+                    getInputValue(m_brushSettings.size.source, point.pressure, 0.0f, glm::length(point.tilt))));
+            const float sampleDistance = glm::distance(m_filteredPos, point.position);
+            adjustedAlpha = computeSampleSpacingAlpha(adjustedAlpha, sampleDistance, brushSize);
 
             m_filteredPos = glm::mix(m_filteredPos, point.position, adjustedAlpha);
         }

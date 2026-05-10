@@ -51,7 +51,7 @@ class EditorComponentThemes extends StatelessWidget {
                 inactiveColor: colors.editorSwitchTrackInactive,
                 activeThumbColor: colors.editorSwitchThumbActive,
                 inactiveThumbColor: colors.editorSwitchThumbInactive,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppDims.radius),
               ),
               child: ComponentTheme<CheckboxTheme>(
                 data: CheckboxTheme(

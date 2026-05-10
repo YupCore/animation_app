@@ -4,6 +4,7 @@ import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -251,7 +252,7 @@ class BrushBoolField extends StatelessWidget {
       label: label,
       child: Align(
         alignment: Alignment.centerRight,
-        child: Switch(
+        child: EditorSwitch(
           key: Key('brush-bool-$label'),
           value: value,
           onChanged: onChanged,

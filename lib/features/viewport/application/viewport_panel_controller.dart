@@ -11,6 +11,8 @@ part 'viewport_panel_controller.g.dart';
 class ViewportPanelController extends _$ViewportPanelController {
   static const double minManualScale = 0.02;
   static const double maxManualScale = 8.0;
+  static const double fitSnapFraction = 0.035;
+  static const double actualSizeSnapFraction = 0.035;
 
   @override
   ViewportPanelState build() => ViewportPanelState.initial();
@@ -110,12 +112,29 @@ class ViewportPanelController extends _$ViewportPanelController {
       return;
     }
 
-    final nextScale = (currentScale * zoomFactor).clamp(
+    var nextScale = (currentScale * zoomFactor).clamp(
       minManualScale,
       maxManualScale,
     );
     if ((nextScale - currentScale).abs() < 0.0001) {
       return;
+    }
+
+    final fitDistance =
+        ((nextScale - metrics.fitScale).abs() / metrics.fitScale).abs();
+    if (fitDistance <= fitSnapFraction) {
+      state = state.copyWith(
+        transform: state.transform.copyWith(
+          zoomMode: ViewportZoomMode.fit,
+          manualScale: 1.0,
+          pan: Offset.zero,
+        ),
+      );
+      return;
+    }
+
+    if ((nextScale - 1.0).abs() <= actualSizeSnapFraction) {
+      nextScale = 1.0;
     }
 
     final canvasPoint = mapViewportToCanvas(
