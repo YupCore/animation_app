@@ -10,12 +10,12 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (48): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (44): repo guidance and generated project index
-- `lib/` (44): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
-- `test/` (16): Flutter widget and controller tests
+- `test/` (17): Flutter widget and controller tests
 - `third_party/` (14)
 - `.codex/` (2)
 - `.gitignore` (1)
@@ -150,6 +150,81 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
+- `lib/` (48)
+  - `features/` (29)
+    - `right_panel/` (8)
+      - `presentation/` (4)
+        - `brush_controls/` (2)
+          - `...` (0 dirs, 2 files)
+        - `brush_properties_panel.dart`
+        - `right_sidebar.dart`
+      - `application/` (2)
+        - `right_panel_brush_controller.dart`
+        - `right_panel_controller.dart`
+      - `domain/` (2)
+        - `right_panel_brush_state.dart`
+        - `right_panel_state.dart`
+    - `toolbar/` (7)
+      - `domain/` (3)
+        - `color_state.dart`
+        - `toolbar_models.dart`
+        - `toolbar_state.dart`
+      - `presentation/` (2)
+        - `color_picker_panel.dart`
+        - `toolbar.dart`
+      - `application/` (1)
+        - `toolbar_controller.dart`
+      - `data/` (1)
+        - `toolbar_repository.dart`
+    - `timeline/` (6)
+      - `presentation/` (3)
+        - `timeline_area.dart`
+        - `timeline_panel.dart`
+        - `track_names_panel.dart`
+      - `domain/` (2)
+        - `timeline_models.dart`
+        - `timeline_panel_state.dart`
+      - `application/` (1)
+        - `timeline_panel_controller.dart`
+    - `editor_shell/` (5)
+      - `presentation/` (3)
+        - `docked_editor_shell.dart`
+        - `main_window.dart`
+        - `top_panel.dart`
+      - `application/` (1)
+        - `editor_dock_controller.dart`
+      - `domain/` (1)
+        - `editor_dock_models.dart`
+    - `viewport/` (3)
+      - `application/` (1)
+        - `viewport_panel_controller.dart`
+      - `domain/` (1)
+        - `viewport_panel_state.dart`
+      - `presentation/` (1)
+        - `viewport_panel.dart`
+  - `shared/` (17)
+    - `theme/` (6)
+      - `app_colors.dart`
+      - `app_dimensions.dart`
+      - `app_typography.dart`
+      - `editor_component_themes.dart`
+      - `editor_scale.dart`
+      - `icons.dart`
+    - `ui/` (6)
+      - `app_icon_button.dart`
+      - `app_tooltip.dart`
+      - `editor_icon_slot.dart`
+      - `editor_panel_header.dart`
+      - `editor_tab_button.dart`
+      - `section_label.dart`
+    - `engine/` (5)
+      - `brush_settings.dart`
+      - `brush_settings_service.dart`
+      - `engine_input.dart`
+      - `engine_service.dart`
+      - `engine_texture_controller.dart`
+  - `main.dart`
+  - `app.dart`
 - `docs/` (44)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
@@ -184,77 +259,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_docking.md`
   - `flutter_guidance.md`
   - `index.md`
-- `lib/` (44)
-  - `features/` (27)
-    - `toolbar/` (7)
-      - `domain/` (3)
-        - `color_state.dart`
-        - `toolbar_models.dart`
-        - `toolbar_state.dart`
-      - `presentation/` (2)
-        - `color_picker_panel.dart`
-        - `toolbar.dart`
-      - `application/` (1)
-        - `toolbar_controller.dart`
-      - `data/` (1)
-        - `toolbar_repository.dart`
-    - `right_panel/` (6)
-      - `application/` (2)
-        - `right_panel_brush_controller.dart`
-        - `right_panel_controller.dart`
-      - `domain/` (2)
-        - `right_panel_brush_state.dart`
-        - `right_panel_state.dart`
-      - `presentation/` (2)
-        - `brush_properties_panel.dart`
-        - `right_sidebar.dart`
-    - `timeline/` (6)
-      - `presentation/` (3)
-        - `timeline_area.dart`
-        - `timeline_panel.dart`
-        - `track_names_panel.dart`
-      - `domain/` (2)
-        - `timeline_models.dart`
-        - `timeline_panel_state.dart`
-      - `application/` (1)
-        - `timeline_panel_controller.dart`
-    - `editor_shell/` (5)
-      - `presentation/` (3)
-        - `docked_editor_shell.dart`
-        - `main_window.dart`
-        - `top_panel.dart`
-      - `application/` (1)
-        - `editor_dock_controller.dart`
-      - `domain/` (1)
-        - `editor_dock_models.dart`
-    - `viewport/` (3)
-      - `application/` (1)
-        - `viewport_panel_controller.dart`
-      - `domain/` (1)
-        - `viewport_panel_state.dart`
-      - `presentation/` (1)
-        - `viewport_panel.dart`
-  - `shared/` (15)
-    - `engine/` (5)
-      - `brush_settings.dart`
-      - `brush_settings_service.dart`
-      - `engine_input.dart`
-      - `engine_service.dart`
-      - `engine_texture_controller.dart`
-    - `theme/` (5)
-      - `app_colors.dart`
-      - `app_dimensions.dart`
-      - `app_typography.dart`
-      - `editor_scale.dart`
-      - `icons.dart`
-    - `ui/` (5)
-      - `app_icon_button.dart`
-      - `editor_icon_slot.dart`
-      - `editor_panel_header.dart`
-      - `editor_tab_button.dart`
-      - `section_label.dart`
-  - `main.dart`
-  - `app.dart`
 - `assets/` (26)
   - `icons/` (26)
 - `android/` (19)
@@ -279,15 +283,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `CMakeLists.txt`
   - `CMakeLists.txt`
   - `.gitignore`
-- `test/` (16)
-  - `features/` (13)
-    - `right_panel/` (4)
+- `test/` (17)
+  - `features/` (14)
+    - `right_panel/` (5)
+      - `presentation/` (3)
+        - `brush_properties_panel_widget_test.dart`
+        - `right_sidebar_properties_widget_test.dart`
+        - `right_sidebar_widget_test.dart`
       - `application/` (2)
         - `right_panel_brush_controller_test.dart`
         - `right_panel_controller_test.dart`
-      - `presentation/` (2)
-        - `right_sidebar_properties_widget_test.dart`
-        - `right_sidebar_widget_test.dart`
     - `toolbar/` (3)
       - `application/` (1)
         - `toolbar_controller_test.dart`
