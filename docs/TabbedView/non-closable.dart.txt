@@ -1,0 +1,4 @@
+final TabbedViewController _controller = TabbedViewController([
+  TabData(id: 'c', text: 'Closable'),
+  TabData(id: 'nc', text: 'Non-closable', closable: false)
+]);

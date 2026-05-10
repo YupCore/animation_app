@@ -1,0 +1,20 @@
+return TabbedView(
+    controller: _controller,
+    tabsAreaButtonsBuilder: (context, tabsCount) {
+      List<TabButton> buttons = [];
+      buttons
+          .add(TabButton.icon(IconProvider.data(Icons.add), onPressed: () {
+        int millisecond = DateTime.now().millisecondsSinceEpoch;
+        _controller.addTab(TabData(id: Object(), text: '$millisecond'));
+      }));
+      if (tabsCount > 0) {
+        buttons.add(
+            TabButton.icon(IconProvider.data(Icons.delete), onPressed: () {
+          final int? selectedIndex = _controller.selectedIndex;
+          if (selectedIndex != null) {
+            _controller.removeTab(selectedIndex);
+          }
+        }));
+      }
+      return buttons;
+    });

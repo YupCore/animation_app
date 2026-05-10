@@ -1,0 +1,19 @@
+final TabbedViewController _controller = TabbedViewController([
+  TabData(
+      id: 't',
+      text: 'TextField',
+      view: Padding(
+          child: TextField(
+              decoration: InputDecoration(
+                  isDense: true, border: OutlineInputBorder())),
+          padding: EdgeInsets.all(8))),
+  TabData(
+      id: 'tka',
+      text: 'TextField (keepAlive)',
+      view: Padding(
+          child: TextField(
+              decoration: InputDecoration(
+                  isDense: true, border: OutlineInputBorder())),
+          padding: EdgeInsets.all(8)),
+      keepAlive: true)
+]);

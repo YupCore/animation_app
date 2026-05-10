@@ -1,0 +1,11 @@
+final TabbedViewController _controller = TabbedViewController([
+  TabData(id: 'tab1', text: 'Tab 1'),
+  TabData(id: 'tab2', text: 'Tab 2'),
+  TabData(id: 'tab3', text: 'Tab 3')
+], onTabSelected: (TabSelection? selection) {
+  if (selection == null) {
+    print('selection cleared');
+  } else {
+    print('${selection.tab.text} selected');
+  }
+});

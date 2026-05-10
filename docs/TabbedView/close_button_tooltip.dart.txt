@@ -1,0 +1,3 @@
+return TabbedView(
+    controller: _controller,
+    closeButtonTooltip: 'Click here to close the tab');

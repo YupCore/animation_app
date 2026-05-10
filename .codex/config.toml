@@ -5,5 +5,18 @@ cwd = "D:/source/animation_app/EngineCore"
 startup_timeout_sec = 20
 tool_timeout_sec = 60
 
+[mcp_servers.chrome-devtools]
+command = "cmd"
+args = [
+    "/c",
+    "npx",
+    "-y",
+    "chrome-devtools-mcp@latest",
+	"--no-usage-statistics",
+	"--no-performance-crux"
+]
+env = { SystemRoot="C:\\Windows", PROGRAMFILES="C:\\Program Files", CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS = "1" }
+startup_timeout_ms = 20_000
+
 [features]
 codex_hooks = true

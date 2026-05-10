@@ -1,0 +1,13 @@
+class Example extends StatelessWidget {
+  const Example({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    MultiSplitView multiSplitView = MultiSplitView(initialAreas: [
+      Area(builder: (context, area) => Draft.blue()),
+      Area(builder: (context, area) => Draft.yellow()),
+      Area(builder: (context, area) => Draft.green())
+    ], onDividerDragUpdate: (index) => print('divider index: $index'));
+    return multiSplitView;
+  }
+}
