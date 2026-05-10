@@ -3,6 +3,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_dock_models.da
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -22,21 +23,35 @@ class DockedEditorShell extends ConsumerStatefulWidget {
 class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
   late DockingLayout _layout;
   EditorDockState? _lastDockState;
+  String? _lastViewportTitle;
 
   @override
   void initState() {
     super.initState();
     final initialState = ref.read(editorDockControllerProvider);
+    final initialViewportTitle = ref.read(
+      viewportPanelControllerProvider.select(
+        (state) => state.activeComposition.title,
+      ),
+    );
     _lastDockState = initialState;
-    _layout = _buildLayout(initialState);
+    _lastViewportTitle = initialViewportTitle;
+    _layout = _buildLayout(initialState, initialViewportTitle);
   }
 
   @override
   Widget build(BuildContext context) {
     final dockState = ref.watch(editorDockControllerProvider);
-    if (_lastDockState != dockState) {
-      _layout = _buildLayout(dockState);
+    final viewportWindowTitle = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => state.activeComposition.title,
+      ),
+    );
+    if (_lastDockState != dockState ||
+        _lastViewportTitle != viewportWindowTitle) {
+      _layout = _buildLayout(dockState, viewportWindowTitle);
       _lastDockState = dockState;
+      _lastViewportTitle = viewportWindowTitle;
     }
     final colors = shadcn.ColorScheme.of(context);
     return MultiSplitViewTheme(
@@ -60,21 +75,21 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     );
   }
 
-  DockingLayout _buildLayout(EditorDockState state) {
+  DockingLayout _buildLayout(
+    EditorDockState state,
+    String viewportWindowTitle,
+  ) {
     final tools = state.toolsVisible
         ? DockingItem(
             id: EditorDockPanelId.tools,
             name: 'Tools',
-            weight: 0,
-            minimalSize: AppDims.toolbarWidth,
             widget: const Toolbar(),
           )
         : null;
     final viewport = state.viewportVisible
         ? DockingItem(
             id: EditorDockPanelId.viewport,
-            name: 'Viewport',
-            weight: 1,
+            name: viewportWindowTitle,
             widget: const ViewportPanel(),
           )
         : null;
@@ -82,8 +97,6 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         ? DockingItem(
             id: EditorDockPanelId.properties,
             name: 'Properties',
-            weight: 0,
-            minimalSize: AppDims.rightPanelSidebarWidth,
             widget: const RightSidebar(),
           )
         : null;
@@ -91,8 +104,6 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
         ? DockingItem(
             id: EditorDockPanelId.timeline,
             name: 'Timeline',
-            weight: 0,
-            minimalSize: AppDims.timelinePanelHeight,
             widget: const TimelinePanel(),
           )
         : null;
@@ -103,19 +114,41 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
 
     DockingArea? topArea;
     if (topRowChildren.length >= 2) {
-      topArea = DockingRow(topRowChildren, weight: 1);
+      final topRow = DockingRow(topRowChildren, weight: 1);
+      topRow.controller.areas = _buildTopRowAreas(topRowChildren);
+      topArea = topRow;
     } else if (topRowChildren.isNotEmpty) {
       topArea = topRowChildren.first;
     }
 
     DockingArea? root;
     if (timeline != null && topArea != null) {
-      root = DockingColumn([topArea, timeline], weight: 1);
+      final rootColumn = DockingColumn([topArea, timeline], weight: 1);
+      rootColumn.controller.areas = [
+        Area(),
+        Area(size: AppDims.timelinePanelHeight),
+      ];
+      root = rootColumn;
     } else {
       root = topArea ?? timeline;
     }
 
     return DockingLayout(root: root);
+  }
+
+  List<Area> _buildTopRowAreas(List<DockingArea> children) {
+    final areas = <Area>[];
+    for (final child in children) {
+      final id = child.id;
+      if (id == EditorDockPanelId.tools) {
+        areas.add(Area(size: AppDims.toolbarWidth));
+      } else if (id == EditorDockPanelId.properties) {
+        areas.add(Area(size: AppDims.rightPanelSidebarWidth));
+      } else {
+        areas.add(Area());
+      }
+    }
+    return areas;
   }
 
   TabbedViewThemeData _buildTabbedTheme(shadcn.ColorScheme colors) {

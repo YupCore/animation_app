@@ -8,14 +8,35 @@ class ViewportPanelController extends _$ViewportPanelController {
   @override
   ViewportPanelState build() => ViewportPanelState.initial();
 
-  void setActiveTab(ViewportTabId tab) {
-    if (state.activeTab == tab) {
+  void setActiveComposition(String compositionId) {
+    if (state.activeCompositionId == compositionId) {
       return;
     }
-    final next = state.copyWith(activeTab: tab);
+    if (!state.compositions.any(
+      (composition) => composition.id == compositionId,
+    )) {
+      return;
+    }
+    final next = state.copyWith(activeCompositionId: compositionId);
     if (identical(next, state)) {
       return;
     }
     state = next;
+  }
+
+  void addComposition(String title) {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      return;
+    }
+    final nextId = 'comp-${state.compositions.length + 1}';
+    final nextCompositions = [
+      ...state.compositions,
+      ViewportComposition(id: nextId, title: trimmedTitle),
+    ];
+    state = state.copyWith(
+      compositions: nextCompositions,
+      activeCompositionId: nextId,
+    );
   }
 }

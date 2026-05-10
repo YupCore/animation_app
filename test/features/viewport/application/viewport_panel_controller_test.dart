@@ -4,28 +4,47 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('ViewportPanelController keeps typed active tab updates', () {
-    final container = ProviderContainer.test();
-
-    container
-        .read(viewportPanelControllerProvider.notifier)
-        .setActiveTab(ViewportTabId.composition1);
-
-    expect(
-      container.read(viewportPanelControllerProvider).activeTab,
-      ViewportTabId.composition1,
-    );
-  });
-
-  test('ViewportPanelController ignores duplicate active tab writes', () {
+  test('ViewportPanelController sets active composition by id', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
 
-    notifier.setActiveTab(ViewportTabId.composition1);
+    notifier.addComposition('Composition 2');
+    notifier.setActiveComposition('comp-1');
 
     expect(
-      container.read(viewportPanelControllerProvider).activeTab,
-      ViewportTabId.composition1,
+      container.read(viewportPanelControllerProvider).activeCompositionId,
+      'comp-1',
     );
   });
+
+  test('ViewportPanelController ignores unknown composition id', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+    final initial = container.read(viewportPanelControllerProvider);
+
+    notifier.setActiveComposition('unknown-id');
+
+    expect(
+      container.read(viewportPanelControllerProvider).activeCompositionId,
+      initial.activeCompositionId,
+    );
+  });
+
+  test(
+    'ViewportPanelController addComposition appends and selects new one',
+    () {
+      final container = ProviderContainer.test();
+      final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+      notifier.addComposition('Composition 2');
+
+      final state = container.read(viewportPanelControllerProvider);
+      expect(state.compositions.length, 2);
+      expect(state.activeComposition.title, 'Composition 2');
+      expect(
+        state.compositions.last,
+        isA<ViewportComposition>().having((c) => c.id, 'id', 'comp-2'),
+      );
+    },
+  );
 }

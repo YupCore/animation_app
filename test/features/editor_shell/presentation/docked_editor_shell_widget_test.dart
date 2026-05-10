@@ -5,6 +5,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_dock_models.da
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,8 @@ void main() {
     expect(find.byType(ViewportPanel), findsOneWidget);
     expect(find.byType(RightSidebar), findsOneWidget);
     expect(find.byType(TimelinePanel), findsOneWidget);
+    expect(find.text('Composition 1'), findsOneWidget);
+    expect(find.text('Viewport'), findsNothing);
   });
 
   testWidgets('docked editor shell hides panels when toggled', (tester) async {
@@ -59,5 +62,23 @@ void main() {
     final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
     expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
     expect(timelineHeight, greaterThan(200));
+  });
+
+  testWidgets('viewport window title follows active composition', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+
+    final viewportController = container.read(
+      viewportPanelControllerProvider.notifier,
+    );
+    viewportController.addComposition('Precomp A');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Precomp A'), findsOneWidget);
+    expect(find.text('Composition 1'), findsNothing);
   });
 }

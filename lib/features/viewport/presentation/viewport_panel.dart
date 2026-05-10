@@ -1,17 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_texture_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
-import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:animation_app/shared/theme/app_typography.dart';
-import 'package:animation_app/shared/ui/editor_panel_header.dart';
-import 'package:animation_app/shared/ui/editor_tab_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -124,9 +118,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final activeTab = ref.watch(
-      viewportPanelControllerProvider.select((s) => s.activeTab),
-    );
     final textureId = ref.watch(engineTextureIdProvider);
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -149,12 +140,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _CompositionBar(
-          activeTab: activeTab,
-          onTabChanged: (tab) => ref
-              .read(viewportPanelControllerProvider.notifier)
-              .setActiveTab(tab),
-        ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -221,60 +206,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _CompositionBar extends StatelessWidget {
-  final ViewportTabId activeTab;
-  final ValueChanged<ViewportTabId> onTabChanged;
-
-  const _CompositionBar({required this.activeTab, required this.onTabChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-
-    return EditorPanelHeader(
-      height: AppDims.editorTabBarHeight,
-      color: colors.compBar,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDims.gapLg,
-        vertical: AppDims.radius,
-      ),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: EditorTabButton(
-          selected: activeTab == ViewportTabId.composition1,
-          onPressed: () => onTabChanged(ViewportTabId.composition1),
-          constraints: const BoxConstraints(
-            minWidth: AppDims.compositionTabMinWidth,
-            minHeight: AppDims.compositionTabHeight,
-            maxHeight: AppDims.compositionTabHeight,
-          ),
-          borderRadius: AppDims.radius,
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadMd),
-          activeColor: colors.compTab,
-          inactiveColor: colors.muted,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'x',
-                textAlign: TextAlign.center,
-                style: context.tabMutedLabelTextStyle,
-              ),
-              const SizedBox(width: AppDims.radius),
-              Text(
-                'Composition 1',
-                textAlign: TextAlign.center,
-                style: context.tabLabelTextStyle,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
