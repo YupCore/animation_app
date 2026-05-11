@@ -1,5 +1,8 @@
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_widgets.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_bool_field.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_parameter_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';

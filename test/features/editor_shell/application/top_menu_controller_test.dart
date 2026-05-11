@@ -166,6 +166,32 @@ void main() {
       expect(engine.loadedPaths, isEmpty);
     },
   );
+
+  test('top menu model enabled flags match controller policy', () {
+    for (final initialized in <bool>[false, true]) {
+      final engine = _FakeEngineService(initialized: initialized);
+      final container = ProviderContainer(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(topMenuControllerProvider);
+      final groups = container.read(topMenuGroupsProvider);
+      for (final group in groups) {
+        for (final item in group.items) {
+          if (item.divider || item.action == null) {
+            continue;
+          }
+          expect(
+            item.enabled,
+            controller.isActionEnabled(item.action!),
+            reason:
+                'Action ${item.action} mismatch for initialized=$initialized',
+          );
+        }
+      }
+    }
+  });
 }
 
 class _FakeProjectFileDialogClient implements ProjectFileDialogClient {

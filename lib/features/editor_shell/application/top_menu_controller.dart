@@ -24,20 +24,8 @@ class TopMenuController {
   final Ref _ref;
 
   bool isActionEnabled(TopMenuActionId action) {
-    switch (action) {
-      case TopMenuActionId.openProject:
-      case TopMenuActionId.saveProject:
-      case TopMenuActionId.saveProjectAs:
-        return _ref.read(engineServiceProvider).initialized;
-      case TopMenuActionId.toggleToolsPanel:
-      case TopMenuActionId.toggleViewportPanel:
-      case TopMenuActionId.toggleTimelinePanel:
-      case TopMenuActionId.togglePropertiesPanel:
-      case TopMenuActionId.toggleMediaPanel:
-      case TopMenuActionId.toggleEffectsPanel:
-      case TopMenuActionId.resetLayout:
-        return true;
-    }
+    final engineInitialized = _ref.read(engineServiceProvider).initialized;
+    return isTopMenuActionEnabled(action, engineInitialized: engineInitialized);
   }
 
   Future<void> run(TopMenuActionId action) async {
