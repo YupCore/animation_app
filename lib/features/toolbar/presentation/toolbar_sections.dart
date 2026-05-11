@@ -1,24 +1,26 @@
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/features/toolbar/presentation/editor_color_adapter.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class ToolbarToolGrid extends StatelessWidget {
-  const ToolbarToolGrid({
-    required this.selectedTool,
-    required this.onToolSelected,
-    super.key,
-  });
+class ToolbarToolGrid extends ConsumerWidget {
+  const ToolbarToolGrid({required this.onToolSelected, super.key});
 
-  final ToolId selectedTool;
   final ValueChanged<ToolId> onToolSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selectedTool = ref.watch(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+
     return Wrap(
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
@@ -36,24 +38,28 @@ class ToolbarToolGrid extends StatelessWidget {
   }
 }
 
-class ToolbarColorSection extends StatelessWidget {
+class ToolbarColorSection extends ConsumerWidget {
   const ToolbarColorSection({
-    required this.primary,
-    required this.secondary,
     required this.onPrimaryTap,
     required this.onSecondaryTap,
     required this.onSwap,
     super.key,
   });
 
-  final ColorDerivative primary;
-  final ColorDerivative secondary;
   final void Function(BuildContext context) onPrimaryTap;
   final void Function(BuildContext context) onSecondaryTap;
   final VoidCallback onSwap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorState = ref.watch(
+      toolbarControllerProvider.select(
+        (state) => (state.primary, state.secondary),
+      ),
+    );
+    final primary = colorState.$1.toColorDerivative();
+    final secondary = colorState.$2.toColorDerivative();
+
     return SizedBox(
       height: 92,
       child: Stack(
@@ -64,6 +70,7 @@ class ToolbarColorSection extends StatelessWidget {
             left: 56,
             top: 0,
             child: _ColorSwatch(
+              key: const Key('toolbar-primary-color-swatch'),
               color: primary,
               tooltip: 'Primary color',
               onTap: onPrimaryTap,
@@ -73,6 +80,7 @@ class ToolbarColorSection extends StatelessWidget {
             left: 83,
             top: 29,
             child: _ColorSwatch(
+              key: const Key('toolbar-secondary-color-swatch'),
               color: secondary,
               tooltip: 'Secondary color',
               onTap: onSecondaryTap,
@@ -96,25 +104,28 @@ class ToolbarColorSection extends StatelessWidget {
   }
 }
 
-class ToolbarLastUsedGrid extends StatelessWidget {
-  const ToolbarLastUsedGrid({
-    required this.colors,
-    required this.lastUsed,
-    required this.onTapColor,
-    super.key,
-  });
+class ToolbarLastUsedGrid extends ConsumerWidget {
+  const ToolbarLastUsedGrid({required this.onTapColor, super.key});
 
-  final ColorScheme colors;
-  final List<ColorDerivative> lastUsed;
   final ValueChanged<ColorDerivative> onTapColor;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final lastUsed = ref.watch(
+      toolbarControllerProvider.select((state) => state.lastUsed),
+    );
+    final lastUsedDerivatives = [
+      for (final color in lastUsed) color.toColorDerivative(),
+    ];
+
     return Wrap(
       spacing: AppDims.gapSm,
       runSpacing: AppDims.gapSm,
       children: List.generate(12, (i) {
-        final color = i < lastUsed.length ? lastUsed[i] : null;
+        final color = i < lastUsedDerivatives.length
+            ? lastUsedDerivatives[i]
+            : null;
         return SizedBox.square(
           dimension: AppDims.toolSize,
           child: color != null
@@ -131,6 +142,7 @@ class ToolbarLastUsedGrid extends StatelessWidget {
 
 class _ColorSwatch extends StatelessWidget {
   const _ColorSwatch({
+    super.key,
     required this.color,
     required this.tooltip,
     required this.onTap,

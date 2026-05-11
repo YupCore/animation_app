@@ -4,17 +4,22 @@ import 'package:animation_app/features/right_panel/presentation/brush_sections/b
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const BrushPanelSectionDescriptor strokeFadeBrushSection =
     BrushPanelSectionDescriptor(
       id: 'stroke_fade',
-      build: _buildStrokeFadeBrushSection,
+      widget: Consumer(builder: _buildStrokeFadeBrushSection),
     );
 
-Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
+Widget _buildStrokeFadeBrushSection(
+  BuildContext context,
+  WidgetRef ref,
+  Widget? child,
+) {
   final settings = brushPanelSelect(
-    ctx,
+    ref,
     (s) => (sizeFade: s.sizeFade, opacityFade: s.opacityFade),
   );
 
@@ -41,7 +46,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'sizeFade-start',
                 label: 'Start',
                 value: settings.sizeFade.start,
@@ -53,7 +58,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'sizeFade-end',
                 label: 'End',
                 value: settings.sizeFade.end,
@@ -65,7 +70,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'sizeFade-fadeDistance',
                 label: 'Fade Distance',
                 value: settings.sizeFade.fadeDistance,
@@ -77,7 +82,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'sizeFade-forceFadeOut',
                 label: 'Force Fade Out',
                 value: settings.sizeFade.forceFadeOut,
@@ -96,7 +101,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'opacityFade-start',
                 label: 'Start',
                 value: settings.opacityFade.start,
@@ -108,7 +113,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'opacityFade-end',
                 label: 'End',
                 value: settings.opacityFade.end,
@@ -120,7 +125,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'opacityFade-fadeDistance',
                 label: 'Fade Distance',
                 value: settings.opacityFade.fadeDistance,
@@ -132,7 +137,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'opacityFade-forceFadeOut',
                 label: 'Force Fade Out',
                 value: settings.opacityFade.forceFadeOut,

@@ -54,9 +54,7 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
       width: widget.width,
       child: ColoredBox(
         color: colors.panel,
-        child: RepaintBoundary(
-          child: _RightPanelBody(selectedTool: selectedTool),
-        ),
+        child: _RightPanelBody(selectedTool: selectedTool),
       ),
     );
   }

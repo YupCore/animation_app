@@ -9,17 +9,22 @@ import 'package:animation_app/features/right_panel/presentation/brush_sections/b
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const BrushPanelSectionDescriptor rotationScatterMirrorBrushSection =
     BrushPanelSectionDescriptor(
       id: 'rotation_scatter_mirror',
-      build: _buildRotationScatterMirrorBrushSection,
+      widget: Consumer(builder: _buildRotationScatterMirrorBrushSection),
     );
 
-Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
+Widget _buildRotationScatterMirrorBrushSection(
+  BuildContext context,
+  WidgetRef ref,
+  Widget? child,
+) {
   final settings = brushPanelSelect(
-    ctx,
+    ref,
     (s) => (
       angle: s.angle,
       rotationMode: s.rotationMode,
@@ -40,11 +45,11 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
           value: settings.angle,
           spec: BrushControlSpecs.resolve('angle'),
           onChanged: (next) => brushPanelUpdateDebounced(
-            ctx,
+            ref,
             (current) => current.copyWith(angle: next),
           ),
           onChangeCommitted: (next) =>
-              brushPanelUpdate(ctx, (current) => current.copyWith(angle: next)),
+              brushPanelUpdate(ref, (current) => current.copyWith(angle: next)),
         ),
         BrushEnumField<RotationMode>(
           label: 'Rotation Mode',
@@ -52,12 +57,12 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
           values: RotationMode.values,
           labelBuilder: rotationModeName,
           onChanged: (next) => brushPanelUpdate(
-            ctx,
+            ref,
             (current) => current.copyWith(rotationMode: next),
           ),
         ),
         brushPanelParam(
-          ctx: ctx,
+          ref: ref,
           fieldId: 'rotationAmount',
           label: 'Rotation Amount',
           value: settings.rotationAmount,
@@ -75,7 +80,7 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
                 label: 'Scatter X Axis',
                 value: settings.scatter.axisX,
                 onChanged: (next) => brushPanelUpdate(
-                  ctx,
+                  ref,
                   (current) => current.copyWith(
                     scatter: current.scatter.copyWith(axisX: next),
                   ),
@@ -86,14 +91,14 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
                 label: 'Scatter Y Axis',
                 value: settings.scatter.axisY,
                 onChanged: (next) => brushPanelUpdate(
-                  ctx,
+                  ref,
                   (current) => current.copyWith(
                     scatter: current.scatter.copyWith(axisY: next),
                   ),
                 ),
               ),
               brushPanelParam(
-                ctx: ctx,
+                ref: ref,
                 fieldId: 'scatter.amount',
                 label: 'Scatter Amount',
                 value: settings.scatter.amount,
@@ -116,7 +121,7 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
                 label: 'Mirror Horizontal',
                 value: settings.mirror.horizontalEnabled,
                 onChanged: (next) => brushPanelUpdate(
-                  ctx,
+                  ref,
                   (current) => current.copyWith(
                     mirror: current.mirror.copyWith(horizontalEnabled: next),
                   ),
@@ -127,14 +132,14 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
                 label: 'Mirror Vertical',
                 value: settings.mirror.verticalEnabled,
                 onChanged: (next) => brushPanelUpdate(
-                  ctx,
+                  ref,
                   (current) => current.copyWith(
                     mirror: current.mirror.copyWith(verticalEnabled: next),
                   ),
                 ),
               ),
               brushPanelParam(
-                ctx: ctx,
+                ref: ref,
                 fieldId: 'mirror.sensor',
                 label: 'Mirror Sensor',
                 value: settings.mirror.sensor,

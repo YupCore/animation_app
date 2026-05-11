@@ -5,16 +5,21 @@ import 'package:animation_app/features/right_panel/presentation/brush_sections/b
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const BrushPanelSectionDescriptor maskingBrushSection =
     BrushPanelSectionDescriptor(
       id: 'masking',
-      build: _buildMaskingBrushSection,
+      widget: Consumer(builder: _buildMaskingBrushSection),
     );
 
-Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
-  final settings = brushPanelSelect(ctx, (s) => s.maskingBrush);
+Widget _buildMaskingBrushSection(
+  BuildContext context,
+  WidgetRef ref,
+  Widget? child,
+) {
+  final settings = brushPanelSelect(ref, (s) => s.maskingBrush);
 
   BrushSettings updateMasking(
     BrushSettings current,
@@ -44,7 +49,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
     set,
   }) {
     return brushBool(
-      ctx,
+      ref,
       fieldId: fieldId,
       label: label,
       value: value,
@@ -65,7 +70,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
     set,
   }) {
     return brushParam(
-      ctx,
+      ref,
       fieldId: fieldId,
       label: label,
       value: value,
@@ -87,7 +92,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
     set,
   }) {
     return brushFloat(
-      ctx,
+      ref,
       fieldId: fieldId,
       label: label,
       value: value,
@@ -106,7 +111,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
     set,
   }) {
     return brushEnum<T>(
-      ctx,
+      ref,
       label: label,
       value: value,
       values: values,
@@ -256,7 +261,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'masking-maskMirror-horizontal',
                 label: 'Horizontal',
                 value: settings.maskMirror.horizontalEnabled,
@@ -266,7 +271,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'masking-maskMirror-vertical',
                 label: 'Vertical',
                 value: settings.maskMirror.verticalEnabled,
@@ -276,7 +281,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushParam(
-                ctx,
+                ref,
                 fieldId: 'masking.maskMirror.sensor',
                 label: 'Sensor',
                 value: settings.maskMirror.sensor,

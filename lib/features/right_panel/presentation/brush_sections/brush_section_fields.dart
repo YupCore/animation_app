@@ -3,12 +3,12 @@ import 'package:animation_app/features/right_panel/presentation/brush_controls/b
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_parameter_field.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 BrushParameterField brushPanelParam({
-  required BrushPanelContext ctx,
+  required WidgetRef ref,
   required String fieldId,
   required String label,
   required ParameterSettings value,
@@ -23,13 +23,13 @@ BrushParameterField brushPanelParam({
     label: label,
     value: value,
     baseSpec: baseSpec,
-    onChanged: (next) => brushPanelUpdateDebounced(ctx, onChanged(next)),
-    onChangeCommitted: (next) => brushPanelUpdate(ctx, onChanged(next)),
+    onChanged: (next) => brushPanelUpdateDebounced(ref, onChanged(next)),
+    onChangeCommitted: (next) => brushPanelUpdate(ref, onChanged(next)),
   );
 }
 
 BrushFloatField brushFloat(
-  BrushPanelContext ctx, {
+  WidgetRef ref, {
   required String fieldId,
   required String label,
   required double value,
@@ -42,14 +42,14 @@ BrushFloatField brushFloat(
     value: value,
     spec: BrushControlSpecs.resolve(specId),
     onChanged: (next) =>
-        brushPanelUpdateDebounced(ctx, (current) => set(current, next)),
+        brushPanelUpdateDebounced(ref, (current) => set(current, next)),
     onChangeCommitted: (next) =>
-        brushPanelUpdate(ctx, (current) => set(current, next)),
+        brushPanelUpdate(ref, (current) => set(current, next)),
   );
 }
 
 BrushBoolField brushBool(
-  BrushPanelContext ctx, {
+  WidgetRef ref, {
   required String fieldId,
   required String label,
   required bool value,
@@ -59,12 +59,12 @@ BrushBoolField brushBool(
     fieldId: fieldId,
     label: label,
     value: value,
-    onChanged: (next) => brushPanelUpdate(ctx, (current) => set(current, next)),
+    onChanged: (next) => brushPanelUpdate(ref, (current) => set(current, next)),
   );
 }
 
 BrushEnumField<T> brushEnum<T extends Enum>(
-  BrushPanelContext ctx, {
+  WidgetRef ref, {
   required String label,
   required T value,
   required List<T> values,
@@ -76,12 +76,12 @@ BrushEnumField<T> brushEnum<T extends Enum>(
     value: value,
     values: values,
     labelBuilder: labelBuilder,
-    onChanged: (next) => brushPanelUpdate(ctx, (current) => set(current, next)),
+    onChanged: (next) => brushPanelUpdate(ref, (current) => set(current, next)),
   );
 }
 
 BrushParameterField brushParam(
-  BrushPanelContext ctx, {
+  WidgetRef ref, {
   required String fieldId,
   required String label,
   required ParameterSettings value,
@@ -90,7 +90,7 @@ BrushParameterField brushParam(
   set,
 }) {
   return brushPanelParam(
-    ctx: ctx,
+    ref: ref,
     fieldId: fieldId,
     label: label,
     value: value,

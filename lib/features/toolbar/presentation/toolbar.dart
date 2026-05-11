@@ -72,9 +72,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
                   .toColorDerivative();
           return ColorPickerPanel(
             value: value,
-            onChanging: (color) {
-              _previewColorChange(activeSlot, color);
-            },
+            onChanging: (_) {},
             onChanged: (color) {
               _commitColorChange(activeSlot, color);
             },
@@ -97,14 +95,6 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     );
   }
 
-  void _previewColorChange(ColorSlot slot, ColorDerivative color) {
-    unawaited(
-      ref
-          .read(editorColorCoordinatorProvider)
-          .commitToolbarSlotColor(slot, color.toEditorColor(), commit: false),
-    );
-  }
-
   void _applyHistoryColor(ColorDerivative color) {
     unawaited(
       ref
@@ -116,71 +106,42 @@ class _ToolbarState extends ConsumerState<Toolbar> {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final selectedTool = ref.watch(
-      toolbarControllerProvider.select((state) => state.selectedTool),
-    );
-    final primary = ref.watch(
-      toolbarControllerProvider.select((state) => state.primary),
-    );
-    final secondary = ref.watch(
-      toolbarControllerProvider.select((state) => state.secondary),
-    );
-    final lastUsed = ref.watch(
-      toolbarControllerProvider.select((state) => state.lastUsed),
-    );
-    final primaryDerivative = primary.toColorDerivative();
-    final secondaryDerivative = secondary.toColorDerivative();
-    final lastUsedDerivatives = [
-      for (final color in lastUsed) color.toColorDerivative(),
-    ];
 
     return Container(
       width: widget.width,
       color: colors.panel,
-      child: RepaintBoundary(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppDims.panelPad,
-            AppDims.sectionGap,
-            AppDims.panelPad,
-            AppDims.panelPad,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SectionLabel('TOOLS'),
-              const SizedBox(height: AppDims.sectionGap),
-              ToolbarToolGrid(
-                selectedTool: selectedTool,
-                onToolSelected: _onToolSelected,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppDims.panelPad,
+          AppDims.sectionGap,
+          AppDims.panelPad,
+          AppDims.panelPad,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionLabel('TOOLS'),
+            const SizedBox(height: AppDims.sectionGap),
+            ToolbarToolGrid(onToolSelected: _onToolSelected),
+            const SizedBox(height: AppDims.sectionGap),
+            const SectionLabel('COLORS'),
+            const SizedBox(height: AppDims.sectionGap),
+            TapRegion(
+              groupId: _colorPickerRegionGroup,
+              child: ToolbarColorSection(
+                onPrimaryTap: (ctx) => _openColorPicker(ctx, ColorSlot.primary),
+                onSecondaryTap: (ctx) =>
+                    _openColorPicker(ctx, ColorSlot.secondary),
+                onSwap: () => ref
+                    .read(toolbarControllerProvider.notifier)
+                    .swapPrimarySecondary(),
               ),
-              const SizedBox(height: AppDims.sectionGap),
-              const SectionLabel('COLORS'),
-              const SizedBox(height: AppDims.sectionGap),
-              TapRegion(
-                groupId: _colorPickerRegionGroup,
-                child: ToolbarColorSection(
-                  primary: primaryDerivative,
-                  secondary: secondaryDerivative,
-                  onPrimaryTap: (ctx) =>
-                      _openColorPicker(ctx, ColorSlot.primary),
-                  onSecondaryTap: (ctx) =>
-                      _openColorPicker(ctx, ColorSlot.secondary),
-                  onSwap: () => ref
-                      .read(toolbarControllerProvider.notifier)
-                      .swapPrimarySecondary(),
-                ),
-              ),
-              const SizedBox(height: AppDims.sectionGap),
-              const SectionLabel('Last Used'),
-              const SizedBox(height: AppDims.sectionGap),
-              ToolbarLastUsedGrid(
-                colors: colors,
-                lastUsed: lastUsedDerivatives,
-                onTapColor: _applyHistoryColor,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppDims.sectionGap),
+            const SectionLabel('Last Used'),
+            const SizedBox(height: AppDims.sectionGap),
+            ToolbarLastUsedGrid(onTapColor: _applyHistoryColor),
+          ],
         ),
       ),
     );

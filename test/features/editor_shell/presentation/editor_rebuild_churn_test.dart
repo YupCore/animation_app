@@ -1,0 +1,175 @@
+import 'dart:ui';
+
+import 'package:animation_app/app.dart';
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
+import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/shared/ui/app_icon_button.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+void main() {
+  Future<ProviderContainer> pumpEditor(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(1920, 1000);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AnimationApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return container;
+  }
+
+  Future<void> selectBrushTool(WidgetTester tester) async {
+    final toolButtons = find.descendant(
+      of: find.byType(Toolbar),
+      matching: find.byType(AppIconButton),
+    );
+    await tester.tap(toolButtons.at(3));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> scrollToColorSection(WidgetTester tester) async {
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('brush-section-color-mix')),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<List<String>> captureRebuildLogs(
+    WidgetTester tester,
+    Future<void> Function() action,
+  ) async {
+    final logs = <String>[];
+    final previousDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) {
+        logs.add(message);
+      }
+    };
+    debugPrintRebuildDirtyWidgets = true;
+    try {
+      await action();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    } finally {
+      debugPrintRebuildDirtyWidgets = false;
+      debugPrint = previousDebugPrint;
+    }
+    return logs;
+  }
+
+  int rebuildCount(List<String> logs, String widgetName) {
+    final pattern = RegExp(
+      '^(?:Rebuilding|Building) ${RegExp.escape(widgetName)}(?:\$|[\\[(])',
+    );
+    return logs.where((line) => pattern.hasMatch(line)).length;
+  }
+
+  void expectNoRebuilds(List<String> logs, List<String> widgetNames) {
+    for (final widgetName in widgetNames) {
+      expect(
+        rebuildCount(logs, widgetName),
+        0,
+        reason: '$widgetName rebuilt from unrelated editor state churn',
+      );
+    }
+  }
+
+  testWidgets('toolbar hover does not rebuild properties panel', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await selectBrushTool(tester);
+
+    final toolButtons = find.descendant(
+      of: find.byType(Toolbar),
+      matching: find.byType(AppIconButton),
+    );
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+
+    final logs = await captureRebuildLogs(tester, () async {
+      await gesture.addPointer(location: tester.getCenter(toolButtons.first));
+      await tester.pump();
+      await gesture.moveTo(tester.getCenter(toolButtons.at(1)));
+      await tester.pump();
+      await gesture.moveTo(tester.getCenter(toolButtons.at(2)));
+    });
+    await gesture.removePointer();
+
+    expectNoRebuilds(logs, ['RightSidebar', 'BrushPropertiesPanel']);
+  });
+
+  testWidgets('color picker drag keeps editor chrome out of provider churn', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await selectBrushTool(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('toolbar-primary-color-swatch')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('toolbar-primary-color-swatch')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final slider = find.byType(HSVColorSlider).first;
+    final sliderWidget = tester.widget<HSVColorSlider>(slider);
+
+    final logs = await captureRebuildLogs(tester, () async {
+      sliderWidget.onChanging?.call(
+        sliderWidget.value.withSaturation(0.5).withValue(0.5),
+      );
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rebuildCount(logs, 'ColorPickerPanel'), greaterThan(0));
+    expectNoRebuilds(logs, [
+      'Toolbar',
+      'ToolbarToolGrid',
+      'ToolbarColorSection',
+      'ToolbarLastUsedGrid',
+      'RightSidebar',
+      'BrushPropertiesPanel',
+    ]);
+  });
+
+  testWidgets('primary color commit does not rebuild whole properties panel', (
+    tester,
+  ) async {
+    final container = await pumpEditor(tester);
+    await selectBrushTool(tester);
+    await scrollToColorSection(tester);
+
+    final logs = await captureRebuildLogs(tester, () async {
+      await container
+          .read(editorColorCoordinatorProvider)
+          .commitToolbarSlotColor(
+            ColorSlot.primary,
+            const EditorColor(0xFF445566),
+            commit: true,
+          );
+    });
+
+    expectNoRebuilds(logs, [
+      'Toolbar',
+      'ToolbarToolGrid',
+      'RightSidebar',
+      'BrushPropertiesPanel',
+      'BrushSection-[<\'brush-section-color-mix\'>]',
+    ]);
+    expect(rebuildCount(logs, 'ToolbarColorSection'), 1);
+    expect(rebuildCount(logs, 'ToolbarLastUsedGrid'), 1);
+    expect(rebuildCount(logs, '_BaseColorControls'), 1);
+  });
+}

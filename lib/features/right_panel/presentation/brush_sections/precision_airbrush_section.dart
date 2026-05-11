@@ -4,17 +4,22 @@ import 'package:animation_app/features/right_panel/presentation/brush_sections/b
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const BrushPanelSectionDescriptor precisionAirbrushBrushSection =
     BrushPanelSectionDescriptor(
       id: 'precision_airbrush',
-      build: _buildPrecisionAirbrushBrushSection,
+      widget: Consumer(builder: _buildPrecisionAirbrushBrushSection),
     );
 
-Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
+Widget _buildPrecisionAirbrushBrushSection(
+  BuildContext context,
+  WidgetRef ref,
+  Widget? child,
+) {
   final settings = brushPanelSelect(
-    ctx,
+    ref,
     (s) => (precision: s.precision, airbrush: s.airbrush),
   );
 
@@ -37,7 +42,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'precision-maxPressureDelta',
                 label: 'Max Pressure Delta',
                 value: settings.precision.maxPressureDelta,
@@ -48,7 +53,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'precision-antiAliasing',
                 label: 'Anti Aliasing',
                 value: settings.precision.antiAliasing,
@@ -59,7 +64,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'precision-autoSmoothing',
                 label: 'Auto Smoothing',
                 value: settings.precision.autoSmoothing,
@@ -69,7 +74,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'precision-weightedSmoothing',
                 label: 'Weighted Smoothing',
                 value: settings.precision.useWeightedSmoothing,
@@ -87,7 +92,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'airbrush-enabled',
                 label: 'Enabled',
                 value: settings.airbrush.enabled,
@@ -96,7 +101,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushFloat(
-                ctx,
+                ref,
                 fieldId: 'airbrush-rate',
                 label: 'Rate (stamps/sec)',
                 value: settings.airbrush.rate,
@@ -106,7 +111,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               brushBool(
-                ctx,
+                ref,
                 fieldId: 'airbrush-ignoreSpacing',
                 label: 'Ignore Spacing',
                 value: settings.airbrush.ignoreSpacing,

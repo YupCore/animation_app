@@ -110,7 +110,7 @@ DockingLayout buildDockingLayout(
     itemsById[panel.id] = DockingItem(
       id: panel.id,
       name: panel.windowTitleBuilder(viewportWindowTitle),
-      widget: panel.widgetBuilder(),
+      widget: RepaintBoundary(child: panel.widgetBuilder()),
       size: panel.defaultSize,
     );
   }
