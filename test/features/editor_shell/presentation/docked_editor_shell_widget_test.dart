@@ -20,6 +20,9 @@ void main() {
   testWidgets('docked editor shell shows all panels by default', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     await pumpAnimationApp(tester);
 
     expect(find.byType(Toolbar), findsOneWidget);
@@ -78,26 +81,23 @@ void main() {
     );
   });
 
-  testWidgets(
-    'docked editor shell uses scaled panel sizes on smaller windows',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1800, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets('docked editor shell keeps fixed panel chrome sizes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await pumpAnimationApp(tester);
+    await pumpAnimationApp(tester);
 
-      expect(
-        tester.getSize(find.byType(Toolbar)).width,
-        lessThan(AppDims.toolbarWidth),
-      );
-      final rightWidth = tester.getSize(find.byType(RightSidebar)).width;
-      expect(rightWidth, lessThanOrEqualTo(AppDims.rightPanelSidebarWidth));
-      expect(rightWidth, greaterThan(320));
-      final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
-      expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
-      expect(timelineHeight, greaterThan(200));
-    },
-  );
+    expect(tester.getSize(find.byType(Toolbar)).width, AppDims.toolbarWidth);
+    expect(
+      tester.getSize(find.byType(RightSidebar)).width,
+      AppDims.rightPanelSidebarWidth,
+    );
+    final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
+    expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
+    expect(timelineHeight, greaterThan(220));
+  });
 
   testWidgets('toolbar does not exceed 150 on maximized windows', (
     tester,
@@ -113,6 +113,9 @@ void main() {
   testWidgets('viewport window title follows active composition', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     final container = ProviderContainer();
     addTearDown(container.dispose);
 

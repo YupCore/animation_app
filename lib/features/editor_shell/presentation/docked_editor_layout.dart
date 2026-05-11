@@ -23,7 +23,6 @@ const Set<EditorDockPanelId> rightPanelIds = {
 DockingLayout buildDockingLayout(
   EditorDockState state,
   String viewportWindowTitle,
-  double scale,
 ) {
   final tools = state.toolsVisible
       ? DockingItem(
@@ -102,7 +101,7 @@ DockingLayout buildDockingLayout(
   DockingArea? topArea;
   if (topRowChildren.length >= 2) {
     final topRow = DockingRow(topRowChildren, weight: 1);
-    topRow.controller.areas = _buildTopRowAreas(topRowChildren, scale);
+    topRow.controller.areas = _buildTopRowAreas(topRowChildren);
     topArea = topRow;
   } else if (topRowChildren.isNotEmpty) {
     topArea = topRowChildren.first;
@@ -113,7 +112,7 @@ DockingLayout buildDockingLayout(
     final rootColumn = DockingColumn([topArea, timeline], weight: 1);
     rootColumn.controller.areas = [
       Area(),
-      Area(size: AppDims.timelinePanelHeight * scale),
+      Area(size: AppDims.timelinePanelHeight),
     ];
     root = rootColumn;
   } else {
@@ -186,17 +185,17 @@ bool _isGroupedRightPanelTab(DockingItem item) {
   return rightCount >= 2;
 }
 
-List<Area> _buildTopRowAreas(List<DockingArea> children, double scale) {
+List<Area> _buildTopRowAreas(List<DockingArea> children) {
   final areas = <Area>[];
   for (final child in children) {
     final id = child.id;
     if (id == EditorDockPanelId.tools) {
-      areas.add(Area(size: AppDims.toolbarWidth * scale));
+      areas.add(Area(size: AppDims.toolbarWidth));
     } else if (id == 'right-panel-tabs' ||
         id == EditorDockPanelId.properties ||
         id == EditorDockPanelId.media ||
         id == EditorDockPanelId.effects) {
-      areas.add(Area(size: AppDims.rightPanelSidebarWidth * scale));
+      areas.add(Area(size: AppDims.rightPanelSidebarWidth));
     } else {
       areas.add(Area());
     }

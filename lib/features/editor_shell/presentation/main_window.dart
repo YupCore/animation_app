@@ -18,7 +18,7 @@ class MainWindow extends StatelessWidget {
         return Column(
           children: [
             TopPanel(scale: scale),
-            Expanded(child: DockedEditorShell(scale: scale)),
+            const Expanded(child: DockedEditorShell()),
             Container(
               height: AppDims.shellBottomBarHeight * scale,
               color: colors.bottomBar,

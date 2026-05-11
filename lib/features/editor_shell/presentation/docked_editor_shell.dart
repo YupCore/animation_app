@@ -12,9 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 class DockedEditorShell extends ConsumerStatefulWidget {
-  const DockedEditorShell({super.key, this.scale = 1.0});
-
-  final double scale;
+  const DockedEditorShell({super.key});
 
   @override
   ConsumerState<DockedEditorShell> createState() => _DockedEditorShellState();
@@ -37,11 +35,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     );
     _lastDockState = initialState;
     _lastViewportTitle = initialViewportTitle;
-    _layout = buildDockingLayout(
-      initialState,
-      initialViewportTitle,
-      widget.scale,
-    );
+    _layout = buildDockingLayout(initialState, initialViewportTitle);
     _layout.addListener(_onLayoutChanged);
     _syncRightDockTabPresentation();
   }
@@ -62,11 +56,7 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     );
     if (_lastDockState != dockState) {
       _layout.removeListener(_onLayoutChanged);
-      _layout = buildDockingLayout(
-        dockState,
-        viewportWindowTitle,
-        widget.scale,
-      );
+      _layout = buildDockingLayout(dockState, viewportWindowTitle);
       _layout.addListener(_onLayoutChanged);
       _lastDockState = dockState;
       _lastViewportTitle = viewportWindowTitle;

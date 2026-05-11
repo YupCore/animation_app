@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
@@ -7,6 +9,9 @@ import 'test_helpers/app_harness.dart';
 
 void main() {
   testWidgets('renders editor shell', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     await pumpAnimationApp(tester);
 
     expect(find.text('File'), findsOneWidget);
