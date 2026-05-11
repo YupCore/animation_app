@@ -1,0 +1,144 @@
+import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const lifecycleChannel = MethodChannel('engine/lifecycle');
+  const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUp(() {
+    messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
+      if (call.method == 'getApplicationDocumentsPath' ||
+          call.method == 'getApplicationDocumentsDirectory') {
+        return r'D:\tmp\docs';
+      }
+      return null;
+    });
+  });
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(lifecycleChannel, null);
+    messenger.setMockMethodCallHandler(pathProviderChannel, null);
+  });
+
+  test('invokeEngineCommand returns typed not-initialized failure', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    final service = container.read(engineServiceProvider.notifier);
+    final response = await service.invokeEngineCommand(
+      EngineCommandType.brushSettingsGet,
+    );
+
+    expect(response.isSuccess, isFalse);
+    expect(response.failure?.type, EngineCommandFailureType.notInitialized);
+  });
+
+  test('save/load update path only after native success', () async {
+    var failSave = false;
+    var failLoad = false;
+
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 99;
+        case 'save':
+          if (failSave) {
+            throw PlatformException(
+              code: 'save_failed',
+              message: 'save failed',
+            );
+          }
+          return null;
+        case 'load':
+          if (failLoad) {
+            throw PlatformException(
+              code: 'load_failed',
+              message: 'load failed',
+            );
+          }
+          return null;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.save(r'D:\tmp\ok.animproj');
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\ok.animproj',
+    );
+
+    failSave = true;
+    await expectLater(
+      service.save(r'D:\tmp\bad.animproj'),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\ok.animproj',
+    );
+
+    await service.load(r'D:\tmp\opened.animproj');
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\opened.animproj',
+    );
+
+    failLoad = true;
+    await expectLater(
+      service.load(r'D:\tmp\broken.animproj'),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\opened.animproj',
+    );
+  });
+
+  test('invokeEngineCommand exposes typed platform failure details', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 7;
+        case 'engineCommand':
+          throw PlatformException(
+            code: 'bridge_down',
+            message: 'native command bridge unavailable',
+            details: 'engine/lifecycle failed',
+          );
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(320, 240);
+    final response = await service.invokeEngineCommand(
+      EngineCommandType.brushPresetList,
+      payload: Uint8List(0),
+    );
+
+    expect(response.isSuccess, isFalse);
+    expect(response.failure?.type, EngineCommandFailureType.platformError);
+    expect(response.failure?.platformCode, 'bridge_down');
+    expect(
+      response.failure?.message,
+      contains('native command bridge unavailable'),
+    );
+  });
+}

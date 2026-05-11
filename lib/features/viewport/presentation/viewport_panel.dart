@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -73,9 +74,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
 
     final service = ref.read(engineServiceProvider.notifier);
     if (!ref.read(engineServiceProvider).initialized) {
-      service.init(width, height);
+      unawaited(service.init(width, height));
     } else {
-      service.resize(width, height);
+      unawaited(service.resize(width, height));
     }
     _engineWidth = width;
     _engineHeight = height;
@@ -98,7 +99,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   void _post(EnginePointerEventType type, PointerEvent e, Offset canvasPoint) {
     ref
         .read(engineServiceProvider.notifier)
-        .postPointer(
+        .postPointerUnawaited(
           EnginePointerEvent(
             type: type,
             kind: _kind(e.kind),
@@ -117,7 +118,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   void _postSyntheticCancel() {
     ref
         .read(engineServiceProvider.notifier)
-        .postPointer(
+        .postPointerUnawaited(
           const EnginePointerEvent(
             type: EnginePointerEventType.cancel,
             kind: EnginePointerKind.mouse,

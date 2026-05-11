@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
@@ -17,11 +18,11 @@ class TopMenuController {
   Future<void> run(TopMenuActionId action) async {
     switch (action) {
       case TopMenuActionId.openProject:
-        await _ref.read(engineServiceProvider.notifier).loadWithDialog();
+        await _loadWithDialog();
       case TopMenuActionId.saveProject:
-        await _ref.read(engineServiceProvider.notifier).saveWithDialog();
+        await _saveWithDialog();
       case TopMenuActionId.saveProjectAs:
-        await _ref.read(engineServiceProvider.notifier).saveAsWithDialog();
+        await _saveAsWithDialog();
       case TopMenuActionId.toggleToolsPanel:
         _ref
             .read(editorDockControllerProvider.notifier)
@@ -51,5 +52,51 @@ class TopMenuController {
       default:
         break;
     }
+  }
+
+  Future<void> _saveWithDialog() async {
+    final engineState = _ref.read(engineServiceProvider);
+    if (!engineState.initialized) {
+      return;
+    }
+    final existing = engineState.currentFilePath;
+    if (existing != null) {
+      await _ref.read(engineServiceProvider.notifier).save(existing);
+      return;
+    }
+    await _saveAsWithDialog();
+  }
+
+  Future<void> _saveAsWithDialog() async {
+    if (!_ref.read(engineServiceProvider).initialized) {
+      return;
+    }
+    final path = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save Project',
+      fileName: 'untitled.animproj',
+      type: FileType.custom,
+      allowedExtensions: ['animproj'],
+    );
+    if (path == null) {
+      return;
+    }
+    await _ref.read(engineServiceProvider.notifier).save(path);
+  }
+
+  Future<void> _loadWithDialog() async {
+    if (!_ref.read(engineServiceProvider).initialized) {
+      return;
+    }
+    final result = await FilePicker.platform.pickFiles(
+      dialogTitle: 'Open Project',
+      type: FileType.custom,
+      allowedExtensions: ['animproj'],
+      allowMultiple: false,
+    );
+    final path = result?.files.singleOrNull?.path;
+    if (path == null) {
+      return;
+    }
+    await _ref.read(engineServiceProvider.notifier).load(path);
   }
 }

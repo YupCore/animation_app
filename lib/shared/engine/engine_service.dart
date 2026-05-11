@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -31,10 +30,33 @@ enum EngineCommandType {
 class EngineResponse {
   final int statusCode;
   final Uint8List? payload;
+  final EngineCommandFailure? failure;
 
-  const EngineResponse({required this.statusCode, this.payload});
+  const EngineResponse({required this.statusCode, this.payload, this.failure});
 
-  bool get isSuccess => statusCode == 0;
+  bool get isSuccess => statusCode == 0 && failure == null;
+}
+
+enum EngineCommandFailureType {
+  notInitialized,
+  nullResponse,
+  invalidResponse,
+  platformError,
+  channelError,
+}
+
+class EngineCommandFailure {
+  const EngineCommandFailure({
+    required this.type,
+    required this.message,
+    this.platformCode,
+    this.details,
+  });
+
+  final EngineCommandFailureType type;
+  final String message;
+  final String? platformCode;
+  final Object? details;
 }
 
 class EngineState {
@@ -95,24 +117,30 @@ class EngineService extends _$EngineService {
     return textureId;
   }
 
-  void resize(int width, int height) {
+  Future<void> resize(int width, int height) async {
     if (!state.initialized) return;
-    _lifecycle.invokeMethod<void>('resize', {'width': width, 'height': height});
+    await _lifecycle.invokeMethod<void>('resize', {
+      'width': width,
+      'height': height,
+    });
   }
 
-  void save(String path) {
+  Future<void> save(String path) async {
     if (!state.initialized) return;
-    _lifecycle.invokeMethod<void>('save', {'path': path});
+    await _lifecycle.invokeMethod<void>('save', {'path': path});
     state = state.copyWith(currentFilePath: () => path);
   }
 
-  void load(String path) {
+  Future<void> load(String path) async {
     if (!state.initialized) return;
-    _lifecycle.invokeMethod<void>('load', {'path': path});
+    await _lifecycle.invokeMethod<void>('load', {'path': path});
     state = state.copyWith(currentFilePath: () => path);
   }
 
-  void postPointer(EnginePointerEvent event) {
+  /// Best-effort high-frequency pointer dispatch.
+  ///
+  /// Intentionally unawaited to avoid stalling UI input handlers.
+  void postPointerUnawaited(EnginePointerEvent event) {
     if (!state.initialized) return;
     _input.invokeMethod<void>('pointer', event.toMap());
   }
@@ -133,7 +161,13 @@ class EngineService extends _$EngineService {
     Uint8List? payload,
   }) async {
     if (!state.initialized) {
-      return const EngineResponse(statusCode: -1);
+      return const EngineResponse(
+        statusCode: -1,
+        failure: EngineCommandFailure(
+          type: EngineCommandFailureType.notInitialized,
+          message: 'Engine is not initialized.',
+        ),
+      );
     }
 
     try {
@@ -143,51 +177,63 @@ class EngineService extends _$EngineService {
       );
 
       if (result == null) {
-        return const EngineResponse(statusCode: -1);
+        return const EngineResponse(
+          statusCode: -1,
+          failure: EngineCommandFailure(
+            type: EngineCommandFailureType.nullResponse,
+            message: 'Engine returned a null command response.',
+          ),
+        );
       }
 
-      final statusCode = result['statusCode'] as int? ?? -1;
+      final dynamic rawStatusCode = result['statusCode'];
+      if (rawStatusCode is! int) {
+        return EngineResponse(
+          statusCode: -1,
+          failure: EngineCommandFailure(
+            type: EngineCommandFailureType.invalidResponse,
+            message: 'Engine command response missing integer statusCode.',
+            details: rawStatusCode,
+          ),
+        );
+      }
+
       final payloadBytes = result['payload'];
       final responsePayload = payloadBytes is Uint8List ? payloadBytes : null;
 
-      return EngineResponse(statusCode: statusCode, payload: responsePayload);
-    } catch (e) {
-      return const EngineResponse(statusCode: -1);
+      return EngineResponse(
+        statusCode: rawStatusCode,
+        payload: responsePayload,
+      );
+    } on PlatformException catch (error) {
+      return EngineResponse(
+        statusCode: -1,
+        failure: EngineCommandFailure(
+          type: EngineCommandFailureType.platformError,
+          message: error.message ?? 'PlatformException in engine command.',
+          platformCode: error.code,
+          details: error.details,
+        ),
+      );
+    } on MissingPluginException catch (error) {
+      return EngineResponse(
+        statusCode: -1,
+        failure: EngineCommandFailure(
+          type: EngineCommandFailureType.channelError,
+          message: 'Engine lifecycle channel not available.',
+          details: error.message,
+        ),
+      );
+    } on TypeError catch (error) {
+      return EngineResponse(
+        statusCode: -1,
+        failure: EngineCommandFailure(
+          type: EngineCommandFailureType.invalidResponse,
+          message: 'Engine command response has unexpected shape.',
+          details: error,
+        ),
+      );
     }
-  }
-
-  // Save to current file if known; otherwise show picker (same as Save As).
-  Future<void> saveWithDialog() async {
-    if (!state.initialized) return;
-    final existing = state.currentFilePath;
-    if (existing != null) {
-      save(existing);
-      return;
-    }
-    await saveAsWithDialog();
-  }
-
-  Future<void> saveAsWithDialog() async {
-    if (!state.initialized) return;
-    final path = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save Project',
-      fileName: 'untitled.animproj',
-      type: FileType.custom,
-      allowedExtensions: ['animproj'],
-    );
-    if (path != null) save(path);
-  }
-
-  Future<void> loadWithDialog() async {
-    if (!state.initialized) return;
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Open Project',
-      type: FileType.custom,
-      allowedExtensions: ['animproj'],
-      allowMultiple: false,
-    );
-    final path = result?.files.singleOrNull?.path;
-    if (path != null) load(path);
   }
 
   Future<void> disposeEngine() async {

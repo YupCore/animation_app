@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:msgpack_codec/msgpack_codec.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
@@ -23,4 +28,127 @@ void main() {
       expect(state.settings.color.b, closeTo(0xAA / 255.0, 0.0001));
     },
   );
+
+  test('initialize failure clears busy and records error', () async {
+    final engine = _FakeEngineService(
+      onInvoke: (type, _) {
+        if (type == EngineCommandType.brushSettingsGet) {
+          return const EngineResponse(statusCode: 1);
+        }
+        if (type == EngineCommandType.brushPresetList) {
+          return EngineResponse(
+            statusCode: 0,
+            payload: msgPack.encode(['Default']),
+          );
+        }
+        return const EngineResponse(statusCode: 0);
+      },
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(rightPanelBrushControllerProvider.notifier)
+        .initializeIfReady();
+
+    final state = container.read(rightPanelBrushControllerProvider);
+    expect(state.busy, isFalse);
+    expect(state.loadedFromEngine, isTrue);
+    expect(state.lastError, isNotNull);
+  });
+
+  test('apply failure records error and does not keep busy stuck', () async {
+    final engine = _FakeEngineService(
+      onInvoke: (type, _) {
+        if (type == EngineCommandType.brushSettingsSet) {
+          return const EngineResponse(statusCode: 1);
+        }
+        return const EngineResponse(statusCode: 0);
+      },
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      rightPanelBrushControllerProvider.notifier,
+    );
+    final settings = container.read(rightPanelBrushControllerProvider).settings;
+
+    await controller.applySettings(settings);
+
+    final state = container.read(rightPanelBrushControllerProvider);
+    expect(state.busy, isFalse);
+    expect(state.lastError, contains('Failed to apply brush settings'));
+  });
+
+  test(
+    'debounced apply failure records error, later success clears error',
+    () async {
+      var failApply = true;
+      final engine = _FakeEngineService(
+        onInvoke: (type, _) {
+          if (type == EngineCommandType.brushSettingsSet) {
+            return EngineResponse(statusCode: failApply ? 1 : 0);
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+
+      await controller.updateSetting(
+        (current) => current.copyWith(smoothing: current.smoothing + 0.1),
+        applyMode: BrushApplyMode.debounced,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 125));
+
+      expect(
+        container.read(rightPanelBrushControllerProvider).lastError,
+        contains('Failed to apply brush settings'),
+      );
+
+      failApply = false;
+      await controller.updateSetting(
+        (current) => current.copyWith(smoothing: current.smoothing + 0.1),
+        applyMode: BrushApplyMode.debounced,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 125));
+
+      expect(
+        container.read(rightPanelBrushControllerProvider).lastError,
+        isNull,
+      );
+    },
+  );
+}
+
+class _FakeEngineService extends EngineService {
+  _FakeEngineService({required this.onInvoke});
+
+  final FutureOr<EngineResponse> Function(
+    EngineCommandType type,
+    Uint8List? payload,
+  )
+  onInvoke;
+
+  @override
+  EngineState build() => const EngineState(initialized: true, textureId: 1);
+
+  @override
+  Future<EngineResponse> invokeEngineCommand(
+    EngineCommandType type, {
+    Uint8List? payload,
+  }) async {
+    return onInvoke(type, payload);
+  }
 }
