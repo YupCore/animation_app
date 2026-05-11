@@ -8,7 +8,10 @@ const BrushPanelSectionDescriptor precisionAirbrushBrushSection =
     );
 
 Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
-  final settings = ctx.settings;
+  final settings = brushPanelSelect(
+    ctx,
+    (s) => (precision: s.precision, airbrush: s.airbrush),
+  );
   return BrushSection(
     key: const Key('brush-section-precision-airbrush'),
     title: 'Precision & Airbrush',
@@ -25,7 +28,15 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 label: 'Max Pressure Delta',
                 value: settings.precision.maxPressureDelta,
                 spec: BrushControlSpecs.resolve('precision.maxPressureDelta'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    precision: current.precision.copyWith(
+                      maxPressureDelta: next,
+                    ),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     precision: current.precision.copyWith(
@@ -39,7 +50,13 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 label: 'Anti Aliasing',
                 value: settings.precision.antiAliasing,
                 spec: BrushControlSpecs.resolve('precision.antiAliasing'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    precision: current.precision.copyWith(antiAliasing: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     precision: current.precision.copyWith(antiAliasing: next),
@@ -91,7 +108,13 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
                 label: 'Rate (stamps/sec)',
                 value: settings.airbrush.rate,
                 spec: BrushControlSpecs.resolve('airbrush.rate'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    airbrush: current.airbrush.copyWith(rate: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     airbrush: current.airbrush.copyWith(rate: next),

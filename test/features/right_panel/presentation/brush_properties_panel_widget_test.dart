@@ -8,6 +8,14 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../../test_helpers/app_harness.dart';
 
 void main() {
+  Future<void> scrollToSection(WidgetTester tester, String sectionId) async {
+    final target = find.byKey(Key('brush-section-$sectionId'));
+    final scrollable = find.byType(Scrollable);
+
+    await tester.scrollUntilVisible(target, 220, scrollable: scrollable.first);
+    await tester.pumpAndSettle();
+  }
+
   Future<ProviderContainer> pumpAndSelectBrush(WidgetTester tester) async {
     final container = ProviderContainer.test();
     addTearDown(container.dispose);
@@ -24,24 +32,32 @@ void main() {
 
   testWidgets('size slider updates brush settings', (tester) async {
     final container = await pumpAndSelectBrush(tester);
+    await scrollToSection(tester, 'tip-shape');
     final slider = find.byKey(const Key('brush-size.base-slider'));
     expect(slider, findsOneWidget);
     await tester.ensureVisible(slider);
     await tester.pumpAndSettle();
 
-    final before =
-        container.read(rightPanelBrushControllerProvider).settings.size.baseValue;
+    final before = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .size
+        .baseValue;
     final target = tester.getTopRight(slider) - const Offset(18, -12);
     await tester.tapAt(target);
     await tester.pumpAndSettle();
 
-    final after =
-        container.read(rightPanelBrushControllerProvider).settings.size.baseValue;
+    final after = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .size
+        .baseValue;
     expect(after, greaterThan(before));
   });
 
   testWidgets('size input clamps low and high values', (tester) async {
     final container = await pumpAndSelectBrush(tester);
+    await scrollToSection(tester, 'tip-shape');
     final input = find.byKey(const Key('brush-size.base-input'));
     expect(input, findsOneWidget);
 

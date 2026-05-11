@@ -1,6 +1,7 @@
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../../test_helpers/app_harness.dart';
 
@@ -22,6 +23,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('General'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('brush-section-masking')),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Masking Brush'), findsOneWidget);
 
     await tester.tap(toolButtons.at(5)); // eraser

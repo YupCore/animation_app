@@ -8,7 +8,17 @@ const BrushPanelSectionDescriptor generalBrushSection =
     );
 
 Widget _buildGeneralBrushSection(BrushPanelContext ctx) {
-  final settings = ctx.settings;
+  final settings = brushPanelSelect(
+    ctx,
+    (s) => (
+      name: s.name,
+      type: s.type,
+      blendMode: s.blendMode,
+      accumulationMode: s.accumulationMode,
+      textureScale: s.textureScale,
+      smoothing: s.smoothing,
+    ),
+  );
   return BrushSection(
     key: const Key('brush-section-general'),
     title: 'General',
@@ -54,7 +64,11 @@ Widget _buildGeneralBrushSection(BrushPanelContext ctx) {
           label: 'Texture Scale',
           value: settings.textureScale,
           spec: BrushControlSpecs.resolve('textureScale'),
-          onChanged: (next) => brushPanelUpdate(
+          onChanged: (next) => brushPanelUpdateDebounced(
+            ctx,
+            (current) => current.copyWith(textureScale: next),
+          ),
+          onChangeCommitted: (next) => brushPanelUpdate(
             ctx,
             (current) => current.copyWith(textureScale: next),
           ),
@@ -64,7 +78,11 @@ Widget _buildGeneralBrushSection(BrushPanelContext ctx) {
           label: 'Smoothing',
           value: settings.smoothing,
           spec: BrushControlSpecs.resolve('smoothing'),
-          onChanged: (next) => brushPanelUpdate(
+          onChanged: (next) => brushPanelUpdateDebounced(
+            ctx,
+            (current) => current.copyWith(smoothing: next),
+          ),
+          onChangeCommitted: (next) => brushPanelUpdate(
             ctx,
             (current) => current.copyWith(smoothing: next),
           ),

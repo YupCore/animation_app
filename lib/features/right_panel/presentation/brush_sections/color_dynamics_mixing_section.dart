@@ -8,7 +8,11 @@ const BrushPanelSectionDescriptor colorDynamicsMixingBrushSection =
     );
 
 Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
-  final settings = ctx.settings;
+  final settings = brushPanelSelect(
+    ctx,
+    (s) =>
+        (color: s.color, colorDynamics: s.colorDynamics, colorMix: s.colorMix),
+  );
   return BrushSection(
     key: const Key('brush-section-color-mix'),
     title: 'Color Dynamics & Mixing',
@@ -25,7 +29,12 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
                 label: 'Red',
                 value: settings.color.r,
                 spec: BrushControlSpecs.resolve('color.r'),
-                onChanged: (next) => brushPanelUpdateColor(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) =>
+                      current.copyWith(color: settings.color.copyWith(r: next)),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdateColor(
                   ctx,
                   settings.color.copyWith(r: next),
                 ),
@@ -35,7 +44,12 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
                 label: 'Green',
                 value: settings.color.g,
                 spec: BrushControlSpecs.resolve('color.g'),
-                onChanged: (next) => brushPanelUpdateColor(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) =>
+                      current.copyWith(color: settings.color.copyWith(g: next)),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdateColor(
                   ctx,
                   settings.color.copyWith(g: next),
                 ),
@@ -45,7 +59,12 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
                 label: 'Blue',
                 value: settings.color.b,
                 spec: BrushControlSpecs.resolve('color.b'),
-                onChanged: (next) => brushPanelUpdateColor(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) =>
+                      current.copyWith(color: settings.color.copyWith(b: next)),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdateColor(
                   ctx,
                   settings.color.copyWith(b: next),
                 ),
@@ -55,7 +74,12 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
                 label: 'Alpha',
                 value: settings.color.a,
                 spec: BrushControlSpecs.resolve('color.a'),
-                onChanged: (next) => brushPanelUpdateColor(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) =>
+                      current.copyWith(color: settings.color.copyWith(a: next)),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdateColor(
                   ctx,
                   settings.color.copyWith(a: next),
                 ),

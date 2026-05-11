@@ -31,7 +31,8 @@ class BrushSection extends StatefulWidget {
   State<BrushSection> createState() => _BrushSectionState();
 }
 
-class _BrushSectionState extends State<BrushSection> {
+class _BrushSectionState extends State<BrushSection>
+    with AutomaticKeepAliveClientMixin<BrushSection> {
   late bool _expanded;
 
   @override
@@ -42,6 +43,7 @@ class _BrushSectionState extends State<BrushSection> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colors = ColorScheme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -85,6 +87,9 @@ class _BrushSectionState extends State<BrushSection> {
       ),
     );
   }
+
+  @override
+  bool get wantKeepAlive => true;
 }
 
 class BrushSubsection extends StatelessWidget {
@@ -130,6 +135,7 @@ class BrushFloatField extends StatefulWidget {
     required this.value,
     required this.spec,
     required this.onChanged,
+    this.onChangeCommitted,
     super.key,
   });
 
@@ -138,6 +144,7 @@ class BrushFloatField extends StatefulWidget {
   final double value;
   final NumericFieldSpec spec;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeCommitted;
 
   @override
   State<BrushFloatField> createState() => _BrushFloatFieldState();
@@ -188,6 +195,10 @@ class _BrushFloatFieldState extends State<BrushFloatField> {
                   divisions: widget.spec.divisions,
                   onChanged: (next) =>
                       widget.onChanged(_clamp(next.value, widget.spec)),
+                  onChangeEnd: (next) {
+                    final value = _clamp(next.value, widget.spec);
+                    widget.onChangeCommitted?.call(value);
+                  },
                 ),
               ),
             ),
@@ -225,6 +236,7 @@ class _BrushFloatFieldState extends State<BrushFloatField> {
     final next = _clamp(parsed ?? widget.value, widget.spec);
     _controller.text = _format(next);
     widget.onChanged(next);
+    widget.onChangeCommitted?.call(next);
   }
 
   String _format(double value) {
@@ -368,6 +380,7 @@ class BrushParameterField extends StatelessWidget {
     required this.value,
     required this.baseSpec,
     required this.onChanged,
+    this.onChangeCommitted,
     super.key,
   });
 
@@ -376,6 +389,7 @@ class BrushParameterField extends StatelessWidget {
   final ParameterSettings value;
   final NumericFieldSpec baseSpec;
   final ValueChanged<ParameterSettings> onChanged;
+  final ValueChanged<ParameterSettings>? onChangeCommitted;
 
   @override
   Widget build(BuildContext context) {
@@ -390,13 +404,23 @@ class BrushParameterField extends StatelessWidget {
             value: value.baseValue,
             spec: baseSpec,
             onChanged: (next) => onChanged(value.copyWith(baseValue: next)),
+            onChangeCommitted: onChangeCommitted != null
+                ? (next) => onChangeCommitted!(value.copyWith(baseValue: next))
+                : null,
           ),
           BrushEnumField<InputSource>(
             label: 'Input Source',
             value: value.source,
             values: InputSource.values,
             labelBuilder: _sourceName,
-            onChanged: (next) => onChanged(value.copyWith(source: next)),
+            onChanged: (next) {
+              final updated = value.copyWith(source: next);
+              if (onChangeCommitted != null) {
+                onChangeCommitted!(updated);
+                return;
+              }
+              onChanged(updated);
+            },
           ),
           BrushFloatField(
             fieldId: '$fieldId.minFactor',
@@ -404,6 +428,9 @@ class BrushParameterField extends StatelessWidget {
             value: value.minFactor,
             spec: BrushControlSpecs.minFactor,
             onChanged: (next) => onChanged(value.copyWith(minFactor: next)),
+            onChangeCommitted: onChangeCommitted != null
+                ? (next) => onChangeCommitted!(value.copyWith(minFactor: next))
+                : null,
           ),
         ],
       ),

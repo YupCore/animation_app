@@ -8,7 +8,20 @@ const BrushPanelSectionDescriptor tipShapeBrushSection =
     );
 
 Widget _buildTipShapeBrushSection(BrushPanelContext ctx) {
-  final settings = ctx.settings;
+  final settings = brushPanelSelect(
+    ctx,
+    (s) => (
+      size: s.size,
+      opacity: s.opacity,
+      flow: s.flow,
+      hardness: s.hardness,
+      sharpness: s.sharpness,
+      spacing: s.spacing,
+      ratio: s.ratio,
+      softness: s.softness,
+      sharpnessThreshold: s.sharpnessThreshold,
+    ),
+  );
   return BrushSection(
     key: const Key('brush-section-tip-shape'),
     title: 'Tip & Shape',
@@ -92,7 +105,11 @@ Widget _buildTipShapeBrushSection(BrushPanelContext ctx) {
           label: 'Sharpness Threshold',
           value: settings.sharpnessThreshold,
           spec: BrushControlSpecs.resolve('sharpnessThreshold'),
-          onChanged: (next) => brushPanelUpdate(
+          onChanged: (next) => brushPanelUpdateDebounced(
+            ctx,
+            (current) => current.copyWith(sharpnessThreshold: next),
+          ),
+          onChangeCommitted: (next) => brushPanelUpdate(
             ctx,
             (current) => current.copyWith(sharpnessThreshold: next),
           ),

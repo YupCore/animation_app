@@ -8,7 +8,10 @@ const BrushPanelSectionDescriptor strokeFadeBrushSection =
     );
 
 Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
-  final settings = ctx.settings;
+  final settings = brushPanelSelect(
+    ctx,
+    (s) => (sizeFade: s.sizeFade, opacityFade: s.opacityFade),
+  );
   return BrushSection(
     key: const Key('brush-section-stroke-fade'),
     title: 'Stroke Fade',
@@ -25,7 +28,13 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 label: 'Start',
                 value: settings.sizeFade.start,
                 spec: BrushControlSpecs.resolve('sizeFade.start'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    sizeFade: current.sizeFade.copyWith(start: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     sizeFade: current.sizeFade.copyWith(start: next),
@@ -37,7 +46,13 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 label: 'End',
                 value: settings.sizeFade.end,
                 spec: BrushControlSpecs.resolve('sizeFade.end'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    sizeFade: current.sizeFade.copyWith(end: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     sizeFade: current.sizeFade.copyWith(end: next),
@@ -49,7 +64,13 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 label: 'Fade Distance',
                 value: settings.sizeFade.fadeDistance,
                 spec: BrushControlSpecs.resolve('sizeFade.fadeDistance'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    sizeFade: current.sizeFade.copyWith(fadeDistance: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     sizeFade: current.sizeFade.copyWith(fadeDistance: next),
@@ -79,7 +100,13 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 label: 'Start',
                 value: settings.opacityFade.start,
                 spec: BrushControlSpecs.resolve('opacityFade.start'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    opacityFade: current.opacityFade.copyWith(start: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     opacityFade: current.opacityFade.copyWith(start: next),
@@ -91,7 +118,13 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 label: 'End',
                 value: settings.opacityFade.end,
                 spec: BrushControlSpecs.resolve('opacityFade.end'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    opacityFade: current.opacityFade.copyWith(end: next),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     opacityFade: current.opacityFade.copyWith(end: next),
@@ -103,7 +136,15 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
                 label: 'Fade Distance',
                 value: settings.opacityFade.fadeDistance,
                 spec: BrushControlSpecs.resolve('opacityFade.fadeDistance'),
-                onChanged: (next) => brushPanelUpdate(
+                onChanged: (next) => brushPanelUpdateDebounced(
+                  ctx,
+                  (current) => current.copyWith(
+                    opacityFade: current.opacityFade.copyWith(
+                      fadeDistance: next,
+                    ),
+                  ),
+                ),
+                onChangeCommitted: (next) => brushPanelUpdate(
                   ctx,
                   (current) => current.copyWith(
                     opacityFade: current.opacityFade.copyWith(

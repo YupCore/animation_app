@@ -34,18 +34,6 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
       },
       fireImmediately: true,
     );
-
-    ref.listenManual(
-      toolbarControllerProvider.select((state) => state.primary),
-      (_, color) {
-        _afterBuild(
-          () => ref
-              .read(rightPanelBrushControllerProvider.notifier)
-              .syncPrimaryColor(color),
-        );
-      },
-      fireImmediately: true,
-    );
   }
 
   void _afterBuild(VoidCallback callback) {
@@ -66,7 +54,9 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
       width: widget.width,
       child: ColoredBox(
         color: colors.panel,
-        child: _RightPanelBody(selectedTool: selectedTool),
+        child: RepaintBoundary(
+          child: _RightPanelBody(selectedTool: selectedTool),
+        ),
       ),
     );
   }

@@ -70,173 +70,180 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
     final radius = Theme.of(context).radiusSmRadius;
 
     final colors = ColorScheme.of(context);
-    return Container(
-      width: 252,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.muted),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          // 2D saturation/value gradient
-          AspectRatio(
-            aspectRatio: 1,
-            child: HSVColorSlider(
-              value: _hsv,
-              sliderType: HSVColorSliderType.satVal,
-              radius: radius,
-              onChanging: (hsv) => _update(
-                _value
-                    .changeToHSVSaturation(hsv.saturation)
-                    .changeToHSVValue(hsv.value),
-                commit: false,
-              ),
-              onChanged: (hsv) => _update(
-                _value
-                    .changeToHSVSaturation(hsv.saturation)
-                    .changeToHSVValue(hsv.value),
-                commit: true,
+    return RepaintBoundary(
+      child: Container(
+        width: 252,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: colors.muted),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            // 2D saturation/value gradient
+            AspectRatio(
+              aspectRatio: 1,
+              child: HSVColorSlider(
+                value: _hsv,
+                sliderType: HSVColorSliderType.satVal,
+                radius: radius,
+                onChanging: (hsv) => _update(
+                  _value
+                      .changeToHSVSaturation(hsv.saturation)
+                      .changeToHSVValue(hsv.value),
+                  commit: false,
+                ),
+                onChanged: (hsv) => _update(
+                  _value
+                      .changeToHSVSaturation(hsv.saturation)
+                      .changeToHSVValue(hsv.value),
+                  commit: true,
+                ),
               ),
             ),
-          ),
-          // Hue strip
-          SizedBox(
-            height: 18,
-            child: HSVColorSlider(
-              value: _hsv.withSaturation(1).withValue(1),
-              sliderType: HSVColorSliderType.hue,
-              reverse: true,
-              radius: radius,
-              onChanging: (hsv) =>
-                  _update(_value.changeToHSVHue(hsv.hue), commit: false),
-              onChanged: (hsv) =>
-                  _update(_value.changeToHSVHue(hsv.hue), commit: true),
+            // Hue strip
+            SizedBox(
+              height: 18,
+              child: HSVColorSlider(
+                value: _hsv.withSaturation(1).withValue(1),
+                sliderType: HSVColorSliderType.hue,
+                reverse: true,
+                radius: radius,
+                onChanging: (hsv) =>
+                    _update(_value.changeToHSVHue(hsv.hue), commit: false),
+                onChanged: (hsv) =>
+                    _update(_value.changeToHSVHue(hsv.hue), commit: true),
+              ),
             ),
-          ),
-          // Alpha strip
-          SizedBox(
-            height: 18,
-            child: HSVColorSlider(
-              value: _hsv,
-              sliderType: HSVColorSliderType.alpha,
-              reverse: true,
-              radius: radius,
-              onChanging: (hsv) =>
-                  _update(_value.changeToOpacity(hsv.alpha), commit: false),
-              onChanged: (hsv) =>
-                  _update(_value.changeToOpacity(hsv.alpha), commit: true),
+            // Alpha strip
+            SizedBox(
+              height: 18,
+              child: HSVColorSlider(
+                value: _hsv,
+                sliderType: HSVColorSliderType.alpha,
+                reverse: true,
+                radius: radius,
+                onChanging: (hsv) =>
+                    _update(_value.changeToOpacity(hsv.alpha), commit: false),
+                onChanged: (hsv) =>
+                    _update(_value.changeToOpacity(hsv.alpha), commit: true),
+              ),
             ),
-          ),
-          // HEX row
-          Row(
-            spacing: 8,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: _LabeledInput(
-                  label: 'HEX',
-                  value: _hexString,
-                  inputFormatters: [TextInputFormatters.hex(hashPrefix: true)],
-                  onChanged: (val) {
-                    var hex = val.trim();
-                    if (hex.startsWith('#')) hex = hex.substring(1);
-                    if (hex.length == 6) {
-                      final r = int.parse(hex.substring(0, 2), radix: 16);
-                      final g = int.parse(hex.substring(2, 4), radix: 16);
-                      final b = int.parse(hex.substring(4, 6), radix: 16);
-                      _update(
-                        _value
-                            .changeToColorRed(r.toDouble())
-                            .changeToColorGreen(g.toDouble())
-                            .changeToColorBlue(b.toDouble()),
-                        commit: true,
-                      );
-                    }
-                  },
+            // HEX row
+            Row(
+              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: _LabeledInput(
+                    label: 'HEX',
+                    value: _hexString,
+                    inputFormatters: [
+                      TextInputFormatters.hex(hashPrefix: true),
+                    ],
+                    onChanged: (val) {
+                      var hex = val.trim();
+                      if (hex.startsWith('#')) hex = hex.substring(1);
+                      if (hex.length == 6) {
+                        final r = int.parse(hex.substring(0, 2), radix: 16);
+                        final g = int.parse(hex.substring(2, 4), radix: 16);
+                        final b = int.parse(hex.substring(4, 6), radix: 16);
+                        _update(
+                          _value
+                              .changeToColorRed(r.toDouble())
+                              .changeToColorGreen(g.toDouble())
+                              .changeToColorBlue(b.toDouble()),
+                          commit: true,
+                        );
+                      }
+                    },
+                  ),
                 ),
-              ),
-              _EyeDropper(
-                onPicked: (color) =>
-                    _update(ColorDerivative.fromColor(color), commit: true),
-              ),
-            ],
-          ),
-          // RGBA row
-          Row(
-            spacing: 6,
-            children: [
-              Expanded(
-                child: _LabeledInput(
-                  label: 'R',
-                  value: _value.red.toString(),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    TextInputFormatters.integerOnly(min: 0, max: 255),
-                  ],
-                  onChanged: (val) {
-                    final v = double.tryParse(val)?.clamp(0.0, 255.0);
-                    if (v != null) {
-                      _update(_value.changeToColorRed(v), commit: true);
-                    }
-                  },
+                _EyeDropper(
+                  onPicked: (color) =>
+                      _update(ColorDerivative.fromColor(color), commit: true),
                 ),
-              ),
-              Expanded(
-                child: _LabeledInput(
-                  label: 'G',
-                  value: _value.green.toString(),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    TextInputFormatters.integerOnly(min: 0, max: 255),
-                  ],
-                  onChanged: (val) {
-                    final v = double.tryParse(val)?.clamp(0.0, 255.0);
-                    if (v != null) {
-                      _update(_value.changeToColorGreen(v), commit: true);
-                    }
-                  },
+              ],
+            ),
+            // RGBA row
+            Row(
+              spacing: 6,
+              children: [
+                Expanded(
+                  child: _LabeledInput(
+                    label: 'R',
+                    value: _value.red.toString(),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      TextInputFormatters.integerOnly(min: 0, max: 255),
+                    ],
+                    onChanged: (val) {
+                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      if (v != null) {
+                        _update(_value.changeToColorRed(v), commit: true);
+                      }
+                    },
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _LabeledInput(
-                  label: 'B',
-                  value: _value.blue.toString(),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    TextInputFormatters.integerOnly(min: 0, max: 255),
-                  ],
-                  onChanged: (val) {
-                    final v = double.tryParse(val)?.clamp(0.0, 255.0);
-                    if (v != null) {
-                      _update(_value.changeToColorBlue(v), commit: true);
-                    }
-                  },
+                Expanded(
+                  child: _LabeledInput(
+                    label: 'G',
+                    value: _value.green.toString(),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      TextInputFormatters.integerOnly(min: 0, max: 255),
+                    ],
+                    onChanged: (val) {
+                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      if (v != null) {
+                        _update(_value.changeToColorGreen(v), commit: true);
+                      }
+                    },
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _LabeledInput(
-                  label: 'A',
-                  value: (_value.opacity * 255).round().toString(),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    TextInputFormatters.integerOnly(min: 0, max: 255),
-                  ],
-                  onChanged: (val) {
-                    final v = double.tryParse(val)?.clamp(0.0, 255.0);
-                    if (v != null) {
-                      _update(_value.changeToOpacity(v / 255.0), commit: true);
-                    }
-                  },
+                Expanded(
+                  child: _LabeledInput(
+                    label: 'B',
+                    value: _value.blue.toString(),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      TextInputFormatters.integerOnly(min: 0, max: 255),
+                    ],
+                    onChanged: (val) {
+                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      if (v != null) {
+                        _update(_value.changeToColorBlue(v), commit: true);
+                      }
+                    },
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
+                Expanded(
+                  child: _LabeledInput(
+                    label: 'A',
+                    value: (_value.opacity * 255).round().toString(),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      TextInputFormatters.integerOnly(min: 0, max: 255),
+                    ],
+                    onChanged: (val) {
+                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      if (v != null) {
+                        _update(
+                          _value.changeToOpacity(v / 255.0),
+                          commit: true,
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

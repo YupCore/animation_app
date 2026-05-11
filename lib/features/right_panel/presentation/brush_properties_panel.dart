@@ -10,8 +10,8 @@ class BrushPropertiesPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(
-      rightPanelBrushControllerProvider.select((state) => state.settings),
+    final activePresetName = ref.watch(
+      rightPanelBrushControllerProvider.select((state) => state.settings.name),
     );
     final presets = ref.watch(
       rightPanelBrushControllerProvider.select((state) => state.presetNames),
@@ -19,20 +19,56 @@ class BrushPropertiesPanel extends ConsumerWidget {
     final busy = ref.watch(
       rightPanelBrushControllerProvider.select((state) => state.busy),
     );
-    final selectedPreset = presets.contains(settings.name)
-        ? settings.name
+    final selectedPreset = presets.contains(activePresetName)
+        ? activePresetName
         : (presets.isEmpty ? null : presets.first);
-    final sectionContext = BrushPanelContext(ref: ref, settings: settings);
+    final sectionContext = BrushPanelContext(ref: ref);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppDims.gapXl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppDims.gapLg,
-        children: [
-          _PresetRow(presets: presets, selectedPreset: selectedPreset),
-          ...brushPanelSections.map((section) => section.build(sectionContext)),
-          if (busy) const Text('Syncing brush with engine...'),
+    return RepaintBoundary(
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(AppDims.gapXl),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate.fixed([
+                _PresetRow(presets: presets, selectedPreset: selectedPreset),
+                const SizedBox(height: AppDims.gapLg),
+              ]),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppDims.gapXl),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final section = brushPanelSections[index];
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: index == brushPanelSections.length - 1
+                        ? 0
+                        : AppDims.gapLg,
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey('brush-panel-section-${section.id}'),
+                    child: section.build(sectionContext),
+                  ),
+                );
+              }, childCount: brushPanelSections.length),
+            ),
+          ),
+          if (busy)
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                AppDims.gapXl,
+                AppDims.gapLg,
+                AppDims.gapXl,
+                AppDims.gapXl,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Text('Syncing brush with engine...'),
+              ),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: AppDims.gapXl)),
         ],
       ),
     );

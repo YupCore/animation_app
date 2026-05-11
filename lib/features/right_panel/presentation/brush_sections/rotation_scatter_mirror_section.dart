@@ -8,7 +8,16 @@ const BrushPanelSectionDescriptor rotationScatterMirrorBrushSection =
     );
 
 Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
-  final settings = ctx.settings;
+  final settings = brushPanelSelect(
+    ctx,
+    (s) => (
+      angle: s.angle,
+      rotationMode: s.rotationMode,
+      rotationAmount: s.rotationAmount,
+      scatter: s.scatter,
+      mirror: s.mirror,
+    ),
+  );
   return BrushSection(
     key: const Key('brush-section-rotation-scatter-mirror'),
     title: 'Rotation / Scatter / Mirror',
@@ -20,7 +29,11 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
           label: 'Angle',
           value: settings.angle,
           spec: BrushControlSpecs.resolve('angle'),
-          onChanged: (next) =>
+          onChanged: (next) => brushPanelUpdateDebounced(
+            ctx,
+            (current) => current.copyWith(angle: next),
+          ),
+          onChangeCommitted: (next) =>
               brushPanelUpdate(ctx, (current) => current.copyWith(angle: next)),
         ),
         BrushEnumField<RotationMode>(

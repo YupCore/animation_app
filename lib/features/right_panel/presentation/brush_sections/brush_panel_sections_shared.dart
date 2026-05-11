@@ -4,6 +4,7 @@ import 'package:animation_app/features/right_panel/presentation/brush_controls/b
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 export 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
@@ -11,6 +12,17 @@ export 'package:animation_app/features/right_panel/presentation/brush_controls/b
 export 'package:animation_app/shared/engine/brush_settings.dart';
 export 'package:animation_app/shared/theme/app_dimensions.dart';
 export 'package:shadcn_flutter/shadcn_flutter.dart';
+
+T brushPanelSelect<T>(
+  BrushPanelContext ctx,
+  T Function(BrushSettings settings) selector,
+) {
+  return ctx.ref.watch(
+    rightPanelBrushControllerProvider.select(
+      (state) => selector(state.settings),
+    ),
+  );
+}
 
 BrushParameterField brushPanelParam({
   required BrushPanelContext ctx,
@@ -28,7 +40,8 @@ BrushParameterField brushPanelParam({
     label: label,
     value: value,
     baseSpec: baseSpec,
-    onChanged: (next) => brushPanelUpdate(ctx, onChanged(next)),
+    onChanged: (next) => brushPanelUpdateDebounced(ctx, onChanged(next)),
+    onChangeCommitted: (next) => brushPanelUpdate(ctx, onChanged(next)),
   );
 }
 
@@ -38,7 +51,16 @@ void brushPanelUpdate(
 ) {
   ctx.ref
       .read(rightPanelBrushControllerProvider.notifier)
-      .updateSetting(updater);
+      .updateSetting(updater, applyMode: BrushApplyMode.immediate);
+}
+
+void brushPanelUpdateDebounced(
+  BrushPanelContext ctx,
+  BrushSettings Function(BrushSettings current) updater,
+) {
+  ctx.ref
+      .read(rightPanelBrushControllerProvider.notifier)
+      .updateSetting(updater, applyMode: BrushApplyMode.debounced);
 }
 
 void brushPanelUpdateColor(BrushPanelContext ctx, BrushColor color) {
