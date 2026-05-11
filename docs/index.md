@@ -11,11 +11,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `third_party/` (124)
 - `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (68): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (91): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (44): repo guidance and generated project index
 - `assets/` (26): Flutter app assets
+- `test/` (25): Flutter widget and controller tests
 - `android/` (19): deferred Flutter host scaffold
-- `test/` (19): Flutter widget and controller tests
 - `windows/` (18): current wired host path and Flutter/native plugin glue
 - `.codex/` (2)
 - `.vscode/` (2)
@@ -213,14 +213,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (68)
-  - `features/` (48)
-    - `right_panel/` (21)
-      - `presentation/` (16)
-        - `brush_sections/` (10)
-          - `...` (0 dirs, 10 files)
-        - `brush_controls/` (2)
-          - `...` (0 dirs, 2 files)
+- `lib/` (91)
+  - `features/` (63)
+    - `right_panel/` (30)
+      - `presentation/` (25)
+        - `brush_sections/` (12)
+          - `...` (0 dirs, 12 files)
+        - `brush_controls/` (9)
+          - `...` (0 dirs, 9 files)
         - `brush_properties_panel.dart`
         - `right_fx_panel.dart`
         - `right_media_panel.dart`
@@ -232,32 +232,36 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `application/` (2)
         - `right_panel_brush_controller.dart`
         - `right_panel_controller.dart`
-    - `editor_shell/` (9)
+    - `editor_shell/` (11)
       - `presentation/` (5)
         - `docked_editor_layout.dart`
         - `docked_editor_shell.dart`
         - `docked_editor_theme.dart`
         - `main_window.dart`
         - `top_panel.dart`
-      - `application/` (2)
+      - `application/` (4)
+        - `editor_color_coordinator.dart`
         - `editor_dock_controller.dart`
+        - `project_file_dialog_client.dart`
         - `top_menu_controller.dart`
       - `domain/` (2)
         - `editor_dock_models.dart`
         - `top_menu_models.dart`
-    - `toolbar/` (8)
-      - `domain/` (3)
-        - `color_state.dart`
-        - `toolbar_models.dart`
-        - `toolbar_state.dart`
-      - `presentation/` (3)
+    - `toolbar/` (11)
+      - `presentation/` (6)
         - `color_picker_panel.dart`
+        - `color_text_inputs.dart`
+        - `editor_color_adapter.dart`
+        - `eye_dropper_button.dart`
         - `toolbar.dart`
         - `toolbar_sections.dart`
+      - `domain/` (4)
+        - `color_state.dart`
+        - `editor_color.dart`
+        - `toolbar_models.dart`
+        - `toolbar_state.dart`
       - `application/` (1)
         - `toolbar_controller.dart`
-      - `data/` (1)
-        - `toolbar_repository.dart`
     - `timeline/` (6)
       - `presentation/` (3)
         - `timeline_area.dart`
@@ -268,15 +272,31 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_state.dart`
       - `application/` (1)
         - `timeline_panel_controller.dart`
-    - `viewport/` (4)
+    - `viewport/` (5)
+      - `application/` (2)
+        - `viewport_input_session.dart`
+        - `viewport_panel_controller.dart`
       - `domain/` (2)
         - `viewport_panel_state.dart`
         - `viewport_transform.dart`
-      - `application/` (1)
-        - `viewport_panel_controller.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (18)
+  - `shared/` (26)
+    - `engine/` (13)
+      - `brush_settings/` (9)
+        - `brush_color.dart`
+        - `brush_decode.dart`
+        - `brush_dynamics.dart`
+        - `brush_enums.dart`
+        - `brush_masking.dart`
+        - `brush_parameter.dart`
+        - `brush_settings.dart`
+        - `brush_settings_codec.dart`
+        - `brush_settings_keys.dart`
+      - `brush_settings.dart`
+      - `brush_settings_service.dart`
+      - `engine_input.dart`
+      - `engine_service.dart`
     - `ui/` (7)
       - `app_icon_button.dart`
       - `app_tooltip.dart`
@@ -292,12 +312,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `editor_component_themes.dart`
       - `editor_scale.dart`
       - `icons.dart`
-    - `engine/` (5)
-      - `brush_settings.dart`
-      - `brush_settings_service.dart`
-      - `engine_input.dart`
-      - `engine_service.dart`
-      - `engine_texture_controller.dart`
   - `main.dart`
   - `app.dart`
 - `docs/` (44)
@@ -336,49 +350,57 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `index.md`
 - `assets/` (26)
   - `icons/` (26)
-- `android/` (19)
-- `test/` (19)
-  - `features/` (15)
-    - `right_panel/` (5)
-      - `presentation/` (3)
+- `test/` (25)
+  - `features/` (20)
+    - `right_panel/` (6)
+      - `presentation/` (4)
+        - `brush_controls/` (1)
+          - `...` (0 dirs, 1 files)
         - `brush_properties_panel_widget_test.dart`
         - `right_sidebar_properties_widget_test.dart`
         - `right_sidebar_widget_test.dart`
       - `application/` (2)
         - `right_panel_brush_controller_test.dart`
         - `right_panel_controller_test.dart`
-    - `viewport/` (4)
-      - `application/` (2)
+    - `viewport/` (5)
+      - `application/` (3)
         - `viewport_input_gating_test.dart`
+        - `viewport_input_session_test.dart`
         - `viewport_panel_controller_test.dart`
       - `domain/` (1)
         - `viewport_transform_test.dart`
       - `presentation/` (1)
         - `viewport_panel_widget_test.dart`
+    - `editor_shell/` (4)
+      - `application/` (2)
+        - `editor_color_coordinator_test.dart`
+        - `top_menu_controller_test.dart`
+      - `domain/` (1)
+        - `top_menu_models_test.dart`
+      - `presentation/` (1)
+        - `docked_editor_shell_widget_test.dart`
     - `toolbar/` (3)
+      - `presentation/` (2)
+        - `color_text_inputs_test.dart`
+        - `toolbar_widget_test.dart`
       - `application/` (1)
         - `toolbar_controller_test.dart`
-      - `data/` (1)
-        - `toolbar_repository_test.dart`
-      - `presentation/` (1)
-        - `toolbar_widget_test.dart`
     - `timeline/` (2)
       - `application/` (1)
         - `timeline_panel_controller_test.dart`
       - `presentation/` (1)
         - `timeline_panel_widget_test.dart`
-    - `editor_shell/` (1)
-      - `presentation/` (1)
-        - `docked_editor_shell_widget_test.dart`
-  - `shared/` (1)
-    - `engine/` (1)
+  - `shared/` (2)
+    - `engine/` (2)
       - `brush_settings_test.dart`
+      - `engine_service_test.dart`
   - `test_helpers/` (1)
     - `app_harness.dart`
   - `third_party/` (1)
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
+- `android/` (19)
 - `windows/` (18)
   - `runner/` (15)
     - `resources/` (1)
