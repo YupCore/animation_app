@@ -20,6 +20,7 @@ Flutter should not become the renderer. Flutter owns editor UI and high-level st
 - Do not add repositories/services/controllers that only forward `copyWith` changes.
 - Do not keep the same editor state in two providers unless there is a real boundary.
 - Do not let UI-kit types leak into domain models just because it is convenient.
+- Do not make tiny UI interactions dirty the whole editor shell. Hover, focus, drag previews, and text drafts must stay local unless they represent committed editor state.
 
 ## Minimum Useful Code Rule
 
@@ -137,6 +138,15 @@ Widgets should render state and emit callbacks.
 
 Widgets must not update sibling feature controllers directly. If toolbar color affects brush settings, route that through a controller/orchestration path, not through toolbar presentation mutating right-panel state or brush presentation mutating toolbar state.
 
+Widgets must also own rebuild cost honestly. Do not pass a parent `WidgetRef` through descriptor objects or helper contexts so child sections can call `watch`; those watches belong to the parent and will rebuild the parent. If a section needs provider state, make the section or a smaller row/control a `ConsumerWidget` or local `Consumer`.
+
+For interactive drafts:
+
+- Color picker drag previews stay in the picker until commit.
+- Slider drag state may update the specific control or section that previews it, but must not dirty unrelated editor chrome.
+- Text field drafts stay in `TextEditingController`/local widget state until parsed or committed.
+- Hover/focus/open state stays local unless another feature genuinely needs it.
+
 ## Riverpod Guidance
 
 Use Riverpod when state is:
@@ -172,9 +182,42 @@ Avoid broad watches when only one field is needed:
 final viewportState = ref.watch(viewportPanelControllerProvider);
 ```
 
+Avoid watching controller state in a panel root and passing slices down through many children when only a leaf needs them. This pattern turns every tiny state write into a panel rebuild. Prefer leaf-owned watches:
+
+```dart
+class ToolbarColorSection extends ConsumerWidget {
+  const ToolbarColorSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ref.watch(
+      toolbarControllerProvider.select((state) => (state.primary, state.secondary)),
+    );
+    return ColorSwatches(primary: colors.$1, secondary: colors.$2);
+  }
+}
+```
+
+Avoid parent-owned watches hidden behind helpers:
+
+```dart
+// Bad: section.build receives the parent panel ref, so this watch rebuilds
+// the whole panel whenever the selected field changes.
+Widget buildSection(WidgetRef parentRef) {
+  final color = parentRef.watch(
+    brushControllerProvider.select((state) => state.settings.color),
+  );
+  return ColorControls(color: color);
+}
+```
+
 Use `ref.read(...)` in callbacks and commands, not as a build-time rebuild optimization. Use `ref.listen(...)` only for side effects such as dialogs, navigation, snackbars, logging, or platform calls triggered by state transitions.
 
 Do not duplicate provider state for convenience. If one provider owns brush settings, another provider should not cache the same settings unless it is a derived view, a draft, or a clearly documented sync boundary.
+
+High-frequency UI events are not automatically editor state. Pointer moves, hover transitions, drag previews, and keystroke drafts should not write to keep-alive providers unless another subsystem must observe every intermediate value. If native preview is needed later, add an explicit throttled preview path instead of mutating persistent UI state on every tick.
+
+`RepaintBoundary` is not a rebuild fix. Use it to isolate paint after state ownership is correct. If `debugPrintRebuildDirtyWidgets` shows unrelated widgets rebuilding, fix the `watch`/state boundary first.
 
 ## Riverpod Codegen
 
@@ -235,6 +278,12 @@ class TimelinePanel extends ConsumerWidget {
 ```
 
 Avoid massive single-file widgets where toolbar, panel header, list rows, popovers, and business logic all live in one build method.
+
+Avoid a single `ConsumerWidget` root for a dense editor panel if the root watches multiple unrelated fields. Split by rebuild domain:
+
+- Shell/root widget: layout, stable structure, callbacks.
+- Small `ConsumerWidget` leaves: selected tool, active tab, current swatch, busy indicator, one brush subsection.
+- Local `StatefulWidget`: hover, focus, draft input, open popover, animation controllers.
 
 When a widget file grows too large, split by panel region:
 
@@ -423,10 +472,14 @@ Agents should:
 
 - Use `.select(...)`.
 - Split widgets by region.
+- Put watches at the lowest widget that needs the selected value.
+- Keep transient interaction state local.
 - Keep expensive calculations out of `build()`.
 - Cache derived state in controllers/services when appropriate.
 - Avoid rebuilding entire panels on tiny state changes.
 - Avoid synchronous file/native work from UI callbacks.
+- Treat "debug repaint rainbow lights up the whole editor" and `debugPrintRebuildDirtyWidgets` showing unrelated panels as bugs to investigate.
+- Add targeted rebuild tests for regressions in toolbar, properties, timeline, viewport chrome, and dock/tab UI.
 
 ## Validation
 
@@ -439,6 +492,12 @@ flutter test -r compact
 ```
 
 For targeted work, run the closest feature tests under `test/features/<feature>/`.
+
+For rebuild-sensitive work, add or run a widget test that captures `debugPrintRebuildDirtyWidgets` and asserts unrelated widgets do not rebuild. Example scenarios:
+
+- Toolbar hover must not rebuild properties/timeline/viewport panels.
+- Color picker drag must not write shared toolbar or brush providers.
+- A committed brush setting must rebuild only the relevant control/subsection and any intentional synced leaf.
 
 If tools cannot be run, say so clearly.
 

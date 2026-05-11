@@ -59,6 +59,29 @@ Before adding a new abstraction, answer:
 
 If the answer is weak, do not add the abstraction.
 
+## Flutter Rebuild Discipline
+
+The editor UI must not repaint or rebuild whole chrome regions because one control hovered, dragged, focused, or committed a tiny value. Treat broad rebuild churn as a correctness bug, not a harmless Flutter detail.
+
+Do:
+
+- Keep hover, focus, popover-open state, slider drag drafts, color picker drag previews, and text-field drafts local to the widget that owns the interaction.
+- Commit shared Riverpod state only when the editor state actually changes, such as mouse-up, submit, tool select, preset load, or an explicit command.
+- Put `ref.watch(...select(...))` in the smallest widget that renders the selected field.
+- Split panel roots from reactive leaves. A panel shell should not watch a whole controller just to pass values into every child.
+- Use `ref.read(...)` for callbacks and commands.
+- Add rebuild regression tests with `debugPrintRebuildDirtyWidgets` when fixing performance-sensitive editor chrome.
+
+Avoid:
+
+- Writing to global providers on every pointer-move, hover, drag tick, or temporary text edit.
+- Passing a parent `WidgetRef` through descriptor/context/helper objects, because that makes child `watch` calls rebuild the parent panel.
+- Watching entire state objects in root widgets when only one row, swatch, tab label, or indicator needs a field.
+- Duplicating the same state into another provider just to dodge rebuilds.
+- Treating `RepaintBoundary` as a rebuild fix. It can isolate paint; it does not stop dirty widgets caused by bad state ownership.
+
+Before changing toolbar, properties, timeline, viewport chrome, dock tabs, or inspector-style panels, ask: "Which exact widget should rebuild for this state change?" If the answer is "the whole editor" or "the whole properties panel", the design is wrong.
+
 ## Windows MSVC Environment
 
 Native Windows builds require the Visual Studio toolchain environment. In an interactive terminal, open it with:
