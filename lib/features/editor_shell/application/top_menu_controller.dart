@@ -49,8 +49,6 @@ class TopMenuController {
             .togglePanel(EditorDockPanelId.effects);
       case TopMenuActionId.resetLayout:
         _ref.read(editorDockControllerProvider.notifier).resetLayout();
-      default:
-        break;
     }
   }
 
