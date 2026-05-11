@@ -1,11 +1,19 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'top_menu_controller.g.dart';
+
+final topMenuGroupsProvider = Provider<List<TopMenuGroup>>((ref) {
+  final engineInitialized = ref.watch(
+    engineServiceProvider.select((state) => state.initialized),
+  );
+  return buildTopMenuGroups(engineInitialized: engineInitialized);
+});
 
 @Riverpod(keepAlive: true)
 TopMenuController topMenuController(Ref ref) => TopMenuController(ref);
@@ -15,7 +23,28 @@ class TopMenuController {
 
   final Ref _ref;
 
+  bool isActionEnabled(TopMenuActionId action) {
+    switch (action) {
+      case TopMenuActionId.openProject:
+      case TopMenuActionId.saveProject:
+      case TopMenuActionId.saveProjectAs:
+        return _ref.read(engineServiceProvider).initialized;
+      case TopMenuActionId.toggleToolsPanel:
+      case TopMenuActionId.toggleViewportPanel:
+      case TopMenuActionId.toggleTimelinePanel:
+      case TopMenuActionId.togglePropertiesPanel:
+      case TopMenuActionId.toggleMediaPanel:
+      case TopMenuActionId.toggleEffectsPanel:
+      case TopMenuActionId.resetLayout:
+        return true;
+    }
+  }
+
   Future<void> run(TopMenuActionId action) async {
+    if (!isActionEnabled(action)) {
+      return;
+    }
+
     switch (action) {
       case TopMenuActionId.openProject:
         await _loadWithDialog();
@@ -66,15 +95,9 @@ class TopMenuController {
   }
 
   Future<void> _saveAsWithDialog() async {
-    if (!_ref.read(engineServiceProvider).initialized) {
-      return;
-    }
-    final path = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save Project',
-      fileName: 'untitled.animproj',
-      type: FileType.custom,
-      allowedExtensions: ['animproj'],
-    );
+    final path = await _ref
+        .read(projectFileDialogClientProvider)
+        .pickSaveProjectPath();
     if (path == null) {
       return;
     }
@@ -82,16 +105,9 @@ class TopMenuController {
   }
 
   Future<void> _loadWithDialog() async {
-    if (!_ref.read(engineServiceProvider).initialized) {
-      return;
-    }
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Open Project',
-      type: FileType.custom,
-      allowedExtensions: ['animproj'],
-      allowMultiple: false,
-    );
-    final path = result?.files.singleOrNull?.path;
+    final path = await _ref
+        .read(projectFileDialogClientProvider)
+        .pickOpenProjectPath();
     if (path == null) {
       return;
     }

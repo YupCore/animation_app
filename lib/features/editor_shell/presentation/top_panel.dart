@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -16,6 +17,7 @@ class TopPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dockState = ref.watch(editorDockControllerProvider);
+    final menuGroups = ref.watch(topMenuGroupsProvider);
     final actions = ref.read(topMenuControllerProvider);
     final colors = ColorScheme.of(context);
 
@@ -60,70 +62,8 @@ class TopPanel extends ConsumerWidget {
                   child: Menubar(
                     border: false,
                     children: [
-                      for (final group in topMenuGroups)
-                        _buildMenuGroup(group, actions),
-                      MenuButton(
-                        subMenu: [
-                          MenuButton(
-                            trailing: dockState.toolsVisible
-                                ? const Icon(Icons.check, size: 16)
-                                : null,
-                            onPressed: (ctx) =>
-                                actions.run(TopMenuActionId.toggleToolsPanel),
-                            child: const Text('Tools'),
-                          ),
-                          MenuButton(
-                            trailing: dockState.viewportVisible
-                                ? const Icon(Icons.check, size: 16)
-                                : null,
-                            onPressed: (ctx) => actions.run(
-                              TopMenuActionId.toggleViewportPanel,
-                            ),
-                            child: const Text('Viewport'),
-                          ),
-                          MenuButton(
-                            trailing: dockState.timelineVisible
-                                ? const Icon(Icons.check, size: 16)
-                                : null,
-                            onPressed: (ctx) => actions.run(
-                              TopMenuActionId.toggleTimelinePanel,
-                            ),
-                            child: const Text('Timeline'),
-                          ),
-                          MenuButton(
-                            trailing: dockState.propertiesVisible
-                                ? const Icon(Icons.check, size: 16)
-                                : null,
-                            onPressed: (ctx) => actions.run(
-                              TopMenuActionId.togglePropertiesPanel,
-                            ),
-                            child: const Text('Properties'),
-                          ),
-                          MenuButton(
-                            trailing: dockState.mediaVisible
-                                ? const Icon(Icons.check, size: 16)
-                                : null,
-                            onPressed: (ctx) =>
-                                actions.run(TopMenuActionId.toggleMediaPanel),
-                            child: const Text('Media'),
-                          ),
-                          MenuButton(
-                            trailing: dockState.effectsVisible
-                                ? const Icon(Icons.check, size: 16)
-                                : null,
-                            onPressed: (ctx) =>
-                                actions.run(TopMenuActionId.toggleEffectsPanel),
-                            child: const Text('Effects'),
-                          ),
-                          const MenuDivider(),
-                          MenuButton(
-                            onPressed: (ctx) =>
-                                actions.run(TopMenuActionId.resetLayout),
-                            child: const Text('Reset Layout'),
-                          ),
-                        ],
-                        child: _TopMenuText('Windows', scale: scale),
-                      ),
+                      for (final group in menuGroups)
+                        _buildMenuGroup(group, actions, dockState),
                     ],
                   ),
                 ),
@@ -135,22 +75,46 @@ class TopPanel extends ConsumerWidget {
     );
   }
 
-  MenuButton _buildMenuGroup(TopMenuGroup group, TopMenuController actions) {
+  MenuButton _buildMenuGroup(
+    TopMenuGroup group,
+    TopMenuController actions,
+    EditorDockState dockState,
+  ) {
     return MenuButton(
-      subMenu: [for (final item in group.items) _buildMenuItem(item, actions)],
+      subMenu: [
+        for (final item in group.items)
+          _buildMenuItem(item, actions, dockState),
+      ],
       child: _TopMenuText(group.label, scale: scale),
     );
   }
 
-  MenuItem _buildMenuItem(TopMenuItem item, TopMenuController actions) {
+  MenuItem _buildMenuItem(
+    TopMenuItem item,
+    TopMenuController actions,
+    EditorDockState dockState,
+  ) {
     if (item.divider) {
       return const MenuDivider();
     }
 
     final action = item.action;
-    final trailing = item.shortcut != null
-        ? Text(item.shortcut!).textSmall().muted()
-        : null;
+    final trailing = switch (action) {
+      TopMenuActionId.toggleToolsPanel =>
+        dockState.toolsVisible ? const Icon(Icons.check, size: 16) : null,
+      TopMenuActionId.toggleViewportPanel =>
+        dockState.viewportVisible ? const Icon(Icons.check, size: 16) : null,
+      TopMenuActionId.toggleTimelinePanel =>
+        dockState.timelineVisible ? const Icon(Icons.check, size: 16) : null,
+      TopMenuActionId.togglePropertiesPanel =>
+        dockState.propertiesVisible ? const Icon(Icons.check, size: 16) : null,
+      TopMenuActionId.toggleMediaPanel =>
+        dockState.mediaVisible ? const Icon(Icons.check, size: 16) : null,
+      TopMenuActionId.toggleEffectsPanel =>
+        dockState.effectsVisible ? const Icon(Icons.check, size: 16) : null,
+      _ when item.shortcut != null => Text(item.shortcut!).textSmall().muted(),
+      _ => null,
+    };
     return MenuButton(
       trailing: trailing,
       onPressed: item.enabled && action != null

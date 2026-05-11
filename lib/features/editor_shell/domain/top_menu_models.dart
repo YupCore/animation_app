@@ -34,22 +34,55 @@ enum TopMenuActionId {
   resetLayout,
 }
 
-const List<TopMenuGroup> topMenuGroups = [
-  TopMenuGroup(
-    label: 'File',
-    items: [
-      TopMenuItem(action: TopMenuActionId.openProject, label: 'Open...'),
-      TopMenuItem(divider: true),
-      TopMenuItem(
-        action: TopMenuActionId.saveProject,
-        label: 'Save',
-        shortcut: 'Ctrl+S',
-      ),
-      TopMenuItem(
-        action: TopMenuActionId.saveProjectAs,
-        label: 'Save As...',
-        shortcut: 'Ctrl+Shift+S',
-      ),
-    ],
-  ),
-];
+List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
+  return [
+    TopMenuGroup(
+      label: 'File',
+      items: [
+        TopMenuItem(
+          action: TopMenuActionId.openProject,
+          label: 'Open...',
+          enabled: engineInitialized,
+        ),
+        const TopMenuItem(divider: true),
+        TopMenuItem(
+          action: TopMenuActionId.saveProject,
+          label: 'Save',
+          shortcut: 'Ctrl+S',
+          enabled: engineInitialized,
+        ),
+        TopMenuItem(
+          action: TopMenuActionId.saveProjectAs,
+          label: 'Save As...',
+          shortcut: 'Ctrl+Shift+S',
+          enabled: engineInitialized,
+        ),
+      ],
+    ),
+    const TopMenuGroup(
+      label: 'Windows',
+      items: [
+        TopMenuItem(action: TopMenuActionId.toggleToolsPanel, label: 'Tools'),
+        TopMenuItem(
+          action: TopMenuActionId.toggleViewportPanel,
+          label: 'Viewport',
+        ),
+        TopMenuItem(
+          action: TopMenuActionId.toggleTimelinePanel,
+          label: 'Timeline',
+        ),
+        TopMenuItem(
+          action: TopMenuActionId.togglePropertiesPanel,
+          label: 'Properties',
+        ),
+        TopMenuItem(action: TopMenuActionId.toggleMediaPanel, label: 'Media'),
+        TopMenuItem(
+          action: TopMenuActionId.toggleEffectsPanel,
+          label: 'Effects',
+        ),
+        TopMenuItem(divider: true),
+        TopMenuItem(action: TopMenuActionId.resetLayout, label: 'Reset Layout'),
+      ],
+    ),
+  ];
+}

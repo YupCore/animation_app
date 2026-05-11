@@ -1,7 +1,9 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,4 +45,174 @@ void main() {
     expect(after.mediaVisible, isTrue);
     expect(after.effectsVisible, isTrue);
   });
+
+  test('save uses existing project path without save-as dialog', () async {
+    final engine = _FakeEngineService(
+      initialized: true,
+      currentFilePath: 'D:/projects/existing.animproj',
+    );
+    final dialogs = _FakeProjectFileDialogClient();
+    final container = ProviderContainer(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectFileDialogClientProvider.overrideWithValue(dialogs),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.saveProject);
+
+    expect(engine.savedPaths, <String>['D:/projects/existing.animproj']);
+    expect(dialogs.savePickCalls, 0);
+  });
+
+  test('save-as uses picked path and calls engine save', () async {
+    final engine = _FakeEngineService(initialized: true);
+    final dialogs = _FakeProjectFileDialogClient(
+      savePath: 'D:/projects/new.animproj',
+    );
+    final container = ProviderContainer(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectFileDialogClientProvider.overrideWithValue(dialogs),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.saveProjectAs);
+
+    expect(dialogs.savePickCalls, 1);
+    expect(engine.savedPaths, <String>['D:/projects/new.animproj']);
+  });
+
+  test('open uses picked path and calls engine load', () async {
+    final engine = _FakeEngineService(initialized: true);
+    final dialogs = _FakeProjectFileDialogClient(
+      openPath: 'D:/projects/open.animproj',
+    );
+    final container = ProviderContainer(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectFileDialogClientProvider.overrideWithValue(dialogs),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.openProject);
+
+    expect(dialogs.openPickCalls, 1);
+    expect(engine.loadedPaths, <String>['D:/projects/open.animproj']);
+  });
+
+  test('cancelled pickers do not call engine', () async {
+    final engine = _FakeEngineService(initialized: true);
+    final dialogs = _FakeProjectFileDialogClient(
+      savePath: null,
+      openPath: null,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectFileDialogClientProvider.overrideWithValue(dialogs),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(topMenuControllerProvider);
+    await controller.run(TopMenuActionId.saveProjectAs);
+    await controller.run(TopMenuActionId.openProject);
+
+    expect(engine.savedPaths, isEmpty);
+    expect(engine.loadedPaths, isEmpty);
+  });
+
+  test(
+    'uninitialized engine disables file actions and skips dialogs',
+    () async {
+      final engine = _FakeEngineService(initialized: false);
+      final dialogs = _FakeProjectFileDialogClient(
+        savePath: 'D:/projects/should_not_be_used.animproj',
+        openPath: 'D:/projects/should_not_be_used.animproj',
+      );
+      final container = ProviderContainer(
+        overrides: [
+          engineServiceProvider.overrideWith(() => engine),
+          projectFileDialogClientProvider.overrideWithValue(dialogs),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(topMenuControllerProvider);
+      expect(controller.isActionEnabled(TopMenuActionId.openProject), isFalse);
+      expect(controller.isActionEnabled(TopMenuActionId.saveProject), isFalse);
+      expect(
+        controller.isActionEnabled(TopMenuActionId.saveProjectAs),
+        isFalse,
+      );
+
+      await controller.run(TopMenuActionId.openProject);
+      await controller.run(TopMenuActionId.saveProject);
+      await controller.run(TopMenuActionId.saveProjectAs);
+
+      expect(dialogs.openPickCalls, 0);
+      expect(dialogs.savePickCalls, 0);
+      expect(engine.savedPaths, isEmpty);
+      expect(engine.loadedPaths, isEmpty);
+    },
+  );
+}
+
+class _FakeProjectFileDialogClient implements ProjectFileDialogClient {
+  _FakeProjectFileDialogClient({this.savePath, this.openPath});
+
+  final String? savePath;
+  final String? openPath;
+  int savePickCalls = 0;
+  int openPickCalls = 0;
+
+  @override
+  Future<String?> pickOpenProjectPath() async {
+    openPickCalls++;
+    return openPath;
+  }
+
+  @override
+  Future<String?> pickSaveProjectPath() async {
+    savePickCalls++;
+    return savePath;
+  }
+}
+
+class _FakeEngineService extends EngineService {
+  _FakeEngineService({required this.initialized, this.currentFilePath});
+
+  final bool initialized;
+  final String? currentFilePath;
+  final List<String> savedPaths = <String>[];
+  final List<String> loadedPaths = <String>[];
+
+  @override
+  EngineState build() => EngineState(
+    initialized: initialized,
+    textureId: initialized ? 1 : -1,
+    currentFilePath: currentFilePath,
+  );
+
+  @override
+  Future<void> load(String path) async {
+    loadedPaths.add(path);
+    state = state.copyWith(currentFilePath: () => path);
+  }
+
+  @override
+  Future<void> save(String path) async {
+    savedPaths.add(path);
+    state = state.copyWith(currentFilePath: () => path);
+  }
 }

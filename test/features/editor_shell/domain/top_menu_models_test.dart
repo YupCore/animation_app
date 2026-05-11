@@ -2,20 +2,51 @@ import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('top menu only exposes implemented file actions', () {
-    expect(topMenuGroups, hasLength(1));
-    expect(topMenuGroups.single.label, 'File');
+  test(
+    'top menu model exposes file and windows groups with all action ids',
+    () {
+      final groups = buildTopMenuGroups(engineInitialized: true);
 
-    final entries = topMenuGroups.single.items.where((item) => !item.divider);
-    final actions = entries.map((item) => item.action).toList(growable: false);
-    final labels = entries.map((item) => item.label).toList(growable: false);
+      expect(groups.map((group) => group.label), <String>['File', 'Windows']);
 
-    expect(actions, <TopMenuActionId>[
-      TopMenuActionId.openProject,
-      TopMenuActionId.saveProject,
-      TopMenuActionId.saveProjectAs,
-    ]);
-    expect(labels, <String>['Open...', 'Save', 'Save As...']);
-    expect(entries.every((item) => item.enabled), isTrue);
+      final actions = groups
+          .expand((group) => group.items)
+          .where((item) => !item.divider)
+          .map((item) => item.action)
+          .whereType<TopMenuActionId>()
+          .toSet();
+      expect(actions, TopMenuActionId.values.toSet());
+
+      final enabledEntries = groups
+          .expand((group) => group.items)
+          .where((item) => !item.divider);
+      expect(enabledEntries.every((item) => item.enabled), isTrue);
+    },
+  );
+
+  test('file actions disable when engine is not initialized', () {
+    final groups = buildTopMenuGroups(engineInitialized: false);
+    final actionStates = <TopMenuActionId, bool>{};
+
+    for (final group in groups) {
+      for (final item in group.items) {
+        final action = item.action;
+        if (action == null) {
+          continue;
+        }
+        actionStates[action] = item.enabled;
+      }
+    }
+
+    expect(actionStates[TopMenuActionId.openProject], isFalse);
+    expect(actionStates[TopMenuActionId.saveProject], isFalse);
+    expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
+    expect(actionStates[TopMenuActionId.toggleToolsPanel], isTrue);
+    expect(actionStates[TopMenuActionId.toggleViewportPanel], isTrue);
+    expect(actionStates[TopMenuActionId.toggleTimelinePanel], isTrue);
+    expect(actionStates[TopMenuActionId.togglePropertiesPanel], isTrue);
+    expect(actionStates[TopMenuActionId.toggleMediaPanel], isTrue);
+    expect(actionStates[TopMenuActionId.toggleEffectsPanel], isTrue);
+    expect(actionStates[TopMenuActionId.resetLayout], isTrue);
   });
 }
