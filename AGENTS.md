@@ -23,10 +23,11 @@ python tools/rebuild_project_structure.py
 Read the relevant docs before significant changes:
 
 - Flutter/UI architecture: `docs/flutter_guidance.md`
-- Native engine and Flutter bridge: `docs/cpp_opengl_flutter_bridge.md`
+- Native engine internals: `docs/native_core.md`
+- Flutter/native bridge: `docs/cpp_flutter_bridge.md`
 - Shadcn Flutter reference: `llms/shadcdn_flutter/llms-full.txt` when touching shadcn-heavy UI
 
-If a change touches both Flutter and C++, read both Flutter and native guidance first.
+If a change touches both Flutter and C++, read Flutter, bridge, and native guidance first.
 
 ## Simplicity Philosophy
 

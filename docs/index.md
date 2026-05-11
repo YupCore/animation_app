@@ -5,14 +5,15 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Agent Entrypoints
 - `AGENTS.md`: required repo instructions and ownership boundaries
 - `docs/flutter_guidance.md`: Flutter architecture and UI guidance
-- `docs/cpp_opengl_flutter_bridge.md`: native engine and bridge guidance
+- `docs/native_core.md`: native engine internals guidance
+- `docs/cpp_flutter_bridge.md`: Flutter/native bridge guidance
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
 - `third_party/` (124)
 - `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (91): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (44): repo guidance and generated project index
+- `docs/` (45): repo guidance and generated project index
 - `assets/` (26): Flutter app assets
 - `test/` (26): Flutter widget and controller tests
 - `android/` (19): deferred Flutter host scaffold
@@ -25,11 +26,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `.metadata` (1)
 - `AGENTS.md` (1)
 - `analysis_options.yaml` (1)
-- `CLAUDE.md` (1)
 - `extract_icons.py` (1)
 - `llms/` (1): local reference docs used by agents
 - `pubspec.lock` (1)
-- `...` (+3 root entries)
+- `pubspec.yaml` (1)
+- `...` (+2 root entries)
 
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
@@ -314,7 +315,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (44)
+- `docs/` (45)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -343,11 +344,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `cpp_opengl_flutter_bridge.md`
+  - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_docking.md`
   - `flutter_guidance.md`
   - `index.md`
+  - `native_core.md`
 - `assets/` (26)
   - `icons/` (26)
 - `test/` (26)
@@ -435,7 +437,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `tools/` (1)
   - `rebuild_project_structure.py`
 - `AGENTS.md`
-- `CLAUDE.md`
 - `pubspec.yaml`
 - `README.md`
 - `.mcp.json`

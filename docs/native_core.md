@@ -1,0 +1,433 @@
+# Native Core Guidance for AnimationAPP Agents
+
+AnimationAPP's native core is the performance engine: rendering, compositing, brush/canvas internals, GPU resources, native asset loading, serialization helpers, and other code that must stay fast, explicit, and testable.
+
+This document is about `EngineCore` internals. For Dart-to-C++ communication, method channels, Windows host glue, C ABI shape, texture presentation, and bridge payloads, read `docs/cpp_flutter_bridge.md`.
+
+Native code should not rot into AI-generated ceremony. A creative engine needs sharp ownership, small modules, visible failure, and boring hot paths. Fake abstractions are worse than direct code because they hide the actual performance and lifetime problems.
+
+## Current Native Facts
+
+- `EngineCore` builds a C++17 shared library target named `AnimationAPP`.
+- `EngineCore/include/engine_api.h` exposes the C ABI used by the Flutter host.
+- `EngineCore/src/engine_api.cpp` owns the opaque `EngineHandle`, queues commands, drains them on render, and calls native systems.
+- `Renderer` renders to an offscreen FBO and exposes `readPixels`.
+- `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
+- `EngineCore/tests` has core tests and Windows GL integration tests.
+- ImGui is still vendored, built, and may be used by `Renderer` for debug overlays and in-viewport tooling. It is not the production editor UI.
+
+Treat existing brush/canvas, GL wrappers, asset loading, compression, and context-loss work as valuable. Improve boundaries gradually. Do not torch working code just to replace it with cleaner-looking scaffolding.
+
+## Minimum Useful Native Code Rule
+
+Write the smallest native code that expresses the current behavior clearly.
+
+Use this order:
+
+1. Write direct behavior in the owner that already owns the data.
+2. Extract a helper only after duplication or a real lifetime boundary exists.
+3. Add safety checks for real invalid input, resource failure, context loss, or threading failure.
+4. Add a type boundary only when it protects GPU lifetime, CPU document state, asset IO, bridge IO, platform glue, or hot-path performance.
+5. Delete dead placeholders and fake abstractions before adding new files.
+
+Good simplification:
+
+- A `BrushEngine` function converts stroke input into stamps.
+- A move-only texture wrapper owns one GL texture and explicit context-lifetime rules.
+- A pure math helper computes bounds without touching GL.
+- A small asset resolver maps engine asset URIs to paths.
+- `Renderer` orchestrates passes and delegates brush/canvas work to concrete owners.
+
+Bad simplification:
+
+- `RendererManager`, `CanvasService`, or `BrushCoordinator` that only forwards one call.
+- Abstract interfaces with one implementation and no test seam.
+- A generic render graph before there are real passes and resource hazards to manage.
+- A command bus inside native core for three function calls.
+- A global resource registry because ownership was inconvenient.
+- Catch-all error handling that returns stale pixels or old state without saying why.
+
+Before adding an abstraction, answer:
+
+1. What current duplication or complexity does it remove?
+2. Which owner creates, destroys, recreates, and tests it?
+3. What concrete boundary does it protect?
+4. Can this be a smaller function, plain struct, or move-only resource wrapper?
+5. Will another agent safely modify this in one pass?
+
+Weak answers mean the abstraction is probably fake. Delete or inline it.
+
+## Native Ownership Boundaries
+
+EngineCore owns:
+
+- Renderer, canvas, brush engine, effects, assets, native IO, and engine API.
+- GPU resource creation/destruction/recreation.
+- CPU document data that backs renderable state.
+- Engine-side save/load once Flutter supplies explicit paths.
+- Render timing decisions inside engine frame calls.
+
+Windows host glue owns:
+
+- WGL context creation/destruction.
+- Render thread and texture callback integration.
+- Pixel-buffer presentation.
+- Flutter plugin and method-channel parsing.
+
+Flutter owns:
+
+- Editor UI and editor policy.
+- File picker UX.
+- Input capture and normalization.
+- Viewport layout and texture display.
+- Toolbar, timeline, media panel, inspector, dialogs, and production editor panels.
+
+Do not bind native core to Windows plugin types. Do not put editor UI policy in `EngineCore`. Do not let native systems know about Flutter widgets, Riverpod, shadcn, or method-channel maps.
+
+## Core Design Rules
+
+- Separate durable CPU state from transient GPU state.
+- Separate engine logic from platform glue.
+- Separate renderer implementation from interop API.
+- Separate document/canvas state from viewport/output size.
+- Separate asset IO from draw submission.
+- Keep non-GL logic unit-testable.
+- Prefer small headers with obvious ownership.
+- Prefer plain structs for data and move-only classes for owned resources.
+- Prefer explicit lifetimes over shared ownership.
+- Use RAII where the context/thread contract makes destruction safe.
+- Use explicit `create`/`destroy` where GL context lifetime makes destructor cleanup unsafe.
+- Avoid raw owning pointers.
+- Avoid global mutable state.
+- Avoid hidden cross-system dependencies.
+- Avoid synchronous file IO, shader compile, and GPU readbacks in hot interaction paths.
+- Split monoliths only along real ownership lines.
+
+Small modules are good when they reduce coupling. Many tiny files that pass the same state around through vague names are just distributed mud.
+
+## Suggested Engine Shape
+
+This is direction, not a mandate to create empty layers:
+
+```text
+EngineCore API
+  - C ABI and command queue only.
+
+Renderer
+  - Frame orchestration, render targets, pass ordering, presentation readback.
+
+Canvas
+  - Document raster/layers, canvas render targets, brush compositing destination.
+
+BrushEngine
+  - Stroke state, spacing, dynamics, stamps, brush texture use.
+
+ViewportOverlayRenderer
+  - Selection bounds, transform gizmos, brush cursor, debug overlays.
+
+Assets
+  - URI resolution, decode/load, CPU-side descriptors.
+
+GL wrappers
+  - Move-only handles, creation/destruction, explicit context assumptions.
+```
+
+Do not create these names just because they are listed. Extract when a current file is mixing responsibilities and the extracted owner has real behavior.
+
+## Renderer Boundaries
+
+`Renderer` should not become a god object.
+
+Avoid putting all of this in `Renderer`:
+
+- App lifecycle.
+- Method-channel handling.
+- Windows WGL context handling.
+- Pixel-buffer texture ownership.
+- Production editor panels.
+- File dialogs.
+- Asset database policy.
+- Project serialization.
+- Brush preset persistence.
+- Timeline editing.
+- Native bridge command parsing.
+
+Current `Renderer` still does canvas/FBO/ImGui blit/file-op flushing. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
+
+## OpenGL Context And Thread Contract
+
+- Only issue GL calls on a thread with the correct current context.
+- Treat GL object names as belonging to a context/share group.
+- Do not pass handles across unrelated contexts.
+- Keep WGL/EGL/platform context creation outside renderer helpers.
+- Do not create GL resources in global constructors.
+- Invalidate state cache when external/raw GL code may have touched state.
+- Assume context loss is real for mobile/embedded paths until platform code proves otherwise.
+- CPU descriptors must be sufficient to recreate GPU resources that need restoration.
+
+For every new GPU resource, answer:
+
+1. Who owns it?
+2. Which context/thread creates it?
+3. Which context/thread destroys it?
+4. How is it recreated after context loss?
+5. Does it need CPU backup data?
+6. How does failure surface?
+
+If these answers are not obvious from the code, the resource lifetime is not designed.
+
+## GL Resource Rules
+
+- GL resources are move-only.
+- Copy constructors/assignments are deleted unless doing an intentional deep GPU copy.
+- Destructors may call `destroy()` only when the context contract allows it.
+- `destroy()` must tolerate empty/moved-from handles.
+- FBO completeness is checked at creation/recreation.
+- Shader compile/link logs include source path, defines/profile, stage, and full log.
+- Texture formats and sampler state are explicit.
+- Buffer update strategy is explicit: static, dynamic, stream, ring, orphan, or mapped.
+- UBO structs mirror GLSL layout with `alignas`, `static_assert`, and `offsetof` where needed.
+- Do not leak raw handles into unrelated systems as ownership.
+
+Raw GL handles can be passed inside renderer internals when lifetime is obvious. They should not become the engine's public data model.
+
+## State Change Discipline
+
+OpenGL is global-state heavy. Treat frame-loop GL calls as costs until measured otherwise.
+
+Prefer:
+
+- Pass setup that sets FBO, viewport, clear, depth/blend/scissor once.
+- VAOs configured once per mesh/format.
+- Cached program, VAO, FBO, texture, sampler, UBO, and fixed-function state.
+- Draw queues sorted by pass, pipeline, material, mesh.
+- UBOs or compact per-draw buffers over many loose uniforms.
+- Persistent resources reused across frames.
+
+Avoid:
+
+- `glGet*` in frame code.
+- Shader compilation during interaction.
+- Texture/FBO allocation in frame code.
+- Rebinding unchanged state per draw.
+- Re-uploading unchanged buffers.
+- `glFinish` in normal frame code.
+- Immediate query-result reads.
+- `glReadPixels` except behind a clear presentation/readback boundary.
+
+The current Windows pixel-buffer path uses readback. Keep it correct first. Optimize the transport later without changing viewport semantics.
+
+## Canvas And Document State
+
+Canvas/document state is not viewport state.
+
+- Document raster/layer size changes only through explicit document/composition commands.
+- Viewport resize changes output size and presentation buffers only.
+- Brush strokes must not be re-sampled because a dock panel resized.
+- Durable canvas/layer state must be CPU-described or otherwise recoverable.
+- GPU render targets are derived runtime resources, not saved project truth.
+- Editor session state is separate from saved project data.
+
+Any code that mixes viewport pixels, document pixels, GL target size, and saved canvas dimensions needs careful names. Ambiguous `width`/`height` variables are how bugs sneak in wearing a cheap hat.
+
+## ImGui / ImGuizmo Policy
+
+ImGui is native rendering plumbing and debug tooling, not the production editor shell.
+
+Allowed:
+
+- Full-viewport canvas blit while that remains current implementation.
+- Debug overlays.
+- GPU/resource inspection.
+- Temporary engine tooling.
+- In-viewport gizmos or overlays where immediate mode helps.
+
+Flutter owns:
+
+- Main toolbar.
+- Timeline panel.
+- Media panel.
+- Inspector panels.
+- Project UI.
+- Settings dialogs.
+- Export UI.
+
+Do not build production panels in ImGui. Do not describe ImGui as the current editor UI.
+
+## Asset, IO, And Serialization Rules
+
+- Keep serialization separate from rendering.
+- Project/document/layer/effect state is durable and serializable.
+- GPU resources are derived from project/assets and can be recreated.
+- Brush presets are data, not UI state.
+- Asset decode/load belongs behind explicit native asset APIs, not renderer side quests.
+- Human-readable project metadata can use JSON.
+- Compact caches/previews can use binary formats later.
+- Do not serialize raw GL handles, runtime pointers, or platform objects.
+- Do not build large legacy importers or format migration layers unless explicitly requested.
+
+Early project formats can evolve. Keep them versionable and expandable, but do not duplicate nearly identical models just because old names exist.
+
+## CMake Guidance
+
+Current native CMake:
+
+- Builds `AnimationAPP` as a shared library.
+- Vendors json, zlib, libzip, libpng, glad, imgui, glm, stb, miniaudio, and test dependencies.
+- Uses `ENGINECORE_BUILD_TESTS` to include GoogleTest tests.
+- Has `CMakePresets.json` for Windows and Android-oriented builds.
+- Windows Flutter build uses `windows/CMakeLists.txt` `ExternalProject_Add` to build EngineCore with Ninja/MSVC, then imports `AnimationAPP.dll`.
+
+Keep:
+
+```cmake
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+```
+
+Potential future split:
+
+```cmake
+add_library(AnimationEngineCore STATIC ...)
+add_library(AnimationEngineInterop SHARED ...)
+add_executable(AnimationEngineStandalone ...)
+```
+
+Do not split targets for neatness. Split only when it reduces real coupling, improves testability, or supports a real host boundary. Keep Flutter Windows integration building at every step. Do not modify vendor CMake unless necessary.
+
+## Testing Direction
+
+Design native systems so most logic can be tested without an OpenGL context.
+
+Good non-GL test targets:
+
+- Brush dynamics.
+- Stroke smoothing.
+- Stamp spacing.
+- Asset URI/path resolution.
+- Parameter curves.
+- Compression/serialization helpers.
+- Timeline math.
+- Keyframe interpolation.
+- Blend mode CPU references.
+- Command dispatch.
+- Rect/transform math.
+
+GL-dependent units can use the existing Windows WGL test harness under `EngineCore/tests`.
+
+When adding code, ask whether it can be isolated from GL. If yes, keep it in a non-GL module and test it there.
+
+## Performance Guidance
+
+Rendering/editor code should be designed for desktop and mobile.
+
+Prefer:
+
+- Persistent GPU resources.
+- Batched draw calls.
+- Instancing where appropriate.
+- Dirty rects when useful.
+- GPU-side effects.
+- Compact command data.
+- Per-frame allocators or reusable buffers for transient data.
+- Explicit upload/readback boundaries.
+- Measured optimization over vibes.
+
+Be suspicious of:
+
+- Per-frame heap churn.
+- Per-stamp allocations.
+- Lock contention in render/presentation paths.
+- Large JSON parsing during interaction.
+- State queries in draw loops.
+- Texture/buffer recreation during normal drawing.
+- CPU readbacks in interactive rendering.
+- Shader permutation explosions without visible keys.
+
+Use frame time, not FPS folklore. Measure CPU submission, GPU time, synchronization, bandwidth, and allocation separately when possible.
+
+## Error Handling
+
+Inside native core:
+
+- Use explicit return values for recoverable initialization/load failures.
+- Use `[[nodiscard]]` on important status-returning functions.
+- Log useful context: subsystem, resource/path/name, dimensions, GL status, command.
+- Crash only for programmer invariants that cannot be recovered safely.
+- Fail loudly on shader compile/link and FBO creation errors.
+- Keep hot-path error checking cheap after setup succeeds.
+
+Avoid:
+
+- Catch-all handlers that hide failures.
+- Returning stale output without logging why.
+- Continuing with program `0`, incomplete FBOs, or invalid textures.
+- Turning bad project/user data into undefined behavior.
+- Making `nullptr` mean five unrelated failures.
+
+## Native Validation
+
+Windows native quick path:
+
+```bash
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"
+```
+
+Integrated Windows path:
+
+```bash
+flutter build windows --debug
+```
+
+If a build uses local machine-specific compiler paths from `CMakePresets.json`, say so when a command cannot run in another environment.
+
+## Post-Implementation Simplification Check
+
+After native work, check:
+
+- Did any class gain unrelated lifecycle, IO, UI, GL, and command responsibilities?
+- Did I add an abstraction with only one implementation and no real test/platform seam?
+- Did I add a manager/coordinator/service that only forwards calls?
+- Did I add a GL resource without clear create/destroy/recreate ownership?
+- Did I mix viewport size with document/canvas size?
+- Did I hide an error behind stale state, `false`, `nullptr`, or a generic status?
+- Did I add global mutable state because ownership was hard?
+- Can the new logic be tested without GL? If yes, is it isolated enough?
+- Did this preserve the current Flutter texture/readback path?
+- Is the changed code smaller, clearer, or better bounded than what it replaced?
+
+## What Agents Must Avoid
+
+- Binding engine code permanently to Windows plugin types.
+- Expanding `Renderer` with unrelated host/plugin responsibilities.
+- Building production panels in ImGui when Flutter owns them.
+- Exposing raw C++ classes directly to Dart.
+- Exposing raw OpenGL handles casually.
+- Adding global mutable state for convenience.
+- Adding manager hierarchies before current code needs them.
+- Mixing math, IO, GL, and platform code into one untestable lump.
+- Future-proofing with fake interfaces.
+- Hiding native failures behind silent fallbacks.
+- Treating readback as the forever viewport strategy without measurement.
+- Splitting files to look architectural while preserving the same bad coupling.
+
+## Definition Of Good Native Work
+
+Good native work in AnimationAPP is:
+
+- Direct.
+- C++17-clean.
+- RAII-based where context rules allow it.
+- Context-loss-aware.
+- Explicit about ownership.
+- Minimal at the Flutter boundary.
+- Clear about CPU state versus GPU resources.
+- Testable without GL when possible.
+- Correct with the current Windows texture/readback bridge.
+- Structured so render/effect/brush systems can grow without rewriting unrelated code.
+- Smaller, clearer, or better bounded than what it replaced.
