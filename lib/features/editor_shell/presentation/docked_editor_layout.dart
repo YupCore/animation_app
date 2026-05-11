@@ -13,6 +13,7 @@ import 'package:docking/docking.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' show ColorScheme;
 
 const Set<EditorDockPanelId> rightPanelIds = {
   EditorDockPanelId.properties,
@@ -27,7 +28,7 @@ DockingLayout buildDockingLayout(
   final tools = state.toolsVisible
       ? DockingItem(
           id: EditorDockPanelId.tools,
-          name: 'Tools',
+          name: '',
           widget: const Toolbar(),
           size: AppDims.toolbarWidth,
         )
@@ -66,29 +67,43 @@ DockingLayout buildDockingLayout(
   final timeline = state.timelineVisible
       ? DockingItem(
           id: EditorDockPanelId.timeline,
-          name: 'Timeline',
+          name: '',
           widget: const TimelinePanel(),
           size: AppDims.timelinePanelHeight,
         )
       : null;
 
-  _bindRightPanelLeading(
+  _bindDockTabLeading(
+    item: tools,
+    panelId: EditorDockPanelId.tools,
+    title: _dockPanelTitle(EditorDockPanelId.tools),
+    iconBuilder: (size) => m.Icon(m.Icons.handyman_rounded, size: size),
+  );
+  _bindCompositionTabLeading(item: viewport);
+  _bindDockTabLeading(
+    item: timeline,
+    panelId: EditorDockPanelId.timeline,
+    title: _dockPanelTitle(EditorDockPanelId.timeline),
+    iconBuilder: (size) => m.Icon(m.Icons.view_timeline_rounded, size: size),
+  );
+  _bindDockTabLeading(
     item: properties,
     panelId: EditorDockPanelId.properties,
-    title: 'Properties',
-    iconBuilder: (size) => m.Icon(m.Icons.settings_input_component, size: size),
+    title: _dockPanelTitle(EditorDockPanelId.properties),
+    iconBuilder: (size) =>
+        m.Icon(m.Icons.settings_input_component_rounded, size: size),
   );
-  _bindRightPanelLeading(
+  _bindDockTabLeading(
     item: media,
     panelId: EditorDockPanelId.media,
-    title: 'Media',
+    title: _dockPanelTitle(EditorDockPanelId.media),
     iconBuilder: (size) =>
         SvgPicture.asset(CustomIcon.picture, width: size, height: size),
   );
-  _bindRightPanelLeading(
+  _bindDockTabLeading(
     item: effects,
     panelId: EditorDockPanelId.effects,
-    title: 'Effects',
+    title: _dockPanelTitle(EditorDockPanelId.effects),
     iconBuilder: (size) =>
         SvgPicture.asset(CustomIcon.fx, width: size, height: size),
   );
@@ -149,7 +164,7 @@ DockingArea? _buildRightSideTabs({
   return null;
 }
 
-void _bindRightPanelLeading({
+void _bindDockTabLeading({
   required DockingItem? item,
   required EditorDockPanelId panelId,
   required String title,
@@ -159,54 +174,71 @@ void _bindRightPanelLeading({
     return;
   }
   item.leading = (context, status) {
-    final groupedMode = _isGroupedRightPanelTab(item);
+    final multiTabMode = _isInMultiTabGroup(item);
     final selected = status == TabStatus.selected;
-    return _RightDockTabLeading(
-      key: ValueKey('right-dock-leading-${panelId.name}'),
+    return _DockTabLeading(
+      key: ValueKey('dock-leading-${panelId.name}'),
       panelId: panelId,
       title: title,
       selected: selected,
-      groupedMode: groupedMode,
+      multiTabMode: multiTabMode,
       iconBuilder: iconBuilder,
     );
   };
 }
 
-bool _isGroupedRightPanelTab(DockingItem item) {
+void _bindCompositionTabLeading({required DockingItem? item}) {
+  if (item == null) {
+    return;
+  }
+  item.leading = (context, status) => const _CompositionTabLeading();
+}
+
+String _dockPanelTitle(EditorDockPanelId panelId) {
+  switch (panelId) {
+    case EditorDockPanelId.tools:
+      return 'Tools';
+    case EditorDockPanelId.viewport:
+      return '';
+    case EditorDockPanelId.timeline:
+      return 'Timeline';
+    case EditorDockPanelId.properties:
+      return 'Properties';
+    case EditorDockPanelId.media:
+      return 'Media';
+    case EditorDockPanelId.effects:
+      return 'Effects';
+  }
+}
+
+bool _isInMultiTabGroup(DockingItem item) {
   final parent = item.parent;
   if (parent is! DockingTabs) {
     return false;
   }
-  var rightCount = 0;
-  parent.forEach((child) {
-    if (child.id is EditorDockPanelId &&
-        rightPanelIds.contains(child.id as EditorDockPanelId)) {
-      rightCount++;
-    }
-  });
-  return rightCount >= 2;
+  return parent.childrenCount > 1;
 }
 
-class _RightDockTabLeading extends StatelessWidget {
-  const _RightDockTabLeading({
+class _DockTabLeading extends StatelessWidget {
+  const _DockTabLeading({
     super.key,
     required this.panelId,
     required this.title,
     required this.selected,
-    required this.groupedMode,
+    required this.multiTabMode,
     required this.iconBuilder,
   });
 
   final EditorDockPanelId panelId;
   final String title;
   final bool selected;
-  final bool groupedMode;
+  final bool multiTabMode;
   final Widget Function(double size) iconBuilder;
 
   @override
   Widget build(BuildContext context) {
-    final labelVisible = groupedMode && selected;
-    final showTooltip = groupedMode && !selected;
+    final labelVisible = !multiTabMode || selected;
+    final showTooltip = multiTabMode && !selected;
     final icon = SizedBox(width: 16, height: 16, child: iconBuilder(16));
     final content = Row(
       mainAxisSize: MainAxisSize.min,
@@ -220,7 +252,7 @@ class _RightDockTabLeading extends StatelessWidget {
                   padding: const EdgeInsets.only(left: AppDims.gapSm),
                   child: Text(
                     title,
-                    key: ValueKey('right-dock-label-${panelId.name}'),
+                    key: _dockTabLabelKey(panelId),
                     style: context.tabLabelTextStyle.copyWith(fontSize: 11),
                   ),
                 )
@@ -230,7 +262,7 @@ class _RightDockTabLeading extends StatelessWidget {
     );
 
     final wrappedContent = Container(
-      key: ValueKey('right-dock-tab-content-${panelId.name}'),
+      key: _dockTabContentKey(panelId),
       alignment: Alignment.centerLeft,
       constraints: const BoxConstraints(minHeight: 16),
       child: content,
@@ -245,4 +277,38 @@ class _RightDockTabLeading extends StatelessWidget {
       child: wrappedContent,
     );
   }
+}
+
+class _CompositionTabLeading extends StatelessWidget {
+  const _CompositionTabLeading();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('dock-composition-color-chip'),
+      width: 12,
+      height: 12,
+      margin: const EdgeInsets.only(right: AppDims.gapSm),
+      decoration: BoxDecoration(
+        color: const Color(0xff73a7ff),
+        border: Border.all(
+          color: ColorScheme.of(context).foreground.withValues(alpha: 0.65),
+        ),
+      ),
+    );
+  }
+}
+
+Key _dockTabLabelKey(EditorDockPanelId panelId) {
+  if (rightPanelIds.contains(panelId)) {
+    return ValueKey('right-dock-label-${panelId.name}');
+  }
+  return ValueKey('dock-label-${panelId.name}');
+}
+
+Key _dockTabContentKey(EditorDockPanelId panelId) {
+  if (rightPanelIds.contains(panelId)) {
+    return ValueKey('right-dock-tab-content-${panelId.name}');
+  }
+  return ValueKey('dock-tab-content-${panelId.name}');
 }

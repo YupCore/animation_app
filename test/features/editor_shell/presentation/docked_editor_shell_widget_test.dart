@@ -108,9 +108,8 @@ void main() {
     expect(find.byType(RightFxPanel), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-properties')),
-      findsNothing,
+      findsOneWidget,
     );
-    expect(find.text('Properties'), findsOneWidget);
     expect(find.byKey(const ValueKey('right-dock-label-media')), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-effects')),

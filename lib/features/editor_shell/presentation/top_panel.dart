@@ -113,7 +113,7 @@ class TopPanel extends ConsumerWidget {
                                 : null,
                             onPressed: (ctx) =>
                                 actions.run(TopMenuActionId.toggleEffectsPanel),
-                            child: const Text('FX'),
+                            child: const Text('Effects'),
                           ),
                           const MenuDivider(),
                           MenuButton(
