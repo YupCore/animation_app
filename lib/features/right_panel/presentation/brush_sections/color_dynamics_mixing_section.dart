@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
@@ -57,10 +61,17 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
         ctx,
         (current) => updateColor(current, (color) => set(color, next)),
       ),
-      onChangeCommitted: (next) => brushPanelUpdate(
-        ctx,
-        (current) => updateColor(current, (color) => set(color, next)),
-      ),
+      onChangeCommitted: (next) {
+        final currentColor = ctx.ref
+            .read(rightPanelBrushControllerProvider)
+            .settings
+            .color;
+        unawaited(
+          ctx.ref
+              .read(editorColorCoordinatorProvider)
+              .commitBrushColor(set(currentColor, next)),
+        );
+      },
     );
   }
 

@@ -72,6 +72,9 @@ class _ToolbarState extends ConsumerState<Toolbar> {
                   .toColorDerivative();
           return ColorPickerPanel(
             value: value,
+            onChanging: (color) {
+              _previewColorChange(activeSlot, color);
+            },
             onChanged: (color) {
               _commitColorChange(activeSlot, color);
             },
@@ -91,6 +94,14 @@ class _ToolbarState extends ConsumerState<Toolbar> {
       ref
           .read(editorColorCoordinatorProvider)
           .commitToolbarSlotColor(slot, color.toEditorColor(), commit: true),
+    );
+  }
+
+  void _previewColorChange(ColorSlot slot, ColorDerivative color) {
+    unawaited(
+      ref
+          .read(editorColorCoordinatorProvider)
+          .commitToolbarSlotColor(slot, color.toEditorColor(), commit: false),
     );
   }
 

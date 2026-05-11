@@ -8,7 +8,10 @@ void main() {
     test('parseHexColor rejects partial and invalid values', () {
       expect(parseHexColor('#12'), isNull);
       expect(parseHexColor('A1B2'), isNull);
+      expect(parseHexColor('-FFFFF'), isNull);
+      expect(parseHexColor('+FFFFF'), isNull);
       expect(parseHexColor('#GGGGGG'), isNull);
+      expect(parseHexColor('#FFFFFF'), 0xFFFFFF);
       expect(parseHexColor('  #0f0f0f  '), 0x0F0F0F);
     });
 
@@ -16,6 +19,9 @@ void main() {
       expect(parseChannel('12'), 12);
       expect(parseChannel('-10'), 0);
       expect(parseChannel('999'), 255);
+      expect(parseChannel('NaN'), isNull);
+      expect(parseChannel('Infinity'), isNull);
+      expect(parseChannel('-Infinity'), isNull);
       expect(parseChannel('wat'), isNull);
     });
   });

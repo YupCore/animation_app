@@ -100,7 +100,7 @@ void main() {
   });
 
   testWidgets(
-    'color commit preserves latest channels and does not touch toolbar',
+    'color commit preserves latest channels and syncs toolbar primary',
     (tester) async {
       final container = await pumpAndSelectBrush(tester);
       await scrollToSection(tester, 'color-mix');
@@ -148,7 +148,7 @@ void main() {
       expect(color.r, closeTo(0.8, 0.0001));
       expect(color.g, closeTo(0.9, 0.0001));
       expect(color.b, closeTo(0.3, 0.0001));
-      expect(toolbar.primary, const EditorColor(0xFFAA5500));
+      expect(toolbar.primary, const EditorColor(0xFFCCE64D));
     },
   );
 }

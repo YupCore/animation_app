@@ -13,15 +13,16 @@ int? parseHexColor(String raw) {
   if (hex.startsWith('#')) {
     hex = hex.substring(1);
   }
-  if (hex.length != 6) {
+  final validHex = RegExp(r'^[0-9a-fA-F]{6}$');
+  if (!validHex.hasMatch(hex)) {
     return null;
   }
-  return int.tryParse(hex, radix: 16);
+  return int.parse(hex, radix: 16);
 }
 
 double? parseChannel(String raw) {
   final parsed = double.tryParse(raw.trim());
-  if (parsed == null) {
+  if (parsed == null || !parsed.isFinite) {
     return null;
   }
   return parsed.clamp(0.0, 255.0).toDouble();

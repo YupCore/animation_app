@@ -3,6 +3,7 @@ import 'package:animation_app/features/right_panel/application/right_panel_brush
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,7 +33,10 @@ void main() {
     await container
         .read(editorColorCoordinatorProvider)
         .commitToolbarSlotColor(ColorSlot.primary, primary, commit: true);
-    final before = container.read(rightPanelBrushControllerProvider).settings.color;
+    final before = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .color;
 
     const secondary = EditorColor(0xFFAABBCC);
     await container
@@ -40,11 +44,29 @@ void main() {
         .commitToolbarSlotColor(ColorSlot.secondary, secondary, commit: true);
 
     final toolbarState = container.read(toolbarControllerProvider);
-    final after = container.read(rightPanelBrushControllerProvider).settings.color;
+    final after = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .color;
     expect(toolbarState.secondary, secondary);
     expect(after.r, closeTo(before.r, 0.0001));
     expect(after.g, closeTo(before.g, 0.0001));
     expect(after.b, closeTo(before.b, 0.0001));
     expect(after.a, closeTo(before.a, 0.0001));
+  });
+
+  test('brush color commit syncs brush state and toolbar primary', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    const brushColor = BrushColor(r: 0.25, g: 0.5, b: 0.75, a: 1.0);
+    await container
+        .read(editorColorCoordinatorProvider)
+        .commitBrushColor(brushColor);
+
+    final brushState = container.read(rightPanelBrushControllerProvider);
+    final toolbarState = container.read(toolbarControllerProvider);
+    expect(brushState.settings.color, brushColor);
+    expect(toolbarState.primary, const EditorColor(0xFF4080BF));
   });
 }

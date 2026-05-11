@@ -2,6 +2,7 @@ import 'package:animation_app/features/right_panel/application/right_panel_brush
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final editorColorCoordinatorProvider = Provider<EditorColorCoordinator>(
@@ -35,5 +36,25 @@ class EditorColorCoordinator {
   }) {
     final slot = _ref.read(toolbarControllerProvider).activeSlot;
     return commitToolbarSlotColor(slot, color, commit: commit);
+  }
+
+  Future<void> commitBrushColor(BrushColor color) async {
+    await _ref
+        .read(rightPanelBrushControllerProvider.notifier)
+        .updateSetting((settings) => settings.copyWith(color: color));
+    _ref
+        .read(toolbarControllerProvider.notifier)
+        .setSlotColor(ColorSlot.primary, _toEditorColor(color), commit: true);
+  }
+
+  EditorColor _toEditorColor(BrushColor color) {
+    int toByte(double channel) =>
+        (channel.clamp(0.0, 1.0) * 255.0).round().clamp(0, 255).toInt();
+
+    final a = toByte(color.a);
+    final r = toByte(color.r);
+    final g = toByte(color.g);
+    final b = toByte(color.b);
+    return EditorColor((a << 24) | (r << 16) | (g << 8) | b);
   }
 }
