@@ -1,5 +1,11 @@
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_sections_shared.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_widgets.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const BrushPanelSectionDescriptor maskingBrushSection =
     BrushPanelSectionDescriptor(
@@ -27,200 +33,210 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
     );
   }
 
+  Widget maskBool({
+    required String label,
+    required bool value,
+    required MaskingBrushSettings Function(
+      MaskingBrushSettings masking,
+      bool next,
+    )
+    set,
+  }) {
+    return brushBool(
+      ctx,
+      label: label,
+      value: value,
+      set: (current, next) =>
+          updateMasking(current, (masking) => set(masking, next)),
+    );
+  }
+
+  Widget maskParam({
+    required String fieldId,
+    required String label,
+    required ParameterSettings value,
+    required String specId,
+    required MaskingBrushSettings Function(
+      MaskingBrushSettings masking,
+      ParameterSettings next,
+    )
+    set,
+  }) {
+    return brushParam(
+      ctx,
+      fieldId: fieldId,
+      label: label,
+      value: value,
+      specId: specId,
+      set: (current, next) =>
+          updateMasking(current, (masking) => set(masking, next)),
+    );
+  }
+
+  Widget maskFloat({
+    required String fieldId,
+    required String label,
+    required double value,
+    required String specId,
+    required MaskingBrushSettings Function(
+      MaskingBrushSettings masking,
+      double next,
+    )
+    set,
+  }) {
+    return brushFloat(
+      ctx,
+      fieldId: fieldId,
+      label: label,
+      value: value,
+      specId: specId,
+      set: (current, next) =>
+          updateMasking(current, (masking) => set(masking, next)),
+    );
+  }
+
+  Widget maskEnum<T extends Enum>({
+    required String label,
+    required T value,
+    required List<T> values,
+    required String Function(T value) labelBuilder,
+    required MaskingBrushSettings Function(MaskingBrushSettings masking, T next)
+    set,
+  }) {
+    return brushEnum<T>(
+      ctx,
+      label: label,
+      value: value,
+      values: values,
+      labelBuilder: labelBuilder,
+      set: (current, next) =>
+          updateMasking(current, (masking) => set(masking, next)),
+    );
+  }
+
   return BrushSection(
     key: const Key('brush-section-masking'),
     title: 'Masking Brush',
     child: Column(
       spacing: AppDims.gapSm,
       children: [
-        brushBool(
-          ctx,
+        maskBool(
           label: 'Masking Enabled',
           value: settings.enabled,
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(enabled: next),
-          ),
+          set: (masking, next) => masking.copyWith(enabled: next),
         ),
-        brushEnum<MaskCompositeOp>(
-          ctx,
+        maskEnum<MaskCompositeOp>(
           label: 'Composite Op',
           value: settings.compositeOp,
           values: MaskCompositeOp.values,
           labelBuilder: maskCompositeName,
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(compositeOp: next),
-          ),
+          set: (masking, next) => masking.copyWith(compositeOp: next),
         ),
-        brushEnum<LayerSelectionMode>(
-          ctx,
+        maskEnum<LayerSelectionMode>(
           label: 'Layer Selection',
           value: settings.maskLayerSelection,
           values: LayerSelectionMode.values,
           labelBuilder: layerSelectionName,
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskLayerSelection: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskLayerSelection: next),
         ),
-        brushFloat(
-          ctx,
+        maskFloat(
           fieldId: 'masking-masterSizeCoeff',
           label: 'Master Size Coeff',
           value: settings.masterSizeCoeff,
           specId: 'masking.masterSizeCoeff',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(masterSizeCoeff: next),
-          ),
+          set: (masking, next) => masking.copyWith(masterSizeCoeff: next),
         ),
-        brushBool(
-          ctx,
+        maskBool(
           label: 'Use Master Size',
           value: settings.useMasterSize,
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(useMasterSize: next),
-          ),
+          set: (masking, next) => masking.copyWith(useMasterSize: next),
         ),
-        brushFloat(
-          ctx,
+        maskFloat(
           fieldId: 'masking-maskAngle',
           label: 'Mask Angle',
           value: settings.maskAngle,
           specId: 'masking.maskAngle',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskAngle: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskAngle: next),
         ),
-        brushFloat(
-          ctx,
+        maskFloat(
           fieldId: 'masking-maskSpacing',
           label: 'Mask Spacing',
           value: settings.maskSpacing,
           specId: 'masking.maskSpacing',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskSpacing: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskSpacing: next),
         ),
-        brushParam(
-          ctx,
+        maskParam(
           fieldId: 'masking.maskSize',
           label: 'Mask Size',
           value: settings.maskSize,
           specId: 'masking.maskSize.baseValue',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskSize: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskSize: next),
         ),
-        brushParam(
-          ctx,
+        maskParam(
           fieldId: 'masking.maskOpacity',
           label: 'Mask Opacity',
           value: settings.maskOpacity,
           specId: 'masking.maskOpacity.baseValue',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskOpacity: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskOpacity: next),
         ),
-        brushParam(
-          ctx,
+        maskParam(
           fieldId: 'masking.maskFlow',
           label: 'Mask Flow',
           value: settings.maskFlow,
           specId: 'masking.maskFlow.baseValue',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskFlow: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskFlow: next),
         ),
-        brushParam(
-          ctx,
+        maskParam(
           fieldId: 'masking.maskRotation',
           label: 'Mask Rotation',
           value: settings.maskRotation,
           specId: 'masking.maskRotation.baseValue',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskRotation: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskRotation: next),
         ),
-        brushParam(
-          ctx,
+        maskParam(
           fieldId: 'masking.maskScatter',
           label: 'Mask Scatter',
           value: settings.maskScatter,
           specId: 'masking.maskScatter.baseValue',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskScatter: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskScatter: next),
         ),
-        brushParam(
-          ctx,
+        maskParam(
           fieldId: 'masking.maskRatio',
           label: 'Mask Ratio',
           value: settings.maskRatio,
           specId: 'masking.maskRatio.baseValue',
-          set: (current, next) => updateMasking(
-            current,
-            (masking) => masking.copyWith(maskRatio: next),
-          ),
+          set: (masking, next) => masking.copyWith(maskRatio: next),
         ),
         BrushSubsection(
           title: 'Mask Pressure Flags',
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              brushBool(
-                ctx,
+              maskBool(
                 label: 'Pressure Size',
                 value: settings.pressureSize,
-                set: (current, next) => updateMasking(
-                  current,
-                  (masking) => masking.copyWith(pressureSize: next),
-                ),
+                set: (masking, next) => masking.copyWith(pressureSize: next),
               ),
-              brushBool(
-                ctx,
+              maskBool(
                 label: 'Pressure Rotation',
                 value: settings.pressureRotation,
-                set: (current, next) => updateMasking(
-                  current,
-                  (masking) => masking.copyWith(pressureRotation: next),
-                ),
+                set: (masking, next) =>
+                    masking.copyWith(pressureRotation: next),
               ),
-              brushBool(
-                ctx,
+              maskBool(
                 label: 'Pressure Scatter',
                 value: settings.pressureScatter,
-                set: (current, next) => updateMasking(
-                  current,
-                  (masking) => masking.copyWith(pressureScatter: next),
-                ),
+                set: (masking, next) => masking.copyWith(pressureScatter: next),
               ),
-              brushBool(
-                ctx,
+              maskBool(
                 label: 'Pressure Ratio',
                 value: settings.pressureRatio,
-                set: (current, next) => updateMasking(
-                  current,
-                  (masking) => masking.copyWith(pressureRatio: next),
-                ),
+                set: (masking, next) => masking.copyWith(pressureRatio: next),
               ),
-              brushBool(
-                ctx,
+              maskBool(
                 label: 'Pressure Mirror',
                 value: settings.pressureMirror,
-                set: (current, next) => updateMasking(
-                  current,
-                  (masking) => masking.copyWith(pressureMirror: next),
-                ),
+                set: (masking, next) => masking.copyWith(pressureMirror: next),
               ),
             ],
           ),

@@ -1,5 +1,7 @@
+import 'brush_decode.dart';
 import 'brush_parameter.dart';
 import 'brush_settings_codec.dart';
+import 'brush_settings_keys.dart';
 
 class FadeSettings {
   const FadeSettings({
@@ -29,19 +31,19 @@ class FadeSettings {
   }
 
   Map<String, Object> toMap() => {
-    'start': start,
-    'end': end,
-    'fadeDistance': fadeDistance,
-    'forceFadeOut': forceFadeOut,
+    FadeKeys.start: start,
+    FadeKeys.end: end,
+    FadeKeys.fadeDistance: fadeDistance,
+    FadeKeys.forceFadeOut: forceFadeOut,
   };
 
   factory FadeSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return FadeSettings(
-      start: readDouble(map, 'start', 1.0),
-      end: readDouble(map, 'end', 1.0),
-      fadeDistance: readDouble(map, 'fadeDistance', 3.0),
-      forceFadeOut: readBool(map, 'forceFadeOut', false),
+      start: readDouble(map, FadeKeys.start, 1.0),
+      end: readDouble(map, FadeKeys.end, 1.0),
+      fadeDistance: readDouble(map, FadeKeys.fadeDistance, 3.0),
+      forceFadeOut: readBool(map, FadeKeys.forceFadeOut, false),
     );
   }
 }
@@ -70,17 +72,17 @@ class MirrorSettings {
   }
 
   Map<String, Object> toMap() => {
-    'horizontalEnabled': horizontalEnabled,
-    'verticalEnabled': verticalEnabled,
-    'sensor': sensor.toMap(),
+    MirrorKeys.horizontalEnabled: horizontalEnabled,
+    MirrorKeys.verticalEnabled: verticalEnabled,
+    MirrorKeys.sensor: sensor.toMap(),
   };
 
   factory MirrorSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return MirrorSettings(
-      horizontalEnabled: readBool(map, 'horizontalEnabled', false),
-      verticalEnabled: readBool(map, 'verticalEnabled', false),
-      sensor: readParameter(map, 'sensor', fallbackValue: 1.0),
+      horizontalEnabled: readBool(map, MirrorKeys.horizontalEnabled, false),
+      verticalEnabled: readBool(map, MirrorKeys.verticalEnabled, false),
+      sensor: readParameter(map, MirrorKeys.sensor, fallbackValue: 1.0),
     );
   }
 }
@@ -109,17 +111,17 @@ class ScatterSettings {
   }
 
   Map<String, Object> toMap() => {
-    'axisX': axisX,
-    'axisY': axisY,
-    'amount': amount.toMap(),
+    ScatterKeys.axisX: axisX,
+    ScatterKeys.axisY: axisY,
+    ScatterKeys.amount: amount.toMap(),
   };
 
   factory ScatterSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return ScatterSettings(
-      axisX: readBool(map, 'axisX', true),
-      axisY: readBool(map, 'axisY', true),
-      amount: readParameter(map, 'amount', fallbackValue: 0.0),
+      axisX: readBool(map, ScatterKeys.axisX, true),
+      axisY: readBool(map, ScatterKeys.axisY, true),
+      amount: readParameter(map, ScatterKeys.amount, fallbackValue: 0.0),
     );
   }
 }
@@ -160,23 +162,31 @@ class ColorDynamics {
   }
 
   Map<String, Object> toMap() => {
-    'hue': hue.toMap(),
-    'saturation': saturation.toMap(),
-    'value': value.toMap(),
-    'pressureHue': pressureHue,
-    'pressureSaturation': pressureSaturation,
-    'pressureValue': pressureValue,
+    ColorDynamicsKeys.hue: hue.toMap(),
+    ColorDynamicsKeys.saturation: saturation.toMap(),
+    ColorDynamicsKeys.value: value.toMap(),
+    ColorDynamicsKeys.pressureHue: pressureHue,
+    ColorDynamicsKeys.pressureSaturation: pressureSaturation,
+    ColorDynamicsKeys.pressureValue: pressureValue,
   };
 
   factory ColorDynamics.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return ColorDynamics(
-      hue: readParameter(map, 'hue', fallbackValue: 0.0),
-      saturation: readParameter(map, 'saturation', fallbackValue: 0.0),
-      value: readParameter(map, 'value', fallbackValue: 0.0),
-      pressureHue: readBool(map, 'pressureHue', false),
-      pressureSaturation: readBool(map, 'pressureSaturation', false),
-      pressureValue: readBool(map, 'pressureValue', false),
+      hue: readParameter(map, ColorDynamicsKeys.hue, fallbackValue: 0.0),
+      saturation: readParameter(
+        map,
+        ColorDynamicsKeys.saturation,
+        fallbackValue: 0.0,
+      ),
+      value: readParameter(map, ColorDynamicsKeys.value, fallbackValue: 0.0),
+      pressureHue: readBool(map, ColorDynamicsKeys.pressureHue, false),
+      pressureSaturation: readBool(
+        map,
+        ColorDynamicsKeys.pressureSaturation,
+        false,
+      ),
+      pressureValue: readBool(map, ColorDynamicsKeys.pressureValue, false),
     );
   }
 }
@@ -209,19 +219,19 @@ class ColorMixSettings {
   }
 
   Map<String, Object> toMap() => {
-    'darken': darken.toMap(),
-    'mix': mix.toMap(),
-    'pressureDarken': pressureDarken,
-    'pressureMix': pressureMix,
+    ColorMixKeys.darken: darken.toMap(),
+    ColorMixKeys.mix: mix.toMap(),
+    ColorMixKeys.pressureDarken: pressureDarken,
+    ColorMixKeys.pressureMix: pressureMix,
   };
 
   factory ColorMixSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return ColorMixSettings(
-      darken: readParameter(map, 'darken', fallbackValue: 0.0),
-      mix: readParameter(map, 'mix', fallbackValue: 0.0),
-      pressureDarken: readBool(map, 'pressureDarken', false),
-      pressureMix: readBool(map, 'pressureMix', false),
+      darken: readParameter(map, ColorMixKeys.darken, fallbackValue: 0.0),
+      mix: readParameter(map, ColorMixKeys.mix, fallbackValue: 0.0),
+      pressureDarken: readBool(map, ColorMixKeys.pressureDarken, false),
+      pressureMix: readBool(map, ColorMixKeys.pressureMix, false),
     );
   }
 }
@@ -250,17 +260,17 @@ class AirbrushSettings {
   }
 
   Map<String, Object> toMap() => {
-    'enabled': enabled,
-    'rate': rate,
-    'ignoreSpacing': ignoreSpacing,
+    AirbrushKeys.enabled: enabled,
+    AirbrushKeys.rate: rate,
+    AirbrushKeys.ignoreSpacing: ignoreSpacing,
   };
 
   factory AirbrushSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return AirbrushSettings(
-      enabled: readBool(map, 'enabled', false),
-      rate: readDouble(map, 'rate', 20.0),
-      ignoreSpacing: readBool(map, 'ignoreSpacing', false),
+      enabled: readBool(map, AirbrushKeys.enabled, false),
+      rate: readDouble(map, AirbrushKeys.rate, 20.0),
+      ignoreSpacing: readBool(map, AirbrushKeys.ignoreSpacing, false),
     );
   }
 }
@@ -293,19 +303,23 @@ class PrecisionSettings {
   }
 
   Map<String, Object> toMap() => {
-    'maxPressureDelta': maxPressureDelta,
-    'autoSmoothing': autoSmoothing,
-    'antiAliasing': antiAliasing,
-    'useWeightedSmoothing': useWeightedSmoothing,
+    PrecisionKeys.maxPressureDelta: maxPressureDelta,
+    PrecisionKeys.autoSmoothing: autoSmoothing,
+    PrecisionKeys.antiAliasing: antiAliasing,
+    PrecisionKeys.useWeightedSmoothing: useWeightedSmoothing,
   };
 
   factory PrecisionSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return PrecisionSettings(
-      maxPressureDelta: readDouble(map, 'maxPressureDelta', 1.0),
-      autoSmoothing: readBool(map, 'autoSmoothing', false),
-      antiAliasing: readDouble(map, 'antiAliasing', 0.5),
-      useWeightedSmoothing: readBool(map, 'useWeightedSmoothing', false),
+      maxPressureDelta: readDouble(map, PrecisionKeys.maxPressureDelta, 1.0),
+      autoSmoothing: readBool(map, PrecisionKeys.autoSmoothing, false),
+      antiAliasing: readDouble(map, PrecisionKeys.antiAliasing, 0.5),
+      useWeightedSmoothing: readBool(
+        map,
+        PrecisionKeys.useWeightedSmoothing,
+        false,
+      ),
     );
   }
 }

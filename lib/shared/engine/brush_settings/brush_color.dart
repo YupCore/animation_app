@@ -1,3 +1,4 @@
+import 'brush_decode.dart';
 import 'brush_settings_codec.dart';
 
 class BrushColor {

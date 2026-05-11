@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/engine/brush_settings/brush_settings_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -67,6 +68,19 @@ void main() {
     expect(settings.accumulationMode, AccumulationMode.normal);
   });
 
+  test('readEnumValue resolves by explicit value code, not list index', () {
+    const values = [_EnumProbe(10), _EnumProbe(20), _EnumProbe(30)];
+
+    final decoded = readEnumValue<_EnumProbe>(
+      values,
+      20,
+      (value) => value.code,
+      values.first,
+    );
+
+    expect(decoded.code, 20);
+  });
+
   test('Curve point decode does not crash on malformed values', () {
     final settings = BrushSettings.fromMap(<String, dynamic>{
       'size': <String, dynamic>{
@@ -105,4 +119,10 @@ void main() {
     expect(reencoded['size_fade'], encoded['size_fade']);
     expect(reencoded['opacity_fade'], encoded['opacity_fade']);
   });
+}
+
+class _EnumProbe {
+  const _EnumProbe(this.code);
+
+  final int code;
 }

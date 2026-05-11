@@ -176,14 +176,16 @@ class BrushSettings {
     final source = map.cast<Object?, Object?>();
     return BrushSettings(
       name: readString(source, BrushSettingsBridgeKeys.name, 'Default Brush'),
-      blendMode: readEnumIndex(
+      blendMode: readEnumValue(
         BrushBlendMode.values,
         source[BrushSettingsBridgeKeys.blendMode],
+        (value) => value.value,
         BrushBlendMode.normal,
       ),
-      type: readEnumIndex(
+      type: readEnumValue(
         BrushType.values,
         source[BrushSettingsBridgeKeys.type],
+        (value) => value.value,
         BrushType.standard,
       ),
       textureScale: readDouble(
@@ -239,9 +241,10 @@ class BrushSettings {
         0.0,
       ),
       angle: readDouble(source, BrushSettingsBridgeKeys.angle, 0.0),
-      rotationMode: readEnumIndex(
+      rotationMode: readEnumValue(
         RotationMode.values,
         source[BrushSettingsBridgeKeys.rotationMode],
+        (value) => value.value,
         RotationMode.fixed,
       ),
       rotationAmount: readParameter(
@@ -255,9 +258,10 @@ class BrushSettings {
       mirror: MirrorSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.mirror],
       ),
-      accumulationMode: readEnumIndex(
+      accumulationMode: readEnumValue(
         AccumulationMode.values,
         source[BrushSettingsBridgeKeys.accumulationMode],
+        (value) => value.value,
         AccumulationMode.normal,
       ),
       maskingBrush: MaskingBrushSettings.fromDynamic(

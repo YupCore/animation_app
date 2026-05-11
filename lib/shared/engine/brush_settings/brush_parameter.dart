@@ -1,4 +1,6 @@
+import 'brush_decode.dart';
 import 'brush_enums.dart';
+import 'brush_settings_keys.dart';
 
 class CurvePoint {
   const CurvePoint({required this.x, required this.y});
@@ -10,8 +12,8 @@ class CurvePoint {
 
   factory CurvePoint.fromDynamic(Object? value) {
     if (value is List && value.length >= 2) {
-      final x = _readDouble(value[0]);
-      final y = _readDouble(value[1]);
+      final x = toDouble(value[0]);
+      final y = toDouble(value[1]);
       if (x != null && y != null) {
         return CurvePoint(x: x, y: y);
       }
@@ -19,8 +21,8 @@ class CurvePoint {
 
     if (value is Map) {
       final map = value.cast<Object?, Object?>();
-      final x = _readDouble(map['x']);
-      final y = _readDouble(map['y']);
+      final x = toDouble(map[ParameterKeys.x]);
+      final y = toDouble(map[ParameterKeys.y]);
       if (x != null && y != null) {
         return CurvePoint(x: x, y: y);
       }
@@ -59,10 +61,11 @@ class ParameterSettings {
 
   Map<String, Object> toMap() {
     return {
-      'baseValue': baseValue,
-      'source': source.value,
-      'minFactor': minFactor,
-      if (curve.isNotEmpty) 'curve': curve.map((it) => it.toList()).toList(),
+      ParameterKeys.baseValue: baseValue,
+      ParameterKeys.source: source.value,
+      ParameterKeys.minFactor: minFactor,
+      if (curve.isNotEmpty)
+        ParameterKeys.curve: curve.map((it) => it.toList()).toList(),
     };
   }
 
@@ -74,48 +77,31 @@ class ParameterSettings {
       return ParameterSettings(baseValue: value.toDouble());
     }
 
-    final map = value is Map ? value.cast<Object?, Object?>() : const {};
-    final curveValue = map['curve'];
+    final map = asBrushMap(value);
+    final curveValue = map[ParameterKeys.curve];
     final curve = curveValue is List
         ? curveValue.map(CurvePoint.fromDynamic).toList(growable: false)
         : const <CurvePoint>[];
 
     return ParameterSettings(
-      baseValue: _readDouble(map['baseValue']) ?? fallbackValue,
-      source: _readInputSource(map['source']) ?? InputSource.constant,
-      minFactor: _readDouble(map['minFactor']) ?? 0.0,
+      baseValue: toDouble(map[ParameterKeys.baseValue]) ?? fallbackValue,
+      source:
+          _readInputSource(map[ParameterKeys.source]) ?? InputSource.constant,
+      minFactor: toDouble(map[ParameterKeys.minFactor]) ?? 0.0,
       curve: curve,
     );
   }
 }
 
 InputSource? _readInputSource(Object? value) {
-  final index = _readInt(value);
-  if (index == null || index < 0 || index >= InputSource.values.length) {
+  final parsed = toInt(value);
+  if (parsed == null) {
     return null;
   }
-  return InputSource.values[index];
-}
-
-double? _readDouble(Object? value) {
-  if (value is num) {
-    return value.toDouble();
-  }
-  if (value is String) {
-    return double.tryParse(value);
-  }
-  return null;
-}
-
-int? _readInt(Object? value) {
-  if (value is int) {
-    return value;
-  }
-  if (value is num) {
-    return value.toInt();
-  }
-  if (value is String) {
-    return int.tryParse(value);
+  for (final source in InputSource.values) {
+    if (source.value == parsed) {
+      return source;
+    }
   }
   return null;
 }

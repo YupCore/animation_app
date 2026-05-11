@@ -1,5 +1,9 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,4 +98,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Preset Name'), findsOneWidget);
   });
+
+  testWidgets(
+    'color commit preserves latest channels and does not touch toolbar',
+    (tester) async {
+      final container = await pumpAndSelectBrush(tester);
+      await scrollToSection(tester, 'color-mix');
+      final redSlider = find.byKey(const Key('brush-color-r-slider'));
+      expect(redSlider, findsOneWidget);
+
+      await container
+          .read(rightPanelBrushControllerProvider.notifier)
+          .applySettings(
+            container
+                .read(rightPanelBrushControllerProvider)
+                .settings
+                .copyWith(
+                  color: const BrushColor(r: 0.1, g: 0.2, b: 0.3, a: 1.0),
+                ),
+          );
+      container
+          .read(toolbarControllerProvider.notifier)
+          .setSlotColor(
+            ColorSlot.primary,
+            const EditorColor(0xFFAA5500),
+            commit: true,
+          );
+      await tester.pumpAndSettle();
+
+      final oldRedCommit = tester.widget<Slider>(redSlider).onChangeEnd;
+      expect(oldRedCommit, isNotNull);
+
+      await container
+          .read(rightPanelBrushControllerProvider.notifier)
+          .updateSetting(
+            (current) =>
+                current.copyWith(color: current.color.copyWith(g: 0.9)),
+          );
+
+      oldRedCommit!.call(const SliderValue.single(0.8));
+      await tester.pumpAndSettle();
+
+      final color = container
+          .read(rightPanelBrushControllerProvider)
+          .settings
+          .color;
+      final toolbar = container.read(toolbarControllerProvider);
+
+      expect(color.r, closeTo(0.8, 0.0001));
+      expect(color.g, closeTo(0.9, 0.0001));
+      expect(color.b, closeTo(0.3, 0.0001));
+      expect(toolbar.primary, const EditorColor(0xFFAA5500));
+    },
+  );
 }

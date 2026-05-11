@@ -1,3 +1,4 @@
+import 'brush_decode.dart';
 import 'brush_parameter.dart';
 
 class BrushSettingsBridgeKeys {
@@ -35,10 +36,6 @@ class BrushSettingsBridgeKeys {
   static const opacityFade = 'opacity_fade';
 }
 
-Map<Object?, Object?> asBrushMap(Object? value) {
-  return value is Map ? value.cast<Object?, Object?>() : const {};
-}
-
 double readDouble(Map<Object?, Object?> map, Object key, double fallback) {
   return toDouble(map[key]) ?? fallback;
 }
@@ -47,12 +44,22 @@ bool readBool(Map<Object?, Object?> map, Object key, bool fallback) {
   return toBool(map[key]) ?? fallback;
 }
 
-T readEnumIndex<T>(List<T> values, Object? index, T fallback) {
-  final parsed = toInt(index);
-  if (parsed == null || parsed < 0 || parsed >= values.length) {
+T readEnumValue<T>(
+  Iterable<T> values,
+  Object? raw,
+  int Function(T value) code,
+  T fallback,
+) {
+  final parsed = toInt(raw);
+  if (parsed == null) {
     return fallback;
   }
-  return values[parsed];
+  for (final value in values) {
+    if (code(value) == parsed) {
+      return value;
+    }
+  }
+  return fallback;
 }
 
 ParameterSettings readParameter(
@@ -66,34 +73,4 @@ ParameterSettings readParameter(
 String readString(Map<Object?, Object?> map, Object key, String fallback) {
   final value = map[key];
   return value is String ? value : fallback;
-}
-
-double? toDouble(Object? value) {
-  if (value is num) {
-    return value.toDouble();
-  }
-  if (value is String) {
-    return double.tryParse(value);
-  }
-  return null;
-}
-
-bool? toBool(Object? value) {
-  if (value is bool) {
-    return value;
-  }
-  return null;
-}
-
-int? toInt(Object? value) {
-  if (value is int) {
-    return value;
-  }
-  if (value is num) {
-    return value.toInt();
-  }
-  if (value is String) {
-    return int.tryParse(value);
-  }
-  return null;
 }

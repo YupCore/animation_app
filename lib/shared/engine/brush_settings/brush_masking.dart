@@ -1,7 +1,9 @@
+import 'brush_decode.dart';
 import 'brush_dynamics.dart';
 import 'brush_enums.dart';
 import 'brush_parameter.dart';
 import 'brush_settings_codec.dart';
+import 'brush_settings_keys.dart';
 
 class MaskingBrushSettings {
   const MaskingBrushSettings({
@@ -91,57 +93,71 @@ class MaskingBrushSettings {
   }
 
   Map<String, Object> toMap() => {
-    'enabled': enabled,
-    'compositeOp': compositeOp.value,
-    'masterSizeCoeff': masterSizeCoeff,
-    'useMasterSize': useMasterSize,
-    'maskLayerSelection': maskLayerSelection.value,
-    'maskSize': maskSize.toMap(),
-    'maskOpacity': maskOpacity.toMap(),
-    'maskFlow': maskFlow.toMap(),
-    'maskRotation': maskRotation.toMap(),
-    'maskScatter': maskScatter.toMap(),
-    'maskRatio': maskRatio.toMap(),
-    'maskAngle': maskAngle,
-    'maskSpacing': maskSpacing,
-    'pressureSize': pressureSize,
-    'pressureRotation': pressureRotation,
-    'pressureScatter': pressureScatter,
-    'pressureRatio': pressureRatio,
-    'pressureMirror': pressureMirror,
-    'maskMirror': maskMirror.toMap(),
+    MaskingKeys.enabled: enabled,
+    MaskingKeys.compositeOp: compositeOp.value,
+    MaskingKeys.masterSizeCoeff: masterSizeCoeff,
+    MaskingKeys.useMasterSize: useMasterSize,
+    MaskingKeys.maskLayerSelection: maskLayerSelection.value,
+    MaskingKeys.maskSize: maskSize.toMap(),
+    MaskingKeys.maskOpacity: maskOpacity.toMap(),
+    MaskingKeys.maskFlow: maskFlow.toMap(),
+    MaskingKeys.maskRotation: maskRotation.toMap(),
+    MaskingKeys.maskScatter: maskScatter.toMap(),
+    MaskingKeys.maskRatio: maskRatio.toMap(),
+    MaskingKeys.maskAngle: maskAngle,
+    MaskingKeys.maskSpacing: maskSpacing,
+    MaskingKeys.pressureSize: pressureSize,
+    MaskingKeys.pressureRotation: pressureRotation,
+    MaskingKeys.pressureScatter: pressureScatter,
+    MaskingKeys.pressureRatio: pressureRatio,
+    MaskingKeys.pressureMirror: pressureMirror,
+    MaskingKeys.maskMirror: maskMirror.toMap(),
   };
 
   factory MaskingBrushSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return MaskingBrushSettings(
-      enabled: readBool(map, 'enabled', false),
-      compositeOp: readEnumIndex(
+      enabled: readBool(map, MaskingKeys.enabled, false),
+      compositeOp: readEnumValue(
         MaskCompositeOp.values,
-        map['compositeOp'],
+        map[MaskingKeys.compositeOp],
+        (value) => value.value,
         MaskCompositeOp.multiply,
       ),
-      masterSizeCoeff: readDouble(map, 'masterSizeCoeff', 1.0),
-      useMasterSize: readBool(map, 'useMasterSize', true),
-      maskLayerSelection: readEnumIndex(
+      masterSizeCoeff: readDouble(map, MaskingKeys.masterSizeCoeff, 1.0),
+      useMasterSize: readBool(map, MaskingKeys.useMasterSize, true),
+      maskLayerSelection: readEnumValue(
         LayerSelectionMode.values,
-        map['maskLayerSelection'],
+        map[MaskingKeys.maskLayerSelection],
+        (value) => value.value,
         LayerSelectionMode.random,
       ),
-      maskSize: readParameter(map, 'maskSize', fallbackValue: 1.0),
-      maskOpacity: readParameter(map, 'maskOpacity', fallbackValue: 1.0),
-      maskFlow: readParameter(map, 'maskFlow', fallbackValue: 1.0),
-      maskRotation: readParameter(map, 'maskRotation', fallbackValue: 0.0),
-      maskScatter: readParameter(map, 'maskScatter', fallbackValue: 0.0),
-      maskRatio: readParameter(map, 'maskRatio', fallbackValue: 1.0),
-      maskAngle: readDouble(map, 'maskAngle', 0.0),
-      maskSpacing: readDouble(map, 'maskSpacing', 0.25),
-      pressureSize: readBool(map, 'pressureSize', false),
-      pressureRotation: readBool(map, 'pressureRotation', false),
-      pressureScatter: readBool(map, 'pressureScatter', false),
-      pressureRatio: readBool(map, 'pressureRatio', false),
-      pressureMirror: readBool(map, 'pressureMirror', false),
-      maskMirror: MirrorSettings.fromDynamic(map['maskMirror']),
+      maskSize: readParameter(map, MaskingKeys.maskSize, fallbackValue: 1.0),
+      maskOpacity: readParameter(
+        map,
+        MaskingKeys.maskOpacity,
+        fallbackValue: 1.0,
+      ),
+      maskFlow: readParameter(map, MaskingKeys.maskFlow, fallbackValue: 1.0),
+      maskRotation: readParameter(
+        map,
+        MaskingKeys.maskRotation,
+        fallbackValue: 0.0,
+      ),
+      maskScatter: readParameter(
+        map,
+        MaskingKeys.maskScatter,
+        fallbackValue: 0.0,
+      ),
+      maskRatio: readParameter(map, MaskingKeys.maskRatio, fallbackValue: 1.0),
+      maskAngle: readDouble(map, MaskingKeys.maskAngle, 0.0),
+      maskSpacing: readDouble(map, MaskingKeys.maskSpacing, 0.25),
+      pressureSize: readBool(map, MaskingKeys.pressureSize, false),
+      pressureRotation: readBool(map, MaskingKeys.pressureRotation, false),
+      pressureScatter: readBool(map, MaskingKeys.pressureScatter, false),
+      pressureRatio: readBool(map, MaskingKeys.pressureRatio, false),
+      pressureMirror: readBool(map, MaskingKeys.pressureMirror, false),
+      maskMirror: MirrorSettings.fromDynamic(map[MaskingKeys.maskMirror]),
     );
   }
 }
