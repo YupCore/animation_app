@@ -8,74 +8,51 @@ part of 'brush_settings_service.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Service for managing brush settings communication with the native engine.
-///
-/// Uses MessagePack encoding for efficient binary serialization of brush
-/// settings data sent across the Flutter-native boundary.
 
-@ProviderFor(BrushSettingsService)
-const brushSettingsServiceProvider = BrushSettingsServiceProvider._();
+@ProviderFor(brushSettingsBridgeClient)
+const brushSettingsBridgeClientProvider = BrushSettingsBridgeClientProvider._();
 
-/// Service for managing brush settings communication with the native engine.
-///
-/// Uses MessagePack encoding for efficient binary serialization of brush
-/// settings data sent across the Flutter-native boundary.
-final class BrushSettingsServiceProvider
-    extends $NotifierProvider<BrushSettingsService, BrushSettings> {
-  /// Service for managing brush settings communication with the native engine.
-  ///
-  /// Uses MessagePack encoding for efficient binary serialization of brush
-  /// settings data sent across the Flutter-native boundary.
-  const BrushSettingsServiceProvider._()
+final class BrushSettingsBridgeClientProvider
+    extends
+        $FunctionalProvider<
+          BrushSettingsBridgeClient,
+          BrushSettingsBridgeClient,
+          BrushSettingsBridgeClient
+        >
+    with $Provider<BrushSettingsBridgeClient> {
+  const BrushSettingsBridgeClientProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'brushSettingsServiceProvider',
+        name: r'brushSettingsBridgeClientProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$brushSettingsServiceHash();
+  String debugGetCreateSourceHash() => _$brushSettingsBridgeClientHash();
 
   @$internal
   @override
-  BrushSettingsService create() => BrushSettingsService();
+  $ProviderElement<BrushSettingsBridgeClient> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  BrushSettingsBridgeClient create(Ref ref) {
+    return brushSettingsBridgeClient(ref);
+  }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(BrushSettings value) {
+  Override overrideWithValue(BrushSettingsBridgeClient value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<BrushSettings>(value),
+      providerOverride: $SyncValueProvider<BrushSettingsBridgeClient>(value),
     );
   }
 }
 
-String _$brushSettingsServiceHash() =>
-    r'987bf4d89d889ffaca3ba2ec79931ca1e2f4d302';
-
-/// Service for managing brush settings communication with the native engine.
-///
-/// Uses MessagePack encoding for efficient binary serialization of brush
-/// settings data sent across the Flutter-native boundary.
-
-abstract class _$BrushSettingsService extends $Notifier<BrushSettings> {
-  BrushSettings build();
-  @$mustCallSuper
-  @override
-  void runBuild() {
-    final created = build();
-    final ref = this.ref as $Ref<BrushSettings, BrushSettings>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<BrushSettings, BrushSettings>,
-              BrushSettings,
-              Object?,
-              Object?
-            >;
-    element.handleValue(ref, created);
-  }
-}
+String _$brushSettingsBridgeClientHash() =>
+    r'540c2573c3100a0ef4233e0e66b84d416aec2392';

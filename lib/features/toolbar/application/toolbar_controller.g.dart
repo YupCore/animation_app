@@ -41,7 +41,7 @@ final class ToolbarControllerProvider
   }
 }
 
-String _$toolbarControllerHash() => r'bdb67b173ff865cb2e2ff7b94323ce830af19ed9';
+String _$toolbarControllerHash() => r'94c982f6a9c881f0df588c87a38ee096c11385cc';
 
 abstract class _$ToolbarController extends $Notifier<ToolbarState> {
   ToolbarState build();

@@ -59,5 +59,19 @@ void main() {
 
       expect(container.read(toolbarControllerProvider).lastUsed.length, 12);
     });
+
+    test('commit after preview of same color still records history', () {
+      final container = ProviderContainer.test();
+      final controller = container.read(toolbarControllerProvider.notifier);
+
+      final orange = ColorDerivative.fromColor(Colors.orange);
+      controller.setSlotColor(ColorSlot.primary, orange, commit: false);
+      controller.setSlotColor(ColorSlot.primary, orange, commit: true);
+
+      final state = container.read(toolbarControllerProvider);
+      expect(state.primary, orange);
+      expect(state.lastUsed, isNotEmpty);
+      expect(state.lastUsed.first, orange);
+    });
   });
 }

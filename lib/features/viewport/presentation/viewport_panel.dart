@@ -7,7 +7,6 @@ import 'package:animation_app/features/viewport/application/viewport_panel_contr
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
-import 'package:animation_app/shared/engine/engine_texture_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -153,7 +152,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final textureId = ref.watch(engineTextureIdProvider);
+    final textureId = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.textureId),
+    );
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );

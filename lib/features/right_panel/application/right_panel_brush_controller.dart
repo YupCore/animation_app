@@ -29,17 +29,16 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     return RightPanelBrushState.initial();
   }
 
-  BrushSettingsService get _service =>
-      ref.read(brushSettingsServiceProvider.notifier);
-  EngineService get _engine => ref.read(engineServiceProvider.notifier);
+  BrushSettingsBridgeClient get _service =>
+      ref.read(brushSettingsBridgeClientProvider);
 
   Future<void> initializeIfReady() async {
     if (_loading || state.loadedFromEngine) return;
     if (!ref.read(engineServiceProvider).initialized) return;
     _loading = true;
     state = state.copyWith(busy: true);
-    final settings = await _service.loadFromEngine(_engine);
-    final presets = await _service.listPresets(_engine);
+    final settings = await _service.load() ?? state.settings;
+    final presets = await _service.listPresets();
     state = state.copyWith(
       settings: settings,
       presetNames: presets,
@@ -52,7 +51,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   Future<void> refreshPresets() async {
     await _flushDebouncedSettings();
     if (!ref.read(engineServiceProvider).initialized) return;
-    final presets = await _service.listPresets(_engine);
+    final presets = await _service.listPresets();
     state = state.copyWith(presetNames: presets);
   }
 
@@ -60,11 +59,11 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     await _flushDebouncedSettings();
     if (!ref.read(engineServiceProvider).initialized) return;
     state = state.copyWith(busy: true);
-    final settings = await _service.loadPresetByName(name, _engine);
+    final settings = await _service.loadPresetByName(name);
     if (settings != null) {
       state = state.copyWith(settings: settings);
     }
-    final presets = await _service.listPresets(_engine);
+    final presets = await _service.listPresets();
     state = state.copyWith(presetNames: presets, busy: false);
   }
 
@@ -75,7 +74,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       return;
     }
     state = state.copyWith(settings: settings);
-    await _service.applyToEngine(settings, _engine);
+    await _service.apply(settings);
   }
 
   Future<void> updateSetting(
@@ -90,7 +89,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     state = state.copyWith(settings: next);
     if (applyMode == BrushApplyMode.immediate) {
       await _flushDebouncedSettings();
-      await _service.applyToEngine(next, _engine);
+      await _service.apply(next);
       return;
     }
     _debouncedSettings = next;
@@ -128,6 +127,6 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     if (!ref.read(engineServiceProvider).initialized) {
       return;
     }
-    await _service.applyToEngine(settings, _engine);
+    await _service.apply(settings);
   }
 }
