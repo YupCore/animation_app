@@ -81,4 +81,3 @@ class BrushControlSpecs {
   static NumericFieldSpec resolve(String id) =>
       numeric[id] ?? const NumericFieldSpec(min: -1000, max: 1000);
 }
-
