@@ -1,0 +1,88 @@
+enum BrushType {
+  standard(0),
+  texture(1);
+
+  const BrushType(this.value);
+  final int value;
+}
+
+enum BrushBlendMode {
+  normal(0),
+  dissolve(1),
+  darken(2),
+  multiply(3),
+  colorBurn(4),
+  linearBurn(5),
+  darkerColor(6),
+  lighten(7),
+  screen(8),
+  colorDodge(9),
+  linearDodge(10),
+  lighterColor(11),
+  overlay(12),
+  softLight(13),
+  hardLight(14),
+  vividLight(15),
+  linearLight(16),
+  pinLight(17),
+  hardMix(18),
+  difference(19),
+  exclusion(20),
+  subtract(21),
+  divide(22),
+  hue(23),
+  saturation(24),
+  color(25),
+  luminosity(26);
+
+  const BrushBlendMode(this.value);
+  final int value;
+}
+
+enum InputSource {
+  constant(0),
+  pressure(1),
+  speed(2),
+  tilt(3),
+  random(4);
+
+  const InputSource(this.value);
+  final int value;
+}
+
+enum RotationMode {
+  fixed(0),
+  random(1),
+  strokeDirection(2);
+
+  const RotationMode(this.value);
+  final int value;
+}
+
+enum LayerSelectionMode {
+  random(0),
+  incremental(1),
+  pressure(2),
+  velocity(3),
+  angular(4);
+
+  const LayerSelectionMode(this.value);
+  final int value;
+}
+
+enum AccumulationMode {
+  normal(0),
+  smoothAdditive(1);
+
+  const AccumulationMode(this.value);
+  final int value;
+}
+
+enum MaskCompositeOp {
+  multiply(0),
+  subtract(1),
+  intersect(2);
+
+  const MaskCompositeOp(this.value);
+  final int value;
+}

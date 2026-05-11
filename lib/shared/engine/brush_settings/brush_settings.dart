@@ -1,0 +1,290 @@
+import 'brush_color.dart';
+import 'brush_dynamics.dart';
+import 'brush_enums.dart';
+import 'brush_masking.dart';
+import 'brush_parameter.dart';
+import 'brush_settings_codec.dart';
+
+class BrushSettings {
+  const BrushSettings({
+    this.name = 'Default Brush',
+    this.blendMode = BrushBlendMode.normal,
+    this.type = BrushType.standard,
+    this.textureScale = 1.0,
+    this.brushTipUri = '',
+    this.maskUri = '',
+    this.size = const ParameterSettings(
+      baseValue: 20.0,
+      source: InputSource.pressure,
+    ),
+    this.opacity = const ParameterSettings(baseValue: 1.0),
+    this.flow = const ParameterSettings(baseValue: 1.0),
+    this.hardness = const ParameterSettings(baseValue: 1.0),
+    this.sharpness = const ParameterSettings(baseValue: 8.0),
+    this.spacing = const ParameterSettings(baseValue: 0.1),
+    this.ratio = const ParameterSettings(baseValue: 1.0),
+    this.softness = const ParameterSettings(baseValue: 0.0),
+    this.sharpnessThreshold = 0.0,
+    this.angle = 0.0,
+    this.rotationMode = RotationMode.fixed,
+    this.rotationAmount = const ParameterSettings(baseValue: 1.0),
+    this.scatter = const ScatterSettings(),
+    this.mirror = const MirrorSettings(),
+    this.accumulationMode = AccumulationMode.normal,
+    this.maskingBrush = const MaskingBrushSettings(),
+    this.colorDynamics = const ColorDynamics(),
+    this.colorMix = const ColorMixSettings(),
+    this.airbrush = const AirbrushSettings(),
+    this.precision = const PrecisionSettings(),
+    this.color = const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+    this.smoothing = 0.0,
+    this.sizeFade = const FadeSettings(),
+    this.opacityFade = const FadeSettings(),
+  });
+
+  final String name;
+  final BrushBlendMode blendMode;
+  final BrushType type;
+  final double textureScale;
+  final String brushTipUri;
+  final String maskUri;
+  final ParameterSettings size;
+  final ParameterSettings opacity;
+  final ParameterSettings flow;
+  final ParameterSettings hardness;
+  final ParameterSettings sharpness;
+  final ParameterSettings spacing;
+  final ParameterSettings ratio;
+  final ParameterSettings softness;
+  final double sharpnessThreshold;
+  final double angle;
+  final RotationMode rotationMode;
+  final ParameterSettings rotationAmount;
+  final ScatterSettings scatter;
+  final MirrorSettings mirror;
+  final AccumulationMode accumulationMode;
+  final MaskingBrushSettings maskingBrush;
+  final ColorDynamics colorDynamics;
+  final ColorMixSettings colorMix;
+  final AirbrushSettings airbrush;
+  final PrecisionSettings precision;
+  final BrushColor color;
+  final double smoothing;
+  final FadeSettings sizeFade;
+  final FadeSettings opacityFade;
+
+  BrushSettings copyWith({
+    String? name,
+    BrushBlendMode? blendMode,
+    BrushType? type,
+    double? textureScale,
+    String? brushTipUri,
+    String? maskUri,
+    ParameterSettings? size,
+    ParameterSettings? opacity,
+    ParameterSettings? flow,
+    ParameterSettings? hardness,
+    ParameterSettings? sharpness,
+    ParameterSettings? spacing,
+    ParameterSettings? ratio,
+    ParameterSettings? softness,
+    double? sharpnessThreshold,
+    double? angle,
+    RotationMode? rotationMode,
+    ParameterSettings? rotationAmount,
+    ScatterSettings? scatter,
+    MirrorSettings? mirror,
+    AccumulationMode? accumulationMode,
+    MaskingBrushSettings? maskingBrush,
+    ColorDynamics? colorDynamics,
+    ColorMixSettings? colorMix,
+    AirbrushSettings? airbrush,
+    PrecisionSettings? precision,
+    BrushColor? color,
+    double? smoothing,
+    FadeSettings? sizeFade,
+    FadeSettings? opacityFade,
+  }) {
+    return BrushSettings(
+      name: name ?? this.name,
+      blendMode: blendMode ?? this.blendMode,
+      type: type ?? this.type,
+      textureScale: textureScale ?? this.textureScale,
+      brushTipUri: brushTipUri ?? this.brushTipUri,
+      maskUri: maskUri ?? this.maskUri,
+      size: size ?? this.size,
+      opacity: opacity ?? this.opacity,
+      flow: flow ?? this.flow,
+      hardness: hardness ?? this.hardness,
+      sharpness: sharpness ?? this.sharpness,
+      spacing: spacing ?? this.spacing,
+      ratio: ratio ?? this.ratio,
+      softness: softness ?? this.softness,
+      sharpnessThreshold: sharpnessThreshold ?? this.sharpnessThreshold,
+      angle: angle ?? this.angle,
+      rotationMode: rotationMode ?? this.rotationMode,
+      rotationAmount: rotationAmount ?? this.rotationAmount,
+      scatter: scatter ?? this.scatter,
+      mirror: mirror ?? this.mirror,
+      accumulationMode: accumulationMode ?? this.accumulationMode,
+      maskingBrush: maskingBrush ?? this.maskingBrush,
+      colorDynamics: colorDynamics ?? this.colorDynamics,
+      colorMix: colorMix ?? this.colorMix,
+      airbrush: airbrush ?? this.airbrush,
+      precision: precision ?? this.precision,
+      color: color ?? this.color,
+      smoothing: smoothing ?? this.smoothing,
+      sizeFade: sizeFade ?? this.sizeFade,
+      opacityFade: opacityFade ?? this.opacityFade,
+    );
+  }
+
+  Map<String, Object> toMap() => {
+    BrushSettingsBridgeKeys.name: name,
+    BrushSettingsBridgeKeys.blendMode: blendMode.value,
+    BrushSettingsBridgeKeys.type: type.value,
+    BrushSettingsBridgeKeys.textureScale: textureScale,
+    BrushSettingsBridgeKeys.brushTipUri: brushTipUri,
+    BrushSettingsBridgeKeys.maskUri: maskUri,
+    BrushSettingsBridgeKeys.size: size.toMap(),
+    BrushSettingsBridgeKeys.opacity: opacity.toMap(),
+    BrushSettingsBridgeKeys.flow: flow.toMap(),
+    BrushSettingsBridgeKeys.hardness: hardness.toMap(),
+    BrushSettingsBridgeKeys.sharpness: sharpness.toMap(),
+    BrushSettingsBridgeKeys.spacing: spacing.toMap(),
+    BrushSettingsBridgeKeys.ratio: ratio.toMap(),
+    BrushSettingsBridgeKeys.softness: softness.toMap(),
+    BrushSettingsBridgeKeys.sharpnessThreshold: sharpnessThreshold,
+    BrushSettingsBridgeKeys.angle: angle,
+    BrushSettingsBridgeKeys.rotationMode: rotationMode.value,
+    BrushSettingsBridgeKeys.rotationAmount: rotationAmount.toMap(),
+    BrushSettingsBridgeKeys.scatter: scatter.toMap(),
+    BrushSettingsBridgeKeys.mirror: mirror.toMap(),
+    BrushSettingsBridgeKeys.accumulationMode: accumulationMode.value,
+    BrushSettingsBridgeKeys.maskingBrush: maskingBrush.toMap(),
+    BrushSettingsBridgeKeys.colorDynamics: colorDynamics.toMap(),
+    BrushSettingsBridgeKeys.colorMix: colorMix.toMap(),
+    BrushSettingsBridgeKeys.airbrush: airbrush.toMap(),
+    BrushSettingsBridgeKeys.precision: precision.toMap(),
+    BrushSettingsBridgeKeys.color: color.toList(),
+    BrushSettingsBridgeKeys.smoothing: smoothing,
+    BrushSettingsBridgeKeys.sizeFade: sizeFade.toMap(),
+    BrushSettingsBridgeKeys.opacityFade: opacityFade.toMap(),
+  };
+
+  factory BrushSettings.fromMap(Map<String, dynamic> map) {
+    final source = map.cast<Object?, Object?>();
+    return BrushSettings(
+      name: readString(source, BrushSettingsBridgeKeys.name, 'Default Brush'),
+      blendMode: readEnumIndex(
+        BrushBlendMode.values,
+        source[BrushSettingsBridgeKeys.blendMode],
+        BrushBlendMode.normal,
+      ),
+      type: readEnumIndex(
+        BrushType.values,
+        source[BrushSettingsBridgeKeys.type],
+        BrushType.standard,
+      ),
+      textureScale: readDouble(
+        source,
+        BrushSettingsBridgeKeys.textureScale,
+        1.0,
+      ),
+      brushTipUri: readString(source, BrushSettingsBridgeKeys.brushTipUri, ''),
+      maskUri: readString(source, BrushSettingsBridgeKeys.maskUri, ''),
+      size: readParameter(
+        source,
+        BrushSettingsBridgeKeys.size,
+        fallbackValue: 20.0,
+      ),
+      opacity: readParameter(
+        source,
+        BrushSettingsBridgeKeys.opacity,
+        fallbackValue: 1.0,
+      ),
+      flow: readParameter(
+        source,
+        BrushSettingsBridgeKeys.flow,
+        fallbackValue: 1.0,
+      ),
+      hardness: readParameter(
+        source,
+        BrushSettingsBridgeKeys.hardness,
+        fallbackValue: 1.0,
+      ),
+      sharpness: readParameter(
+        source,
+        BrushSettingsBridgeKeys.sharpness,
+        fallbackValue: 8.0,
+      ),
+      spacing: readParameter(
+        source,
+        BrushSettingsBridgeKeys.spacing,
+        fallbackValue: 0.1,
+      ),
+      ratio: readParameter(
+        source,
+        BrushSettingsBridgeKeys.ratio,
+        fallbackValue: 1.0,
+      ),
+      softness: readParameter(
+        source,
+        BrushSettingsBridgeKeys.softness,
+        fallbackValue: 0.0,
+      ),
+      sharpnessThreshold: readDouble(
+        source,
+        BrushSettingsBridgeKeys.sharpnessThreshold,
+        0.0,
+      ),
+      angle: readDouble(source, BrushSettingsBridgeKeys.angle, 0.0),
+      rotationMode: readEnumIndex(
+        RotationMode.values,
+        source[BrushSettingsBridgeKeys.rotationMode],
+        RotationMode.fixed,
+      ),
+      rotationAmount: readParameter(
+        source,
+        BrushSettingsBridgeKeys.rotationAmount,
+        fallbackValue: 1.0,
+      ),
+      scatter: ScatterSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.scatter],
+      ),
+      mirror: MirrorSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.mirror],
+      ),
+      accumulationMode: readEnumIndex(
+        AccumulationMode.values,
+        source[BrushSettingsBridgeKeys.accumulationMode],
+        AccumulationMode.normal,
+      ),
+      maskingBrush: MaskingBrushSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.maskingBrush],
+      ),
+      colorDynamics: ColorDynamics.fromDynamic(
+        source[BrushSettingsBridgeKeys.colorDynamics],
+      ),
+      colorMix: ColorMixSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.colorMix],
+      ),
+      airbrush: AirbrushSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.airbrush],
+      ),
+      precision: PrecisionSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.precision],
+      ),
+      color: BrushColor.fromDynamic(source[BrushSettingsBridgeKeys.color]),
+      smoothing: readDouble(source, BrushSettingsBridgeKeys.smoothing, 0.0),
+      sizeFade: FadeSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.sizeFade],
+      ),
+      opacityFade: FadeSettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.opacityFade],
+      ),
+    );
+  }
+
+  factory BrushSettings.defaults() => const BrushSettings();
+}

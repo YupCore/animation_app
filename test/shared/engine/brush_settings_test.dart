@@ -43,4 +43,66 @@ void main() {
     expect(map['size'], isA<Map>());
     expect(map['color'], isA<List>());
   });
+
+  test('BrushSettings falls back on malformed color list', () {
+    final settings = BrushSettings.fromMap(<String, dynamic>{
+      'color': <Object>['bad', 0.2, 0.3],
+    });
+
+    expect(settings.color.r, 0.0);
+    expect(settings.color.g, 0.0);
+    expect(settings.color.b, 0.0);
+    expect(settings.color.a, 1.0);
+  });
+
+  test('BrushSettings falls back on bad enum values', () {
+    final settings = BrushSettings.fromMap(<String, dynamic>{
+      'blend_mode': 999,
+      'rotation_mode': -10,
+      'accumulation_mode': 200,
+    });
+
+    expect(settings.blendMode, BrushBlendMode.normal);
+    expect(settings.rotationMode, RotationMode.fixed);
+    expect(settings.accumulationMode, AccumulationMode.normal);
+  });
+
+  test('Curve point decode does not crash on malformed values', () {
+    final settings = BrushSettings.fromMap(<String, dynamic>{
+      'size': <String, dynamic>{
+        'baseValue': 33,
+        'curve': <Object?>[
+          <Object?>['x', null],
+          <Object?>[0.25, 0.75],
+        ],
+      },
+    });
+
+    expect(settings.size.curve.length, 2);
+    expect(settings.size.curve.first.x, 0.0);
+    expect(settings.size.curve.first.y, 0.0);
+    expect(settings.size.curve.last.x, 0.25);
+    expect(settings.size.curve.last.y, 0.75);
+  });
+
+  test('BrushSettings missing keys use numeric fallbacks', () {
+    final settings = BrushSettings.fromMap(<String, dynamic>{});
+
+    expect(settings.size.baseValue, 20.0);
+    expect(settings.opacity.baseValue, 1.0);
+    expect(settings.spacing.baseValue, 0.1);
+    expect(settings.textureScale, 1.0);
+  });
+
+  test('BrushSettings round trip keeps bridge keys', () {
+    final encoded = const BrushSettings().toMap();
+    final decoded = BrushSettings.fromMap(Map<String, dynamic>.from(encoded));
+    final reencoded = decoded.toMap();
+
+    expect(reencoded.keys, unorderedEquals(encoded.keys));
+    expect(reencoded['blend_mode'], encoded['blend_mode']);
+    expect(reencoded['brushTipURI'], encoded['brushTipURI']);
+    expect(reencoded['size_fade'], encoded['size_fade']);
+    expect(reencoded['opacity_fade'], encoded['opacity_fade']);
+  });
 }
