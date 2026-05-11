@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
+import 'package:animation_app/features/editor_shell/presentation/docked_editor_layout.dart';
 import 'package:animation_app/features/right_panel/presentation/right_fx_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
@@ -10,6 +11,7 @@ import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:docking/docking.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,40 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../test_helpers/app_harness.dart';
 
 void main() {
+  test('reset layout increments revision even when all panels visible', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final controller = container.read(editorDockControllerProvider.notifier);
+    final before = container.read(editorDockControllerProvider);
+
+    controller.resetLayout();
+
+    final after = container.read(editorDockControllerProvider);
+    expect(after.toolsVisible, isTrue);
+    expect(after.propertiesVisible, isTrue);
+    expect(after.layoutRevision, before.layoutRevision + 1);
+  });
+
+  test('redocking preserves editor split sizes', () {
+    final layout = buildDockingLayout(
+      const EditorDockState.initial(),
+      'Composition 1',
+    );
+
+    _expectDefaultSplitSizes(layout);
+
+    final properties = layout.findDockingItem(EditorDockPanelId.properties)!;
+    final rightTabs = layout.findDockingArea('right-panel-tabs') as DockingTabs;
+    layout.moveItem(
+      draggedItem: properties,
+      targetArea: rightTabs,
+      dropIndex: 0,
+    );
+
+    _expectDefaultSplitSizes(layout);
+  });
+
   testWidgets('docked editor shell shows all panels by default', (
     tester,
   ) async {
@@ -72,8 +108,9 @@ void main() {
     expect(find.byType(RightFxPanel), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-properties')),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(find.text('Properties'), findsOneWidget);
     expect(find.byKey(const ValueKey('right-dock-label-media')), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-effects')),
@@ -161,4 +198,18 @@ void main() {
     );
     expect(find.byType(RightMediaPanel), findsOneWidget);
   });
+}
+
+void _expectDefaultSplitSizes(DockingLayout layout) {
+  final root = layout.root! as DockingColumn;
+  expect(root.childAt(1).size, AppDims.timelinePanelHeight);
+  expect(root.controller.getArea(1).size, AppDims.timelinePanelHeight);
+
+  final topRow = root.childAt(0) as DockingRow;
+  expect(topRow.childAt(0).size, AppDims.toolbarWidth);
+  expect(topRow.controller.getArea(0).size, AppDims.toolbarWidth);
+  expect(topRow.childAt(1).size, isNull);
+  expect(topRow.controller.getArea(1).size, isNull);
+  expect(topRow.childAt(2).size, AppDims.rightPanelSidebarWidth);
+  expect(topRow.controller.getArea(2).size, AppDims.rightPanelSidebarWidth);
 }

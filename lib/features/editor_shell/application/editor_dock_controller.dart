@@ -30,6 +30,14 @@ class EditorDockController extends _$EditorDockController {
   }
 
   void resetLayout() {
-    state = const EditorDockState.initial();
+    state = EditorDockState(
+      toolsVisible: true,
+      viewportVisible: true,
+      timelineVisible: true,
+      propertiesVisible: true,
+      mediaVisible: true,
+      effectsVisible: true,
+      layoutRevision: state.layoutRevision + 1,
+    );
   }
 }

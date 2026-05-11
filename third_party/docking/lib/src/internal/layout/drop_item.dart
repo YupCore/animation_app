@@ -63,31 +63,37 @@ class DropItem extends LayoutModifier {
         final DockingItem newDraggedItem = dropItem;
         if (dropIndex == 0) {
           return DockingTabs([newDraggedItem, dockingItem],
+              size: dockingItem.size,
               weight: dockingItem.weight,
               minimalSize: dockingItem.minimalSize,
               minimalWeight: dockingItem.minimalWeight);
         } else if (dropIndex == 1) {
           return DockingTabs([dockingItem, newDraggedItem],
+              size: dockingItem.size,
               weight: dockingItem.weight,
               minimalSize: dockingItem.minimalSize,
               minimalWeight: dockingItem.minimalWeight);
         } else if (dropPosition == DropPosition.top) {
           return DockingColumn([newDraggedItem, dockingItem],
+              size: dockingItem.size,
               weight: dockingItem.weight,
               minimalSize: dockingItem.minimalSize,
               minimalWeight: dockingItem.minimalWeight);
         } else if (dropPosition == DropPosition.bottom) {
           return DockingColumn([dockingItem, newDraggedItem],
+              size: dockingItem.size,
               weight: dockingItem.weight,
               minimalSize: dockingItem.minimalSize,
               minimalWeight: dockingItem.minimalWeight);
         } else if (dropPosition == DropPosition.left) {
           return DockingRow([newDraggedItem, dockingItem],
+              size: dockingItem.size,
               weight: dockingItem.weight,
               minimalSize: dockingItem.minimalSize,
               minimalWeight: dockingItem.minimalWeight);
         } else if (dropPosition == DropPosition.right) {
           return DockingRow([dockingItem, newDraggedItem],
+              size: dockingItem.size,
               weight: dockingItem.weight,
               minimalSize: dockingItem.minimalSize,
               minimalWeight: dockingItem.minimalWeight);
@@ -124,6 +130,7 @@ class DropItem extends LayoutModifier {
             id: dockingTabs.id,
             maximized: dockingTabs.maximized,
             maximizable: dockingTabs.maximizable,
+            size: dockingTabs.size,
             weight: dockingTabs.weight,
             minimalWeight: dockingTabs.minimalWeight,
             minimalSize: dockingTabs.minimalSize);
@@ -149,6 +156,7 @@ class DropItem extends LayoutModifier {
               id: dockingTabs.id,
               maximized: dockingTabs.maximized,
               maximizable: dockingTabs.maximizable,
+              size: dockingTabs.size,
               weight: dockingTabs.weight,
               minimalWeight: dockingTabs.minimalWeight,
               minimalSize: dockingTabs.minimalSize);
@@ -159,13 +167,29 @@ class DropItem extends LayoutModifier {
           }
           return newDockingTabs;
         } else if (dropPosition == DropPosition.top) {
-          return DockingColumn([newDraggedItem, newArea]);
+          return DockingColumn([newDraggedItem, newArea],
+              size: dockingTabs.size,
+              weight: dockingTabs.weight,
+              minimalWeight: dockingTabs.minimalWeight,
+              minimalSize: dockingTabs.minimalSize);
         } else if (dropPosition == DropPosition.bottom) {
-          return DockingColumn([newArea, newDraggedItem]);
+          return DockingColumn([newArea, newDraggedItem],
+              size: dockingTabs.size,
+              weight: dockingTabs.weight,
+              minimalWeight: dockingTabs.minimalWeight,
+              minimalSize: dockingTabs.minimalSize);
         } else if (dropPosition == DropPosition.left) {
-          return DockingRow([newDraggedItem, newArea]);
+          return DockingRow([newDraggedItem, newArea],
+              size: dockingTabs.size,
+              weight: dockingTabs.weight,
+              minimalWeight: dockingTabs.minimalWeight,
+              minimalSize: dockingTabs.minimalSize);
         } else if (dropPosition == DropPosition.right) {
-          return DockingRow([newArea, newDraggedItem]);
+          return DockingRow([newArea, newDraggedItem],
+              size: dockingTabs.size,
+              weight: dockingTabs.weight,
+              minimalWeight: dockingTabs.minimalWeight,
+              minimalSize: dockingTabs.minimalSize);
         } else {
           throw ArgumentError(
               'DropPosition not recognized: ' + dropPosition.toString());
@@ -187,11 +211,15 @@ class DropItem extends LayoutModifier {
       }
       if (area is DockingRow) {
         return DockingRow(children,
+            id: area.id,
+            size: area.size,
             weight: area.weight,
             minimalWeight: area.minimalWeight,
             minimalSize: area.minimalSize);
       } else if (area is DockingColumn) {
         return DockingColumn(children,
+            id: area.id,
+            size: area.size,
             weight: area.weight,
             minimalWeight: area.minimalWeight,
             minimalSize: area.minimalSize);

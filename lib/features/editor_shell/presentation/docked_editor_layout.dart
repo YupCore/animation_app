@@ -29,6 +29,7 @@ DockingLayout buildDockingLayout(
           id: EditorDockPanelId.tools,
           name: 'Tools',
           widget: const Toolbar(),
+          size: AppDims.toolbarWidth,
         )
       : null;
   final viewport = state.viewportVisible
@@ -43,6 +44,7 @@ DockingLayout buildDockingLayout(
           id: EditorDockPanelId.properties,
           name: '',
           widget: const RightSidebar(),
+          size: AppDims.rightPanelSidebarWidth,
         )
       : null;
   final media = state.mediaVisible
@@ -50,6 +52,7 @@ DockingLayout buildDockingLayout(
           id: EditorDockPanelId.media,
           name: '',
           widget: const RightMediaPanel(),
+          size: AppDims.rightPanelSidebarWidth,
         )
       : null;
   final effects = state.effectsVisible
@@ -57,6 +60,7 @@ DockingLayout buildDockingLayout(
           id: EditorDockPanelId.effects,
           name: '',
           widget: const RightFxPanel(),
+          size: AppDims.rightPanelSidebarWidth,
         )
       : null;
   final timeline = state.timelineVisible
@@ -64,6 +68,7 @@ DockingLayout buildDockingLayout(
           id: EditorDockPanelId.timeline,
           name: 'Timeline',
           widget: const TimelinePanel(),
+          size: AppDims.timelinePanelHeight,
         )
       : null;
 
@@ -83,7 +88,7 @@ DockingLayout buildDockingLayout(
   _bindRightPanelLeading(
     item: effects,
     panelId: EditorDockPanelId.effects,
-    title: 'FX',
+    title: 'Effects',
     iconBuilder: (size) =>
         SvgPicture.asset(CustomIcon.fx, width: size, height: size),
   );
@@ -100,21 +105,14 @@ DockingLayout buildDockingLayout(
 
   DockingArea? topArea;
   if (topRowChildren.length >= 2) {
-    final topRow = DockingRow(topRowChildren, weight: 1);
-    topRow.controller.areas = _buildTopRowAreas(topRowChildren);
-    topArea = topRow;
+    topArea = DockingRow(topRowChildren, weight: 1);
   } else if (topRowChildren.isNotEmpty) {
     topArea = topRowChildren.first;
   }
 
   DockingArea? root;
   if (timeline != null && topArea != null) {
-    final rootColumn = DockingColumn([topArea, timeline], weight: 1);
-    rootColumn.controller.areas = [
-      Area(),
-      Area(size: AppDims.timelinePanelHeight),
-    ];
-    root = rootColumn;
+    root = DockingColumn([topArea, timeline], weight: 1);
   } else {
     root = topArea ?? timeline;
   }
@@ -132,7 +130,11 @@ DockingArea? _buildRightSideTabs({
   ];
 
   if (rightChildren.length >= 2) {
-    final tabs = DockingTabs(rightChildren, id: 'right-panel-tabs');
+    final tabs = DockingTabs(
+      rightChildren,
+      id: 'right-panel-tabs',
+      size: AppDims.rightPanelSidebarWidth,
+    );
     tabs.selectedIndex = rightChildren.indexWhere(
       (item) => item.id == EditorDockPanelId.properties,
     );
@@ -185,24 +187,6 @@ bool _isGroupedRightPanelTab(DockingItem item) {
   return rightCount >= 2;
 }
 
-List<Area> _buildTopRowAreas(List<DockingArea> children) {
-  final areas = <Area>[];
-  for (final child in children) {
-    final id = child.id;
-    if (id == EditorDockPanelId.tools) {
-      areas.add(Area(size: AppDims.toolbarWidth));
-    } else if (id == 'right-panel-tabs' ||
-        id == EditorDockPanelId.properties ||
-        id == EditorDockPanelId.media ||
-        id == EditorDockPanelId.effects) {
-      areas.add(Area(size: AppDims.rightPanelSidebarWidth));
-    } else {
-      areas.add(Area());
-    }
-  }
-  return areas;
-}
-
 class _RightDockTabLeading extends StatelessWidget {
   const _RightDockTabLeading({
     super.key,
@@ -221,7 +205,7 @@ class _RightDockTabLeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelVisible = !groupedMode || selected;
+    final labelVisible = groupedMode && selected;
     final showTooltip = groupedMode && !selected;
     final icon = SizedBox(width: 16, height: 16, child: iconBuilder(16));
     final content = Row(

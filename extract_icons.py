@@ -36,7 +36,6 @@ TOOLS = [
     ("Gradient_Tool",       "ic_gradient"),
     ("Shapes",              "ic_shapes"),
     ("Text_Tool",           "ic_text"),
-    ("FX",                  "ic_fx"),
     ("Lasso",               "ic_lasso"),
     ("Area_Selector",       "ic_area_selector"),
     ("Zoom",                "ic_zoom"),

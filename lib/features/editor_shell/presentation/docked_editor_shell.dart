@@ -96,10 +96,20 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
             layout: _layout,
             antiAliasingWorkaround: true,
             onItemSelection: (_) => _syncRightDockTabPresentation(),
+            onItemClose: _onItemClose,
           ),
         ),
       ),
     );
+  }
+
+  void _onItemClose(DockingItem item) {
+    final id = item.id;
+    if (id is EditorDockPanelId) {
+      ref
+          .read(editorDockControllerProvider.notifier)
+          .setPanelVisible(id, false);
+    }
   }
 
   void _onLayoutChanged() {

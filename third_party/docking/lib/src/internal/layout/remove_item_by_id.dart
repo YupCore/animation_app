@@ -39,7 +39,11 @@ class RemoveItemById extends LayoutModifier {
       DockingTabs newDockingTabs = DockingTabs(children,
           id: dockingTabs.id,
           maximized: dockingTabs.maximized,
-          maximizable: dockingTabs.maximizable);
+          maximizable: dockingTabs.maximizable,
+          size: dockingTabs.size,
+          weight: dockingTabs.weight,
+          minimalWeight: dockingTabs.minimalWeight,
+          minimalSize: dockingTabs.minimalSize);
       newDockingTabs.selectedIndex = dockingTabs.selectedIndex;
       return newDockingTabs;
     } else if (area is DockingParentArea) {
@@ -56,9 +60,19 @@ class RemoveItemById extends LayoutModifier {
         return children.first;
       }
       if (area is DockingRow) {
-        return DockingRow(children, id: area.id);
+        return DockingRow(children,
+            id: area.id,
+            size: area.size,
+            weight: area.weight,
+            minimalWeight: area.minimalWeight,
+            minimalSize: area.minimalSize);
       } else if (area is DockingColumn) {
-        return DockingColumn(children, id: area.id);
+        return DockingColumn(children,
+            id: area.id,
+            size: area.size,
+            weight: area.weight,
+            minimalWeight: area.minimalWeight,
+            minimalSize: area.minimalSize);
       }
       throw ArgumentError(
           'DockingArea class not recognized: ' + area.runtimeType.toString());
