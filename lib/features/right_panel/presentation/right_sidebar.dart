@@ -25,9 +25,11 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
       engineServiceProvider.select((state) => state.initialized),
       (_, initialized) {
         if (initialized) {
-          ref
-              .read(rightPanelBrushControllerProvider.notifier)
-              .initializeIfReady();
+          _afterBuild(
+            () => ref
+                .read(rightPanelBrushControllerProvider.notifier)
+                .initializeIfReady(),
+          );
         }
       },
       fireImmediately: true,
@@ -36,12 +38,22 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
     ref.listenManual(
       toolbarControllerProvider.select((state) => state.primary),
       (_, color) {
-        ref
-            .read(rightPanelBrushControllerProvider.notifier)
-            .syncPrimaryColor(color);
+        _afterBuild(
+          () => ref
+              .read(rightPanelBrushControllerProvider.notifier)
+              .syncPrimaryColor(color),
+        );
       },
       fireImmediately: true,
     );
+  }
+
+  void _afterBuild(VoidCallback callback) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        callback();
+      }
+    });
   }
 
   @override

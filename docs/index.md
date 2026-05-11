@@ -15,14 +15,14 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `docs/` (44): repo guidance and generated project index
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
-- `test/` (18): Flutter widget and controller tests
+- `test/` (19): Flutter widget and controller tests
 - `windows/` (18): current wired host path and Flutter/native plugin glue
 - `.codex/` (2)
+- `.vscode/` (2)
 - `.gitignore` (1)
 - `.gitmodules` (1)
 - `.mcp.json` (1)
 - `.metadata` (1)
-- `.vscode/` (1)
 - `AGENTS.md` (1)
 - `analysis_options.yaml` (1)
 - `CLAUDE.md` (1)
@@ -337,7 +337,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `assets/` (26)
   - `icons/` (26)
 - `android/` (19)
-- `test/` (18)
+- `test/` (19)
   - `features/` (15)
     - `right_panel/` (5)
       - `presentation/` (3)
@@ -375,6 +375,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_settings_test.dart`
   - `test_helpers/` (1)
     - `app_harness.dart`
+  - `third_party/` (1)
+    - `docking/` (1)
+      - `docking_split_builder_test.dart`
   - `widget_test.dart`
 - `windows/` (18)
   - `runner/` (15)
@@ -400,7 +403,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`
-- `.vscode/` (1)
+- `.vscode/` (2)
+  - `launch.json`
   - `settings.json`
 - `llms/` (1)
   - `shadcdn_flutter/` (1)
