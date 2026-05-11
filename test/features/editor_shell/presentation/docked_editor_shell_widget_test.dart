@@ -12,7 +12,7 @@ import 'package:animation_app/features/viewport/application/viewport_panel_contr
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:docking/docking.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show HitTestBehavior, Listener, ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -78,6 +78,18 @@ void main() {
       find.byKey(const ValueKey('right-dock-label-effects')),
       findsNothing,
     );
+  });
+
+  testWidgets('docked editor shell consumes empty-surface pointer hits', (
+    tester,
+  ) async {
+    await pumpAnimationApp(tester);
+
+    final hitSurface = tester.widget<Listener>(
+      find.byKey(const ValueKey('docked-editor-hit-surface')),
+    );
+
+    expect(hitSurface.behavior, HitTestBehavior.opaque);
   });
 
   testWidgets('docked editor shell hides panels when toggled', (tester) async {

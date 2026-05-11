@@ -18,4 +18,19 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('viewport panel consumes empty-surface pointer hits', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(tester);
+
+    final listener = tester.widget<Listener>(
+      find.descendant(
+        of: find.byType(ViewportPanel),
+        matching: find.byType(Listener),
+      ),
+    );
+
+    expect(listener.behavior, HitTestBehavior.opaque);
+  });
 }

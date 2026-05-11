@@ -153,6 +153,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
           );
 
           return Listener(
+            behavior: HitTestBehavior.opaque,
             onPointerSignal: (event) {
               if (event is! PointerScrollEvent) {
                 return;

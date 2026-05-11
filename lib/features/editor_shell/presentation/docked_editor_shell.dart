@@ -64,31 +64,37 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     }
 
     final colors = shadcn.ColorScheme.of(context);
-    return MultiSplitViewTheme(
-      data: MultiSplitViewThemeData(
-        dividerThickness: AppDims.dividerAreaThickness,
-        dividerHandleBuffer: AppDims.dividerInvisibleThickness,
-        dividerPainter: DividerPainters.grooved1(
-          backgroundColor: colors.background.withValues(alpha: 0.95),
-          highlightedBackgroundColor: colors.background.withValues(alpha: 0.95),
-          color: colors.background.withValues(alpha: 0.95),
-          highlightedColor: colors.toolHovered,
-          thickness: AppDims.dividerThickness,
-          highlightedThickness: AppDims.dividerHighlightThickness,
-          size: 44,
-        ),
-      ),
-      child: TabbedViewTheme(
-        data: buildTabbedTheme(colors),
-        child: DockingTheme(
-          data: DockingThemeData(
-            maximizeIcon: IconProvider.data(m.Icons.open_in_full_rounded),
-            restoreIcon: IconProvider.data(m.Icons.close_fullscreen_rounded),
+    return Listener(
+      key: const ValueKey('docked-editor-hit-surface'),
+      behavior: HitTestBehavior.opaque,
+      child: MultiSplitViewTheme(
+        data: MultiSplitViewThemeData(
+          dividerThickness: AppDims.dividerAreaThickness,
+          dividerHandleBuffer: AppDims.dividerInvisibleThickness,
+          dividerPainter: DividerPainters.grooved1(
+            backgroundColor: colors.background.withValues(alpha: 0.95),
+            highlightedBackgroundColor: colors.background.withValues(
+              alpha: 0.95,
+            ),
+            color: colors.background.withValues(alpha: 0.95),
+            highlightedColor: colors.toolHovered,
+            thickness: AppDims.dividerThickness,
+            highlightedThickness: AppDims.dividerHighlightThickness,
+            size: 44,
           ),
-          child: Docking(
-            layout: _layout,
-            antiAliasingWorkaround: true,
-            onItemClose: _onItemClose,
+        ),
+        child: TabbedViewTheme(
+          data: buildTabbedTheme(colors),
+          child: DockingTheme(
+            data: DockingThemeData(
+              maximizeIcon: IconProvider.data(m.Icons.open_in_full_rounded),
+              restoreIcon: IconProvider.data(m.Icons.close_fullscreen_rounded),
+            ),
+            child: Docking(
+              layout: _layout,
+              antiAliasingWorkaround: true,
+              onItemClose: _onItemClose,
+            ),
           ),
         ),
       ),

@@ -79,7 +79,9 @@ void main() {
     expect(changedValues, [5.5]);
   });
 
-  testWidgets('submit emits one live change and one commit only', (tester) async {
+  testWidgets('submit emits one live change and one commit only', (
+    tester,
+  ) async {
     final changedValues = <double>[];
     final committedValues = <double>[];
 
@@ -112,5 +114,81 @@ void main() {
 
     expect(changedValues, [5.5]);
     expect(committedValues, [5.5]);
+  });
+
+  testWidgets('slider live changes are deferred off the pointer callback', (
+    tester,
+  ) async {
+    final changedValues = <double>[];
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 420,
+            child: BrushFloatField(
+              fieldId: 'test',
+              label: 'Test',
+              value: 42,
+              spec: const NumericFieldSpec(min: 0, max: 100),
+              onChanged: changedValues.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final slider = find.byKey(const Key('brush-test-slider'));
+    final start = tester.getCenter(slider);
+    final end = tester.getTopLeft(slider) + const Offset(240, 8);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveTo(end);
+
+    expect(changedValues, isEmpty);
+
+    await tester.pump();
+
+    expect(changedValues, hasLength(1));
+    expect(changedValues.single, greaterThan(42));
+    await gesture.up();
+    await tester.pump();
+  });
+
+  testWidgets('slider commit cancels queued live change', (tester) async {
+    final changedValues = <double>[];
+    final committedValues = <double>[];
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 420,
+            child: BrushFloatField(
+              fieldId: 'test',
+              label: 'Test',
+              value: 42,
+              spec: const NumericFieldSpec(min: 0, max: 100),
+              onChanged: changedValues.add,
+              onChangeCommitted: committedValues.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final slider = find.byKey(const Key('brush-test-slider'));
+    final target = tester.getCenter(slider) + const Offset(20, 0);
+    await tester.tapAt(target);
+
+    expect(changedValues, isEmpty);
+    expect(committedValues, isEmpty);
+
+    await tester.pump();
+
+    expect(changedValues, isEmpty);
+    expect(committedValues, isNotEmpty);
+    expect(committedValues.last, greaterThan(50));
   });
 }

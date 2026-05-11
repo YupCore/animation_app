@@ -1,4 +1,5 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
@@ -126,7 +127,14 @@ void main() {
           );
       await tester.pumpAndSettle();
 
-      final oldRedCommit = tester.widget<Slider>(redSlider).onChangeEnd;
+      final oldRedCommit = tester
+          .widget<BrushFloatField>(
+            find.ancestor(
+              of: redSlider,
+              matching: find.byType(BrushFloatField),
+            ),
+          )
+          .onChangeCommitted;
       expect(oldRedCommit, isNotNull);
 
       await container
@@ -136,7 +144,7 @@ void main() {
                 current.copyWith(color: current.color.copyWith(g: 0.9)),
           );
 
-      oldRedCommit!.call(const SliderValue.single(0.8));
+      oldRedCommit!.call(0.8);
       await tester.pumpAndSettle();
 
       final color = container
