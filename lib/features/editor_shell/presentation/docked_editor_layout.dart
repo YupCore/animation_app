@@ -15,104 +15,111 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' show ColorScheme;
 
-const Set<EditorDockPanelId> rightPanelIds = {
-  EditorDockPanelId.properties,
-  EditorDockPanelId.media,
-  EditorDockPanelId.effects,
+typedef _DockPanelWidgetBuilder = Widget Function();
+typedef _DockPanelTitleBuilder = String Function(String viewportWindowTitle);
+typedef _DockPanelIconBuilder = Widget Function(double size);
+
+class _DockPanelMeta {
+  const _DockPanelMeta({
+    required this.id,
+    required this.title,
+    required this.windowTitleBuilder,
+    required this.widgetBuilder,
+    this.defaultSize,
+    this.iconBuilder,
+    this.groupWithRightTabs = false,
+    this.useCompositionLeading = false,
+  });
+
+  final EditorDockPanelId id;
+  final String title;
+  final _DockPanelTitleBuilder windowTitleBuilder;
+  final _DockPanelWidgetBuilder widgetBuilder;
+  final double? defaultSize;
+  final _DockPanelIconBuilder? iconBuilder;
+  final bool groupWithRightTabs;
+  final bool useCompositionLeading;
+}
+
+final List<_DockPanelMeta> _dockPanels = [
+  _DockPanelMeta(
+    id: EditorDockPanelId.tools,
+    title: 'Tools',
+    windowTitleBuilder: _emptyWindowTitle,
+    widgetBuilder: _buildToolsPanel,
+    defaultSize: AppDims.toolbarWidth,
+    iconBuilder: _toolsTabIcon,
+  ),
+  _DockPanelMeta(
+    id: EditorDockPanelId.viewport,
+    title: '',
+    windowTitleBuilder: _viewportWindowTitle,
+    widgetBuilder: _buildViewportPanel,
+    useCompositionLeading: true,
+  ),
+  _DockPanelMeta(
+    id: EditorDockPanelId.timeline,
+    title: 'Timeline',
+    windowTitleBuilder: _emptyWindowTitle,
+    widgetBuilder: _buildTimelinePanel,
+    defaultSize: AppDims.timelinePanelHeight,
+    iconBuilder: _timelineTabIcon,
+  ),
+  _DockPanelMeta(
+    id: EditorDockPanelId.properties,
+    title: 'Properties',
+    windowTitleBuilder: _emptyWindowTitle,
+    widgetBuilder: _buildPropertiesPanel,
+    defaultSize: AppDims.rightPanelSidebarWidth,
+    iconBuilder: _propertiesTabIcon,
+    groupWithRightTabs: true,
+  ),
+  _DockPanelMeta(
+    id: EditorDockPanelId.media,
+    title: 'Media',
+    windowTitleBuilder: _emptyWindowTitle,
+    widgetBuilder: _buildMediaPanel,
+    defaultSize: AppDims.rightPanelSidebarWidth,
+    iconBuilder: _mediaTabIcon,
+    groupWithRightTabs: true,
+  ),
+  _DockPanelMeta(
+    id: EditorDockPanelId.effects,
+    title: 'Effects',
+    windowTitleBuilder: _emptyWindowTitle,
+    widgetBuilder: _buildEffectsPanel,
+    defaultSize: AppDims.rightPanelSidebarWidth,
+    iconBuilder: _effectsTabIcon,
+    groupWithRightTabs: true,
+  ),
+];
+
+final Map<EditorDockPanelId, _DockPanelMeta> _dockPanelById = {
+  for (final panel in _dockPanels) panel.id: panel,
 };
 
 DockingLayout buildDockingLayout(
   EditorDockState state,
   String viewportWindowTitle,
 ) {
-  final tools = state.toolsVisible
-      ? DockingItem(
-          id: EditorDockPanelId.tools,
-          name: '',
-          widget: const Toolbar(),
-          size: AppDims.toolbarWidth,
-        )
-      : null;
-  final viewport = state.viewportVisible
-      ? DockingItem(
-          id: EditorDockPanelId.viewport,
-          name: viewportWindowTitle,
-          widget: const ViewportPanel(),
-        )
-      : null;
-  final properties = state.propertiesVisible
-      ? DockingItem(
-          id: EditorDockPanelId.properties,
-          name: '',
-          widget: const RightSidebar(),
-          size: AppDims.rightPanelSidebarWidth,
-        )
-      : null;
-  final media = state.mediaVisible
-      ? DockingItem(
-          id: EditorDockPanelId.media,
-          name: '',
-          widget: const RightMediaPanel(),
-          size: AppDims.rightPanelSidebarWidth,
-        )
-      : null;
-  final effects = state.effectsVisible
-      ? DockingItem(
-          id: EditorDockPanelId.effects,
-          name: '',
-          widget: const RightFxPanel(),
-          size: AppDims.rightPanelSidebarWidth,
-        )
-      : null;
-  final timeline = state.timelineVisible
-      ? DockingItem(
-          id: EditorDockPanelId.timeline,
-          name: '',
-          widget: const TimelinePanel(),
-          size: AppDims.timelinePanelHeight,
-        )
-      : null;
+  final itemsById = <EditorDockPanelId, DockingItem>{};
+  for (final panel in _dockPanels) {
+    if (!state.visible(panel.id)) {
+      continue;
+    }
+    itemsById[panel.id] = DockingItem(
+      id: panel.id,
+      name: panel.windowTitleBuilder(viewportWindowTitle),
+      widget: panel.widgetBuilder(),
+      size: panel.defaultSize,
+    );
+  }
+  _bindTabLeading(itemsById: itemsById);
 
-  _bindDockTabLeading(
-    item: tools,
-    panelId: EditorDockPanelId.tools,
-    title: _dockPanelTitle(EditorDockPanelId.tools),
-    iconBuilder: (size) => m.Icon(m.Icons.handyman_rounded, size: size),
-  );
-  _bindCompositionTabLeading(item: viewport);
-  _bindDockTabLeading(
-    item: timeline,
-    panelId: EditorDockPanelId.timeline,
-    title: _dockPanelTitle(EditorDockPanelId.timeline),
-    iconBuilder: (size) => m.Icon(m.Icons.view_timeline_rounded, size: size),
-  );
-  _bindDockTabLeading(
-    item: properties,
-    panelId: EditorDockPanelId.properties,
-    title: _dockPanelTitle(EditorDockPanelId.properties),
-    iconBuilder: (size) =>
-        m.Icon(m.Icons.settings_input_component_rounded, size: size),
-  );
-  _bindDockTabLeading(
-    item: media,
-    panelId: EditorDockPanelId.media,
-    title: _dockPanelTitle(EditorDockPanelId.media),
-    iconBuilder: (size) =>
-        SvgPicture.asset(CustomIcon.picture, width: size, height: size),
-  );
-  _bindDockTabLeading(
-    item: effects,
-    panelId: EditorDockPanelId.effects,
-    title: _dockPanelTitle(EditorDockPanelId.effects),
-    iconBuilder: (size) =>
-        SvgPicture.asset(CustomIcon.fx, width: size, height: size),
-  );
-
-  final rightSide = _buildRightSideTabs(
-    properties: properties,
-    media: media,
-    effects: effects,
-  );
+  final tools = itemsById[EditorDockPanelId.tools];
+  final viewport = itemsById[EditorDockPanelId.viewport];
+  final timeline = itemsById[EditorDockPanelId.timeline];
+  final rightSide = _buildRightSideTabs(itemsById: itemsById);
 
   final topRowChildren = <DockingArea>[
     ...[tools, viewport, rightSide].whereType<DockingArea>(),
@@ -135,14 +142,39 @@ DockingLayout buildDockingLayout(
   return DockingLayout(root: root);
 }
 
+void _bindTabLeading({required Map<EditorDockPanelId, DockingItem> itemsById}) {
+  for (final panel in _dockPanels) {
+    final item = itemsById[panel.id];
+    if (item == null) {
+      continue;
+    }
+    if (panel.useCompositionLeading) {
+      _bindCompositionTabLeading(item: item);
+      continue;
+    }
+    final iconBuilder = panel.iconBuilder;
+    if (iconBuilder == null) {
+      continue;
+    }
+    _bindDockTabLeading(
+      item: item,
+      panelId: panel.id,
+      title: panel.title,
+      iconBuilder: iconBuilder,
+    );
+  }
+}
+
 DockingArea? _buildRightSideTabs({
-  required DockingItem? properties,
-  required DockingItem? media,
-  required DockingItem? effects,
+  required Map<EditorDockPanelId, DockingItem> itemsById,
 }) {
-  final rightChildren = <DockingItem>[
-    ...[properties, media, effects].whereType<DockingItem>(),
-  ];
+  final rightChildren = <DockingItem>[];
+  for (final panel in _dockPanels.where((panel) => panel.groupWithRightTabs)) {
+    final item = itemsById[panel.id];
+    if (item != null) {
+      rightChildren.add(item);
+    }
+  }
 
   if (rightChildren.length >= 2) {
     final tabs = DockingTabs(
@@ -192,23 +224,6 @@ void _bindCompositionTabLeading({required DockingItem? item}) {
     return;
   }
   item.leading = (context, status) => const _CompositionTabLeading();
-}
-
-String _dockPanelTitle(EditorDockPanelId panelId) {
-  switch (panelId) {
-    case EditorDockPanelId.tools:
-      return 'Tools';
-    case EditorDockPanelId.viewport:
-      return '';
-    case EditorDockPanelId.timeline:
-      return 'Timeline';
-    case EditorDockPanelId.properties:
-      return 'Properties';
-    case EditorDockPanelId.media:
-      return 'Media';
-    case EditorDockPanelId.effects:
-      return 'Effects';
-  }
 }
 
 bool _isInMultiTabGroup(DockingItem item) {
@@ -300,15 +315,39 @@ class _CompositionTabLeading extends StatelessWidget {
 }
 
 Key _dockTabLabelKey(EditorDockPanelId panelId) {
-  if (rightPanelIds.contains(panelId)) {
+  if (_isRightDockPanel(panelId)) {
     return ValueKey('right-dock-label-${panelId.name}');
   }
   return ValueKey('dock-label-${panelId.name}');
 }
 
 Key _dockTabContentKey(EditorDockPanelId panelId) {
-  if (rightPanelIds.contains(panelId)) {
+  if (_isRightDockPanel(panelId)) {
     return ValueKey('right-dock-tab-content-${panelId.name}');
   }
   return ValueKey('dock-tab-content-${panelId.name}');
 }
+
+bool _isRightDockPanel(EditorDockPanelId panelId) =>
+    _dockPanelById[panelId]?.groupWithRightTabs ?? false;
+
+String _emptyWindowTitle(String viewportWindowTitle) => '';
+String _viewportWindowTitle(String viewportWindowTitle) => viewportWindowTitle;
+
+Widget _buildToolsPanel() => const Toolbar();
+Widget _buildViewportPanel() => const ViewportPanel();
+Widget _buildTimelinePanel() => const TimelinePanel();
+Widget _buildPropertiesPanel() => const RightSidebar();
+Widget _buildMediaPanel() => const RightMediaPanel();
+Widget _buildEffectsPanel() => const RightFxPanel();
+
+Widget _toolsTabIcon(double size) =>
+    m.Icon(m.Icons.handyman_rounded, size: size);
+Widget _timelineTabIcon(double size) =>
+    m.Icon(m.Icons.view_timeline_rounded, size: size);
+Widget _propertiesTabIcon(double size) =>
+    m.Icon(m.Icons.settings_input_component_rounded, size: size);
+Widget _mediaTabIcon(double size) =>
+    SvgPicture.asset(CustomIcon.picture, width: size, height: size);
+Widget _effectsTabIcon(double size) =>
+    SvgPicture.asset(CustomIcon.fx, width: size, height: size);
