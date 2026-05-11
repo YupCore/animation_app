@@ -34,6 +34,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
   }
 
   Widget maskBool({
+    required String fieldId,
     required String label,
     required bool value,
     required MaskingBrushSettings Function(
@@ -44,6 +45,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
   }) {
     return brushBool(
       ctx,
+      fieldId: fieldId,
       label: label,
       value: value,
       set: (current, next) =>
@@ -121,6 +123,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
       spacing: AppDims.gapSm,
       children: [
         maskBool(
+          fieldId: 'masking-enabled',
           label: 'Masking Enabled',
           value: settings.enabled,
           set: (masking, next) => masking.copyWith(enabled: next),
@@ -147,6 +150,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
           set: (masking, next) => masking.copyWith(masterSizeCoeff: next),
         ),
         maskBool(
+          fieldId: 'masking-useMasterSize',
           label: 'Use Master Size',
           value: settings.useMasterSize,
           set: (masking, next) => masking.copyWith(useMasterSize: next),
@@ -213,27 +217,32 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               maskBool(
+                fieldId: 'masking-pressureSize',
                 label: 'Pressure Size',
                 value: settings.pressureSize,
                 set: (masking, next) => masking.copyWith(pressureSize: next),
               ),
               maskBool(
+                fieldId: 'masking-pressureRotation',
                 label: 'Pressure Rotation',
                 value: settings.pressureRotation,
                 set: (masking, next) =>
                     masking.copyWith(pressureRotation: next),
               ),
               maskBool(
+                fieldId: 'masking-pressureScatter',
                 label: 'Pressure Scatter',
                 value: settings.pressureScatter,
                 set: (masking, next) => masking.copyWith(pressureScatter: next),
               ),
               maskBool(
+                fieldId: 'masking-pressureRatio',
                 label: 'Pressure Ratio',
                 value: settings.pressureRatio,
                 set: (masking, next) => masking.copyWith(pressureRatio: next),
               ),
               maskBool(
+                fieldId: 'masking-pressureMirror',
                 label: 'Pressure Mirror',
                 value: settings.pressureMirror,
                 set: (masking, next) => masking.copyWith(pressureMirror: next),
@@ -248,6 +257,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
             children: [
               brushBool(
                 ctx,
+                fieldId: 'masking-maskMirror-horizontal',
                 label: 'Horizontal',
                 value: settings.maskMirror.horizontalEnabled,
                 set: (current, next) => updateMaskMirror(
@@ -257,6 +267,7 @@ Widget _buildMaskingBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'masking-maskMirror-vertical',
                 label: 'Vertical',
                 value: settings.maskMirror.verticalEnabled,
                 set: (current, next) => updateMaskMirror(

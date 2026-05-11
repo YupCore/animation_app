@@ -47,11 +47,13 @@ BrushFloatField brushFloat(
 
 BrushBoolField brushBool(
   BrushPanelContext ctx, {
+  required String fieldId,
   required String label,
   required bool value,
   required BrushSettings Function(BrushSettings current, bool next) set,
 }) {
   return BrushBoolField(
+    fieldId: fieldId,
     label: label,
     value: value,
     onChanged: (next) => brushPanelUpdate(ctx, (current) => set(current, next)),

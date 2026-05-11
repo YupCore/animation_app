@@ -4,12 +4,14 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class BrushBoolField extends StatelessWidget {
   const BrushBoolField({
+    required this.fieldId,
     required this.label,
     required this.value,
     required this.onChanged,
     super.key,
   });
 
+  final String fieldId;
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -21,7 +23,7 @@ class BrushBoolField extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerRight,
         child: EditorSwitch(
-          key: Key('brush-bool-$label'),
+          key: Key('brush-$fieldId-bool'),
           value: value,
           onChanged: onChanged,
         ),

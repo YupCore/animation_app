@@ -60,6 +60,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'precision-autoSmoothing',
                 label: 'Auto Smoothing',
                 value: settings.precision.autoSmoothing,
                 set: (current, next) => updatePrecision(
@@ -69,6 +70,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'precision-weightedSmoothing',
                 label: 'Weighted Smoothing',
                 value: settings.precision.useWeightedSmoothing,
                 set: (current, next) => updatePrecision(
@@ -86,6 +88,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
             children: [
               brushBool(
                 ctx,
+                fieldId: 'airbrush-enabled',
                 label: 'Enabled',
                 value: settings.airbrush.enabled,
                 set: (current, next) => current.copyWith(
@@ -104,6 +107,7 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'airbrush-ignoreSpacing',
                 label: 'Ignore Spacing',
                 value: settings.airbrush.ignoreSpacing,
                 set: (current, next) => current.copyWith(

@@ -146,6 +146,7 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'colorDynamics-pressureHue',
                 label: 'Pressure Hue',
                 value: settings.colorDynamics.pressureHue,
                 set: (current, next) => updateColorDynamics(
@@ -155,6 +156,7 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'colorDynamics-pressureSaturation',
                 label: 'Pressure Saturation',
                 value: settings.colorDynamics.pressureSaturation,
                 set: (current, next) => updateColorDynamics(
@@ -164,6 +166,7 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'colorDynamics-pressureValue',
                 label: 'Pressure Value',
                 value: settings.colorDynamics.pressureValue,
                 set: (current, next) => updateColorDynamics(
@@ -201,6 +204,7 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'colorMix-pressureDarken',
                 label: 'Pressure Darken',
                 value: settings.colorMix.pressureDarken,
                 set: (current, next) => updateColorMix(
@@ -210,6 +214,7 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'colorMix-pressureMix',
                 label: 'Pressure Mix',
                 value: settings.colorMix.pressureMix,
                 set: (current, next) => updateColorMix(

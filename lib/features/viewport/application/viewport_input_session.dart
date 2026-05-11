@@ -121,6 +121,9 @@ class ViewportInputSession {
         )) {
       return;
     }
+    if (_forwardedEngineStrokeActive) {
+      return;
+    }
 
     final canvasPoint = _mapCanvasPoint(
       event,
@@ -203,43 +206,46 @@ class ViewportInputSession {
       return;
     }
 
-    if (!context.engineInitialized ||
-        !canForwardEngineViewportPointer(
-          type: EnginePointerEventType.up,
-          selectedTool: context.selectedTool,
-          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
-        )) {
-      return;
-    }
     if (_strokePointer != event.pointer) {
       return;
     }
+    try {
+      if (!context.engineInitialized ||
+          !canForwardEngineViewportPointer(
+            type: EnginePointerEventType.up,
+            selectedTool: context.selectedTool,
+            forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+          )) {
+        return;
+      }
 
-    final canvasPoint = _mapCanvasPoint(
-      event,
-      context: context,
-      requireInside: false,
-      clampToBounds: true,
-    );
-    if (canvasPoint == null) {
-      return;
+      final canvasPoint = _mapCanvasPoint(
+        event,
+        context: context,
+        requireInside: false,
+        clampToBounds: true,
+      );
+      if (canvasPoint == null) {
+        return;
+      }
+
+      _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
+        previous: _smoothedCanvasPoint,
+        next: canvasPoint,
+        displayScale: context.metrics.displayScale,
+      );
+      postPointer(
+        _toEnginePointerEvent(
+          type: EnginePointerEventType.up,
+          event: event,
+          canvasPoint: _smoothedCanvasPoint!,
+        ),
+      );
+    } finally {
+      _forwardedEngineStrokeActive = false;
+      _strokePointer = null;
+      _smoothedCanvasPoint = null;
     }
-
-    _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
-      previous: _smoothedCanvasPoint,
-      next: canvasPoint,
-      displayScale: context.metrics.displayScale,
-    );
-    postPointer(
-      _toEnginePointerEvent(
-        type: EnginePointerEventType.up,
-        event: event,
-        canvasPoint: _smoothedCanvasPoint!,
-      ),
-    );
-    _forwardedEngineStrokeActive = false;
-    _strokePointer = null;
-    _smoothedCanvasPoint = null;
   }
 
   void handlePointerCancel(
@@ -252,38 +258,41 @@ class ViewportInputSession {
       return;
     }
 
-    if (!context.engineInitialized ||
-        !canForwardEngineViewportPointer(
-          type: EnginePointerEventType.cancel,
-          selectedTool: context.selectedTool,
-          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
-        )) {
-      return;
-    }
     if (_strokePointer != event.pointer) {
       return;
     }
+    try {
+      if (!context.engineInitialized ||
+          !canForwardEngineViewportPointer(
+            type: EnginePointerEventType.cancel,
+            selectedTool: context.selectedTool,
+            forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+          )) {
+        return;
+      }
 
-    final canvasPoint = _mapCanvasPoint(
-      event,
-      context: context,
-      requireInside: false,
-      clampToBounds: true,
-    );
-    if (canvasPoint == null) {
-      return;
+      final canvasPoint = _mapCanvasPoint(
+        event,
+        context: context,
+        requireInside: false,
+        clampToBounds: true,
+      );
+      if (canvasPoint == null) {
+        return;
+      }
+
+      postPointer(
+        _toEnginePointerEvent(
+          type: EnginePointerEventType.cancel,
+          event: event,
+          canvasPoint: _smoothedCanvasPoint ?? canvasPoint,
+        ),
+      );
+    } finally {
+      _forwardedEngineStrokeActive = false;
+      _strokePointer = null;
+      _smoothedCanvasPoint = null;
     }
-
-    postPointer(
-      _toEnginePointerEvent(
-        type: EnginePointerEventType.cancel,
-        event: event,
-        canvasPoint: _smoothedCanvasPoint ?? canvasPoint,
-      ),
-    );
-    _forwardedEngineStrokeActive = false;
-    _strokePointer = null;
-    _smoothedCanvasPoint = null;
   }
 
   bool _shouldStartPan(PointerDownEvent event) {

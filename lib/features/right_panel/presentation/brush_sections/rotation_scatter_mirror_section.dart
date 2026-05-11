@@ -68,6 +68,7 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               BrushBoolField(
+                fieldId: 'scatter-axisX',
                 label: 'Scatter X Axis',
                 value: settings.scatter.axisX,
                 onChanged: (next) => brushPanelUpdate(
@@ -78,6 +79,7 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               BrushBoolField(
+                fieldId: 'scatter-axisY',
                 label: 'Scatter Y Axis',
                 value: settings.scatter.axisY,
                 onChanged: (next) => brushPanelUpdate(
@@ -107,6 +109,7 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
             spacing: AppDims.gapSm,
             children: [
               BrushBoolField(
+                fieldId: 'mirror-horizontal',
                 label: 'Mirror Horizontal',
                 value: settings.mirror.horizontalEnabled,
                 onChanged: (next) => brushPanelUpdate(
@@ -117,6 +120,7 @@ Widget _buildRotationScatterMirrorBrushSection(BrushPanelContext ctx) {
                 ),
               ),
               BrushBoolField(
+                fieldId: 'mirror-vertical',
                 label: 'Mirror Vertical',
                 value: settings.mirror.verticalEnabled,
                 onChanged: (next) => brushPanelUpdate(

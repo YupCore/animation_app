@@ -144,8 +144,12 @@ class _BrushFloatFieldState extends State<BrushFloatField> {
     final parsed = parseBrushFloatLiveInput(_controller.text);
     final next = clampBrushFloat(parsed ?? widget.value, widget.spec);
     _controller.text = _format(next);
-    widget.onChanged(next);
-    widget.onChangeCommitted?.call(next);
+    final commit = widget.onChangeCommitted;
+    if (commit != null) {
+      commit(next);
+    } else {
+      widget.onChanged(next);
+    }
   }
 
   String _format(double value) {

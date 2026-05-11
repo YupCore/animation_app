@@ -78,6 +78,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'sizeFade-forceFadeOut',
                 label: 'Force Fade Out',
                 value: settings.sizeFade.forceFadeOut,
                 set: (current, next) => updateFade(
@@ -132,6 +133,7 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
               ),
               brushBool(
                 ctx,
+                fieldId: 'opacityFade-forceFadeOut',
                 label: 'Force Fade Out',
                 value: settings.opacityFade.forceFadeOut,
                 set: (current, next) => updateFade(

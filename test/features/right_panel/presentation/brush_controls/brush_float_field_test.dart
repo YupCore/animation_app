@@ -78,4 +78,39 @@ void main() {
     await tester.pump();
     expect(changedValues, [5.5]);
   });
+
+  testWidgets('submit emits one live change and one commit only', (tester) async {
+    final changedValues = <double>[];
+    final committedValues = <double>[];
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 420,
+            child: BrushFloatField(
+              fieldId: 'test',
+              label: 'Test',
+              value: 42,
+              spec: const NumericFieldSpec(min: 0, max: 100),
+              onChanged: changedValues.add,
+              onChangeCommitted: committedValues.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const Key('brush-test-input'));
+    expect(input, findsOneWidget);
+
+    await tester.enterText(input, '5.5');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
+    expect(changedValues, [5.5]);
+    expect(committedValues, [5.5]);
+  });
 }
