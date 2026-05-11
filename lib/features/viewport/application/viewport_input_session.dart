@@ -62,7 +62,7 @@ class ViewportInputSession {
     if (event.logicalKey != LogicalKeyboardKey.space) {
       return false;
     }
-    if (event is KeyDownEvent) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
       _spaceHeld = true;
       return true;
     }

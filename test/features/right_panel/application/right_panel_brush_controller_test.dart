@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -189,6 +190,69 @@ void main() {
       final state = container.read(rightPanelBrushControllerProvider);
       expect(state.busy, isFalse);
       expect(state.lastError, contains('Failed to refresh brush presets'));
+    },
+  );
+
+  test(
+    'loadPreset keeps current brush color and reapplies merged settings',
+    () async {
+      final appliedPayloads = <Uint8List>[];
+      final presetSettings = BrushSettings.defaults().copyWith(
+        name: 'Hard Round',
+        color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+      );
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            return const EngineResponse(statusCode: 0);
+          }
+          if (type == EngineCommandType.brushSettingsGet) {
+            return EngineResponse(
+              statusCode: 0,
+              payload: msgPack.encode(presetSettings.toMap()),
+            );
+          }
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+            return const EngineResponse(statusCode: 0);
+          }
+          if (type == EngineCommandType.brushPresetList) {
+            return EngineResponse(
+              statusCode: 0,
+              payload: msgPack.encode(['Hard Round']),
+            );
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.syncPrimaryColor(const EditorColor(0xFF3366AA));
+      await controller.loadPreset('Hard Round');
+
+      final state = container.read(rightPanelBrushControllerProvider);
+      expect(state.settings.name, 'Hard Round');
+      expect(state.settings.color.r, closeTo(0x33 / 255.0, 0.0001));
+      expect(state.settings.color.g, closeTo(0x66 / 255.0, 0.0001));
+      expect(state.settings.color.b, closeTo(0xAA / 255.0, 0.0001));
+
+      final lastApplied = BrushSettings.fromMap(
+        Map<String, dynamic>.from(
+          (msgPack.decode(appliedPayloads.last) as Map).map(
+            (key, value) => MapEntry(key.toString(), value),
+          ),
+        ),
+      );
+      expect(lastApplied.name, 'Hard Round');
+      expect(lastApplied.color.r, closeTo(0x33 / 255.0, 0.0001));
+      expect(lastApplied.color.g, closeTo(0x66 / 255.0, 0.0001));
+      expect(lastApplied.color.b, closeTo(0xAA / 255.0, 0.0001));
     },
   );
 }

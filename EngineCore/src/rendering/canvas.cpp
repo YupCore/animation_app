@@ -56,6 +56,7 @@ namespace AnimationAPP {
         , m_hasPreStrokeVelocity(std::exchange(other.m_hasPreStrokeVelocity, false))
         , m_firstStampDeferred(std::exchange(other.m_firstStampDeferred, false))
         , m_deferredFirstPoint(other.m_deferredFirstPoint)
+        , m_finishingStroke(std::exchange(other.m_finishingStroke, false))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
@@ -94,6 +95,7 @@ namespace AnimationAPP {
             m_hasPreStrokeVelocity = std::exchange(other.m_hasPreStrokeVelocity, false);
             m_firstStampDeferred = std::exchange(other.m_firstStampDeferred, false);
             m_deferredFirstPoint = other.m_deferredFirstPoint;
+            m_finishingStroke = std::exchange(other.m_finishingStroke, false);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
@@ -723,6 +725,7 @@ namespace AnimationAPP {
         m_currentStroke.clear();
         m_inputHistory.clear();
         m_firstStampDeferred = false;
+        m_finishingStroke = false;
         m_lastAirbrushTime = 0.0;  // Reset airbrush timer
         m_lastRenderedStamp = 0;   // Reset for Conditional Single Storage
         m_needsFadeOut = false;
@@ -1131,6 +1134,20 @@ namespace AnimationAPP {
                         m_firstStampDeferred = false;
                     }
                 }
+                if (m_firstStampDeferred && m_finishingStroke) {
+                    glm::vec2 direction(1.0f, 0.0f);
+                    float currentSpeed = 0.0f;
+                    if (m_currentStroke.size() >= 2) {
+                        direction = m_currentStroke[1].position - m_currentStroke[0].position;
+                        currentSpeed = normalizeSpeed(calculateSpeed(m_currentStroke[0], m_currentStroke[1]));
+                    }
+                    if (glm::length(direction) < 0.5f) {
+                        direction = glm::vec2(1.0f, 0.0f);
+                    }
+                    float strokeAngle = std::atan2(direction.y, direction.x);
+                    emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle);
+                    m_firstStampDeferred = false;
+                }
             } else {
                 // Not deferred - render immediately (non-StrokeDirection modes)
                 const auto& p = m_currentStroke[0];
@@ -1150,11 +1167,19 @@ namespace AnimationAPP {
             limit = strokeSize - 2;
         }
 
+        bool skipSegments = false;
         if (limit <= startIndex) {
-            return;
+            const bool hasPendingStampData =
+                !m_instanceData.empty() ||
+                (m_needsFadeOut && m_lastRenderedStamp < m_strokeStamps.size());
+            if (!hasPendingStampData) {
+                return;
+            }
+            skipSegments = true;
         }
 
-        for (size_t i = startIndex; i < limit; ++i) {
+        if (!skipSegments) {
+            for (size_t i = startIndex; i < limit; ++i) {
 
             size_t i0 = (i > 0) ? i - 1 : 0;
             size_t i1 = i;
@@ -1271,6 +1296,7 @@ namespace AnimationAPP {
 
             // Accumulate total stroke distance
             m_strokeTotalDistance += segmentLength;
+            }
         }
         // === Fade-out mode: Generate packed instance data from strokeStamps ===
         if (m_needsFadeOut && m_lastRenderedStamp < m_strokeStamps.size()) {
@@ -1313,7 +1339,9 @@ namespace AnimationAPP {
     {
         if (!m_isDrawing) return;
 
+        m_finishingStroke = true;
         update(); // Process any remaining points
+        m_finishingStroke = false;
 
         // Apply retroactive end fade if Force Fade Out is enabled
         bool needsSizeFade = m_brushSettings.sizeFade.forceFadeOut && 
@@ -1635,7 +1663,9 @@ namespace AnimationAPP {
             return false;
         }
 
+        const glm::vec4 previousColor = m_brushSettings.color;
         m_brushSettings = *brush;
+        m_brushSettings.color = previousColor;
 
         // Resolve textures via URIs
         if (!m_brushSettings.brushTipURI.empty()) {
@@ -1646,6 +1676,7 @@ namespace AnimationAPP {
             loadTextureFromURI(m_brushSettings.maskURI, true);
         }
 
+        updateUBO();
         ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), data.size());
         return true;
     }
@@ -1659,7 +1690,9 @@ namespace AnimationAPP {
             return 1;
         }
 
+        const glm::vec4 previousColor = m_brushSettings.color;
         m_brushSettings = *brush;
+        m_brushSettings.color = previousColor;
 
         // Resolve textures via URIs
         if (!m_brushSettings.brushTipURI.empty()) {
@@ -1670,6 +1703,7 @@ namespace AnimationAPP {
             loadTextureFromURI(m_brushSettings.maskURI, true);
         }
 
+        updateUBO();
         ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), size);
         return 0;
     }

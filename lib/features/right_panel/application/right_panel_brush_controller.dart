@@ -73,11 +73,17 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   Future<void> loadPreset(String name) async {
     await _flushDebouncedSettings();
     if (!ref.read(engineServiceProvider).initialized) return;
+    final currentColor = state.settings.color;
     state = state.copyWith(busy: true);
     try {
       final settings = await _service.loadPresetByName(name);
       if (settings != null) {
-        state = state.copyWith(settings: settings, lastError: () => null);
+        final colorPreservingSettings = settings.copyWith(color: currentColor);
+        state = state.copyWith(
+          settings: colorPreservingSettings,
+          lastError: () => null,
+        );
+        await _applyToEngine(colorPreservingSettings, busy: false);
       } else {
         state = state.copyWith(
           lastError: () => 'Failed to load brush preset "$name".',

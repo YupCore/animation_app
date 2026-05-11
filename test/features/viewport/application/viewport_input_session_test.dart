@@ -1,10 +1,9 @@
-import 'dart:ui';
-
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -71,6 +70,31 @@ void main() {
     );
 
     expect(posted, isEmpty);
+  });
+
+  test('space key repeat stays handled while panning', () {
+    final session = ViewportInputSession();
+
+    expect(
+      session.handleKeyEvent(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.space,
+          logicalKey: LogicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      session.handleKeyEvent(
+        const KeyRepeatEvent(
+          physicalKey: PhysicalKeyboardKey.space,
+          logicalKey: LogicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+      ),
+      isTrue,
+    );
   });
 
   test('tool switch sends cancel once for active stroke', () {
@@ -177,80 +201,89 @@ void main() {
     expect(posted.map((event) => event.type), [EnginePointerEventType.down]);
   });
 
-  test('cancel clears local stroke state even when engine is uninitialized', () {
-    final session = ViewportInputSession();
-    final posted = <EnginePointerEvent>[];
-    final active = context(tool: ToolId.brush, engineInitialized: true);
-    final uninitialized = context(tool: ToolId.brush, engineInitialized: false);
+  test(
+    'cancel clears local stroke state even when engine is uninitialized',
+    () {
+      final session = ViewportInputSession();
+      final posted = <EnginePointerEvent>[];
+      final active = context(tool: ToolId.brush, engineInitialized: true);
+      final uninitialized = context(
+        tool: ToolId.brush,
+        engineInitialized: false,
+      );
 
-    session.handlePointerDown(
-      const PointerDownEvent(
-        pointer: 13,
-        position: Offset(20, 20),
-        buttons: kPrimaryButton,
-      ),
-      context: active,
-      postPointer: posted.add,
-    );
-    session.handlePointerCancel(
-      const PointerCancelEvent(
-        pointer: 13,
-        position: Offset(24, 24),
-        buttons: kPrimaryButton,
-      ),
-      context: uninitialized,
-      postPointer: posted.add,
-    );
-    session.handlePointerMove(
-      const PointerMoveEvent(
-        pointer: 13,
-        position: Offset(30, 30),
-        buttons: kPrimaryButton,
-      ),
-      context: active,
-      panBy: (_) {},
-      postPointer: posted.add,
-    );
+      session.handlePointerDown(
+        const PointerDownEvent(
+          pointer: 13,
+          position: Offset(20, 20),
+          buttons: kPrimaryButton,
+        ),
+        context: active,
+        postPointer: posted.add,
+      );
+      session.handlePointerCancel(
+        const PointerCancelEvent(
+          pointer: 13,
+          position: Offset(24, 24),
+          buttons: kPrimaryButton,
+        ),
+        context: uninitialized,
+        postPointer: posted.add,
+      );
+      session.handlePointerMove(
+        const PointerMoveEvent(
+          pointer: 13,
+          position: Offset(30, 30),
+          buttons: kPrimaryButton,
+        ),
+        context: active,
+        panBy: (_) {},
+        postPointer: posted.add,
+      );
 
-    expect(posted.map((event) => event.type), [EnginePointerEventType.down]);
-  });
+      expect(posted.map((event) => event.type), [EnginePointerEventType.down]);
+    },
+  );
 
-  test('rejects second down while stroke active and still closes first stroke', () {
-    final session = ViewportInputSession();
-    final posted = <EnginePointerEvent>[];
-    final frame = context(tool: ToolId.brush, engineInitialized: true);
+  test(
+    'rejects second down while stroke active and still closes first stroke',
+    () {
+      final session = ViewportInputSession();
+      final posted = <EnginePointerEvent>[];
+      final frame = context(tool: ToolId.brush, engineInitialized: true);
 
-    session.handlePointerDown(
-      const PointerDownEvent(
-        pointer: 1,
-        position: Offset(10, 10),
-        buttons: kPrimaryButton,
-      ),
-      context: frame,
-      postPointer: posted.add,
-    );
-    session.handlePointerDown(
-      const PointerDownEvent(
-        pointer: 2,
-        position: Offset(12, 12),
-        buttons: kPrimaryButton,
-      ),
-      context: frame,
-      postPointer: posted.add,
-    );
-    session.handlePointerUp(
-      const PointerUpEvent(
-        pointer: 1,
-        position: Offset(14, 14),
-        buttons: kPrimaryButton,
-      ),
-      context: frame,
-      postPointer: posted.add,
-    );
+      session.handlePointerDown(
+        const PointerDownEvent(
+          pointer: 1,
+          position: Offset(10, 10),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        postPointer: posted.add,
+      );
+      session.handlePointerDown(
+        const PointerDownEvent(
+          pointer: 2,
+          position: Offset(12, 12),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        postPointer: posted.add,
+      );
+      session.handlePointerUp(
+        const PointerUpEvent(
+          pointer: 1,
+          position: Offset(14, 14),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        postPointer: posted.add,
+      );
 
-    expect(
-      posted.map((event) => event.type),
-      [EnginePointerEventType.down, EnginePointerEventType.up],
-    );
-  });
+      expect(posted.map((event) => event.type), [
+        EnginePointerEventType.down,
+        EnginePointerEventType.up,
+      ]);
+    },
+  );
 }

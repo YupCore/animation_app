@@ -14,7 +14,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `lib/` (91): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (44): repo guidance and generated project index
 - `assets/` (26): Flutter app assets
-- `test/` (25): Flutter widget and controller tests
+- `test/` (26): Flutter widget and controller tests
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
 - `.codex/` (2)
@@ -350,8 +350,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `index.md`
 - `assets/` (26)
   - `icons/` (26)
-- `test/` (25)
-  - `features/` (20)
+- `test/` (26)
+  - `features/` (21)
     - `right_panel/` (6)
       - `presentation/` (4)
         - `brush_controls/` (1)
@@ -362,6 +362,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `application/` (2)
         - `right_panel_brush_controller_test.dart`
         - `right_panel_controller_test.dart`
+    - `editor_shell/` (5)
+      - `application/` (2)
+        - `editor_color_coordinator_test.dart`
+        - `top_menu_controller_test.dart`
+      - `presentation/` (2)
+        - `docked_editor_shell_widget_test.dart`
+        - `editor_rebuild_churn_test.dart`
+      - `domain/` (1)
+        - `top_menu_models_test.dart`
     - `viewport/` (5)
       - `application/` (3)
         - `viewport_input_gating_test.dart`
@@ -371,14 +380,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform_test.dart`
       - `presentation/` (1)
         - `viewport_panel_widget_test.dart`
-    - `editor_shell/` (4)
-      - `application/` (2)
-        - `editor_color_coordinator_test.dart`
-        - `top_menu_controller_test.dart`
-      - `domain/` (1)
-        - `top_menu_models_test.dart`
-      - `presentation/` (1)
-        - `docked_editor_shell_widget_test.dart`
     - `toolbar/` (3)
       - `presentation/` (2)
         - `color_text_inputs_test.dart`

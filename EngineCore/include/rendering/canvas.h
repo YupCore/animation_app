@@ -216,6 +216,7 @@ private:
     // First stamp deferral for StrokeDirection rotation mode
     bool m_firstStampDeferred = false;                  // Whether first stamp is waiting for direction
     StrokePoint m_deferredFirstPoint;                   // Stored first point data
+    bool m_finishingStroke = false;                     // Force deferred first stamp before stroke commit
 
     // Airbrush mode state
     double m_lastAirbrushTime = 0.0;                    // Last time an airbrush stamp was emitted
