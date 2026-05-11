@@ -55,8 +55,43 @@ void main() {
 
     final state = container.read(rightPanelBrushControllerProvider);
     expect(state.busy, isFalse);
-    expect(state.loadedFromEngine, isTrue);
+    expect(state.loadedFromEngine, isFalse);
     expect(state.lastError, isNotNull);
+  });
+
+  test('initialize retries after failed decode/load', () async {
+    var getCalls = 0;
+    final engine = _FakeEngineService(
+      onInvoke: (type, _) {
+        if (type == EngineCommandType.brushSettingsGet) {
+          getCalls++;
+          return const EngineResponse(statusCode: 1);
+        }
+        if (type == EngineCommandType.brushPresetList) {
+          return EngineResponse(
+            statusCode: 0,
+            payload: msgPack.encode(['Default']),
+          );
+        }
+        return const EngineResponse(statusCode: 0);
+      },
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      rightPanelBrushControllerProvider.notifier,
+    );
+    await controller.initializeIfReady();
+    await controller.initializeIfReady();
+
+    expect(getCalls, 2);
+    expect(
+      container.read(rightPanelBrushControllerProvider).loadedFromEngine,
+      isFalse,
+    );
   });
 
   test('apply failure records error and does not keep busy stuck', () async {
@@ -128,6 +163,32 @@ void main() {
         container.read(rightPanelBrushControllerProvider).lastError,
         isNull,
       );
+    },
+  );
+
+  test(
+    'refreshPresets exposes list failure instead of swallowing it',
+    () async {
+      final engine = _FakeEngineService(
+        onInvoke: (type, _) {
+          if (type == EngineCommandType.brushPresetList) {
+            return const EngineResponse(statusCode: 1);
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(rightPanelBrushControllerProvider.notifier)
+          .refreshPresets();
+
+      final state = container.read(rightPanelBrushControllerProvider);
+      expect(state.busy, isFalse);
+      expect(state.lastError, contains('Failed to refresh brush presets'));
     },
   );
 }

@@ -43,7 +43,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       state = state.copyWith(
         settings: loadedSettings ?? state.settings,
         presetNames: presets,
-        loadedFromEngine: true,
+        loadedFromEngine: loadedSettings != null,
         lastError: () => loadedSettings == null
             ? 'Failed to decode or load brush settings from engine.'
             : null,
@@ -99,21 +99,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       return;
     }
     state = state.copyWith(settings: settings);
-    state = state.copyWith(busy: true);
-    try {
-      final ok = await _service.apply(settings);
-      if (ok) {
-        _clearError();
-      } else {
-        state = state.copyWith(
-          lastError: () => 'Failed to apply brush settings to engine.',
-        );
-      }
-    } catch (error) {
-      _recordError('Failed to apply brush settings', error);
-    } finally {
-      state = state.copyWith(busy: false);
-    }
+    await _applyToEngine(settings, busy: true);
   }
 
   Future<void> updateSetting(
@@ -128,21 +114,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     state = state.copyWith(settings: next);
     if (applyMode == BrushApplyMode.immediate) {
       await _flushDebouncedSettings();
-      state = state.copyWith(busy: true);
-      try {
-        final ok = await _service.apply(next);
-        if (ok) {
-          _clearError();
-        } else {
-          state = state.copyWith(
-            lastError: () => 'Failed to apply brush settings to engine.',
-          );
-        }
-      } catch (error) {
-        _recordError('Failed to apply brush settings', error);
-      } finally {
-        state = state.copyWith(busy: false);
-      }
+      await _applyToEngine(next, busy: true);
       return;
     }
     _debouncedSettings = next;
@@ -179,6 +151,16 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     if (!ref.read(engineServiceProvider).initialized) {
       return;
     }
+    await _applyToEngine(settings, busy: false);
+  }
+
+  Future<void> _applyToEngine(
+    BrushSettings settings, {
+    required bool busy,
+  }) async {
+    if (busy) {
+      state = state.copyWith(busy: true);
+    }
     try {
       final ok = await _service.apply(settings);
       if (ok) {
@@ -190,6 +172,10 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       }
     } catch (error) {
       _recordError('Failed to apply brush settings', error);
+    } finally {
+      if (busy) {
+        state = state.copyWith(busy: false);
+      }
     }
   }
 

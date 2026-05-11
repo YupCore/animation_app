@@ -53,21 +53,21 @@ class BrushSettingsBridgeClient {
       EngineCommandType.brushPresetList,
     );
     if (!response.isSuccess || response.payload == null) {
-      return const [];
+      throw StateError('Failed to fetch brush presets from engine.');
     }
 
     try {
       final decoded = msgPack.decode(response.payload!);
-      if (decoded is! List) return const [];
+      if (decoded is! List) {
+        throw StateError('Brush preset response payload is not a list.');
+      }
       return decoded.map((it) => it.toString()).toList(growable: false);
-    } catch (_) {
-      return const [];
+    } catch (error) {
+      throw StateError('Failed to decode brush preset list: $error');
     }
   }
 
-  Future<BrushSettings?> loadPresetByName(
-    String presetName,
-  ) async {
+  Future<BrushSettings?> loadPresetByName(String presetName) async {
     final payload = msgPack.encode({'name': presetName});
     final response = await _engine.invokeEngineCommand(
       EngineCommandType.brushPresetLoad,

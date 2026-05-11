@@ -22,6 +22,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   final ViewportInputSession _inputSession = ViewportInputSession();
   int? _engineWidth;
   int? _engineHeight;
+  bool _engineSizeSyncInProgress = false;
+  int? _queuedEngineWidth;
+  int? _queuedEngineHeight;
 
   @override
   void dispose() {
@@ -29,7 +32,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     super.dispose();
   }
 
-  void _ensureEngineSize(int width, int height) {
+  Future<void> _ensureEngineSize(int width, int height) async {
     if (width <= 0 || height <= 0) {
       return;
     }
@@ -37,14 +40,53 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       return;
     }
 
-    final service = ref.read(engineServiceProvider.notifier);
-    if (!ref.read(engineServiceProvider).initialized) {
-      unawaited(service.init(width, height));
-    } else {
-      unawaited(service.resize(width, height));
+    if (_engineSizeSyncInProgress) {
+      _queuedEngineWidth = width;
+      _queuedEngineHeight = height;
+      return;
     }
-    _engineWidth = width;
-    _engineHeight = height;
+
+    _engineSizeSyncInProgress = true;
+    var targetWidth = width;
+    var targetHeight = height;
+
+    try {
+      while (true) {
+        try {
+          final service = ref.read(engineServiceProvider.notifier);
+          if (!ref.read(engineServiceProvider).initialized) {
+            final textureId = await service.init(targetWidth, targetHeight);
+            if (textureId != -1) {
+              _engineWidth = targetWidth;
+              _engineHeight = targetHeight;
+            }
+          } else {
+            await service.resize(targetWidth, targetHeight);
+            _engineWidth = targetWidth;
+            _engineHeight = targetHeight;
+          }
+        } catch (_) {
+          // Keep previous dimensions; next frame retries.
+        }
+
+        final queuedWidth = _queuedEngineWidth;
+        final queuedHeight = _queuedEngineHeight;
+        _queuedEngineWidth = null;
+        _queuedEngineHeight = null;
+        if (queuedWidth == null || queuedHeight == null) {
+          break;
+        }
+
+        if (_engineWidth == queuedWidth && _engineHeight == queuedHeight) {
+          break;
+        }
+
+        targetWidth = queuedWidth;
+        targetHeight = queuedHeight;
+      }
+    } finally {
+      _engineSizeSyncInProgress = false;
+    }
   }
 
   KeyEventResult _onKeyEvent(KeyEvent event) {
@@ -94,9 +136,11 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
           );
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            _ensureEngineSize(
-              activeComposition.width,
-              activeComposition.height,
+            unawaited(
+              _ensureEngineSize(
+                activeComposition.width,
+                activeComposition.height,
+              ),
             );
           });
 
