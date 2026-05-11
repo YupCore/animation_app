@@ -1,5 +1,5 @@
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
-import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
+import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 

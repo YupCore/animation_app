@@ -1,0 +1,343 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_input.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+
+typedef ViewportPanCallback = void Function(Offset delta);
+typedef ViewportPointerPost = void Function(EnginePointerEvent event);
+
+class ViewportInputContext {
+  const ViewportInputContext({
+    required this.selectedTool,
+    required this.engineInitialized,
+    required this.compositionSize,
+    required this.metrics,
+  });
+
+  final ToolId selectedTool;
+  final bool engineInitialized;
+  final Size compositionSize;
+  final ViewportDisplayMetrics metrics;
+}
+
+bool canForwardEngineViewportPointer({
+  required EnginePointerEventType type,
+  required ToolId selectedTool,
+  required bool forwardedEngineStrokeActive,
+}) {
+  switch (type) {
+    case EnginePointerEventType.down:
+      return selectedTool == ToolId.brush;
+    case EnginePointerEventType.move:
+      return selectedTool == ToolId.brush && forwardedEngineStrokeActive;
+    case EnginePointerEventType.up:
+    case EnginePointerEventType.cancel:
+      return forwardedEngineStrokeActive;
+  }
+}
+
+bool shouldCancelForwardedEngineStrokeOnToolSwitch({
+  required ToolId? previous,
+  required ToolId next,
+  required bool forwardedEngineStrokeActive,
+}) {
+  return previous == ToolId.brush &&
+      next != ToolId.brush &&
+      forwardedEngineStrokeActive;
+}
+
+class ViewportInputSession {
+  bool _forwardedEngineStrokeActive = false;
+  int? _strokePointer;
+  int? _panPointer;
+  Offset _lastPanPosition = Offset.zero;
+  Offset? _smoothedCanvasPoint;
+  bool _spaceHeld = false;
+
+  bool handleKeyEvent(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.space) {
+      return false;
+    }
+    if (event is KeyDownEvent) {
+      _spaceHeld = true;
+      return true;
+    }
+    if (event is KeyUpEvent) {
+      _spaceHeld = false;
+      return true;
+    }
+    return false;
+  }
+
+  void handleToolSelectionChange({
+    required ToolId? previous,
+    required ToolId next,
+    required bool engineInitialized,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (!shouldCancelForwardedEngineStrokeOnToolSwitch(
+      previous: previous,
+      next: next,
+      forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+    )) {
+      return;
+    }
+
+    if (engineInitialized) {
+      postPointer(
+        const EnginePointerEvent(
+          type: EnginePointerEventType.cancel,
+          kind: EnginePointerKind.mouse,
+          x: 0,
+          y: 0,
+        ),
+      );
+    }
+    _forwardedEngineStrokeActive = false;
+    _strokePointer = null;
+    _smoothedCanvasPoint = null;
+  }
+
+  void handlePointerDown(
+    PointerDownEvent event, {
+    required ViewportInputContext context,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (_shouldStartPan(event)) {
+      _panPointer = event.pointer;
+      _lastPanPosition = event.localPosition;
+      return;
+    }
+
+    if (!context.engineInitialized ||
+        !canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
+          selectedTool: context.selectedTool,
+          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+        )) {
+      return;
+    }
+
+    final canvasPoint = _mapCanvasPoint(
+      event,
+      context: context,
+      requireInside: true,
+      clampToBounds: false,
+    );
+    if (canvasPoint == null) {
+      return;
+    }
+
+    _smoothedCanvasPoint = canvasPoint;
+    postPointer(
+      _toEnginePointerEvent(
+        type: EnginePointerEventType.down,
+        event: event,
+        canvasPoint: _smoothedCanvasPoint!,
+      ),
+    );
+    _forwardedEngineStrokeActive = true;
+    _strokePointer = event.pointer;
+  }
+
+  void handlePointerMove(
+    PointerMoveEvent event, {
+    required ViewportInputContext context,
+    required ViewportPanCallback panBy,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (_panPointer == event.pointer) {
+      final delta = event.localPosition - _lastPanPosition;
+      _lastPanPosition = event.localPosition;
+      panBy(delta);
+      return;
+    }
+
+    if (!context.engineInitialized ||
+        !canForwardEngineViewportPointer(
+          type: EnginePointerEventType.move,
+          selectedTool: context.selectedTool,
+          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+        )) {
+      return;
+    }
+    if (_strokePointer != event.pointer) {
+      return;
+    }
+
+    final canvasPoint = _mapCanvasPoint(
+      event,
+      context: context,
+      requireInside: false,
+      clampToBounds: true,
+    );
+    if (canvasPoint == null) {
+      return;
+    }
+
+    _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
+      previous: _smoothedCanvasPoint,
+      next: canvasPoint,
+      displayScale: context.metrics.displayScale,
+    );
+    postPointer(
+      _toEnginePointerEvent(
+        type: EnginePointerEventType.move,
+        event: event,
+        canvasPoint: _smoothedCanvasPoint!,
+      ),
+    );
+  }
+
+  void handlePointerUp(
+    PointerUpEvent event, {
+    required ViewportInputContext context,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (_panPointer == event.pointer) {
+      _panPointer = null;
+      return;
+    }
+
+    if (!context.engineInitialized ||
+        !canForwardEngineViewportPointer(
+          type: EnginePointerEventType.up,
+          selectedTool: context.selectedTool,
+          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+        )) {
+      return;
+    }
+    if (_strokePointer != event.pointer) {
+      return;
+    }
+
+    final canvasPoint = _mapCanvasPoint(
+      event,
+      context: context,
+      requireInside: false,
+      clampToBounds: true,
+    );
+    if (canvasPoint == null) {
+      return;
+    }
+
+    _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
+      previous: _smoothedCanvasPoint,
+      next: canvasPoint,
+      displayScale: context.metrics.displayScale,
+    );
+    postPointer(
+      _toEnginePointerEvent(
+        type: EnginePointerEventType.up,
+        event: event,
+        canvasPoint: _smoothedCanvasPoint!,
+      ),
+    );
+    _forwardedEngineStrokeActive = false;
+    _strokePointer = null;
+    _smoothedCanvasPoint = null;
+  }
+
+  void handlePointerCancel(
+    PointerCancelEvent event, {
+    required ViewportInputContext context,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (_panPointer == event.pointer) {
+      _panPointer = null;
+      return;
+    }
+
+    if (!context.engineInitialized ||
+        !canForwardEngineViewportPointer(
+          type: EnginePointerEventType.cancel,
+          selectedTool: context.selectedTool,
+          forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
+        )) {
+      return;
+    }
+    if (_strokePointer != event.pointer) {
+      return;
+    }
+
+    final canvasPoint = _mapCanvasPoint(
+      event,
+      context: context,
+      requireInside: false,
+      clampToBounds: true,
+    );
+    if (canvasPoint == null) {
+      return;
+    }
+
+    postPointer(
+      _toEnginePointerEvent(
+        type: EnginePointerEventType.cancel,
+        event: event,
+        canvasPoint: _smoothedCanvasPoint ?? canvasPoint,
+      ),
+    );
+    _forwardedEngineStrokeActive = false;
+    _strokePointer = null;
+    _smoothedCanvasPoint = null;
+  }
+
+  bool _shouldStartPan(PointerDownEvent event) {
+    final isMiddleDown = event.buttons & kMiddleMouseButton != 0;
+    final isSpacePanPrimary =
+        _spaceHeld && event.buttons & kPrimaryMouseButton != 0;
+    return isMiddleDown || isSpacePanPrimary;
+  }
+
+  Offset? _mapCanvasPoint(
+    PointerEvent event, {
+    required ViewportInputContext context,
+    required bool requireInside,
+    required bool clampToBounds,
+  }) {
+    return mapViewportToCanvas(
+      viewportPoint: event.localPosition,
+      compositionSize: context.compositionSize,
+      canvasRect: context.metrics.canvasRect,
+      requireInside: requireInside,
+      clampToBounds: clampToBounds,
+    );
+  }
+
+  EnginePointerEvent _toEnginePointerEvent({
+    required EnginePointerEventType type,
+    required PointerEvent event,
+    required Offset canvasPoint,
+  }) {
+    return EnginePointerEvent(
+      type: type,
+      kind: _kind(event.kind),
+      x: canvasPoint.dx,
+      y: canvasPoint.dy,
+      pressure: event.pressure,
+      // Flutter tilt is inclination magnitude (radians); orientation is
+      // azimuth. Decompose into X/Y tilt and convert to degrees.
+      tiltX: event.tilt * math.cos(event.orientation) * (180.0 / math.pi),
+      tiltY: event.tilt * math.sin(event.orientation) * (180.0 / math.pi),
+      button: _primaryButton(event.buttons),
+    );
+  }
+
+  EnginePointerKind _kind(PointerDeviceKind kind) => switch (kind) {
+    PointerDeviceKind.touch => EnginePointerKind.touch,
+    PointerDeviceKind.stylus ||
+    PointerDeviceKind.invertedStylus => EnginePointerKind.stylus,
+    _ => EnginePointerKind.mouse,
+  };
+
+  int _primaryButton(int buttons) {
+    if (buttons & kPrimaryButton != 0) return 0;
+    if (buttons & kSecondaryButton != 0) return 1;
+    if (buttons & kTertiaryButton != 0) return 2;
+    return 0;
+  }
+}
