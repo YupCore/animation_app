@@ -1,21 +1,18 @@
-import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import 'color_text_inputs.dart';
+import 'eye_dropper_button.dart';
 
 class ColorPickerPanel extends StatefulWidget {
   final ColorDerivative value;
   final ValueChanged<ColorDerivative> onChanged;
   final ValueChanged<ColorDerivative>? onChanging;
 
-  /// When non-null, the panel listens for external slot/value changes
-  /// (e.g. user clicked the other swatch while this popover is open).
-  final ValueNotifier<ColorDerivative>? externalValue;
-
   const ColorPickerPanel({
     super.key,
     required this.value,
     required this.onChanged,
     this.onChanging,
-    this.externalValue,
   });
 
   @override
@@ -29,19 +26,13 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
   void initState() {
     super.initState();
     _value = widget.value;
-    widget.externalValue?.addListener(_onExternalChange);
   }
 
   @override
-  void dispose() {
-    widget.externalValue?.removeListener(_onExternalChange);
-    super.dispose();
-  }
-
-  void _onExternalChange() {
-    final v = widget.externalValue?.value;
-    if (v != null && v != _value) {
-      setState(() => _value = v);
+  void didUpdateWidget(ColorPickerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && widget.value != _value) {
+      setState(() => _value = widget.value);
     }
   }
 
@@ -57,13 +48,6 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
   }
 
   HSVColor get _hsv => _value.toHSVColor();
-
-  String get _hexString {
-    final r = _value.red.toRadixString(16).padLeft(2, '0');
-    final g = _value.green.toRadixString(16).padLeft(2, '0');
-    final b = _value.blue.toRadixString(16).padLeft(2, '0');
-    return '#$r$g$b'.toUpperCase();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -139,31 +123,22 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: _LabeledInput(
-                    label: 'HEX',
-                    value: _hexString,
-                    inputFormatters: [
-                      TextInputFormatters.hex(hashPrefix: true),
-                    ],
+                  child: HexColorInput(
+                    value: formatHexColor(_value),
                     onChanged: (val) {
-                      var hex = val.trim();
-                      if (hex.startsWith('#')) hex = hex.substring(1);
-                      if (hex.length == 6) {
-                        final r = int.parse(hex.substring(0, 2), radix: 16);
-                        final g = int.parse(hex.substring(2, 4), radix: 16);
-                        final b = int.parse(hex.substring(4, 6), radix: 16);
-                        _update(
-                          _value
-                              .changeToColorRed(r.toDouble())
-                              .changeToColorGreen(g.toDouble())
-                              .changeToColorBlue(b.toDouble()),
-                          commit: true,
-                        );
-                      }
+                      final rgb = parseHexColor(val);
+                      if (rgb == null) return;
+                      _update(
+                        _value
+                            .changeToColorRed(((rgb >> 16) & 0xFF).toDouble())
+                            .changeToColorGreen(((rgb >> 8) & 0xFF).toDouble())
+                            .changeToColorBlue((rgb & 0xFF).toDouble()),
+                        commit: true,
+                      );
                     },
                   ),
                 ),
-                _EyeDropper(
+                EyeDropperButton(
                   onPicked: (color) =>
                       _update(ColorDerivative.fromColor(color), commit: true),
                 ),
@@ -174,15 +149,11 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
               spacing: 6,
               children: [
                 Expanded(
-                  child: _LabeledInput(
+                  child: RgbaChannelInput(
                     label: 'R',
                     value: _value.red.toString(),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      TextInputFormatters.integerOnly(min: 0, max: 255),
-                    ],
                     onChanged: (val) {
-                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      final v = parseChannel(val);
                       if (v != null) {
                         _update(_value.changeToColorRed(v), commit: true);
                       }
@@ -190,15 +161,11 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
                   ),
                 ),
                 Expanded(
-                  child: _LabeledInput(
+                  child: RgbaChannelInput(
                     label: 'G',
                     value: _value.green.toString(),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      TextInputFormatters.integerOnly(min: 0, max: 255),
-                    ],
                     onChanged: (val) {
-                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      final v = parseChannel(val);
                       if (v != null) {
                         _update(_value.changeToColorGreen(v), commit: true);
                       }
@@ -206,15 +173,11 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
                   ),
                 ),
                 Expanded(
-                  child: _LabeledInput(
+                  child: RgbaChannelInput(
                     label: 'B',
                     value: _value.blue.toString(),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      TextInputFormatters.integerOnly(min: 0, max: 255),
-                    ],
                     onChanged: (val) {
-                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      final v = parseChannel(val);
                       if (v != null) {
                         _update(_value.changeToColorBlue(v), commit: true);
                       }
@@ -222,15 +185,11 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
                   ),
                 ),
                 Expanded(
-                  child: _LabeledInput(
+                  child: RgbaChannelInput(
                     label: 'A',
                     value: (_value.opacity * 255).round().toString(),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      TextInputFormatters.integerOnly(min: 0, max: 255),
-                    ],
                     onChanged: (val) {
-                      final v = double.tryParse(val)?.clamp(0.0, 255.0);
+                      final v = parseChannel(val);
                       if (v != null) {
                         _update(
                           _value.changeToOpacity(v / 255.0),
@@ -244,104 +203,6 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Text input with a small label above it.
-class _LabeledInput extends StatefulWidget {
-  final String label;
-  final String value;
-  final ValueChanged<String>? onChanged;
-  final List<TextInputFormatter>? inputFormatters;
-  final TextInputType? keyboardType;
-
-  const _LabeledInput({
-    required this.label,
-    required this.value,
-    this.onChanged,
-    this.inputFormatters,
-    this.keyboardType,
-  });
-
-  @override
-  State<_LabeledInput> createState() => _LabeledInputState();
-}
-
-class _LabeledInputState extends State<_LabeledInput> {
-  late final TextEditingController _ctrl;
-  bool _focused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.value);
-  }
-
-  @override
-  void didUpdateWidget(_LabeledInput old) {
-    super.didUpdateWidget(old);
-    if (!_focused && old.value != widget.value) {
-      _ctrl.text = widget.value;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          widget.label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: colors.mutedForeground,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Focus(
-          onFocusChange: (v) => setState(() => _focused = v),
-          child: TextField(
-            controller: _ctrl,
-            keyboardType: widget.keyboardType,
-            inputFormatters: widget.inputFormatters,
-            onChanged: (val) {
-              if (_focused) widget.onChanged?.call(val);
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Eye dropper button aligned to sit at input height.
-class _EyeDropper extends StatelessWidget {
-  final ValueChanged<Color> onPicked;
-
-  const _EyeDropper({required this.onPicked});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 13),
-      child: IconButton.outline(
-        icon: const Icon(Icons.colorize),
-        onPressed: () async {
-          final result = await pickColorFromScreen(context);
-          if (result != null) onPicked(result);
-        },
       ),
     );
   }

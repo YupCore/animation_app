@@ -31,43 +31,22 @@ class _ToolbarState extends ConsumerState<Toolbar> {
   // Popover reuse: track the open picker so clicking the other swatch
   // just switches slot instead of close-then-reopen.
   OverlayCompleter<void>? _pickerCompleter;
-  ColorSlot _pickerSlot = ColorSlot.primary;
-  ValueNotifier<ColorDerivative>? _pickerValueNotifier;
-
-  @override
-  void dispose() {
-    _pickerValueNotifier?.dispose();
-    super.dispose();
-  }
 
   void _onToolSelected(ToolId tool) {
     ref.read(toolbarControllerProvider.notifier).selectTool(tool);
   }
 
   void _openColorPicker(BuildContext context, ColorSlot slot) {
-    final toolbarState = ref.read(toolbarControllerProvider);
     final controller = ref.read(toolbarControllerProvider.notifier);
 
-    // If a popover is already open, just switch its slot/value.
+    // If a popover is already open, just switch its slot.
     if (_pickerCompleter != null && !_pickerCompleter!.isCompleted) {
-      _pickerSlot = slot;
       controller.setActiveSlot(slot);
       _pickerOverlayKey.currentState?.anchorContext = context;
-      _pickerValueNotifier?.value = (slot == ColorSlot.primary
-              ? toolbarState.primary
-              : toolbarState.secondary)
-          .toColorDerivative();
       return;
     }
 
-    _pickerSlot = slot;
     controller.setActiveSlot(slot);
-
-    _pickerValueNotifier?.dispose();
-    _pickerValueNotifier = ValueNotifier(
-      (slot == ColorSlot.primary ? toolbarState.primary : toolbarState.secondary)
-          .toColorDerivative(),
-    );
 
     _pickerCompleter = showPopover(
       context: context,
@@ -78,14 +57,25 @@ class _ToolbarState extends ConsumerState<Toolbar> {
       heightConstraint: PopoverConstraint.flexible,
       modal: false,
       regionGroupId: _colorPickerRegionGroup,
-      builder: (context) => ColorPickerPanel(
-        value: (slot == ColorSlot.primary
-                ? toolbarState.primary
-                : toolbarState.secondary)
-            .toColorDerivative(),
-        externalValue: _pickerValueNotifier,
-        onChanged: (color) {
-          _commitColorChange(_pickerSlot, color);
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          final pickerState = ref.watch(
+            toolbarControllerProvider.select(
+              (state) => (state.activeSlot, state.primary, state.secondary),
+            ),
+          );
+          final activeSlot = pickerState.$1;
+          final value =
+              (activeSlot == ColorSlot.primary
+                      ? pickerState.$2
+                      : pickerState.$3)
+                  .toColorDerivative();
+          return ColorPickerPanel(
+            value: value,
+            onChanged: (color) {
+              _commitColorChange(activeSlot, color);
+            },
+          );
         },
       ),
     );
@@ -93,8 +83,6 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     // Clean up when the popover closes.
     _pickerCompleter!.animationFuture.then((_) {
       _pickerCompleter = null;
-      _pickerValueNotifier?.dispose();
-      _pickerValueNotifier = null;
     });
   }
 
