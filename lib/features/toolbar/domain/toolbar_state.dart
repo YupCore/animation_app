@@ -1,13 +1,13 @@
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class ToolbarState {
   final ToolId selectedTool;
-  final ColorDerivative primary;
-  final ColorDerivative secondary;
+  final EditorColor primary;
+  final EditorColor secondary;
   final ColorSlot activeSlot;
-  final List<ColorDerivative> lastUsed;
+  final List<EditorColor> lastUsed;
 
   const ToolbarState({
     required this.selectedTool,
@@ -20,8 +20,8 @@ class ToolbarState {
   factory ToolbarState.initial() {
     return ToolbarState(
       selectedTool: ToolId.cursor,
-      primary: ColorDerivative.fromColor(Colors.black),
-      secondary: ColorDerivative.fromColor(Colors.white),
+      primary: EditorColor.black,
+      secondary: EditorColor.white,
       activeSlot: ColorSlot.primary,
       lastUsed: const [],
     );
@@ -32,10 +32,10 @@ class ToolbarState {
 
   ToolbarState copyWith({
     ToolId? selectedTool,
-    ColorDerivative? primary,
-    ColorDerivative? secondary,
+    EditorColor? primary,
+    EditorColor? secondary,
     ColorSlot? activeSlot,
-    List<ColorDerivative>? lastUsed,
+    List<EditorColor>? lastUsed,
   }) {
     return ToolbarState(
       selectedTool: selectedTool ?? this.selectedTool,
@@ -46,4 +46,3 @@ class ToolbarState {
     );
   }
 }
-

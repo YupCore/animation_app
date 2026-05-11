@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/right_panel/domain/right_panel_brush_state.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/engine/brush_settings_service.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 part 'right_panel_brush_controller.g.dart';
 
@@ -152,13 +152,12 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     });
   }
 
-  Future<void> syncPrimaryColor(ColorDerivative color) async {
-    final uiColor = color.toColor();
+  Future<void> syncPrimaryColor(EditorColor color) async {
     final nextColor = BrushColor(
-      r: uiColor.r,
-      g: uiColor.g,
-      b: uiColor.b,
-      a: uiColor.a,
+      r: color.red8 / 255.0,
+      g: color.green8 / 255.0,
+      b: color.blue8 / 255.0,
+      a: color.alpha8 / 255.0,
     );
     if (state.settings.color.r == nextColor.r &&
         state.settings.color.g == nextColor.g &&

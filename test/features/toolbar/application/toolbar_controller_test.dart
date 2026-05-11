@@ -1,9 +1,9 @@
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
   group('ToolbarController', () {
@@ -19,8 +19,8 @@ void main() {
       final container = ProviderContainer.test();
       final controller = container.read(toolbarControllerProvider.notifier);
 
-      final red = ColorDerivative.fromColor(Colors.red);
-      final blue = ColorDerivative.fromColor(Colors.blue);
+      const red = EditorColor(0xFFFF0000);
+      const blue = EditorColor(0xFF0000FF);
       controller.setSlotColor(ColorSlot.primary, red);
       controller.setSlotColor(ColorSlot.secondary, blue);
 
@@ -35,9 +35,9 @@ void main() {
       final container = ProviderContainer.test();
       final controller = container.read(toolbarControllerProvider.notifier);
 
-      final c1 = ColorDerivative.fromColor(Colors.red);
-      final c2 = ColorDerivative.fromColor(Colors.green);
-      final c3 = ColorDerivative.fromColor(Colors.blue);
+      const c1 = EditorColor(0xFFFF0000);
+      const c2 = EditorColor(0xFF00FF00);
+      const c3 = EditorColor(0xFF0000FF);
 
       controller.setSlotColor(ColorSlot.primary, c1, commit: true);
       controller.setSlotColor(ColorSlot.primary, c2, commit: true);
@@ -52,7 +52,12 @@ void main() {
         final v = (i * 11) % 255;
         controller.setSlotColor(
           ColorSlot.primary,
-          ColorDerivative.fromColor(Color.fromARGB(255, v, (v + 20) % 255, (v + 40) % 255)),
+          EditorColor(
+            (0xFF << 24) |
+                (v << 16) |
+                (((v + 20) % 255) << 8) |
+                ((v + 40) % 255),
+          ),
           commit: true,
         );
       }
@@ -64,7 +69,7 @@ void main() {
       final container = ProviderContainer.test();
       final controller = container.read(toolbarControllerProvider.notifier);
 
-      final orange = ColorDerivative.fromColor(Colors.orange);
+      const orange = EditorColor(0xFFFFA500);
       controller.setSlotColor(ColorSlot.primary, orange, commit: false);
       controller.setSlotColor(ColorSlot.primary, orange, commit: true);
 

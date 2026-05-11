@@ -1,8 +1,8 @@
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_state.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 part 'toolbar_controller.g.dart';
 
@@ -29,7 +29,7 @@ class ToolbarController extends _$ToolbarController {
 
   void setSlotColor(
     ColorSlot slot,
-    ColorDerivative color, {
+    EditorColor color, {
     bool commit = false,
   }) {
     final previous = slot == ColorSlot.primary ? state.primary : state.secondary;
@@ -57,7 +57,7 @@ class ToolbarController extends _$ToolbarController {
     state = nextState.copyWith(lastUsed: _pushHistory(nextState.lastUsed, color));
   }
 
-  void applyToActiveSlot(ColorDerivative color, {bool commit = true}) {
+  void applyToActiveSlot(EditorColor color, {bool commit = true}) {
     setSlotColor(state.activeSlot, color, commit: commit);
   }
 
@@ -68,18 +68,18 @@ class ToolbarController extends _$ToolbarController {
     state = state.copyWith(primary: state.secondary, secondary: state.primary);
   }
 
-  List<ColorDerivative> _pushHistory(
-    List<ColorDerivative> current,
-    ColorDerivative color,
+  List<EditorColor> _pushHistory(
+    List<EditorColor> current,
+    EditorColor color,
   ) {
-    final colorArgb = color.toColor().toARGB32();
+    final colorArgb = color.argb;
 
-    if (current.isNotEmpty && current.first.toColor().toARGB32() == colorArgb) {
+    if (current.isNotEmpty && current.first.argb == colorArgb) {
       return current;
     }
 
-    final next = List<ColorDerivative>.from(current)
-      ..removeWhere((c) => c.toColor().toARGB32() == colorArgb)
+    final next = List<EditorColor>.from(current)
+      ..removeWhere((c) => c.argb == colorArgb)
       ..insert(0, color);
 
     if (next.length > _historyCapacity) {

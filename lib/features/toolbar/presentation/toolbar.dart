@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
-import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/presentation/editor_color_adapter.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar_sections.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -52,9 +53,10 @@ class _ToolbarState extends ConsumerState<Toolbar> {
       _pickerSlot = slot;
       controller.setActiveSlot(slot);
       _pickerOverlayKey.currentState?.anchorContext = context;
-      _pickerValueNotifier?.value = slot == ColorSlot.primary
-          ? toolbarState.primary
-          : toolbarState.secondary;
+      _pickerValueNotifier?.value = (slot == ColorSlot.primary
+              ? toolbarState.primary
+              : toolbarState.secondary)
+          .toColorDerivative();
       return;
     }
 
@@ -63,7 +65,8 @@ class _ToolbarState extends ConsumerState<Toolbar> {
 
     _pickerValueNotifier?.dispose();
     _pickerValueNotifier = ValueNotifier(
-      slot == ColorSlot.primary ? toolbarState.primary : toolbarState.secondary,
+      (slot == ColorSlot.primary ? toolbarState.primary : toolbarState.secondary)
+          .toColorDerivative(),
     );
 
     _pickerCompleter = showPopover(
@@ -76,9 +79,10 @@ class _ToolbarState extends ConsumerState<Toolbar> {
       modal: false,
       regionGroupId: _colorPickerRegionGroup,
       builder: (context) => ColorPickerPanel(
-        value: slot == ColorSlot.primary
-            ? toolbarState.primary
-            : toolbarState.secondary,
+        value: (slot == ColorSlot.primary
+                ? toolbarState.primary
+                : toolbarState.secondary)
+            .toColorDerivative(),
         externalValue: _pickerValueNotifier,
         onChanged: (color) {
           _commitColorChange(_pickerSlot, color);
@@ -95,23 +99,19 @@ class _ToolbarState extends ConsumerState<Toolbar> {
   }
 
   void _commitColorChange(ColorSlot slot, ColorDerivative color) {
-    ref
-        .read(toolbarControllerProvider.notifier)
-        .setSlotColor(slot, color, commit: true);
-
-    if (slot == ColorSlot.primary) {
-      unawaited(
-        ref
-            .read(rightPanelBrushControllerProvider.notifier)
-            .syncPrimaryColor(color),
-      );
-    }
+    unawaited(
+      ref
+          .read(editorColorCoordinatorProvider)
+          .commitToolbarSlotColor(slot, color.toEditorColor(), commit: true),
+    );
   }
 
   void _applyHistoryColor(ColorDerivative color) {
-    ref
-        .read(toolbarControllerProvider.notifier)
-        .applyToActiveSlot(color, commit: true);
+    unawaited(
+      ref
+          .read(editorColorCoordinatorProvider)
+          .commitToolbarActiveSlotColor(color.toEditorColor(), commit: true),
+    );
   }
 
   @override
@@ -129,6 +129,11 @@ class _ToolbarState extends ConsumerState<Toolbar> {
     final lastUsed = ref.watch(
       toolbarControllerProvider.select((state) => state.lastUsed),
     );
+    final primaryDerivative = primary.toColorDerivative();
+    final secondaryDerivative = secondary.toColorDerivative();
+    final lastUsedDerivatives = [
+      for (final color in lastUsed) color.toColorDerivative(),
+    ];
 
     return Container(
       width: widget.width,
@@ -156,8 +161,8 @@ class _ToolbarState extends ConsumerState<Toolbar> {
               TapRegion(
                 groupId: _colorPickerRegionGroup,
                 child: ToolbarColorSection(
-                  primary: primary,
-                  secondary: secondary,
+                  primary: primaryDerivative,
+                  secondary: secondaryDerivative,
                   onPrimaryTap: (ctx) =>
                       _openColorPicker(ctx, ColorSlot.primary),
                   onSecondaryTap: (ctx) =>
@@ -172,7 +177,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
               const SizedBox(height: AppDims.sectionGap),
               ToolbarLastUsedGrid(
                 colors: colors,
-                lastUsed: lastUsed,
+                lastUsed: lastUsedDerivatives,
                 onTapColor: _applyHistoryColor,
               ),
             ],

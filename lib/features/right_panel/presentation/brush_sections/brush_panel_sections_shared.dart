@@ -1,11 +1,10 @@
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_widgets.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 export 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
 export 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_widgets.dart';
@@ -135,14 +134,7 @@ void brushPanelUpdateDebounced(
 
 void brushPanelUpdateColor(BrushPanelContext ctx, BrushColor color) {
   brushPanelUpdate(ctx, (current) => current.copyWith(color: color));
-  final nextColor = ColorDerivative.fromColor(Colors.black)
-      .changeToColorRed((color.r * 255).clamp(0.0, 255.0))
-      .changeToColorGreen((color.g * 255).clamp(0.0, 255.0))
-      .changeToColorBlue((color.b * 255).clamp(0.0, 255.0))
-      .changeToOpacity(color.a.clamp(0.0, 1.0));
-  ctx.ref
-      .read(toolbarControllerProvider.notifier)
-      .applyToActiveSlot(nextColor, commit: true);
+  ctx.ref.read(editorColorCoordinatorProvider).syncToolbarFromBrushColor(color);
 }
 
 String brushTypeName(BrushType value) {

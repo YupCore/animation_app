@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:msgpack_codec/msgpack_codec.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
   test(
@@ -18,7 +18,7 @@ void main() {
       final controller = container.read(
         rightPanelBrushControllerProvider.notifier,
       );
-      final nextColor = ColorDerivative.fromColor(const Color(0xFF3366AA));
+      const nextColor = EditorColor(0xFF3366AA);
 
       await controller.syncPrimaryColor(nextColor);
 

@@ -1,0 +1,50 @@
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/toolbar/domain/color_state.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('primary toolbar commit syncs brush color', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    const color = EditorColor(0xFF3366AA);
+    await container
+        .read(editorColorCoordinatorProvider)
+        .commitToolbarSlotColor(ColorSlot.primary, color, commit: true);
+
+    final toolbarState = container.read(toolbarControllerProvider);
+    final brushState = container.read(rightPanelBrushControllerProvider);
+    expect(toolbarState.primary, color);
+    expect(brushState.settings.color.r, closeTo(0x33 / 255.0, 0.0001));
+    expect(brushState.settings.color.g, closeTo(0x66 / 255.0, 0.0001));
+    expect(brushState.settings.color.b, closeTo(0xAA / 255.0, 0.0001));
+  });
+
+  test('secondary toolbar commit does not sync brush color', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    const primary = EditorColor(0xFF112233);
+    await container
+        .read(editorColorCoordinatorProvider)
+        .commitToolbarSlotColor(ColorSlot.primary, primary, commit: true);
+    final before = container.read(rightPanelBrushControllerProvider).settings.color;
+
+    const secondary = EditorColor(0xFFAABBCC);
+    await container
+        .read(editorColorCoordinatorProvider)
+        .commitToolbarSlotColor(ColorSlot.secondary, secondary, commit: true);
+
+    final toolbarState = container.read(toolbarControllerProvider);
+    final after = container.read(rightPanelBrushControllerProvider).settings.color;
+    expect(toolbarState.secondary, secondary);
+    expect(after.r, closeTo(before.r, 0.0001));
+    expect(after.g, closeTo(before.g, 0.0001));
+    expect(after.b, closeTo(before.b, 0.0001));
+    expect(after.a, closeTo(before.a, 0.0001));
+  });
+}
