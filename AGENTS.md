@@ -28,6 +28,37 @@ Read the relevant docs before significant changes:
 
 If a change touches both Flutter and C++, read both Flutter and native guidance first.
 
+## Simplicity Philosophy
+
+AnimationAPP should not accumulate AI-generated ceremony. Build the smallest clear implementation that satisfies the current task, then add safety checks only where the code has a real failure mode.
+
+Prefer:
+
+- One direct function over a tiny framework.
+- Plain data and explicit calls over generic command buses.
+- Local widget state for local UI behavior.
+- A focused helper over a configurable god-helper.
+- Deleting fake abstraction before adding real abstraction.
+- A boring testable boundary over speculative architecture.
+
+Avoid:
+
+- Repositories, services, coordinators, managers, registries, or factories that only forward calls.
+- "Future-proof" layers for features that do not exist yet.
+- Giant reusable components with unrelated options.
+- Catch-all error handling that hides failures.
+- Duplicating the same state in multiple providers/classes because names differ.
+- Monolith files where UI, parsing, bridge calls, and state changes are fused together.
+
+Before adding a new abstraction, answer:
+
+- What duplication or complexity does this remove right now?
+- What concrete boundary does it protect: UI state, native bridge, disk persistence, platform glue, or hot-path performance?
+- Can the same behavior be written as one small function instead?
+- Will another agent understand and safely modify this in one pass?
+
+If the answer is weak, do not add the abstraction.
+
 ## Windows MSVC Environment
 
 Native Windows builds require the Visual Studio toolchain environment. In an interactive terminal, open it with:
@@ -123,6 +154,15 @@ Before large architectural changes, identify:
 - What migration path avoids rewriting unrelated systems.
 
 Prefer incremental migration. Keep current working integration intact while improving boundaries.
+
+After each implementation phase, run a simplification check:
+
+- Did total code get smaller or more local? If not, justify why.
+- Did any new layer only pass data through? If yes, inline it.
+- Did any widget/controller/service gain unrelated responsibilities? If yes, split before moving on.
+- Did error handling become more honest, or did it just add silent fallbacks?
+- Did tests cover the behavior that changed, not just that a widget still renders?
+- Did the change preserve Flutter/native ownership boundaries?
 
 ## Product Direction
 

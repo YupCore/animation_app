@@ -17,6 +17,36 @@ Current facts:
 
 Treat existing brush/canvas, GL wrappers, asset loading, compression, and context-loss work as valuable. Refactor toward clearer architecture instead of throwing it away.
 
+## Minimum Useful Engine Rule
+
+Native and bridge code must stay simple until real pressure proves otherwise. Do not respond to a small command by inventing a large engine framework.
+
+Prefer:
+
+- One typed C ABI function or command over a generic untyped command blob.
+- One small owner class over a manager hierarchy.
+- Plain structs with explicit lifetimes over clever shared ownership.
+- A focused helper for repeated GL setup over a universal render framework.
+- CPU-side pure functions for logic that can be tested without GL.
+
+Avoid:
+
+- Expanding `Renderer` because it is nearby.
+- Adding host/plugin responsibilities to `EngineCore`.
+- Adding engine responsibilities to `windows/runner`.
+- Adding abstract interfaces with one implementation and no test seam.
+- Adding global mutable state to dodge ownership decisions.
+- Hiding errors behind catch-all success/fallback paths.
+
+Before adding a native abstraction, answer:
+
+1. What current duplication or complexity does it remove?
+2. Which owner destroys it, recreates it, and tests it?
+3. Does it keep the Flutter/native boundary smaller?
+4. Can this be a smaller function or plain struct?
+
+If these answers are weak, keep the code direct.
+
 ## Current Bridge Flow
 
 ```text
@@ -32,7 +62,7 @@ Flutter ViewportPanel / EngineService
   -> Flutter Texture widget
 ```
 
-This is the production path today. Improve it incre
+This is the production path today. Improve it incrementally without breaking the current Windows texture/readback bridge.
 
 ## Viewport Resize Contract (Critical)
 
@@ -56,6 +86,9 @@ Rules:
 - Keep structs plain, versionable, and easy to map from Dart/platform code.
 - Keep memory ownership explicit.
 - Do not expose raw GL handles to Dart unless a platform texture API specifically requires it.
+- Do not add catch-all bridge commands when one explicit command is enough.
+- Do not update Dart-visible state as successful until the native call actually succeeds.
+- Keep bridge payloads versionable and typed. If a map/binary payload is necessary, centralize keys and validation.
 
 ## Ownership Boundaries
 
@@ -99,6 +132,9 @@ Keep these boundaries clear. Do not move engine logic into `windows/runner`, and
 - Avoid raw owning pointers.
 - Avoid hidden cross-system dependencies.
 - Keep non-GL math/data logic unit-testable.
+- Keep classes small enough that one responsibility is obvious from the header.
+- Split monoliths only along real ownership lines: renderer orchestration, canvas state, brush engine, assets, command dispatch, platform glue.
+- Do not split files just for neatness if the dependency graph becomes worse.
 
 ## Context Loss
 
@@ -142,6 +178,8 @@ Avoid putting all of this into one `Renderer` class:
 - Native bridge command parsing.
 
 Current `Renderer` still does canvas/FBO/ImGui blit/file-op flushing. Improve this gradually by extracting real responsibilities when you touch them.
+
+Extraction rule: do not create `RendererManager`, `RenderService`, or another vague wrapper. Extract concrete responsibilities with concrete names and tests where possible.
 
 Suggested direction:
 
@@ -301,6 +339,8 @@ Across C ABI:
 - Validate handles.
 - Return status codes or expose `last_error` style APIs if needed.
 - Keep memory ownership clear.
+- Never turn an unknown native failure into silent success on the Dart side.
+- Include enough context in failures to identify command, path/resource name, handle validity, and native subsystem.
 
 ## Validation
 
@@ -321,6 +361,19 @@ flutter build windows --debug
 
 If a build uses local machine-specific compiler paths from `CMakePresets.json`, say so when a command cannot run in another environment.
 
+## Post-Implementation Simplification Check
+
+After each native or bridge phase, check:
+
+- Did any class gain unrelated lifecycle, IO, UI, GL, and command responsibilities? Split along ownership.
+- Did I add an abstraction with only one implementation? Inline it unless it is a real test/platform seam.
+- Did I add an untyped command map where a typed method or struct would work?
+- Did I add a GL resource without clear create/destroy/recreate ownership?
+- Did I add a bridge payload key in more than one place?
+- Did any error path disappear into `false`, `nullptr`, or a generic status without context?
+- Did this preserve the current Flutter texture/readback path?
+- Can the new logic be tested without GL? If yes, is it isolated enough to test?
+
 ## What Agents Must Avoid
 
 - Binding engine code permanently to Windows plugin types.
@@ -332,6 +385,8 @@ If a build uses local machine-specific compiler paths from `CMakePresets.json`, 
 - Adding large untyped command blobs when typed commands are practical.
 - Assuming GL resources survive app backgrounding.
 - Mixing math, IO, GL, and platform code into functions that should be unit-testable.
+- Future-proofing with manager hierarchies before the current code needs them.
+- Hiding bridge/native failures behind silent fallbacks.
 
 ## Definition Of Good Native Work
 
@@ -345,3 +400,4 @@ Good native work in AnimationAPP is:
 - Minimal at the Flutter boundary.
 - Correct with the current Windows texture/readback bridge.
 - Structured so render/effect/brush systems can grow without rewriting unrelated code.
+- Smaller, clearer, or better bounded than what it replaced.

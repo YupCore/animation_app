@@ -17,6 +17,36 @@ Flutter should not become the renderer. Flutter owns editor UI and high-level st
 - Do not duplicate existing shared components.
 - Do not hand-edit generated Riverpod files.
 - Do not add architecture layers just because future engine work might need them.
+- Do not add repositories/services/controllers that only forward `copyWith` changes.
+- Do not keep the same editor state in two providers unless there is a real boundary.
+- Do not let UI-kit types leak into domain models just because it is convenient.
+
+## Minimum Useful Code Rule
+
+AnimationAPP should be built from the minimum code needed to express the current behavior clearly. Future agents must resist the AI-code habit of turning a 50-line feature into a 300-line architecture exhibit.
+
+Use this order:
+
+1. Write the direct behavior.
+2. Extract repeated code only after duplication exists.
+3. Add safety checks where real bad input, async failure, or platform failure can happen.
+4. Add a boundary only when it protects UI state, native bridge IO, persistence, platform glue, or hot-path performance.
+5. Delete dead placeholders and fake abstractions before adding new files.
+
+Good simplification:
+
+- A toolbar controller owns toolbar transitions directly.
+- A small parse helper validates color text.
+- A bridge client only talks to the method channel and returns typed results.
+- A widget emits callbacks and does not know another feature's controller.
+
+Bad simplification:
+
+- A generic form engine for six brush fields.
+- A repository with no data source.
+- A coordinator that only calls one method.
+- A barrel file that hides imports and creates feature coupling.
+- A catch-all `catch (_) { return oldState; }` with no error signal.
 
 ## Feature Folder Pattern
 
@@ -45,7 +75,7 @@ Add `data/` only for a real boundary:
 - Complex policy that benefits from isolated tests.
 - Replaceable implementation for tests or platform differences.
 
-Avoid repository wrappers that only forward `copyWith` state transitions. Current simple panel controllers such as media, timeline, and viewport can own their shell state directly. Toolbar currently keeps a repository because color/tool behavior and history policy are nontrivial and tested separately.
+Avoid repository wrappers that only forward `copyWith` state transitions. Simple panel controllers such as media, timeline, viewport, and toolbar can own their shell state directly unless there is real IO, persistence, replaceable backing, or enough pure policy to justify a helper. If a repository has no external data source and no independent lifecycle, it is probably just ceremony.
 
 ### `domain/`
 
@@ -58,6 +88,8 @@ Use for:
 - Editor concepts that are not widget-specific.
 
 Avoid importing UI packages here unless the model truly represents UI data that is already coupled to Flutter/shadcn types.
+
+For editor domain state, prefer app-owned value objects over toolkit types. Example: store an `EditorColor` or ARGB value in domain, then convert to `ColorDerivative` in presentation.
 
 ### `application/`
 
@@ -78,6 +110,8 @@ void setZoom(double zoom);
 void setBrushColor(ColorDerivative color, {bool commit});
 void saveWithDialog();
 ```
+
+Keep file pickers, popovers, snackbars, and dialogs out of low-level bridge services. Application controllers can orchestrate UX; bridge services should execute explicit path/command calls.
 
 ### `data/`
 
@@ -100,6 +134,8 @@ Use for:
 - Feature-local private widgets.
 
 Widgets should render state and emit callbacks.
+
+Widgets must not update sibling feature controllers directly. If toolbar color affects brush settings, route that through a controller/orchestration path, not through toolbar presentation mutating right-panel state or brush presentation mutating toolbar state.
 
 ## Riverpod Guidance
 
@@ -137,6 +173,8 @@ final viewportState = ref.watch(viewportPanelControllerProvider);
 ```
 
 Use `ref.read(...)` in callbacks and commands, not as a build-time rebuild optimization. Use `ref.listen(...)` only for side effects such as dialogs, navigation, snackbars, logging, or platform calls triggered by state transitions.
+
+Do not duplicate provider state for convenience. If one provider owns brush settings, another provider should not cache the same settings unless it is a derived view, a draft, or a clearly documented sync boundary.
 
 ## Riverpod Codegen
 
@@ -208,6 +246,8 @@ timeline_ruler.dart
 timeline_keyframe_lane.dart
 ```
 
+Split files by responsibility, not by random private class count. A 300-line file with one coherent pure math module may be fine; a 300-line widget that owns layout, parsing, focus, state, and bridge calls is not.
+
 ## Shared UI Rules
 
 Add a widget to `lib/shared/ui` only when it is part of the editor-wide design language or reused by multiple features.
@@ -225,6 +265,7 @@ Bad shared widgets:
 - A one-off toolbar control used only once.
 - Feature-specific behavior hidden behind a generic name.
 - A giant configurable component with unrelated options.
+- A shared helper that imports multiple features and becomes a secret dependency tunnel.
 
 ## Theme and Styling
 
@@ -317,6 +358,13 @@ Current state object is `EngineState` with `initialized`, `textureId`, and `curr
 
 Keep this bridge narrow. If adding new native commands, prefer explicit typed methods on `EngineService` and explicit payload fields. Do not pass giant untyped command maps across the app.
 
+Bridge services should be honest about failure:
+
+- Await save/load/resize calls when state depends on success.
+- Do not update Dart state until native success is known.
+- Return typed failures or throw meaningful exceptions; do not hide everything behind `false`, `null`, or `statusCode: -1`.
+- Keep high-frequency pointer posting explicitly best-effort if it is intentionally fire-and-forget.
+
 ## Viewport Hosting
 
 Current viewport behavior:
@@ -365,6 +413,8 @@ Preserve when available:
 
 High-frequency input such as brush strokes can be batched or coalesced if needed. Do not flood the native boundary with redundant events if it hurts responsiveness.
 
+Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, smoothing, and tool-switch cancellation should move into a small testable input/session object once the widget starts growing.
+
 ## Timeline and Editor Performance
 
 Timeline, viewport, toolbar, and graph/editor panels will become high-rebuild-pressure areas.
@@ -392,6 +442,19 @@ For targeted work, run the closest feature tests under `test/features/<feature>/
 
 If tools cannot be run, say so clearly.
 
+## Post-Implementation Simplification Check
+
+After each implementation phase, check:
+
+- Did this add fewer lines than it removed? If not, is the extra code buying real safety or testability?
+- Did I create a new layer that only forwards calls? Inline it.
+- Did I add a generic helper before proving repeated code exists? Delete or narrow it.
+- Did I leave dead menu items, fake actions, placeholder models, or unused providers? Remove them.
+- Did any domain file import `shadcn_flutter`, `flutter/widgets.dart`, or another UI package without a strong reason?
+- Did any presentation file directly mutate another feature's controller?
+- Did async errors become visible to controllers/tests?
+- Did tests assert behavior, failure paths, and ownership boundaries?
+
 ## Things Agents Must Avoid
 
 - Giant widgets with hidden business logic.
@@ -403,6 +466,8 @@ If tools cannot be run, say so clearly.
 - Building a second native UI system for panels Flutter should own.
 - Broad rewrites when a focused extraction solves the problem.
 - Speculative `EngineBridge`, `ProjectStore`, undo, persistence, or command frameworks before current source needs them.
+- Silent fallback parsing for bridge payloads without surfacing diagnostics.
+- Placeholder features that make menus/models look complete when behavior is missing.
 
 ## Definition Of Good Flutter Work
 
@@ -416,3 +481,5 @@ Good Flutter work in AnimationAPP is:
 - Clear about ownership boundaries.
 - Easy to test.
 - Easy for another agent to extend.
+- Smaller or more focused than what it replaced.
+- Honest about errors instead of pretending failures did not happen.
