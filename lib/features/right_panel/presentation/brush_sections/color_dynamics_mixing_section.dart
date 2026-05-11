@@ -13,6 +13,49 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
     (s) =>
         (color: s.color, colorDynamics: s.colorDynamics, colorMix: s.colorMix),
   );
+
+  BrushSettings updateColor(
+    BrushSettings current,
+    BrushColor Function(BrushColor color) set,
+  ) {
+    return current.copyWith(color: set(current.color));
+  }
+
+  BrushSettings updateColorDynamics(
+    BrushSettings current,
+    ColorDynamics Function(ColorDynamics dynamics) set,
+  ) {
+    return current.copyWith(colorDynamics: set(current.colorDynamics));
+  }
+
+  BrushSettings updateColorMix(
+    BrushSettings current,
+    ColorMixSettings Function(ColorMixSettings mix) set,
+  ) {
+    return current.copyWith(colorMix: set(current.colorMix));
+  }
+
+  BrushFloatField colorChannel({
+    required String fieldId,
+    required String label,
+    required double value,
+    required String specId,
+    required BrushColor Function(BrushColor color, double next) set,
+  }) {
+    return BrushFloatField(
+      fieldId: fieldId,
+      label: label,
+      value: value,
+      spec: BrushControlSpecs.resolve(specId),
+      onChanged: (next) => brushPanelUpdateDebounced(
+        ctx,
+        (current) => updateColor(current, (color) => set(color, next)),
+      ),
+      onChangeCommitted: (next) =>
+          brushPanelUpdateColor(ctx, set(settings.color, next)),
+    );
+  }
+
   return BrushSection(
     key: const Key('brush-section-color-mix'),
     title: 'Color Dynamics & Mixing',
@@ -24,65 +67,33 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              BrushFloatField(
+              colorChannel(
                 fieldId: 'color-r',
                 label: 'Red',
                 value: settings.color.r,
-                spec: BrushControlSpecs.resolve('color.r'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) =>
-                      current.copyWith(color: settings.color.copyWith(r: next)),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdateColor(
-                  ctx,
-                  settings.color.copyWith(r: next),
-                ),
+                specId: 'color.r',
+                set: (color, next) => color.copyWith(r: next),
               ),
-              BrushFloatField(
+              colorChannel(
                 fieldId: 'color-g',
                 label: 'Green',
                 value: settings.color.g,
-                spec: BrushControlSpecs.resolve('color.g'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) =>
-                      current.copyWith(color: settings.color.copyWith(g: next)),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdateColor(
-                  ctx,
-                  settings.color.copyWith(g: next),
-                ),
+                specId: 'color.g',
+                set: (color, next) => color.copyWith(g: next),
               ),
-              BrushFloatField(
+              colorChannel(
                 fieldId: 'color-b',
                 label: 'Blue',
                 value: settings.color.b,
-                spec: BrushControlSpecs.resolve('color.b'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) =>
-                      current.copyWith(color: settings.color.copyWith(b: next)),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdateColor(
-                  ctx,
-                  settings.color.copyWith(b: next),
-                ),
+                specId: 'color.b',
+                set: (color, next) => color.copyWith(b: next),
               ),
-              BrushFloatField(
+              colorChannel(
                 fieldId: 'color-a',
                 label: 'Alpha',
                 value: settings.color.a,
-                spec: BrushControlSpecs.resolve('color.a'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) =>
-                      current.copyWith(color: settings.color.copyWith(a: next)),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdateColor(
-                  ctx,
-                  settings.color.copyWith(a: next),
-                ),
+                specId: 'color.a',
+                set: (color, next) => color.copyWith(a: next),
               ),
             ],
           ),
@@ -92,83 +103,64 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              brushPanelParam(
-                ctx: ctx,
+              brushParam(
+                ctx,
                 fieldId: 'colorDynamics.hue',
                 label: 'Hue Shift',
                 value: settings.colorDynamics.hue,
-                baseSpec: BrushControlSpecs.resolve(
-                  'colorDynamics.hue.baseValue',
+                specId: 'colorDynamics.hue.baseValue',
+                set: (current, next) => updateColorDynamics(
+                  current,
+                  (dynamics) => dynamics.copyWith(hue: next),
                 ),
-                onChanged: (next) =>
-                    (current) => current.copyWith(
-                      colorDynamics: current.colorDynamics.copyWith(hue: next),
-                    ),
               ),
-              brushPanelParam(
-                ctx: ctx,
+              brushParam(
+                ctx,
                 fieldId: 'colorDynamics.saturation',
                 label: 'Saturation Shift',
                 value: settings.colorDynamics.saturation,
-                baseSpec: BrushControlSpecs.resolve(
-                  'colorDynamics.saturation.baseValue',
+                specId: 'colorDynamics.saturation.baseValue',
+                set: (current, next) => updateColorDynamics(
+                  current,
+                  (dynamics) => dynamics.copyWith(saturation: next),
                 ),
-                onChanged: (next) =>
-                    (current) => current.copyWith(
-                      colorDynamics: current.colorDynamics.copyWith(
-                        saturation: next,
-                      ),
-                    ),
               ),
-              brushPanelParam(
-                ctx: ctx,
+              brushParam(
+                ctx,
                 fieldId: 'colorDynamics.value',
                 label: 'Value Shift',
                 value: settings.colorDynamics.value,
-                baseSpec: BrushControlSpecs.resolve(
-                  'colorDynamics.value.baseValue',
+                specId: 'colorDynamics.value.baseValue',
+                set: (current, next) => updateColorDynamics(
+                  current,
+                  (dynamics) => dynamics.copyWith(value: next),
                 ),
-                onChanged: (next) =>
-                    (current) => current.copyWith(
-                      colorDynamics: current.colorDynamics.copyWith(
-                        value: next,
-                      ),
-                    ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Pressure Hue',
                 value: settings.colorDynamics.pressureHue,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    colorDynamics: current.colorDynamics.copyWith(
-                      pressureHue: next,
-                    ),
-                  ),
+                set: (current, next) => updateColorDynamics(
+                  current,
+                  (dynamics) => dynamics.copyWith(pressureHue: next),
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Pressure Saturation',
                 value: settings.colorDynamics.pressureSaturation,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    colorDynamics: current.colorDynamics.copyWith(
-                      pressureSaturation: next,
-                    ),
-                  ),
+                set: (current, next) => updateColorDynamics(
+                  current,
+                  (dynamics) => dynamics.copyWith(pressureSaturation: next),
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Pressure Value',
                 value: settings.colorDynamics.pressureValue,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    colorDynamics: current.colorDynamics.copyWith(
-                      pressureValue: next,
-                    ),
-                  ),
+                set: (current, next) => updateColorDynamics(
+                  current,
+                  (dynamics) => dynamics.copyWith(pressureValue: next),
                 ),
               ),
             ],
@@ -179,48 +171,42 @@ Widget _buildColorDynamicsMixingBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              brushPanelParam(
-                ctx: ctx,
+              brushParam(
+                ctx,
                 fieldId: 'colorMix.darken',
                 label: 'Darken',
                 value: settings.colorMix.darken,
-                baseSpec: BrushControlSpecs.resolve(
-                  'colorMix.darken.baseValue',
+                specId: 'colorMix.darken.baseValue',
+                set: (current, next) => updateColorMix(
+                  current,
+                  (mix) => mix.copyWith(darken: next),
                 ),
-                onChanged: (next) =>
-                    (current) => current.copyWith(
-                      colorMix: current.colorMix.copyWith(darken: next),
-                    ),
               ),
-              brushPanelParam(
-                ctx: ctx,
+              brushParam(
+                ctx,
                 fieldId: 'colorMix.mix',
                 label: 'Mix',
                 value: settings.colorMix.mix,
-                baseSpec: BrushControlSpecs.resolve('colorMix.mix.baseValue'),
-                onChanged: (next) =>
-                    (current) => current.copyWith(
-                      colorMix: current.colorMix.copyWith(mix: next),
-                    ),
+                specId: 'colorMix.mix.baseValue',
+                set: (current, next) =>
+                    updateColorMix(current, (mix) => mix.copyWith(mix: next)),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Pressure Darken',
                 value: settings.colorMix.pressureDarken,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    colorMix: current.colorMix.copyWith(pressureDarken: next),
-                  ),
+                set: (current, next) => updateColorMix(
+                  current,
+                  (mix) => mix.copyWith(pressureDarken: next),
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Pressure Mix',
                 value: settings.colorMix.pressureMix,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    colorMix: current.colorMix.copyWith(pressureMix: next),
-                  ),
+                set: (current, next) => updateColorMix(
+                  current,
+                  (mix) => mix.copyWith(pressureMix: next),
                 ),
               ),
             ],

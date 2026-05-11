@@ -12,6 +12,18 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
     ctx,
     (s) => (sizeFade: s.sizeFade, opacityFade: s.opacityFade),
   );
+
+  BrushSettings updateFade(
+    BrushSettings current,
+    FadeSettings Function(FadeSettings fade) set, {
+    required bool sizeFade,
+  }) {
+    if (sizeFade) {
+      return current.copyWith(sizeFade: set(current.sizeFade));
+    }
+    return current.copyWith(opacityFade: set(current.opacityFade));
+  }
+
   return BrushSection(
     key: const Key('brush-section-stroke-fade'),
     title: 'Stroke Fade',
@@ -23,68 +35,50 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'sizeFade-start',
                 label: 'Start',
                 value: settings.sizeFade.start,
-                spec: BrushControlSpecs.resolve('sizeFade.start'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(start: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(start: next),
-                  ),
+                specId: 'sizeFade.start',
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(start: next),
+                  sizeFade: true,
                 ),
               ),
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'sizeFade-end',
                 label: 'End',
                 value: settings.sizeFade.end,
-                spec: BrushControlSpecs.resolve('sizeFade.end'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(end: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(end: next),
-                  ),
+                specId: 'sizeFade.end',
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(end: next),
+                  sizeFade: true,
                 ),
               ),
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'sizeFade-fadeDistance',
                 label: 'Fade Distance',
                 value: settings.sizeFade.fadeDistance,
-                spec: BrushControlSpecs.resolve('sizeFade.fadeDistance'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(fadeDistance: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(fadeDistance: next),
-                  ),
+                specId: 'sizeFade.fadeDistance',
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(fadeDistance: next),
+                  sizeFade: true,
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Force Fade Out',
                 value: settings.sizeFade.forceFadeOut,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    sizeFade: current.sizeFade.copyWith(forceFadeOut: next),
-                  ),
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(forceFadeOut: next),
+                  sizeFade: true,
                 ),
               ),
             ],
@@ -95,74 +89,50 @@ Widget _buildStrokeFadeBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'opacityFade-start',
                 label: 'Start',
                 value: settings.opacityFade.start,
-                spec: BrushControlSpecs.resolve('opacityFade.start'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(start: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(start: next),
-                  ),
+                specId: 'opacityFade.start',
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(start: next),
+                  sizeFade: false,
                 ),
               ),
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'opacityFade-end',
                 label: 'End',
                 value: settings.opacityFade.end,
-                spec: BrushControlSpecs.resolve('opacityFade.end'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(end: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(end: next),
-                  ),
+                specId: 'opacityFade.end',
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(end: next),
+                  sizeFade: false,
                 ),
               ),
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'opacityFade-fadeDistance',
                 label: 'Fade Distance',
                 value: settings.opacityFade.fadeDistance,
-                spec: BrushControlSpecs.resolve('opacityFade.fadeDistance'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(
-                      fadeDistance: next,
-                    ),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(
-                      fadeDistance: next,
-                    ),
-                  ),
+                specId: 'opacityFade.fadeDistance',
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(fadeDistance: next),
+                  sizeFade: false,
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Force Fade Out',
                 value: settings.opacityFade.forceFadeOut,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    opacityFade: current.opacityFade.copyWith(
-                      forceFadeOut: next,
-                    ),
-                  ),
+                set: (current, next) => updateFade(
+                  current,
+                  (fade) => fade.copyWith(forceFadeOut: next),
+                  sizeFade: false,
                 ),
               ),
             ],

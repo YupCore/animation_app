@@ -12,6 +12,14 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
     ctx,
     (s) => (precision: s.precision, airbrush: s.airbrush),
   );
+
+  BrushSettings updatePrecision(
+    BrushSettings current,
+    PrecisionSettings Function(PrecisionSettings precision) set,
+  ) {
+    return current.copyWith(precision: set(current.precision));
+  }
+
   return BrushSection(
     key: const Key('brush-section-precision-airbrush'),
     title: 'Precision & Airbrush',
@@ -23,66 +31,44 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'precision-maxPressureDelta',
                 label: 'Max Pressure Delta',
                 value: settings.precision.maxPressureDelta,
-                spec: BrushControlSpecs.resolve('precision.maxPressureDelta'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    precision: current.precision.copyWith(
-                      maxPressureDelta: next,
-                    ),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    precision: current.precision.copyWith(
-                      maxPressureDelta: next,
-                    ),
-                  ),
+                specId: 'precision.maxPressureDelta',
+                set: (current, next) => updatePrecision(
+                  current,
+                  (precision) => precision.copyWith(maxPressureDelta: next),
                 ),
               ),
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'precision-antiAliasing',
                 label: 'Anti Aliasing',
                 value: settings.precision.antiAliasing,
-                spec: BrushControlSpecs.resolve('precision.antiAliasing'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    precision: current.precision.copyWith(antiAliasing: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    precision: current.precision.copyWith(antiAliasing: next),
-                  ),
+                specId: 'precision.antiAliasing',
+                set: (current, next) => updatePrecision(
+                  current,
+                  (precision) => precision.copyWith(antiAliasing: next),
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Auto Smoothing',
                 value: settings.precision.autoSmoothing,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    precision: current.precision.copyWith(autoSmoothing: next),
-                  ),
+                set: (current, next) => updatePrecision(
+                  current,
+                  (precision) => precision.copyWith(autoSmoothing: next),
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Weighted Smoothing',
                 value: settings.precision.useWeightedSmoothing,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    precision: current.precision.copyWith(
-                      useWeightedSmoothing: next,
-                    ),
-                  ),
+                set: (current, next) => updatePrecision(
+                  current,
+                  (precision) => precision.copyWith(useWeightedSmoothing: next),
                 ),
               ),
             ],
@@ -93,42 +79,30 @@ Widget _buildPrecisionAirbrushBrushSection(BrushPanelContext ctx) {
           child: Column(
             spacing: AppDims.gapSm,
             children: [
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Enabled',
                 value: settings.airbrush.enabled,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    airbrush: current.airbrush.copyWith(enabled: next),
-                  ),
+                set: (current, next) => current.copyWith(
+                  airbrush: current.airbrush.copyWith(enabled: next),
                 ),
               ),
-              BrushFloatField(
+              brushFloat(
+                ctx,
                 fieldId: 'airbrush-rate',
                 label: 'Rate (stamps/sec)',
                 value: settings.airbrush.rate,
-                spec: BrushControlSpecs.resolve('airbrush.rate'),
-                onChanged: (next) => brushPanelUpdateDebounced(
-                  ctx,
-                  (current) => current.copyWith(
-                    airbrush: current.airbrush.copyWith(rate: next),
-                  ),
-                ),
-                onChangeCommitted: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    airbrush: current.airbrush.copyWith(rate: next),
-                  ),
+                specId: 'airbrush.rate',
+                set: (current, next) => current.copyWith(
+                  airbrush: current.airbrush.copyWith(rate: next),
                 ),
               ),
-              BrushBoolField(
+              brushBool(
+                ctx,
                 label: 'Ignore Spacing',
                 value: settings.airbrush.ignoreSpacing,
-                onChanged: (next) => brushPanelUpdate(
-                  ctx,
-                  (current) => current.copyWith(
-                    airbrush: current.airbrush.copyWith(ignoreSpacing: next),
-                  ),
+                set: (current, next) => current.copyWith(
+                  airbrush: current.airbrush.copyWith(ignoreSpacing: next),
                 ),
               ),
             ],
