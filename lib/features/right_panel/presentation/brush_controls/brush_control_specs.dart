@@ -62,6 +62,10 @@ class BrushControlSpecs {
     'colorDynamics.value.baseValue': NumericFieldSpec(min: -1, max: 1),
     'colorMix.darken.baseValue': NumericFieldSpec(min: 0, max: 1),
     'colorMix.mix.baseValue': NumericFieldSpec(min: 0, max: 1),
+    'smudge.pickup.baseValue': NumericFieldSpec(min: 0, max: 1),
+    'smudge.length.baseValue': NumericFieldSpec(min: 0, max: 1),
+    'smudge.radius.baseValue': NumericFieldSpec(min: 0, max: 1),
+    'smudge.colorBlend.baseValue': NumericFieldSpec(min: 0, max: 1),
 
     // Fade
     'sizeFade.start': NumericFieldSpec(min: 0.01, max: 2),

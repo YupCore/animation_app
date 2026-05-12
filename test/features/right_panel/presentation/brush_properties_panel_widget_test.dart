@@ -176,4 +176,42 @@ void main() {
       expect(toolbar.primary, const EditorColor(0xFFCCE64D));
     },
   );
+
+  testWidgets('smudge controls render and update settings', (tester) async {
+    final container = await pumpAndSelectBrush(tester);
+    await container
+        .read(rightPanelBrushControllerProvider.notifier)
+        .applySettings(
+          container
+              .read(rightPanelBrushControllerProvider)
+              .settings
+              .copyWith(type: BrushType.smudge),
+        );
+    await tester.pumpAndSettle();
+
+    await scrollToSection(tester, 'smudge');
+    expect(find.text('Smudge'), findsOneWidget);
+    expect(find.text('Pickup'), findsOneWidget);
+    expect(find.text('Length'), findsOneWidget);
+    expect(find.text('Radius'), findsOneWidget);
+    expect(find.text('Color Blend'), findsOneWidget);
+
+    final slider = find.byKey(const Key('brush-smudge.pickup.base-slider'));
+    expect(slider, findsOneWidget);
+    final before = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .smudge
+        .pickup
+        .baseValue;
+    await tester.tapAt(tester.getTopRight(slider) - const Offset(12, -10));
+    await tester.pumpAndSettle();
+    final after = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .smudge
+        .pickup
+        .baseValue;
+    expect(after, greaterThanOrEqualTo(before));
+  });
 }

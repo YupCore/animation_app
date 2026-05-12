@@ -163,6 +163,30 @@ namespace AnimationAPP
                     static_cast<uint32_t>(packUnorm16(low));
         }
 
+        inline uint32_t packRgba8(float r, float g, float b, float a) {
+            uint32_t rr = static_cast<uint32_t>(
+                std::round(std::clamp(r, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+            uint32_t gg = static_cast<uint32_t>(
+                std::round(std::clamp(g, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+            uint32_t bb = static_cast<uint32_t>(
+                std::round(std::clamp(b, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+            uint32_t aa = static_cast<uint32_t>(
+                std::round(std::clamp(a, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+            return (rr << 24) | (gg << 16) | (bb << 8) | aa;
+        }
+
+        inline uint32_t packSnorm2x16(float x, float y) {
+            auto packSnorm16 = [](float value) -> uint16_t {
+                const float clamped = std::clamp(value, -1.0f, 1.0f);
+                const int32_t packed =
+                    static_cast<int32_t>(std::round(clamped * 32767.0f));
+                return static_cast<uint16_t>(packed & 0xFFFF);
+            };
+            const uint32_t high = static_cast<uint32_t>(packSnorm16(x)) << 16;
+            const uint32_t low = static_cast<uint32_t>(packSnorm16(y));
+            return high | low;
+        }
+
         inline uint16_t packFixed4_12(float value) {
             float clamped = std::clamp(value, 0.0f, 15.9998f);
             return static_cast<uint16_t>(std::round(clamped * 4096.0f));
@@ -195,6 +219,11 @@ namespace AnimationAPP
             float aspect, float maskScale,
             float layerIndex, float maskLayerIndex,
             float flipH, float flipV,
+            const glm::vec4& paintColor,
+            float mixAmount, float darkenAmount,
+            float smudgePickup, float smudgeLength,
+            float smudgeRadius, float smudgeColorBlend,
+            const glm::vec2& strokeDirection,
             std::uint16_t seed14 = 0u)
         {
             buffer.push_back(floatToUint(position.x));
@@ -204,6 +233,11 @@ namespace AnimationAPP
             buffer.push_back(packUnorms(opacity, flow));
             buffer.push_back(packFixed4_12s(aspect, maskScale));
             buffer.push_back(packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
+            buffer.push_back(packRgba8(paintColor.r, paintColor.g, paintColor.b, paintColor.a));
+            buffer.push_back(packUnorms(mixAmount, darkenAmount));
+            buffer.push_back(packUnorms(smudgePickup, smudgeLength));
+            buffer.push_back(packUnorms(smudgeRadius, smudgeColorBlend));
+            buffer.push_back(packSnorm2x16(strokeDirection.x, strokeDirection.y));
         }
 
         inline int ChannelsToColorType(int channels) {

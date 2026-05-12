@@ -38,6 +38,6 @@ namespace AnimationAPP {
 	constexpr float MIN_ASPECT_RATIO = 0.1f;
 
 	// Constants for packed buffer
-	constexpr size_t PACKED_STAMP_SIZE = 7;  // 7 uint32_t per stamp
+	constexpr size_t PACKED_STAMP_SIZE = 12;  // 12 uint32_t per stamp
 
 } // namespace AnimationAPP

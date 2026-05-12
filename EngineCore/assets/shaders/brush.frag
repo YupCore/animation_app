@@ -30,8 +30,14 @@ flat in float vMaskLayerIndex;
 in vec2 vMaskOffset;
 flat in float vMaskScale;
 flat in float vDabSeed;
+flat in vec4 vPaintColor;
+flat in vec2 vMixDarken;
+flat in vec2 vSmudgePickupLength;
+flat in vec2 vSmudgeRadiusBlend;
+flat in vec2 vStrokeDirection;
+flat in float vInstanceSize;
 
-out float FragColor;
+out vec4 FragColor;
 
 uniform sampler2D uBrushTip;
 uniform sampler2DArray uBrushTipArray;
@@ -46,6 +52,8 @@ uniform bool uMaskUseTexture;
 uniform bool uMaskUseTextureArray;
 uniform int uMaskLayerCount;
 uniform int uMaskCompositeOp;
+uniform sampler2D uCanvasState;
+uniform int uBrushType;
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -57,18 +65,17 @@ float dabNoise(vec2 uv, float seed) {
     return hash12(uv * 97.0 + vec2(seed * 0.013, seed * 0.007));
 }
 
-float shapeCoverage(vec2 uv) {
-    float edgeMetric = 0.0;
+float shapeMetric(vec2 uv) {
     vec2 p = abs(uv) * 2.0;
     float shape = bufferUniformTipShape1.w;
 
     if (shape < 0.5) {
-        edgeMetric = length(p);
+        return length(p);
     } else if (shape < 1.5) {
-        edgeMetric = max(p.x, p.y);
+        return max(p.x, p.y);
     } else if (shape < 2.5) {
         float n = max(0.2, bufferUniformTipShape1.x);
-        edgeMetric = pow(pow(max(1e-5, p.x), n) + pow(max(1e-5, p.y), n), 1.0 / n);
+        return pow(pow(max(1e-5, p.x), n) + pow(max(1e-5, p.y), n), 1.0 / n);
     } else {
         float radius = length(uv) * 2.0;
         float angle = atan(uv.y, uv.x);
@@ -76,22 +83,61 @@ float shapeCoverage(vec2 uv) {
         float spikeDepth = clamp(bufferUniformTipShape1.z, 0.0, 1.0);
         float wave = 0.5 + 0.5 * cos(angle * spikeCount);
         float spikeRadius = max(0.05, 1.0 - spikeDepth * wave);
-        edgeMetric = radius / spikeRadius;
+        return radius / spikeRadius;
     }
+}
 
-    if (edgeMetric > 1.0) {
+float shapeCoverage(vec2 uv) {
+    float edgeMetric = shapeMetric(uv);
+
+    if (edgeMetric > 1.2) {
         return 0.0;
     }
 
-    float aaWidth = bufferUniformAntiAliasing * 0.05;
-    float innerRadius = min(bufferUniformHardness * bufferUniformHardness, 1.0 - aaWidth);
-    float coverage = 1.0 - smoothstep(innerRadius, 1.0, edgeMetric);
+    float aa = max(fwidth(edgeMetric), 1e-4);
+    aa *= mix(0.4, 1.8, clamp(bufferUniformAntiAliasing, 0.0, 1.0));
+
+    float hardness = clamp(bufferUniformHardness, 0.0, 1.0);
+    float innerRadius = mix(0.0, 0.95, hardness * hardness);
+    float outerRadius = 1.0 + aa;
+    float coverage = 1.0 - smoothstep(innerRadius, outerRadius, edgeMetric);
 
     float hfade = clamp(bufferUniformTipShape0.x, 0.0, 1.0);
     float vfade = clamp(bufferUniformTipShape0.y, 0.0, 1.0);
     float fx = mix(max(0.0, 1.0 - abs(uv.x) * 2.0), 1.0, hfade);
     float fy = mix(max(0.0, 1.0 - abs(uv.y) * 2.0), 1.0, vfade);
-    return coverage * fx * fy;
+    return clamp(coverage * fx * fy, 0.0, 1.0);
+}
+
+vec3 sampleCanvasSmudgeColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
+    vec2 dir = strokeDir;
+    float lenSq = dot(dir, dir);
+    if (lenSq < 1e-4) {
+        dir = vec2(1.0, 0.0);
+    } else {
+        dir = normalize(dir);
+    }
+
+    vec2 perp = vec2(-dir.y, dir.x);
+    float sampleBackPx = lengthFactor * vInstanceSize;
+    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
+    vec2 baseUv = gl_FragCoord.xy * texelSize - dir * sampleBackPx * texelSize;
+    vec2 radiusUv = sampleRadiusPx * texelSize;
+
+    vec3 c0 = texture(uCanvasState, baseUv).rgb;
+    vec3 c1 = texture(uCanvasState, baseUv + perp * radiusUv).rgb;
+    vec3 c2 = texture(uCanvasState, baseUv - perp * radiusUv).rgb;
+    vec3 c3 = texture(uCanvasState, baseUv + dir * radiusUv).rgb;
+    vec3 c4 = texture(uCanvasState, baseUv - dir * radiusUv).rgb;
+    return (c0 + c1 + c2 + c3 + c4) * 0.2;
+}
+
+vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
+    float value = max(canvasColor.r, max(canvasColor.g, canvasColor.b));
+    float darken = clamp(darkenAmount * (1.0 - value) * coverage, 0.0, 1.0);
+    vec3 darkened = paintColor * (1.0 - darken);
+    float mixFactor = clamp(mixAmount * coverage, 0.0, 1.0);
+    return mix(darkened, canvasColor, mixFactor);
 }
 
 void main()
@@ -163,10 +209,12 @@ void main()
     float density = clamp(bufferUniformTipShape0.z, 0.0, 1.0);
     float randomness = clamp(bufferUniformTipShape0.w, 0.0, 1.0);
     float noiseValue = dabNoise(uv, vDabSeed);
-    if (noiseValue > density) {
+    float grainMask = smoothstep(1.0 - density, 1.0, noiseValue);
+    if (grainMask <= 0.001) {
         discard;
     }
-    coverage *= mix(1.0, noiseValue, randomness);
+    float dryGrain = mix(1.0, grainMask, 0.65 + randomness * 0.35);
+    coverage *= mix(1.0, dryGrain, randomness);
 
     if (uMaskingEnabled && coverage > 0.0) {
         float maskValue = 1.0;
@@ -202,12 +250,40 @@ void main()
         }
     }
 
-    coverage *= vFlow;
-    coverage *= vOpacity;
+    coverage *= vFlow * vOpacity;
 
-    if (bufferUniformAccumulationMode == 1) {
-        FragColor = exp(coverage * bufferUniformSharpness) - 1.0;
-    } else {
-        FragColor = coverage;
+    if (coverage <= 0.0) {
+        discard;
     }
+
+    vec2 texelSize = 1.0 / vec2(textureSize(uCanvasState, 0));
+    vec3 canvasColor = texture(uCanvasState, gl_FragCoord.xy * texelSize).rgb;
+    vec3 paintColor = vPaintColor.rgb;
+
+    if (uBrushType == 2) {
+        vec3 sampled = sampleCanvasSmudgeColor(
+            texelSize,
+            vSmudgePickupLength.y,
+            vSmudgeRadiusBlend.x,
+            vStrokeDirection);
+        vec3 picked = mix(paintColor, sampled, vSmudgePickupLength.x);
+        paintColor = mix(paintColor, picked, vSmudgeRadiusBlend.y);
+    }
+
+    paintColor = applyDarkenMix(
+        paintColor,
+        canvasColor,
+        vMixDarken.y,
+        vMixDarken.x,
+        coverage);
+
+    float alphaOut;
+    if (bufferUniformAccumulationMode == 1) {
+        alphaOut = exp(coverage * bufferUniformSharpness) - 1.0;
+    } else {
+        alphaOut = coverage;
+    }
+
+    vec3 premul = paintColor * alphaOut;
+    FragColor = vec4(premul, alphaOut);
 }

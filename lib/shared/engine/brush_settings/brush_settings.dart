@@ -48,6 +48,7 @@ class BrushSettings {
     this.maskingBrush = const MaskingBrushSettings(),
     this.colorDynamics = const ColorDynamics(),
     this.colorMix = const ColorMixSettings(),
+    this.smudge = const SmudgeSettings(),
     this.airbrush = const AirbrushSettings(),
     this.precision = const PrecisionSettings(),
     this.color = const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
@@ -92,6 +93,7 @@ class BrushSettings {
   final MaskingBrushSettings maskingBrush;
   final ColorDynamics colorDynamics;
   final ColorMixSettings colorMix;
+  final SmudgeSettings smudge;
   final AirbrushSettings airbrush;
   final PrecisionSettings precision;
   final BrushColor color;
@@ -136,6 +138,7 @@ class BrushSettings {
     MaskingBrushSettings? maskingBrush,
     ColorDynamics? colorDynamics,
     ColorMixSettings? colorMix,
+    SmudgeSettings? smudge,
     AirbrushSettings? airbrush,
     PrecisionSettings? precision,
     BrushColor? color,
@@ -181,6 +184,7 @@ class BrushSettings {
       maskingBrush: maskingBrush ?? this.maskingBrush,
       colorDynamics: colorDynamics ?? this.colorDynamics,
       colorMix: colorMix ?? this.colorMix,
+      smudge: smudge ?? this.smudge,
       airbrush: airbrush ?? this.airbrush,
       precision: precision ?? this.precision,
       color: color ?? this.color,
@@ -227,6 +231,7 @@ class BrushSettings {
     BrushSettingsBridgeKeys.maskingBrush: maskingBrush.toMap(),
     BrushSettingsBridgeKeys.colorDynamics: colorDynamics.toMap(),
     BrushSettingsBridgeKeys.colorMix: colorMix.toMap(),
+    BrushSettingsBridgeKeys.smudge: smudge.toMap(),
     BrushSettingsBridgeKeys.airbrush: airbrush.toMap(),
     BrushSettingsBridgeKeys.precision: precision.toMap(),
     BrushSettingsBridgeKeys.color: color.toList(),
@@ -272,6 +277,7 @@ class BrushSettings {
     maskingBrush.writeTo(writer);
     colorDynamics.writeTo(writer);
     colorMix.writeTo(writer);
+    smudge.writeTo(writer);
     airbrush.writeTo(writer);
     precision.writeTo(writer);
     color.writeTo(writer);
@@ -318,6 +324,7 @@ class BrushSettings {
       maskingBrush: MaskingBrushSettings.readFrom(reader),
       colorDynamics: ColorDynamics.readFrom(reader),
       colorMix: ColorMixSettings.readFrom(reader),
+      smudge: SmudgeSettings.readFrom(reader),
       airbrush: AirbrushSettings.readFrom(reader),
       precision: PrecisionSettings.readFrom(reader),
       color: BrushColor.readFrom(reader),
@@ -466,6 +473,7 @@ class BrushSettings {
       colorMix: ColorMixSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.colorMix],
       ),
+      smudge: SmudgeSettings.fromDynamic(source[BrushSettingsBridgeKeys.smudge]),
       airbrush: AirbrushSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.airbrush],
       ),

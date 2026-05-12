@@ -40,6 +40,7 @@ class BrushSettingsBridgeKeys {
   static const maskingBrush = 'maskingBrush';
   static const colorDynamics = 'colorDynamics';
   static const colorMix = 'colorMix';
+  static const smudge = 'smudge';
   static const airbrush = 'airbrush';
   static const precision = 'precision';
   static const color = 'color';

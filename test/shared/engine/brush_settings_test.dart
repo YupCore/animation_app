@@ -20,6 +20,9 @@ void main() {
       'rotationSmoothingSeconds': 0.1,
       'color': <double>[0.2, 0.4, 0.6, 1.0],
       'rotation_mode': 2,
+      'smudge': <String, dynamic>{
+        'pickup': <String, dynamic>{'baseValue': 0.7, 'source': 1},
+      },
     };
 
     final settings = BrushSettings.fromMap(map);
@@ -30,6 +33,7 @@ void main() {
     expect(settings.opacity.baseValue, 0.75);
     expect(settings.color.r, closeTo(0.2, 0.0001));
     expect(settings.rotationMode, RotationMode.strokeDirection);
+    expect(settings.smudge.pickup.baseValue, closeTo(0.7, 0.0001));
     expect(settings.dabShape, DabShape.superellipse);
     expect(settings.density, closeTo(0.9, 0.0001));
     expect(settings.randomness, closeTo(0.2, 0.0001));
@@ -133,6 +137,7 @@ void main() {
     expect(reencoded['brushTipURI'], encoded['brushTipURI']);
     expect(reencoded['size_fade'], encoded['size_fade']);
     expect(reencoded['opacity_fade'], encoded['opacity_fade']);
+    expect(reencoded['smudge'], encoded['smudge']);
   });
 }
 

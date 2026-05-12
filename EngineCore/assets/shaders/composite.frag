@@ -93,72 +93,10 @@ vec2 rotate(vec2 p, float a)
     return mat2(c, -s, s, c) * p;
 }
 
-// --- RGB <-> HSV Conversion (for Color Dynamics) ---
-
-vec3 rgb2hsv(vec3 c) {
-    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
-    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
-    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-    
-    float d = q.x - min(q.w, q.y);
-    float e = 1.0e-10;
-    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
-}
-
-vec3 hsv2rgb(vec3 c) {
-    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
-    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
-    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
-}
-
-// --- Apply HSV Shift to brush color ---
-vec3 applyHSVShift(vec3 brushColor, vec3 hsvShift) {
-    if (abs(hsvShift.x) < 0.001 && abs(hsvShift.y) < 0.001 && abs(hsvShift.z) < 0.001) {
-        return brushColor;
-    }
-    
-    vec3 hsv = rgb2hsv(brushColor);
-    hsv.x = fract(hsv.x + hsvShift.x);                    // Hue (wraps around)
-    hsv.y = clamp(hsv.y + hsvShift.y, 0.0, 1.0);         // Saturation
-    hsv.z = clamp(hsv.z + hsvShift.z, 0.0, 1.0);         // Value
-    return hsv2rgb(hsv);
-}
-
-// --- Apply Darken effect based on canvas ---
-vec3 applyDarken(vec3 brushColor, vec3 canvasColor, float darkenAmount, float coverage) {
-    if (darkenAmount < 0.001) {
-        return brushColor;
-    }
-    
-    // Get canvas value (brightness)
-    float canvasValue = rgb2hsv(canvasColor).z;
-    
-    // Darker canvas areas cause more darkening of the brush color
-    float darkenFactor = (1.0 - canvasValue) * darkenAmount * coverage;
-    
-    // Apply darkening in HSV space
-    vec3 brushHSV = rgb2hsv(brushColor);
-    brushHSV.z = max(0.0, brushHSV.z - darkenFactor);
-    
-    return hsv2rgb(brushHSV);
-}
-
-// --- Apply color mixing with canvas ---
-vec3 applyColorMix(vec3 brushColor, vec3 canvasColor, float mixAmount, float coverage) {
-    if (mixAmount < 0.001) {
-        return brushColor;
-    }
-    
-    // Mix brush color with canvas color based on coverage and mix amount
-    float effectiveMix = mixAmount * coverage;
-    return mix(brushColor, canvasColor, effectiveMix);
-}
-
-// --- End helpers ---
-
 void main() {
     vec4 D = texture(uCanvas, fragmentUv);
-    float coverage = texture(uScratch, fragmentUv).r;
+    vec4 scratch = texture(uScratch, fragmentUv);
+    float coverage = scratch.a;
 
     if (coverage <= 0.0) {
         FragColor = D;
@@ -173,23 +111,8 @@ void main() {
     }
 
     float strokeAlpha = derivedAlpha * bufferUniformStrokeOpacity * bufferUniformColor.a;
-    
-    // Start with brush color
-    vec3 S = bufferUniformColor.rgb;
-    
-    // === Apply Color Dynamics (Phase 4) ===
-    
-    // 1. Apply HSV shift
-    S = applyHSVShift(S, bufferUniformHSVShift);
-    
-    // 2. Apply darken effect (interaction with canvas)
-    S = applyDarken(S, D.rgb, bufferUniformDarken, derivedAlpha);
-    
-    // 3. Apply color mixing with canvas
-    S = applyColorMix(S, D.rgb, bufferUniformMix, derivedAlpha);
-    
-    // === End Color Dynamics ===
-    
+    vec3 S = (coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0);
+
     vec3 result = S;
 
     switch (bufferUniformMode) {

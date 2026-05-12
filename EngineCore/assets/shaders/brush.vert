@@ -3,15 +3,20 @@ precision highp float;
 precision highp int;
 
 // ============================================================================
-// OPTIMIZED PACKED INSTANCE BUFFER (28 bytes per instance, down from 52)
+// PACKED INSTANCE BUFFER (48 bytes per instance)
 // ============================================================================
 // Layout:
-//   [0-1] Position.xy     (vec2, 8 bytes)
-//   [2]   Size            (float, 4 bytes)
-//   [3]   RotationPacked  (uint: mainRot[16] | maskRot[16], 4 bytes)
-//   [4]   OpacityFlow     (uint: opacity[16] | flow[16], 4 bytes)
-//   [5]   AspectMaskScale (uint: aspect[16] | maskScale[16], 4 bytes)
-//   [6]   PackedFlags     (uint: layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1], 4 bytes)
+//   [0-1]  Position.xy
+//   [2]    Size
+//   [3]    RotationPacked
+//   [4]    OpacityFlow
+//   [5]    AspectMaskScale
+//   [6]    PackedFlags
+//   [7]    PaintColor
+//   [8]    MixDarken
+//   [9]    SmudgePickupLength
+//   [10]   SmudgeRadiusBlend
+//   [11]   StrokeDirection
 // ============================================================================
 
 layout(location = 0) in vec2 aInstancePos;
@@ -20,6 +25,11 @@ layout(location = 2) in uint aRotationPacked;    // Packed: [mainRot:16][maskRot
 layout(location = 3) in uint aOpacityFlow;       // Packed: [opacity:16][flow:16] as unorm16
 layout(location = 4) in uint aAspectMaskScale;   // Packed: [aspect:16][maskScale:16] as fixed4.12
 layout(location = 5) in uint aPackedFlags;       // Packed: [layerIdx:8][maskLayerIdx:8][seed:14][flipH:1][flipV:1]
+layout(location = 6) in uint aPaintColor;        // Packed RGBA8
+layout(location = 7) in uint aMixDarken;         // Packed: [mix:16][darken:16] as unorm16
+layout(location = 8) in uint aSmudgePickupLength;// Packed: [pickup:16][length:16] as unorm16
+layout(location = 9) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16] as unorm16
+layout(location = 10) in uint aStrokeDirection;  // Packed snorm16 x/y
 
 uniform mat4 uProjection;
 
@@ -37,6 +47,12 @@ flat out float vMaskScale;
 flat out float vDabSeed;
 
 flat out float vFlow;
+flat out vec4 vPaintColor;
+flat out vec2 vMixDarken;
+flat out vec2 vSmudgePickupLength;
+flat out vec2 vSmudgeRadiusBlend;
+flat out vec2 vStrokeDirection;
+flat out float vInstanceSize;
 
 void main()
 {
@@ -73,6 +89,24 @@ void main()
     float aFlipH = float((aPackedFlags >> 1u) & 0x1u);
     float aFlipV = float(aPackedFlags & 0x1u);
 
+    float paintR = float((aPaintColor >> 24u) & 0xFFu) / 255.0;
+    float paintG = float((aPaintColor >> 16u) & 0xFFu) / 255.0;
+    float paintB = float((aPaintColor >> 8u) & 0xFFu) / 255.0;
+    float paintA = float(aPaintColor & 0xFFu) / 255.0;
+
+    float mixAmount = float((aMixDarken >> 16u) & 0xFFFFu) / 65535.0;
+    float darkenAmount = float(aMixDarken & 0xFFFFu) / 65535.0;
+    float smudgePickup = float((aSmudgePickupLength >> 16u) & 0xFFFFu) / 65535.0;
+    float smudgeLength = float(aSmudgePickupLength & 0xFFFFu) / 65535.0;
+    float smudgeRadius = float((aSmudgeRadiusBlend >> 16u) & 0xFFFFu) / 65535.0;
+    float smudgeBlend = float(aSmudgeRadiusBlend & 0xFFFFu) / 65535.0;
+
+    int strokeDirX = int((aStrokeDirection >> 16u) & 0xFFFFu);
+    if (strokeDirX > 32767) strokeDirX -= 65536;
+    int strokeDirY = int(aStrokeDirection & 0xFFFFu);
+    if (strokeDirY > 32767) strokeDirY -= 65536;
+    vec2 unpackedStrokeDirection = vec2(float(strokeDirX), float(strokeDirY)) / 32767.0;
+
     // === Standard vertex processing ===
     vec2 uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 offset = uv - 0.5;
@@ -105,6 +139,12 @@ void main()
     vMaskLayerIndex = aMaskLayerIndex;
     vMaskScale = aMaskScale;
     vDabSeed = aDabSeed;
+    vPaintColor = vec4(paintR, paintG, paintB, paintA);
+    vMixDarken = vec2(mixAmount, darkenAmount);
+    vSmudgePickupLength = vec2(smudgePickup, smudgeLength);
+    vSmudgeRadiusBlend = vec2(smudgeRadius, smudgeBlend);
+    vStrokeDirection = unpackedStrokeDirection;
+    vInstanceSize = aInstanceSize;
 
     gl_Position = uProjection * vec4(worldPos, 0.0, 1.0);
 }

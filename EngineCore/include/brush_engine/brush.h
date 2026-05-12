@@ -80,7 +80,7 @@ static const char *BlendModeNames[] = {
 enum class BrushType {
   Standard, // Procedural Circle (current)
   Texture,  // Bitmap Mask
-            // Future: Eraser, Smudge, etc.
+  Smudge,   // Canvas-sampling smudge brush
 };
 
 /**
@@ -341,6 +341,36 @@ struct ColorMixSettings {
       self.pressureDarken = pressure_darken != 0u;
       self.pressureMix = pressure_mix != 0u;
     }
+  }
+};
+
+/**
+ * @brief Smudge settings for canvas pickup and smear behavior
+ */
+struct SmudgeSettings {
+  friend zpp::serializer::access;
+
+  ParameterSettings pickup;     // Canvas contamination amount
+  ParameterSettings length;     // Backward sampling distance
+  ParameterSettings radius;     // Local sample footprint
+  ParameterSettings colorBlend; // Blend sampled color with brush color
+
+  SmudgeSettings()
+      : pickup(0.0f, InputSource::Constant),
+        length(0.35f, InputSource::Constant),
+        radius(0.45f, InputSource::Constant),
+        colorBlend(1.0f, InputSource::Constant) {}
+
+  bool isDefault() const {
+    return std::abs(pickup.baseValue) < 0.001f &&
+           std::abs(length.baseValue - 0.35f) < 0.001f &&
+           std::abs(radius.baseValue - 0.45f) < 0.001f &&
+           std::abs(colorBlend.baseValue - 1.0f) < 0.001f;
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.pickup, self.length, self.radius, self.colorBlend);
   }
 };
 
@@ -683,6 +713,7 @@ struct BrushSettings {
   // === Color Dynamics ===
   ColorDynamics colorDynamics;
   ColorMixSettings colorMix;
+  SmudgeSettings smudge;
 
   // === Airbrush ===
   AirbrushSettings airbrush;
@@ -772,6 +803,7 @@ struct BrushSettings {
         self.maskingBrush,
         self.colorDynamics,
         self.colorMix,
+        self.smudge,
         self.airbrush,
         self.precision);
 

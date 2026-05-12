@@ -54,6 +54,15 @@ class ColorMixKeys {
   static const pressureMix = 'pressureMix';
 }
 
+class SmudgeKeys {
+  const SmudgeKeys._();
+
+  static const pickup = 'pickup';
+  static const length = 'length';
+  static const radius = 'radius';
+  static const colorBlend = 'colorBlend';
+}
+
 class AirbrushKeys {
   const AirbrushKeys._();
 

@@ -203,6 +203,14 @@ private:
         float maskLayerIndex;
         float maskScale;
         float maskRotation;
+        glm::vec4 paintColor;
+        float mixAmount;
+        float darkenAmount;
+        float smudgePickup;
+        float smudgeLength;
+        float smudgeRadius;
+        float smudgeColorBlend;
+        glm::vec2 strokeDirection;
         std::uint16_t seed;
         float distance;     // From stroke start
     };
@@ -263,7 +271,7 @@ private:
     // Instanced rendering resources
     std::shared_ptr<Mesh> m_quadMesh;
     std::shared_ptr<Mesh> m_screenMesh;
-    std::vector<uint32_t> m_instanceData;  // Packed instance buffer (7 uint32_t per instance = 28 bytes)
+    std::vector<uint32_t> m_instanceData;  // Packed instance buffer (12 uint32_t per instance = 48 bytes)
     
     // Helper to get or load a brush texture
     std::shared_ptr<Texture2D> getBrushTexture(const std::string& path);

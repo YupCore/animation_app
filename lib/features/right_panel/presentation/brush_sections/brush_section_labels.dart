@@ -6,6 +6,8 @@ String brushTypeName(BrushType value) {
       return 'Standard';
     case BrushType.texture:
       return 'Texture';
+    case BrushType.smudge:
+      return 'Smudge';
   }
 }
 

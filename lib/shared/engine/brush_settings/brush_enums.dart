@@ -1,6 +1,7 @@
 enum BrushType {
   standard(0),
-  texture(1);
+  texture(1),
+  smudge(2);
 
   const BrushType(this.value);
   final int value;

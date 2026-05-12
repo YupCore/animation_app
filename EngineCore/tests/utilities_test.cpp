@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <glm.hpp>
 
 TEST(UtilitiesTest, PackRotationWrapsAnglesInsteadOfClamping)
 {
@@ -39,4 +40,40 @@ TEST(UtilitiesTest, PrefDirLivesUnderAnimationAppAndKeepsTrailingSeparator)
 
     AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
     fs::remove_all(root);
+}
+
+TEST(UtilitiesTest, PackRgba8AndStampLayoutStayStable)
+{
+    const uint32_t packed = AnimationAPP::Utilities::packRgba8(1.0f, 0.5f, 0.0f, 0.25f);
+    EXPECT_EQ((packed >> 24) & 0xFFu, 255u);
+    EXPECT_EQ((packed >> 16) & 0xFFu, 128u);
+    EXPECT_EQ((packed >> 8) & 0xFFu, 0u);
+    EXPECT_EQ(packed & 0xFFu, 64u);
+
+    std::vector<uint32_t> stamp;
+    AnimationAPP::Utilities::pushPackedStamp(
+        stamp,
+        glm::vec2(10.0f, 20.0f),
+        32.0f,
+        0.2f,
+        0.1f,
+        0.9f,
+        0.7f,
+        1.2f,
+        1.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        1.0f,
+        glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
+        0.4f,
+        0.5f,
+        0.6f,
+        0.3f,
+        0.2f,
+        0.8f,
+        glm::vec2(1.0f, 0.0f),
+        123u);
+
+    EXPECT_EQ(stamp.size(), 12u);
 }

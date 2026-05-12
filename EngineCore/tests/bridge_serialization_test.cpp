@@ -7,6 +7,7 @@ using AnimationAPP::AccumulationMode;
 using AnimationAPP::AirbrushSettings;
 using AnimationAPP::BlendMode;
 using AnimationAPP::BrushSettings;
+using AnimationAPP::BrushType;
 using AnimationAPP::DabShape;
 using AnimationAPP::InputSource;
 using AnimationAPP::ParameterSettings;
@@ -68,6 +69,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     BrushSettings source;
     source.name = "RoundTrip";
     source.blendMode = BlendMode::Overlay;
+    source.type = BrushType::Smudge;
     source.textureScale = 1.75f;
     source.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
     source.maskURI = "assets://brush_resources/mask.png";
@@ -99,6 +101,10 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.maskingBrush.enabled = true;
     source.maskingBrush.useMasterSize = false;
     source.maskingBrush.pressureRotation = true;
+    source.smudge.pickup = ParameterSettings(0.8f, InputSource::Pressure);
+    source.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
+    source.smudge.radius = ParameterSettings(0.35f, InputSource::Constant);
+    source.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
     source.color = {0.2f, 0.4f, 0.6f, 0.9f};
     source.smoothing = 0.33f;
     source.sizeFade.forceFadeOut = true;
@@ -114,6 +120,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
 
     EXPECT_EQ(decoded.name, source.name);
     EXPECT_EQ(decoded.blendMode, source.blendMode);
+    EXPECT_EQ(decoded.type, source.type);
     EXPECT_EQ(decoded.brushTipURI, source.brushTipURI);
     EXPECT_EQ(decoded.maskURI, source.maskURI);
     EXPECT_FLOAT_EQ(decoded.textureScale, source.textureScale);
@@ -141,6 +148,10 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_TRUE(decoded.maskingBrush.enabled);
     EXPECT_FALSE(decoded.maskingBrush.useMasterSize);
     EXPECT_TRUE(decoded.maskingBrush.pressureRotation);
+    EXPECT_FLOAT_EQ(decoded.smudge.pickup.baseValue, source.smudge.pickup.baseValue);
+    EXPECT_FLOAT_EQ(decoded.smudge.length.baseValue, source.smudge.length.baseValue);
+    EXPECT_FLOAT_EQ(decoded.smudge.radius.baseValue, source.smudge.radius.baseValue);
+    EXPECT_FLOAT_EQ(decoded.smudge.colorBlend.baseValue, source.smudge.colorBlend.baseValue);
     EXPECT_FLOAT_EQ(decoded.color.x, source.color.x);
     EXPECT_FLOAT_EQ(decoded.color.y, source.color.y);
     EXPECT_FLOAT_EQ(decoded.color.z, source.color.z);

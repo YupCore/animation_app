@@ -54,7 +54,7 @@ void main() {
     const source = BrushSettings(
       name: 'Binary Round Trip',
       blendMode: BrushBlendMode.overlay,
-      type: BrushType.texture,
+      type: BrushType.smudge,
       textureScale: 2.25,
       brushTipUri: 'assets://brush_resources/graphite_grain.abtt',
       maskUri: 'assets://brush_resources/mask.png',
@@ -65,6 +65,10 @@ void main() {
         curve: [CurvePoint(x: 0.0, y: 0.0), CurvePoint(x: 1.0, y: 1.0)],
       ),
       opacity: ParameterSettings(baseValue: 0.7),
+      smudge: SmudgeSettings(
+        pickup: ParameterSettings(baseValue: 0.8, source: InputSource.pressure),
+        length: ParameterSettings(baseValue: 0.4),
+      ),
       color: BrushColor(r: 0.2, g: 0.4, b: 0.6, a: 0.9),
       smoothing: 0.5,
     );
@@ -87,6 +91,8 @@ void main() {
     expect(decoded.size.source, source.size.source);
     expect(decoded.size.minFactor, closeTo(source.size.minFactor, 0.0001));
     expect(decoded.size.curve.length, source.size.curve.length);
+    expect(decoded.smudge.pickup.baseValue, closeTo(source.smudge.pickup.baseValue, 0.0001));
+    expect(decoded.smudge.length.baseValue, closeTo(source.smudge.length.baseValue, 0.0001));
     expect(decoded.color.r, closeTo(source.color.r, 0.0001));
     expect(decoded.color.g, closeTo(source.color.g, 0.0001));
     expect(decoded.color.b, closeTo(source.color.b, 0.0001));

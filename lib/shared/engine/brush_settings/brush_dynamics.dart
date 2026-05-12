@@ -318,6 +318,67 @@ class ColorMixSettings {
   }
 }
 
+class SmudgeSettings {
+  const SmudgeSettings({
+    this.pickup = const ParameterSettings(baseValue: 0.0),
+    this.length = const ParameterSettings(baseValue: 0.35),
+    this.radius = const ParameterSettings(baseValue: 0.45),
+    this.colorBlend = const ParameterSettings(baseValue: 1.0),
+  });
+
+  final ParameterSettings pickup;
+  final ParameterSettings length;
+  final ParameterSettings radius;
+  final ParameterSettings colorBlend;
+
+  SmudgeSettings copyWith({
+    ParameterSettings? pickup,
+    ParameterSettings? length,
+    ParameterSettings? radius,
+    ParameterSettings? colorBlend,
+  }) {
+    return SmudgeSettings(
+      pickup: pickup ?? this.pickup,
+      length: length ?? this.length,
+      radius: radius ?? this.radius,
+      colorBlend: colorBlend ?? this.colorBlend,
+    );
+  }
+
+  Map<String, Object> toMap() => {
+    SmudgeKeys.pickup: pickup.toMap(),
+    SmudgeKeys.length: length.toMap(),
+    SmudgeKeys.radius: radius.toMap(),
+    SmudgeKeys.colorBlend: colorBlend.toMap(),
+  };
+
+  void writeTo(BinaryWriter writer) {
+    pickup.writeTo(writer);
+    length.writeTo(writer);
+    radius.writeTo(writer);
+    colorBlend.writeTo(writer);
+  }
+
+  factory SmudgeSettings.readFrom(BinaryReader reader) {
+    return SmudgeSettings(
+      pickup: ParameterSettings.readFrom(reader),
+      length: ParameterSettings.readFrom(reader),
+      radius: ParameterSettings.readFrom(reader),
+      colorBlend: ParameterSettings.readFrom(reader),
+    );
+  }
+
+  factory SmudgeSettings.fromDynamic(Object? value) {
+    final map = asBrushMap(value);
+    return SmudgeSettings(
+      pickup: readParameter(map, SmudgeKeys.pickup, fallbackValue: 0.0),
+      length: readParameter(map, SmudgeKeys.length, fallbackValue: 0.35),
+      radius: readParameter(map, SmudgeKeys.radius, fallbackValue: 0.45),
+      colorBlend: readParameter(map, SmudgeKeys.colorBlend, fallbackValue: 1.0),
+    );
+  }
+}
+
 class AirbrushSettings {
   const AirbrushSettings({
     this.enabled = false,

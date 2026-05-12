@@ -132,7 +132,7 @@ namespace AnimationAPP {
 
         // Create framebuffers as shared_ptr and register with GLResourceManager
         m_scratch = std::make_shared<Framebuffer>();
-        if (!m_scratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!m_scratch->create("ScratchFBO", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create scratch framebuffer");
             return false;
         }
@@ -217,7 +217,7 @@ namespace AnimationAPP {
         const int oldHeight = m_height;
 
         auto newScratch = std::make_shared<Framebuffer>();
-        if (!newScratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!newScratch->create("ScratchFBO", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create scratch framebuffer");
             return false;
         }
@@ -350,18 +350,23 @@ namespace AnimationAPP {
         m_screenMesh->setName("ScreenMesh");
         
         // ============================================================================
-        // OPTIMIZED PACKED INSTANCE BUFFER (28 bytes / 7 uint32_t per instance)
+        // PACKED INSTANCE BUFFER (48 bytes / 12 uint32_t per instance)
         // ============================================================================
         // Layout:
-        //   [0-1] Position.xy     (vec2 as 2 floats, 8 bytes)
-        //   [2]   Size            (float, 4 bytes)
-        //   [3]   RotationPacked  (uint: mainRot[16] | maskRot[16], 4 bytes)
-        //   [4]   OpacityFlow     (uint: opacity[16] | flow[16], 4 bytes)
-        //   [5]   AspectMaskScale (uint: aspect[16] | maskScale[16], 4 bytes)
-        //   [6]   PackedFlags     (uint: layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1], 4 bytes)
+        //   [0-1]  Position.xy         (vec2 as 2 floats)
+        //   [2]    Size                (float)
+        //   [3]    RotationPacked      (mainRot[16] | maskRot[16])
+        //   [4]    OpacityFlow         (opacity[16] | flow[16])
+        //   [5]    AspectMaskScale     (aspect[16] | maskScale[16])
+        //   [6]    PackedFlags         (layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1])
+        //   [7]    PaintColor          (RGBA8)
+        //   [8]    MixDarken           (mix[16] | darken[16])
+        //   [9]    SmudgePickupLength  (pickup[16] | length[16])
+        //   [10]   SmudgeRadiusBlend   (radius[16] | colorBlend[16])
+        //   [11]   StrokeDirection     (snorm16 x/y)
         // ============================================================================
-        
-        constexpr std::size_t stride = 7 * sizeof(uint32_t);  // 28 bytes
+
+        constexpr std::size_t stride = PACKED_STAMP_SIZE * sizeof(uint32_t);  // 48 bytes
         std::vector<VertexAttribute> instanceAttribs{
             // Position (vec2 as 2 floats) - loc 0
             {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
@@ -374,7 +379,17 @@ namespace AnimationAPP {
             // AspectMaskScale (uint) - loc 4
             {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(5 * sizeof(uint32_t)), 1},
             // PackedFlags (uint) - loc 5
-            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(6 * sizeof(uint32_t)), 1}
+            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(6 * sizeof(uint32_t)), 1},
+            // PaintColor (uint RGBA8) - loc 6
+            {6, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(7 * sizeof(uint32_t)), 1},
+            // MixDarken (uint unorm16 pair) - loc 7
+            {7, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(8 * sizeof(uint32_t)), 1},
+            // SmudgePickupLength (uint unorm16 pair) - loc 8
+            {8, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(9 * sizeof(uint32_t)), 1},
+            // SmudgeRadiusBlend (uint unorm16 pair) - loc 9
+            {9, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(10 * sizeof(uint32_t)), 1},
+            // StrokeDirection (uint snorm16 pair) - loc 10
+            {10, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(11 * sizeof(uint32_t)), 1}
 		};
         
         // Initialize with empty capacity
@@ -662,6 +677,11 @@ namespace AnimationAPP {
 
         m_brushShader->use();
         m_brushShader->setMat4("uProjection", glm::value_ptr(projection));
+        m_brushShader->setInt("uBrushType", static_cast<int>(m_brushSettings.type));
+
+        glActiveTexture(GL_TEXTURE6);
+        m_workDest->getColorTexture()->bind(6);
+        m_brushShader->setInt("uCanvasState", 6);
 
         // === Main brush texture binding ===
         bool useTextureArray = (m_brushSettings.brushTextureArray != nullptr && 
@@ -836,12 +856,22 @@ namespace AnimationAPP {
         m_lastStrokePoint = point;
         m_isDrawing = true;
         
-        // Cache fade-out need for Conditional Single Storage optimization
-        // When enabled, stamps go only to m_strokeStamps (no duplication)
-        m_needsFadeOut = (m_brushSettings.sizeFade.forceFadeOut && 
-                         std::abs(m_brushSettings.sizeFade.end - 1.0f) > 0.001f) ||
-                        (m_brushSettings.opacityFade.forceFadeOut && 
-                         std::abs(m_brushSettings.opacityFade.end - 1.0f) > 0.001f);
+        // Force-fade rerender works only when per-stamp color does not depend on
+        // live canvas sampling.
+        const bool hasColorMixSampling =
+            std::abs(m_brushSettings.colorMix.darken.baseValue) > 0.001f ||
+            std::abs(m_brushSettings.colorMix.mix.baseValue) > 0.001f ||
+            m_brushSettings.colorMix.pressureDarken ||
+            m_brushSettings.colorMix.pressureMix;
+        const bool hasSmudgeSampling = m_brushSettings.type == BrushType::Smudge;
+        const bool allowsFadeRerender = !hasColorMixSampling && !hasSmudgeSampling;
+
+        // Cache fade-out need for Conditional Single Storage optimization.
+        m_needsFadeOut = allowsFadeRerender &&
+                        ((m_brushSettings.sizeFade.forceFadeOut &&
+                          std::abs(m_brushSettings.sizeFade.end - 1.0f) > 0.001f) ||
+                         (m_brushSettings.opacityFade.forceFadeOut &&
+                          std::abs(m_brushSettings.opacityFade.end - 1.0f) > 0.001f));
         
         // For direction-driven rotation modes: defer first stamp until a tangent exists.
         if (m_brushSettings.rotationMode == RotationMode::StrokeDirection ||
@@ -855,6 +885,60 @@ namespace AnimationAPP {
 
     float Canvas::emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle, const StrokePoint* sourcePoint)
     {
+        const float clampedPressure = std::clamp(pressure, 0.0f, 1.0f);
+
+        auto computePressureFlagged = [&](const ParameterSettings& setting, bool pressureFlag) -> float {
+            if (pressureFlag) {
+                return setting.baseValue * clampedPressure;
+            }
+            return setting.compute(getInputValue(setting.source, pressure, speed, tiltMag));
+        };
+
+        auto rgbToHsv = [](const glm::vec3& rgb) -> glm::vec3 {
+            const float maxV = std::max({rgb.r, rgb.g, rgb.b});
+            const float minV = std::min({rgb.r, rgb.g, rgb.b});
+            const float delta = maxV - minV;
+
+            float h = 0.0f;
+            if (delta > 1e-6f) {
+                if (maxV == rgb.r) {
+                    h = std::fmod(((rgb.g - rgb.b) / delta), 6.0f);
+                } else if (maxV == rgb.g) {
+                    h = ((rgb.b - rgb.r) / delta) + 2.0f;
+                } else {
+                    h = ((rgb.r - rgb.g) / delta) + 4.0f;
+                }
+                h /= 6.0f;
+                if (h < 0.0f) {
+                    h += 1.0f;
+                }
+            }
+
+            const float s = maxV <= 1e-6f ? 0.0f : (delta / maxV);
+            return glm::vec3(h, s, maxV);
+        };
+
+        auto hsvToRgb = [](const glm::vec3& hsv) -> glm::vec3 {
+            const float h = hsv.x - std::floor(hsv.x);
+            const float s = std::clamp(hsv.y, 0.0f, 1.0f);
+            const float v = std::clamp(hsv.z, 0.0f, 1.0f);
+
+            const float i = std::floor(h * 6.0f);
+            const float f = h * 6.0f - i;
+            const float p = v * (1.0f - s);
+            const float q = v * (1.0f - f * s);
+            const float t = v * (1.0f - (1.0f - f) * s);
+
+            switch (static_cast<int>(i) % 6) {
+                case 0: return glm::vec3(v, t, p);
+                case 1: return glm::vec3(q, v, p);
+                case 2: return glm::vec3(p, v, t);
+                case 3: return glm::vec3(p, q, v);
+                case 4: return glm::vec3(t, p, v);
+                default: return glm::vec3(v, p, q);
+            }
+        };
+
         // === Core dynamics ===
         float pressureSize = m_brushSettings.size.compute(getInputValue(m_brushSettings.size.source, pressure, speed, tiltMag));
         float pressureOpacity = m_brushSettings.opacity.compute(getInputValue(m_brushSettings.opacity.source, pressure, speed, tiltMag));
@@ -870,10 +954,71 @@ namespace AnimationAPP {
 
         // Apply texture scale
         float finalSize = pressureSize * sizeFadeMultiplier * m_brushSettings.textureScale;
-        
+
         // Separate Flow and Opacity
         float finalOpacity = pressureOpacity * opacityFadeMultiplier;
         float finalFlow = pressureFlow;
+
+        // === Color dynamics ===
+        glm::vec3 paintRgb = glm::vec3(m_brushSettings.color);
+        glm::vec3 paintHsv = rgbToHsv(paintRgb);
+        paintHsv.x = paintHsv.x + computePressureFlagged(
+            m_brushSettings.colorDynamics.hue,
+            m_brushSettings.colorDynamics.pressureHue);
+        paintHsv.x -= std::floor(paintHsv.x);
+        paintHsv.y = std::clamp(
+            paintHsv.y + computePressureFlagged(
+                             m_brushSettings.colorDynamics.saturation,
+                             m_brushSettings.colorDynamics.pressureSaturation),
+            0.0f,
+            1.0f);
+        paintHsv.z = std::clamp(
+            paintHsv.z + computePressureFlagged(
+                             m_brushSettings.colorDynamics.value,
+                             m_brushSettings.colorDynamics.pressureValue),
+            0.0f,
+            1.0f);
+        paintRgb = hsvToRgb(paintHsv);
+        glm::vec4 paintColor(paintRgb, std::clamp(m_brushSettings.color.a, 0.0f, 1.0f));
+
+        const float mixAmount = std::clamp(
+            computePressureFlagged(
+                m_brushSettings.colorMix.mix,
+                m_brushSettings.colorMix.pressureMix),
+            0.0f,
+            1.0f);
+        const float darkenAmount = std::clamp(
+            computePressureFlagged(
+                m_brushSettings.colorMix.darken,
+                m_brushSettings.colorMix.pressureDarken),
+            0.0f,
+            1.0f);
+        const float smudgePickup = std::clamp(
+            m_brushSettings.smudge.pickup.compute(
+                getInputValue(m_brushSettings.smudge.pickup.source, pressure, speed, tiltMag)),
+            0.0f,
+            1.0f);
+        const float smudgeLength = std::clamp(
+            m_brushSettings.smudge.length.compute(
+                getInputValue(m_brushSettings.smudge.length.source, pressure, speed, tiltMag)),
+            0.0f,
+            1.0f);
+        const float smudgeRadius = std::clamp(
+            m_brushSettings.smudge.radius.compute(
+                getInputValue(m_brushSettings.smudge.radius.source, pressure, speed, tiltMag)),
+            0.0f,
+            1.0f);
+        const float smudgeColorBlend = std::clamp(
+            m_brushSettings.smudge.colorBlend.compute(
+                getInputValue(m_brushSettings.smudge.colorBlend.source, pressure, speed, tiltMag)),
+            0.0f,
+            1.0f);
+        glm::vec2 strokeDirection(std::cos(strokeAngle), std::sin(strokeAngle));
+        if (glm::dot(strokeDirection, strokeDirection) < 1e-6f) {
+            strokeDirection = glm::vec2(1.0f, 0.0f);
+        } else {
+            strokeDirection = glm::normalize(strokeDirection);
+        }
 
         // === Scatter from ScatterSettings ===
         glm::vec2 scatterOffset(0.0f);
@@ -894,7 +1039,7 @@ namespace AnimationAPP {
         // Apply tilt to aspect ratio
         float tiltAspect = std::max(0.1f, std::cos(glm::radians(tiltMag)));
         float finalAspect = tiltAspect * dynamicRatio;
-        
+
         // === Rotation ===
         float sensorAngle = 0.0f;
         switch (m_brushSettings.rotationMode) {
@@ -1003,7 +1148,7 @@ namespace AnimationAPP {
                 // Multi-dimensional GIH Logic
                 int finalIndex = 0;
                 int stride = 1;
-                
+
                 if (m_brushSettings.dimensionCounters.size() != m_brushSettings.gihDimensions.size()) {
                     m_brushSettings.dimensionCounters.resize(m_brushSettings.gihDimensions.size(), 0);
                 }
@@ -1038,7 +1183,7 @@ namespace AnimationAPP {
                     finalIndex += dimIndex * stride;
                     stride *= rank;
                 }
-                
+
                 layerIndex = static_cast<float>(finalIndex);
                 if (layerIndex >= layerCount) layerIndex = static_cast<float>(layerCount - 1);
             }
@@ -1092,7 +1237,6 @@ namespace AnimationAPP {
         // When fade-out is enabled: store ONLY to m_strokeStamps (will generate instance data in update())
         // When fade-out is disabled: store ONLY to m_instanceData (fast path, no duplication)
         if (m_needsFadeOut) {
-            // Store to strokeStamps only - instance data will be generated in update()
             m_strokeStamps.push_back({
                 finalPos,
                 finalSize,
@@ -1106,18 +1250,32 @@ namespace AnimationAPP {
                 maskLayerIndex,
                 maskScale,
                 maskRotation,
+                paintColor,
+                mixAmount,
+                darkenAmount,
+                smudgePickup,
+                smudgeLength,
+                smudgeRadius,
+                smudgeColorBlend,
+                strokeDirection,
                 dabSeed,
                 distance
             });
         } else {
-            // Fast path: store directly to packed instance data (7 uint32_t = 28 bytes)
-            Utilities::pushPackedStamp(m_instanceData,
+            Utilities::pushPackedStamp(
+                m_instanceData,
                 finalPos, finalSize,
                 baseRot, maskRotation,
                 finalOpacity, finalFlow,
                 finalAspect, maskScale,
                 layerIndex, maskLayerIndex,
-                flipH, flipV, dabSeed);
+                flipH, flipV,
+                paintColor,
+                mixAmount, darkenAmount,
+                smudgePickup, smudgeLength,
+                smudgeRadius, smudgeColorBlend,
+                strokeDirection,
+                dabSeed);
         }
 
         return finalSize;
@@ -1204,7 +1362,7 @@ namespace AnimationAPP {
         }
 
         // Reserve memory to prevent stuttering from reallocations
-        // 7 uint32_t per stamp (packed format), typical stroke = 200 stamps
+        // 12 uint32_t per stamp (packed format), typical stroke = 200 stamps
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
         if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * PACKED_STAMP_SIZE) {
             m_instanceData.reserve(TYPICAL_STROKE_STAMPS * PACKED_STAMP_SIZE);
@@ -1462,12 +1620,18 @@ namespace AnimationAPP {
                     s.opacity, s.flow,
                     s.aspect, s.maskScale,
                     s.layerIndex, s.maskLayerIndex,
-                    s.flipH, s.flipV, s.seed);
+                    s.flipH, s.flipV,
+                    s.paintColor,
+                    s.mixAmount, s.darkenAmount,
+                    s.smudgePickup, s.smudgeLength,
+                    s.smudgeRadius, s.smudgeColorBlend,
+                    s.strokeDirection,
+                    s.seed);
             }
             m_lastRenderedStamp = m_strokeStamps.size();
         }
 
-        int totalInstances = static_cast<int>(m_instanceData.size()) / PACKED_STAMP_SIZE;  // 7 uint32_t per instance
+        int totalInstances = static_cast<int>(m_instanceData.size()) / PACKED_STAMP_SIZE;  // 12 uint32_t per instance
 
         if (totalInstances > 0) {
             m_scratch->bind();
@@ -1503,7 +1667,7 @@ namespace AnimationAPP {
         bool needsOpacityFade = m_brushSettings.opacityFade.forceFadeOut && 
                                  std::abs(m_brushSettings.opacityFade.end - 1.0f) > 0.001f;
 
-        if ((needsSizeFade || needsOpacityFade) && !m_strokeStamps.empty()) {
+        if (m_needsFadeOut && (needsSizeFade || needsOpacityFade) && !m_strokeStamps.empty()) {
             float totalDistance = m_strokeTotalDistance;
 
             m_scratch->clear(0, 0, 0, 0);
@@ -1531,7 +1695,13 @@ namespace AnimationAPP {
                     stamp.opacity * opacityFadeMult, stamp.flow,
                     stamp.aspect, stamp.maskScale,
                     stamp.layerIndex, stamp.maskLayerIndex,
-                    stamp.flipH, stamp.flipV, stamp.seed);
+                    stamp.flipH, stamp.flipV,
+                    stamp.paintColor,
+                    stamp.mixAmount, stamp.darkenAmount,
+                    stamp.smudgePickup, stamp.smudgeLength,
+                    stamp.smudgeRadius, stamp.smudgeColorBlend,
+                    stamp.strokeDirection,
+                    stamp.seed);
             }
 
             int totalInstances = static_cast<int>(m_instanceData.size()) / PACKED_STAMP_SIZE;
@@ -2002,6 +2172,8 @@ namespace AnimationAPP {
         m_brushSettings.angle = 1.5708f;                  // 90° base angle (perpendicular to stroke)
         m_brushSettings.rotationMode = RotationMode::StrokeDirection;
         m_brushSettings.spacing.baseValue = 0.2f;                   // 20% spacing like reference
+        m_brushSettings.density = 0.78f;
+        m_brushSettings.randomness = 0.35f;
         m_brushSettings.accumulationMode = AccumulationMode::Normal;
         saveBrushPreset("Pencil");
 
@@ -2116,7 +2288,26 @@ namespace AnimationAPP {
         m_brushSettings.spacing = ParameterSettings(0.04f, InputSource::Constant);
         m_brushSettings.precision.autoSmoothing = true;
         m_brushSettings.precision.antiAliasing = 0.0f;
+        m_brushSettings.density = 0.62f;
+        m_brushSettings.randomness = 0.58f;
         saveBrushPreset("Dry Marker");
+
+        m_brushSettings = BrushSettings();
+        m_brushSettings.name = "Smudge";
+        m_brushSettings.type = BrushType::Smudge;
+        m_brushSettings.size = ParameterSettings(42.0f, InputSource::Pressure);
+        m_brushSettings.size.minFactor = 0.3f;
+        m_brushSettings.opacity = ParameterSettings(0.85f, InputSource::Pressure);
+        m_brushSettings.flow = ParameterSettings(0.95f, InputSource::Constant);
+        m_brushSettings.hardness = ParameterSettings(0.55f, InputSource::Constant);
+        m_brushSettings.spacing = ParameterSettings(0.04f, InputSource::Constant);
+        m_brushSettings.smudge.pickup = ParameterSettings(0.82f, InputSource::Pressure);
+        m_brushSettings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
+        m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
+        m_brushSettings.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
+        m_brushSettings.colorMix.mix = ParameterSettings(0.5f, InputSource::Pressure);
+        m_brushSettings.colorMix.darken = ParameterSettings(0.2f, InputSource::Pressure);
+        saveBrushPreset("Smudge");
 
         loadBrushPreset("HardRound");
     }
