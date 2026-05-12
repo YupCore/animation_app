@@ -88,6 +88,7 @@ namespace AnimationAPP
 
         // Advance canvas compositing (brush strokes → FBO ping-pong)
         m_canvas->update();
+        m_frameDirty = false;
 
         if (m_renderFBO.isValid() && m_canvas && m_canvas->isValid()) {
             glDisable(GL_SCISSOR_TEST);
@@ -284,7 +285,7 @@ namespace AnimationAPP
 
         // Render while a stroke is active. Airbrush and other time-based modes
         // may still request continuous updates via Canvas::needsContinuousRendering().
-        return m_canvas->isDrawing() || m_canvas->needsContinuousRendering();
+        return m_frameDirty || m_canvas->isDrawing() || m_canvas->needsContinuousRendering();
     }
 
     void Renderer::handlePointer(const EnginePointerEvent& event)
@@ -330,6 +331,7 @@ namespace AnimationAPP
             }
             if (!m_isDrawing) {
                 m_canvas->beginStroke(StrokePoint(glm::vec2(canvasX, canvasY), m_penPressure, m_penTilt, now));
+                m_frameDirty = true;
                 m_isDrawing = true;
             }
             break;
@@ -346,6 +348,7 @@ namespace AnimationAPP
             }
             if (m_isDrawing && m_penDown) {
                 m_canvas->continueStroke(StrokePoint(glm::vec2(canvasX, canvasY), m_penPressure, m_penTilt, now), dt);
+                m_frameDirty = true;
             } else {
                 m_canvas->updateHoverPosition(glm::vec2(canvasX, canvasY), now);
             }
@@ -357,6 +360,7 @@ namespace AnimationAPP
             m_penPressure   = 1.0f;
             if (m_isDrawing) {
                 m_canvas->endStroke();
+                m_frameDirty = true;
                 m_isDrawing = false;
             }
             break;

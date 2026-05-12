@@ -98,6 +98,13 @@ cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-deb
 cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"
 ```
 
+CMake presets for the native engine live in `EngineCore/CMakePresets.json`, not the repository root. Commands such as `cmake --build --preset x64-debug` must run with working directory `EngineCore`, or they will fail with `File not found: .../CMakePresets.json`. From the repository root, either use explicit build paths as above or use:
+
+```cmd
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug"
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests && ctest --preset x64-debug-tests"
+```
+
 After activation, verify the MSVC tools are visible before diagnosing build failures:
 
 ```cmd

@@ -1163,7 +1163,7 @@ namespace AnimationAPP {
         size_t startIndex = (m_lastDrawnIndex == 0) ? 0 : m_lastDrawnIndex - 1;
 
         size_t limit = strokeSize - 1;
-        if (m_isDrawing && strokeSize > 2) {
+        if (m_isDrawing && !m_finishingStroke && strokeSize > 2) {
             limit = strokeSize - 2;
         }
 

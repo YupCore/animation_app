@@ -83,6 +83,7 @@ private:
     float m_smoothPressure  = 1.0f;
     glm::vec2 m_penTilt     = glm::vec2(0.0f);
     bool  m_penDown         = false;
+    bool  m_frameDirty      = false;
 
     // File dialog state
     DialogRequestCallback m_dialogCallback;
