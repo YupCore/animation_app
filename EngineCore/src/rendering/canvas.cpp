@@ -48,6 +48,8 @@ namespace AnimationAPP {
         , m_lastDrawnIndex(std::exchange(other.m_lastDrawnIndex, 0))
         , m_distanceRemainder(std::exchange(other.m_distanceRemainder, 0.0f))
         , m_smoothedSpeed(std::exchange(other.m_smoothedSpeed, 0.0f))
+        , m_smoothedStrokeAngle(std::exchange(other.m_smoothedStrokeAngle, 0.0f))
+        , m_hasSmoothedStrokeAngle(std::exchange(other.m_hasSmoothedStrokeAngle, false))
         , m_strokeTotalDistance(std::exchange(other.m_strokeTotalDistance, 0.0f))
         , m_strokeStamps(std::move(other.m_strokeStamps))
         , m_preStrokeVelocity(std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f)))
@@ -87,6 +89,8 @@ namespace AnimationAPP {
             m_lastDrawnIndex = std::exchange(other.m_lastDrawnIndex, 0);
             m_distanceRemainder = std::exchange(other.m_distanceRemainder, 0.0f);
             m_smoothedSpeed = std::exchange(other.m_smoothedSpeed, 0.0f);
+            m_smoothedStrokeAngle = std::exchange(other.m_smoothedStrokeAngle, 0.0f);
+            m_hasSmoothedStrokeAngle = std::exchange(other.m_hasSmoothedStrokeAngle, false);
             m_strokeTotalDistance = std::exchange(other.m_strokeTotalDistance, 0.0f);
             m_strokeStamps = std::move(other.m_strokeStamps);
             m_preStrokeVelocity = std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f));
@@ -720,6 +724,8 @@ namespace AnimationAPP {
         m_distanceRemainder = 0.0f;
         m_lastDrawnIndex = 0;
         m_smoothedSpeed = 0.0f;
+        m_smoothedStrokeAngle = 0.0f;
+        m_hasSmoothedStrokeAngle = false;
         m_strokeTotalDistance = 0.0f;
         m_strokeStamps.clear();
         m_currentStroke.clear();
@@ -819,6 +825,18 @@ namespace AnimationAPP {
         }
         else if (m_brushSettings.rotationMode == RotationMode::StrokeDirection) {
             baseRot += strokeAngle;
+            if (m_brushSettings.precision.autoSmoothing && finalAspect < 0.75f) {
+                if (m_hasSmoothedStrokeAngle) {
+                    const float delta = std::remainder(
+                        baseRot - m_smoothedStrokeAngle,
+                        static_cast<float>(TWO_PI));
+                    const float elongation = glm::clamp((0.75f - finalAspect) / 0.65f, 0.0f, 1.0f);
+                    const float alpha = glm::mix(0.42f, 0.18f, elongation);
+                    baseRot = m_smoothedStrokeAngle + delta * alpha;
+                }
+                m_smoothedStrokeAngle = baseRot;
+                m_hasSmoothedStrokeAngle = true;
+            }
         }
 
         // Apply rotation dynamics
@@ -1897,23 +1915,72 @@ namespace AnimationAPP {
         saveBrushPreset("Clouds");
 
         m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Marker";
+        m_brushSettings.name = "Simple Marker";
         m_brushSettings.size = ParameterSettings(36.0f, InputSource::Constant); // ~log(2.9) radius
-        // Opacity: Pressure based, default 1.0 base
         m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Pressure);
         m_brushSettings.opacity.minFactor = 0.0f;
         m_brushSettings.opacity.curve = ParameterCurve::linear();
-        m_brushSettings.hardness = ParameterSettings(0.8f, InputSource::Constant);
-        // Ratio: 1/6.52 ≈ 0.15 for flat marker shape
-        m_brushSettings.ratio = ParameterSettings(0.15f, InputSource::Constant);
-        // Angle: 90 degrees offset, following stroke direction
+        m_brushSettings.hardness = ParameterSettings(0.65f, InputSource::Constant);
+        m_brushSettings.ratio = ParameterSettings(0.25f, InputSource::Constant);
         m_brushSettings.angle = 1.5708f;
         m_brushSettings.rotationMode = RotationMode::StrokeDirection;
-        m_brushSettings.smoothing = 0.45f;
-        // Spacing: 1/(2*5.75) ≈ 0.087
-        m_brushSettings.spacing = ParameterSettings(0.01f, InputSource::Constant);
-        
-        saveBrushPreset("Marker");
+        m_brushSettings.smoothing = 0.62f;
+        m_brushSettings.spacing = ParameterSettings(0.02f, InputSource::Constant);
+        m_brushSettings.precision.autoSmoothing = true;
+        saveBrushPreset("Simple Marker");
+
+        m_brushSettings = BrushSettings();
+        m_brushSettings.name = "Medium Marker";
+        m_brushSettings.size = ParameterSettings(20.2f, InputSource::Constant);
+        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
+        m_brushSettings.flow = ParameterSettings(0.8f, InputSource::Pressure);
+        m_brushSettings.flow.minFactor = 0.0f;
+        m_brushSettings.flow.curve.clear();
+        m_brushSettings.flow.curve.addPoint(0.0f, 0.0f);
+        m_brushSettings.flow.curve.addPoint(0.058642f, 0.604167f);
+        m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
+        m_brushSettings.hardness = ParameterSettings(0.52f, InputSource::Constant);
+        m_brushSettings.ratio = ParameterSettings(0.4f, InputSource::Speed);
+        m_brushSettings.ratio.curve.clear();
+        m_brushSettings.ratio.curve.addPoint(0.0f, 1.0f);
+        m_brushSettings.ratio.curve.addPoint(0.24f, 0.3125f);
+        m_brushSettings.ratio.curve.addPoint(1.0f, 0.25f);
+        m_brushSettings.angle = 1.5708f;
+        m_brushSettings.rotationMode = RotationMode::StrokeDirection;
+        m_brushSettings.smoothing = 0.52f;
+        m_brushSettings.spacing = ParameterSettings(0.226f, InputSource::Constant);
+        m_brushSettings.airbrush.enabled = true;
+        m_brushSettings.airbrush.rate = 11.08f;
+        m_brushSettings.precision.autoSmoothing = true;
+        m_brushSettings.precision.antiAliasing = 0.0f;
+        saveBrushPreset("Medium Marker");
+
+        m_brushSettings = BrushSettings();
+        m_brushSettings.name = "Dry Marker";
+        m_brushSettings.size = ParameterSettings(35.0f, InputSource::Constant);
+        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Pressure);
+        m_brushSettings.opacity.minFactor = 0.0f;
+        m_brushSettings.opacity.curve.clear();
+        m_brushSettings.opacity.curve.addPoint(0.0f, 0.0100503f);
+        m_brushSettings.opacity.curve.addPoint(0.38191f, 0.140704f);
+        m_brushSettings.opacity.curve.addPoint(1.0f, 1.0f);
+        m_brushSettings.flow = ParameterSettings(1.0f, InputSource::Pressure);
+        m_brushSettings.flow.minFactor = 0.0f;
+        m_brushSettings.flow.curve.clear();
+        m_brushSettings.flow.curve.addPoint(0.0f, 0.00502513f);
+        m_brushSettings.flow.curve.addPoint(0.550725f, 0.221106f);
+        m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
+        m_brushSettings.hardness = ParameterSettings(0.35f, InputSource::Constant);
+        m_brushSettings.softness = ParameterSettings(0.25f, InputSource::Constant);
+        m_brushSettings.sharpnessThreshold = 4.0f;
+        m_brushSettings.ratio = ParameterSettings(0.5f, InputSource::Constant);
+        m_brushSettings.angle = 1.5708f;
+        m_brushSettings.rotationMode = RotationMode::StrokeDirection;
+        m_brushSettings.smoothing = 0.58f;
+        m_brushSettings.spacing = ParameterSettings(0.04f, InputSource::Constant);
+        m_brushSettings.precision.autoSmoothing = true;
+        m_brushSettings.precision.antiAliasing = 0.0f;
+        saveBrushPreset("Dry Marker");
 
         loadBrushPreset("HardRound");
     }

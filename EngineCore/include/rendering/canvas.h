@@ -181,6 +181,8 @@ private:
     size_t m_lastDrawnIndex = 0;
     float m_distanceRemainder = 0.0f;
     float m_smoothedSpeed = 0.0f;       // EMA-smoothed speed for smooth transitions
+    float m_smoothedStrokeAngle = 0.0f;
+    bool m_hasSmoothedStrokeAngle = false;
     float m_strokeTotalDistance = 0.0f; // Accumulated distance from stroke start
 
     // Store stamp data for Force Fade Out re-rendering
