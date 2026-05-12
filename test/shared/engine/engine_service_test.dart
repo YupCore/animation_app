@@ -27,18 +27,19 @@ void main() {
     messenger.setMockMethodCallHandler(pathProviderChannel, null);
   });
 
-  test('invokeEngineCommand returns typed not-initialized failure', () async {
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
+  test(
+    'getBrushSettingsCommand returns typed not-initialized failure',
+    () async {
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
 
-    final service = container.read(engineServiceProvider.notifier);
-    final response = await service.invokeEngineCommand(
-      EngineCommandType.brushSettingsGet,
-    );
+      final service = container.read(engineServiceProvider.notifier);
+      final response = await service.getBrushSettingsCommand();
 
-    expect(response.isSuccess, isFalse);
-    expect(response.failure?.type, EngineCommandFailureType.notInitialized);
-  });
+      expect(response.isSuccess, isFalse);
+      expect(response.failure?.type, EngineCommandFailureType.notInitialized);
+    },
+  );
 
   test('save/load update path only after native success', () async {
     var failSave = false;
@@ -107,95 +108,98 @@ void main() {
     );
   });
 
-  test('save/load reject nonzero engine status and keep previous path', () async {
-    var saveStatus = 0;
-    var loadStatus = 0;
+  test(
+    'save/load reject nonzero engine status and keep previous path',
+    () async {
+      var saveStatus = 0;
+      var loadStatus = 0;
 
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
-      switch (call.method) {
-        case 'init':
-          return 99;
-        case 'save':
-          return saveStatus;
-        case 'load':
-          return loadStatus;
-        default:
-          return null;
-      }
-    });
+      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+        switch (call.method) {
+          case 'init':
+            return 99;
+          case 'save':
+            return saveStatus;
+          case 'load':
+            return loadStatus;
+          default:
+            return null;
+        }
+      });
 
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
-    final service = container.read(engineServiceProvider.notifier);
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
 
-    await service.init(640, 480);
-    await service.save(r'D:\tmp\ok.animproj');
-    expect(
-      container.read(engineServiceProvider).currentFilePath,
-      r'D:\tmp\ok.animproj',
-    );
+      await service.init(640, 480);
+      await service.save(r'D:\tmp\ok.animproj');
+      expect(
+        container.read(engineServiceProvider).currentFilePath,
+        r'D:\tmp\ok.animproj',
+      );
 
-    saveStatus = 3;
-    await expectLater(
-      service.save(r'D:\tmp\bad.animproj'),
-      throwsA(isA<PlatformException>()),
-    );
-    expect(
-      container.read(engineServiceProvider).currentFilePath,
-      r'D:\tmp\ok.animproj',
-    );
+      saveStatus = 3;
+      await expectLater(
+        service.save(r'D:\tmp\bad.animproj'),
+        throwsA(isA<PlatformException>()),
+      );
+      expect(
+        container.read(engineServiceProvider).currentFilePath,
+        r'D:\tmp\ok.animproj',
+      );
 
-    await service.load(r'D:\tmp\opened.animproj');
-    expect(
-      container.read(engineServiceProvider).currentFilePath,
-      r'D:\tmp\opened.animproj',
-    );
+      await service.load(r'D:\tmp\opened.animproj');
+      expect(
+        container.read(engineServiceProvider).currentFilePath,
+        r'D:\tmp\opened.animproj',
+      );
 
-    loadStatus = 3;
-    await expectLater(
-      service.load(r'D:\tmp\broken.animproj'),
-      throwsA(isA<PlatformException>()),
-    );
-    expect(
-      container.read(engineServiceProvider).currentFilePath,
-      r'D:\tmp\opened.animproj',
-    );
-  });
+      loadStatus = 3;
+      await expectLater(
+        service.load(r'D:\tmp\broken.animproj'),
+        throwsA(isA<PlatformException>()),
+      );
+      expect(
+        container.read(engineServiceProvider).currentFilePath,
+        r'D:\tmp\opened.animproj',
+      );
+    },
+  );
 
-  test('invokeEngineCommand exposes typed platform failure details', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
-      switch (call.method) {
-        case 'init':
-          return 7;
-        case 'engineCommand':
-          throw PlatformException(
-            code: 'bridge_down',
-            message: 'native command bridge unavailable',
-            details: 'engine/lifecycle failed',
-          );
-        default:
-          return null;
-      }
-    });
+  test(
+    'listBrushPresetsCommand exposes typed platform failure details',
+    () async {
+      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+        switch (call.method) {
+          case 'init':
+            return 7;
+          case 'engineCommand':
+            throw PlatformException(
+              code: 'bridge_down',
+              message: 'native command bridge unavailable',
+              details: 'engine/lifecycle failed',
+            );
+          default:
+            return null;
+        }
+      });
 
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
-    final service = container.read(engineServiceProvider.notifier);
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
 
-    await service.init(320, 240);
-    final response = await service.invokeEngineCommand(
-      EngineCommandType.brushPresetList,
-      payload: Uint8List(0),
-    );
+      await service.init(320, 240);
+      final response = await service.listBrushPresetsCommand();
 
-    expect(response.isSuccess, isFalse);
-    expect(response.failure?.type, EngineCommandFailureType.platformError);
-    expect(response.failure?.platformCode, 'bridge_down');
-    expect(
-      response.failure?.message,
-      contains('native command bridge unavailable'),
-    );
-  });
+      expect(response.isSuccess, isFalse);
+      expect(response.failure?.type, EngineCommandFailureType.platformError);
+      expect(response.failure?.platformCode, 'bridge_down');
+      expect(
+        response.failure?.message,
+        contains('native command bridge unavailable'),
+      );
+    },
+  );
 
   test('resizeOutput calls lifecycle resize only after init', () async {
     final methods = <String>[];

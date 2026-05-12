@@ -259,10 +259,18 @@ class _FakeEngineService extends EngineService {
   EngineState build() => const EngineState(initialized: true, textureId: 1);
 
   @override
-  Future<EngineResponse> invokeEngineCommand(
-    EngineCommandType type, {
-    Uint8List? payload,
-  }) async {
-    return onInvoke(type, payload);
-  }
+  Future<EngineResponse> getBrushSettingsCommand() async =>
+      onInvoke(EngineCommandType.brushSettingsGet, null);
+
+  @override
+  Future<EngineResponse> setBrushSettingsCommand(Uint8List payload) async =>
+      onInvoke(EngineCommandType.brushSettingsSet, payload);
+
+  @override
+  Future<EngineResponse> listBrushPresetsCommand() async =>
+      onInvoke(EngineCommandType.brushPresetList, null);
+
+  @override
+  Future<EngineResponse> loadBrushPresetCommand(Uint8List payload) async =>
+      onInvoke(EngineCommandType.brushPresetLoad, payload);
 }

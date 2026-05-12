@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
+- `EngineCore/` (126): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `EngineCore/` (123): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (92): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (46): repo guidance and generated project index
-- `test/` (27): Flutter widget and controller tests
+- `lib/` (94): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `docs/` (45): repo guidance and generated project index
+- `test/` (28): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -35,70 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `third_party/` (124)
-  - `tabbed_view/` (73)
-    - `lib/` (71)
-      - `src/` (70)
-        - `theme/` (21)
-          - `...` (1 dirs, 17 files)
-        - `internal/` (19)
-          - `...` (2 dirs, 6 files)
-        - `typedefs/` (15)
-          - `...` (0 dirs, 15 files)
-        - `draggable_config.dart`
-        - `draggable_tab_data.dart`
-        - `icon_provider.dart`
-        - `tab_bar_position.dart`
-        - `tab_button.dart`
-        - `tab_data.dart`
-        - `tab_leading_builder.dart`
-        - `tab_selection.dart`
-        - `tab_status.dart`
-        - `tabbed_view.dart`
-        - `tabbed_view_controller.dart`
-        - `tabbed_view_icons.dart`
-        - `...` (+0 dirs, +3 files)
-      - `tabbed_view.dart`
-    - `pubspec.yaml`
-    - `LICENSE`
-  - `docking/` (33)
-    - `lib/` (31)
-      - `src/` (30)
-        - `internal/` (17)
-          - `...` (2 dirs, 2 files)
-        - `layout/` (5)
-          - `...` (0 dirs, 5 files)
-        - `theme/` (2)
-          - `...` (0 dirs, 2 files)
-        - `docking.dart`
-        - `docking_buttons_builder.dart`
-        - `docking_icons.dart`
-        - `drag_over_position.dart`
-        - `on_item_close.dart`
-        - `on_item_selection.dart`
-      - `docking.dart`
-    - `pubspec.yaml`
-    - `LICENSE`
-  - `multi_split_view/` (18)
-    - `lib/` (16)
-      - `src/` (15)
-        - `internal/` (4)
-          - `...` (0 dirs, 4 files)
-        - `area.dart`
-        - `area_widget_builder.dart`
-        - `controller.dart`
-        - `divider_painter.dart`
-        - `divider_tap_typedefs.dart`
-        - `divider_widget.dart`
-        - `draft.dart`
-        - `multi_split_view.dart`
-        - `policies.dart`
-        - `theme_data.dart`
-        - `theme_widget.dart`
-      - `multi_split_view.dart`
-    - `pubspec.yaml`
-    - `LICENSE`
-- `EngineCore/` (123)
+- `EngineCore/` (126)
   - `assets/` (42)
     - `brush_resources/` (37)
     - `shaders/` (4)
@@ -204,10 +141,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `preset_extractor.py`
     - `view_hose.py`
     - `web_qr.png`
-  - `tests/` (8)
+  - `tests/` (11)
     - `CMakeLists.txt`
     - `asset_uri_test.cpp`
+    - `bridge_serialization_test.cpp`
     - `compression_test.cpp`
+    - `engine_input_batch_test.cpp`
+    - `engine_status_test.cpp`
     - `gl_error_stub.cpp`
     - `gl_integration_test.cpp`
     - `parameter_curve_test.cpp`
@@ -216,7 +156,70 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (92)
+- `third_party/` (124)
+  - `tabbed_view/` (73)
+    - `lib/` (71)
+      - `src/` (70)
+        - `theme/` (21)
+          - `...` (1 dirs, 17 files)
+        - `internal/` (19)
+          - `...` (2 dirs, 6 files)
+        - `typedefs/` (15)
+          - `...` (0 dirs, 15 files)
+        - `draggable_config.dart`
+        - `draggable_tab_data.dart`
+        - `icon_provider.dart`
+        - `tab_bar_position.dart`
+        - `tab_button.dart`
+        - `tab_data.dart`
+        - `tab_leading_builder.dart`
+        - `tab_selection.dart`
+        - `tab_status.dart`
+        - `tabbed_view.dart`
+        - `tabbed_view_controller.dart`
+        - `tabbed_view_icons.dart`
+        - `...` (+0 dirs, +3 files)
+      - `tabbed_view.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
+  - `docking/` (33)
+    - `lib/` (31)
+      - `src/` (30)
+        - `internal/` (17)
+          - `...` (2 dirs, 2 files)
+        - `layout/` (5)
+          - `...` (0 dirs, 5 files)
+        - `theme/` (2)
+          - `...` (0 dirs, 2 files)
+        - `docking.dart`
+        - `docking_buttons_builder.dart`
+        - `docking_icons.dart`
+        - `drag_over_position.dart`
+        - `on_item_close.dart`
+        - `on_item_selection.dart`
+      - `docking.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
+  - `multi_split_view/` (18)
+    - `lib/` (16)
+      - `src/` (15)
+        - `internal/` (4)
+          - `...` (0 dirs, 4 files)
+        - `area.dart`
+        - `area_widget_builder.dart`
+        - `controller.dart`
+        - `divider_painter.dart`
+        - `divider_tap_typedefs.dart`
+        - `divider_widget.dart`
+        - `draft.dart`
+        - `multi_split_view.dart`
+        - `policies.dart`
+        - `theme_data.dart`
+        - `theme_widget.dart`
+      - `multi_split_view.dart`
+    - `pubspec.yaml`
+    - `LICENSE`
+- `lib/` (94)
   - `features/` (63)
     - `right_panel/` (30)
       - `presentation/` (25)
@@ -284,8 +287,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (27)
-    - `engine/` (14)
+  - `shared/` (29)
+    - `engine/` (16)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -296,6 +299,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `brush_settings.dart`
         - `brush_settings_codec.dart`
         - `brush_settings_keys.dart`
+      - `binary/` (2)
+        - `binary_reader.dart`
+        - `binary_writer.dart`
       - `bridge_transport_metrics.dart`
       - `brush_settings.dart`
       - `brush_settings_service.dart`
@@ -318,7 +324,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (46)
+- `docs/` (45)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -347,14 +353,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
+  - `flutter_docking/` (1)
+    - `flutter_docking.md`
   - `cpp_flutter_bridge.md`
-  - `dart_cpp_bridge_plan.md`
   - `feature_checklist.md`
-  - `flutter_docking.md`
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-- `test/` (27)
+- `test/` (28)
   - `features/` (21)
     - `right_panel/` (6)
       - `presentation/` (4)
@@ -395,8 +401,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_controller_test.dart`
       - `presentation/` (1)
         - `timeline_panel_widget_test.dart`
-  - `shared/` (3)
-    - `engine/` (3)
+  - `shared/` (4)
+    - `engine/` (4)
+      - `binary_codec_test.dart`
       - `brush_settings_test.dart`
       - `engine_input_test.dart`
       - `engine_service_test.dart`

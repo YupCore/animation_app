@@ -19,9 +19,7 @@ class BrushSettingsBridgeClient {
   EngineService get _engine => _ref.read(engineServiceProvider.notifier);
 
   Future<BrushSettings?> load() async {
-    final response = await _engine.invokeEngineCommand(
-      EngineCommandType.brushSettingsGet,
-    );
+    final response = await _engine.getBrushSettingsCommand();
 
     if (!response.isSuccess || response.payload == null) {
       return null;
@@ -44,18 +42,13 @@ class BrushSettingsBridgeClient {
     settings.writeTo(writer);
     final payload = writer.toBytes();
 
-    final response = await _engine.invokeEngineCommand(
-      EngineCommandType.brushSettingsSet,
-      payload: payload,
-    );
+    final response = await _engine.setBrushSettingsCommand(payload);
 
     return response.isSuccess;
   }
 
   Future<List<String>> listPresets() async {
-    final response = await _engine.invokeEngineCommand(
-      EngineCommandType.brushPresetList,
-    );
+    final response = await _engine.listBrushPresetsCommand();
     if (!response.isSuccess || response.payload == null) {
       throw StateError('Failed to fetch brush presets from engine.');
     }
@@ -74,10 +67,7 @@ class BrushSettingsBridgeClient {
 
   Future<BrushSettings?> loadPresetByName(String presetName) async {
     final writer = BinaryWriter()..writeStringUtf8(presetName);
-    final response = await _engine.invokeEngineCommand(
-      EngineCommandType.brushPresetLoad,
-      payload: writer.toBytes(),
-    );
+    final response = await _engine.loadBrushPresetCommand(writer.toBytes());
     if (!response.isSuccess || response.payload == null) {
       return null;
     }

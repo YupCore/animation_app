@@ -151,14 +151,33 @@ class EngineService extends _$EngineService {
     );
   }
 
-  /// Sends a typed command over the binary payload bridge.
-  ///
-  /// [type] is the command type enum value.
-  /// [payload] is command-specific binary data (can be null for commands
-  /// that don't require parameters).
+  Future<EngineResponse> getBrushSettingsCommand() {
+    return _invokeEngineCommand(EngineCommandType.brushSettingsGet);
+  }
+
+  Future<EngineResponse> setBrushSettingsCommand(Uint8List payload) {
+    return _invokeEngineCommand(
+      EngineCommandType.brushSettingsSet,
+      payload: payload,
+    );
+  }
+
+  Future<EngineResponse> listBrushPresetsCommand() {
+    return _invokeEngineCommand(EngineCommandType.brushPresetList);
+  }
+
+  Future<EngineResponse> loadBrushPresetCommand(Uint8List payload) {
+    return _invokeEngineCommand(
+      EngineCommandType.brushPresetLoad,
+      payload: payload,
+    );
+  }
+
+  /// Sends a command over the binary payload bridge.
   ///
   /// Returns an [EngineResponse] with statusCode and optional response payload.
-  Future<EngineResponse> invokeEngineCommand(
+  /// Private by design: callers should use explicit typed command methods.
+  Future<EngineResponse> _invokeEngineCommand(
     EngineCommandType type, {
     Uint8List? payload,
   }) async {
