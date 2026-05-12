@@ -220,22 +220,6 @@ void EnginePlugin::PostEngineTask(std::function<void()> task) {
   task_cv_.notify_one();
 }
 
-void EnginePlugin::PostEngineInputTask(std::function<void()> task) {
-  pointer_events_window_.fetch_add(1, std::memory_order_relaxed);
-  const uint64_t depth =
-      input_queue_depth_.fetch_add(1, std::memory_order_relaxed) + 1;
-  uint64_t peak = input_queue_depth_peak_.load(std::memory_order_relaxed);
-  while (depth > peak &&
-         !input_queue_depth_peak_.compare_exchange_weak(
-             peak, depth, std::memory_order_relaxed)) {
-  }
-
-  PostEngineTask([this, task = std::move(task)]() mutable {
-    task();
-    input_queue_depth_.fetch_sub(1, std::memory_order_relaxed);
-  });
-}
-
 void EnginePlugin::DrainEngineTasks() {
   std::queue<std::function<void()>> local;
   {
@@ -249,6 +233,89 @@ void EnginePlugin::DrainEngineTasks() {
   }
 
   LogBridgeTransportMetricsIfNeeded();
+}
+
+void EnginePlugin::DrainInputEvents() {
+  std::deque<EnginePointerEvent> local_events;
+  {
+    std::lock_guard<std::mutex> lock(input_mutex_);
+    local_events.swap(input_events_);
+    input_queue_depth_.store(input_events_.size(), std::memory_order_relaxed);
+  }
+  input_cv_.notify_all();
+
+  for (const auto& event : local_events) {
+    if (!engine_) {
+      continue;
+    }
+    const EngineStatus status = engine_post_movement(engine_, &event);
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      std::fprintf(
+          stderr,
+          "[engine.pointer] status=%d detail=%s\n",
+          static_cast<int>(status),
+          detail.empty() ? "<none>" : detail.c_str());
+    }
+  }
+}
+
+bool EnginePlugin::TryDropOldestMoveEventLocked() {
+  for (auto it = input_events_.begin(); it != input_events_.end(); ++it) {
+    if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+      input_events_.erase(it);
+      pointer_move_dropped_window_.fetch_add(1, std::memory_order_relaxed);
+      input_queue_depth_.store(input_events_.size(), std::memory_order_relaxed);
+      return true;
+    }
+  }
+  return false;
+}
+
+void EnginePlugin::EnqueueInputEvent(const EnginePointerEvent& event) {
+  pointer_events_window_.fetch_add(1, std::memory_order_relaxed);
+  std::unique_lock<std::mutex> lock(input_mutex_);
+
+  if (event.phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+    for (auto it = input_events_.rbegin(); it != input_events_.rend(); ++it) {
+      if (it->pointer_id != event.pointer_id) {
+        continue;
+      }
+      if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+        *it = event;
+        pointer_move_coalesced_window_.fetch_add(1, std::memory_order_relaxed);
+        return;
+      }
+      break;
+    }
+  }
+
+  while (input_events_.size() >= kMaxInputQueueDepth) {
+    if (event.phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+      pointer_move_dropped_window_.fetch_add(1, std::memory_order_relaxed);
+      return;
+    }
+    if (TryDropOldestMoveEventLocked()) {
+      continue;
+    }
+    input_cv_.wait(lock, [this] {
+      return input_events_.size() < kMaxInputQueueDepth || !running_.load();
+    });
+    if (!running_.load()) {
+      return;
+    }
+  }
+
+  input_events_.push_back(event);
+  const uint64_t depth = static_cast<uint64_t>(input_events_.size());
+  input_queue_depth_.store(depth, std::memory_order_relaxed);
+  uint64_t peak = input_queue_depth_peak_.load(std::memory_order_relaxed);
+  while (depth > peak &&
+         !input_queue_depth_peak_.compare_exchange_weak(
+             peak, depth, std::memory_order_relaxed)) {
+  }
+  lock.unlock();
+  task_cv_.notify_one();
 }
 
 void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
@@ -280,6 +347,9 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
 
   const double elapsed_s = static_cast<double>(elapsed_ms) / 1000.0;
   const auto pointer_events = pointer_events_window_.exchange(0);
+  const auto pointer_move_coalesced =
+      pointer_move_coalesced_window_.exchange(0);
+  const auto pointer_move_dropped = pointer_move_dropped_window_.exchange(0);
   const auto queue_peak = input_queue_depth_peak_.exchange(0);
   const auto state_bytes = state_command_bytes_window_.exchange(0);
   const auto copy_bytes = buffer_copy_bytes_window_.exchange(0);
@@ -299,9 +369,12 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   std::fprintf(
       stderr,
       "[bridge.transport] pointer_eps=%.2f input_queue_depth=%llu "
+      "pointer_move_coalesced=%llu pointer_move_dropped=%llu "
       "state_command_bytes_per_sec=%.2f render_readback_ms=%.3f "
       "buffer_copy_bytes_per_frame=%.2f\n",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
+      static_cast<unsigned long long>(pointer_move_coalesced),
+      static_cast<unsigned long long>(pointer_move_dropped),
       command_bytes_per_second, readback_ms, copy_bytes_per_frame);
 
   metrics_window_start_ = now;
@@ -374,6 +447,7 @@ void EnginePlugin::Shutdown() {
   running_.store(false);
   buffer_cv_.notify_all();
   task_cv_.notify_all();
+  input_cv_.notify_all();
   if (render_thread_.joinable()) render_thread_.join();
 
   // engine_destroy must be called with the context current.
@@ -407,6 +481,7 @@ void EnginePlugin::RenderLoop() {
 
   while (running_.load()) {
     DrainEngineTasks();
+    DrainInputEvents();
     bool force_render = false;
 
     // Apply pending resize before rendering.
@@ -662,38 +737,36 @@ void EnginePlugin::HandleLifecycleCall(
 void EnginePlugin::HandleInputCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-  if (call.method_name() != "pointer" || !engine_) {
+  if (call.method_name() != "pointerBatch" || !engine_) {
     result->NotImplemented();
     return;
   }
 
-  const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-  if (!args) { result->Error("BAD_ARGS", "pointer expects a map"); return; }
+  const auto* payload = std::get_if<std::vector<uint8_t>>(call.arguments());
+  if (!payload) {
+    result->Error("BAD_ARGS", "pointerBatch expects Uint8List payload");
+    return;
+  }
 
-  EnginePointerEvent ev = engine_pointer_event_v1_defaults();
-  ev.type     = static_cast<EnginePointerEventType>(GetArg<int>(*args, "type", 0));
-  ev.kind     = static_cast<EnginePointerKind>(GetArg<int>(*args, "kind", 1));
-  ev.coordinate_space = static_cast<EnginePointerCoordinateSpace>(
-      GetArg<int>(*args, "coordinateSpace", 0));
-  ev.x        = static_cast<float>(GetArg<double>(*args, "x", 0.0));
-  ev.y        = static_cast<float>(GetArg<double>(*args, "y", 0.0));
-  ev.pressure = static_cast<float>(GetArg<double>(*args, "pressure", 1.0));
-  ev.tilt_x   = static_cast<float>(GetArg<double>(*args, "tiltX", 0.0));
-  ev.tilt_y   = static_cast<float>(GetArg<double>(*args, "tiltY", 0.0));
-  ev.button   = GetArg<int>(*args, "button", 0);
+  EngineInputBatchViewV1 view{};
+  const EngineStatus decode_status = engine_decode_input_batch_v1(
+      payload->empty() ? nullptr : payload->data(), payload->size(), &view);
+  if (decode_status != ENGINE_STATUS_OK) {
+    const auto detail = ReadEngineLastError();
+    result->Error(
+        "BAD_INPUT_BATCH",
+        detail.empty() ? "input batch decode failed" : detail);
+    return;
+  }
 
-  PostEngineInputTask([this, ev]() {
-    if (engine_) {
-      const EngineStatus status = engine_post_movement(engine_, &ev);
-      if (status != ENGINE_STATUS_OK) {
-        const auto detail = ReadEngineLastError();
-        std::fprintf(
-            stderr,
-            "[engine.pointer] status=%d detail=%s\n",
-            static_cast<int>(status),
-            detail.empty() ? "<none>" : detail.c_str());
-      }
-    }
-  });
+  const std::size_t event_size = static_cast<std::size_t>(view.header.event_size);
+  for (std::size_t index = 0; index < view.header.event_count; ++index) {
+    EnginePointerEvent event{};
+    std::memcpy(
+        &event,
+        view.events_bytes + index * event_size,
+        sizeof(event));
+    EnqueueInputEvent(event);
+  }
   result->Success();
 }

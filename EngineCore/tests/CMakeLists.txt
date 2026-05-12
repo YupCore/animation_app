@@ -2,6 +2,7 @@ add_executable(engine_core_tests
     asset_uri_test.cpp
     bridge_serialization_test.cpp
     compression_test.cpp
+    engine_input_batch_test.cpp
     engine_status_test.cpp
     parameter_curve_test.cpp
     ../src/brush_engine/parameter_curve.cpp

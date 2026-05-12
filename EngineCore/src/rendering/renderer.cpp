@@ -287,6 +287,9 @@ namespace AnimationAPP
     {
         if (!m_canvas || !m_canvas->isValid()) return;
 
+        const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
+        const auto event_kind = static_cast<EnginePointerKind>(event.kind);
+
         float canvasX = event.x;
         float canvasY = event.y;
 
@@ -310,10 +313,10 @@ namespace AnimationAPP
 
         double now = Time::getTicksSec();
 
-        switch (event.type) {
+        switch (event_phase) {
         case ENGINE_POINTER_DOWN:
             m_penDown       = true;
-            if (event.kind == ENGINE_POINTER_KIND_STYLUS) {
+            if (event_kind == ENGINE_POINTER_KIND_STYLUS) {
                 m_penPressure = event.pressure > 0.0f ? event.pressure : 1.0f;
                 m_penTilt.x   = event.tilt_x;
                 m_penTilt.y   = event.tilt_y;
@@ -328,7 +331,7 @@ namespace AnimationAPP
             break;
 
         case ENGINE_POINTER_MOVE:
-            if (event.kind == ENGINE_POINTER_KIND_STYLUS) {
+            if (event_kind == ENGINE_POINTER_KIND_STYLUS) {
                 m_penPressure = event.pressure > 0.0f ? event.pressure : 1.0f;
                 m_penTilt.x   = event.tilt_x;
                 m_penTilt.y   = event.tilt_y;

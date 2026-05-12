@@ -325,6 +325,8 @@ class ViewportInputSession {
     return EnginePointerEvent(
       type: type,
       kind: _kind(event.kind),
+      pointerId: event.pointer,
+      timestampSeconds: event.timeStamp.inMicroseconds / 1000000.0,
       x: canvasPoint.dx,
       y: canvasPoint.dy,
       pressure: event.pressure,
@@ -332,7 +334,8 @@ class ViewportInputSession {
       // azimuth. Decompose into X/Y tilt and convert to degrees.
       tiltX: event.tilt * math.cos(event.orientation) * (180.0 / math.pi),
       tiltY: event.tilt * math.sin(event.orientation) * (180.0 / math.pi),
-      button: _primaryButton(event.buttons),
+      buttons: event.buttons,
+      modifiers: 0,
     );
   }
 
@@ -342,11 +345,4 @@ class ViewportInputSession {
     PointerDeviceKind.invertedStylus => EnginePointerKind.stylus,
     _ => EnginePointerKind.mouse,
   };
-
-  int _primaryButton(int buttons) {
-    if (buttons & kPrimaryButton != 0) return 0;
-    if (buttons & kSecondaryButton != 0) return 1;
-    if (buttons & kTertiaryButton != 0) return 2;
-    return 0;
-  }
 }

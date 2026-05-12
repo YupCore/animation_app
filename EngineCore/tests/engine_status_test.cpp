@@ -14,9 +14,11 @@ TEST(EngineStatusTest, PointerEventAbiDefaultsMatchVersionedStruct) {
     const EnginePointerEvent event = engine_pointer_event_v1_defaults();
     EXPECT_EQ(event.size, sizeof(EnginePointerEvent));
     EXPECT_EQ(event.version, ENGINE_POINTER_EVENT_VERSION_1);
-    EXPECT_EQ(event.reserved, 0);
+    EXPECT_EQ(event.reserved0, 0);
+    EXPECT_EQ(event.reserved1, 0);
+    EXPECT_EQ(event.reserved2, 0u);
     EXPECT_EQ(
         event.coordinate_space,
-        ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS));
     EXPECT_FLOAT_EQ(event.pressure, 1.0f);
 }

@@ -17,6 +17,13 @@ class BinaryReader {
     return value;
   }
 
+  int readU16() {
+    _require(2);
+    final value = _data.getUint16(_offset, Endian.little);
+    _offset += 2;
+    return value;
+  }
+
   int readI32() {
     _require(4);
     final value = _data.getInt32(_offset, Endian.little);

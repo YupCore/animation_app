@@ -18,6 +18,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <deque>
 #include <queue>
 #include <string>
 #include <thread>
@@ -57,8 +58,10 @@ class EnginePlugin : public flutter::Plugin {
   void RenderLoop();
   void AllocateBuffers(int width, int height, bool reset_presentation);
   void PostEngineTask(std::function<void()> task);
-  void PostEngineInputTask(std::function<void()> task);
   void DrainEngineTasks();
+  void DrainInputEvents();
+  void EnqueueInputEvent(const EnginePointerEvent& event);
+  bool TryDropOldestMoveEventLocked();
   void RunEngineTaskSync(const std::function<void()>& task);
   void LogBridgeTransportMetricsIfNeeded();
 
@@ -101,6 +104,10 @@ class EnginePlugin : public flutter::Plugin {
   std::mutex task_mutex_;
   std::condition_variable task_cv_;
   std::queue<std::function<void()>> pending_tasks_;
+  std::mutex input_mutex_;
+  std::condition_variable input_cv_;
+  std::deque<EnginePointerEvent> input_events_;
+  static constexpr size_t kMaxInputQueueDepth = 2048;
 
   // Render thread control
   std::thread       render_thread_;
@@ -112,6 +119,8 @@ class EnginePlugin : public flutter::Plugin {
 
   // Bridge transport metrics (Phase 0 instrumentation).
   std::atomic<uint64_t> pointer_events_window_{0};
+  std::atomic<uint64_t> pointer_move_coalesced_window_{0};
+  std::atomic<uint64_t> pointer_move_dropped_window_{0};
   std::atomic<uint64_t> input_queue_depth_{0};
   std::atomic<uint64_t> input_queue_depth_peak_{0};
   std::atomic<uint64_t> state_command_bytes_window_{0};

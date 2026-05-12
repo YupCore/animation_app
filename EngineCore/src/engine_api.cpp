@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <chrono>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <vector>
 
@@ -18,6 +19,9 @@
 namespace {
 
 namespace fs = std::filesystem;
+
+static_assert(sizeof(EngineInputBatchHeaderV1) == 12, "Input batch header size drifted");
+static_assert(sizeof(EnginePointerEvent) == 64, "Pointer event wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -33,19 +37,111 @@ void ClearLastError() {
     g_last_error.clear();
 }
 
-EngineStatus ValidatePointerEvent(const EnginePointerEvent* event) {
+EngineStatus ValidatePointerEvent(
+    const EnginePointerEvent* event,
+    const char* context) {
+    const std::string prefix = context ? std::string(context) : "pointer_event";
     if (!event) {
-        SetLastError("engine_post_movement: null event");
+        SetLastError(prefix + ": null event");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (event->size != sizeof(EnginePointerEvent)) {
-        SetLastError("engine_post_movement: invalid pointer event size");
+        SetLastError(prefix + ": invalid pointer event size");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (event->version != ENGINE_POINTER_EVENT_VERSION_1) {
-        SetLastError("engine_post_movement: unsupported pointer event version");
+        SetLastError(prefix + ": unsupported pointer event version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
+    if (event->reserved0 != 0 || event->reserved1 != 0 || event->reserved2 != 0) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->phase > static_cast<uint16_t>(ENGINE_POINTER_CANCEL)) {
+        SetLastError(prefix + ": invalid pointer phase");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->kind > static_cast<uint16_t>(ENGINE_POINTER_KIND_STYLUS)) {
+        SetLastError(prefix + ": invalid pointer kind");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->coordinate_space >
+        static_cast<uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS)) {
+        SetLastError(prefix + ": invalid pointer coordinate space");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus DecodeInputBatchV1(
+    const std::uint8_t* payload,
+    std::size_t payload_size,
+    EngineInputBatchViewV1* out_view,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_decode_input_batch_v1";
+
+    if (!out_view) {
+        SetLastError(prefix + ": null output view");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    out_view->header = EngineInputBatchHeaderV1{};
+    out_view->events_bytes = nullptr;
+
+    if (!payload || payload_size < sizeof(EngineInputBatchHeaderV1)) {
+        SetLastError(prefix + ": payload missing batch header");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    EngineInputBatchHeaderV1 header{};
+    std::memcpy(&header, payload, sizeof(header));
+
+    if (header.magic != ENGINE_INPUT_BATCH_MAGIC_V1) {
+        SetLastError(prefix + ": invalid batch magic");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (header.version != ENGINE_INPUT_BATCH_VERSION_1) {
+        SetLastError(prefix + ": unsupported batch version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (header.event_size != sizeof(EnginePointerEvent)) {
+        SetLastError(prefix + ": unexpected event_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    constexpr std::size_t kHeaderSize = sizeof(EngineInputBatchHeaderV1);
+    if (header.event_count >
+        (std::numeric_limits<std::size_t>::max() - kHeaderSize) /
+            static_cast<std::size_t>(header.event_size)) {
+        SetLastError(prefix + ": event_count overflow");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const std::size_t events_size =
+        static_cast<std::size_t>(header.event_count) *
+        static_cast<std::size_t>(header.event_size);
+    const std::size_t expected_size = kHeaderSize + events_size;
+    if (expected_size != payload_size) {
+        SetLastError(prefix + ": payload size does not match batch header");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const auto* events_bytes = payload + kHeaderSize;
+    for (std::size_t index = 0; index < header.event_count; ++index) {
+        EnginePointerEvent event{};
+        std::memcpy(
+            &event,
+            events_bytes + index * static_cast<std::size_t>(header.event_size),
+            sizeof(event));
+        const EngineStatus status =
+            ValidatePointerEvent(&event, "engine_decode_input_batch_v1");
+        if (status != ENGINE_STATUS_OK) {
+            return status;
+        }
+    }
+
+    out_view->header = header;
+    out_view->events_bytes = events_bytes;
     return ENGINE_STATUS_OK;
 }
 
@@ -325,7 +421,8 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
         SetLastError("engine_post_movement: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    const EngineStatus pointer_status = ValidatePointerEvent(event);
+    const EngineStatus pointer_status =
+        ValidatePointerEvent(event, "engine_post_movement");
     if (pointer_status != ENGINE_STATUS_OK) {
         return pointer_status;
     }
@@ -339,6 +436,18 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
     renderer->handlePointer(*event);
     ClearLastError();
     return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_decode_input_batch_v1(
+    const uint8_t* payload,
+    size_t payload_size,
+    EngineInputBatchViewV1* out_view) {
+    const EngineStatus status = DecodeInputBatchV1(
+        payload, payload_size, out_view, "engine_decode_input_batch_v1");
+    if (status == ENGINE_STATUS_OK) {
+        ClearLastError();
+    }
+    return status;
 }
 
 void engine_post_key(void* handle, const EngineKeyEvent* event) {

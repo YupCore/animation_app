@@ -145,7 +145,10 @@ class EngineService extends _$EngineService {
   void postPointerUnawaited(EnginePointerEvent event) {
     if (!state.initialized) return;
     BridgeTransportMetrics.instance.recordPointerEvent();
-    _input.invokeMethod<void>('pointer', event.toMap());
+    _input.invokeMethod<void>(
+      'pointerBatch',
+      EnginePointerInputBatchV1.encode([event]),
+    );
   }
 
   /// Sends a typed command over the binary payload bridge.

@@ -9,6 +9,12 @@ class BinaryWriter {
     _builder.addByte(value);
   }
 
+  void writeU16(int value) {
+    _rangeCheck(value, 0, 0xFFFF, 'u16');
+    final data = ByteData(2)..setUint16(0, value, Endian.little);
+    _builder.add(data.buffer.asUint8List());
+  }
+
   void writeI32(int value) {
     _rangeCheck(value, -0x80000000, 0x7FFFFFFF, 'i32');
     final data = ByteData(4)..setInt32(0, value, Endian.little);

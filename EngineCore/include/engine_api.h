@@ -1,6 +1,13 @@
 #pragma once
+#ifdef __cplusplus
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#else
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,33 +36,58 @@ typedef enum {
 } EnginePointerCoordinateSpace;
 
 #define ENGINE_POINTER_EVENT_VERSION_1 1u
+#define ENGINE_INPUT_BATCH_MAGIC_V1 0x31545049u
+#define ENGINE_INPUT_BATCH_VERSION_1 1u
 
 typedef struct {
     uint32_t size;      // sizeof(EnginePointerEvent)
     uint16_t version;   // ENGINE_POINTER_EVENT_VERSION_1
-    uint16_t reserved;  // Must be zero.
-    EnginePointerEventType type;
-    EnginePointerKind kind;
-    EnginePointerCoordinateSpace coordinate_space;
+    uint16_t reserved0;  // Must be zero.
+    uint16_t phase;      // EnginePointerEventType
+    uint16_t kind;       // EnginePointerKind
+    uint16_t coordinate_space;  // EnginePointerCoordinateSpace
+    uint16_t reserved1;  // Must be zero.
+    int64_t pointer_id;
+    double timestamp_seconds;
     float x;
     float y;
     float pressure;  // 0.0 - 1.0
     float tilt_x;    // degrees
     float tilt_y;    // degrees
-    int   button;    // mouse button index (0 = left)
+    uint32_t buttons;
+    uint32_t modifiers;
+    uint32_t reserved2;  // Must be zero.
 } EnginePointerEvent;
 
 static inline EnginePointerEvent engine_pointer_event_v1_defaults(void) {
     EnginePointerEvent event = {0};
     event.size = sizeof(EnginePointerEvent);
     event.version = ENGINE_POINTER_EVENT_VERSION_1;
-    event.reserved = 0;
-    event.type = ENGINE_POINTER_MOVE;
-    event.kind = ENGINE_POINTER_KIND_MOUSE;
-    event.coordinate_space = ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
+    event.reserved0 = 0;
+    event.phase = (uint16_t)ENGINE_POINTER_MOVE;
+    event.kind = (uint16_t)ENGINE_POINTER_KIND_MOUSE;
+    event.coordinate_space = (uint16_t)ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
+    event.reserved1 = 0;
+    event.pointer_id = 0;
+    event.timestamp_seconds = 0.0;
     event.pressure = 1.0f;
+    event.buttons = 0;
+    event.modifiers = 0;
+    event.reserved2 = 0;
     return event;
 }
+
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t event_size;
+    uint32_t event_count;
+} EngineInputBatchHeaderV1;
+
+typedef struct {
+    EngineInputBatchHeaderV1 header;
+    const uint8_t* events_bytes;
+} EngineInputBatchViewV1;
 
 typedef struct {
     int   key_code;
@@ -90,6 +122,81 @@ typedef enum {
     ENGINE_STATUS_UNSUPPORTED = 4,
 } EngineStatus;
 
+static inline EngineStatus engine_validate_input_batch_v1(
+    const uint8_t* payload,
+    size_t payload_size,
+    EngineInputBatchViewV1* out_view) {
+    if (!out_view) {
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    memset(&out_view->header, 0, sizeof(out_view->header));
+    out_view->events_bytes = nullptr;
+
+    if (!payload || payload_size < sizeof(EngineInputBatchHeaderV1)) {
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    EngineInputBatchHeaderV1 header = {0};
+    memcpy(&header, payload, sizeof(header));
+
+    if (header.magic != ENGINE_INPUT_BATCH_MAGIC_V1) {
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (header.version != ENGINE_INPUT_BATCH_VERSION_1) {
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (header.event_size != sizeof(EnginePointerEvent)) {
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const size_t max_event_count =
+        ((size_t)-1 - sizeof(EngineInputBatchHeaderV1)) /
+        (size_t)header.event_size;
+    if (header.event_count > max_event_count) {
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const size_t events_size =
+        (size_t)header.event_count *
+        (size_t)header.event_size;
+    const size_t expected_size = sizeof(EngineInputBatchHeaderV1) + events_size;
+    if (expected_size != payload_size) {
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const uint8_t* events_bytes = payload + sizeof(EngineInputBatchHeaderV1);
+    for (size_t i = 0; i < header.event_count; ++i) {
+        EnginePointerEvent event = {0};
+        memcpy(
+            &event,
+            events_bytes + i * (size_t)header.event_size,
+            sizeof(event));
+        if (event.size != sizeof(EnginePointerEvent)) {
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if (event.version != ENGINE_POINTER_EVENT_VERSION_1) {
+            return ENGINE_STATUS_UNSUPPORTED;
+        }
+        if (event.reserved0 != 0 || event.reserved1 != 0 || event.reserved2 != 0) {
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if (event.phase > (uint16_t)ENGINE_POINTER_CANCEL) {
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if (event.kind > (uint16_t)ENGINE_POINTER_KIND_STYLUS) {
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if (event.coordinate_space >
+            (uint16_t)ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+
+    out_view->header = header;
+    out_view->events_bytes = events_bytes;
+    return ENGINE_STATUS_OK;
+}
+
 typedef enum {
     ENGINE_COMMAND_BRUSH_SETTINGS_GET = 0,
     ENGINE_COMMAND_BRUSH_SETTINGS_SET = 1,
@@ -114,6 +221,7 @@ void         engine_read_pixels(void* handle, void* dst, int stride);
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
+EngineStatus engine_decode_input_batch_v1(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV1* out_view);
 void         engine_post_key(void* handle, const EngineKeyEvent* event);
 
 EngineStatus engine_save(void* handle, const char* path);
