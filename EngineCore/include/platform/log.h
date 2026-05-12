@@ -34,3 +34,4 @@ inline void engineLog(int level, const char* fmt, ...) {
 #define ENGINE_LOG(fmt, ...) AnimationAPP::engineLog(0, fmt, ##__VA_ARGS__)
 #define ENGINE_LOG_WARN(fmt, ...) AnimationAPP::engineLog(1, fmt, ##__VA_ARGS__)
 #define ENGINE_LOG_ERROR(fmt, ...) AnimationAPP::engineLog(2, fmt, ##__VA_ARGS__)
+#define ENGINE_LOG_BRIDGE(fmt, ...) AnimationAPP::engineLog(0, "[bridge.transport] " fmt, ##__VA_ARGS__)

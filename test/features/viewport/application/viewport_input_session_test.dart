@@ -10,16 +10,18 @@ void main() {
   ViewportInputContext context({
     required ToolId tool,
     required bool engineInitialized,
+    Size compositionSize = const Size(100, 100),
+    ViewportDisplayMetrics metrics = const ViewportDisplayMetrics(
+      fitScale: 1,
+      displayScale: 1,
+      canvasRect: Rect.fromLTWH(0, 0, 100, 100),
+    ),
   }) {
     return ViewportInputContext(
       selectedTool: tool,
       engineInitialized: engineInitialized,
-      compositionSize: const Size(100, 100),
-      metrics: const ViewportDisplayMetrics(
-        fitScale: 1,
-        displayScale: 1,
-        canvasRect: Rect.fromLTWH(0, 0, 100, 100),
-      ),
+      compositionSize: compositionSize,
+      metrics: metrics,
     );
   }
 
@@ -284,6 +286,42 @@ void main() {
         EnginePointerEventType.down,
         EnginePointerEventType.up,
       ]);
+    },
+  );
+
+  test(
+    'forwards canvas/document coordinates with explicit coordinate space',
+    () {
+      final session = ViewportInputSession();
+      final posted = <EnginePointerEvent>[];
+      final frame = context(
+        tool: ToolId.brush,
+        engineInitialized: true,
+        compositionSize: const Size(1920, 1080),
+        metrics: const ViewportDisplayMetrics(
+          fitScale: 1,
+          displayScale: 1,
+          canvasRect: Rect.fromLTWH(100, 60, 1280, 720),
+        ),
+      );
+
+      session.handlePointerDown(
+        const PointerDownEvent(
+          pointer: 1,
+          position: Offset(740, 420),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        postPointer: posted.add,
+      );
+
+      expect(posted, hasLength(1));
+      expect(
+        posted.first.coordinateSpace,
+        EnginePointerCoordinateSpace.canvasDocumentPixels,
+      );
+      expect(posted.first.x, closeTo(960, 0.0001));
+      expect(posted.first.y, closeTo(540, 0.0001));
     },
   );
 }

@@ -61,7 +61,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               _engineHeight = targetHeight;
             }
           } else {
-            await service.resize(targetWidth, targetHeight);
+            await service.resizeOutput(targetWidth, targetHeight);
             _engineWidth = targetWidth;
             _engineHeight = targetHeight;
           }

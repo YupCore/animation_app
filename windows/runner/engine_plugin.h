@@ -11,6 +11,7 @@
 #include "engine_api.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -56,8 +57,10 @@ class EnginePlugin : public flutter::Plugin {
   void RenderLoop();
   void AllocateBuffers(int width, int height, bool reset_presentation);
   void PostEngineTask(std::function<void()> task);
+  void PostEngineInputTask(std::function<void()> task);
   void DrainEngineTasks();
   void RunEngineTaskSync(const std::function<void()>& task);
+  void LogBridgeTransportMetricsIfNeeded();
 
   // PixelBufferTexture callback — called on Flutter raster thread
   const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
@@ -106,4 +109,16 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<int>  resize_h_{0};
   std::atomic<bool> resize_pending_{false};
   uint64_t          frame_id_ = 0;
+
+  // Bridge transport metrics (Phase 0 instrumentation).
+  std::atomic<uint64_t> pointer_events_window_{0};
+  std::atomic<uint64_t> input_queue_depth_{0};
+  std::atomic<uint64_t> input_queue_depth_peak_{0};
+  std::atomic<uint64_t> state_command_bytes_window_{0};
+  std::atomic<uint64_t> readback_time_us_window_{0};
+  std::atomic<uint64_t> readback_samples_window_{0};
+  std::atomic<uint64_t> buffer_copy_bytes_window_{0};
+  std::chrono::steady_clock::time_point metrics_window_start_ =
+      std::chrono::steady_clock::now();
+  std::mutex metrics_mutex_;
 };

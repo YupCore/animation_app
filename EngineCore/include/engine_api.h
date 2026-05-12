@@ -22,9 +22,15 @@ typedef enum {
     ENGINE_POINTER_KIND_STYLUS = 2,
 } EnginePointerKind;
 
+typedef enum {
+    ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS = 0,
+    ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS = 1,
+} EnginePointerCoordinateSpace;
+
 typedef struct {
     EnginePointerEventType type;
     EnginePointerKind kind;
+    EnginePointerCoordinateSpace coordinate_space;
     float x;
     float y;
     float pressure;  // 0.0 - 1.0
@@ -55,6 +61,7 @@ typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
+    uint64_t readback_time_us; // engine readback duration when rendered == 1
 } EngineFrameInfo;
 
 typedef enum {

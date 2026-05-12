@@ -5,6 +5,7 @@
 
 #include <string>
 #include <cstdint>
+#include <chrono>
 
 extern "C" {
 
@@ -63,7 +64,13 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     if (!shouldRender) return info;
 
     renderer->render();
+    const auto readback_start = std::chrono::steady_clock::now();
     renderer->readPixels(dst, stride);
+    const auto readback_end = std::chrono::steady_clock::now();
+    info.readback_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            readback_end - readback_start)
+            .count());
 
     info.rendered = 1;
 

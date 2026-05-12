@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'bridge_transport_metrics.dart';
 import 'engine_input.dart';
 
 part 'engine_service.g.dart';
@@ -117,13 +118,16 @@ class EngineService extends _$EngineService {
     return textureId;
   }
 
-  Future<void> resize(int width, int height) async {
+  Future<void> resizeOutput(int width, int height) async {
     if (!state.initialized) return;
     await _lifecycle.invokeMethod<void>('resize', {
       'width': width,
       'height': height,
     });
   }
+
+  @Deprecated('Use resizeOutput for viewport/output semantics.')
+  Future<void> resize(int width, int height) => resizeOutput(width, height);
 
   Future<void> save(String path) async {
     if (!state.initialized) return;
@@ -142,6 +146,7 @@ class EngineService extends _$EngineService {
   /// Intentionally unawaited to avoid stalling UI input handlers.
   void postPointerUnawaited(EnginePointerEvent event) {
     if (!state.initialized) return;
+    BridgeTransportMetrics.instance.recordPointerEvent();
     _input.invokeMethod<void>('pointer', event.toMap());
   }
 
@@ -171,6 +176,9 @@ class EngineService extends _$EngineService {
     }
 
     try {
+      BridgeTransportMetrics.instance.recordStateCommandBytes(
+        payload?.lengthInBytes ?? 0,
+      );
       final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
         'engineCommand',
         {'type': type.value, 'payload': payload ?? Uint8List(0)},

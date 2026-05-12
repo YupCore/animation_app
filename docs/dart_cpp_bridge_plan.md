@@ -81,7 +81,6 @@ CPU presentation is the chosen baseline for now:
 - Flutter only receives texture handles / texture ids.
 - Current Windows host already uses a render-thread back buffer and a presentation buffer, so Flutter is served a stable CPU buffer while the render thread prepares the next frame.
 - This is still CPU readback, not zero-copy GPU presentation: `glReadPixels` fills CPU memory, rows are flipped/copied, then presentation memory is copied for Flutter.
-- Keep this CPU path as production architecture unless hard measurements prove it cannot meet editor needs.
 - Do not move to native child surfaces or GPU texture sharing by default. That creates platform, clipping, overlay, resize, focus, sync, and lifetime problems that are not worth buying before the CPU path is exhausted.
 - Optimize the CPU path aggressively first: async PBO readback, bounded buffers, fewer CPU copies, and no unnecessary row-flip churn.
 
@@ -266,7 +265,6 @@ Goal: maximize the current CPU texture path before considering platform-specific
 
 Tasks:
 
-- Measure current `glReadPixels` plus scratch flip plus `back_buf_` to `pres_buf_` copy cost at 1080p, 1440p, and 4K.
 - Keep the existing host-side two-buffer setup for now:
   - `back_buf_`: render thread writes completed readback frame.
   - `pres_buf_`: Flutter raster thread reads stable presentation frame.

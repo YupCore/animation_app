@@ -34,6 +34,28 @@ Flutter widget/controller
 
 Keep this path working while improving it. Do not redesign the whole bridge because one command was annoying.
 
+## Coordinate Spaces (Phase 0 Contract)
+
+Use these names consistently:
+
+- `flutterViewportLocal`: pointer coordinates in Flutter widget-local logical pixels.
+- `canvasDocumentPixels`: document/canvas raster coordinates (current brush input contract).
+- `engineOutputPixels`: native output/viewport pixel coordinates used for presentation buffers.
+- `devicePixels`: platform window/device pixels after DPI scaling.
+
+Current pointer contract:
+
+- Flutter maps `flutterViewportLocal` into `canvasDocumentPixels` before posting pointer events.
+- Pointer payloads include `coordinateSpace`.
+- Native must treat `coordinateSpace=canvasDocumentPixels` as already mapped canvas coords.
+- `engineOutputPixels` is reserved for a future explicit output-space pointer lane.
+
+Resize contract terms:
+
+- `resizeOutput` means viewport/output resize only.
+- `resizeDocument` is a future explicit document raster resize command.
+- Do not treat these as synonyms.
+
 ## Minimum Useful Bridge Rule
 
 The bridge should expose the smallest explicit operation that solves the current product need.
@@ -163,6 +185,14 @@ Version structs with `size` or `version` before the shape needs painful migratio
 - Await save/load/resize calls when Dart state depends on success.
 - Keep pointer/move input best-effort only when dropping redundant events is acceptable.
 - Centralize payload keys if a map is unavoidable.
+
+Debug category:
+
+- Use `bridge.transport` for transport metrics and debug logging.
+- Phase 0 metric hooks:
+  - Dart: pointer events/sec and state-command bytes/sec (`lib/shared/engine/bridge_transport_metrics.dart`)
+  - Windows host: input queue depth, readback ms, and buffer copy bytes/frame (`windows/runner/engine_plugin.cpp`)
+  - Engine ABI: per-frame readback timing (`EngineCore/src/engine_api.cpp`)
 
 Current method operations include:
 

@@ -7,6 +7,7 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <future>
 #include <stdexcept>
@@ -190,6 +191,22 @@ void EnginePlugin::PostEngineTask(std::function<void()> task) {
   task_cv_.notify_one();
 }
 
+void EnginePlugin::PostEngineInputTask(std::function<void()> task) {
+  pointer_events_window_.fetch_add(1, std::memory_order_relaxed);
+  const uint64_t depth =
+      input_queue_depth_.fetch_add(1, std::memory_order_relaxed) + 1;
+  uint64_t peak = input_queue_depth_peak_.load(std::memory_order_relaxed);
+  while (depth > peak &&
+         !input_queue_depth_peak_.compare_exchange_weak(
+             peak, depth, std::memory_order_relaxed)) {
+  }
+
+  PostEngineTask([this, task = std::move(task)]() mutable {
+    task();
+    input_queue_depth_.fetch_sub(1, std::memory_order_relaxed);
+  });
+}
+
 void EnginePlugin::DrainEngineTasks() {
   std::queue<std::function<void()>> local;
   {
@@ -201,6 +218,8 @@ void EnginePlugin::DrainEngineTasks() {
     local.front()();
     local.pop();
   }
+
+  LogBridgeTransportMetricsIfNeeded();
 }
 
 void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
@@ -217,6 +236,46 @@ void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
   });
 
   fut.get();
+}
+
+void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
+  std::lock_guard<std::mutex> lock(metrics_mutex_);
+  const auto now = std::chrono::steady_clock::now();
+  const auto elapsed_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          now - metrics_window_start_)
+          .count();
+  if (elapsed_ms < 1000) {
+    return;
+  }
+
+  const double elapsed_s = static_cast<double>(elapsed_ms) / 1000.0;
+  const auto pointer_events = pointer_events_window_.exchange(0);
+  const auto queue_peak = input_queue_depth_peak_.exchange(0);
+  const auto state_bytes = state_command_bytes_window_.exchange(0);
+  const auto copy_bytes = buffer_copy_bytes_window_.exchange(0);
+  const auto readback_us = readback_time_us_window_.exchange(0);
+  const auto readback_samples = readback_samples_window_.exchange(0);
+
+  const double pointer_eps = pointer_events / elapsed_s;
+  const double command_bytes_per_second = state_bytes / elapsed_s;
+  const double copy_bytes_per_frame = readback_samples > 0
+      ? static_cast<double>(copy_bytes) / static_cast<double>(readback_samples)
+      : 0.0;
+  const double readback_ms = readback_samples > 0
+      ? (static_cast<double>(readback_us) / static_cast<double>(readback_samples)) /
+            1000.0
+      : 0.0;
+
+  std::fprintf(
+      stderr,
+      "[bridge.transport] pointer_eps=%.2f input_queue_depth=%llu "
+      "state_command_bytes_per_sec=%.2f render_readback_ms=%.3f "
+      "buffer_copy_bytes_per_frame=%.2f\n",
+      pointer_eps, static_cast<unsigned long long>(queue_peak),
+      command_bytes_per_second, readback_ms, copy_bytes_per_frame);
+
+  metrics_window_start_ = now;
 }
 
 // ---------------------------------------------------------------------------
@@ -347,6 +406,8 @@ void EnginePlugin::RenderLoop() {
         engine_render_frame(engine_, force_render ? 0 : frame_id_, back_buf_.data(), 0);
     ++frame_id_;
     if (frame.rendered) {
+      readback_time_us_window_.fetch_add(frame.readback_time_us, std::memory_order_relaxed);
+      readback_samples_window_.fetch_add(1, std::memory_order_relaxed);
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       buffer_cv_.wait(lock, [this] {
         return pres_buf_readers_ == 0 || !running_.load();
@@ -365,6 +426,7 @@ void EnginePlugin::RenderLoop() {
       }
 
       std::memcpy(pres_buf_.data(), back_buf_.data(), back_buf_.size());
+      buffer_copy_bytes_window_.fetch_add(back_buf_.size(), std::memory_order_relaxed);
       buf_ready_ = true;
       lock.unlock();
 
@@ -377,6 +439,8 @@ void EnginePlugin::RenderLoop() {
     task_cv_.wait_until(wait_lock, next_tick, [this] {
       return !pending_tasks_.empty() || !running_.load();
     });
+
+    LogBridgeTransportMetricsIfNeeded();
   }
 
   wglMakeCurrent(nullptr, nullptr);
@@ -495,6 +559,7 @@ void EnginePlugin::HandleLifecycleCall(
     
     int type = GetArg<int>(*args, "type", -1);
     std::vector<uint8_t> payload = GetArg<std::vector<uint8_t>>(*args, "payload", {});
+    state_command_bytes_window_.fetch_add(payload.size(), std::memory_order_relaxed);
 
     if (type != -1 && engine_) {
       EngineResponse resp{};
@@ -556,6 +621,8 @@ void EnginePlugin::HandleInputCall(
   EnginePointerEvent ev{};
   ev.type     = static_cast<EnginePointerEventType>(GetArg<int>(*args, "type", 0));
   ev.kind     = static_cast<EnginePointerKind>(GetArg<int>(*args, "kind", 1));
+  ev.coordinate_space = static_cast<EnginePointerCoordinateSpace>(
+      GetArg<int>(*args, "coordinateSpace", 0));
   ev.x        = static_cast<float>(GetArg<double>(*args, "x", 0.0));
   ev.y        = static_cast<float>(GetArg<double>(*args, "y", 0.0));
   ev.pressure = static_cast<float>(GetArg<double>(*args, "pressure", 1.0));
@@ -563,7 +630,7 @@ void EnginePlugin::HandleInputCall(
   ev.tilt_y   = static_cast<float>(GetArg<double>(*args, "tiltY", 0.0));
   ev.button   = GetArg<int>(*args, "button", 0);
 
-  PostEngineTask([this, ev]() {
+  PostEngineInputTask([this, ev]() {
     if (engine_) {
       engine_post_movement(engine_, &ev);
     }

@@ -17,9 +17,18 @@ enum EnginePointerKind {
   final int value;
 }
 
+enum EnginePointerCoordinateSpace {
+  canvasDocumentPixels(0),
+  engineOutputPixels(1);
+
+  const EnginePointerCoordinateSpace(this.value);
+  final int value;
+}
+
 class EnginePointerEvent {
   final EnginePointerEventType type;
   final EnginePointerKind kind;
+  final EnginePointerCoordinateSpace coordinateSpace;
   final double x;
   final double y;
   final double pressure;
@@ -30,6 +39,7 @@ class EnginePointerEvent {
   const EnginePointerEvent({
     required this.type,
     required this.kind,
+    this.coordinateSpace = EnginePointerCoordinateSpace.canvasDocumentPixels,
     required this.x,
     required this.y,
     this.pressure = 1.0,
@@ -41,6 +51,7 @@ class EnginePointerEvent {
   Map<String, Object> toMap() => {
     'type': type.value,
     'kind': kind.value,
+    'coordinateSpace': coordinateSpace.value,
     'x': x,
     'y': y,
     'pressure': pressure,

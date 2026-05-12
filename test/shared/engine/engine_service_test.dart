@@ -141,4 +141,26 @@ void main() {
       contains('native command bridge unavailable'),
     );
   });
+
+  test('resizeOutput calls lifecycle resize only after init', () async {
+    final methods = <String>[];
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      methods.add(call.method);
+      if (call.method == 'init') {
+        return 3;
+      }
+      return null;
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.resizeOutput(100, 100);
+    expect(methods, isEmpty);
+
+    await service.init(640, 480);
+    await service.resizeOutput(100, 100);
+    expect(methods, containsAllInOrder(['init', 'resize']));
+  });
 }
