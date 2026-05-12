@@ -153,7 +153,10 @@ public:
 	}
 	bool isValid() const { return m_scratch && m_scratch->isValid() && m_bufferA && m_bufferA->isValid() && m_bufferB && m_bufferB->isValid(); }
     bool isDrawing() const { return m_isDrawing; }
-    bool needsContinuousRendering() const { return m_isDrawing && m_brushSettings.airbrush.enabled; }
+    bool needsContinuousRendering() const {
+        return m_isDrawing &&
+               (m_brushSettings.airbrush.enabled || m_brushSettings.dabsPerSecond > 0.0f);
+    }
 
 private:
     std::shared_ptr<Framebuffer> m_scratch; // Render current brush stroke here
@@ -183,6 +186,7 @@ private:
     float m_smoothedSpeed = 0.0f;       // EMA-smoothed speed for smooth transitions
     float m_smoothedStrokeAngle = 0.0f;
     bool m_hasSmoothedStrokeAngle = false;
+    double m_lastRotationSampleTime = 0.0;
     float m_strokeTotalDistance = 0.0f; // Accumulated distance from stroke start
 
     // Store stamp data for Force Fade Out re-rendering
@@ -199,6 +203,7 @@ private:
         float maskLayerIndex;
         float maskScale;
         float maskRotation;
+        std::uint16_t seed;
         float distance;     // From stroke start
     };
     std::vector<StampData> m_strokeStamps;
@@ -223,6 +228,7 @@ private:
     // Airbrush mode state
     double m_lastAirbrushTime = 0.0;                    // Last time an airbrush stamp was emitted
     StrokePoint m_lastStrokePoint;                      // Last stroke point for airbrush accumulation
+    bool m_hasMovementSinceTimedDab = false;
 
     bool m_isDrawing;
     
@@ -268,7 +274,7 @@ private:
     void updateUBO();
 
     // Refactored helpers
-    float emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle);
+    float emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle, const StrokePoint* sourcePoint);
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
     
     void renderBrushInstances(int instanceCount, const glm::mat4& projection);

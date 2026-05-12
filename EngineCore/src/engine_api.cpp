@@ -20,8 +20,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-static_assert(sizeof(EngineInputBatchHeaderV1) == 12, "Input batch header size drifted");
-static_assert(sizeof(EnginePointerEvent) == 64, "Pointer event wire size drifted");
+static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size drifted");
+static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -49,12 +49,12 @@ EngineStatus ValidatePointerEvent(
         SetLastError(prefix + ": invalid pointer event size");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (event->version != ENGINE_POINTER_EVENT_VERSION_1) {
+    if (event->version != ENGINE_POINTER_EVENT_VERSION_2) {
         SetLastError(prefix + ": unsupported pointer event version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
-    if (event->reserved0 != 0 || event->reserved1 != 0 || event->reserved2 != 0) {
-        SetLastError(prefix + ": reserved fields must be zero");
+    if (event->layout_padding0 != 0u) {
+        SetLastError(prefix + ": layout_padding0 must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (event->phase > static_cast<uint16_t>(ENGINE_POINTER_CANCEL)) {
@@ -73,34 +73,34 @@ EngineStatus ValidatePointerEvent(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus DecodeInputBatchV1(
+EngineStatus DecodeInputBatchV2(
     const std::uint8_t* payload,
     std::size_t payload_size,
-    EngineInputBatchViewV1* out_view,
+    EngineInputBatchViewV2* out_view,
     const char* context) {
     const std::string prefix =
-        context ? std::string(context) : "engine_decode_input_batch_v1";
+        context ? std::string(context) : "engine_decode_input_batch_v2";
 
     if (!out_view) {
         SetLastError(prefix + ": null output view");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    out_view->header = EngineInputBatchHeaderV1{};
+    out_view->header = EngineInputBatchHeaderV2{};
     out_view->events_bytes = nullptr;
 
-    if (!payload || payload_size < sizeof(EngineInputBatchHeaderV1)) {
+    if (!payload || payload_size < sizeof(EngineInputBatchHeaderV2)) {
         SetLastError(prefix + ": payload missing batch header");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    EngineInputBatchHeaderV1 header{};
+    EngineInputBatchHeaderV2 header{};
     std::memcpy(&header, payload, sizeof(header));
 
-    if (header.magic != ENGINE_INPUT_BATCH_MAGIC_V1) {
+    if (header.magic != ENGINE_INPUT_BATCH_MAGIC_V2) {
         SetLastError(prefix + ": invalid batch magic");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (header.version != ENGINE_INPUT_BATCH_VERSION_1) {
+    if (header.version != ENGINE_INPUT_BATCH_VERSION_2) {
         SetLastError(prefix + ": unsupported batch version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
@@ -109,7 +109,7 @@ EngineStatus DecodeInputBatchV1(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    constexpr std::size_t kHeaderSize = sizeof(EngineInputBatchHeaderV1);
+    constexpr std::size_t kHeaderSize = sizeof(EngineInputBatchHeaderV2);
     if (header.event_count >
         (std::numeric_limits<std::size_t>::max() - kHeaderSize) /
             static_cast<std::size_t>(header.event_size)) {
@@ -134,7 +134,7 @@ EngineStatus DecodeInputBatchV1(
             events_bytes + index * static_cast<std::size_t>(header.event_size),
             sizeof(event));
         const EngineStatus status =
-            ValidatePointerEvent(&event, "engine_decode_input_batch_v1");
+            ValidatePointerEvent(&event, "engine_decode_input_batch_v2");
         if (status != ENGINE_STATUS_OK) {
             return status;
         }
@@ -438,12 +438,12 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_decode_input_batch_v1(
+EngineStatus engine_decode_input_batch_v2(
     const uint8_t* payload,
     size_t payload_size,
-    EngineInputBatchViewV1* out_view) {
-    const EngineStatus status = DecodeInputBatchV1(
-        payload, payload_size, out_view, "engine_decode_input_batch_v1");
+    EngineInputBatchViewV2* out_view) {
+    const EngineStatus status = DecodeInputBatchV2(
+        payload, payload_size, out_view, "engine_decode_input_batch_v2");
     if (status == ENGINE_STATUS_OK) {
         ClearLastError();
     }

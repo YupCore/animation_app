@@ -763,8 +763,8 @@ void EnginePlugin::HandleInputCall(
     return;
   }
 
-  EngineInputBatchViewV1 view{};
-  const EngineStatus decode_status = engine_decode_input_batch_v1(
+  EngineInputBatchViewV2 view{};
+  const EngineStatus decode_status = engine_decode_input_batch_v2(
       payload->empty() ? nullptr : payload->data(), payload->size(), &view);
   if (decode_status != ENGINE_STATUS_OK) {
     const auto detail = ReadEngineLastError();

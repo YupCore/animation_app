@@ -173,12 +173,18 @@ namespace AnimationAPP
                     static_cast<uint32_t>(packFixed4_12(low));
         }
 
-        inline uint32_t packFlags(float layerIdx, float maskLayerIdx, float flipH, float flipV) {
+        inline uint32_t packFlags(
+            float layerIdx,
+            float maskLayerIdx,
+            float flipH,
+            float flipV,
+            std::uint16_t seed14 = 0u) {
             uint32_t layer     = static_cast<uint32_t>(std::clamp(layerIdx,     0.0f, 255.0f)) & 0xFF;
             uint32_t maskLayer = static_cast<uint32_t>(std::clamp(maskLayerIdx, 0.0f, 255.0f)) & 0xFF;
+            uint32_t seed = static_cast<uint32_t>(seed14 & 0x3FFFu);
             uint32_t fH = (flipH > 0.5f) ? 1u : 0u;
             uint32_t fV = (flipV > 0.5f) ? 1u : 0u;
-            return (layer << 24) | (maskLayer << 16) | (fH << 1) | fV;
+            return (layer << 24) | (maskLayer << 16) | (seed << 2) | (fH << 1) | fV;
         }
 
         inline void pushPackedStamp(
@@ -188,7 +194,8 @@ namespace AnimationAPP
             float opacity, float flow,
             float aspect, float maskScale,
             float layerIndex, float maskLayerIndex,
-            float flipH, float flipV)
+            float flipH, float flipV,
+            std::uint16_t seed14 = 0u)
         {
             buffer.push_back(floatToUint(position.x));
             buffer.push_back(floatToUint(position.y));
@@ -196,7 +203,7 @@ namespace AnimationAPP
             buffer.push_back(packRotations(rotation, maskRotation));
             buffer.push_back(packUnorms(opacity, flow));
             buffer.push_back(packFixed4_12s(aspect, maskScale));
-            buffer.push_back(packFlags(layerIndex, maskLayerIndex, flipH, flipV));
+            buffer.push_back(packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
         }
 
         inline int ChannelsToColorType(int channels) {

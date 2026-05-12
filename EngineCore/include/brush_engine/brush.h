@@ -6,7 +6,6 @@
 #include <cmath>
 #include <glm.hpp>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -89,7 +88,15 @@ enum class BrushType {
  */
 enum class InputSource : int { Constant = 0, Pressure, Speed, Tilt, Random };
 
-enum class RotationMode : int { Fixed, Random, StrokeDirection };
+enum class DabShape : int { Ellipse = 0, Rect, Superellipse, Spikes };
+
+enum class RotationMode : int {
+  Fixed = 0,
+  Random,
+  StrokeDirection,
+  DrawingAngle,
+  Ascension
+};
 
 // Layer selection mode for animated brushes (texture arrays)
 enum class LayerSelectionMode : int {
@@ -533,6 +540,8 @@ struct alignas(16) BrushSettingsLayout {
   float _std140Padding0 = 0.0f;          // Offset 56 (std140 padding)
   float _std140Padding1 = 0.0f;          // Offset 60 (std140 padding)
   alignas(16) glm::vec3 bufferUniformHSVShift; // Offset 64 (12 bytes)
+  alignas(16) glm::vec4 bufferUniformTipShape0; // x=hfade,y=vfade,z=density,w=randomness
+  alignas(16) glm::vec4 bufferUniformTipShape1; // x=superellipsePower,y=spikeCount,z=spikeDepth,w=dabShape
 
   bool operator==(const BrushSettingsLayout &other) const {
     return bufferUniformColor == other.bufferUniformColor &&
@@ -555,7 +564,13 @@ struct alignas(16) BrushSettingsLayout {
                     other.bufferUniformAntiAliasing) < 0.001f &&
            glm::all(glm::lessThan(
                glm::abs(bufferUniformHSVShift - other.bufferUniformHSVShift),
-               glm::vec3(0.001f)));
+               glm::vec3(0.001f))) &&
+           glm::all(glm::lessThan(
+               glm::abs(bufferUniformTipShape0 - other.bufferUniformTipShape0),
+               glm::vec4(0.001f))) &&
+           glm::all(glm::lessThan(
+               glm::abs(bufferUniformTipShape1 - other.bufferUniformTipShape1),
+               glm::vec4(0.001f)));
   }
 
   bool operator!=(const BrushSettingsLayout &other) const {
@@ -565,7 +580,7 @@ struct alignas(16) BrushSettingsLayout {
 
 static_assert(alignof(BrushSettingsLayout) == 16,
               "BrushSettingsLayout must keep std140 block alignment");
-static_assert(sizeof(BrushSettingsLayout) == 80,
+static_assert(sizeof(BrushSettingsLayout) == 112,
               "BrushSettingsLayout must match the std140 shader block size");
 static_assert(offsetof(BrushSettingsLayout, bufferUniformColor) == 0);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformStrokeOpacity) == 16);
@@ -579,6 +594,8 @@ static_assert(offsetof(BrushSettingsLayout, bufferUniformDarken) == 44);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformMix) == 48);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformAntiAliasing) == 52);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformHSVShift) == 64);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformTipShape0) == 80);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformTipShape1) == 96);
 
 /**
  * @brief Complete brush settings for painting operations
@@ -631,6 +648,18 @@ struct BrushSettings {
   ParameterSettings spacing;   // Dynamic spacing (was static float)
   ParameterSettings ratio;     // Dynamic aspect ratio (replaces roundness)
   ParameterSettings softness;  // Brush softness/falloff
+  DabShape dabShape = DabShape::Ellipse;
+  float hfade = 1.0f;
+  float vfade = 1.0f;
+  float density = 1.0f;
+  float randomness = 0.0f;
+  float superellipsePower = 2.0f;
+  float spikeCount = 5.0f;
+  float spikeDepth = 0.5f;
+  float dabsPerBasicRadius = 0.0f;
+  float dabsPerActualRadius = 0.0f;
+  float dabsPerSecond = 0.0f;
+  float rotationSmoothingSeconds = 0.0f;
 
   float sharpnessThreshold = 0.0f; // Edge cutoff threshold (Krita: 0-100)
 
@@ -680,7 +709,12 @@ struct BrushSettings {
         sharpness(8.0f, InputSource::Constant),
         spacing(0.1f, InputSource::Constant),
         ratio(1.0f, InputSource::Constant),
-        softness(0.0f, InputSource::Constant), sharpnessThreshold(0.0f)
+        softness(0.0f, InputSource::Constant), dabShape(DabShape::Ellipse),
+        hfade(1.0f), vfade(1.0f), density(1.0f), randomness(0.0f),
+        superellipsePower(2.0f), spikeCount(5.0f), spikeDepth(0.5f),
+        dabsPerBasicRadius(0.0f), dabsPerActualRadius(0.0f),
+        dabsPerSecond(0.0f), rotationSmoothingSeconds(0.0f),
+        sharpnessThreshold(0.0f)
         // Rotation
         ,
         angle(0.0f), rotationMode(RotationMode::Fixed),
@@ -710,7 +744,21 @@ struct BrushSettings {
         self.sharpness,
         self.spacing,
         self.ratio,
-        self.softness,
+        self.softness);
+    std::uint32_t dab_shape = static_cast<std::uint32_t>(self.dabShape);
+    archive(
+        dab_shape,
+        self.hfade,
+        self.vfade,
+        self.density,
+        self.randomness,
+        self.superellipsePower,
+        self.spikeCount,
+        self.spikeDepth,
+        self.dabsPerBasicRadius,
+        self.dabsPerActualRadius,
+        self.dabsPerSecond,
+        self.rotationSmoothingSeconds,
         self.sharpnessThreshold,
         self.angle);
     std::uint32_t rotation_mode = static_cast<std::uint32_t>(self.rotationMode);
@@ -738,6 +786,7 @@ struct BrushSettings {
       self.blendMode = static_cast<BlendMode>(blend_mode);
       self.type = static_cast<BrushType>(brush_type);
       self.rotationMode = static_cast<RotationMode>(rotation_mode);
+      self.dabShape = static_cast<DabShape>(dab_shape);
       self.accumulationMode =
           static_cast<AccumulationMode>(accumulation_mode);
       self.color = glm::vec4(
@@ -755,48 +804,24 @@ struct StrokePoint {
   glm::vec2 position;
   float pressure;   // 0.0 to 1.0
   glm::vec2 tilt;   // Tilt angles in degrees (X, Y)
+  float orientationRadians; // stylus orientation/ascension direction
+  float tiltRadians; // stylus tilt inclination in radians
+  std::uint32_t inputFlags;
   double timestamp; // Added for speed calc
 
   StrokePoint(glm::vec2 pos = glm::vec2(0.0f), float p = 1.0f,
-              glm::vec2 t = glm::vec2(0.0f, 0.0f), double time = 0.0)
-      : position(pos), pressure(p), tilt(t), timestamp(time) {}
+              glm::vec2 t = glm::vec2(0.0f, 0.0f),
+              float orientation = 0.0f,
+              float tilt_rad = 0.0f,
+              std::uint32_t flags = 0u,
+              double time = 0.0)
+      : position(pos),
+        pressure(p),
+        tilt(t),
+        orientationRadians(orientation),
+        tiltRadians(tilt_rad),
+        inputFlags(flags),
+        timestamp(time) {}
 };
-
-// ============================================
-// JSON Serialization Declarations
-// ============================================
-
-// Core types
-void to_json(nlohmann::json &j, const ParameterSettings &p);
-void from_json(const nlohmann::json &j, ParameterSettings &p);
-
-void to_json(nlohmann::json &j, const FadeSettings &p);
-void from_json(const nlohmann::json &j, FadeSettings &p);
-
-// New types
-void to_json(nlohmann::json &j, const MirrorSettings &m);
-void from_json(const nlohmann::json &j, MirrorSettings &m);
-
-void to_json(nlohmann::json &j, const ScatterSettings &s);
-void from_json(const nlohmann::json &j, ScatterSettings &s);
-
-void to_json(nlohmann::json &j, const ColorDynamics &c);
-void from_json(const nlohmann::json &j, ColorDynamics &c);
-
-void to_json(nlohmann::json &j, const ColorMixSettings &c);
-void from_json(const nlohmann::json &j, ColorMixSettings &c);
-
-void to_json(nlohmann::json &j, const AirbrushSettings &a);
-void from_json(const nlohmann::json &j, AirbrushSettings &a);
-
-void to_json(nlohmann::json &j, const MaskingBrushSettings &m);
-void from_json(const nlohmann::json &j, MaskingBrushSettings &m);
-
-void to_json(nlohmann::json &j, const GIHDimensionInfo &d);
-void from_json(const nlohmann::json &j, GIHDimensionInfo &d);
-
-// Main brush settings
-void to_json(nlohmann::json &j, const BrushSettings &s);
-void from_json(const nlohmann::json &j, BrushSettings &p);
 
 } // namespace AnimationAPP

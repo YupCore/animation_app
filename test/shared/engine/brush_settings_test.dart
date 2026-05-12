@@ -13,6 +13,11 @@ void main() {
       'flow': <String, dynamic>{'baseValue': 0.9, 'source': 0},
       'hardness': 0.8,
       'spacing': 0.12,
+      'dabShape': 2,
+      'density': 0.9,
+      'randomness': 0.2,
+      'dabsPerSecond': 6.0,
+      'rotationSmoothingSeconds': 0.1,
       'color': <double>[0.2, 0.4, 0.6, 1.0],
       'rotation_mode': 2,
     };
@@ -25,6 +30,11 @@ void main() {
     expect(settings.opacity.baseValue, 0.75);
     expect(settings.color.r, closeTo(0.2, 0.0001));
     expect(settings.rotationMode, RotationMode.strokeDirection);
+    expect(settings.dabShape, DabShape.superellipse);
+    expect(settings.density, closeTo(0.9, 0.0001));
+    expect(settings.randomness, closeTo(0.2, 0.0001));
+    expect(settings.dabsPerSecond, closeTo(6.0, 0.0001));
+    expect(settings.rotationSmoothingSeconds, closeTo(0.1, 0.0001));
   });
 
   test('BrushSettings toMap emits bridge keys for engine set command', () {
@@ -106,6 +116,11 @@ void main() {
     expect(settings.opacity.baseValue, 1.0);
     expect(settings.spacing.baseValue, 0.1);
     expect(settings.textureScale, 1.0);
+    expect(settings.dabShape, DabShape.ellipse);
+    expect(settings.density, 1.0);
+    expect(settings.randomness, 0.0);
+    expect(settings.dabsPerSecond, 0.0);
+    expect(settings.rotationSmoothingSeconds, 0.0);
   });
 
   test('BrushSettings round trip keeps bridge keys', () {

@@ -2,7 +2,8 @@
 #include <vector>
 #include <cstdint>
 #include <optional>
-#include <nlohmann/json.hpp>
+#include <exception>
+#include <serializer.h>
 #include "brush_engine/brush.h"
 #include "utils/compression.h"
 
@@ -17,11 +18,11 @@
  * │ Compressed Size (4 bytes, LE)          │
  * │ Decompressed Size (4 bytes, LE)        │
  * ├────────────────────────────────────────┤
- * │ Zlib-compressed MessagePack payload    │
+ * │ Zlib-compressed binary payload         │
  * └────────────────────────────────────────┘
  * 
  * Header: 13 bytes total
- * Payload: BrushSettings serialized as MessagePack, then zlib compressed
+ * Payload: BrushSettings serialized with zpp::serializer, then zlib compressed
  */
 
 namespace AnimationAPP {
@@ -38,7 +39,7 @@ namespace BrushPreset {
     /**
      * @brief Serialize BrushSettings to compact binary format
      * 
-     * Uses MessagePack for smaller payload, zlib for compression.
+     * Uses zpp::serializer binary payload, zlib for compression.
      * Textures are NOT embedded - only URIs are stored.
      * 
      * @param brush Brush settings to serialize
@@ -46,21 +47,21 @@ namespace BrushPreset {
      */
     inline std::vector<uint8_t> serialize(const BrushSettings& brush) {
         try {
-            // Step 1: Convert to JSON (uses existing to_json)
-            nlohmann::json j = brush;
-            
-            // Step 2: Convert JSON to MessagePack (compact binary)
-            std::vector<uint8_t> msgpack = nlohmann::json::to_msgpack(j);
-            
-            // Step 3: Compress with zlib (max compression)
-            std::vector<uint8_t> compressed = Compression::compress(msgpack);
+            // Step 1: Serialize to compact binary
+            std::vector<unsigned char> payload;
+            zpp::serializer::memory_output_archive archive(payload);
+            archive(brush);
+
+            // Step 2: Compress with zlib (max compression)
+            std::vector<uint8_t> compressed = Compression::compress(
+                reinterpret_cast<const uint8_t*>(payload.data()), payload.size());
             if (compressed.empty()) {
                 return {};  // Compression failed
             }
             
-            // Step 4: Build final binary with header
+            // Step 3: Build final binary with header
             size_t compressedSize = compressed.size();
-            size_t decompressedSize = msgpack.size();
+            size_t decompressedSize = payload.size();
             
             std::vector<uint8_t> result;
             result.reserve(HEADER_SIZE + compressedSize);
@@ -137,17 +138,22 @@ namespace BrushPreset {
             }
             
             // Decompress
-            std::vector<uint8_t> msgpack = Compression::decompress(
+            std::vector<uint8_t> payload = Compression::decompress(
                 data.data() + HEADER_SIZE, compressedSize, decompressedSize);
-            if (msgpack.empty()) {
+            if (payload.empty()) {
                 return std::nullopt;
             }
-            
-            // Parse MessagePack to JSON
-            nlohmann::json j = nlohmann::json::from_msgpack(msgpack);
-            
-            // Convert to BrushSettings
-            return j.template get<BrushSettings>();
+
+            // Decode BrushSettings
+            BrushSettings brush;
+            zpp::serializer::memory_view_input_archive archive(
+                reinterpret_cast<const unsigned char*>(payload.data()),
+                payload.size());
+            archive(brush);
+            if (archive.offset() != payload.size()) {
+                return std::nullopt;
+            }
+            return brush;
             
         } catch (const std::exception&) {
             return std::nullopt;

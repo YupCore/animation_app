@@ -100,6 +100,23 @@ void main() {
     expect(find.text('Preset Name'), findsOneWidget);
   });
 
+  testWidgets('brush panel exposes dab shape and spacing controls', (
+    tester,
+  ) async {
+    await pumpAndSelectBrush(tester);
+    await scrollToSection(tester, 'tip-shape');
+    expect(find.text('Dab Shape'), findsOneWidget);
+    expect(find.text('Dabs / Basic Radius'), findsOneWidget);
+    expect(find.text('Dabs / Actual Radius'), findsOneWidget);
+    expect(find.text('Dabs / Second'), findsOneWidget);
+  });
+
+  testWidgets('rotation section exposes smoothing control', (tester) async {
+    await pumpAndSelectBrush(tester);
+    await scrollToSection(tester, 'rotation-scatter-mirror');
+    expect(find.text('Rotation Smoothing (s)'), findsOneWidget);
+  });
+
   testWidgets(
     'color commit preserves latest channels and syncs toolbar primary',
     (tester) async {

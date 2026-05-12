@@ -1,9 +1,12 @@
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -30,6 +33,17 @@ class _TipShapeBrushSection extends ConsumerWidget {
         spacing: s.spacing,
         ratio: s.ratio,
         softness: s.softness,
+        dabShape: s.dabShape,
+        hfade: s.hfade,
+        vfade: s.vfade,
+        density: s.density,
+        randomness: s.randomness,
+        superellipsePower: s.superellipsePower,
+        spikeCount: s.spikeCount,
+        spikeDepth: s.spikeDepth,
+        dabsPerBasicRadius: s.dabsPerBasicRadius,
+        dabsPerActualRadius: s.dabsPerActualRadius,
+        dabsPerSecond: s.dabsPerSecond,
         sharpnessThreshold: s.sharpnessThreshold,
       ),
     );
@@ -102,6 +116,73 @@ class _TipShapeBrushSection extends ConsumerWidget {
             onChanged: (next) =>
                 (current) => current.copyWith(ratio: next),
           ),
+          BrushEnumField<DabShape>(
+            label: 'Dab Shape',
+            value: settings.dabShape,
+            values: DabShape.values,
+            labelBuilder: dabShapeName,
+            onChanged: (next) => brushPanelUpdate(
+              ref,
+              (current) => current.copyWith(dabShape: next),
+            ),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'hfade',
+            label: 'Horizontal Fade',
+            value: settings.hfade,
+            specId: 'hfade',
+            set: (current, next) => current.copyWith(hfade: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'vfade',
+            label: 'Vertical Fade',
+            value: settings.vfade,
+            specId: 'vfade',
+            set: (current, next) => current.copyWith(vfade: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'density',
+            label: 'Density',
+            value: settings.density,
+            specId: 'density',
+            set: (current, next) => current.copyWith(density: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'randomness',
+            label: 'Randomness',
+            value: settings.randomness,
+            specId: 'randomness',
+            set: (current, next) => current.copyWith(randomness: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'superellipsePower',
+            label: 'Superellipse Power',
+            value: settings.superellipsePower,
+            specId: 'superellipsePower',
+            set: (current, next) =>
+                current.copyWith(superellipsePower: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'spikeCount',
+            label: 'Spike Count',
+            value: settings.spikeCount,
+            specId: 'spikeCount',
+            set: (current, next) => current.copyWith(spikeCount: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'spikeDepth',
+            label: 'Spike Depth',
+            value: settings.spikeDepth,
+            specId: 'spikeDepth',
+            set: (current, next) => current.copyWith(spikeDepth: next),
+          ),
           brushPanelParam(
             ref: ref,
             fieldId: 'softness',
@@ -110,6 +191,31 @@ class _TipShapeBrushSection extends ConsumerWidget {
             baseSpec: BrushControlSpecs.resolve('softness.baseValue'),
             onChanged: (next) =>
                 (current) => current.copyWith(softness: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'dabsPerBasicRadius',
+            label: 'Dabs / Basic Radius',
+            value: settings.dabsPerBasicRadius,
+            specId: 'dabsPerBasicRadius',
+            set: (current, next) => current.copyWith(dabsPerBasicRadius: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'dabsPerActualRadius',
+            label: 'Dabs / Actual Radius',
+            value: settings.dabsPerActualRadius,
+            specId: 'dabsPerActualRadius',
+            set: (current, next) =>
+                current.copyWith(dabsPerActualRadius: next),
+          ),
+          brushFloat(
+            ref,
+            fieldId: 'dabsPerSecond',
+            label: 'Dabs / Second',
+            value: settings.dabsPerSecond,
+            specId: 'dabsPerSecond',
+            set: (current, next) => current.copyWith(dabsPerSecond: next),
           ),
           BrushFloatField(
             fieldId: 'sharpnessThreshold',

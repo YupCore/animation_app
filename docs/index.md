@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (126): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (128): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (94): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (45): repo guidance and generated project index
@@ -35,8 +35,8 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (126)
-  - `assets/` (42)
+- `EngineCore/` (128)
+  - `assets/` (44)
     - `brush_resources/` (37)
     - `shaders/` (4)
       - `brush.frag`
@@ -45,6 +45,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `composite.vert`
     - `textures/` (1)
       - `noise.png`
+    - `e) Marker Dry.xml`
+    - `e)_Marker_Medium_(mypaint).myb`
   - `include/` (25)
     - `rendering/` (10)
       - `gl/` (8)
@@ -79,31 +81,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `io/` (1)
       - `animated_brush_tip_loader.h`
     - `engine_api.h`
-  - `src/` (17)
-    - `rendering/` (9)
-      - `gl/` (7)
-        - `framebuffer.cpp`
-        - `gl_resource.cpp`
-        - `mesh.cpp`
-        - `shader.cpp`
-        - `texture.cpp`
-        - `texture_array.cpp`
-        - `uniform_buffer.cpp`
-      - `canvas.cpp`
-      - `renderer.cpp`
-    - `brush_engine/` (2)
-      - `brush.cpp`
-      - `parameter_curve.cpp`
-    - `utils/` (2)
-      - `icon_lib.cpp`
-      - `zip_util.cpp`
-    - `assets/` (1)
-      - `asset_resolver.cpp`
-    - `io/` (1)
-      - `animated_brush_tip_loader.cpp`
-    - `third_party/` (1)
-      - `stb_impl.cpp`
-    - `engine_api.cpp`
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`
@@ -129,6 +106,43 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `lpng1653`
     - `miniaudio`
     - `zlib`
+  - `src/` (16)
+    - `rendering/` (9)
+      - `gl/` (7)
+        - `framebuffer.cpp`
+        - `gl_resource.cpp`
+        - `mesh.cpp`
+        - `shader.cpp`
+        - `texture.cpp`
+        - `texture_array.cpp`
+        - `uniform_buffer.cpp`
+      - `canvas.cpp`
+      - `renderer.cpp`
+    - `utils/` (2)
+      - `icon_lib.cpp`
+      - `zip_util.cpp`
+    - `assets/` (1)
+      - `asset_resolver.cpp`
+    - `brush_engine/` (1)
+      - `parameter_curve.cpp`
+    - `io/` (1)
+      - `animated_brush_tip_loader.cpp`
+    - `third_party/` (1)
+      - `stb_impl.cpp`
+    - `engine_api.cpp`
+  - `tests/` (12)
+    - `CMakeLists.txt`
+    - `asset_uri_test.cpp`
+    - `bridge_serialization_test.cpp`
+    - `compression_test.cpp`
+    - `engine_input_batch_test.cpp`
+    - `engine_status_test.cpp`
+    - `gl_error_stub.cpp`
+    - `gl_integration_test.cpp`
+    - `parameter_curve_test.cpp`
+    - `utilities_test.cpp`
+    - `wgl_test_context.cpp`
+    - `wgl_test_context.h`
   - `scripts/` (11)
     - `base64-convert.py`
     - `check_brush_resources.py`
@@ -141,18 +155,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `preset_extractor.py`
     - `view_hose.py`
     - `web_qr.png`
-  - `tests/` (11)
-    - `CMakeLists.txt`
-    - `asset_uri_test.cpp`
-    - `bridge_serialization_test.cpp`
-    - `compression_test.cpp`
-    - `engine_input_batch_test.cpp`
-    - `engine_status_test.cpp`
-    - `gl_error_stub.cpp`
-    - `gl_integration_test.cpp`
-    - `parameter_curve_test.cpp`
-    - `wgl_test_context.cpp`
-    - `wgl_test_context.h`
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`

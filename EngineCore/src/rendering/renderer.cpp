@@ -330,7 +330,14 @@ namespace AnimationAPP
                 m_penPressure    = m_smoothPressure;
             }
             if (!m_isDrawing) {
-                m_canvas->beginStroke(StrokePoint(glm::vec2(canvasX, canvasY), m_penPressure, m_penTilt, now));
+                m_canvas->beginStroke(StrokePoint(
+                    glm::vec2(canvasX, canvasY),
+                    m_penPressure,
+                    m_penTilt,
+                    event.orientation_radians,
+                    event.tilt_radians,
+                    event.input_flags,
+                    now));
                 m_frameDirty = true;
                 m_isDrawing = true;
             }
@@ -347,7 +354,14 @@ namespace AnimationAPP
                 m_penPressure    = m_smoothPressure;
             }
             if (m_isDrawing && m_penDown) {
-                m_canvas->continueStroke(StrokePoint(glm::vec2(canvasX, canvasY), m_penPressure, m_penTilt, now), dt);
+                m_canvas->continueStroke(StrokePoint(
+                    glm::vec2(canvasX, canvasY),
+                    m_penPressure,
+                    m_penTilt,
+                    event.orientation_radians,
+                    event.tilt_radians,
+                    event.input_flags,
+                    now), dt);
                 m_frameDirty = true;
             } else {
                 m_canvas->updateHoverPosition(glm::vec2(canvasX, canvasY), now);

@@ -28,6 +28,7 @@ Widget _buildRotationScatterMirrorBrushSection(
     (s) => (
       angle: s.angle,
       rotationMode: s.rotationMode,
+      rotationSmoothingSeconds: s.rotationSmoothingSeconds,
       rotationAmount: s.rotationAmount,
       scatter: s.scatter,
       mirror: s.mirror,
@@ -59,6 +60,20 @@ Widget _buildRotationScatterMirrorBrushSection(
           onChanged: (next) => brushPanelUpdate(
             ref,
             (current) => current.copyWith(rotationMode: next),
+          ),
+        ),
+        BrushFloatField(
+          fieldId: 'rotation-smoothing-seconds',
+          label: 'Rotation Smoothing (s)',
+          value: settings.rotationSmoothingSeconds,
+          spec: BrushControlSpecs.resolve('rotationSmoothingSeconds'),
+          onChanged: (next) => brushPanelUpdateDebounced(
+            ref,
+            (current) => current.copyWith(rotationSmoothingSeconds: next),
+          ),
+          onChangeCommitted: (next) => brushPanelUpdate(
+            ref,
+            (current) => current.copyWith(rotationSmoothingSeconds: next),
           ),
         ),
         brushPanelParam(

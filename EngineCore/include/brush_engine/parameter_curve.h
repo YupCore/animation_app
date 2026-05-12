@@ -3,7 +3,6 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
-#include <nlohmann/json_fwd.hpp>
 
 namespace zpp::serializer {
 class access;
@@ -87,10 +86,6 @@ public:
     static void serialize(Archive& archive, Self& self) {
         archive(self.m_points);
     }
-
-    // JSON serialization (implemented in brush.cpp)
-    friend void to_json(nlohmann::json& j, const ParameterCurve& c);
-    friend void from_json(const nlohmann::json& j, ParameterCurve& c);
 
 private:
     std::vector<CurvePoint> m_points;

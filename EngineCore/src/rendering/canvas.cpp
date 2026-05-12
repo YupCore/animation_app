@@ -1,13 +1,12 @@
-﻿#include <cmath>
+#include <cmath>
 #include <utility>
 #include <algorithm>
 #include <fstream>
+#include <limits>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
 #include <stb_image.h>
 #include <cstdlib>
-#include <nlohmann/json.hpp>
-using json = nlohmann::json;
 
 #include "platform/log.h"
 #include "rendering/canvas.h"
@@ -50,6 +49,7 @@ namespace AnimationAPP {
         , m_smoothedSpeed(std::exchange(other.m_smoothedSpeed, 0.0f))
         , m_smoothedStrokeAngle(std::exchange(other.m_smoothedStrokeAngle, 0.0f))
         , m_hasSmoothedStrokeAngle(std::exchange(other.m_hasSmoothedStrokeAngle, false))
+        , m_lastRotationSampleTime(std::exchange(other.m_lastRotationSampleTime, 0.0))
         , m_strokeTotalDistance(std::exchange(other.m_strokeTotalDistance, 0.0f))
         , m_strokeStamps(std::move(other.m_strokeStamps))
         , m_preStrokeVelocity(std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f)))
@@ -59,6 +59,7 @@ namespace AnimationAPP {
         , m_firstStampDeferred(std::exchange(other.m_firstStampDeferred, false))
         , m_deferredFirstPoint(other.m_deferredFirstPoint)
         , m_finishingStroke(std::exchange(other.m_finishingStroke, false))
+        , m_hasMovementSinceTimedDab(std::exchange(other.m_hasMovementSinceTimedDab, false))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
@@ -91,6 +92,7 @@ namespace AnimationAPP {
             m_smoothedSpeed = std::exchange(other.m_smoothedSpeed, 0.0f);
             m_smoothedStrokeAngle = std::exchange(other.m_smoothedStrokeAngle, 0.0f);
             m_hasSmoothedStrokeAngle = std::exchange(other.m_hasSmoothedStrokeAngle, false);
+            m_lastRotationSampleTime = std::exchange(other.m_lastRotationSampleTime, 0.0);
             m_strokeTotalDistance = std::exchange(other.m_strokeTotalDistance, 0.0f);
             m_strokeStamps = std::move(other.m_strokeStamps);
             m_preStrokeVelocity = std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f));
@@ -100,6 +102,7 @@ namespace AnimationAPP {
             m_firstStampDeferred = std::exchange(other.m_firstStampDeferred, false);
             m_deferredFirstPoint = other.m_deferredFirstPoint;
             m_finishingStroke = std::exchange(other.m_finishingStroke, false);
+            m_hasMovementSinceTimedDab = std::exchange(other.m_hasMovementSinceTimedDab, false);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
@@ -355,7 +358,7 @@ namespace AnimationAPP {
         //   [3]   RotationPacked  (uint: mainRot[16] | maskRot[16], 4 bytes)
         //   [4]   OpacityFlow     (uint: opacity[16] | flow[16], 4 bytes)
         //   [5]   AspectMaskScale (uint: aspect[16] | maskScale[16], 4 bytes)
-        //   [6]   PackedFlags     (uint: layerIdx[8] | maskLayerIdx[8] | flipH[1] | flipV[1] | reserved[14], 4 bytes)
+        //   [6]   PackedFlags     (uint: layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1], 4 bytes)
         // ============================================================================
         
         constexpr std::size_t stride = 7 * sizeof(uint32_t);  // 28 bytes
@@ -423,6 +426,16 @@ namespace AnimationAPP {
             m_brushSettings.colorDynamics.saturation.baseValue,
             m_brushSettings.colorDynamics.value.baseValue
         );
+        settings.bufferUniformTipShape0 = glm::vec4(
+            m_brushSettings.hfade,
+            m_brushSettings.vfade,
+            m_brushSettings.density,
+            m_brushSettings.randomness);
+        settings.bufferUniformTipShape1 = glm::vec4(
+            m_brushSettings.superellipsePower,
+            m_brushSettings.spikeCount,
+            m_brushSettings.spikeDepth,
+            static_cast<float>(m_brushSettings.dabShape));
 
         // TypedUniformBuffer handles caching and dirty range tracking automatically
         m_brushSettingsUBO->update(settings);
@@ -469,6 +482,45 @@ namespace AnimationAPP {
 
     static float normalizeSpeed(float speed) {
         return speed / (speed + SPEED_NORMALIZE_FACTOR);
+    }
+
+    static float filterAngleRadians(float previous, float current, float alpha) {
+        const float wrappedDelta = std::remainder(
+            current - previous,
+            static_cast<float>(TWO_PI));
+        return previous + wrappedDelta * glm::clamp(alpha, 0.0f, 1.0f);
+    }
+
+    static float computeMovementSpacingPx(
+        float legacySpacingValue,
+        float baseSizePx,
+        float actualSizePx,
+        float dabsPerBasicRadius,
+        float dabsPerActualRadius,
+        float curvatureSpacingFactor) {
+        float spacing = std::numeric_limits<float>::infinity();
+
+        if (legacySpacingValue > 0.0f) {
+            spacing = std::min(
+                spacing,
+                std::max(1.0f, actualSizePx * legacySpacingValue));
+        }
+        if (dabsPerBasicRadius > 0.0f) {
+            spacing = std::min(
+                spacing,
+                std::max(1.0f, (baseSizePx * 0.5f) / dabsPerBasicRadius));
+        }
+        if (dabsPerActualRadius > 0.0f) {
+            spacing = std::min(
+                spacing,
+                std::max(1.0f, (actualSizePx * 0.5f) / dabsPerActualRadius));
+        }
+
+        if (!std::isfinite(spacing)) {
+            spacing = std::max(1.0f, actualSizePx * std::max(legacySpacingValue, 0.01f));
+        }
+
+        return spacing * glm::clamp(curvatureSpacingFactor, 0.1f, 1.0f);
     }
 
     static float computeSampleSpacingAlpha(float baseAlpha, float sampleDistance, float brushSize) {
@@ -551,7 +603,22 @@ namespace AnimationAPP {
 
     void Canvas::updateAirbrush(double currentTime)
     {
-        double interval = 1.0 / m_brushSettings.airbrush.rate;
+        const float rate = std::max(
+            m_brushSettings.dabsPerSecond,
+            m_brushSettings.airbrush.enabled ? m_brushSettings.airbrush.rate : 0.0f);
+        if (rate <= 0.0f) {
+            return;
+        }
+
+        const bool timeSpacingActive = m_brushSettings.dabsPerSecond > 0.0f;
+        const bool canStationaryBuild = timeSpacingActive ||
+            m_brushSettings.airbrush.ignoreSpacing ||
+            m_hasMovementSinceTimedDab;
+        if (!canStationaryBuild) {
+            return;
+        }
+
+        double interval = 1.0 / static_cast<double>(rate);
 
         if (m_lastAirbrushTime == 0.0) {
             m_lastAirbrushTime = currentTime;
@@ -573,8 +640,16 @@ namespace AnimationAPP {
                 }
             }
 
-            emitStamp(p.position, p.pressure, 0.0f, tiltMag, m_strokeTotalDistance, strokeAngle);
+            emitStamp(
+                p.position,
+                p.pressure,
+                0.0f,
+                tiltMag,
+                m_strokeTotalDistance,
+                strokeAngle,
+                &p);
             m_lastAirbrushTime += interval;
+            m_hasMovementSinceTimedDab = false;
         }
     }
 
@@ -726,6 +801,7 @@ namespace AnimationAPP {
         m_smoothedSpeed = 0.0f;
         m_smoothedStrokeAngle = 0.0f;
         m_hasSmoothedStrokeAngle = false;
+        m_lastRotationSampleTime = 0.0;
         m_strokeTotalDistance = 0.0f;
         m_strokeStamps.clear();
         m_currentStroke.clear();
@@ -733,6 +809,7 @@ namespace AnimationAPP {
         m_firstStampDeferred = false;
         m_finishingStroke = false;
         m_lastAirbrushTime = 0.0;  // Reset airbrush timer
+        m_hasMovementSinceTimedDab = false;
         m_lastRenderedStamp = 0;   // Reset for Conditional Single Storage
         m_needsFadeOut = false;
         // Reset dirty rect to invalid state
@@ -756,6 +833,7 @@ namespace AnimationAPP {
         m_filteredPos = point.position;
 
         m_currentStroke.push_back(point);
+        m_lastStrokePoint = point;
         m_isDrawing = true;
         
         // Cache fade-out need for Conditional Single Storage optimization
@@ -765,10 +843,9 @@ namespace AnimationAPP {
                         (m_brushSettings.opacityFade.forceFadeOut && 
                          std::abs(m_brushSettings.opacityFade.end - 1.0f) > 0.001f);
         
-        // For StrokeDirection mode: ALWAYS defer the first stamp until we have
-        // actual stroke points to determine direction. Pre-stroke velocity is 
-        // unreliable since users often hover in one direction then draw in another.
-        if (m_brushSettings.rotationMode == RotationMode::StrokeDirection) {
+        // For direction-driven rotation modes: defer first stamp until a tangent exists.
+        if (m_brushSettings.rotationMode == RotationMode::StrokeDirection ||
+            m_brushSettings.rotationMode == RotationMode::DrawingAngle) {
             m_firstStampDeferred = true;
             m_deferredFirstPoint = point;
         } else {
@@ -776,7 +853,7 @@ namespace AnimationAPP {
         }
     }
 
-    float Canvas::emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle)
+    float Canvas::emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle, const StrokePoint* sourcePoint)
     {
         // === Core dynamics ===
         float pressureSize = m_brushSettings.size.compute(getInputValue(m_brushSettings.size.source, pressure, speed, tiltMag));
@@ -819,25 +896,50 @@ namespace AnimationAPP {
         float finalAspect = tiltAspect * dynamicRatio;
         
         // === Rotation ===
-        float baseRot = m_brushSettings.angle;
-        if (m_brushSettings.rotationMode == RotationMode::Random) {
-            baseRot += Utilities::randomFloat() * TWO_PI;
-        }
-        else if (m_brushSettings.rotationMode == RotationMode::StrokeDirection) {
-            baseRot += strokeAngle;
-            if (m_brushSettings.precision.autoSmoothing && finalAspect < 0.75f) {
-                if (m_hasSmoothedStrokeAngle) {
-                    const float delta = std::remainder(
-                        baseRot - m_smoothedStrokeAngle,
-                        static_cast<float>(TWO_PI));
-                    const float elongation = glm::clamp((0.75f - finalAspect) / 0.65f, 0.0f, 1.0f);
-                    const float alpha = glm::mix(0.42f, 0.18f, elongation);
-                    baseRot = m_smoothedStrokeAngle + delta * alpha;
+        float sensorAngle = 0.0f;
+        switch (m_brushSettings.rotationMode) {
+            case RotationMode::Random:
+                sensorAngle = Utilities::randomFloat() * static_cast<float>(TWO_PI);
+                break;
+            case RotationMode::StrokeDirection:
+                sensorAngle = strokeAngle;
+                break;
+            case RotationMode::DrawingAngle: {
+                sensorAngle = strokeAngle;
+                const float smoothSeconds = std::max(0.0f, m_brushSettings.rotationSmoothingSeconds);
+                if (smoothSeconds > 0.0f && sourcePoint != nullptr) {
+                    if (!m_hasSmoothedStrokeAngle || m_lastRotationSampleTime <= 0.0) {
+                        m_smoothedStrokeAngle = sensorAngle;
+                        m_hasSmoothedStrokeAngle = true;
+                    } else {
+                        const double dtSeconds = std::max(0.0, sourcePoint->timestamp - m_lastRotationSampleTime);
+                        const float alpha = static_cast<float>(
+                            1.0 - std::exp(-dtSeconds / static_cast<double>(smoothSeconds)));
+                        m_smoothedStrokeAngle = filterAngleRadians(
+                            m_smoothedStrokeAngle,
+                            sensorAngle,
+                            alpha);
+                    }
+                    m_lastRotationSampleTime = sourcePoint->timestamp;
+                    sensorAngle = m_smoothedStrokeAngle;
                 }
-                m_smoothedStrokeAngle = baseRot;
-                m_hasSmoothedStrokeAngle = true;
+                break;
             }
+            case RotationMode::Ascension:
+                if (sourcePoint != nullptr &&
+                    (sourcePoint->inputFlags & ENGINE_POINTER_INPUT_FLAG_HAS_ORIENTATION_RADIANS) != 0u) {
+                    sensorAngle = sourcePoint->orientationRadians;
+                } else {
+                    sensorAngle = std::atan2(
+                        glm::radians(sourcePoint ? sourcePoint->tilt.y : 0.0f),
+                        glm::radians(sourcePoint ? sourcePoint->tilt.x : 0.0f));
+                }
+                break;
+            case RotationMode::Fixed:
+            default:
+                break;
         }
+        float baseRot = m_brushSettings.angle + sensorAngle;
 
         // Apply rotation dynamics
         float rotAmountInput = getInputValue(m_brushSettings.rotationAmount.source, pressure, speed, tiltMag);
@@ -984,6 +1086,8 @@ namespace AnimationAPP {
             }
         }
 
+        const std::uint16_t dabSeed = static_cast<std::uint16_t>(rand() & 0x3FFF);
+
         // === Conditional Single Storage ===
         // When fade-out is enabled: store ONLY to m_strokeStamps (will generate instance data in update())
         // When fade-out is disabled: store ONLY to m_instanceData (fast path, no duplication)
@@ -1002,6 +1106,7 @@ namespace AnimationAPP {
                 maskLayerIndex,
                 maskScale,
                 maskRotation,
+                dabSeed,
                 distance
             });
         } else {
@@ -1012,7 +1117,7 @@ namespace AnimationAPP {
                 finalOpacity, finalFlow,
                 finalAspect, maskScale,
                 layerIndex, maskLayerIndex,
-                flipH, flipV);
+                flipH, flipV, dabSeed);
         }
 
         return finalSize;
@@ -1080,6 +1185,12 @@ namespace AnimationAPP {
             }
         }
 
+        if (!m_currentStroke.empty()) {
+            const float moveDistance = glm::distance(m_currentStroke.back().position, p.position);
+            if (moveDistance > 0.01f) {
+                m_hasMovementSinceTimedDab = true;
+            }
+        }
         m_currentStroke.push_back(p);
 
         // Store for airbrush mode
@@ -1106,7 +1217,8 @@ namespace AnimationAPP {
         m_instanceData.clear();
 
         // === Airbrush Mode: Emit extra stamps when stationary ===
-        if (m_brushSettings.airbrush.enabled && m_currentStroke.size() > 0) {
+        if ((m_brushSettings.airbrush.enabled || m_brushSettings.dabsPerSecond > 0.0f) &&
+            m_currentStroke.size() > 0) {
             updateAirbrush(m_lastStrokePoint.timestamp);
         }
 
@@ -1134,7 +1246,7 @@ namespace AnimationAPP {
                             currentSpeed = normalizeSpeed(calculateSpeed(m_currentStroke[0], m_currentStroke[1]));
                         }
                         
-                        emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle);
+                        emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle, &m_deferredFirstPoint);
                         m_firstStampDeferred = false;
                     }
                 }
@@ -1148,7 +1260,7 @@ namespace AnimationAPP {
                         
                         float currentSpeed = normalizeSpeed(calculateSpeed(m_currentStroke[0], m_currentStroke[1]));
                         
-                        emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle);
+                        emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle, &m_deferredFirstPoint);
                         m_firstStampDeferred = false;
                     }
                 }
@@ -1163,7 +1275,7 @@ namespace AnimationAPP {
                         direction = glm::vec2(1.0f, 0.0f);
                     }
                     float strokeAngle = std::atan2(direction.y, direction.x);
-                    emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle);
+                    emitStamp(m_deferredFirstPoint.position, m_deferredFirstPoint.pressure, currentSpeed, glm::length(m_deferredFirstPoint.tilt), 0.0f, strokeAngle, &m_deferredFirstPoint);
                     m_firstStampDeferred = false;
                 }
             } else {
@@ -1173,7 +1285,7 @@ namespace AnimationAPP {
                 if (m_currentStroke.size() > 1) {
                     currentSpeed = normalizeSpeed(calculateSpeed(m_currentStroke[0], m_currentStroke[1]));
                 }
-                emitStamp(p.position, p.pressure, currentSpeed, glm::length(p.tilt), 0.0f, 0.0f);
+                emitStamp(p.position, p.pressure, currentSpeed, glm::length(p.tilt), 0.0f, 0.0f, &p);
             }
         }
 
@@ -1237,10 +1349,17 @@ namespace AnimationAPP {
             float segmentStartDistance = m_strokeTotalDistance;
 
             // Dynamic Spacing: Calculate initial spacing based on input
-            float startSizeVal = m_brushSettings.size.compute(m_brushSettings.size.source == InputSource::Speed ? speed1 : startPressure);
+            float startSizeVal = m_brushSettings.size.compute(
+                getInputValue(m_brushSettings.size.source, startPressure, speed1, glm::length(startTilt)));
             float spacingInput = getInputValue(m_brushSettings.spacing.source, startPressure, speed1, 0.0f);
             float spacingValue = m_brushSettings.spacing.compute(spacingInput);
-            float currentSpacing = std::max(1.0f, startSizeVal * spacingValue);
+            float currentSpacing = computeMovementSpacingPx(
+                spacingValue,
+                m_brushSettings.size.baseValue,
+                startSizeVal,
+                m_brushSettings.dabsPerBasicRadius,
+                m_brushSettings.dabsPerActualRadius,
+                1.0f);
 
             float invSegmentLength = 1.0f / segmentLength;
             float d = currentSpacing - m_distanceRemainder;
@@ -1282,14 +1401,26 @@ namespace AnimationAPP {
 
                 glm::vec2 tilt = glm::mix(startTilt, endTilt, t);
                 float tiltMag = glm::length(tilt);
+                const float orientation = glm::mix(p1.orientationRadians, p2.orientationRadians, t);
+                const float tiltRadians = glm::mix(p1.tiltRadians, p2.tiltRadians, t);
+                const std::uint32_t inputFlags = p1.inputFlags | p2.inputFlags;
+                const double sampleTimestamp =
+                    p1.timestamp + (p2.timestamp - p1.timestamp) * static_cast<double>(t);
+                StrokePoint samplePoint(
+                    pos,
+                    pressure,
+                    tilt,
+                    orientation,
+                    tiltRadians,
+                    inputFlags,
+                    sampleTimestamp);
 
                 // Calculate distance from stroke start for this stamp
                 float stampDistance = segmentStartDistance + d;
 
-                float finalSize = emitStamp(pos, pressure, currentSpeedT, tiltMag, stampDistance, tangentAngle);
-
                 // Calculate curvature at this point for adaptive spacing
                 float curvature = computeCurvature(A, B, C, t);
+                float finalSize = emitStamp(pos, pressure, currentSpeedT, tiltMag, stampDistance, tangentAngle, &samplePoint);
                 
                 // Apply curvature-based spacing reduction for elongated brushes
                 // This prevents banding on tight turns by placing more stamps on curves
@@ -1302,8 +1433,13 @@ namespace AnimationAPP {
                 // Update spacing for the next dot based on current input and curvature
                 float stampSpacingInput = getInputValue(m_brushSettings.spacing.source, pressure, currentSpeedT, tiltMag);
                 float stampSpacingValue = m_brushSettings.spacing.compute(stampSpacingInput);
-                float baseSpacing = std::max(1.0f, finalSize * stampSpacingValue);
-                currentSpacing = baseSpacing * curvatureSpacingFactor;
+                currentSpacing = computeMovementSpacingPx(
+                    stampSpacingValue,
+                    m_brushSettings.size.baseValue,
+                    finalSize,
+                    m_brushSettings.dabsPerBasicRadius,
+                    m_brushSettings.dabsPerActualRadius,
+                    curvatureSpacingFactor);
 
                 lastD = d;
                 d += currentSpacing;
@@ -1326,7 +1462,7 @@ namespace AnimationAPP {
                     s.opacity, s.flow,
                     s.aspect, s.maskScale,
                     s.layerIndex, s.maskLayerIndex,
-                    s.flipH, s.flipV);
+                    s.flipH, s.flipV, s.seed);
             }
             m_lastRenderedStamp = m_strokeStamps.size();
         }
@@ -1395,7 +1531,7 @@ namespace AnimationAPP {
                     stamp.opacity * opacityFadeMult, stamp.flow,
                     stamp.aspect, stamp.maskScale,
                     stamp.layerIndex, stamp.maskLayerIndex,
-                    stamp.flipH, stamp.flipV);
+                    stamp.flipH, stamp.flipV, stamp.seed);
             }
 
             int totalInstances = static_cast<int>(m_instanceData.size()) / PACKED_STAMP_SIZE;
@@ -2024,3 +2160,4 @@ namespace AnimationAPP {
         ENGINE_LOG("Canvas backed up to RAM (%zu bytes)", neededSize);
     }
 } // namespace AnimationAPP
+

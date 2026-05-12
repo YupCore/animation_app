@@ -11,7 +11,7 @@ precision highp int;
 //   [3]   RotationPacked  (uint: mainRot[16] | maskRot[16], 4 bytes)
 //   [4]   OpacityFlow     (uint: opacity[16] | flow[16], 4 bytes)
 //   [5]   AspectMaskScale (uint: aspect[16] | maskScale[16], 4 bytes)
-//   [6]   PackedFlags     (uint: layerIdx[8] | maskLayerIdx[8] | flipH[1] | flipV[1] | reserved[14], 4 bytes)
+//   [6]   PackedFlags     (uint: layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1], 4 bytes)
 // ============================================================================
 
 layout(location = 0) in vec2 aInstancePos;
@@ -19,7 +19,7 @@ layout(location = 1) in float aInstanceSize;
 layout(location = 2) in uint aRotationPacked;    // Packed: [mainRot:16][maskRot:16] as snorm16
 layout(location = 3) in uint aOpacityFlow;       // Packed: [opacity:16][flow:16] as unorm16
 layout(location = 4) in uint aAspectMaskScale;   // Packed: [aspect:16][maskScale:16] as fixed4.12
-layout(location = 5) in uint aPackedFlags;       // Packed: [layerIdx:8][maskLayerIdx:8][flipH:1][flipV:1][reserved:14]
+layout(location = 5) in uint aPackedFlags;       // Packed: [layerIdx:8][maskLayerIdx:8][seed:14][flipH:1][flipV:1]
 
 uniform mat4 uProjection;
 
@@ -34,6 +34,7 @@ flat out float vFlipV;
 flat out float vMaskLayerIndex;
 out vec2 vMaskOffset;
 flat out float vMaskScale;
+flat out float vDabSeed;
 
 flat out float vFlow;
 
@@ -68,6 +69,7 @@ void main()
     // === Unpack flags ===
     float aLayerIndex = float((aPackedFlags >> 24u) & 0xFFu);
     float aMaskLayerIndex = float((aPackedFlags >> 16u) & 0xFFu);
+    float aDabSeed = float((aPackedFlags >> 2u) & 0x3FFFu);
     float aFlipH = float((aPackedFlags >> 1u) & 0x1u);
     float aFlipV = float(aPackedFlags & 0x1u);
 
@@ -102,6 +104,7 @@ void main()
     vMaskOffset = maskRot * (offset * aMaskScale);
     vMaskLayerIndex = aMaskLayerIndex;
     vMaskScale = aMaskScale;
+    vDabSeed = aDabSeed;
 
     gl_Position = uProjection * vec4(worldPos, 0.0, 1.0);
 }

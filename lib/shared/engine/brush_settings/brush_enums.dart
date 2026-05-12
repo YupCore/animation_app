@@ -53,9 +53,21 @@ enum InputSource {
 enum RotationMode {
   fixed(0),
   random(1),
-  strokeDirection(2);
+  strokeDirection(2),
+  drawingAngle(3),
+  ascension(4);
 
   const RotationMode(this.value);
+  final int value;
+}
+
+enum DabShape {
+  ellipse(0),
+  rect(1),
+  superellipse(2),
+  spikes(3);
+
+  const DabShape(this.value);
   final int value;
 }
 

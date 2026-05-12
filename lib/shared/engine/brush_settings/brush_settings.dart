@@ -26,6 +26,18 @@ class BrushSettings {
     this.spacing = const ParameterSettings(baseValue: 0.1),
     this.ratio = const ParameterSettings(baseValue: 1.0),
     this.softness = const ParameterSettings(baseValue: 0.0),
+    this.dabShape = DabShape.ellipse,
+    this.hfade = 1.0,
+    this.vfade = 1.0,
+    this.density = 1.0,
+    this.randomness = 0.0,
+    this.superellipsePower = 2.0,
+    this.spikeCount = 5.0,
+    this.spikeDepth = 0.5,
+    this.dabsPerBasicRadius = 0.0,
+    this.dabsPerActualRadius = 0.0,
+    this.dabsPerSecond = 0.0,
+    this.rotationSmoothingSeconds = 0.0,
     this.sharpnessThreshold = 0.0,
     this.angle = 0.0,
     this.rotationMode = RotationMode.fixed,
@@ -58,6 +70,18 @@ class BrushSettings {
   final ParameterSettings spacing;
   final ParameterSettings ratio;
   final ParameterSettings softness;
+  final DabShape dabShape;
+  final double hfade;
+  final double vfade;
+  final double density;
+  final double randomness;
+  final double superellipsePower;
+  final double spikeCount;
+  final double spikeDepth;
+  final double dabsPerBasicRadius;
+  final double dabsPerActualRadius;
+  final double dabsPerSecond;
+  final double rotationSmoothingSeconds;
   final double sharpnessThreshold;
   final double angle;
   final RotationMode rotationMode;
@@ -90,6 +114,18 @@ class BrushSettings {
     ParameterSettings? spacing,
     ParameterSettings? ratio,
     ParameterSettings? softness,
+    DabShape? dabShape,
+    double? hfade,
+    double? vfade,
+    double? density,
+    double? randomness,
+    double? superellipsePower,
+    double? spikeCount,
+    double? spikeDepth,
+    double? dabsPerBasicRadius,
+    double? dabsPerActualRadius,
+    double? dabsPerSecond,
+    double? rotationSmoothingSeconds,
     double? sharpnessThreshold,
     double? angle,
     RotationMode? rotationMode,
@@ -122,6 +158,19 @@ class BrushSettings {
       spacing: spacing ?? this.spacing,
       ratio: ratio ?? this.ratio,
       softness: softness ?? this.softness,
+      dabShape: dabShape ?? this.dabShape,
+      hfade: hfade ?? this.hfade,
+      vfade: vfade ?? this.vfade,
+      density: density ?? this.density,
+      randomness: randomness ?? this.randomness,
+      superellipsePower: superellipsePower ?? this.superellipsePower,
+      spikeCount: spikeCount ?? this.spikeCount,
+      spikeDepth: spikeDepth ?? this.spikeDepth,
+      dabsPerBasicRadius: dabsPerBasicRadius ?? this.dabsPerBasicRadius,
+      dabsPerActualRadius: dabsPerActualRadius ?? this.dabsPerActualRadius,
+      dabsPerSecond: dabsPerSecond ?? this.dabsPerSecond,
+      rotationSmoothingSeconds:
+          rotationSmoothingSeconds ?? this.rotationSmoothingSeconds,
       sharpnessThreshold: sharpnessThreshold ?? this.sharpnessThreshold,
       angle: angle ?? this.angle,
       rotationMode: rotationMode ?? this.rotationMode,
@@ -156,6 +205,18 @@ class BrushSettings {
     BrushSettingsBridgeKeys.spacing: spacing.toMap(),
     BrushSettingsBridgeKeys.ratio: ratio.toMap(),
     BrushSettingsBridgeKeys.softness: softness.toMap(),
+    BrushSettingsBridgeKeys.dabShape: dabShape.value,
+    BrushSettingsBridgeKeys.hfade: hfade,
+    BrushSettingsBridgeKeys.vfade: vfade,
+    BrushSettingsBridgeKeys.density: density,
+    BrushSettingsBridgeKeys.randomness: randomness,
+    BrushSettingsBridgeKeys.superellipsePower: superellipsePower,
+    BrushSettingsBridgeKeys.spikeCount: spikeCount,
+    BrushSettingsBridgeKeys.spikeDepth: spikeDepth,
+    BrushSettingsBridgeKeys.dabsPerBasicRadius: dabsPerBasicRadius,
+    BrushSettingsBridgeKeys.dabsPerActualRadius: dabsPerActualRadius,
+    BrushSettingsBridgeKeys.dabsPerSecond: dabsPerSecond,
+    BrushSettingsBridgeKeys.rotationSmoothingSeconds: rotationSmoothingSeconds,
     BrushSettingsBridgeKeys.sharpnessThreshold: sharpnessThreshold,
     BrushSettingsBridgeKeys.angle: angle,
     BrushSettingsBridgeKeys.rotationMode: rotationMode.value,
@@ -189,6 +250,18 @@ class BrushSettings {
     spacing.writeTo(writer);
     ratio.writeTo(writer);
     softness.writeTo(writer);
+    writer.writeU32(dabShape.value);
+    writer.writeF32(hfade);
+    writer.writeF32(vfade);
+    writer.writeF32(density);
+    writer.writeF32(randomness);
+    writer.writeF32(superellipsePower);
+    writer.writeF32(spikeCount);
+    writer.writeF32(spikeDepth);
+    writer.writeF32(dabsPerBasicRadius);
+    writer.writeF32(dabsPerActualRadius);
+    writer.writeF32(dabsPerSecond);
+    writer.writeF32(rotationSmoothingSeconds);
     writer.writeF32(sharpnessThreshold);
     writer.writeF32(angle);
     writer.writeU32(rotationMode.value);
@@ -223,6 +296,18 @@ class BrushSettings {
       spacing: ParameterSettings.readFrom(reader),
       ratio: ParameterSettings.readFrom(reader),
       softness: ParameterSettings.readFrom(reader),
+      dabShape: _dabShapeFromValue(reader.readU32()),
+      hfade: reader.readF32(),
+      vfade: reader.readF32(),
+      density: reader.readF32(),
+      randomness: reader.readF32(),
+      superellipsePower: reader.readF32(),
+      spikeCount: reader.readF32(),
+      spikeDepth: reader.readF32(),
+      dabsPerBasicRadius: reader.readF32(),
+      dabsPerActualRadius: reader.readF32(),
+      dabsPerSecond: reader.readF32(),
+      rotationSmoothingSeconds: reader.readF32(),
       sharpnessThreshold: reader.readF32(),
       angle: reader.readF32(),
       rotationMode: _rotationModeFromValue(reader.readU32()),
@@ -305,6 +390,43 @@ class BrushSettings {
         source,
         BrushSettingsBridgeKeys.softness,
         fallbackValue: 0.0,
+      ),
+      dabShape: readEnumValue(
+        DabShape.values,
+        source[BrushSettingsBridgeKeys.dabShape],
+        (value) => value.value,
+        DabShape.ellipse,
+      ),
+      hfade: readDouble(source, BrushSettingsBridgeKeys.hfade, 1.0),
+      vfade: readDouble(source, BrushSettingsBridgeKeys.vfade, 1.0),
+      density: readDouble(source, BrushSettingsBridgeKeys.density, 1.0),
+      randomness: readDouble(source, BrushSettingsBridgeKeys.randomness, 0.0),
+      superellipsePower: readDouble(
+        source,
+        BrushSettingsBridgeKeys.superellipsePower,
+        2.0,
+      ),
+      spikeCount: readDouble(source, BrushSettingsBridgeKeys.spikeCount, 5.0),
+      spikeDepth: readDouble(source, BrushSettingsBridgeKeys.spikeDepth, 0.5),
+      dabsPerBasicRadius: readDouble(
+        source,
+        BrushSettingsBridgeKeys.dabsPerBasicRadius,
+        0.0,
+      ),
+      dabsPerActualRadius: readDouble(
+        source,
+        BrushSettingsBridgeKeys.dabsPerActualRadius,
+        0.0,
+      ),
+      dabsPerSecond: readDouble(
+        source,
+        BrushSettingsBridgeKeys.dabsPerSecond,
+        0.0,
+      ),
+      rotationSmoothingSeconds: readDouble(
+        source,
+        BrushSettingsBridgeKeys.rotationSmoothingSeconds,
+        0.0,
       ),
       sharpnessThreshold: readDouble(
         source,
@@ -398,4 +520,13 @@ AccumulationMode _accumulationModeFromValue(int value) {
     }
   }
   return AccumulationMode.normal;
+}
+
+DabShape _dabShapeFromValue(int value) {
+  for (final shape in DabShape.values) {
+    if (shape.value == value) {
+      return shape;
+    }
+  }
+  return DabShape.ellipse;
 }

@@ -147,7 +147,7 @@ class EngineService extends _$EngineService {
     BridgeTransportMetrics.instance.recordPointerEvent();
     _input.invokeMethod<void>(
       'pointerBatch',
-      EnginePointerInputBatchV1.encode([event]),
+      EnginePointerInputBatchV2.encode([event]),
     );
   }
 

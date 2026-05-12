@@ -26,6 +26,23 @@ String rotationModeName(RotationMode value) {
       return 'Random';
     case RotationMode.strokeDirection:
       return 'Stroke Direction';
+    case RotationMode.drawingAngle:
+      return 'Drawing Angle';
+    case RotationMode.ascension:
+      return 'Ascension';
+  }
+}
+
+String dabShapeName(DabShape value) {
+  switch (value) {
+    case DabShape.ellipse:
+      return 'Ellipse';
+    case DabShape.rect:
+      return 'Rect';
+    case DabShape.superellipse:
+      return 'Superellipse';
+    case DabShape.spikes:
+      return 'Spikes';
   }
 }
 

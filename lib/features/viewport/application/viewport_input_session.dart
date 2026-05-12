@@ -322,6 +322,14 @@ class ViewportInputSession {
     required PointerEvent event,
     required Offset canvasPoint,
   }) {
+    final orientationRadians = event.orientation;
+    final tiltRadians = event.tilt;
+    int inputFlags = 0;
+    if (event.kind == PointerDeviceKind.stylus ||
+        event.kind == PointerDeviceKind.invertedStylus) {
+      inputFlags |= enginePointerInputFlagHasOrientationRadians;
+      inputFlags |= enginePointerInputFlagHasTiltRadians;
+    }
     return EnginePointerEvent(
       type: type,
       kind: _kind(event.kind),
@@ -334,8 +342,11 @@ class ViewportInputSession {
       // azimuth. Decompose into X/Y tilt and convert to degrees.
       tiltX: event.tilt * math.cos(event.orientation) * (180.0 / math.pi),
       tiltY: event.tilt * math.sin(event.orientation) * (180.0 / math.pi),
+      orientationRadians: orientationRadians,
+      tiltRadians: tiltRadians,
       buttons: event.buttons,
       modifiers: 0,
+      inputFlags: inputFlags,
     );
   }
 
