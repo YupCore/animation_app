@@ -93,6 +93,7 @@ class EngineState {
 class EngineService extends _$EngineService {
   static const _lifecycle = MethodChannel('engine/lifecycle');
   static const _input = MethodChannel('engine/input');
+  static const _engineStatusOk = 0;
 
   @override
   EngineState build() => const EngineState.initial();
@@ -120,10 +121,11 @@ class EngineService extends _$EngineService {
 
   Future<void> resizeOutput(int width, int height) async {
     if (!state.initialized) return;
-    await _lifecycle.invokeMethod<void>('resize', {
+    final status = await _lifecycle.invokeMethod<int>('resize', {
       'width': width,
       'height': height,
     });
+    _throwIfEngineStatusFailed('resize', status);
   }
 
   @Deprecated('Use resizeOutput for viewport/output semantics.')
@@ -131,13 +133,15 @@ class EngineService extends _$EngineService {
 
   Future<void> save(String path) async {
     if (!state.initialized) return;
-    await _lifecycle.invokeMethod<void>('save', {'path': path});
+    final status = await _lifecycle.invokeMethod<int>('save', {'path': path});
+    _throwIfEngineStatusFailed('save', status);
     state = state.copyWith(currentFilePath: () => path);
   }
 
   Future<void> load(String path) async {
     if (!state.initialized) return;
-    await _lifecycle.invokeMethod<void>('load', {'path': path});
+    final status = await _lifecycle.invokeMethod<int>('load', {'path': path});
+    _throwIfEngineStatusFailed('load', status);
     state = state.copyWith(currentFilePath: () => path);
   }
 
@@ -248,5 +252,13 @@ class EngineService extends _$EngineService {
     if (!state.initialized) return;
     await _lifecycle.invokeMethod<void>('dispose');
     state = const EngineState.initial();
+  }
+
+  void _throwIfEngineStatusFailed(String operation, int? status) {
+    if (status == null || status == _engineStatusOk) return;
+    throw PlatformException(
+      code: 'ENGINE_STATUS_$status',
+      message: 'Engine $operation failed with status=$status',
+    );
   }
 }

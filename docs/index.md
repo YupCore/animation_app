@@ -11,11 +11,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `third_party/` (124)
-- `EngineCore/` (122): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (91): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (123): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (92): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (46): repo guidance and generated project index
+- `test/` (27): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
-- `test/` (26): Flutter widget and controller tests
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
 - `.codex/` (2)
@@ -98,7 +98,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `EngineCore/` (122)
+- `EngineCore/` (123)
   - `assets/` (42)
     - `brush_resources/` (37)
     - `shaders/` (4)
@@ -167,7 +167,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `vendor/` (16)
+  - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`
       - `stb_image_resize2.h`
@@ -181,6 +181,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
           - `...` (0 dirs, 1 files)
       - `src/` (1)
         - `glad.c`
+    - `serializer/` (1)
+      - `serializer.h`
     - `glm`
     - `googletest`
     - `imgui`
@@ -214,7 +216,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (91)
+- `lib/` (92)
   - `features/` (63)
     - `right_panel/` (30)
       - `presentation/` (25)
@@ -282,8 +284,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (26)
-    - `engine/` (13)
+  - `shared/` (27)
+    - `engine/` (14)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -294,6 +296,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `brush_settings.dart`
         - `brush_settings_codec.dart`
         - `brush_settings_keys.dart`
+      - `bridge_transport_metrics.dart`
       - `brush_settings.dart`
       - `brush_settings_service.dart`
       - `engine_input.dart`
@@ -351,9 +354,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-- `assets/` (26)
-  - `icons/` (26)
-- `test/` (26)
+- `test/` (27)
   - `features/` (21)
     - `right_panel/` (6)
       - `presentation/` (4)
@@ -394,9 +395,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_controller_test.dart`
       - `presentation/` (1)
         - `timeline_panel_widget_test.dart`
-  - `shared/` (2)
-    - `engine/` (2)
+  - `shared/` (3)
+    - `engine/` (3)
       - `brush_settings_test.dart`
+      - `engine_input_test.dart`
       - `engine_service_test.dart`
   - `test_helpers/` (1)
     - `app_harness.dart`
@@ -404,6 +406,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
+- `assets/` (26)
+  - `icons/` (26)
 - `android/` (19)
 - `windows/` (18)
   - `runner/` (15)

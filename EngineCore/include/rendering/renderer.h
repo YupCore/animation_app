@@ -67,8 +67,6 @@ public:
 
     Canvas* getCanvas() { return m_canvas.get(); }
 
-    EngineResponse handleCommand(int type, const char* payload, size_t payload_size);
-
 private:
     int m_viewportWidth  = 0;
     int m_viewportHeight = 0;
@@ -79,7 +77,6 @@ private:
     std::unique_ptr<Canvas> m_canvas;
     Framebuffer m_renderFBO;
     std::vector<uint8_t> m_readbackScratch;
-    std::vector<char> m_commandResponseScratch;
 
     bool  m_isDrawing       = false;
     float m_penPressure     = 1.0f;

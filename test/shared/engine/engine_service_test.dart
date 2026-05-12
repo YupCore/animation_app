@@ -107,6 +107,61 @@ void main() {
     );
   });
 
+  test('save/load reject nonzero engine status and keep previous path', () async {
+    var saveStatus = 0;
+    var loadStatus = 0;
+
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 99;
+        case 'save':
+          return saveStatus;
+        case 'load':
+          return loadStatus;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.save(r'D:\tmp\ok.animproj');
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\ok.animproj',
+    );
+
+    saveStatus = 3;
+    await expectLater(
+      service.save(r'D:\tmp\bad.animproj'),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\ok.animproj',
+    );
+
+    await service.load(r'D:\tmp\opened.animproj');
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\opened.animproj',
+    );
+
+    loadStatus = 3;
+    await expectLater(
+      service.load(r'D:\tmp\broken.animproj'),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(
+      container.read(engineServiceProvider).currentFilePath,
+      r'D:\tmp\opened.animproj',
+    );
+  });
+
   test('invokeEngineCommand exposes typed platform failure details', () async {
     messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
       switch (call.method) {
@@ -162,5 +217,29 @@ void main() {
     await service.init(640, 480);
     await service.resizeOutput(100, 100);
     expect(methods, containsAllInOrder(['init', 'resize']));
+  });
+
+  test('resizeOutput throws when engine status is nonzero', () async {
+    var resizeStatus = 0;
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      if (call.method == 'init') {
+        return 3;
+      }
+      if (call.method == 'resize') {
+        return resizeStatus;
+      }
+      return null;
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    resizeStatus = 2;
+    await expectLater(
+      service.resizeOutput(100, 100),
+      throwsA(isA<PlatformException>()),
+    );
   });
 }

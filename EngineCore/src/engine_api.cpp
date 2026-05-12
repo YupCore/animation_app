@@ -2,15 +2,163 @@
 #include "platform/log.h"
 #include "utils/utilities.h"
 #include "rendering/renderer.h"
+#include "core/constants.h"
 
+#include <algorithm>
+#include <filesystem>
 #include <string>
 #include <cstdint>
 #include <chrono>
+#include <cstring>
+#include <mutex>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace {
+
+namespace fs = std::filesystem;
+using json = nlohmann::json;
+
+std::mutex g_last_error_mutex;
+std::string g_last_error;
+thread_local std::vector<char> g_command_response_scratch;
+
+void SetLastError(const std::string& message) {
+    std::lock_guard<std::mutex> lock(g_last_error_mutex);
+    g_last_error = message;
+}
+
+void ClearLastError() {
+    std::lock_guard<std::mutex> lock(g_last_error_mutex);
+    g_last_error.clear();
+}
+
+EngineStatus ValidatePointerEvent(const EnginePointerEvent* event) {
+    if (!event) {
+        SetLastError("engine_post_movement: null event");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->size != sizeof(EnginePointerEvent)) {
+        SetLastError("engine_post_movement: invalid pointer event size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->version != ENGINE_POINTER_EVENT_VERSION_1) {
+        SetLastError("engine_post_movement: unsupported pointer event version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const EngineCommandType type, const char* payload, const size_t payload_size) {
+    EngineResponse response{};
+    response.statusCode = -1;
+
+    auto* canvas = renderer->getCanvas();
+    if (!canvas) {
+        response.statusCode = -2;
+        SetLastError("engine_post_command: renderer canvas is unavailable");
+        return response;
+    }
+
+    try {
+        switch (type) {
+            case ENGINE_COMMAND_BRUSH_SETTINGS_GET: {
+                const auto settings = canvas->getBrushSettings();
+                json settings_json = settings;
+                const std::vector<uint8_t> data = json::to_msgpack(settings_json);
+                g_command_response_scratch.assign(data.begin(), data.end());
+                response.payload = g_command_response_scratch.empty()
+                    ? nullptr
+                    : g_command_response_scratch.data();
+                response.payload_size = g_command_response_scratch.size();
+                response.statusCode = 0;
+                return response;
+            }
+            case ENGINE_COMMAND_BRUSH_SETTINGS_SET: {
+                if (!payload || payload_size == 0) {
+                    response.statusCode = 1;
+                    SetLastError("engine_post_command: brush settings payload is empty");
+                    return response;
+                }
+                const auto* begin = reinterpret_cast<const uint8_t*>(payload);
+                const std::vector<uint8_t> bytes(begin, begin + payload_size);
+                json settings_json = json::from_msgpack(bytes);
+                auto settings = settings_json.get<AnimationAPP::BrushSettings>();
+                response.statusCode = canvas->applyBrushSettings(settings);
+                if (response.statusCode != 0) {
+                    SetLastError("engine_post_command: failed to apply brush settings");
+                }
+                return response;
+            }
+            case ENGINE_COMMAND_BRUSH_PRESET_LIST: {
+                std::vector<std::string> preset_names;
+                const std::string brush_dir = AnimationAPP::Utilities::getPrefDir("brushes/");
+                if (!brush_dir.empty() && fs::exists(brush_dir)) {
+                    for (const auto& entry : fs::directory_iterator(brush_dir)) {
+                        if (entry.path().extension() == AnimationAPP::BRUSH_FILE_EXT) {
+                            preset_names.push_back(entry.path().stem().generic_string());
+                        }
+                    }
+                }
+
+                std::sort(preset_names.begin(), preset_names.end());
+                json names = preset_names;
+                const std::vector<uint8_t> data = json::to_msgpack(names);
+                g_command_response_scratch.assign(data.begin(), data.end());
+                response.payload = g_command_response_scratch.empty()
+                    ? nullptr
+                    : g_command_response_scratch.data();
+                response.payload_size = g_command_response_scratch.size();
+                response.statusCode = 0;
+                return response;
+            }
+            case ENGINE_COMMAND_BRUSH_PRESET_LOAD: {
+                if (!payload || payload_size == 0) {
+                    response.statusCode = 1;
+                    SetLastError("engine_post_command: brush preset payload is empty");
+                    return response;
+                }
+                const auto* begin = reinterpret_cast<const uint8_t*>(payload);
+                const std::vector<uint8_t> bytes(begin, begin + payload_size);
+                json cmd_json = json::from_msgpack(bytes);
+                const std::string preset_name = cmd_json.value("name", "");
+                if (preset_name.empty()) {
+                    response.statusCode = 2;
+                    SetLastError("engine_post_command: brush preset name is empty");
+                    return response;
+                }
+                response.statusCode = canvas->loadBrushPreset(preset_name) ? 0 : 3;
+                if (response.statusCode != 0) {
+                    SetLastError("engine_post_command: failed to load brush preset");
+                }
+                return response;
+            }
+            default:
+                response.statusCode = -1;
+                SetLastError("engine_post_command: unknown command type");
+                return response;
+        }
+    } catch (const std::exception& ex) {
+        SetLastError(std::string("engine_post_command decode failed: ") + ex.what());
+        response.statusCode = 2;
+        return response;
+    } catch (...) {
+        SetLastError("engine_post_command decode failed: unknown error");
+        response.statusCode = 2;
+        return response;
+    }
+}
+
+} // namespace
 
 extern "C" {
 
 void* engine_create(const EngineInitParams* params) {
-    if (!params) return nullptr;
+    if (!params) {
+        SetLastError("engine_create: null init params");
+        return nullptr;
+    }
 
     if (params->log_callback)
         AnimationAPP::setLogCallback(params->log_callback);
@@ -22,6 +170,7 @@ void* engine_create(const EngineInitParams* params) {
     AnimationAPP::Renderer* renderer = new AnimationAPP::Renderer();
 
     renderer->initEngine(params);
+    ClearLastError();
 
     ENGINE_LOG("engine_create: OK (%dx%d)", params->viewport_width, params->viewport_height);
     return renderer;
@@ -33,13 +182,25 @@ void engine_destroy(void* handle) {
     delete static_cast<AnimationAPP::Renderer*>(handle);
 }
 
-void engine_resize(void* handle, int width, int height) {
-    if (!handle) return;
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+EngineStatus engine_resize(void* handle, int width, int height) {
+    if (!handle) {
+        SetLastError("engine_resize: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (width <= 0 || height <= 0) {
+        SetLastError("engine_resize: width and height must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
 
-    if (!renderer) return;
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_resize: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
 
     renderer->setViewport(0, 0, width, height);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
 }
 
 void engine_read_pixels(void* handle, void* dst, int stride) {
@@ -77,13 +238,25 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     return info;
 }
 
-void engine_post_movement(void* handle, const EnginePointerEvent* event) {
-    if (!handle || !event) return;
+EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event) {
+    if (!handle) {
+        SetLastError("engine_post_movement: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus pointer_status = ValidatePointerEvent(event);
+    if (pointer_status != ENGINE_STATUS_OK) {
+        return pointer_status;
+    }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) return;
+    if (!renderer) {
+        SetLastError("engine_post_movement: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
 
     renderer->handlePointer(*event);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
 }
 
 void engine_post_key(void* handle, const EngineKeyEvent* event) {
@@ -95,42 +268,101 @@ void engine_post_key(void* handle, const EngineKeyEvent* event) {
     //renderer->handleKey(*event); //TODO
 }
 
-void engine_save(void* handle, const char* path) {
-    if (!handle  || !path || !*path) return;
+EngineStatus engine_save(void* handle, const char* path) {
+    if (!handle) {
+        SetLastError("engine_save: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!path || !*path) {
+        SetLastError("engine_save: empty path");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) return;
+    if (!renderer || !renderer->getCanvas()) {
+        SetLastError("engine_save: renderer/canvas unavailable");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
 
-    renderer->getCanvas()->saveToFile(path);
-
+    if (!renderer->getCanvas()->saveToFile(path)) {
+        SetLastError(std::string("engine_save: failed to save project to '") + path + "'");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
 }
 
-void engine_load(void* handle, const char* path) {
-    if (!handle || !path || !*path) return;
+EngineStatus engine_load(void* handle, const char* path) {
+    if (!handle) {
+        SetLastError("engine_load: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!path || !*path) {
+        SetLastError("engine_load: empty path");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) return;
+    if (!renderer || !renderer->getCanvas()) {
+        SetLastError("engine_load: renderer/canvas unavailable");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
 
-    renderer->getCanvas()->loadFromFile(path);
-
+    if (!renderer->getCanvas()->loadFromFile(path)) {
+        SetLastError(std::string("engine_load: failed to load project from '") + path + "'");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
 }
 
 void engine_set_log_callback(void (*callback)(int level, const char* msg)) {
     AnimationAPP::setLogCallback(callback);
 }
 
-EngineResponse engine_post_command(void* handle, const EngineCommandType type, const char* json_command, size_t payload_size) {
+EngineResponse engine_post_command(void* handle, const EngineCommandType type, const char* payload, size_t payload_size) {
 
     EngineResponse response{};
     response.statusCode = 1;
     
-    if (!handle) return response;
-    if (payload_size > 0 && !json_command) return response;
+    if (!handle) {
+        SetLastError("engine_post_command: null engine handle");
+        return response;
+    }
+    if (payload_size > 0 && !payload) {
+        SetLastError("engine_post_command: non-empty payload has null pointer");
+        return response;
+    }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) return response;
+    if (!renderer) {
+        SetLastError("engine_post_command: invalid renderer handle");
+        return response;
+    }
 
-    return renderer->handleCommand(type, json_command, payload_size);
+    response = HandleEngineCommand(renderer, type, payload, payload_size);
+    if (response.statusCode == 0) {
+        ClearLastError();
+    }
+    return response;
+}
+
+const char* engine_last_error(void) {
+    std::lock_guard<std::mutex> lock(g_last_error_mutex);
+    return g_last_error.empty() ? nullptr : g_last_error.c_str();
+}
+
+size_t engine_last_error_copy(char* out_buffer, size_t out_buffer_size) {
+    std::lock_guard<std::mutex> lock(g_last_error_mutex);
+    const size_t needed = g_last_error.size();
+    if (!out_buffer || out_buffer_size == 0) {
+        return needed;
+    }
+
+    const size_t copy_len = (needed < out_buffer_size - 1) ? needed : (out_buffer_size - 1);
+    std::memcpy(out_buffer, g_last_error.data(), copy_len);
+    out_buffer[copy_len] = '\0';
+    return needed;
 }
 
 } // extern "C"

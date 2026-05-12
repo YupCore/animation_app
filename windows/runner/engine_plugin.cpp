@@ -12,6 +12,7 @@
 #include <future>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 // ---------------------------------------------------------------------------
 // WGL extension declarations (not in standard headers)
@@ -48,6 +49,34 @@ std::vector<uint8_t> GetArg<std::vector<uint8_t>>(const flutter::EncodableMap& m
   if (it == map.end()) return default_val;
   const std::vector<uint8_t>* val = std::get_if<std::vector<uint8_t>>(&it->second);
   return val ? *val : default_val;
+}
+
+static std::string ReadEngineLastError() {
+  size_t needed = engine_last_error_copy(nullptr, 0);
+  if (needed == 0) {
+    const char* raw = engine_last_error();
+    return raw ? std::string(raw) : std::string();
+  }
+  std::vector<char> buffer(needed + 1, '\0');
+  engine_last_error_copy(buffer.data(), buffer.size());
+  return std::string(buffer.data());
+}
+
+static std::string EngineStatusMessage(EngineStatus status) {
+  switch (status) {
+    case ENGINE_STATUS_OK:
+      return "ok";
+    case ENGINE_STATUS_INVALID_ARGUMENT:
+      return "invalid argument";
+    case ENGINE_STATUS_INVALID_HANDLE:
+      return "invalid engine handle";
+    case ENGINE_STATUS_ENGINE_FAILURE:
+      return "engine operation failed";
+    case ENGINE_STATUS_UNSUPPORTED:
+      return "unsupported";
+    default:
+      return "unknown engine status";
+  }
 }
 
 }  // namespace
@@ -385,7 +414,15 @@ void EnginePlugin::RenderLoop() {
       int w = resize_w_.load();
       int h = resize_h_.load();
       if (w > 0 && h > 0) {
-        engine_resize(engine_, w, h);
+        const EngineStatus status = engine_resize(engine_, w, h);
+        if (status != ENGINE_STATUS_OK) {
+          const auto detail = ReadEngineLastError();
+          std::fprintf(
+              stderr,
+              "[engine.resize] status=%d detail=%s\n",
+              static_cast<int>(status),
+              detail.empty() ? "<none>" : detail.c_str());
+        }
 
         std::unique_lock<std::mutex> lock(buffer_mutex_);
         buffer_cv_.wait(lock, [this] {
@@ -505,7 +542,7 @@ void EnginePlugin::HandleLifecycleCall(
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "resize expects a map"); return; }
     Resize(GetArg<int>(*args, "width", 0), GetArg<int>(*args, "height", 0));
-    result->Success();
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
   } else if (name == "dispose") {
     Shutdown();
@@ -515,36 +552,60 @@ void EnginePlugin::HandleLifecycleCall(
     if (!args) { result->Error("BAD_ARGS", "save expects a map"); return; }
     std::string path = GetArg<std::string>(*args, "path", "");
     if (!path.empty() && engine_) {
+      EngineStatus status = ENGINE_STATUS_OK;
       try {
-        RunEngineTaskSync([this, path]() {
+        RunEngineTaskSync([this, path, &status]() {
           if (engine_) {
-            engine_save(engine_, path.c_str());
+            status = engine_save(engine_, path.c_str());
+          } else {
+            status = ENGINE_STATUS_INVALID_HANDLE;
           }
         });
       } catch (const std::exception& e) {
         result->Error("SAVE_FAILED", e.what());
         return;
       }
+      if (status != ENGINE_STATUS_OK) {
+        const auto detail = ReadEngineLastError();
+        const auto fallback =
+            std::string("engine_save failed: ") + EngineStatusMessage(status);
+        result->Error(
+            "SAVE_FAILED",
+            detail.empty() ? fallback : detail);
+        return;
+      }
     }
-    result->Success();
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
   } else if (name == "load") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "load expects a map"); return; }
     std::string path = GetArg<std::string>(*args, "path", "");
     if (!path.empty() && engine_) {
+      EngineStatus status = ENGINE_STATUS_OK;
       try {
-        RunEngineTaskSync([this, path]() {
+        RunEngineTaskSync([this, path, &status]() {
           if (engine_) {
-            engine_load(engine_, path.c_str());
+            status = engine_load(engine_, path.c_str());
+          } else {
+            status = ENGINE_STATUS_INVALID_HANDLE;
           }
         });
       } catch (const std::exception& e) {
         result->Error("LOAD_FAILED", e.what());
         return;
       }
+      if (status != ENGINE_STATUS_OK) {
+        const auto detail = ReadEngineLastError();
+        const auto fallback =
+            std::string("engine_load failed: ") + EngineStatusMessage(status);
+        result->Error(
+            "LOAD_FAILED",
+            detail.empty() ? fallback : detail);
+        return;
+      }
     }
-    result->Success();
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
     // ---------------------------------------------------------------------------
     // Engine Command - uses MessagePack for binary serialization
@@ -583,8 +644,8 @@ void EnginePlugin::HandleLifecycleCall(
       }
 
       std::vector<uint8_t> payload_bytes;
-      if (resp.json_payload != nullptr && resp.payload_size > 0) {
-        const auto* begin = reinterpret_cast<const uint8_t*>(resp.json_payload);
+      if (resp.payload != nullptr && resp.payload_size > 0) {
+        const auto* begin = reinterpret_cast<const uint8_t*>(resp.payload);
         payload_bytes.assign(begin, begin + resp.payload_size);
       }
 
@@ -618,7 +679,7 @@ void EnginePlugin::HandleInputCall(
   const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
   if (!args) { result->Error("BAD_ARGS", "pointer expects a map"); return; }
 
-  EnginePointerEvent ev{};
+  EnginePointerEvent ev = engine_pointer_event_v1_defaults();
   ev.type     = static_cast<EnginePointerEventType>(GetArg<int>(*args, "type", 0));
   ev.kind     = static_cast<EnginePointerKind>(GetArg<int>(*args, "kind", 1));
   ev.coordinate_space = static_cast<EnginePointerCoordinateSpace>(
@@ -632,7 +693,15 @@ void EnginePlugin::HandleInputCall(
 
   PostEngineInputTask([this, ev]() {
     if (engine_) {
-      engine_post_movement(engine_, &ev);
+      const EngineStatus status = engine_post_movement(engine_, &ev);
+      if (status != ENGINE_STATUS_OK) {
+        const auto detail = ReadEngineLastError();
+        std::fprintf(
+            stderr,
+            "[engine.pointer] status=%d detail=%s\n",
+            static_cast<int>(status),
+            detail.empty() ? "<none>" : detail.c_str());
+      }
     }
   });
   result->Success();

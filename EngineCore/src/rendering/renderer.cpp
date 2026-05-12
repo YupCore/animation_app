@@ -11,16 +11,9 @@
 #include "generated/images.h"
 #include <cstring>
 #include <vector>
-#include <algorithm>
-#include <filesystem>
-#include <nlohmann/json.hpp>
-#include "core/constants.h"
-#include "utils/utilities.h"
 
 namespace AnimationAPP
 {
-    namespace fs = std::filesystem;
-    using json = nlohmann::json;
     static float GetUIScale()
     {
 #if defined(PLATFORM_ANDROID)
@@ -294,11 +287,20 @@ namespace AnimationAPP
     {
         if (!m_canvas || !m_canvas->isValid()) return;
 
-        // Map viewport coords → canvas pixel coords.
-        float canvasX = 0.0f, canvasY = 0.0f;
-        if (m_viewportWidth > 0 && m_viewportHeight > 0) {
-            canvasX = event.x / (float)m_viewportWidth  * (float)m_canvas->getWidth();
-            canvasY = event.y / (float)m_viewportHeight * (float)m_canvas->getHeight();
+        float canvasX = event.x;
+        float canvasY = event.y;
+
+        // Preserve already-normalized canvas/document coordinates.
+        if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
+            if (m_viewportWidth > 0 && m_viewportHeight > 0) {
+                canvasX = event.x / static_cast<float>(m_viewportWidth) *
+                          static_cast<float>(m_canvas->getWidth());
+                canvasY = event.y / static_cast<float>(m_viewportHeight) *
+                          static_cast<float>(m_canvas->getHeight());
+            } else {
+                canvasX = 0.0f;
+                canvasY = 0.0f;
+            }
         }
 
         // Approximate dt from last rendered frame (render() and handlePointer share the mutex).
@@ -421,99 +423,6 @@ namespace AnimationAPP
         }
 
         return true;
-    }
-
-    EngineResponse Renderer::handleCommand(int type, const char* payload, size_t payload_size)
-    {
-        EngineResponse response{};
-        if (!m_canvas) {
-            response.statusCode = -2;
-            return response;
-        }
-
-        response.statusCode = -1; // Default to unhandled/unknown command
-
-        switch (type) {
-            case ENGINE_COMMAND_BRUSH_SETTINGS_GET:
-            {
-                auto settings = m_canvas->getBrushSettings();
-                json settingsJson = settings;
-                std::vector<uint8_t> data = json::to_msgpack(settingsJson);
-                m_commandResponseScratch.assign(data.begin(), data.end());
-
-                response.json_payload = m_commandResponseScratch.empty()
-                    ? nullptr
-                    : m_commandResponseScratch.data();
-                response.payload_size = m_commandResponseScratch.size();
-                response.statusCode = 0;
-                break;
-            }
-            case ENGINE_COMMAND_BRUSH_SETTINGS_SET:
-            {
-                if (!payload || payload_size == 0) {
-                    response.statusCode = 1;
-                    break;
-                }
-                try {
-                    std::vector<uint8_t> bytes(payload, payload + payload_size);
-                    json settingsJson = json::from_msgpack(bytes);
-                    auto settings = settingsJson.get<BrushSettings>();
-                    response.statusCode = m_canvas->applyBrushSettings(settings);
-                } catch (...) {
-                    response.statusCode = 2;
-                }
-                break;
-            }
-            case ENGINE_COMMAND_BRUSH_PRESET_LIST:
-            {
-                std::vector<std::string> presetNames;
-                std::string brushDir = Utilities::getPrefDir("brushes/");
-                if (!brushDir.empty() && fs::exists(brushDir)) {
-                    for (const auto& entry : fs::directory_iterator(brushDir)) {
-                        if (entry.path().extension() == BRUSH_FILE_EXT) {
-                            presetNames.push_back(entry.path().stem().generic_string());
-                        }
-                    }
-                }
-
-                std::sort(presetNames.begin(), presetNames.end());
-                json names = presetNames;
-                std::vector<uint8_t> data = json::to_msgpack(names);
-                m_commandResponseScratch.assign(data.begin(), data.end());
-                response.json_payload = m_commandResponseScratch.empty()
-                    ? nullptr
-                    : m_commandResponseScratch.data();
-                response.payload_size = m_commandResponseScratch.size();
-                response.statusCode = 0;
-                break;
-            }
-            case ENGINE_COMMAND_BRUSH_PRESET_LOAD:
-            {
-                if (!payload || payload_size == 0) {
-                    response.statusCode = 1;
-                    break;
-                }
-                try {
-                    std::vector<uint8_t> bytes(payload, payload + payload_size);
-                    json cmdJson = json::from_msgpack(bytes);
-                    const std::string presetName = cmdJson.value("name", "");
-                    if (presetName.empty()) {
-                        response.statusCode = 2;
-                        break;
-                    }
-                    response.statusCode = m_canvas->loadBrushPreset(presetName) ? 0 : 3;
-                } catch (...) {
-                    response.statusCode = 4;
-                }
-                break;
-            }
-            default:
-                response.statusCode = -1;
-                response.json_payload = nullptr;
-                response.payload_size = 0;
-                break;
-        }
-        return response;
     }
 
 } // namespace AnimationAPP
