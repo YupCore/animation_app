@@ -211,13 +211,15 @@ void main()
 
     float density = clamp(bufferUniformTipShape0.z, 0.0, 1.0);
     float randomness = clamp(bufferUniformTipShape0.w, 0.0, 1.0);
-    float noiseValue = dabNoise(uv, vDabSeed);
-    float grainMask = smoothstep(1.0 - density, 1.0, noiseValue);
-    if (grainMask <= 0.001) {
-        discard;
+    if (randomness > 0.001 || density < 0.999) {
+        float noiseValue = dabNoise(uv, vDabSeed);
+        float grainMask = smoothstep(1.0 - density, 1.0, noiseValue);
+        if (grainMask <= 0.001) {
+            discard;
+        }
+        float dryGrain = mix(1.0, grainMask, 0.65 + randomness * 0.35);
+        coverage *= mix(1.0, dryGrain, max(randomness, 1.0 - density));
     }
-    float dryGrain = mix(1.0, grainMask, 0.65 + randomness * 0.35);
-    coverage *= mix(1.0, dryGrain, randomness);
 
     if (uMaskingEnabled && coverage > 0.0) {
         float maskValue = 1.0;
