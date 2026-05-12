@@ -12,9 +12,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (128): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (94): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (96): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (45): repo guidance and generated project index
-- `test/` (28): Flutter widget and controller tests
+- `test/` (29): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -221,12 +221,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (94)
-  - `features/` (63)
-    - `right_panel/` (30)
-      - `presentation/` (25)
-        - `brush_sections/` (12)
-          - `...` (0 dirs, 12 files)
+- `lib/` (96)
+  - `features/` (65)
+    - `right_panel/` (31)
+      - `presentation/` (26)
+        - `brush_sections/` (13)
+          - `...` (0 dirs, 13 files)
         - `brush_controls/` (9)
           - `...` (0 dirs, 9 files)
         - `brush_properties_panel.dart`
@@ -240,18 +240,19 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `application/` (2)
         - `right_panel_brush_controller.dart`
         - `right_panel_controller.dart`
-    - `editor_shell/` (11)
+    - `editor_shell/` (12)
+      - `application/` (5)
+        - `editor_color_coordinator.dart`
+        - `editor_dock_controller.dart`
+        - `editor_tool_coordinator.dart`
+        - `project_file_dialog_client.dart`
+        - `top_menu_controller.dart`
       - `presentation/` (5)
         - `docked_editor_layout.dart`
         - `docked_editor_shell.dart`
         - `docked_editor_theme.dart`
         - `main_window.dart`
         - `top_panel.dart`
-      - `application/` (4)
-        - `editor_color_coordinator.dart`
-        - `editor_dock_controller.dart`
-        - `project_file_dialog_client.dart`
-        - `top_menu_controller.dart`
       - `domain/` (2)
         - `editor_dock_models.dart`
         - `top_menu_models.dart`
@@ -362,8 +363,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-- `test/` (28)
-  - `features/` (21)
+- `test/` (29)
+  - `features/` (22)
+    - `editor_shell/` (6)
+      - `application/` (3)
+        - `editor_color_coordinator_test.dart`
+        - `editor_tool_coordinator_test.dart`
+        - `top_menu_controller_test.dart`
+      - `presentation/` (2)
+        - `docked_editor_shell_widget_test.dart`
+        - `editor_rebuild_churn_test.dart`
+      - `domain/` (1)
+        - `top_menu_models_test.dart`
     - `right_panel/` (6)
       - `presentation/` (4)
         - `brush_controls/` (1)
@@ -374,15 +385,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `application/` (2)
         - `right_panel_brush_controller_test.dart`
         - `right_panel_controller_test.dart`
-    - `editor_shell/` (5)
-      - `application/` (2)
-        - `editor_color_coordinator_test.dart`
-        - `top_menu_controller_test.dart`
-      - `presentation/` (2)
-        - `docked_editor_shell_widget_test.dart`
-        - `editor_rebuild_churn_test.dart`
-      - `domain/` (1)
-        - `top_menu_models_test.dart`
     - `viewport/` (5)
       - `application/` (3)
         - `viewport_input_gating_test.dart`

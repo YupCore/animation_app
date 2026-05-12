@@ -488,7 +488,7 @@ namespace AnimationAPP {
     {
         BrushSettingsLayout settings{};
         settings.bufferUniformColor = m_brushSettings.color;
-        settings.bufferUniformStrokeOpacity = m_brushSettings.opacity.baseValue;
+        settings.bufferUniformStrokeOpacity = 1.0f;
         settings.bufferUniformSharpness = m_brushSettings.sharpness.baseValue;
         settings.bufferUniformHardness = m_brushSettings.hardness.baseValue;
         settings.bufferUniformMode = (int)m_brushSettings.blendMode;
@@ -1755,6 +1755,7 @@ namespace AnimationAPP {
                     const uint32_t* stampData =
                         m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
                     m_scratch->bind();
+                    m_scratch->clear(0, 0, 0, 0);
                     renderBrushInstances(stampData, wordsPerStamp, 1, projection);
                     compositeToCanvas(scX, scY, scW, scH);
                 }
@@ -2376,6 +2377,7 @@ namespace AnimationAPP {
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Medium Marker";
+        m_brushSettings.type = BrushType::Smudge;
         m_brushSettings.size = ParameterSettings(20.2f, InputSource::Constant);
         m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
         m_brushSettings.flow = ParameterSettings(0.8f, InputSource::Pressure);
@@ -2391,11 +2393,16 @@ namespace AnimationAPP {
         m_brushSettings.ratio.curve.addPoint(0.24f, 0.3125f);
         m_brushSettings.ratio.curve.addPoint(1.0f, 0.25f);
         m_brushSettings.angle = 1.5708f;
-        m_brushSettings.rotationMode = RotationMode::StrokeDirection;
+        m_brushSettings.rotationMode = RotationMode::DrawingAngle;
+        m_brushSettings.rotationSmoothingSeconds = 0.08f;
         m_brushSettings.smoothing = 0.52f;
-        m_brushSettings.spacing = ParameterSettings(0.226f, InputSource::Constant);
-        m_brushSettings.airbrush.enabled = true;
-        m_brushSettings.airbrush.rate = 11.08f;
+        m_brushSettings.spacing = ParameterSettings(0.0f, InputSource::Constant);
+        m_brushSettings.dabsPerBasicRadius = 2.21f;
+        m_brushSettings.dabsPerSecond = 11.08f;
+        m_brushSettings.smudge.pickup = ParameterSettings(0.9f, InputSource::Constant);
+        m_brushSettings.smudge.length = ParameterSettings(0.5f, InputSource::Constant);
+        m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
+        m_brushSettings.smudge.colorBlend = ParameterSettings(1.0f, InputSource::Constant);
         m_brushSettings.precision.autoSmoothing = true;
         m_brushSettings.precision.antiAliasing = 0.0f;
         saveBrushPreset("Medium Marker");
@@ -2416,17 +2423,20 @@ namespace AnimationAPP {
         m_brushSettings.flow.curve.addPoint(0.550725f, 0.221106f);
         m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
         m_brushSettings.hardness = ParameterSettings(0.35f, InputSource::Constant);
-        m_brushSettings.softness = ParameterSettings(0.25f, InputSource::Constant);
+        m_brushSettings.softness = ParameterSettings(1.0f, InputSource::Constant);
         m_brushSettings.sharpnessThreshold = 4.0f;
+        m_brushSettings.dabShape = DabShape::Rect;
+        m_brushSettings.hfade = 0.9f;
+        m_brushSettings.vfade = 0.9f;
         m_brushSettings.ratio = ParameterSettings(0.5f, InputSource::Constant);
         m_brushSettings.angle = 1.5708f;
-        m_brushSettings.rotationMode = RotationMode::StrokeDirection;
+        m_brushSettings.rotationMode = RotationMode::Ascension;
         m_brushSettings.smoothing = 0.58f;
         m_brushSettings.spacing = ParameterSettings(0.04f, InputSource::Constant);
         m_brushSettings.precision.autoSmoothing = true;
         m_brushSettings.precision.antiAliasing = 0.0f;
-        m_brushSettings.density = 0.62f;
-        m_brushSettings.randomness = 0.58f;
+        m_brushSettings.density = 0.8f;
+        m_brushSettings.randomness = 0.0f;
         saveBrushPreset("Dry Marker");
 
         m_brushSettings = BrushSettings();
