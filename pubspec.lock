@@ -612,14 +612,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "5.6.4"
-  msgpack_codec:
-    dependency: "direct main"
-    description:
-      name: msgpack_codec
-      sha256: "215b5805b37ac01d8b78048096d8a35a1ff962ced189eca35248dd8bddd954ec"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.0.2"
   multi_split_view:
     dependency: "direct overridden"
     description:

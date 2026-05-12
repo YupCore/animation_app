@@ -1,8 +1,9 @@
-import 'package:msgpack_codec/msgpack_codec.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import 'engine_service.dart';
+import 'binary/binary_reader.dart';
+import 'binary/binary_writer.dart';
 import 'brush_settings.dart';
+import 'engine_service.dart';
 
 part 'brush_settings_service.g.dart';
 
@@ -27,18 +28,21 @@ class BrushSettingsBridgeClient {
     }
 
     try {
-      final map = msgPack.decode(response.payload!) as Map;
-      return BrushSettings.fromMap(
-        Map<String, dynamic>.from(map.map((k, v) => MapEntry(k.toString(), v))),
-      );
-    } catch (_) {
-      return null;
+      final reader = BinaryReader(response.payload!);
+      final settings = BrushSettings.readFrom(reader);
+      if (!reader.isAtEnd) {
+        throw StateError('Brush settings payload has trailing bytes.');
+      }
+      return settings;
+    } catch (error) {
+      throw StateError('Failed to decode brush settings payload: $error');
     }
   }
 
   Future<bool> apply(BrushSettings settings) async {
-    final map = settings.toMap();
-    final payload = msgPack.encode(map);
+    final writer = BinaryWriter();
+    settings.writeTo(writer);
+    final payload = writer.toBytes();
 
     final response = await _engine.invokeEngineCommand(
       EngineCommandType.brushSettingsSet,
@@ -57,25 +61,36 @@ class BrushSettingsBridgeClient {
     }
 
     try {
-      final decoded = msgPack.decode(response.payload!);
-      if (decoded is! List) {
-        throw StateError('Brush preset response payload is not a list.');
+      final reader = BinaryReader(response.payload!);
+      final names = reader.readList(reader.readStringUtf8);
+      if (!reader.isAtEnd) {
+        throw StateError('Brush preset list payload has trailing bytes.');
       }
-      return decoded.map((it) => it.toString()).toList(growable: false);
+      return names;
     } catch (error) {
       throw StateError('Failed to decode brush preset list: $error');
     }
   }
 
   Future<BrushSettings?> loadPresetByName(String presetName) async {
-    final payload = msgPack.encode({'name': presetName});
+    final writer = BinaryWriter()..writeStringUtf8(presetName);
     final response = await _engine.invokeEngineCommand(
       EngineCommandType.brushPresetLoad,
-      payload: payload,
+      payload: writer.toBytes(),
     );
-    if (!response.isSuccess) {
+    if (!response.isSuccess || response.payload == null) {
       return null;
     }
-    return load();
+
+    try {
+      final reader = BinaryReader(response.payload!);
+      final settings = BrushSettings.readFrom(reader);
+      if (!reader.isAtEnd) {
+        throw StateError('Brush preset payload has trailing bytes.');
+      }
+      return settings;
+    } catch (error) {
+      throw StateError('Failed to decode brush preset payload: $error');
+    }
   }
 }

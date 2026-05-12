@@ -149,6 +149,7 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/miniaudio
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/json/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/libzip/lib
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lpng1653
 )

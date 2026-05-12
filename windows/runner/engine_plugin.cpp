@@ -607,12 +607,6 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
-    // ---------------------------------------------------------------------------
-    // Engine Command - uses MessagePack for binary serialization
-    // ---------------------------------------------------------------------------
-    // The engine uses MessagePack for binary serialization of command payloads.
-    // MessagePack provides compact binary representation compared to JSON.
-    // See: https://msgpack.org/
   } else if (name == "engineCommand") {
      
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -630,12 +624,10 @@ void EnginePlugin::HandleLifecycleCall(
             resp.statusCode = -1;
             return;
           }
-          // The payload is already MessagePack-encoded binary data.
-          // engine_post_command expects MessagePack format for ENGINE_COMMAND_BRUSH_SETTINGS.
           resp = engine_post_command(
               engine_,
               static_cast<EngineCommandType>(type),
-              payload.empty() ? nullptr : reinterpret_cast<const char*>(payload.data()),
+              payload.empty() ? nullptr : payload.data(),
               payload.size());
         });
       } catch (const std::exception& e) {
@@ -645,8 +637,7 @@ void EnginePlugin::HandleLifecycleCall(
 
       std::vector<uint8_t> payload_bytes;
       if (resp.payload != nullptr && resp.payload_size > 0) {
-        const auto* begin = reinterpret_cast<const uint8_t*>(resp.payload);
-        payload_bytes.assign(begin, begin + resp.payload_size);
+        payload_bytes.assign(resp.payload, resp.payload + resp.payload_size);
       }
 
       flutter::EncodableMap resp_map{

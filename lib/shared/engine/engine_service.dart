@@ -11,9 +11,6 @@ import 'engine_input.dart';
 part 'engine_service.g.dart';
 
 /// Command types for engine communication.
-///
-/// Uses MessagePack-style binary encoding for efficient serialization.
-/// The native side expects binary payloads that are MessagePack-encoded.
 enum EngineCommandType {
   brushSettingsGet(0),
   brushSettingsSet(1),
@@ -25,9 +22,6 @@ enum EngineCommandType {
 }
 
 /// Response from an engine command.
-///
-/// Contains a status code and optional binary payload.
-/// The payload uses MessagePack encoding for structured data.
 class EngineResponse {
   final int statusCode;
   final Uint8List? payload;
@@ -154,14 +148,10 @@ class EngineService extends _$EngineService {
     _input.invokeMethod<void>('pointer', event.toMap());
   }
 
-  /// Sends a command to the native engine using MessagePack-encoded payload.
-  ///
-  /// The communication pipeline uses:
-  /// - Dart side: MethodChannel with binary payload
-  /// - Native side: MessagePack deserialization in engine_post_command
+  /// Sends a typed command over the binary payload bridge.
   ///
   /// [type] is the command type enum value.
-  /// [payload] is the MessagePack-encoded binary data (can be null for commands
+  /// [payload] is command-specific binary data (can be null for commands
   /// that don't require parameters).
   ///
   /// Returns an [EngineResponse] with statusCode and optional response payload.

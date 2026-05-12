@@ -4,10 +4,11 @@ import 'dart:typed_data';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/engine/binary/binary_reader.dart';
+import 'package:animation_app/shared/engine/binary/binary_writer.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:msgpack_codec/msgpack_codec.dart';
 
 void main() {
   test(
@@ -37,10 +38,9 @@ void main() {
           return const EngineResponse(statusCode: 1);
         }
         if (type == EngineCommandType.brushPresetList) {
-          return EngineResponse(
-            statusCode: 0,
-            payload: msgPack.encode(['Default']),
-          );
+          final writer = BinaryWriter();
+          writer.writeList(['Default'], writer.writeStringUtf8);
+          return EngineResponse(statusCode: 0, payload: writer.toBytes());
         }
         return const EngineResponse(statusCode: 0);
       },
@@ -69,10 +69,9 @@ void main() {
           return const EngineResponse(statusCode: 1);
         }
         if (type == EngineCommandType.brushPresetList) {
-          return EngineResponse(
-            statusCode: 0,
-            payload: msgPack.encode(['Default']),
-          );
+          final writer = BinaryWriter();
+          writer.writeList(['Default'], writer.writeStringUtf8);
+          return EngineResponse(statusCode: 0, payload: writer.toBytes());
         }
         return const EngineResponse(statusCode: 0);
       },
@@ -204,23 +203,18 @@ void main() {
       final engine = _FakeEngineService(
         onInvoke: (type, payload) {
           if (type == EngineCommandType.brushPresetLoad) {
-            return const EngineResponse(statusCode: 0);
-          }
-          if (type == EngineCommandType.brushSettingsGet) {
-            return EngineResponse(
-              statusCode: 0,
-              payload: msgPack.encode(presetSettings.toMap()),
-            );
+            final writer = BinaryWriter();
+            presetSettings.writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
           }
           if (type == EngineCommandType.brushSettingsSet) {
             appliedPayloads.add(payload!);
             return const EngineResponse(statusCode: 0);
           }
           if (type == EngineCommandType.brushPresetList) {
-            return EngineResponse(
-              statusCode: 0,
-              payload: msgPack.encode(['Hard Round']),
-            );
+            final writer = BinaryWriter();
+            writer.writeList(['Hard Round'], writer.writeStringUtf8);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
           }
           return const EngineResponse(statusCode: 0);
         },
@@ -242,13 +236,8 @@ void main() {
       expect(state.settings.color.g, closeTo(0x66 / 255.0, 0.0001));
       expect(state.settings.color.b, closeTo(0xAA / 255.0, 0.0001));
 
-      final lastApplied = BrushSettings.fromMap(
-        Map<String, dynamic>.from(
-          (msgPack.decode(appliedPayloads.last) as Map).map(
-            (key, value) => MapEntry(key.toString(), value),
-          ),
-        ),
-      );
+      final lastReader = BinaryReader(appliedPayloads.last);
+      final lastApplied = BrushSettings.readFrom(lastReader);
       expect(lastApplied.name, 'Hard Round');
       expect(lastApplied.color.r, closeTo(0x33 / 255.0, 0.0001));
       expect(lastApplied.color.g, closeTo(0x66 / 255.0, 0.0001));

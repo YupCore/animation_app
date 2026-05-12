@@ -5,6 +5,10 @@
 #include <cmath>
 #include <nlohmann/json_fwd.hpp>
 
+namespace zpp::serializer {
+class access;
+}
+
 namespace AnimationAPP {
 
 /**
@@ -17,6 +21,11 @@ struct CurvePoint {
     CurvePoint(float x_ = 0.0f, float y_ = 0.0f) : x(x_), y(y_) {}
 
     bool operator<(const CurvePoint& other) const { return x < other.x; }
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.x, self.y);
+    }
 };
 
 /**
@@ -27,6 +36,8 @@ struct CurvePoint {
  */
 class ParameterCurve {
 public:
+    friend zpp::serializer::access;
+
     ParameterCurve();
 
     // Factory methods for common curve shapes
@@ -71,6 +82,11 @@ public:
      * @brief Check if curve is linear (y=x)
      */
     bool isLinear() const;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.m_points);
+    }
 
     // JSON serialization (implemented in brush.cpp)
     friend void to_json(nlohmann::json& j, const ParameterCurve& c);

@@ -4,6 +4,8 @@ import 'brush_enums.dart';
 import 'brush_masking.dart';
 import 'brush_parameter.dart';
 import 'brush_settings_codec.dart';
+import '../binary/binary_reader.dart';
+import '../binary/binary_writer.dart';
 
 class BrushSettings {
   const BrushSettings({
@@ -172,6 +174,75 @@ class BrushSettings {
     BrushSettingsBridgeKeys.opacityFade: opacityFade.toMap(),
   };
 
+  void writeTo(BinaryWriter writer) {
+    writer.writeStringUtf8(name);
+    writer.writeU32(blendMode.value);
+    writer.writeU32(type.value);
+    writer.writeF32(textureScale);
+    writer.writeStringUtf8(brushTipUri);
+    writer.writeStringUtf8(maskUri);
+    size.writeTo(writer);
+    opacity.writeTo(writer);
+    flow.writeTo(writer);
+    hardness.writeTo(writer);
+    sharpness.writeTo(writer);
+    spacing.writeTo(writer);
+    ratio.writeTo(writer);
+    softness.writeTo(writer);
+    writer.writeF32(sharpnessThreshold);
+    writer.writeF32(angle);
+    writer.writeU32(rotationMode.value);
+    rotationAmount.writeTo(writer);
+    scatter.writeTo(writer);
+    mirror.writeTo(writer);
+    writer.writeU32(accumulationMode.value);
+    maskingBrush.writeTo(writer);
+    colorDynamics.writeTo(writer);
+    colorMix.writeTo(writer);
+    airbrush.writeTo(writer);
+    precision.writeTo(writer);
+    color.writeTo(writer);
+    writer.writeF32(smoothing);
+    sizeFade.writeTo(writer);
+    opacityFade.writeTo(writer);
+  }
+
+  factory BrushSettings.readFrom(BinaryReader reader) {
+    final settings = BrushSettings(
+      name: reader.readStringUtf8(),
+      blendMode: _blendModeFromValue(reader.readU32()),
+      type: _brushTypeFromValue(reader.readU32()),
+      textureScale: reader.readF32(),
+      brushTipUri: reader.readStringUtf8(),
+      maskUri: reader.readStringUtf8(),
+      size: ParameterSettings.readFrom(reader),
+      opacity: ParameterSettings.readFrom(reader),
+      flow: ParameterSettings.readFrom(reader),
+      hardness: ParameterSettings.readFrom(reader),
+      sharpness: ParameterSettings.readFrom(reader),
+      spacing: ParameterSettings.readFrom(reader),
+      ratio: ParameterSettings.readFrom(reader),
+      softness: ParameterSettings.readFrom(reader),
+      sharpnessThreshold: reader.readF32(),
+      angle: reader.readF32(),
+      rotationMode: _rotationModeFromValue(reader.readU32()),
+      rotationAmount: ParameterSettings.readFrom(reader),
+      scatter: ScatterSettings.readFrom(reader),
+      mirror: MirrorSettings.readFrom(reader),
+      accumulationMode: _accumulationModeFromValue(reader.readU32()),
+      maskingBrush: MaskingBrushSettings.readFrom(reader),
+      colorDynamics: ColorDynamics.readFrom(reader),
+      colorMix: ColorMixSettings.readFrom(reader),
+      airbrush: AirbrushSettings.readFrom(reader),
+      precision: PrecisionSettings.readFrom(reader),
+      color: BrushColor.readFrom(reader),
+      smoothing: reader.readF32(),
+      sizeFade: FadeSettings.readFrom(reader),
+      opacityFade: FadeSettings.readFrom(reader),
+    );
+    return settings;
+  }
+
   factory BrushSettings.fromMap(Map<String, dynamic> map) {
     final source = map.cast<Object?, Object?>();
     return BrushSettings(
@@ -291,4 +362,40 @@ class BrushSettings {
   }
 
   factory BrushSettings.defaults() => const BrushSettings();
+}
+
+BrushType _brushTypeFromValue(int value) {
+  for (final type in BrushType.values) {
+    if (type.value == value) {
+      return type;
+    }
+  }
+  return BrushType.standard;
+}
+
+BrushBlendMode _blendModeFromValue(int value) {
+  for (final mode in BrushBlendMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return BrushBlendMode.normal;
+}
+
+RotationMode _rotationModeFromValue(int value) {
+  for (final mode in RotationMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return RotationMode.fixed;
+}
+
+AccumulationMode _accumulationModeFromValue(int value) {
+  for (final mode in AccumulationMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return AccumulationMode.normal;
 }

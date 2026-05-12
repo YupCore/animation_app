@@ -1,5 +1,7 @@
 import 'brush_decode.dart';
 import 'brush_settings_codec.dart';
+import '../binary/binary_reader.dart';
+import '../binary/binary_writer.dart';
 
 class BrushColor {
   const BrushColor({
@@ -24,6 +26,22 @@ class BrushColor {
   }
 
   List<double> toList() => [r, g, b, a];
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeF32(r);
+    writer.writeF32(g);
+    writer.writeF32(b);
+    writer.writeF32(a);
+  }
+
+  factory BrushColor.readFrom(BinaryReader reader) {
+    return BrushColor(
+      r: reader.readF32(),
+      g: reader.readF32(),
+      b: reader.readF32(),
+      a: reader.readF32(),
+    );
+  }
 
   factory BrushColor.fromDynamic(Object? value) {
     if (value is List && value.length >= 3) {

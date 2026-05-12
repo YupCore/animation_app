@@ -2,6 +2,8 @@ import 'brush_decode.dart';
 import 'brush_parameter.dart';
 import 'brush_settings_codec.dart';
 import 'brush_settings_keys.dart';
+import '../binary/binary_reader.dart';
+import '../binary/binary_writer.dart';
 
 class FadeSettings {
   const FadeSettings({
@@ -36,6 +38,22 @@ class FadeSettings {
     FadeKeys.fadeDistance: fadeDistance,
     FadeKeys.forceFadeOut: forceFadeOut,
   };
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeF32(start);
+    writer.writeF32(end);
+    writer.writeF32(fadeDistance);
+    writer.writeBoolU8(forceFadeOut);
+  }
+
+  factory FadeSettings.readFrom(BinaryReader reader) {
+    return FadeSettings(
+      start: reader.readF32(),
+      end: reader.readF32(),
+      fadeDistance: reader.readF32(),
+      forceFadeOut: reader.readBoolU8(),
+    );
+  }
 
   factory FadeSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
@@ -77,6 +95,20 @@ class MirrorSettings {
     MirrorKeys.sensor: sensor.toMap(),
   };
 
+  void writeTo(BinaryWriter writer) {
+    writer.writeBoolU8(horizontalEnabled);
+    writer.writeBoolU8(verticalEnabled);
+    sensor.writeTo(writer);
+  }
+
+  factory MirrorSettings.readFrom(BinaryReader reader) {
+    return MirrorSettings(
+      horizontalEnabled: reader.readBoolU8(),
+      verticalEnabled: reader.readBoolU8(),
+      sensor: ParameterSettings.readFrom(reader),
+    );
+  }
+
   factory MirrorSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return MirrorSettings(
@@ -115,6 +147,20 @@ class ScatterSettings {
     ScatterKeys.axisY: axisY,
     ScatterKeys.amount: amount.toMap(),
   };
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeBoolU8(axisX);
+    writer.writeBoolU8(axisY);
+    amount.writeTo(writer);
+  }
+
+  factory ScatterSettings.readFrom(BinaryReader reader) {
+    return ScatterSettings(
+      axisX: reader.readBoolU8(),
+      axisY: reader.readBoolU8(),
+      amount: ParameterSettings.readFrom(reader),
+    );
+  }
 
   factory ScatterSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
@@ -169,6 +215,26 @@ class ColorDynamics {
     ColorDynamicsKeys.pressureSaturation: pressureSaturation,
     ColorDynamicsKeys.pressureValue: pressureValue,
   };
+
+  void writeTo(BinaryWriter writer) {
+    hue.writeTo(writer);
+    saturation.writeTo(writer);
+    value.writeTo(writer);
+    writer.writeBoolU8(pressureHue);
+    writer.writeBoolU8(pressureSaturation);
+    writer.writeBoolU8(pressureValue);
+  }
+
+  factory ColorDynamics.readFrom(BinaryReader reader) {
+    return ColorDynamics(
+      hue: ParameterSettings.readFrom(reader),
+      saturation: ParameterSettings.readFrom(reader),
+      value: ParameterSettings.readFrom(reader),
+      pressureHue: reader.readBoolU8(),
+      pressureSaturation: reader.readBoolU8(),
+      pressureValue: reader.readBoolU8(),
+    );
+  }
 
   factory ColorDynamics.fromDynamic(Object? value) {
     final map = asBrushMap(value);
@@ -225,6 +291,22 @@ class ColorMixSettings {
     ColorMixKeys.pressureMix: pressureMix,
   };
 
+  void writeTo(BinaryWriter writer) {
+    darken.writeTo(writer);
+    mix.writeTo(writer);
+    writer.writeBoolU8(pressureDarken);
+    writer.writeBoolU8(pressureMix);
+  }
+
+  factory ColorMixSettings.readFrom(BinaryReader reader) {
+    return ColorMixSettings(
+      darken: ParameterSettings.readFrom(reader),
+      mix: ParameterSettings.readFrom(reader),
+      pressureDarken: reader.readBoolU8(),
+      pressureMix: reader.readBoolU8(),
+    );
+  }
+
   factory ColorMixSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return ColorMixSettings(
@@ -264,6 +346,20 @@ class AirbrushSettings {
     AirbrushKeys.rate: rate,
     AirbrushKeys.ignoreSpacing: ignoreSpacing,
   };
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeBoolU8(enabled);
+    writer.writeF32(rate);
+    writer.writeBoolU8(ignoreSpacing);
+  }
+
+  factory AirbrushSettings.readFrom(BinaryReader reader) {
+    return AirbrushSettings(
+      enabled: reader.readBoolU8(),
+      rate: reader.readF32(),
+      ignoreSpacing: reader.readBoolU8(),
+    );
+  }
 
   factory AirbrushSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
@@ -308,6 +404,22 @@ class PrecisionSettings {
     PrecisionKeys.antiAliasing: antiAliasing,
     PrecisionKeys.useWeightedSmoothing: useWeightedSmoothing,
   };
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeF32(maxPressureDelta);
+    writer.writeBoolU8(autoSmoothing);
+    writer.writeF32(antiAliasing);
+    writer.writeBoolU8(useWeightedSmoothing);
+  }
+
+  factory PrecisionSettings.readFrom(BinaryReader reader) {
+    return PrecisionSettings(
+      maxPressureDelta: reader.readF32(),
+      autoSmoothing: reader.readBoolU8(),
+      antiAliasing: reader.readF32(),
+      useWeightedSmoothing: reader.readBoolU8(),
+    );
+  }
 
   factory PrecisionSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);

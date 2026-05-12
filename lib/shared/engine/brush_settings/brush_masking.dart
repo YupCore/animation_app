@@ -4,6 +4,8 @@ import 'brush_enums.dart';
 import 'brush_parameter.dart';
 import 'brush_settings_codec.dart';
 import 'brush_settings_keys.dart';
+import '../binary/binary_reader.dart';
+import '../binary/binary_writer.dart';
 
 class MaskingBrushSettings {
   const MaskingBrushSettings({
@@ -114,6 +116,52 @@ class MaskingBrushSettings {
     MaskingKeys.maskMirror: maskMirror.toMap(),
   };
 
+  void writeTo(BinaryWriter writer) {
+    writer.writeBoolU8(enabled);
+    writer.writeU32(compositeOp.value);
+    writer.writeF32(masterSizeCoeff);
+    writer.writeBoolU8(useMasterSize);
+    writer.writeU32(maskLayerSelection.value);
+    maskSize.writeTo(writer);
+    maskOpacity.writeTo(writer);
+    maskFlow.writeTo(writer);
+    maskRotation.writeTo(writer);
+    maskScatter.writeTo(writer);
+    maskRatio.writeTo(writer);
+    writer.writeF32(maskAngle);
+    writer.writeF32(maskSpacing);
+    writer.writeBoolU8(pressureSize);
+    writer.writeBoolU8(pressureRotation);
+    writer.writeBoolU8(pressureScatter);
+    writer.writeBoolU8(pressureRatio);
+    writer.writeBoolU8(pressureMirror);
+    maskMirror.writeTo(writer);
+  }
+
+  factory MaskingBrushSettings.readFrom(BinaryReader reader) {
+    return MaskingBrushSettings(
+      enabled: reader.readBoolU8(),
+      compositeOp: _maskCompositeOpFromValue(reader.readU32()),
+      masterSizeCoeff: reader.readF32(),
+      useMasterSize: reader.readBoolU8(),
+      maskLayerSelection: _layerSelectionModeFromValue(reader.readU32()),
+      maskSize: ParameterSettings.readFrom(reader),
+      maskOpacity: ParameterSettings.readFrom(reader),
+      maskFlow: ParameterSettings.readFrom(reader),
+      maskRotation: ParameterSettings.readFrom(reader),
+      maskScatter: ParameterSettings.readFrom(reader),
+      maskRatio: ParameterSettings.readFrom(reader),
+      maskAngle: reader.readF32(),
+      maskSpacing: reader.readF32(),
+      pressureSize: reader.readBoolU8(),
+      pressureRotation: reader.readBoolU8(),
+      pressureScatter: reader.readBoolU8(),
+      pressureRatio: reader.readBoolU8(),
+      pressureMirror: reader.readBoolU8(),
+      maskMirror: MirrorSettings.readFrom(reader),
+    );
+  }
+
   factory MaskingBrushSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return MaskingBrushSettings(
@@ -160,4 +208,22 @@ class MaskingBrushSettings {
       maskMirror: MirrorSettings.fromDynamic(map[MaskingKeys.maskMirror]),
     );
   }
+}
+
+MaskCompositeOp _maskCompositeOpFromValue(int value) {
+  for (final op in MaskCompositeOp.values) {
+    if (op.value == value) {
+      return op;
+    }
+  }
+  return MaskCompositeOp.multiply;
+}
+
+LayerSelectionMode _layerSelectionModeFromValue(int value) {
+  for (final mode in LayerSelectionMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return LayerSelectionMode.random;
 }

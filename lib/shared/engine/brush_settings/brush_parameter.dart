@@ -1,6 +1,8 @@
 import 'brush_decode.dart';
 import 'brush_enums.dart';
 import 'brush_settings_keys.dart';
+import '../binary/binary_reader.dart';
+import '../binary/binary_writer.dart';
 
 class CurvePoint {
   const CurvePoint({required this.x, required this.y});
@@ -9,6 +11,15 @@ class CurvePoint {
   final double y;
 
   List<double> toList() => [x, y];
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeF32(x);
+    writer.writeF32(y);
+  }
+
+  factory CurvePoint.readFrom(BinaryReader reader) {
+    return CurvePoint(x: reader.readF32(), y: reader.readF32());
+  }
 
   factory CurvePoint.fromDynamic(Object? value) {
     if (value is List && value.length >= 2) {
@@ -69,6 +80,26 @@ class ParameterSettings {
     };
   }
 
+  void writeTo(BinaryWriter writer) {
+    writer.writeF32(baseValue);
+    writer.writeU32(source.value);
+    writer.writeF32(minFactor);
+    writer.writeList(curve, (point) => point.writeTo(writer));
+  }
+
+  factory ParameterSettings.readFrom(BinaryReader reader) {
+    final baseValue = reader.readF32();
+    final sourceValue = reader.readU32();
+    final minFactor = reader.readF32();
+    final curve = reader.readList(() => CurvePoint.readFrom(reader));
+    return ParameterSettings(
+      baseValue: baseValue,
+      source: _inputSourceFromValue(sourceValue),
+      minFactor: minFactor,
+      curve: curve,
+    );
+  }
+
   factory ParameterSettings.fromDynamic(
     Object? value, {
     required double fallbackValue,
@@ -104,4 +135,13 @@ InputSource? _readInputSource(Object? value) {
     }
   }
   return null;
+}
+
+InputSource _inputSourceFromValue(int value) {
+  for (final source in InputSource.values) {
+    if (source.value == value) {
+      return source;
+    }
+  }
+  return InputSource.constant;
 }

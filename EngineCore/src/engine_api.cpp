@@ -13,16 +13,15 @@
 #include <mutex>
 #include <vector>
 
-#include <nlohmann/json.hpp>
+#include <serializer.h>
 
 namespace {
 
 namespace fs = std::filesystem;
-using json = nlohmann::json;
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
-thread_local std::vector<char> g_command_response_scratch;
+thread_local std::vector<std::uint8_t> g_command_response_scratch;
 
 void SetLastError(const std::string& message) {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
@@ -50,7 +49,72 @@ EngineStatus ValidatePointerEvent(const EnginePointerEvent* event) {
     return ENGINE_STATUS_OK;
 }
 
-EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const EngineCommandType type, const char* payload, const size_t payload_size) {
+template <typename TValue>
+bool EncodePayload(const TValue& value,
+                   std::vector<std::uint8_t>& out_payload,
+                   std::string* error) {
+    try {
+        std::vector<unsigned char> buffer;
+        zpp::serializer::memory_output_archive archive(buffer);
+        archive(value);
+        out_payload.assign(buffer.begin(), buffer.end());
+        if (error) {
+            error->clear();
+        }
+        return true;
+    } catch (const std::exception& ex) {
+        if (error) {
+            *error = ex.what();
+        }
+        return false;
+    } catch (...) {
+        if (error) {
+            *error = "unknown encode failure";
+        }
+        return false;
+    }
+}
+
+template <typename TValue>
+bool DecodePayload(const std::uint8_t* payload,
+                   std::size_t payload_size,
+                   TValue& out_value,
+                   std::string* error) {
+    if (payload_size > 0 && payload == nullptr) {
+        if (error) {
+            *error = "non-empty payload has null pointer";
+        }
+        return false;
+    }
+
+    try {
+        const auto* bytes = reinterpret_cast<const unsigned char*>(payload);
+        zpp::serializer::memory_view_input_archive archive(bytes, payload_size);
+        archive(out_value);
+        if (archive.offset() != payload_size) {
+            if (error) {
+                *error = "payload has trailing bytes";
+            }
+            return false;
+        }
+        if (error) {
+            error->clear();
+        }
+        return true;
+    } catch (const std::exception& ex) {
+        if (error) {
+            *error = ex.what();
+        }
+        return false;
+    } catch (...) {
+        if (error) {
+            *error = "unknown decode failure";
+        }
+        return false;
+    }
+}
+
+EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
     EngineResponse response{};
     response.statusCode = -1;
 
@@ -61,92 +125,110 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
         return response;
     }
 
-    try {
-        switch (type) {
-            case ENGINE_COMMAND_BRUSH_SETTINGS_GET: {
-                const auto settings = canvas->getBrushSettings();
-                json settings_json = settings;
-                const std::vector<uint8_t> data = json::to_msgpack(settings_json);
-                g_command_response_scratch.assign(data.begin(), data.end());
-                response.payload = g_command_response_scratch.empty()
-                    ? nullptr
-                    : g_command_response_scratch.data();
-                response.payload_size = g_command_response_scratch.size();
-                response.statusCode = 0;
+    auto set_payload = [&](const auto& value,
+                           const char* context_message) -> bool {
+        std::string error;
+        if (!EncodePayload(value, g_command_response_scratch, &error)) {
+            response.statusCode = 2;
+            SetLastError(
+                std::string(context_message) +
+                (error.empty() ? "" : std::string(": ") + error));
+            return false;
+        }
+        response.payload = g_command_response_scratch.empty()
+            ? nullptr
+            : g_command_response_scratch.data();
+        response.payload_size = g_command_response_scratch.size();
+        return true;
+    };
+
+    switch (type) {
+        case ENGINE_COMMAND_BRUSH_SETTINGS_GET: {
+            const auto& settings = canvas->getBrushSettings();
+            if (!set_payload(settings, "engine_post_command: failed to encode brush settings")) {
                 return response;
             }
-            case ENGINE_COMMAND_BRUSH_SETTINGS_SET: {
-                if (!payload || payload_size == 0) {
-                    response.statusCode = 1;
-                    SetLastError("engine_post_command: brush settings payload is empty");
-                    return response;
-                }
-                const auto* begin = reinterpret_cast<const uint8_t*>(payload);
-                const std::vector<uint8_t> bytes(begin, begin + payload_size);
-                json settings_json = json::from_msgpack(bytes);
-                auto settings = settings_json.get<AnimationAPP::BrushSettings>();
-                response.statusCode = canvas->applyBrushSettings(settings);
-                if (response.statusCode != 0) {
-                    SetLastError("engine_post_command: failed to apply brush settings");
-                }
+            response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_BRUSH_SETTINGS_SET: {
+            if (!payload || payload_size == 0) {
+                response.statusCode = 1;
+                SetLastError("engine_post_command: brush settings payload is empty");
                 return response;
             }
-            case ENGINE_COMMAND_BRUSH_PRESET_LIST: {
-                std::vector<std::string> preset_names;
-                const std::string brush_dir = AnimationAPP::Utilities::getPrefDir("brushes/");
-                if (!brush_dir.empty() && fs::exists(brush_dir)) {
-                    for (const auto& entry : fs::directory_iterator(brush_dir)) {
-                        if (entry.path().extension() == AnimationAPP::BRUSH_FILE_EXT) {
-                            preset_names.push_back(entry.path().stem().generic_string());
-                        }
+
+            AnimationAPP::BrushSettings settings;
+            std::string error;
+            if (!DecodePayload(payload, payload_size, settings, &error)) {
+                response.statusCode = 2;
+                SetLastError(
+                    std::string("engine_post_command: failed to decode brush settings payload") +
+                    (error.empty() ? "" : std::string(": ") + error));
+                return response;
+            }
+
+            response.statusCode = canvas->applyBrushSettings(settings);
+            if (response.statusCode != 0) {
+                SetLastError("engine_post_command: failed to apply brush settings");
+            }
+            return response;
+        }
+        case ENGINE_COMMAND_BRUSH_PRESET_LIST: {
+            std::vector<std::string> preset_names;
+            const std::string brush_dir = AnimationAPP::Utilities::getPrefDir("brushes/");
+            if (!brush_dir.empty() && fs::exists(brush_dir)) {
+                for (const auto& entry : fs::directory_iterator(brush_dir)) {
+                    if (entry.path().extension() == AnimationAPP::BRUSH_FILE_EXT) {
+                        preset_names.push_back(entry.path().stem().generic_string());
                     }
                 }
+            }
 
-                std::sort(preset_names.begin(), preset_names.end());
-                json names = preset_names;
-                const std::vector<uint8_t> data = json::to_msgpack(names);
-                g_command_response_scratch.assign(data.begin(), data.end());
-                response.payload = g_command_response_scratch.empty()
-                    ? nullptr
-                    : g_command_response_scratch.data();
-                response.payload_size = g_command_response_scratch.size();
-                response.statusCode = 0;
+            std::sort(preset_names.begin(), preset_names.end());
+            if (!set_payload(preset_names, "engine_post_command: failed to encode brush preset list")) {
                 return response;
             }
-            case ENGINE_COMMAND_BRUSH_PRESET_LOAD: {
-                if (!payload || payload_size == 0) {
-                    response.statusCode = 1;
-                    SetLastError("engine_post_command: brush preset payload is empty");
-                    return response;
-                }
-                const auto* begin = reinterpret_cast<const uint8_t*>(payload);
-                const std::vector<uint8_t> bytes(begin, begin + payload_size);
-                json cmd_json = json::from_msgpack(bytes);
-                const std::string preset_name = cmd_json.value("name", "");
-                if (preset_name.empty()) {
-                    response.statusCode = 2;
-                    SetLastError("engine_post_command: brush preset name is empty");
-                    return response;
-                }
-                response.statusCode = canvas->loadBrushPreset(preset_name) ? 0 : 3;
-                if (response.statusCode != 0) {
-                    SetLastError("engine_post_command: failed to load brush preset");
-                }
-                return response;
-            }
-            default:
-                response.statusCode = -1;
-                SetLastError("engine_post_command: unknown command type");
-                return response;
+            response.statusCode = 0;
+            return response;
         }
-    } catch (const std::exception& ex) {
-        SetLastError(std::string("engine_post_command decode failed: ") + ex.what());
-        response.statusCode = 2;
-        return response;
-    } catch (...) {
-        SetLastError("engine_post_command decode failed: unknown error");
-        response.statusCode = 2;
-        return response;
+        case ENGINE_COMMAND_BRUSH_PRESET_LOAD: {
+            if (!payload || payload_size == 0) {
+                response.statusCode = 1;
+                SetLastError("engine_post_command: brush preset payload is empty");
+                return response;
+            }
+
+            std::string preset_name;
+            std::string error;
+            if (!DecodePayload(payload, payload_size, preset_name, &error)) {
+                response.statusCode = 2;
+                SetLastError(
+                    std::string("engine_post_command: failed to decode brush preset name payload") +
+                    (error.empty() ? "" : std::string(": ") + error));
+                return response;
+            }
+            if (preset_name.empty()) {
+                response.statusCode = 2;
+                SetLastError("engine_post_command: brush preset name is empty");
+                return response;
+            }
+            if (!canvas->loadBrushPreset(preset_name)) {
+                response.statusCode = 3;
+                SetLastError("engine_post_command: failed to load brush preset");
+                return response;
+            }
+
+            if (!set_payload(canvas->getBrushSettings(), "engine_post_command: failed to encode loaded brush settings")) {
+                return response;
+            }
+            response.statusCode = 0;
+            return response;
+        }
+        default:
+            response.statusCode = -1;
+            SetLastError("engine_post_command: unknown command type");
+            return response;
     }
 }
 
@@ -320,7 +402,7 @@ void engine_set_log_callback(void (*callback)(int level, const char* msg)) {
     AnimationAPP::setLogCallback(callback);
 }
 
-EngineResponse engine_post_command(void* handle, const EngineCommandType type, const char* payload, size_t payload_size) {
+EngineResponse engine_post_command(void* handle, const EngineCommandType type, const std::uint8_t* payload, size_t payload_size) {
 
     EngineResponse response{};
     response.statusCode = 1;

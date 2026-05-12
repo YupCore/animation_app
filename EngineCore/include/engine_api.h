@@ -99,7 +99,7 @@ typedef enum {
 
 typedef struct {
     int statusCode; // 0 = success, nonzero = error code
-    const char* payload; // Command payload bytes (ownership stays in engine)
+    const uint8_t* payload; // Command payload bytes (ownership stays in engine)
     size_t payload_size; // Size of payload in bytes
 } EngineResponse;
 
@@ -119,7 +119,7 @@ void         engine_post_key(void* handle, const EngineKeyEvent* event);
 EngineStatus engine_save(void* handle, const char* path);
 EngineStatus engine_load(void* handle, const char* path);
 
-EngineResponse engine_post_command(void* handle, const EngineCommandType type, const char* payload, size_t payload_size);
+EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 
 const char* engine_last_error(void);
 size_t engine_last_error_copy(char* out_buffer, size_t out_buffer_size);

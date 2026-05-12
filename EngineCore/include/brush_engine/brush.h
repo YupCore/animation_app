@@ -1,12 +1,19 @@
 #pragma once
 #include "parameter_curve.h"
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cmath>
 #include <glm.hpp>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <type_traits>
 #include <vector>
+
+namespace zpp::serializer {
+class access;
+}
 
 namespace AnimationAPP {
 
@@ -119,6 +126,8 @@ enum class MaskCompositeOp : int {
  * @brief Defines how a parameter reacts to input
  */
 struct ParameterSettings {
+  friend zpp::serializer::access;
+
   float baseValue;      // The "slider" value
   InputSource source;   // What controls it
   float minFactor;      // Minimal multiplier (e.g., 0.0 to 1.0) when input is 0
@@ -145,9 +154,22 @@ struct ParameterSettings {
 
     return baseValue * factor;
   }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.baseValue);
+    std::uint32_t source = static_cast<std::uint32_t>(self.source);
+    archive(source);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.source = static_cast<InputSource>(source);
+    }
+    archive(self.minFactor, self.curve);
+  }
 };
 
 struct FadeSettings {
+  friend zpp::serializer::access;
+
   float start;
   float end;
   float fadeDistance;
@@ -172,12 +194,24 @@ struct FadeSettings {
     return std::abs(start - 1.0f) < 0.001f && std::abs(end - 1.0f) < 0.001f &&
            std::abs(fadeDistance - 3.0f) < 0.001f && !forceFadeOut;
   }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.start, self.end, self.fadeDistance);
+    std::uint8_t force_fade_out = self.forceFadeOut ? 1u : 0u;
+    archive(force_fade_out);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.forceFadeOut = force_fade_out != 0u;
+    }
+  }
 };
 
 /**
  * @brief Mirror settings for brush stamp flipping (Krita-style)
  */
 struct MirrorSettings {
+  friend zpp::serializer::access;
+
   bool horizontalEnabled = false; // Enable horizontal flip
   bool verticalEnabled = false;   // Enable vertical flip
   ParameterSettings sensor;       // Dynamic mirror probability (0-1)
@@ -185,12 +219,26 @@ struct MirrorSettings {
   MirrorSettings() : sensor(1.0f, InputSource::Constant) {}
 
   bool isDefault() const { return !horizontalEnabled && !verticalEnabled; }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t horizontal_enabled = self.horizontalEnabled ? 1u : 0u;
+    std::uint8_t vertical_enabled = self.verticalEnabled ? 1u : 0u;
+    archive(horizontal_enabled, vertical_enabled);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.horizontalEnabled = horizontal_enabled != 0u;
+      self.verticalEnabled = vertical_enabled != 0u;
+    }
+    archive(self.sensor);
+  }
 };
 
 /**
  * @brief Scatter settings for brush stamp displacement (Krita-style)
  */
 struct ScatterSettings {
+  friend zpp::serializer::access;
+
   bool axisX = true;        // Scatter along X axis
   bool axisY = true;        // Scatter along Y axis
   ParameterSettings amount; // Scatter amount as factor of brush size
@@ -201,12 +249,26 @@ struct ScatterSettings {
     // Default if amount is 0 (no scatter)
     return std::abs(amount.baseValue) < 0.001f;
   }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t axis_x = self.axisX ? 1u : 0u;
+    std::uint8_t axis_y = self.axisY ? 1u : 0u;
+    archive(axis_x, axis_y);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.axisX = axis_x != 0u;
+      self.axisY = axis_y != 0u;
+    }
+    archive(self.amount);
+  }
 };
 
 /**
  * @brief HSV color dynamics for brush strokes (Krita-style)
  */
 struct ColorDynamics {
+  friend zpp::serializer::access;
+
   ParameterSettings hue;        // Hue shift (-1 to 1, wraps)
   ParameterSettings saturation; // Saturation shift (-1 to 1)
   ParameterSettings value;      // Value/brightness shift (-1 to 1)
@@ -226,12 +288,28 @@ struct ColorDynamics {
            std::abs(value.baseValue) < 0.001f && !pressureHue &&
            !pressureSaturation && !pressureValue;
   }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.hue, self.saturation, self.value);
+    std::uint8_t pressure_hue = self.pressureHue ? 1u : 0u;
+    std::uint8_t pressure_saturation = self.pressureSaturation ? 1u : 0u;
+    std::uint8_t pressure_value = self.pressureValue ? 1u : 0u;
+    archive(pressure_hue, pressure_saturation, pressure_value);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.pressureHue = pressure_hue != 0u;
+      self.pressureSaturation = pressure_saturation != 0u;
+      self.pressureValue = pressure_value != 0u;
+    }
+  }
 };
 
 /**
  * @brief Color mixing settings for canvas interaction (Krita-style)
  */
 struct ColorMixSettings {
+  friend zpp::serializer::access;
+
   ParameterSettings darken; // Darken stroke based on canvas value
   ParameterSettings mix;    // Mix brush color with canvas color
 
@@ -245,12 +323,26 @@ struct ColorMixSettings {
     return std::abs(darken.baseValue) < 0.001f &&
            std::abs(mix.baseValue) < 0.001f && !pressureDarken && !pressureMix;
   }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.darken, self.mix);
+    std::uint8_t pressure_darken = self.pressureDarken ? 1u : 0u;
+    std::uint8_t pressure_mix = self.pressureMix ? 1u : 0u;
+    archive(pressure_darken, pressure_mix);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.pressureDarken = pressure_darken != 0u;
+      self.pressureMix = pressure_mix != 0u;
+    }
+  }
 };
 
 /**
  * @brief Airbrush settings for time-based accumulation (Krita-style)
  */
 struct AirbrushSettings {
+  friend zpp::serializer::access;
+
   bool enabled = false;       // Enable airbrush mode
   float rate = 20.0f;         // Stamps per second when stationary
   bool ignoreSpacing = false; // Continue adding stamps without movement
@@ -259,6 +351,17 @@ struct AirbrushSettings {
 
   bool isDefault() const {
     return !enabled; // If disabled, treat as default
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t enabled = self.enabled ? 1u : 0u;
+    std::uint8_t ignore_spacing = self.ignoreSpacing ? 1u : 0u;
+    archive(enabled, self.rate, ignore_spacing);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.enabled = enabled != 0u;
+      self.ignoreSpacing = ignore_spacing != 0u;
+    }
   }
 };
 
@@ -270,6 +373,8 @@ struct AirbrushSettings {
  * smoother, more predictable results.
  */
 struct PrecisionSettings {
+  friend zpp::serializer::access;
+
   // Maximum pressure delta per stamp (0-1 range)
   // When pressure changes rapidly, this limits how much it can change per stamp
   // Lower values = smoother pressure transitions
@@ -291,6 +396,21 @@ struct PrecisionSettings {
     return std::abs(maxPressureDelta - 1.0f) < 0.001f && !autoSmoothing &&
            std::abs(antiAliasing - 0.5f) < 0.001f && !useWeightedSmoothing;
   }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t auto_smoothing = self.autoSmoothing ? 1u : 0u;
+    std::uint8_t use_weighted_smoothing = self.useWeightedSmoothing ? 1u : 0u;
+    archive(
+        self.maxPressureDelta,
+        auto_smoothing,
+        self.antiAliasing,
+        use_weighted_smoothing);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.autoSmoothing = auto_smoothing != 0u;
+      self.useWeightedSmoothing = use_weighted_smoothing != 0u;
+    }
+  }
 };
 
 // Forward declarations for textures
@@ -304,6 +424,8 @@ class Texture2DArray;
  * adding organic edge variation or texture effects.
  */
 struct MaskingBrushSettings {
+  friend zpp::serializer::access;
+
   bool enabled = false; // Enable masking brush
   MaskCompositeOp compositeOp =
       MaskCompositeOp::Multiply; // How mask combines with main brush
@@ -345,6 +467,49 @@ struct MaskingBrushSettings {
 
   bool isDefault() const {
     return !enabled; // If disabled, treat as default
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t enabled = self.enabled ? 1u : 0u;
+    std::uint32_t composite_op = static_cast<std::uint32_t>(self.compositeOp);
+    std::uint8_t use_master_size = self.useMasterSize ? 1u : 0u;
+    std::uint32_t mask_layer_selection =
+        static_cast<std::uint32_t>(self.maskLayerSelection);
+    archive(enabled, composite_op, self.masterSizeCoeff, use_master_size, mask_layer_selection);
+    archive(
+        self.maskSize,
+        self.maskOpacity,
+        self.maskFlow,
+        self.maskRotation,
+        self.maskScatter,
+        self.maskRatio,
+        self.maskAngle,
+        self.maskSpacing);
+    std::uint8_t pressure_size = self.pressureSize ? 1u : 0u;
+    std::uint8_t pressure_rotation = self.pressureRotation ? 1u : 0u;
+    std::uint8_t pressure_scatter = self.pressureScatter ? 1u : 0u;
+    std::uint8_t pressure_ratio = self.pressureRatio ? 1u : 0u;
+    std::uint8_t pressure_mirror = self.pressureMirror ? 1u : 0u;
+    archive(
+        pressure_size,
+        pressure_rotation,
+        pressure_scatter,
+        pressure_ratio,
+        pressure_mirror);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.enabled = enabled != 0u;
+      self.compositeOp = static_cast<MaskCompositeOp>(composite_op);
+      self.useMasterSize = use_master_size != 0u;
+      self.maskLayerSelection =
+          static_cast<LayerSelectionMode>(mask_layer_selection);
+      self.pressureSize = pressure_size != 0u;
+      self.pressureRotation = pressure_rotation != 0u;
+      self.pressureScatter = pressure_scatter != 0u;
+      self.pressureRatio = pressure_ratio != 0u;
+      self.pressureMirror = pressure_mirror != 0u;
+    }
+    archive(self.maskMirror);
   }
 };
 
@@ -427,6 +592,8 @@ static_assert(offsetof(BrushSettingsLayout, bufferUniformHSVShift) == 64);
  * - Airbrush mode
  */
 struct BrushSettings {
+  friend zpp::serializer::access;
+
   std::string name;
   BlendMode blendMode; // Brush blend mode
   BrushType type;      // Procedural or texture
@@ -526,6 +693,58 @@ struct BrushSettings {
         color(0.0f, 0.0f, 0.0f, 1.0f), smoothing(0.0f) {
     // Default pressure sensitivity for size
     size.minFactor = 0.0f;
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.name);
+    std::uint32_t blend_mode = static_cast<std::uint32_t>(self.blendMode);
+    std::uint32_t brush_type = static_cast<std::uint32_t>(self.type);
+    archive(blend_mode, brush_type);
+    archive(self.textureScale, self.brushTipURI, self.maskURI);
+    archive(
+        self.size,
+        self.opacity,
+        self.flow,
+        self.hardness,
+        self.sharpness,
+        self.spacing,
+        self.ratio,
+        self.softness,
+        self.sharpnessThreshold,
+        self.angle);
+    std::uint32_t rotation_mode = static_cast<std::uint32_t>(self.rotationMode);
+    archive(rotation_mode);
+    archive(self.rotationAmount);
+    archive(self.scatter, self.mirror);
+    std::uint32_t accumulation_mode =
+        static_cast<std::uint32_t>(self.accumulationMode);
+    archive(accumulation_mode);
+    archive(
+        self.maskingBrush,
+        self.colorDynamics,
+        self.colorMix,
+        self.airbrush,
+        self.precision);
+
+    std::array<float, 4> color_values = {
+        self.color.x,
+        self.color.y,
+        self.color.z,
+        self.color.w,
+    };
+    archive(color_values);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.blendMode = static_cast<BlendMode>(blend_mode);
+      self.type = static_cast<BrushType>(brush_type);
+      self.rotationMode = static_cast<RotationMode>(rotation_mode);
+      self.accumulationMode =
+          static_cast<AccumulationMode>(accumulation_mode);
+      self.color = glm::vec4(
+          color_values[0], color_values[1], color_values[2], color_values[3]);
+    }
+
+    archive(self.smoothing, self.sizeFade, self.opacityFade);
   }
 };
 
