@@ -5,6 +5,7 @@ add_executable(engine_core_tests
     engine_input_batch_test.cpp
     engine_status_test.cpp
     parameter_curve_test.cpp
+    utilities_test.cpp
     ../src/brush_engine/parameter_curve.cpp
 )
 
@@ -15,6 +16,8 @@ target_include_directories(engine_core_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
+        ${CMAKE_BINARY_DIR}/vendor/lpng1653
 )
 
 target_link_libraries(engine_core_tests

@@ -1,4 +1,5 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_layout.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_sections_registry.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,21 +65,27 @@ class _PresetRow extends ConsumerWidget {
       spacing: 8,
       children: [
         Expanded(
-          child: Select<String>(
-            value: selectedPreset,
-            itemBuilder: (context, value) => Text(value),
-            onChanged: (next) {
-              if (next != null) controller.loadPreset(next);
-            },
-            placeholder: const Text('Select preset'),
-            popup: SelectPopup(
-              items: SelectItemList(
-                children: [
-                  for (final preset in presets)
-                    SelectItemButton(value: preset, child: Text(preset)),
-                ],
-              ),
-            ).call,
+          child: BrushControlFrame(
+            child: Select<String>(
+              filled: true,
+              value: selectedPreset,
+              itemBuilder: (context, value) => Text(value).small.foreground,
+              onChanged: (next) {
+                if (next != null) controller.loadPreset(next);
+              },
+              placeholder: const Text('Select preset').small.muted,
+              popup: SelectPopup(
+                items: SelectItemList(
+                  children: [
+                    for (final preset in presets)
+                      SelectItemButton(
+                        value: preset,
+                        child: Text(preset).small.foreground,
+                      ),
+                  ],
+                ),
+              ).call,
+            ),
           ),
         ),
         IconButton.ghost(

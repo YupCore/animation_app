@@ -1,4 +1,7 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <vector>
 #include <cstdint>
 #include <string>
@@ -123,8 +126,10 @@ namespace AnimationAPP
 
         inline uint16_t packRotation(float radians) {
             constexpr float PI = 3.14159265f;
-            float clamped = std::clamp(radians, -PI, PI);
-            int32_t packed = static_cast<int32_t>(std::round(clamped / PI * 32767.0f));
+            constexpr float TWO_PI = 6.28318530f;
+            float wrapped = std::remainder(radians, TWO_PI);
+            wrapped = std::clamp(wrapped, -PI, PI);
+            int32_t packed = static_cast<int32_t>(std::round(wrapped / PI * 32767.0f));
             return static_cast<uint16_t>(packed & 0xFFFF);
         }
 

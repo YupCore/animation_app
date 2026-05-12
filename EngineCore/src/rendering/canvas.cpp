@@ -1907,8 +1907,9 @@ namespace AnimationAPP {
         // Ratio: 1/6.52 ≈ 0.15 for flat marker shape
         m_brushSettings.ratio = ParameterSettings(0.15f, InputSource::Constant);
         // Angle: 90 degrees offset, following stroke direction
-        m_brushSettings.angle = 1.5708f; 
+        m_brushSettings.angle = 1.5708f;
         m_brushSettings.rotationMode = RotationMode::StrokeDirection;
+        m_brushSettings.smoothing = 0.45f;
         // Spacing: 1/(2*5.75) ≈ 0.087
         m_brushSettings.spacing = ParameterSettings(0.01f, InputSource::Constant);
         
