@@ -353,6 +353,8 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   const auto queue_peak = input_queue_depth_peak_.exchange(0);
   const auto state_bytes = state_command_bytes_window_.exchange(0);
   const auto copy_bytes = buffer_copy_bytes_window_.exchange(0);
+  const auto copy_time_us = buffer_copy_time_us_window_.exchange(0);
+  const auto copy_samples = buffer_copy_samples_window_.exchange(0);
   const auto readback_us = readback_time_us_window_.exchange(0);
   const auto readback_samples = readback_samples_window_.exchange(0);
 
@@ -360,6 +362,10 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   const double command_bytes_per_second = state_bytes / elapsed_s;
   const double copy_bytes_per_frame = readback_samples > 0
       ? static_cast<double>(copy_bytes) / static_cast<double>(readback_samples)
+      : 0.0;
+  const double copy_ms = copy_samples > 0
+      ? (static_cast<double>(copy_time_us) / static_cast<double>(copy_samples)) /
+            1000.0
       : 0.0;
   const double readback_ms = readback_samples > 0
       ? (static_cast<double>(readback_us) / static_cast<double>(readback_samples)) /
@@ -371,11 +377,11 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "[bridge.transport] pointer_eps=%.2f input_queue_depth=%llu "
       "pointer_move_coalesced=%llu pointer_move_dropped=%llu "
       "state_command_bytes_per_sec=%.2f render_readback_ms=%.3f "
-      "buffer_copy_bytes_per_frame=%.2f\n",
+      "buffer_copy_ms=%.3f buffer_copy_bytes_per_frame=%.2f\n",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
       static_cast<unsigned long long>(pointer_move_dropped),
-      command_bytes_per_second, readback_ms, copy_bytes_per_frame);
+      command_bytes_per_second, readback_ms, copy_ms, copy_bytes_per_frame);
 
   metrics_window_start_ = now;
 }
@@ -529,16 +535,25 @@ void EnginePlugin::RenderLoop() {
       }
 
       if (presentation_resize_pending) {
-        pres_buf_.assign(back_buf_.size(), 0);
+        pres_buf_.resize(back_buf_.size());
         buf_width_ = pending_pres_width;
         buf_height_ = pending_pres_height;
         presentation_resize_pending = false;
       } else if (pres_buf_.size() != back_buf_.size()) {
-        pres_buf_.assign(back_buf_.size(), 0);
+        pres_buf_.resize(back_buf_.size());
       }
 
+      const auto copy_start = std::chrono::steady_clock::now();
       std::memcpy(pres_buf_.data(), back_buf_.data(), back_buf_.size());
+      const auto copy_end = std::chrono::steady_clock::now();
       buffer_copy_bytes_window_.fetch_add(back_buf_.size(), std::memory_order_relaxed);
+      buffer_copy_time_us_window_.fetch_add(
+          static_cast<uint64_t>(
+              std::chrono::duration_cast<std::chrono::microseconds>(
+                  copy_end - copy_start)
+                  .count()),
+          std::memory_order_relaxed);
+      buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
       buf_ready_ = true;
       lock.unlock();
 

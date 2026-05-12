@@ -127,6 +127,8 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<uint64_t> readback_time_us_window_{0};
   std::atomic<uint64_t> readback_samples_window_{0};
   std::atomic<uint64_t> buffer_copy_bytes_window_{0};
+  std::atomic<uint64_t> buffer_copy_time_us_window_{0};
+  std::atomic<uint64_t> buffer_copy_samples_window_{0};
   std::chrono::steady_clock::time_point metrics_window_start_ =
       std::chrono::steady_clock::now();
   std::mutex metrics_mutex_;

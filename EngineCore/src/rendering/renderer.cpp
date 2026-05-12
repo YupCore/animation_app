@@ -93,9 +93,11 @@ namespace AnimationAPP
             glDisable(GL_SCISSOR_TEST);
             glBindFramebuffer(GL_READ_FRAMEBUFFER, m_canvas->getDisplayFramebufferID());
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_renderFBO.getID());
+            // Write vertically flipped so glReadPixels bottom-up output is already
+            // top-to-bottom for Flutter texture consumers.
             glBlitFramebuffer(
                 0, 0, m_canvas->getWidth(), m_canvas->getHeight(),
-                0, 0, m_viewportWidth, m_viewportHeight,
+                0, m_viewportHeight, m_viewportWidth, 0,
                 GL_COLOR_BUFFER_BIT,
                 (m_canvas->getWidth() == m_viewportWidth && m_canvas->getHeight() == m_viewportHeight)
                     ? GL_NEAREST
@@ -247,30 +249,32 @@ namespace AnimationAPP
         if (w <= 0 || h <= 0) return;
 
         const int rowBytes = (stride > 0) ? stride : w * 4;
+        const std::size_t packedBytes = static_cast<std::size_t>(w) *
+                                        static_cast<std::size_t>(h) * 4u;
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO.getID());
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
         if (rowBytes == w * 4) {
-            // Flip rows: GL stores bottom-to-top, callers expect top-to-bottom.
-            m_readbackScratch.resize(static_cast<size_t>(w) * h * 4);
+            // Render target is already display-oriented; direct packed readback.
+            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+        } else {
+            // Non-packed stride path: one packed readback, then repack rows.
+            if (m_readbackScratch.size() != packedBytes) {
+                m_readbackScratch.resize(packedBytes);
+            }
             glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, m_readbackScratch.data());
             uint8_t* out = static_cast<uint8_t*>(dst);
             for (int row = 0; row < h; ++row) {
-                std::memcpy(out + row * rowBytes,
-                            m_readbackScratch.data() + (h - 1 - row) * w * 4,
-                            static_cast<size_t>(w) * 4);
-            }
-        } else {
-            // Non-packed stride — flip row by row.
-            uint8_t* out = static_cast<uint8_t*>(dst);
-            std::vector<uint8_t> rowBuf(static_cast<size_t>(w) * 4);
-            for (int row = 0; row < h; ++row) {
-                int glRow = h - 1 - row;
-                glReadPixels(0, glRow, w, 1, GL_RGBA, GL_UNSIGNED_BYTE, rowBuf.data());
-                std::memcpy(out + row * rowBytes, rowBuf.data(), static_cast<size_t>(w) * 4);
+                std::memcpy(
+                    out + static_cast<std::size_t>(row) * static_cast<std::size_t>(rowBytes),
+                    m_readbackScratch.data() +
+                        static_cast<std::size_t>(row) * static_cast<std::size_t>(w) * 4u,
+                    static_cast<std::size_t>(w) * 4u);
             }
         }
 
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     }
 
