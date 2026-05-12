@@ -22,6 +22,7 @@ layout(std140) uniform bufferBrushSettings {
 uniform sampler2D uCanvas;
 uniform sampler2D uScratch;
 uniform sampler2D uNoiseMap;
+uniform bool uScratchStoresColor;
 
 // Blend Modes:
 // 0:Normal,       1:Dissolve,     2:Darken,       3:Multiply,     4:ColorBurn,
@@ -96,7 +97,7 @@ vec2 rotate(vec2 p, float a)
 void main() {
     vec4 D = texture(uCanvas, fragmentUv);
     vec4 scratch = texture(uScratch, fragmentUv);
-    float coverage = scratch.a;
+    float coverage = uScratchStoresColor ? scratch.a : scratch.r;
 
     if (coverage <= 0.0) {
         FragColor = D;
@@ -111,7 +112,9 @@ void main() {
     }
 
     float strokeAlpha = derivedAlpha * bufferUniformStrokeOpacity * bufferUniformColor.a;
-    vec3 S = (coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0);
+    vec3 S = uScratchStoresColor
+        ? ((coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0))
+        : bufferUniformColor.rgb;
 
     vec3 result = S;
 

@@ -240,6 +240,25 @@ namespace AnimationAPP
             buffer.push_back(packSnorm2x16(strokeDirection.x, strokeDirection.y));
         }
 
+        inline void pushPackedCoverageStamp(
+            std::vector<uint32_t>& buffer,
+            glm::vec2 position, float size,
+            float rotation, float maskRotation,
+            float opacity, float flow,
+            float aspect, float maskScale,
+            float layerIndex, float maskLayerIndex,
+            float flipH, float flipV,
+            std::uint16_t seed14 = 0u)
+        {
+            buffer.push_back(floatToUint(position.x));
+            buffer.push_back(floatToUint(position.y));
+            buffer.push_back(floatToUint(size));
+            buffer.push_back(packRotations(rotation, maskRotation));
+            buffer.push_back(packUnorms(opacity, flow));
+            buffer.push_back(packFixed4_12s(aspect, maskScale));
+            buffer.push_back(packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
+        }
+
         inline int ChannelsToColorType(int channels) {
             switch (channels) {
             case 1: return PNG_COLOR_TYPE_GRAY;

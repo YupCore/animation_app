@@ -217,6 +217,7 @@ private:
     std::vector<StampData> m_strokeStamps;
     size_t m_lastRenderedStamp = 0;           // Tracks which stamps have been rendered (for fade-out mode)
     bool m_needsFadeOut = false;              // Cached: whether current stroke needs fade-out processing
+    bool m_scratchStoresColor = false;         // Scratch format: false = R16F coverage, true = RGBA16F premul color
 
     // Incremental dirty rect tracking (avoids post-render loop)
     glm::vec2 m_dirtyMin = glm::vec2(0.0f);
@@ -270,8 +271,9 @@ private:
 
     // Instanced rendering resources
     std::shared_ptr<Mesh> m_quadMesh;
+    std::shared_ptr<Mesh> m_colorQuadMesh;
     std::shared_ptr<Mesh> m_screenMesh;
-    std::vector<uint32_t> m_instanceData;  // Packed instance buffer (12 uint32_t per instance = 48 bytes)
+    std::vector<uint32_t> m_instanceData;  // Packed instance buffer (7 or 12 uint32_t per instance)
     
     // Helper to get or load a brush texture
     std::shared_ptr<Texture2D> getBrushTexture(const std::string& path);
@@ -284,8 +286,11 @@ private:
     // Refactored helpers
     float emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle, const StrokePoint* sourcePoint);
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
+    bool usesColorScratch() const;
+    bool samplesCanvasColor() const;
+    bool ensureScratchFormat(bool storesColor);
     
-    void renderBrushInstances(int instanceCount, const glm::mat4& projection);
+    void renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
     void compositeToCanvas(int scX, int scY, int scW, int scH);
 };
 

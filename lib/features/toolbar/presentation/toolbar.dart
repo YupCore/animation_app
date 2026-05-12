@@ -4,6 +4,7 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
@@ -33,7 +34,7 @@ class _ToolbarState extends ConsumerState<Toolbar> {
   OverlayCompleter<void>? _pickerCompleter;
 
   void _onToolSelected(ToolId tool) {
-    ref.read(toolbarControllerProvider.notifier).selectTool(tool);
+    unawaited(ref.read(editorToolCoordinatorProvider).selectTool(tool));
   }
 
   void _openColorPicker(BuildContext context, ColorSlot slot) {

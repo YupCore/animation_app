@@ -4,24 +4,35 @@ import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('canForwardEngineViewportPointer enforces brush-only down', () {
-    expect(
-      canForwardEngineViewportPointer(
-        type: EnginePointerEventType.down,
-        selectedTool: ToolId.cursor,
-        forwardedEngineStrokeActive: false,
-      ),
-      isFalse,
-    );
-    expect(
-      canForwardEngineViewportPointer(
-        type: EnginePointerEventType.down,
-        selectedTool: ToolId.brush,
-        forwardedEngineStrokeActive: false,
-      ),
-      isTrue,
-    );
-  });
+  test(
+    'canForwardEngineViewportPointer enforces engine brush tools on down',
+    () {
+      expect(
+        canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
+          selectedTool: ToolId.cursor,
+          forwardedEngineStrokeActive: false,
+        ),
+        isFalse,
+      );
+      expect(
+        canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
+          selectedTool: ToolId.brush,
+          forwardedEngineStrokeActive: false,
+        ),
+        isTrue,
+      );
+      expect(
+        canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
+          selectedTool: ToolId.handMovingRight,
+          forwardedEngineStrokeActive: false,
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('move/up/cancel depend on active forwarded stroke', () {
     expect(
@@ -35,7 +46,7 @@ void main() {
     expect(
       canForwardEngineViewportPointer(
         type: EnginePointerEventType.move,
-        selectedTool: ToolId.brush,
+        selectedTool: ToolId.handMovingRight,
         forwardedEngineStrokeActive: true,
       ),
       isTrue,
@@ -77,9 +88,17 @@ void main() {
     );
     expect(
       shouldCancelForwardedEngineStrokeOnToolSwitch(
-        previous: ToolId.brush,
+        previous: ToolId.handMovingRight,
         next: ToolId.eraser,
         forwardedEngineStrokeActive: false,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldCancelForwardedEngineStrokeOnToolSwitch(
+        previous: ToolId.brush,
+        next: ToolId.handMovingRight,
+        forwardedEngineStrokeActive: true,
       ),
       isFalse,
     );

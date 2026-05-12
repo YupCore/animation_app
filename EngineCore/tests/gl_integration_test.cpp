@@ -533,6 +533,7 @@ TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
     compositeShader.setInt("uCanvas", 0);
     compositeShader.setInt("uScratch", 1);
     compositeShader.setInt("uNoiseMap", 2);
+    compositeShader.setInt("uScratchStoresColor", 1);
     canvasTex.bind(0);
     scratchTex.bind(1);
     noiseTex.bind(2);
@@ -628,6 +629,9 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uBrushType", 2);
     brushShader.setInt("uCanvasState", 6);
+    brushShader.setInt("uScratchStoresColor", 1);
+    brushShader.setInt("uSamplesCanvasColor", 1);
+    brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
     brushShader.setInt("uLayerCount", 0);

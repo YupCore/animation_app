@@ -1,4 +1,5 @@
 #include "utils/utilities.h"
+#include "core/constants.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>
@@ -76,4 +77,23 @@ TEST(UtilitiesTest, PackRgba8AndStampLayoutStayStable)
         123u);
 
     EXPECT_EQ(stamp.size(), 12u);
+
+    std::vector<uint32_t> coverageStamp;
+    AnimationAPP::Utilities::pushPackedCoverageStamp(
+        coverageStamp,
+        glm::vec2(10.0f, 20.0f),
+        32.0f,
+        0.2f,
+        0.1f,
+        0.9f,
+        0.7f,
+        1.2f,
+        1.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        1.0f,
+        123u);
+
+    EXPECT_EQ(coverageStamp.size(), AnimationAPP::PACKED_COVERAGE_STAMP_SIZE);
 }

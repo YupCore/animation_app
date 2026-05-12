@@ -24,6 +24,9 @@ class ViewportInputContext {
   final ViewportDisplayMetrics metrics;
 }
 
+bool isEngineBrushTool(ToolId tool) =>
+    tool == ToolId.brush || tool == ToolId.handMovingRight;
+
 bool canForwardEngineViewportPointer({
   required EnginePointerEventType type,
   required ToolId selectedTool,
@@ -31,9 +34,9 @@ bool canForwardEngineViewportPointer({
 }) {
   switch (type) {
     case EnginePointerEventType.down:
-      return selectedTool == ToolId.brush;
+      return isEngineBrushTool(selectedTool);
     case EnginePointerEventType.move:
-      return selectedTool == ToolId.brush && forwardedEngineStrokeActive;
+      return isEngineBrushTool(selectedTool) && forwardedEngineStrokeActive;
     case EnginePointerEventType.up:
     case EnginePointerEventType.cancel:
       return forwardedEngineStrokeActive;
@@ -45,8 +48,9 @@ bool shouldCancelForwardedEngineStrokeOnToolSwitch({
   required ToolId next,
   required bool forwardedEngineStrokeActive,
 }) {
-  return previous == ToolId.brush &&
-      next != ToolId.brush &&
+  return previous != null &&
+      isEngineBrushTool(previous) &&
+      !isEngineBrushTool(next) &&
       forwardedEngineStrokeActive;
 }
 

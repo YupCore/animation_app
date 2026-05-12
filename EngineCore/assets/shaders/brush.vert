@@ -32,6 +32,7 @@ layout(location = 9) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16
 layout(location = 10) in uint aStrokeDirection;  // Packed snorm16 x/y
 
 uniform mat4 uProjection;
+uniform bool uScratchStoresColor;
 
 // Main brush outputs
 out vec2 vOffset;
@@ -89,23 +90,35 @@ void main()
     float aFlipH = float((aPackedFlags >> 1u) & 0x1u);
     float aFlipV = float(aPackedFlags & 0x1u);
 
-    float paintR = float((aPaintColor >> 24u) & 0xFFu) / 255.0;
-    float paintG = float((aPaintColor >> 16u) & 0xFFu) / 255.0;
-    float paintB = float((aPaintColor >> 8u) & 0xFFu) / 255.0;
-    float paintA = float(aPaintColor & 0xFFu) / 255.0;
+    vec4 paintColor = vec4(0.0);
+    vec2 mixDarken = vec2(0.0);
+    vec2 smudgePickupLength = vec2(0.0);
+    vec2 smudgeRadiusBlend = vec2(0.0);
+    vec2 unpackedStrokeDirection = vec2(1.0, 0.0);
 
-    float mixAmount = float((aMixDarken >> 16u) & 0xFFFFu) / 65535.0;
-    float darkenAmount = float(aMixDarken & 0xFFFFu) / 65535.0;
-    float smudgePickup = float((aSmudgePickupLength >> 16u) & 0xFFFFu) / 65535.0;
-    float smudgeLength = float(aSmudgePickupLength & 0xFFFFu) / 65535.0;
-    float smudgeRadius = float((aSmudgeRadiusBlend >> 16u) & 0xFFFFu) / 65535.0;
-    float smudgeBlend = float(aSmudgeRadiusBlend & 0xFFFFu) / 65535.0;
+    if (uScratchStoresColor) {
+        float paintR = float((aPaintColor >> 24u) & 0xFFu) / 255.0;
+        float paintG = float((aPaintColor >> 16u) & 0xFFu) / 255.0;
+        float paintB = float((aPaintColor >> 8u) & 0xFFu) / 255.0;
+        float paintA = float(aPaintColor & 0xFFu) / 255.0;
+        paintColor = vec4(paintR, paintG, paintB, paintA);
 
-    int strokeDirX = int((aStrokeDirection >> 16u) & 0xFFFFu);
-    if (strokeDirX > 32767) strokeDirX -= 65536;
-    int strokeDirY = int(aStrokeDirection & 0xFFFFu);
-    if (strokeDirY > 32767) strokeDirY -= 65536;
-    vec2 unpackedStrokeDirection = vec2(float(strokeDirX), float(strokeDirY)) / 32767.0;
+        float mixAmount = float((aMixDarken >> 16u) & 0xFFFFu) / 65535.0;
+        float darkenAmount = float(aMixDarken & 0xFFFFu) / 65535.0;
+        float smudgePickup = float((aSmudgePickupLength >> 16u) & 0xFFFFu) / 65535.0;
+        float smudgeLength = float(aSmudgePickupLength & 0xFFFFu) / 65535.0;
+        float smudgeRadius = float((aSmudgeRadiusBlend >> 16u) & 0xFFFFu) / 65535.0;
+        float smudgeBlend = float(aSmudgeRadiusBlend & 0xFFFFu) / 65535.0;
+        mixDarken = vec2(mixAmount, darkenAmount);
+        smudgePickupLength = vec2(smudgePickup, smudgeLength);
+        smudgeRadiusBlend = vec2(smudgeRadius, smudgeBlend);
+
+        int strokeDirX = int((aStrokeDirection >> 16u) & 0xFFFFu);
+        if (strokeDirX > 32767) strokeDirX -= 65536;
+        int strokeDirY = int(aStrokeDirection & 0xFFFFu);
+        if (strokeDirY > 32767) strokeDirY -= 65536;
+        unpackedStrokeDirection = vec2(float(strokeDirX), float(strokeDirY)) / 32767.0;
+    }
 
     // === Standard vertex processing ===
     vec2 uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -139,10 +152,10 @@ void main()
     vMaskLayerIndex = aMaskLayerIndex;
     vMaskScale = aMaskScale;
     vDabSeed = aDabSeed;
-    vPaintColor = vec4(paintR, paintG, paintB, paintA);
-    vMixDarken = vec2(mixAmount, darkenAmount);
-    vSmudgePickupLength = vec2(smudgePickup, smudgeLength);
-    vSmudgeRadiusBlend = vec2(smudgeRadius, smudgeBlend);
+    vPaintColor = paintColor;
+    vMixDarken = mixDarken;
+    vSmudgePickupLength = smudgePickupLength;
+    vSmudgeRadiusBlend = smudgeRadiusBlend;
     vStrokeDirection = unpackedStrokeDirection;
     vInstanceSize = aInstanceSize;
 

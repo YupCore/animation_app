@@ -52,6 +52,7 @@ namespace AnimationAPP {
         , m_lastRotationSampleTime(std::exchange(other.m_lastRotationSampleTime, 0.0))
         , m_strokeTotalDistance(std::exchange(other.m_strokeTotalDistance, 0.0f))
         , m_strokeStamps(std::move(other.m_strokeStamps))
+        , m_scratchStoresColor(std::exchange(other.m_scratchStoresColor, false))
         , m_preStrokeVelocity(std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f)))
         , m_lastHoverPos(std::exchange(other.m_lastHoverPos, glm::vec2(0.0f)))
         , m_lastHoverTime(std::exchange(other.m_lastHoverTime, 0.0))
@@ -64,6 +65,7 @@ namespace AnimationAPP {
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
         , m_quadMesh(std::move(other.m_quadMesh))
+        , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
         , m_instanceData(std::move(other.m_instanceData))
     {
     }
@@ -95,6 +97,7 @@ namespace AnimationAPP {
             m_lastRotationSampleTime = std::exchange(other.m_lastRotationSampleTime, 0.0);
             m_strokeTotalDistance = std::exchange(other.m_strokeTotalDistance, 0.0f);
             m_strokeStamps = std::move(other.m_strokeStamps);
+            m_scratchStoresColor = std::exchange(other.m_scratchStoresColor, false);
             m_preStrokeVelocity = std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f));
             m_lastHoverPos = std::exchange(other.m_lastHoverPos, glm::vec2(0.0f));
             m_lastHoverTime = std::exchange(other.m_lastHoverTime, 0.0);
@@ -107,6 +110,7 @@ namespace AnimationAPP {
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
             m_quadMesh = std::move(other.m_quadMesh);
+            m_colorQuadMesh = std::move(other.m_colorQuadMesh);
             m_screenMesh = std::move(other.m_screenMesh);
             m_instanceData = std::move(other.m_instanceData);
         }
@@ -132,7 +136,8 @@ namespace AnimationAPP {
 
         // Create framebuffers as shared_ptr and register with GLResourceManager
         m_scratch = std::make_shared<Framebuffer>();
-        if (!m_scratch->create("ScratchFBO", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        m_scratchStoresColor = false;
+        if (!m_scratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create scratch framebuffer");
             return false;
         }
@@ -217,7 +222,7 @@ namespace AnimationAPP {
         const int oldHeight = m_height;
 
         auto newScratch = std::make_shared<Framebuffer>();
-        if (!newScratch->create("ScratchFBO", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!newScratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create scratch framebuffer");
             return false;
         }
@@ -253,6 +258,7 @@ namespace AnimationAPP {
         m_bufferB = std::move(newBufferB);
         m_cleanSource = m_bufferA.get();
         m_workDest = m_bufferB.get();
+        m_scratchStoresColor = false;
         m_width = width;
         m_height = height;
 
@@ -279,6 +285,7 @@ namespace AnimationAPP {
     void Canvas::shutdown()
     {
         m_quadMesh.reset();
+        m_colorQuadMesh.reset();
         m_screenMesh.reset();
         m_brushSettingsUBO.reset();
         m_scratch.reset();
@@ -341,10 +348,56 @@ namespace AnimationAPP {
         glBlendEquation(GL_FUNC_ADD);
     }
 
+    bool Canvas::usesColorScratch() const
+    {
+        return m_brushSettings.type == BrushType::Smudge ||
+               !m_brushSettings.colorDynamics.isDefault() ||
+               !m_brushSettings.colorMix.isDefault();
+    }
+
+    bool Canvas::samplesCanvasColor() const
+    {
+        return m_brushSettings.type == BrushType::Smudge ||
+               !m_brushSettings.colorMix.isDefault();
+    }
+
+    bool Canvas::ensureScratchFormat(bool storesColor)
+    {
+        if (m_scratch && m_scratch->isValid() && m_scratchStoresColor == storesColor) {
+            return true;
+        }
+
+        const GLint internalFormat = storesColor ? GL_RGBA16F : GL_R16F;
+        const GLenum format = storesColor ? GL_RGBA : GL_RED;
+        if (!m_scratch) {
+            m_scratch = std::make_shared<Framebuffer>();
+        }
+
+        if (!m_scratch->create(
+                "ScratchFBO",
+                m_width,
+                m_height,
+                false,
+                internalFormat,
+                format,
+                GL_FLOAT,
+                GL_NEAREST,
+                GL_CLAMP_TO_EDGE)) {
+            ENGINE_LOG("Canvas::ensureScratchFormat - Failed to create scratch framebuffer");
+            return false;
+        }
+
+        m_scratchStoresColor = storesColor;
+        m_scratch->clear(0, 0, 0, 0);
+        return true;
+    }
+
     void Canvas::createMesh()
     {
         m_quadMesh = std::make_shared<Mesh>();
         m_quadMesh->setName("BrushMesh");
+        m_colorQuadMesh = std::make_shared<Mesh>();
+        m_colorQuadMesh->setName("BrushColorMesh");
         
         m_screenMesh = std::make_shared<Mesh>();
         m_screenMesh->setName("ScreenMesh");
@@ -365,6 +418,16 @@ namespace AnimationAPP {
         //   [10]   SmudgeRadiusBlend   (radius[16] | colorBlend[16])
         //   [11]   StrokeDirection     (snorm16 x/y)
         // ============================================================================
+
+        constexpr std::size_t coverageStride = PACKED_COVERAGE_STAMP_SIZE * sizeof(uint32_t);  // 28 bytes
+        std::vector<VertexAttribute> coverageAttribs{
+            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)coverageStride, (void*)0, 1},
+            {1, 1, GL_FLOAT, GL_FALSE, (GLsizei)coverageStride, (void*)(2 * sizeof(uint32_t)), 1},
+            {2, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(3 * sizeof(uint32_t)), 1},
+            {3, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(4 * sizeof(uint32_t)), 1},
+            {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(5 * sizeof(uint32_t)), 1},
+            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(6 * sizeof(uint32_t)), 1}
+        };
 
         constexpr std::size_t stride = PACKED_STAMP_SIZE * sizeof(uint32_t);  // 48 bytes
         std::vector<VertexAttribute> instanceAttribs{
@@ -393,7 +456,8 @@ namespace AnimationAPP {
 		};
         
         // Initialize with empty capacity
-        m_quadMesh->setInstanceData(nullptr, 0, instanceAttribs, GL_STREAM_DRAW);
+        m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);
+        m_colorQuadMesh->setInstanceData(nullptr, 0, instanceAttribs, GL_STREAM_DRAW);
     }
 
     void Canvas::createBrushUBO()
@@ -670,18 +734,28 @@ namespace AnimationAPP {
 
 #pragma endregion
 
-    void Canvas::renderBrushInstances(int instanceCount, const glm::mat4& projection)
+    void Canvas::renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection)
     {
         updateUBO();
         m_brushSettingsUBO->bindBase(0);  // Bind UBO to binding point 0 for shaders
 
+        const bool sampleCanvas = samplesCanvasColor();
+
         m_brushShader->use();
         m_brushShader->setMat4("uProjection", glm::value_ptr(projection));
         m_brushShader->setInt("uBrushType", static_cast<int>(m_brushSettings.type));
+        m_brushShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
+        m_brushShader->setInt("uSamplesCanvasColor", sampleCanvas ? 1 : 0);
+        m_brushShader->setVec2(
+            "uCanvasTexelSize",
+            m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
+            m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
 
-        glActiveTexture(GL_TEXTURE6);
-        m_workDest->getColorTexture()->bind(6);
-        m_brushShader->setInt("uCanvasState", 6);
+        if (sampleCanvas) {
+            glActiveTexture(GL_TEXTURE6);
+            m_workDest->getColorTexture()->bind(6);
+            m_brushShader->setInt("uCanvasState", 6);
+        }
 
         // === Main brush texture binding ===
         bool useTextureArray = (m_brushSettings.brushTextureArray != nullptr && 
@@ -761,9 +835,10 @@ namespace AnimationAPP {
             m_brushShader->setInt("uMaskLayerCount", 0);
         }
 
-        if (m_quadMesh) {
-            m_quadMesh->updateInstanceData(m_instanceData.data(), m_instanceData.size() * sizeof(uint32_t));
-            m_quadMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instanceCount);
+        Mesh* mesh = m_scratchStoresColor ? m_colorQuadMesh.get() : m_quadMesh.get();
+        if (mesh) {
+            mesh->updateInstanceData(instanceWords, wordCount * sizeof(uint32_t));
+            mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instanceCount);
         }
     }
 
@@ -784,6 +859,7 @@ namespace AnimationAPP {
         m_compositeShader->setInt("uCanvas", 0);
         m_compositeShader->setInt("uScratch", 1);
         m_compositeShader->setInt("uNoiseMap", 2);
+        m_compositeShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
 
         glActiveTexture(GL_TEXTURE0);
         m_cleanSource->getColorTexture()->bind(0);
@@ -842,6 +918,11 @@ namespace AnimationAPP {
     void Canvas::beginStroke(const StrokePoint& point)
     {
         resetStroke();
+
+        if (!ensureScratchFormat(usesColorScratch())) {
+            ENGINE_LOG("Canvas::beginStroke - Scratch framebuffer format setup failed");
+            return;
+        }
 
         m_cleanSource->bind(false, GL_READ_FRAMEBUFFER);
         m_workDest->bind(false, GL_DRAW_FRAMEBUFFER);
@@ -1262,20 +1343,32 @@ namespace AnimationAPP {
                 distance
             });
         } else {
-            Utilities::pushPackedStamp(
-                m_instanceData,
-                finalPos, finalSize,
-                baseRot, maskRotation,
-                finalOpacity, finalFlow,
-                finalAspect, maskScale,
-                layerIndex, maskLayerIndex,
-                flipH, flipV,
-                paintColor,
-                mixAmount, darkenAmount,
-                smudgePickup, smudgeLength,
-                smudgeRadius, smudgeColorBlend,
-                strokeDirection,
-                dabSeed);
+            if (m_scratchStoresColor) {
+                Utilities::pushPackedStamp(
+                    m_instanceData,
+                    finalPos, finalSize,
+                    baseRot, maskRotation,
+                    finalOpacity, finalFlow,
+                    finalAspect, maskScale,
+                    layerIndex, maskLayerIndex,
+                    flipH, flipV,
+                    paintColor,
+                    mixAmount, darkenAmount,
+                    smudgePickup, smudgeLength,
+                    smudgeRadius, smudgeColorBlend,
+                    strokeDirection,
+                    dabSeed);
+            } else {
+                Utilities::pushPackedCoverageStamp(
+                    m_instanceData,
+                    finalPos, finalSize,
+                    baseRot, maskRotation,
+                    finalOpacity, finalFlow,
+                    finalAspect, maskScale,
+                    layerIndex, maskLayerIndex,
+                    flipH, flipV,
+                    dabSeed);
+            }
         }
 
         return finalSize;
@@ -1362,10 +1455,11 @@ namespace AnimationAPP {
         }
 
         // Reserve memory to prevent stuttering from reallocations
-        // 12 uint32_t per stamp (packed format), typical stroke = 200 stamps
+        // 7 or 12 uint32_t per stamp (packed format), typical stroke = 200 stamps
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
-        if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * PACKED_STAMP_SIZE) {
-            m_instanceData.reserve(TYPICAL_STROKE_STAMPS * PACKED_STAMP_SIZE);
+        const std::size_t reserveWordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+        if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
+            m_instanceData.reserve(TYPICAL_STROKE_STAMPS * reserveWordsPerStamp);
         }
 
         if (m_lastDrawnIndex >= m_currentStroke.size()) {
@@ -1614,30 +1708,41 @@ namespace AnimationAPP {
         if (m_needsFadeOut && m_lastRenderedStamp < m_strokeStamps.size()) {
             for (size_t i = m_lastRenderedStamp; i < m_strokeStamps.size(); ++i) {
                 const auto& s = m_strokeStamps[i];
-                Utilities::pushPackedStamp(m_instanceData,
-                    s.position, s.size,
-                    s.rotation, s.maskRotation,
-                    s.opacity, s.flow,
-                    s.aspect, s.maskScale,
-                    s.layerIndex, s.maskLayerIndex,
-                    s.flipH, s.flipV,
-                    s.paintColor,
-                    s.mixAmount, s.darkenAmount,
-                    s.smudgePickup, s.smudgeLength,
-                    s.smudgeRadius, s.smudgeColorBlend,
-                    s.strokeDirection,
-                    s.seed);
+                if (m_scratchStoresColor) {
+                    Utilities::pushPackedStamp(m_instanceData,
+                        s.position, s.size,
+                        s.rotation, s.maskRotation,
+                        s.opacity, s.flow,
+                        s.aspect, s.maskScale,
+                        s.layerIndex, s.maskLayerIndex,
+                        s.flipH, s.flipV,
+                        s.paintColor,
+                        s.mixAmount, s.darkenAmount,
+                        s.smudgePickup, s.smudgeLength,
+                        s.smudgeRadius, s.smudgeColorBlend,
+                        s.strokeDirection,
+                        s.seed);
+                } else {
+                    Utilities::pushPackedCoverageStamp(m_instanceData,
+                        s.position, s.size,
+                        s.rotation, s.maskRotation,
+                        s.opacity, s.flow,
+                        s.aspect, s.maskScale,
+                        s.layerIndex, s.maskLayerIndex,
+                        s.flipH, s.flipV,
+                        s.seed);
+                }
             }
             m_lastRenderedStamp = m_strokeStamps.size();
         }
 
-        int totalInstances = static_cast<int>(m_instanceData.size()) / PACKED_STAMP_SIZE;  // 12 uint32_t per instance
+        const std::size_t wordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+        int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
         if (totalInstances > 0) {
             m_scratch->bind();
 
             glm::mat4 projection = glm::ortho(0.0f, (float)m_width, (float)m_height, 0.0f, -1.0f, 1.0f);
-            renderBrushInstances(totalInstances, projection);
 
             // Use incremental dirty rect (calculated in emitStamp) instead of post-render loop
             int scX = std::max(0, static_cast<int>(std::floor(m_dirtyMin.x)));
@@ -1645,7 +1750,22 @@ namespace AnimationAPP {
             int scW = std::min(m_width - scX, static_cast<int>(std::ceil(m_dirtyMax.x - m_dirtyMin.x)));
             int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_dirtyMax.y - m_dirtyMin.y)));
 
-            compositeToCanvas(scX, scY, scW, scH);
+            if (samplesCanvasColor()) {
+                for (int i = 0; i < totalInstances; ++i) {
+                    const uint32_t* stampData =
+                        m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
+                    m_scratch->bind();
+                    renderBrushInstances(stampData, wordsPerStamp, 1, projection);
+                    compositeToCanvas(scX, scY, scW, scH);
+                }
+            } else {
+                renderBrushInstances(
+                    m_instanceData.data(),
+                    m_instanceData.size(),
+                    totalInstances,
+                    projection);
+                compositeToCanvas(scX, scY, scW, scH);
+            }
 
             Framebuffer::bindDefault();
         }
@@ -1675,7 +1795,8 @@ namespace AnimationAPP {
 
             // Rebuild packed instance data with end fade applied
             m_instanceData.clear();
-            m_instanceData.reserve(m_strokeStamps.size() * PACKED_STAMP_SIZE);
+            const std::size_t reserveWordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+            m_instanceData.reserve(m_strokeStamps.size() * reserveWordsPerStamp);
 
             // Use base brush size for proportional fade zone calculation
             float brushBaseSize = m_brushSettings.size.baseValue;
@@ -1689,22 +1810,34 @@ namespace AnimationAPP {
                     ? computeEndFadeMultiplier(stamp.distance, totalDistance, m_brushSettings.opacityFade, brushBaseSize) 
                     : 1.0f;
 
-                Utilities::pushPackedStamp(m_instanceData,
-                    stamp.position, stamp.size * sizeFadeMult,
-                    stamp.rotation, stamp.maskRotation,
-                    stamp.opacity * opacityFadeMult, stamp.flow,
-                    stamp.aspect, stamp.maskScale,
-                    stamp.layerIndex, stamp.maskLayerIndex,
-                    stamp.flipH, stamp.flipV,
-                    stamp.paintColor,
-                    stamp.mixAmount, stamp.darkenAmount,
-                    stamp.smudgePickup, stamp.smudgeLength,
-                    stamp.smudgeRadius, stamp.smudgeColorBlend,
-                    stamp.strokeDirection,
-                    stamp.seed);
+                if (m_scratchStoresColor) {
+                    Utilities::pushPackedStamp(m_instanceData,
+                        stamp.position, stamp.size * sizeFadeMult,
+                        stamp.rotation, stamp.maskRotation,
+                        stamp.opacity * opacityFadeMult, stamp.flow,
+                        stamp.aspect, stamp.maskScale,
+                        stamp.layerIndex, stamp.maskLayerIndex,
+                        stamp.flipH, stamp.flipV,
+                        stamp.paintColor,
+                        stamp.mixAmount, stamp.darkenAmount,
+                        stamp.smudgePickup, stamp.smudgeLength,
+                        stamp.smudgeRadius, stamp.smudgeColorBlend,
+                        stamp.strokeDirection,
+                        stamp.seed);
+                } else {
+                    Utilities::pushPackedCoverageStamp(m_instanceData,
+                        stamp.position, stamp.size * sizeFadeMult,
+                        stamp.rotation, stamp.maskRotation,
+                        stamp.opacity * opacityFadeMult, stamp.flow,
+                        stamp.aspect, stamp.maskScale,
+                        stamp.layerIndex, stamp.maskLayerIndex,
+                        stamp.flipH, stamp.flipV,
+                        stamp.seed);
+                }
             }
 
-            int totalInstances = static_cast<int>(m_instanceData.size()) / PACKED_STAMP_SIZE;
+            const std::size_t wordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+            int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
                 glm::mat4 projection = glm::ortho(0.0f, (float)m_width, (float)m_height, 0.0f, -1.0f, 1.0f);
@@ -1713,7 +1846,11 @@ namespace AnimationAPP {
                 setupBrushBlendState();
                 glDisable(GL_SCISSOR_TEST);
 
-                renderBrushInstances(totalInstances, projection);
+                renderBrushInstances(
+                    m_instanceData.data(),
+                    m_instanceData.size(),
+                    totalInstances,
+                    projection);
 
                 // Full canvas composite (no scissor)
                 compositeToCanvas(0, 0, 0, 0);

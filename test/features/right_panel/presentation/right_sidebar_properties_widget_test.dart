@@ -18,6 +18,12 @@ void main() {
       of: find.byType(Toolbar),
       matching: find.byType(AppIconButton),
     );
+    final rightPanelScroll = find
+        .descendant(
+          of: find.byType(RightSidebar),
+          matching: find.byType(Scrollable),
+        )
+        .first;
 
     await tester.tap(toolButtons.at(3)); // brush
     await tester.pumpAndSettle();
@@ -26,7 +32,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('brush-section-masking')),
       220,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: rightPanelScroll,
     );
     await tester.pumpAndSettle();
     expect(find.text('Masking Brush'), findsOneWidget);

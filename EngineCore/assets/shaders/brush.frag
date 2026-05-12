@@ -54,6 +54,9 @@ uniform int uMaskLayerCount;
 uniform int uMaskCompositeOp;
 uniform sampler2D uCanvasState;
 uniform int uBrushType;
+uniform bool uScratchStoresColor;
+uniform bool uSamplesCanvasColor;
+uniform vec2 uCanvasTexelSize;
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -256,26 +259,28 @@ void main()
         discard;
     }
 
-    vec2 texelSize = 1.0 / vec2(textureSize(uCanvasState, 0));
-    vec3 canvasColor = texture(uCanvasState, gl_FragCoord.xy * texelSize).rgb;
     vec3 paintColor = vPaintColor.rgb;
 
-    if (uBrushType == 2) {
-        vec3 sampled = sampleCanvasSmudgeColor(
-            texelSize,
-            vSmudgePickupLength.y,
-            vSmudgeRadiusBlend.x,
-            vStrokeDirection);
-        vec3 picked = mix(paintColor, sampled, vSmudgePickupLength.x);
-        paintColor = mix(paintColor, picked, vSmudgeRadiusBlend.y);
-    }
+    if (uSamplesCanvasColor) {
+        vec3 canvasColor = texture(uCanvasState, gl_FragCoord.xy * uCanvasTexelSize).rgb;
 
-    paintColor = applyDarkenMix(
-        paintColor,
-        canvasColor,
-        vMixDarken.y,
-        vMixDarken.x,
-        coverage);
+        if (uBrushType == 2) {
+            vec3 sampled = sampleCanvasSmudgeColor(
+                uCanvasTexelSize,
+                vSmudgePickupLength.y,
+                vSmudgeRadiusBlend.x,
+                vStrokeDirection);
+            vec3 picked = mix(paintColor, sampled, vSmudgePickupLength.x);
+            paintColor = mix(paintColor, picked, vSmudgeRadiusBlend.y);
+        }
+
+        paintColor = applyDarkenMix(
+            paintColor,
+            canvasColor,
+            vMixDarken.y,
+            vMixDarken.x,
+            coverage);
+    }
 
     float alphaOut;
     if (bufferUniformAccumulationMode == 1) {
@@ -284,6 +289,10 @@ void main()
         alphaOut = coverage;
     }
 
-    vec3 premul = paintColor * alphaOut;
-    FragColor = vec4(premul, alphaOut);
+    if (uScratchStoresColor) {
+        vec3 premul = paintColor * alphaOut;
+        FragColor = vec4(premul, alphaOut);
+    } else {
+        FragColor = vec4(alphaOut, 0.0, 0.0, 0.0);
+    }
 }
