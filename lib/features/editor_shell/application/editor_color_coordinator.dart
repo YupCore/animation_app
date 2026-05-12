@@ -38,6 +38,18 @@ class EditorColorCoordinator {
     return commitToolbarSlotColor(slot, color, commit: commit);
   }
 
+  Future<void> swapToolbarPrimarySecondary() async {
+    final toolbar = _ref.read(toolbarControllerProvider);
+    if (toolbar.primary == toolbar.secondary) {
+      return;
+    }
+    final nextPrimary = toolbar.secondary;
+    _ref.read(toolbarControllerProvider.notifier).swapPrimarySecondary();
+    await _ref
+        .read(rightPanelBrushControllerProvider.notifier)
+        .syncPrimaryColor(nextPrimary);
+  }
+
   Future<void> commitBrushColor(BrushColor color) async {
     await _ref
         .read(rightPanelBrushControllerProvider.notifier)

@@ -55,6 +55,40 @@ void main() {
     expect(after.a, closeTo(before.a, 0.0001));
   });
 
+  test('swapping toolbar colors syncs new primary to brush color', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    const primary = EditorColor(0xFF112233);
+    const secondary = EditorColor(0xFFAABBCC);
+    final coordinator = container.read(editorColorCoordinatorProvider);
+
+    await coordinator.commitToolbarSlotColor(
+      ColorSlot.primary,
+      primary,
+      commit: true,
+    );
+    await coordinator.commitToolbarSlotColor(
+      ColorSlot.secondary,
+      secondary,
+      commit: true,
+    );
+
+    await coordinator.swapToolbarPrimarySecondary();
+
+    final toolbarState = container.read(toolbarControllerProvider);
+    final brushColor = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .color;
+
+    expect(toolbarState.primary, secondary);
+    expect(toolbarState.secondary, primary);
+    expect(brushColor.r, closeTo(0xAA / 255.0, 0.0001));
+    expect(brushColor.g, closeTo(0xBB / 255.0, 0.0001));
+    expect(brushColor.b, closeTo(0xCC / 255.0, 0.0001));
+  });
+
   test('brush color commit syncs brush state and toolbar primary', () async {
     final container = ProviderContainer.test();
     addTearDown(container.dispose);

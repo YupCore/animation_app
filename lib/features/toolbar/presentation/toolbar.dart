@@ -132,9 +132,11 @@ class _ToolbarState extends ConsumerState<Toolbar> {
                 onPrimaryTap: (ctx) => _openColorPicker(ctx, ColorSlot.primary),
                 onSecondaryTap: (ctx) =>
                     _openColorPicker(ctx, ColorSlot.secondary),
-                onSwap: () => ref
-                    .read(toolbarControllerProvider.notifier)
-                    .swapPrimarySecondary(),
+                onSwap: () => unawaited(
+                  ref
+                      .read(editorColorCoordinatorProvider)
+                      .swapToolbarPrimarySecondary(),
+                ),
               ),
             ),
             const SizedBox(height: AppDims.sectionGap),

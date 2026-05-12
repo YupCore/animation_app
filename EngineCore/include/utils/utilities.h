@@ -83,11 +83,25 @@ namespace AnimationAPP
             const std::string& base = getDocsBasePath();
             if (base.empty()) return "";
 
-            std::string dir = base + subDir;
+            std::string relative = subDir;
+            while (!relative.empty() && (relative.front() == '/' || relative.front() == '\\')) {
+                relative.erase(relative.begin());
+            }
+
+            fs::path dir = fs::path(base) / "AnimationAPP";
+            if (!relative.empty()) {
+                dir /= fs::path(relative);
+            }
             if (!fs::exists(dir)) fs::create_directories(dir);
 
-            std::replace(dir.begin(), dir.end(), '\\', '/');
-            return dir;
+            std::string normalized = dir.string();
+            std::replace(normalized.begin(), normalized.end(), '\\', '/');
+            const bool wantsTrailingSlash =
+                !subDir.empty() && (subDir.back() == '/' || subDir.back() == '\\');
+            if (wantsTrailingSlash && !normalized.empty() && normalized.back() != '/') {
+                normalized += '/';
+            }
+            return normalized;
         }
 
         inline std::string getTempPath()

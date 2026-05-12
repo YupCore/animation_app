@@ -1,5 +1,6 @@
 #include "utils/utilities.h"
 
+#include <filesystem>
 #include <gtest/gtest.h>
 
 TEST(UtilitiesTest, PackRotationWrapsAnglesInsteadOfClamping)
@@ -14,4 +15,28 @@ TEST(UtilitiesTest, PackRotationWrapsAnglesInsteadOfClamping)
     EXPECT_EQ(
         AnimationAPP::Utilities::packRotation(0.25f + 2.0f * pi),
         AnimationAPP::Utilities::packRotation(0.25f));
+}
+
+TEST(UtilitiesTest, PrefDirLivesUnderAnimationAppAndKeepsTrailingSeparator)
+{
+    namespace fs = std::filesystem;
+
+    const std::string previousAssets = AnimationAPP::Utilities::getAssetsBasePath();
+    const std::string previousDocs = AnimationAPP::Utilities::getDocsBasePath();
+    const fs::path root = fs::temp_directory_path() / "animation_app_pref_dir_test";
+    fs::remove_all(root);
+
+    AnimationAPP::Utilities::setBasePaths(previousAssets, root.string());
+
+    std::string expected = (root / "AnimationAPP" / "brushes").string();
+    std::replace(expected.begin(), expected.end(), '\\', '/');
+    expected += '/';
+
+    const std::string actual = AnimationAPP::Utilities::getPrefDir("brushes/");
+
+    EXPECT_EQ(actual, expected);
+    EXPECT_TRUE(fs::exists(root / "AnimationAPP" / "brushes"));
+
+    AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
+    fs::remove_all(root);
 }

@@ -125,19 +125,19 @@ namespace AnimationAPP {
 
         // Create framebuffers as shared_ptr and register with GLResourceManager
         m_scratch = std::make_shared<Framebuffer>();
-        if (!m_scratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
+        if (!m_scratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create scratch framebuffer");
             return false;
         }
 
         m_bufferA = std::make_shared<Framebuffer>();
-        if (!m_bufferA->create("Ping", width, height, false)) {
+        if (!m_bufferA->create("Ping", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create ping framebuffer");
             return false;
         }
 
         m_bufferB = std::make_shared<Framebuffer>();
-        if (!m_bufferB->create("Pong", width, height, false)) {
+        if (!m_bufferB->create("Pong", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create pong framebuffer");
             return false;
         }
@@ -210,19 +210,19 @@ namespace AnimationAPP {
         const int oldHeight = m_height;
 
         auto newScratch = std::make_shared<Framebuffer>();
-        if (!newScratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
+        if (!newScratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create scratch framebuffer");
             return false;
         }
 
         auto newBufferA = std::make_shared<Framebuffer>();
-        if (!newBufferA->create("Ping", width, height, false)) {
+        if (!newBufferA->create("Ping", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create ping framebuffer");
             return false;
         }
 
         auto newBufferB = std::make_shared<Framebuffer>();
-        if (!newBufferB->create("Pong", width, height, false)) {
+        if (!newBufferB->create("Pong", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create pong framebuffer");
             return false;
         }
