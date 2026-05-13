@@ -116,6 +116,12 @@ void main() {
         ? ((coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0))
         : bufferUniformColor.rgb;
 
+    if (bufferUniformMode == 0) {
+        float outAlpha = strokeAlpha + D.a * (1.0 - strokeAlpha);
+        FragColor = vec4(mix(D.rgb, S, strokeAlpha), outAlpha);
+        return;
+    }
+
     vec3 result = S;
 
     switch (bufferUniformMode) {

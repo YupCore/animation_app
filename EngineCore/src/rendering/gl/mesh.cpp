@@ -143,8 +143,26 @@ void Mesh::updateInstanceData(const void* data, size_t size)
     if (!isValid() || m_instanceVbo == 0) return;
 
     glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
-    glBufferData(GL_ARRAY_BUFFER, size, data, m_instanceConfig.usage);
+    ensureInstanceBufferCapacity(size);
+    if (size > 0) {
+        glBufferSubData(GL_ARRAY_BUFFER, 0, size, data);
+    }
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void Mesh::ensureInstanceBufferCapacity(size_t size)
+{
+    if (size <= m_instanceConfig.size) {
+        return;
+    }
+
+    size_t newSize = m_instanceConfig.size > 0 ? m_instanceConfig.size : 1024;
+    while (newSize < size) {
+        newSize *= 2;
+    }
+
+    glBufferData(GL_ARRAY_BUFFER, newSize, nullptr, m_instanceConfig.usage);
+    m_instanceConfig.size = newSize;
 }
 
 void Mesh::draw(GLenum primitiveType, GLsizei vertexCount)

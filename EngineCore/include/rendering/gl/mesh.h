@@ -114,8 +114,9 @@ private:
     BufferConfig m_vboConfig;
     BufferConfig m_eboConfig; // No layout for EBO
     BufferConfig m_instanceConfig;
-    
+
     void applyLayout(const std::vector<VertexAttribute>& layout);
+    void ensureInstanceBufferCapacity(size_t size);
 };
 
 } // namespace AnimationAPP

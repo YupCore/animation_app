@@ -7,6 +7,7 @@
 #include <gtc/type_ptr.hpp>
 #include <stb_image.h>
 #include <cstdlib>
+#include <cstring>
 
 #include "platform/log.h"
 #include "rendering/canvas.h"
@@ -65,6 +66,7 @@ namespace AnimationAPP {
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
+        , m_projection(other.m_projection)
         , m_quadMesh(std::move(other.m_quadMesh))
         , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
         , m_instanceData(std::move(other.m_instanceData))
@@ -111,6 +113,7 @@ namespace AnimationAPP {
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
+            m_projection = other.m_projection;
             m_quadMesh = std::move(other.m_quadMesh);
             m_colorQuadMesh = std::move(other.m_colorQuadMesh);
             m_screenMesh = std::move(other.m_screenMesh);
@@ -135,6 +138,7 @@ namespace AnimationAPP {
 
         m_width = width;
         m_height = height;
+        m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
 
         // Create framebuffers as shared_ptr and register with GLResourceManager
         m_scratch = std::make_shared<Framebuffer>();
@@ -263,6 +267,7 @@ namespace AnimationAPP {
         m_scratchStoresColor = false;
         m_width = width;
         m_height = height;
+        m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
 
         m_isDrawing = false;
         m_currentStroke.clear();
@@ -477,12 +482,22 @@ namespace AnimationAPP {
             if (blockIndex != GL_INVALID_INDEX) {
                 glUniformBlockBinding(m_brushShader->getID(), blockIndex, 0);
             }
+            m_brushShader->use();
+            m_brushShader->setInt("uBrushTip", 0);
+            m_brushShader->setInt("uBrushTipArray", 1);
+            m_brushShader->setInt("uMaskBrushTip", 2);
+            m_brushShader->setInt("uMaskBrushTipArray", 3);
+            m_brushShader->setInt("uCanvasState", 6);
         }
         if (m_compositeShader) {
             GLuint blockIndex = glGetUniformBlockIndex(m_compositeShader->getID(), "bufferBrushSettings");
             if (blockIndex != GL_INVALID_INDEX) {
                 glUniformBlockBinding(m_compositeShader->getID(), blockIndex, 0);
             }
+            m_compositeShader->use();
+            m_compositeShader->setInt("uCanvas", 0);
+            m_compositeShader->setInt("uScratch", 1);
+            m_compositeShader->setInt("uNoiseMap", 2);
         }
     }
 
@@ -755,7 +770,6 @@ namespace AnimationAPP {
         if (sampleCanvas) {
             glActiveTexture(GL_TEXTURE6);
             m_workDest->getColorTexture()->bind(6);
-            m_brushShader->setInt("uCanvasState", 6);
         }
 
         // === Main brush texture binding ===
@@ -769,7 +783,6 @@ namespace AnimationAPP {
             auto* texArray = m_brushSettings.brushTextureArray.get();
             glActiveTexture(GL_TEXTURE1);
             texArray->bind(1);
-            m_brushShader->setInt("uBrushTipArray", 1);
             m_brushShader->setInt("uLayerCount", texArray->getLayerCount());
             m_brushShader->setInt("uUseTextureArray", 1);
             m_brushShader->setInt("uUseTexture", 0);
@@ -778,7 +791,6 @@ namespace AnimationAPP {
             if (tex) {
                 glActiveTexture(GL_TEXTURE0);
                 tex->bind(0);
-                m_brushShader->setInt("uBrushTip", 0);
                 m_brushShader->setInt("uUseTexture", 1);
                 m_brushShader->setInt("uUseTextureArray", 0);
                 m_brushShader->setInt("uLayerCount", 0);
@@ -808,7 +820,6 @@ namespace AnimationAPP {
                 auto* maskTexArray = m_brushSettings.maskingBrush.maskTextureArray.get();
                 glActiveTexture(GL_TEXTURE3);
                 maskTexArray->bind(3);
-                m_brushShader->setInt("uMaskBrushTipArray", 3);
                 m_brushShader->setInt("uMaskLayerCount", maskTexArray->getLayerCount());
                 m_brushShader->setInt("uMaskUseTextureArray", 1);
                 m_brushShader->setInt("uMaskUseTexture", 0);
@@ -817,7 +828,6 @@ namespace AnimationAPP {
                 if (maskTex) {
                     glActiveTexture(GL_TEXTURE2);
                     maskTex->bind(2);
-                    m_brushShader->setInt("uMaskBrushTip", 2);
                     m_brushShader->setInt("uMaskUseTexture", 1);
                     m_brushShader->setInt("uMaskUseTextureArray", 0);
                     m_brushShader->setInt("uMaskLayerCount", 0);
@@ -857,9 +867,6 @@ namespace AnimationAPP {
         m_brushSettingsUBO->bindBase(0);
 
         m_compositeShader->use();
-        m_compositeShader->setInt("uCanvas", 0);
-        m_compositeShader->setInt("uScratch", 1);
-        m_compositeShader->setInt("uNoiseMap", 2);
         m_compositeShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
 
         glActiveTexture(GL_TEXTURE0);
@@ -879,6 +886,26 @@ namespace AnimationAPP {
 
         glBindVertexArray(0);
         glEnable(GL_BLEND);
+    }
+
+    void Canvas::clearScratchRect(int scX, int scY, int scW, int scH)
+    {
+        if (!m_scratch || !m_scratch->isValid()) {
+            return;
+        }
+
+        m_scratch->bind(false);
+        if (scW > 0 && scH > 0) {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(scX, m_height - scY - scH, scW, scH);
+        }
+
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        if (scW > 0 && scH > 0) {
+            glDisable(GL_SCISSOR_TEST);
+        }
     }
 
     void Canvas::clear(float r, float g, float b, float a)
@@ -1076,65 +1103,76 @@ namespace AnimationAPP {
             }
         }
 
-        // === Color dynamics ===
-        glm::vec3 paintRgb = glm::vec3(m_brushSettings.color);
-        glm::vec3 paintHsv = rgbToHsv(paintRgb);
-        paintHsv.x = paintHsv.x + computePressureFlagged(
-            m_brushSettings.colorDynamics.hue,
-            m_brushSettings.colorDynamics.pressureHue);
-        paintHsv.x -= std::floor(paintHsv.x);
-        paintHsv.y = std::clamp(
-            paintHsv.y + computePressureFlagged(
-                             m_brushSettings.colorDynamics.saturation,
-                             m_brushSettings.colorDynamics.pressureSaturation),
-            0.0f,
-            1.0f);
-        paintHsv.z = std::clamp(
-            paintHsv.z + computePressureFlagged(
-                             m_brushSettings.colorDynamics.value,
-                             m_brushSettings.colorDynamics.pressureValue),
-            0.0f,
-            1.0f);
-        paintRgb = hsvToRgb(paintHsv);
-        glm::vec4 paintColor(paintRgb, std::clamp(m_brushSettings.color.a, 0.0f, 1.0f));
+        glm::vec4 paintColor(m_brushSettings.color);
+        float mixAmount = 0.0f;
+        float darkenAmount = 0.0f;
+        float smudgePickup = 0.0f;
+        float smudgeLength = 0.0f;
+        float smudgeRadius = 0.0f;
+        float smudgeColorBlend = 1.0f;
+        glm::vec2 strokeDirection(1.0f, 0.0f);
 
-        const float mixAmount = std::clamp(
-            computePressureFlagged(
-                m_brushSettings.colorMix.mix,
-                m_brushSettings.colorMix.pressureMix),
-            0.0f,
-            1.0f);
-        const float darkenAmount = std::clamp(
-            computePressureFlagged(
-                m_brushSettings.colorMix.darken,
-                m_brushSettings.colorMix.pressureDarken),
-            0.0f,
-            1.0f);
-        const float smudgePickup = std::clamp(
-            m_brushSettings.smudge.pickup.compute(
-                getInputValue(m_brushSettings.smudge.pickup.source, pressure, speed, tiltMag)),
-            0.0f,
-            1.0f);
-        const float smudgeLength = std::clamp(
-            m_brushSettings.smudge.length.compute(
-                getInputValue(m_brushSettings.smudge.length.source, pressure, speed, tiltMag)),
-            0.0f,
-            1.0f);
-        const float smudgeRadius = std::clamp(
-            m_brushSettings.smudge.radius.compute(
-                getInputValue(m_brushSettings.smudge.radius.source, pressure, speed, tiltMag)),
-            0.0f,
-            1.0f);
-        const float smudgeColorBlend = std::clamp(
-            m_brushSettings.smudge.colorBlend.compute(
-                getInputValue(m_brushSettings.smudge.colorBlend.source, pressure, speed, tiltMag)),
-            0.0f,
-            1.0f);
-        glm::vec2 strokeDirection(std::cos(strokeAngle), std::sin(strokeAngle));
-        if (glm::dot(strokeDirection, strokeDirection) < 1e-6f) {
-            strokeDirection = glm::vec2(1.0f, 0.0f);
-        } else {
-            strokeDirection = glm::normalize(strokeDirection);
+        if (m_scratchStoresColor) {
+            // === Color dynamics ===
+            glm::vec3 paintRgb = glm::vec3(m_brushSettings.color);
+            glm::vec3 paintHsv = rgbToHsv(paintRgb);
+            paintHsv.x = paintHsv.x + computePressureFlagged(
+                m_brushSettings.colorDynamics.hue,
+                m_brushSettings.colorDynamics.pressureHue);
+            paintHsv.x -= std::floor(paintHsv.x);
+            paintHsv.y = std::clamp(
+                paintHsv.y + computePressureFlagged(
+                                 m_brushSettings.colorDynamics.saturation,
+                                 m_brushSettings.colorDynamics.pressureSaturation),
+                0.0f,
+                1.0f);
+            paintHsv.z = std::clamp(
+                paintHsv.z + computePressureFlagged(
+                                 m_brushSettings.colorDynamics.value,
+                                 m_brushSettings.colorDynamics.pressureValue),
+                0.0f,
+                1.0f);
+            paintRgb = hsvToRgb(paintHsv);
+            paintColor = glm::vec4(paintRgb, std::clamp(m_brushSettings.color.a, 0.0f, 1.0f));
+
+            mixAmount = std::clamp(
+                computePressureFlagged(
+                    m_brushSettings.colorMix.mix,
+                    m_brushSettings.colorMix.pressureMix),
+                0.0f,
+                1.0f);
+            darkenAmount = std::clamp(
+                computePressureFlagged(
+                    m_brushSettings.colorMix.darken,
+                    m_brushSettings.colorMix.pressureDarken),
+                0.0f,
+                1.0f);
+            smudgePickup = std::clamp(
+                m_brushSettings.smudge.pickup.compute(
+                    getInputValue(m_brushSettings.smudge.pickup.source, pressure, speed, tiltMag)),
+                0.0f,
+                1.0f);
+            smudgeLength = std::clamp(
+                m_brushSettings.smudge.length.compute(
+                    getInputValue(m_brushSettings.smudge.length.source, pressure, speed, tiltMag)),
+                0.0f,
+                1.0f);
+            smudgeRadius = std::clamp(
+                m_brushSettings.smudge.radius.compute(
+                    getInputValue(m_brushSettings.smudge.radius.source, pressure, speed, tiltMag)),
+                0.0f,
+                1.0f);
+            smudgeColorBlend = std::clamp(
+                m_brushSettings.smudge.colorBlend.compute(
+                    getInputValue(m_brushSettings.smudge.colorBlend.source, pressure, speed, tiltMag)),
+                0.0f,
+                1.0f);
+            strokeDirection = glm::vec2(std::cos(strokeAngle), std::sin(strokeAngle));
+            if (glm::dot(strokeDirection, strokeDirection) < 1e-6f) {
+                strokeDirection = glm::vec2(1.0f, 0.0f);
+            } else {
+                strokeDirection = glm::normalize(strokeDirection);
+            }
         }
 
         // === Scatter from ScatterSettings ===
@@ -1832,8 +1870,6 @@ namespace AnimationAPP {
         if (totalInstances > 0) {
             m_scratch->bind();
 
-            glm::mat4 projection = glm::ortho(0.0f, (float)m_width, (float)m_height, 0.0f, -1.0f, 1.0f);
-
             // Use incremental dirty rect (calculated in emitStamp) instead of post-render loop
             int scX = std::max(0, static_cast<int>(std::floor(m_dirtyMin.x)));
             int scY = std::max(0, static_cast<int>(std::floor(m_dirtyMin.y)));
@@ -1844,17 +1880,34 @@ namespace AnimationAPP {
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =
                         m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
-                    m_scratch->bind();
-                    m_scratch->clear(0, 0, 0, 0);
-                    renderBrushInstances(stampData, wordsPerStamp, 1, projection);
-                    compositeToCanvas(scX, scY, scW, scH);
+                    float stampX = 0.0f;
+                    float stampY = 0.0f;
+                    float stampSize = 0.0f;
+                    std::memcpy(&stampX, stampData, sizeof(float));
+                    std::memcpy(&stampY, stampData + 1, sizeof(float));
+                    std::memcpy(&stampSize, stampData + 2, sizeof(float));
+
+                    const float stampRadius = stampSize * 0.5f + 10.0f;
+                    const int stampScX = std::max(0, static_cast<int>(std::floor(stampX - stampRadius)));
+                    const int stampScY = std::max(0, static_cast<int>(std::floor(stampY - stampRadius)));
+                    const int stampScMaxX = std::min(m_width, static_cast<int>(std::ceil(stampX + stampRadius)));
+                    const int stampScMaxY = std::min(m_height, static_cast<int>(std::ceil(stampY + stampRadius)));
+                    const int stampScW = stampScMaxX - stampScX;
+                    const int stampScH = stampScMaxY - stampScY;
+                    if (stampScW <= 0 || stampScH <= 0) {
+                        continue;
+                    }
+
+                    clearScratchRect(stampScX, stampScY, stampScW, stampScH);
+                    renderBrushInstances(stampData, wordsPerStamp, 1, m_projection);
+                    compositeToCanvas(stampScX, stampScY, stampScW, stampScH);
                 }
             } else {
                 renderBrushInstances(
                     m_instanceData.data(),
                     m_instanceData.size(),
                     totalInstances,
-                    projection);
+                    m_projection);
                 compositeToCanvas(scX, scY, scW, scH);
             }
 
@@ -1931,8 +1984,6 @@ namespace AnimationAPP {
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
-                glm::mat4 projection = glm::ortho(0.0f, (float)m_width, (float)m_height, 0.0f, -1.0f, 1.0f);
-
                 // Ensure proper state for re-rendering from scratch
                 setupBrushBlendState();
                 glDisable(GL_SCISSOR_TEST);
@@ -1941,7 +1992,7 @@ namespace AnimationAPP {
                     m_instanceData.data(),
                     m_instanceData.size(),
                     totalInstances,
-                    projection);
+                    m_projection);
 
                 // Full canvas composite (no scissor)
                 compositeToCanvas(0, 0, 0, 0);
