@@ -57,6 +57,7 @@ class ColorMixKeys {
 class SmudgeKeys {
   const SmudgeKeys._();
 
+  static const mode = 'mode';
   static const pickup = 'pickup';
   static const length = 'length';
   static const radius = 'radius';

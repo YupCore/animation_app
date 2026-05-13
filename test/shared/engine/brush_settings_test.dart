@@ -21,6 +21,7 @@ void main() {
       'color': <double>[0.2, 0.4, 0.6, 1.0],
       'rotation_mode': 2,
       'smudge': <String, dynamic>{
+        'mode': 2,
         'pickup': <String, dynamic>{'baseValue': 0.7, 'source': 1},
       },
     };
@@ -33,6 +34,7 @@ void main() {
     expect(settings.opacity.baseValue, 0.75);
     expect(settings.color.r, closeTo(0.2, 0.0001));
     expect(settings.rotationMode, RotationMode.strokeDirection);
+    expect(settings.smudge.mode, SmudgeMode.blender);
     expect(settings.smudge.pickup.baseValue, closeTo(0.7, 0.0001));
     expect(settings.dabShape, DabShape.superellipse);
     expect(settings.density, closeTo(0.9, 0.0001));
@@ -75,11 +77,13 @@ void main() {
       'blend_mode': 999,
       'rotation_mode': -10,
       'accumulation_mode': 200,
+      'smudge': <String, dynamic>{'mode': 200},
     });
 
     expect(settings.blendMode, BrushBlendMode.normal);
     expect(settings.rotationMode, RotationMode.fixed);
     expect(settings.accumulationMode, AccumulationMode.normal);
+    expect(settings.smudge.mode, SmudgeMode.smear);
   });
 
   test('readEnumValue resolves by explicit value code, not list index', () {

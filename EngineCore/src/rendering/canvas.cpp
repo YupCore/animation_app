@@ -488,6 +488,7 @@ namespace AnimationAPP {
             m_brushShader->setInt("uMaskBrushTip", 2);
             m_brushShader->setInt("uMaskBrushTipArray", 3);
             m_brushShader->setInt("uCanvasState", 6);
+            m_brushShader->setInt("uSmudgeMode", static_cast<int>(m_brushSettings.smudge.mode));
         }
         if (m_compositeShader) {
             GLuint blockIndex = glGetUniformBlockIndex(m_compositeShader->getID(), "bufferBrushSettings");
@@ -498,6 +499,7 @@ namespace AnimationAPP {
             m_compositeShader->setInt("uCanvas", 0);
             m_compositeShader->setInt("uScratch", 1);
             m_compositeShader->setInt("uNoiseMap", 2);
+            m_compositeShader->setInt("uOutputScratchOnly", 0);
         }
     }
 
@@ -760,6 +762,7 @@ namespace AnimationAPP {
         m_brushShader->use();
         m_brushShader->setMat4("uProjection", glm::value_ptr(projection));
         m_brushShader->setInt("uBrushType", static_cast<int>(m_brushSettings.type));
+        m_brushShader->setInt("uSmudgeMode", static_cast<int>(m_brushSettings.smudge.mode));
         m_brushShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
         m_brushShader->setInt("uSamplesCanvasColor", sampleCanvas ? 1 : 0);
         m_brushShader->setVec2(
@@ -868,6 +871,7 @@ namespace AnimationAPP {
 
         m_compositeShader->use();
         m_compositeShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
+        m_compositeShader->setInt("uOutputScratchOnly", 0);
 
         glActiveTexture(GL_TEXTURE0);
         m_cleanSource->getColorTexture()->bind(0);
@@ -886,6 +890,41 @@ namespace AnimationAPP {
 
         glBindVertexArray(0);
         glEnable(GL_BLEND);
+    }
+
+    void Canvas::compositeScratchOverLive(int scX, int scY, int scW, int scH)
+    {
+        m_workDest->bind();
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glBlendEquation(GL_FUNC_ADD);
+
+        if (scW > 0 && scH > 0) {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(scX, m_height - scY - scH, scW, scH);
+        }
+
+        m_brushSettingsUBO->bindBase(0);
+
+        m_compositeShader->use();
+        m_compositeShader->setInt("uScratch", 1);
+        m_compositeShader->setInt("uScratchStoresColor", 1);
+        m_compositeShader->setInt("uOutputScratchOnly", 1);
+
+        glActiveTexture(GL_TEXTURE1);
+        m_scratch->getColorTexture()->bind(1);
+
+        if (m_screenMesh) {
+            m_screenMesh->draw(GL_TRIANGLE_STRIP, 4);
+        }
+
+        if (scW > 0 && scH > 0) {
+            glDisable(GL_SCISSOR_TEST);
+        }
+
+        m_compositeShader->setInt("uOutputScratchOnly", 0);
+        glBindVertexArray(0);
+        setupBrushBlendState();
     }
 
     void Canvas::clearScratchRect(int scX, int scY, int scW, int scH)
@@ -1877,6 +1916,7 @@ namespace AnimationAPP {
             int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_dirtyMax.y - m_dirtyMin.y)));
 
             if (samplesCanvasColor()) {
+                const bool liveSmudge = m_brushSettings.type == BrushType::Smudge;
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =
                         m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
@@ -1900,7 +1940,11 @@ namespace AnimationAPP {
 
                     clearScratchRect(stampScX, stampScY, stampScW, stampScH);
                     renderBrushInstances(stampData, wordsPerStamp, 1, m_projection);
-                    compositeToCanvas(stampScX, stampScY, stampScW, stampScH);
+                    if (liveSmudge) {
+                        compositeScratchOverLive(stampScX, stampScY, stampScW, stampScH);
+                    } else {
+                        compositeToCanvas(stampScX, stampScY, stampScW, stampScH);
+                    }
                 }
             } else {
                 renderBrushInstances(
@@ -2545,6 +2589,7 @@ namespace AnimationAPP {
         m_brushSettings.dabsPerBasicRadius = 1.9f;
         m_brushSettings.dabsPerSecond = 8.0f;
         m_brushSettings.smudge.pickup = ParameterSettings(0.9f, InputSource::Constant);
+        m_brushSettings.smudge.mode = SmudgeMode::Smear;
         m_brushSettings.smudge.length = ParameterSettings(0.5f, InputSource::Constant);
         m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
         m_brushSettings.smudge.colorBlend = ParameterSettings(1.0f, InputSource::Constant);
@@ -2591,9 +2636,10 @@ namespace AnimationAPP {
         m_brushSettings.size.minFactor = 0.3f;
         m_brushSettings.opacity = ParameterSettings(0.85f, InputSource::Pressure);
         m_brushSettings.flow = ParameterSettings(0.95f, InputSource::Constant);
-        m_brushSettings.hardness = ParameterSettings(0.55f, InputSource::Constant);
-        m_brushSettings.spacing = ParameterSettings(0.04f, InputSource::Constant);
+        m_brushSettings.hardness = ParameterSettings(0.35f, InputSource::Constant);
+        m_brushSettings.spacing = ParameterSettings(0.025f, InputSource::Constant);
         m_brushSettings.smudge.pickup = ParameterSettings(0.82f, InputSource::Pressure);
+        m_brushSettings.smudge.mode = SmudgeMode::Blender;
         m_brushSettings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
         m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
         m_brushSettings.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);

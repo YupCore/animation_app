@@ -1,4 +1,5 @@
 import 'brush_decode.dart';
+import 'brush_enums.dart';
 import 'brush_parameter.dart';
 import 'brush_settings_codec.dart';
 import 'brush_settings_keys.dart';
@@ -320,24 +321,28 @@ class ColorMixSettings {
 
 class SmudgeSettings {
   const SmudgeSettings({
+    this.mode = SmudgeMode.smear,
     this.pickup = const ParameterSettings(baseValue: 0.0),
     this.length = const ParameterSettings(baseValue: 0.35),
     this.radius = const ParameterSettings(baseValue: 0.45),
     this.colorBlend = const ParameterSettings(baseValue: 1.0),
   });
 
+  final SmudgeMode mode;
   final ParameterSettings pickup;
   final ParameterSettings length;
   final ParameterSettings radius;
   final ParameterSettings colorBlend;
 
   SmudgeSettings copyWith({
+    SmudgeMode? mode,
     ParameterSettings? pickup,
     ParameterSettings? length,
     ParameterSettings? radius,
     ParameterSettings? colorBlend,
   }) {
     return SmudgeSettings(
+      mode: mode ?? this.mode,
       pickup: pickup ?? this.pickup,
       length: length ?? this.length,
       radius: radius ?? this.radius,
@@ -346,6 +351,7 @@ class SmudgeSettings {
   }
 
   Map<String, Object> toMap() => {
+    SmudgeKeys.mode: mode.value,
     SmudgeKeys.pickup: pickup.toMap(),
     SmudgeKeys.length: length.toMap(),
     SmudgeKeys.radius: radius.toMap(),
@@ -353,6 +359,7 @@ class SmudgeSettings {
   };
 
   void writeTo(BinaryWriter writer) {
+    writer.writeU32(mode.value);
     pickup.writeTo(writer);
     length.writeTo(writer);
     radius.writeTo(writer);
@@ -361,6 +368,7 @@ class SmudgeSettings {
 
   factory SmudgeSettings.readFrom(BinaryReader reader) {
     return SmudgeSettings(
+      mode: _smudgeModeFromValue(reader.readU32()),
       pickup: ParameterSettings.readFrom(reader),
       length: ParameterSettings.readFrom(reader),
       radius: ParameterSettings.readFrom(reader),
@@ -371,12 +379,27 @@ class SmudgeSettings {
   factory SmudgeSettings.fromDynamic(Object? value) {
     final map = asBrushMap(value);
     return SmudgeSettings(
+      mode: readEnumValue(
+        SmudgeMode.values,
+        map[SmudgeKeys.mode],
+        (value) => value.value,
+        SmudgeMode.smear,
+      ),
       pickup: readParameter(map, SmudgeKeys.pickup, fallbackValue: 0.0),
       length: readParameter(map, SmudgeKeys.length, fallbackValue: 0.35),
       radius: readParameter(map, SmudgeKeys.radius, fallbackValue: 0.45),
       colorBlend: readParameter(map, SmudgeKeys.colorBlend, fallbackValue: 1.0),
     );
   }
+}
+
+SmudgeMode _smudgeModeFromValue(int value) {
+  for (final mode in SmudgeMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return SmudgeMode.smear;
 }
 
 class AirbrushSettings {

@@ -7,6 +7,15 @@ enum BrushType {
   final int value;
 }
 
+enum SmudgeMode {
+  smear(0),
+  dull(1),
+  blender(2);
+
+  const SmudgeMode(this.value);
+  final int value;
+}
+
 enum BrushBlendMode {
   normal(0),
   dissolve(1),

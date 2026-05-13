@@ -11,6 +11,17 @@ String brushTypeName(BrushType value) {
   }
 }
 
+String smudgeModeName(SmudgeMode value) {
+  switch (value) {
+    case SmudgeMode.smear:
+      return 'Smear';
+    case SmudgeMode.dull:
+      return 'Dull';
+    case SmudgeMode.blender:
+      return 'Blender';
+  }
+}
+
 String accumulationName(AccumulationMode value) {
   switch (value) {
     case AccumulationMode.normal:

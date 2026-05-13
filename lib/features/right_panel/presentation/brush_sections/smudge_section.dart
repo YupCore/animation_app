@@ -1,16 +1,15 @@
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-const BrushPanelSectionDescriptor smudgeBrushSection = BrushPanelSectionDescriptor(
-  id: 'smudge',
-  widget: _SmudgeSection(),
-);
+const BrushPanelSectionDescriptor smudgeBrushSection =
+    BrushPanelSectionDescriptor(id: 'smudge', widget: _SmudgeSection());
 
 class _SmudgeSection extends ConsumerWidget {
   const _SmudgeSection();
@@ -39,14 +38,25 @@ class _SmudgeSection extends ConsumerWidget {
       child: Column(
         spacing: AppDims.gapSm,
         children: [
+          brushEnum<SmudgeMode>(
+            ref,
+            label: 'Mode',
+            value: state.smudge.mode,
+            values: SmudgeMode.values,
+            labelBuilder: smudgeModeName,
+            set: (current, next) =>
+                updateSmudge(current, (smudge) => smudge.copyWith(mode: next)),
+          ),
           brushParam(
             ref,
             fieldId: 'smudge.pickup',
             label: 'Pickup',
             value: state.smudge.pickup,
             specId: 'smudge.pickup.baseValue',
-            set: (current, next) =>
-                updateSmudge(current, (smudge) => smudge.copyWith(pickup: next)),
+            set: (current, next) => updateSmudge(
+              current,
+              (smudge) => smudge.copyWith(pickup: next),
+            ),
           ),
           brushParam(
             ref,
@@ -54,8 +64,10 @@ class _SmudgeSection extends ConsumerWidget {
             label: 'Length',
             value: state.smudge.length,
             specId: 'smudge.length.baseValue',
-            set: (current, next) =>
-                updateSmudge(current, (smudge) => smudge.copyWith(length: next)),
+            set: (current, next) => updateSmudge(
+              current,
+              (smudge) => smudge.copyWith(length: next),
+            ),
           ),
           brushParam(
             ref,
@@ -63,8 +75,10 @@ class _SmudgeSection extends ConsumerWidget {
             label: 'Radius',
             value: state.smudge.radius,
             specId: 'smudge.radius.baseValue',
-            set: (current, next) =>
-                updateSmudge(current, (smudge) => smudge.copyWith(radius: next)),
+            set: (current, next) => updateSmudge(
+              current,
+              (smudge) => smudge.copyWith(radius: next),
+            ),
           ),
           brushParam(
             ref,
@@ -82,4 +96,3 @@ class _SmudgeSection extends ConsumerWidget {
     );
   }
 }
-

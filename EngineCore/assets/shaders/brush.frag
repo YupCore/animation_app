@@ -1,5 +1,5 @@
 #version 300 es
-precision mediump float;
+precision highp float;
 precision mediump sampler2DArray;
 
 layout(std140) uniform bufferBrushSettings {
@@ -36,6 +36,7 @@ flat in vec2 vSmudgePickupLength;
 flat in vec2 vSmudgeRadiusBlend;
 flat in vec2 vStrokeDirection;
 flat in float vInstanceSize;
+flat in vec2 vInstanceCenter;
 
 out vec4 FragColor;
 
@@ -54,6 +55,7 @@ uniform int uMaskLayerCount;
 uniform int uMaskCompositeOp;
 uniform sampler2D uCanvasState;
 uniform int uBrushType;
+uniform int uSmudgeMode;
 uniform bool uScratchStoresColor;
 uniform bool uSamplesCanvasColor;
 uniform vec2 uCanvasTexelSize;
@@ -112,7 +114,19 @@ float shapeCoverage(vec2 uv) {
     return clamp(coverage * fx * fy, 0.0, 1.0);
 }
 
-vec3 sampleCanvasSmudgeColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
+vec4 sampleCanvasPremul(vec2 uv) {
+    vec4 c = texture(uCanvasState, uv);
+    return vec4(c.rgb * c.a, c.a);
+}
+
+vec3 unpremulOr(vec4 c, vec3 fallback) {
+    if (c.a <= 1e-5) {
+        return fallback;
+    }
+    return c.rgb / c.a;
+}
+
+vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
     vec2 dir = strokeDir;
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
@@ -127,12 +141,69 @@ vec3 sampleCanvasSmudgeColor(vec2 texelSize, float lengthFactor, float radiusFac
     vec2 baseUv = gl_FragCoord.xy * texelSize - dir * sampleBackPx * texelSize;
     vec2 radiusUv = sampleRadiusPx * texelSize;
 
-    vec3 c0 = texture(uCanvasState, baseUv).rgb;
-    vec3 c1 = texture(uCanvasState, baseUv + perp * radiusUv).rgb;
-    vec3 c2 = texture(uCanvasState, baseUv - perp * radiusUv).rgb;
-    vec3 c3 = texture(uCanvasState, baseUv + dir * radiusUv).rgb;
-    vec3 c4 = texture(uCanvasState, baseUv - dir * radiusUv).rgb;
-    return (c0 + c1 + c2 + c3 + c4) * 0.2;
+    vec4 c0 = sampleCanvasPremul(baseUv);
+    vec4 c1 = sampleCanvasPremul(baseUv + perp * radiusUv);
+    vec4 c2 = sampleCanvasPremul(baseUv - perp * radiusUv);
+    vec4 c3 = sampleCanvasPremul(baseUv + dir * radiusUv);
+    vec4 c4 = sampleCanvasPremul(baseUv - dir * radiusUv);
+    return unpremulOr((c0 + c1 + c2 + c3 + c4) * 0.2, fallback);
+}
+
+vec3 sampleDullColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
+    vec2 dir = strokeDir;
+    float lenSq = dot(dir, dir);
+    if (lenSq < 1e-4) {
+        dir = vec2(1.0, 0.0);
+    } else {
+        dir = normalize(dir);
+    }
+
+    vec2 perp = vec2(-dir.y, dir.x);
+    float sampleBackPx = lengthFactor * vInstanceSize * 0.25;
+    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
+    vec2 baseUv = vInstanceCenter * texelSize - dir * sampleBackPx * texelSize;
+    vec2 radiusUv = sampleRadiusPx * texelSize;
+
+    vec4 sum = sampleCanvasPremul(baseUv);
+    sum += sampleCanvasPremul(baseUv + perp * radiusUv);
+    sum += sampleCanvasPremul(baseUv - perp * radiusUv);
+    sum += sampleCanvasPremul(baseUv + dir * radiusUv);
+    sum += sampleCanvasPremul(baseUv - dir * radiusUv);
+    sum += sampleCanvasPremul(baseUv + (perp + dir) * radiusUv * 0.7071);
+    sum += sampleCanvasPremul(baseUv + (perp - dir) * radiusUv * 0.7071);
+    sum += sampleCanvasPremul(baseUv + (-perp + dir) * radiusUv * 0.7071);
+    sum += sampleCanvasPremul(baseUv + (-perp - dir) * radiusUv * 0.7071);
+    return unpremulOr(sum / 9.0, fallback);
+}
+
+vec3 sampleBlenderColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
+    vec2 dir = strokeDir;
+    float lenSq = dot(dir, dir);
+    if (lenSq < 1e-4) {
+        dir = vec2(1.0, 0.0);
+    } else {
+        dir = normalize(dir);
+    }
+
+    vec2 perp = vec2(-dir.y, dir.x);
+    float trailPx = lengthFactor * vInstanceSize * 0.65;
+    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.65;
+    vec2 fragUv = gl_FragCoord.xy * texelSize;
+    vec2 trailUv = trailPx * texelSize;
+    vec2 radiusUv = sampleRadiusPx * texelSize;
+
+    vec4 sum = sampleCanvasPremul(fragUv) * 1.5;
+    sum += sampleCanvasPremul(fragUv - dir * trailUv * 0.25);
+    sum += sampleCanvasPremul(fragUv - dir * trailUv * 0.50);
+    sum += sampleCanvasPremul(fragUv - dir * trailUv * 0.85);
+    sum += sampleCanvasPremul(fragUv - dir * trailUv * 0.45 + perp * radiusUv);
+    sum += sampleCanvasPremul(fragUv - dir * trailUv * 0.45 - perp * radiusUv);
+    sum += sampleCanvasPremul(fragUv + perp * radiusUv * 0.5);
+    sum += sampleCanvasPremul(fragUv - perp * radiusUv * 0.5);
+
+    vec3 rgb = unpremulOr(sum / 8.5, fallback);
+    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+    return mix(rgb, vec3(luma), 0.12 + 0.18 * clamp(radiusFactor, 0.0, 1.0));
 }
 
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
@@ -264,16 +335,40 @@ void main()
     vec3 paintColor = vPaintColor.rgb;
 
     if (uSamplesCanvasColor) {
-        vec3 canvasColor = texture(uCanvasState, gl_FragCoord.xy * uCanvasTexelSize).rgb;
+        vec3 canvasColor = unpremulOr(
+            sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize),
+            paintColor);
 
         if (uBrushType == 2) {
-            vec3 sampled = sampleCanvasSmudgeColor(
-                uCanvasTexelSize,
-                vSmudgePickupLength.y,
-                vSmudgeRadiusBlend.x,
-                vStrokeDirection);
-            vec3 picked = mix(paintColor, sampled, vSmudgePickupLength.x);
-            paintColor = mix(paintColor, picked, vSmudgeRadiusBlend.y);
+            vec3 sampled;
+            if (uSmudgeMode == 1) {
+                sampled = sampleDullColor(
+                    uCanvasTexelSize,
+                    vSmudgePickupLength.y,
+                    vSmudgeRadiusBlend.x,
+                    vStrokeDirection,
+                    canvasColor);
+            } else if (uSmudgeMode == 2) {
+                sampled = sampleBlenderColor(
+                    uCanvasTexelSize,
+                    vSmudgePickupLength.y,
+                    vSmudgeRadiusBlend.x,
+                    vStrokeDirection,
+                    canvasColor);
+            } else {
+                sampled = sampleSmearColor(
+                    uCanvasTexelSize,
+                    vSmudgePickupLength.y,
+                    vSmudgeRadiusBlend.x,
+                    vStrokeDirection,
+                    canvasColor);
+            }
+
+            float smudgeStrength = clamp(vSmudgePickupLength.x * vSmudgeRadiusBlend.y, 0.0, 1.0);
+            if (uSmudgeMode == 2) {
+                smudgeStrength *= 0.9;
+            }
+            paintColor = mix(paintColor, sampled, smudgeStrength);
         }
 
         paintColor = applyDarkenMix(

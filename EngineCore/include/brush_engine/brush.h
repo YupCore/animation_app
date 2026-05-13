@@ -83,6 +83,12 @@ enum class BrushType {
   Smudge,   // Canvas-sampling smudge brush
 };
 
+enum class SmudgeMode : int {
+  Smear = 0,   // Directional live smear from behind the dab
+  Dull,        // Average under the dab and preserve brush shape
+  Blender,     // Soft short-trail blend for low-contrast smudging
+};
+
 /**
  * @brief Brush settings for painting operations
  */
@@ -350,6 +356,7 @@ struct ColorMixSettings {
 struct SmudgeSettings {
   friend zpp::serializer::access;
 
+  SmudgeMode mode = SmudgeMode::Smear;
   ParameterSettings pickup;     // Canvas contamination amount
   ParameterSettings length;     // Backward sampling distance
   ParameterSettings radius;     // Local sample footprint
@@ -362,7 +369,8 @@ struct SmudgeSettings {
         colorBlend(1.0f, InputSource::Constant) {}
 
   bool isDefault() const {
-    return std::abs(pickup.baseValue) < 0.001f &&
+    return mode == SmudgeMode::Smear &&
+           std::abs(pickup.baseValue) < 0.001f &&
            std::abs(length.baseValue - 0.35f) < 0.001f &&
            std::abs(radius.baseValue - 0.45f) < 0.001f &&
            std::abs(colorBlend.baseValue - 1.0f) < 0.001f;
@@ -370,6 +378,11 @@ struct SmudgeSettings {
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
+    std::uint32_t mode = static_cast<std::uint32_t>(self.mode);
+    archive(mode);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.mode = static_cast<SmudgeMode>(mode);
+    }
     archive(self.pickup, self.length, self.radius, self.colorBlend);
   }
 };

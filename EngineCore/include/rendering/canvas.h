@@ -294,6 +294,7 @@ private:
     
     void renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
     void compositeToCanvas(int scX, int scY, int scW, int scH);
+    void compositeScratchOverLive(int scX, int scY, int scW, int scH);
     void clearScratchRect(int scX, int scY, int scW, int scH);
 };
 

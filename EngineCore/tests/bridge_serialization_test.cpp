@@ -12,6 +12,7 @@ using AnimationAPP::DabShape;
 using AnimationAPP::InputSource;
 using AnimationAPP::ParameterSettings;
 using AnimationAPP::RotationMode;
+using AnimationAPP::SmudgeMode;
 
 namespace {
 
@@ -101,6 +102,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.maskingBrush.enabled = true;
     source.maskingBrush.useMasterSize = false;
     source.maskingBrush.pressureRotation = true;
+    source.smudge.mode = SmudgeMode::Blender;
     source.smudge.pickup = ParameterSettings(0.8f, InputSource::Pressure);
     source.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
     source.smudge.radius = ParameterSettings(0.35f, InputSource::Constant);
@@ -148,6 +150,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_TRUE(decoded.maskingBrush.enabled);
     EXPECT_FALSE(decoded.maskingBrush.useMasterSize);
     EXPECT_TRUE(decoded.maskingBrush.pressureRotation);
+    EXPECT_EQ(decoded.smudge.mode, source.smudge.mode);
     EXPECT_FLOAT_EQ(decoded.smudge.pickup.baseValue, source.smudge.pickup.baseValue);
     EXPECT_FLOAT_EQ(decoded.smudge.length.baseValue, source.smudge.length.baseValue);
     EXPECT_FLOAT_EQ(decoded.smudge.radius.baseValue, source.smudge.radius.baseValue);

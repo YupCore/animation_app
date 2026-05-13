@@ -23,6 +23,7 @@ uniform sampler2D uCanvas;
 uniform sampler2D uScratch;
 uniform sampler2D uNoiseMap;
 uniform bool uScratchStoresColor;
+uniform bool uOutputScratchOnly;
 
 // Blend Modes:
 // 0:Normal,       1:Dissolve,     2:Darken,       3:Multiply,     4:ColorBurn,
@@ -95,8 +96,13 @@ vec2 rotate(vec2 p, float a)
 }
 
 void main() {
-    vec4 D = texture(uCanvas, fragmentUv);
     vec4 scratch = texture(uScratch, fragmentUv);
+    if (uOutputScratchOnly) {
+        FragColor = scratch;
+        return;
+    }
+
+    vec4 D = texture(uCanvas, fragmentUv);
     float coverage = uScratchStoresColor ? scratch.a : scratch.r;
 
     if (coverage <= 0.0) {

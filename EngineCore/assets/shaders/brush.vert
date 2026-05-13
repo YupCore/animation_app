@@ -54,6 +54,7 @@ flat out vec2 vSmudgePickupLength;
 flat out vec2 vSmudgeRadiusBlend;
 flat out vec2 vStrokeDirection;
 flat out float vInstanceSize;
+flat out vec2 vInstanceCenter;
 
 void main()
 {
@@ -158,6 +159,7 @@ void main()
     vSmudgeRadiusBlend = smudgeRadiusBlend;
     vStrokeDirection = unpackedStrokeDirection;
     vInstanceSize = aInstanceSize;
+    vInstanceCenter = aInstancePos;
 
     gl_Position = uProjection * vec4(worldPos, 0.0, 1.0);
 }
