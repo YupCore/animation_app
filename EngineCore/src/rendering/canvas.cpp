@@ -1046,6 +1046,36 @@ namespace AnimationAPP {
         float finalOpacity = pressureOpacity * opacityFadeMultiplier;
         float finalFlow = pressureFlow;
 
+        // Guarded density compensation:
+        // keep stroke-level opacity stable when stamp overlap is very dense.
+        if (m_brushSettings.accumulationMode == AccumulationMode::Normal &&
+            finalOpacity > 0.0f &&
+            finalOpacity < 0.999f) {
+            const float spacingInput = getInputValue(
+                m_brushSettings.spacing.source,
+                pressure,
+                speed,
+                tiltMag);
+            const float spacingValue = m_brushSettings.spacing.compute(spacingInput);
+            const float spacingPx = computeMovementSpacingPx(
+                spacingValue,
+                m_brushSettings.size.baseValue,
+                finalSize,
+                m_brushSettings.dabsPerBasicRadius,
+                m_brushSettings.dabsPerActualRadius,
+                1.0f);
+            const float overlapRatio = std::clamp(
+                finalSize / std::max(1.0f, spacingPx),
+                1.0f,
+                8.0f);
+            if (overlapRatio > 1.1f) {
+                const float overlapGuard = std::clamp((overlapRatio - 1.0f) / 3.0f, 0.0f, 1.0f);
+                const float effectiveCount = 1.0f + overlapGuard * (overlapRatio - 1.0f);
+                const float clampedOpacity = std::clamp(finalOpacity, 0.0f, 1.0f);
+                finalOpacity = 1.0f - std::pow(1.0f - clampedOpacity, 1.0f / effectiveCount);
+            }
+        }
+
         // === Color dynamics ===
         glm::vec3 paintRgb = glm::vec3(m_brushSettings.color);
         glm::vec3 paintHsv = rgbToHsv(paintRgb);
@@ -2457,8 +2487,8 @@ namespace AnimationAPP {
         m_brushSettings.rotationSmoothingSeconds = 0.08f;
         m_brushSettings.smoothing = 0.52f;
         m_brushSettings.spacing = ParameterSettings(0.0f, InputSource::Constant);
-        m_brushSettings.dabsPerBasicRadius = 2.21f;
-        m_brushSettings.dabsPerSecond = 11.08f;
+        m_brushSettings.dabsPerBasicRadius = 1.9f;
+        m_brushSettings.dabsPerSecond = 8.0f;
         m_brushSettings.smudge.pickup = ParameterSettings(0.9f, InputSource::Constant);
         m_brushSettings.smudge.length = ParameterSettings(0.5f, InputSource::Constant);
         m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
@@ -2492,7 +2522,7 @@ namespace AnimationAPP {
         m_brushSettings.angle = 1.5708f;
         m_brushSettings.rotationMode = RotationMode::Ascension;
         m_brushSettings.smoothing = 0.58f;
-        m_brushSettings.spacing = ParameterSettings(0.04f, InputSource::Constant);
+        m_brushSettings.spacing = ParameterSettings(0.06f, InputSource::Constant);
         m_brushSettings.precision.autoSmoothing = true;
         m_brushSettings.precision.antiAliasing = 0.0f;
         m_brushSettings.density = 0.8f;
@@ -2512,8 +2542,8 @@ namespace AnimationAPP {
         m_brushSettings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
         m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
         m_brushSettings.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
-        m_brushSettings.colorMix.mix = ParameterSettings(0.5f, InputSource::Pressure);
-        m_brushSettings.colorMix.darken = ParameterSettings(0.2f, InputSource::Pressure);
+        m_brushSettings.colorMix.mix = ParameterSettings(0.35f, InputSource::Pressure);
+        m_brushSettings.colorMix.darken = ParameterSettings(0.12f, InputSource::Pressure);
         saveBrushPreset("Smudge");
 
         loadBrushPreset("HardRound");
