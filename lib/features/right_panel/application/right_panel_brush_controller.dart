@@ -14,10 +14,14 @@ enum BrushApplyMode { immediate, debounced }
 @Riverpod(keepAlive: true)
 class RightPanelBrushController extends _$RightPanelBrushController {
   static const Duration _debounceDelay = Duration(milliseconds: 75);
+  static const String _hiddenSmudgePresetName = 'Smudge';
 
   bool _loading = false;
+  bool _smudgeToolActive = false;
   Timer? _debounceTimer;
   BrushSettings? _debouncedSettings;
+  BrushSettings? _paintToolSettings;
+  BrushSettings? _smudgeToolSettings;
 
   @override
   RightPanelBrushState build() {
@@ -40,14 +44,27 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     try {
       final loadedSettings = await _service.load();
       final presets = await _service.listPresets();
+      final BrushSettings nextSettings;
+      if (_smudgeToolActive) {
+        _paintToolSettings =
+            loadedSettings ?? _paintToolSettings ?? BrushSettings.defaults();
+        nextSettings = _smudgeToolSettings ?? state.settings;
+        _smudgeToolSettings = nextSettings;
+      } else {
+        nextSettings = loadedSettings ?? state.settings;
+        _paintToolSettings = nextSettings;
+      }
       state = state.copyWith(
-        settings: loadedSettings ?? state.settings,
-        presetNames: presets,
+        settings: nextSettings,
+        presetNames: _visibleBrushPresetNames(presets),
         loadedFromEngine: loadedSettings != null,
         lastError: () => loadedSettings == null
             ? 'Failed to decode or load brush settings from engine.'
             : null,
       );
+      if (_smudgeToolActive) {
+        await _applyToEngine(nextSettings, busy: false);
+      }
     } catch (error) {
       _recordError('Failed to initialize brush settings', error);
     } finally {
@@ -62,7 +79,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     state = state.copyWith(busy: true);
     try {
       final presets = await _service.listPresets();
-      state = state.copyWith(presetNames: presets);
+      state = state.copyWith(presetNames: _visibleBrushPresetNames(presets));
     } catch (error) {
       _recordError('Failed to refresh brush presets', error);
     } finally {
@@ -79,6 +96,10 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       final settings = await _service.loadPresetByName(name);
       if (settings != null) {
         final colorPreservingSettings = settings.copyWith(color: currentColor);
+        _paintToolSettings = colorPreservingSettings;
+        if (!_smudgeToolActive) {
+          _cacheActiveSettings(colorPreservingSettings);
+        }
         state = state.copyWith(
           settings: colorPreservingSettings,
           lastError: () => null,
@@ -90,7 +111,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         );
       }
       final presets = await _service.listPresets();
-      state = state.copyWith(presetNames: presets);
+      state = state.copyWith(presetNames: _visibleBrushPresetNames(presets));
     } catch (error) {
       _recordError('Failed to load brush preset "$name"', error);
     } finally {
@@ -102,9 +123,11 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     await _flushDebouncedSettings();
     if (!ref.read(engineServiceProvider).initialized) {
       state = state.copyWith(settings: settings);
+      _cacheActiveSettings(settings);
       return;
     }
     state = state.copyWith(settings: settings);
+    _cacheActiveSettings(settings);
     await _applyToEngine(settings, busy: true);
   }
 
@@ -115,9 +138,11 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     final next = updater(state.settings);
     if (!ref.read(engineServiceProvider).initialized) {
       state = state.copyWith(settings: next);
+      _cacheActiveSettings(next);
       return;
     }
     state = state.copyWith(settings: next);
+    _cacheActiveSettings(next);
     if (applyMode == BrushApplyMode.immediate) {
       await _flushDebouncedSettings();
       await _applyToEngine(next, busy: true);
@@ -137,6 +162,11 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       b: color.blue8 / 255.0,
       a: color.alpha8 / 255.0,
     );
+    if (_smudgeToolActive) {
+      final paint = _paintToolSettings ?? BrushSettings.defaults();
+      _paintToolSettings = paint.copyWith(color: nextColor);
+      return;
+    }
     if (state.settings.color.r == nextColor.r &&
         state.settings.color.g == nextColor.g &&
         state.settings.color.b == nextColor.b &&
@@ -144,6 +174,29 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       return;
     }
     await updateSetting((current) => current.copyWith(color: nextColor));
+  }
+
+  Future<void> activateSmudgeTool() async {
+    await _flushDebouncedSettings();
+    if (!_smudgeToolActive) {
+      _paintToolSettings = state.settings;
+    }
+    _smudgeToolActive = true;
+    final next =
+        _smudgeToolSettings ?? _defaultSmudgeToolSettings(state.settings);
+    _smudgeToolSettings = next;
+    await applySettings(next);
+  }
+
+  Future<void> activatePaintTool() async {
+    await _flushDebouncedSettings();
+    if (_smudgeToolActive) {
+      _smudgeToolSettings = state.settings;
+    }
+    _smudgeToolActive = false;
+    final next = _paintToolSettings ?? BrushSettings.defaults();
+    _paintToolSettings = next;
+    await applySettings(next);
   }
 
   Future<void> _flushDebouncedSettings() async {
@@ -194,5 +247,73 @@ class RightPanelBrushController extends _$RightPanelBrushController {
 
   void _recordError(String context, Object error) {
     state = state.copyWith(lastError: () => '$context: $error');
+  }
+
+  void _cacheActiveSettings(BrushSettings settings) {
+    if (_smudgeToolActive) {
+      _smudgeToolSettings = settings;
+      return;
+    }
+    _paintToolSettings = settings;
+  }
+
+  List<String> _visibleBrushPresetNames(List<String> names) {
+    return List.unmodifiable(
+      names.where((name) => name != _hiddenSmudgePresetName),
+    );
+  }
+
+  BrushSettings _defaultSmudgeToolSettings(BrushSettings base) {
+    return base.copyWith(
+      name: 'Smudge Tool',
+      type: BrushType.smudge,
+      blendMode: BrushBlendMode.normal,
+      textureScale: 1.0,
+      brushTipUri: '',
+      maskUri: '',
+      size: const ParameterSettings(baseValue: 42.0),
+      opacity: const ParameterSettings(baseValue: 1.0),
+      flow: const ParameterSettings(baseValue: 1.0),
+      hardness: const ParameterSettings(baseValue: 0.75),
+      sharpness: const ParameterSettings(baseValue: 8.0),
+      spacing: const ParameterSettings(baseValue: 0.025),
+      ratio: const ParameterSettings(baseValue: 1.0),
+      softness: const ParameterSettings(baseValue: 0.0),
+      dabShape: DabShape.ellipse,
+      hfade: 1.0,
+      vfade: 1.0,
+      density: 1.0,
+      randomness: 0.0,
+      superellipsePower: 2.0,
+      spikeCount: 5.0,
+      spikeDepth: 0.5,
+      dabsPerBasicRadius: 0.0,
+      dabsPerActualRadius: 0.0,
+      dabsPerSecond: 0.0,
+      rotationSmoothingSeconds: 0.0,
+      sharpnessThreshold: 0.0,
+      angle: 0.0,
+      rotationMode: RotationMode.fixed,
+      rotationAmount: const ParameterSettings(baseValue: 1.0),
+      scatter: const ScatterSettings(),
+      mirror: const MirrorSettings(),
+      accumulationMode: AccumulationMode.normal,
+      maskingBrush: const MaskingBrushSettings(),
+      colorDynamics: const ColorDynamics(),
+      colorMix: const ColorMixSettings(),
+      smudge: const SmudgeSettings(
+        mode: SmudgeMode.smear,
+        pickup: ParameterSettings(baseValue: 0.9),
+        length: ParameterSettings(baseValue: 0.45),
+        radius: ParameterSettings(baseValue: 0.5),
+        colorBlend: ParameterSettings(baseValue: 1.0),
+      ),
+      airbrush: const AirbrushSettings(),
+      precision: const PrecisionSettings(antiAliasing: 1.0),
+      color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+      smoothing: 0.0,
+      sizeFade: const FadeSettings(),
+      opacityFade: const FadeSettings(),
+    );
   }
 }

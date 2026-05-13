@@ -60,6 +60,41 @@ void main() {
     expect(state.lastError, isNotNull);
   });
 
+  test('initialize hides named Smudge preset from UI state', () async {
+    final engine = _FakeEngineService(
+      onInvoke: (type, _) {
+        if (type == EngineCommandType.brushSettingsGet) {
+          final writer = BinaryWriter();
+          BrushSettings.defaults().writeTo(writer);
+          return EngineResponse(statusCode: 0, payload: writer.toBytes());
+        }
+        if (type == EngineCommandType.brushPresetList) {
+          final writer = BinaryWriter();
+          writer.writeList([
+            'Hard Round',
+            'Smudge',
+            'Ink',
+          ], writer.writeStringUtf8);
+          return EngineResponse(statusCode: 0, payload: writer.toBytes());
+        }
+        return const EngineResponse(statusCode: 0);
+      },
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(rightPanelBrushControllerProvider.notifier)
+        .initializeIfReady();
+
+    expect(container.read(rightPanelBrushControllerProvider).presetNames, [
+      'Hard Round',
+      'Ink',
+    ]);
+  });
+
   test('initialize retries after failed decode/load', () async {
     var getCalls = 0;
     final engine = _FakeEngineService(
@@ -242,6 +277,65 @@ void main() {
       expect(lastApplied.color.r, closeTo(0x33 / 255.0, 0.0001));
       expect(lastApplied.color.g, closeTo(0x66 / 255.0, 0.0001));
       expect(lastApplied.color.b, closeTo(0xAA / 255.0, 0.0001));
+    },
+  );
+
+  test(
+    'smudge tool applies transparent circular settings and restores paint',
+    () async {
+      final appliedPayloads = <Uint8List>[];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.applySettings(
+        const BrushSettings(
+          type: BrushType.texture,
+          color: BrushColor(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+        ),
+      );
+      await controller.activateSmudgeTool();
+
+      final smudgeState = container.read(rightPanelBrushControllerProvider);
+      expect(smudgeState.settings.type, BrushType.smudge);
+      expect(smudgeState.settings.color.a, 0.0);
+      expect(smudgeState.settings.dabShape, DabShape.ellipse);
+      expect(smudgeState.settings.ratio.baseValue, 1.0);
+      expect(smudgeState.settings.brushTipUri, isEmpty);
+      expect(smudgeState.settings.maskUri, isEmpty);
+
+      final smudgeReader = BinaryReader(appliedPayloads.last);
+      final appliedSmudge = BrushSettings.readFrom(smudgeReader);
+      expect(appliedSmudge.type, BrushType.smudge);
+      expect(appliedSmudge.color.a, 0.0);
+
+      await controller.syncPrimaryColor(const EditorColor(0xFF3366AA));
+      expect(
+        container.read(rightPanelBrushControllerProvider).settings.color.a,
+        0.0,
+      );
+
+      await controller.activatePaintTool();
+      final restored = container
+          .read(rightPanelBrushControllerProvider)
+          .settings;
+      expect(restored.type, BrushType.texture);
+      expect(restored.color.r, closeTo(0x33 / 255.0, 0.0001));
+      expect(restored.color.g, closeTo(0x66 / 255.0, 0.0001));
+      expect(restored.color.b, closeTo(0xAA / 255.0, 0.0001));
+      expect(restored.color.a, 1.0);
     },
   );
 }

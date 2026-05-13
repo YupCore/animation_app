@@ -1,7 +1,6 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
-import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final editorToolCoordinatorProvider = Provider<EditorToolCoordinator>(
@@ -19,21 +18,14 @@ class EditorToolCoordinator {
     if (tool == ToolId.handMovingRight) {
       await _ref
           .read(rightPanelBrushControllerProvider.notifier)
-          .updateSetting(
-            (settings) => settings.copyWith(type: BrushType.smudge),
-          );
+          .activateSmudgeTool();
       return;
     }
 
     if (tool == ToolId.brush) {
-      await _ref.read(rightPanelBrushControllerProvider.notifier).updateSetting(
-        (settings) {
-          if (settings.type != BrushType.smudge) {
-            return settings;
-          }
-          return settings.copyWith(type: BrushType.standard);
-        },
-      );
+      await _ref
+          .read(rightPanelBrushControllerProvider.notifier)
+          .activatePaintTool();
     }
   }
 }

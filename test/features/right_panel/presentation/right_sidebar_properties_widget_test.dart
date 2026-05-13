@@ -37,7 +37,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Masking Brush'), findsOneWidget);
 
-    await tester.tap(toolButtons.at(5)); // eraser
+    await tester.ensureVisible(toolButtons.at(15)); // smudge
+    await tester.pumpAndSettle();
+    await tester.tap(toolButtons.at(15));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('smudge-tool-section-size')), findsOneWidget);
+    expect(find.byKey(const Key('smudge-tool-section-smudge')), findsOneWidget);
+    expect(find.text('General'), findsNothing);
+    expect(find.text('Select preset'), findsNothing);
+    expect(find.text('Pickup'), findsOneWidget);
+    expect(find.text('Strength'), findsOneWidget);
+
+    await tester.ensureVisible(toolButtons.at(5)); // eraser
+    await tester.pumpAndSettle();
+    await tester.tap(toolButtons.at(5));
     await tester.pumpAndSettle();
 
     expect(find.text('Eraser properties scaffold'), findsOneWidget);

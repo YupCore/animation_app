@@ -368,7 +368,9 @@ void main()
             if (uSmudgeMode == 2) {
                 smudgeStrength *= 0.9;
             }
-            paintColor = mix(paintColor, sampled, smudgeStrength);
+            bool transparentSmudge = vPaintColor.a <= 0.001;
+            vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
+            paintColor = mix(smudgeBase, sampled, smudgeStrength);
         }
 
         paintColor = applyDarkenMix(
