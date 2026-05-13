@@ -2063,13 +2063,17 @@ namespace AnimationAPP {
     {
         if (!isValid()) return false;
 
-        // Bind framebuffer to read pixels
-        m_cleanSource->bind(false);
+        const Texture2D* texture = m_cleanSource ? m_cleanSource->getColorTexture() : nullptr;
+        if (!texture || !texture->isValid()) {
+            ENGINE_LOG("Canvas::saveToFile - No valid canvas texture to read");
+            return false;
+        }
 
-        std::vector<unsigned char> pixels(m_width * m_height * 4);
-        glReadPixels(0, 0, m_width, m_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-
-        Framebuffer::bindDefault();
+        std::vector<unsigned char> pixels = texture->read();
+        if (pixels.empty()) {
+            ENGINE_LOG("Canvas::saveToFile - Texture readback failed");
+            return false;
+        }
 
         if (!Utilities::WritePNG(filename.c_str(), pixels.data(), m_width, m_height, 4, true)) {
             ENGINE_LOG("Failed to write image to %s", filename.c_str());
@@ -2607,36 +2611,20 @@ namespace AnimationAPP {
             return;
         }
 
-        // Clear any pending GL errors before we start
-        while (glGetError() != GL_NO_ERROR) {}
-
-        // Ensure we are reading from the correct framebuffer
-        m_cleanSource->bind(false, GL_READ_FRAMEBUFFER);
-
-        // Ensure all pending GL commands are complete before readback
-        glFinish();  // glFinish implicitly flushes
-
-        // Resize backup buffer if needed
-        size_t neededSize = static_cast<size_t>(m_width) * m_height * 4;
-        if (m_backupPixels.size() != neededSize) {
-            m_backupPixels.resize(neededSize);
+        const Texture2D* texture = m_cleanSource->getColorTexture();
+        if (!texture || !texture->isValid()) {
+            ENGINE_LOG("Canvas::backup - No valid canvas texture to read");
+            return;
         }
 
-        // Read pixels
-        glReadPixels(0, 0, m_width, m_height, GL_RGBA, GL_UNSIGNED_BYTE, m_backupPixels.data());
-
-        // Check for GL errors - if context is already invalid, this will fail
-        GLenum error = glGetError();
-        if (error != GL_NO_ERROR) {
-            ENGINE_LOG("Canvas::backup - glReadPixels failed with error 0x%x, backup may be invalid", error);
-            // Don't clear the previous backup - it might still be valid from an earlier backup
-            Framebuffer::bindDefault();
+        m_backupPixels = texture->read();
+        if (m_backupPixels.empty()) {
+            ENGINE_LOG("Canvas::backup - Texture readback failed, backup may be invalid");
             return;
         }
 
         m_backupValid = true;
-        Framebuffer::bindDefault();
-        ENGINE_LOG("Canvas backed up to RAM (%zu bytes)", neededSize);
+        ENGINE_LOG("Canvas backed up to RAM (%zu bytes)", m_backupPixels.size());
     }
 } // namespace AnimationAPP
 
