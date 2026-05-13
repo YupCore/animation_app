@@ -236,6 +236,7 @@ private:
 
     // Airbrush mode state
     double m_lastAirbrushTime = 0.0;                    // Last time an airbrush stamp was emitted
+    double m_nextTimedDabTime = 0.0;                    // Next scheduled timed dab timestamp
     StrokePoint m_lastStrokePoint;                      // Last stroke point for airbrush accumulation
     bool m_hasMovementSinceTimedDab = false;
 

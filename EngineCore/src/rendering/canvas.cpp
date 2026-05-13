@@ -60,6 +60,7 @@ namespace AnimationAPP {
         , m_firstStampDeferred(std::exchange(other.m_firstStampDeferred, false))
         , m_deferredFirstPoint(other.m_deferredFirstPoint)
         , m_finishingStroke(std::exchange(other.m_finishingStroke, false))
+        , m_nextTimedDabTime(std::exchange(other.m_nextTimedDabTime, 0.0))
         , m_hasMovementSinceTimedDab(std::exchange(other.m_hasMovementSinceTimedDab, false))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
@@ -105,6 +106,7 @@ namespace AnimationAPP {
             m_firstStampDeferred = std::exchange(other.m_firstStampDeferred, false);
             m_deferredFirstPoint = other.m_deferredFirstPoint;
             m_finishingStroke = std::exchange(other.m_finishingStroke, false);
+            m_nextTimedDabTime = std::exchange(other.m_nextTimedDabTime, 0.0);
             m_hasMovementSinceTimedDab = std::exchange(other.m_hasMovementSinceTimedDab, false);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
@@ -682,30 +684,28 @@ namespace AnimationAPP {
 
     void Canvas::updateAirbrush(double currentTime)
     {
-        const float rate = std::max(
-            m_brushSettings.dabsPerSecond,
-            m_brushSettings.airbrush.enabled ? m_brushSettings.airbrush.rate : 0.0f);
+        const bool hasTimedSpacing = m_brushSettings.dabsPerSecond > 0.0f;
+        const float rate = hasTimedSpacing
+            ? m_brushSettings.dabsPerSecond
+            : (m_brushSettings.airbrush.enabled ? m_brushSettings.airbrush.rate : 0.0f);
         if (rate <= 0.0f) {
             return;
         }
 
-        const bool timeSpacingActive = m_brushSettings.dabsPerSecond > 0.0f;
-        const bool canStationaryBuild = timeSpacingActive ||
-            m_brushSettings.airbrush.ignoreSpacing ||
-            m_hasMovementSinceTimedDab;
+        const bool canStationaryBuild = hasTimedSpacing
+            ? !m_hasMovementSinceTimedDab
+            : (m_brushSettings.airbrush.ignoreSpacing || m_hasMovementSinceTimedDab);
         if (!canStationaryBuild) {
             return;
         }
 
-        double interval = 1.0 / static_cast<double>(rate);
-
-        if (m_lastAirbrushTime == 0.0) {
+        const double interval = 1.0 / static_cast<double>(rate);
+        if (m_nextTimedDabTime <= 0.0) {
             m_lastAirbrushTime = currentTime;
+            m_nextTimedDabTime = currentTime + interval;
         }
 
-        // Check if enough time has passed for airbrush accumulation
-        while (currentTime - m_lastAirbrushTime >= interval) {
-            // Emit airbrush stamp at current position
+        while (currentTime >= m_nextTimedDabTime) {
             const StrokePoint& p = m_lastStrokePoint;
             float tiltMag = glm::length(p.tilt);
 
@@ -727,7 +727,8 @@ namespace AnimationAPP {
                 m_strokeTotalDistance,
                 strokeAngle,
                 &p);
-            m_lastAirbrushTime += interval;
+            m_lastAirbrushTime = m_nextTimedDabTime;
+            m_nextTimedDabTime += interval;
             m_hasMovementSinceTimedDab = false;
         }
     }
@@ -905,6 +906,7 @@ namespace AnimationAPP {
         m_firstStampDeferred = false;
         m_finishingStroke = false;
         m_lastAirbrushTime = 0.0;  // Reset airbrush timer
+        m_nextTimedDabTime = 0.0;
         m_hasMovementSinceTimedDab = false;
         m_lastRenderedStamp = 0;   // Reset for Conditional Single Storage
         m_needsFadeOut = false;
@@ -936,7 +938,11 @@ namespace AnimationAPP {
         m_currentStroke.push_back(point);
         m_lastStrokePoint = point;
         m_isDrawing = true;
-        
+        if (m_brushSettings.dabsPerSecond > 0.0f) {
+            m_nextTimedDabTime =
+                point.timestamp + (1.0 / static_cast<double>(m_brushSettings.dabsPerSecond));
+        }
+
         // Force-fade rerender works only when per-stamp color does not depend on
         // live canvas sampling.
         const bool hasColorMixSampling =
@@ -1617,6 +1623,60 @@ namespace AnimationAPP {
             float d = currentSpacing - m_distanceRemainder;
 
             float lastD = -m_distanceRemainder;
+
+            if (m_brushSettings.dabsPerSecond > 0.0f && p2.timestamp > p1.timestamp) {
+                const double interval = 1.0 / static_cast<double>(m_brushSettings.dabsPerSecond);
+                if (m_nextTimedDabTime <= 0.0) {
+                    m_nextTimedDabTime = p1.timestamp + interval;
+                }
+
+                while (m_nextTimedDabTime <= p2.timestamp) {
+                    if (m_nextTimedDabTime < p1.timestamp) {
+                        m_nextTimedDabTime += interval;
+                        continue;
+                    }
+
+                    const float timedT = static_cast<float>(
+                        (m_nextTimedDabTime - p1.timestamp) / (p2.timestamp - p1.timestamp));
+                    const float clampedTimedT = std::clamp(timedT, 0.0f, 1.0f);
+                    glm::vec2 timedPos = ((A * clampedTimedT + B) * clampedTimedT + C) * clampedTimedT + D;
+                    const float timedPressure = startPressure + deltaPressure * clampedTimedT;
+                    const float timedSpeed = glm::mix(speed1, speed2, clampedTimedT);
+                    const glm::vec2 timedTangent =
+                        3.0f * A * clampedTimedT * clampedTimedT + 2.0f * B * clampedTimedT + C;
+                    const float timedAngle = std::atan2(timedTangent.y, timedTangent.x);
+                    const glm::vec2 timedTilt = glm::mix(startTilt, endTilt, clampedTimedT);
+                    const float timedTiltMag = glm::length(timedTilt);
+                    const float timedOrientation =
+                        glm::mix(p1.orientationRadians, p2.orientationRadians, clampedTimedT);
+                    const float timedTiltRadians =
+                        glm::mix(p1.tiltRadians, p2.tiltRadians, clampedTimedT);
+                    const std::uint32_t timedFlags = p1.inputFlags | p2.inputFlags;
+                    StrokePoint timedPoint(
+                        timedPos,
+                        timedPressure,
+                        timedTilt,
+                        timedOrientation,
+                        timedTiltRadians,
+                        timedFlags,
+                        p1.timestamp +
+                            (p2.timestamp - p1.timestamp) * static_cast<double>(clampedTimedT));
+                    const float timedDistance =
+                        segmentStartDistance + segmentLength * clampedTimedT;
+
+                    emitStamp(
+                        timedPos,
+                        timedPressure,
+                        timedSpeed,
+                        timedTiltMag,
+                        timedDistance,
+                        timedAngle,
+                        &timedPoint);
+                    m_lastAirbrushTime = m_nextTimedDabTime;
+                    m_nextTimedDabTime += interval;
+                    m_hasMovementSinceTimedDab = false;
+                }
+            }
 
             while (d <= segmentLength) {
                 float t = d * invSegmentLength;
