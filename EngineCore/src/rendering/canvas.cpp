@@ -2676,7 +2676,6 @@ namespace AnimationAPP {
                         m_projection);
                 }
                 compositeToCanvas(scX, scY, scW, scH);
-                    m_workDest->bind(false, GL_READ_FRAMEBUFFER);
             }
 
             Framebuffer::bindDefault();
