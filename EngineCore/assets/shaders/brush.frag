@@ -209,7 +209,11 @@ vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
     if (blurred.a <= 1e-5) {
         return vec4(fallback, 0.0);
     }
+#if BRUSH_CANVAS_LINEAR
+    return vec4(clamp(blurred.rgb / blurred.a, 0.0, 1.0), blurred.a);
+#else
     return vec4(linearToSrgb(blurred.rgb / blurred.a), blurred.a);
+#endif
 }
 
 vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
@@ -429,11 +433,16 @@ vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
 #endif
 }
 
-vec4 applyBlurTool(vec3 canvasColor) {
+vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
     float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
     vec4 blurred = sampleBlurColor(uCanvasTexelSize, radiusFactor, canvasColor);
-    return vec4(mix(canvasColor, blurred.rgb, strength), blurred.a);
+    float colorDelta = max(
+        max(abs(blurred.r - canvasColor.r), abs(blurred.g - canvasColor.g)),
+        abs(blurred.b - canvasColor.b));
+    float edgeAmount = smoothstep(0.015, 0.12, colorDelta + abs(blurred.a - canvasAlpha) * 0.25);
+    float blurAmount = strength * edgeAmount;
+    return vec4(mix(canvasColor, blurred.rgb, blurAmount), blurred.a * edgeAmount);
 }
 
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
@@ -544,50 +553,64 @@ void main()
 
 #if BRUSH_STATIC
     #if BRUSH_OUTPUT_COLOR
+        #if BRUSH_TOOL == 2
+    paintColor = vec3(0.0);
+        #else
     paintColor = srgbToLinear(paintColor);
+        #endif
         #if BRUSH_SAMPLES_CANVAS
+    vec3 canvasFallback = paintColor;
+            #if BRUSH_TOOL == 2
+    canvasFallback = vec3(0.0);
+            #endif
+    vec4 canvasPremul = sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize);
     vec3 canvasColor = unpremulOr(
-        sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize),
-        paintColor);
+        canvasPremul,
+        canvasFallback);
             #if BRUSH_TOOL == 1
     vec4 smudgeResult = applySmudgeMode(paintColor, canvasColor, coverage);
     paintColor = smudgeResult.rgb;
     coverage *= smudgeResult.a;
             #elif BRUSH_TOOL == 2
-    vec4 blurResult = applyBlurTool(canvasColor);
+    vec4 blurResult = applyBlurTool(canvasColor, canvasPremul.a);
     paintColor = blurResult.rgb;
     coverage *= blurResult.a;
             #endif
+            #if BRUSH_TOOL != 2
     paintColor = applyDarkenMix(
         paintColor,
         canvasColor,
         vMixDarken.y,
         vMixDarken.x,
         coverage);
+            #endif
         #endif
     #endif
 #else
     if (uSamplesCanvasColor) {
+        vec4 canvasPremul = sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize);
         vec3 canvasColor = unpremulOr(
-            sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize),
-            paintColor);
+            canvasPremul,
+            uBrushType == 3 ? vec3(0.0) : paintColor);
 
         if (uBrushType == 2) {
             vec4 smudgeResult = applySmudgeMode(paintColor, canvasColor, coverage);
             paintColor = smudgeResult.rgb;
             coverage *= smudgeResult.a;
         } else if (uBrushType == 3) {
-            vec4 blurResult = applyBlurTool(canvasColor);
+            vec4 blurResult = applyBlurTool(canvasColor, canvasPremul.a);
             paintColor = blurResult.rgb;
             coverage *= blurResult.a;
         }
 
+        if (uBrushType != 3) {
         paintColor = applyDarkenMix(
             paintColor,
             canvasColor,
             vMixDarken.y,
             vMixDarken.x,
             coverage);
+        }
     }
 #endif
 

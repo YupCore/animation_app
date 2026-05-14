@@ -971,7 +971,9 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
 
     AnimationAPP::Shader brushShader;
     brushShader.setName("brush_blur_tool_linear_rgb");
-    ASSERT_TRUE(brushShader.loadFromSource(brushVert, brushFrag));
+    const std::string blurFrag = staticBrushFragmentSource(brushFrag, 1, 1, 2, 0);
+    ASSERT_FALSE(blurFrag.empty());
+    ASSERT_TRUE(brushShader.loadFromSource(brushVert, blurFrag));
 
     AnimationAPP::BrushSettingsLayout uboData{};
     uboData.bufferUniformColor = glm::vec4(1.0f);
@@ -1000,7 +1002,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     const std::vector<uint32_t> instance = makePackedStamp(
         glm::vec2(4.0f, 4.0f),
         7.0f,
-        glm::vec4(0.0f, 0.0f, 0.0f, 0.0f),
+        glm::vec4(1.0f, 1.0f, 0.0f, 1.0f),
         0.0f,
         0.0f,
         1.0f,
@@ -1023,11 +1025,8 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     brushShader.use();
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
-    brushShader.setInt("uBrushType", 3);
-    brushShader.setInt("uSmudgeMode", 0);
     brushShader.setInt("uCanvasState", 6);
     brushShader.setInt("uScratchStoresColor", 1);
-    brushShader.setInt("uSamplesCanvasColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -1065,7 +1064,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
 
     const std::vector<unsigned char> edgePixel = renderCenter(redGreenTex);
     ASSERT_EQ(edgePixel.size(), 4u);
-    EXPECT_GT(edgePixel[0], 80u);
+    EXPECT_GT(edgePixel[0], 48u);
     EXPECT_GT(edgePixel[1], 80u);
     EXPECT_LT(edgePixel[2], 32u);
     EXPECT_GT(edgePixel[3], 0u);
@@ -1080,9 +1079,11 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
 
     const std::vector<unsigned char> greenPixel = renderCenter(greenTex);
     ASSERT_EQ(greenPixel.size(), 4u);
-    EXPECT_LT(greenPixel[0], 16u);
-    EXPECT_GT(greenPixel[1], 180u);
-    EXPECT_LT(greenPixel[2], 16u);
+    EXPECT_EQ(greenPixel[3], 0u)
+        << "Blur should not paint anything over a uniform color area";
+    EXPECT_EQ(greenPixel[0], 0u);
+    EXPECT_EQ(greenPixel[1], 0u);
+    EXPECT_EQ(greenPixel[2], 0u);
 
     std::vector<unsigned char> hiddenTransparent(8u * 8u * 4u, 0u);
     for (std::size_t i = 0; i < hiddenTransparent.size(); i += 4) {
