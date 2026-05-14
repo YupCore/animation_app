@@ -1,14 +1,17 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/shader.h"
-#include "rendering/canvas.h"
-#include "project/project_document.h"
 #include "engine_api.h"
+#include "project/project_document.h"
+#include "rendering/canvas.h"
+#include "rendering/composition_renderer.h"
+#include "rendering/gl/framebuffer.h"
+#include "rendering/layer_composite_pass.h"
+#include "rendering/present_pass.h"
+#include "rendering/raster_layer_runtime.h"
+
 #include <chrono>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -17,18 +20,6 @@ struct ImFont;
 
 namespace AnimationAPP
 {
-
-struct RasterLayerRuntimeState {
-    std::uint32_t width = 0u;
-    std::uint32_t height = 0u;
-    std::unique_ptr<Canvas> canvas;
-};
-
-struct RasterLayerBinding {
-    std::uint32_t composition_id = 0u;
-    std::uint32_t layer_id = 0u;
-    std::uint32_t runtime_index = 0u;
-};
 
 class Renderer {
 public:
@@ -92,9 +83,10 @@ private:
     std::vector<RasterLayerBinding> m_rasterLayerBindings;
     ProjectDocument m_projectDocument;
     Framebuffer m_renderFBO;
-    std::shared_ptr<Shader> m_presentShader;
+    LayerCompositePass m_layerCompositePass;
+    CompositionRenderer m_compositionRenderer;
+    PresentPass m_presentPass;
     std::vector<uint8_t> m_readbackScratch;
-    GLuint m_presentVao = 0;
 
     bool  m_isDrawing       = false;
     float m_penPressure     = 1.0f;
@@ -114,6 +106,7 @@ private:
     bool initializeProjectDocumentDefaults();
     bool rebuildRasterLayerRuntimeBindings();
     bool ensureRasterLayerRuntimeForActiveLayer();
+    bool renderActiveCompositionFrame();
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
     bool syncActiveRasterLayerDimensionsFromCanvas();
     Canvas* findActiveCanvas();

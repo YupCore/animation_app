@@ -3,6 +3,7 @@ add_executable(engine_core_tests
     bridge_serialization_test.cpp
     brush_stamp_packing_test.cpp
     brush_stroke_sampler_test.cpp
+    composition_renderer_test.cpp
     compression_test.cpp
     engine_input_batch_test.cpp
     engine_project_document_test.cpp
@@ -46,6 +47,10 @@ if(WIN32)
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
         ../src/rendering/gl/shader.cpp
+        ../src/rendering/composition_renderer.cpp
+        ../src/rendering/layer_composite_pass.cpp
+        ../src/rendering/present_pass.cpp
+        ../src/project/project_document.cpp
         ../src/rendering/raster_paint_targets.cpp
     )
 
@@ -59,6 +64,7 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
+            ${CMAKE_BINARY_DIR}/vendor/lpng1653
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imguizmo

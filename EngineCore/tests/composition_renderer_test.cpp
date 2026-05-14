@@ -1,0 +1,86 @@
+#include "rendering/composition_renderer.h"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+
+namespace {
+
+AnimationAPP::Composition makeCompositionWithOneRasterLayer() {
+  AnimationAPP::Composition composition;
+  composition.id = 1u;
+  composition.width = 1920u;
+  composition.height = 1080u;
+
+  AnimationAPP::Layer layer;
+  layer.id = 11u;
+  layer.name = "Raster 11";
+  layer.kind = AnimationAPP::LayerKind::Raster;
+  layer.visible = true;
+  layer.opacity = 1.0f;
+  layer.payload_index = 0u;
+
+  AnimationAPP::RasterLayer raster;
+  raster.layer_id = layer.id;
+  raster.width = composition.width;
+  raster.height = composition.height;
+
+  composition.layers.push_back(layer);
+  composition.raster_layers.push_back(raster);
+  return composition;
+}
+
+TEST(CompositionRendererTest, BuildLayerCompositeStateClampsOpacity) {
+  AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
+  AnimationAPP::Layer& layer = composition.layers[0];
+  layer.opacity = 2.5f;
+
+  AnimationAPP::LayerCompositeState state;
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  EXPECT_FLOAT_EQ(state.opacity, 1.0f);
+
+  layer.opacity = -0.3f;
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  EXPECT_FLOAT_EQ(state.opacity, 0.0f);
+}
+
+TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsInvalidPayload) {
+  AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
+  AnimationAPP::Layer& layer = composition.layers[0];
+
+  layer.payload_index = 99u;
+  AnimationAPP::LayerCompositeState state;
+  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+
+  layer.payload_index = 0u;
+  composition.raster_layers[0].layer_id = 22u;
+  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+}
+
+TEST(CompositionRendererTest, BuildLayerCompositeStateAppliesTransformInverse) {
+  AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
+  AnimationAPP::Layer& layer = composition.layers[0];
+  layer.transform.position = {64.0f, 32.0f};
+  layer.transform.scale = {2.0f, 0.5f};
+  layer.transform.rotation_radians = 0.0f;
+  layer.transform.anchor = {0.0f, 0.0f};
+
+  AnimationAPP::LayerCompositeState state;
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+
+  // Inverse translation appears in the homogeneous row.
+  EXPECT_NEAR(state.composition_to_layer[2][0], -32.0f, 1e-4f);
+  EXPECT_NEAR(state.composition_to_layer[2][1], -64.0f, 1e-4f);
+}
+
+TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsSingularTransform) {
+  AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
+  AnimationAPP::Layer& layer = composition.layers[0];
+  layer.transform.scale = {0.0f, 1.0f};
+
+  AnimationAPP::LayerCompositeState state;
+  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+}
+
+}  // namespace

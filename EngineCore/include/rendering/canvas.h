@@ -132,13 +132,6 @@ public:
         return texture && texture->isValid() ? texture->getID() : 0;
     }
 
-    GLuint getDisplayFramebufferID() const {
-        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
-        const Framebuffer* displayFBO =
-            m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
-        return displayFBO ? displayFBO->getID() : 0;
-    }
-
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
     BrushSettings& getBrushSettings() { return m_brushSettings; }

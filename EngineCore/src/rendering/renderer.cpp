@@ -2,16 +2,16 @@
 #include "rendering/gl/gl_resource.h"
 #include "platform/log.h"
 #include "platform/time.h"
-#include <string>
 #include <glm.hpp>
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include "utils/icon_lib.h"
-#include "utils/utilities.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
+#include <cmath>
 #include <cstring>
 #include <limits>
+#include <string>
 #include <vector>
 
 namespace AnimationAPP
@@ -80,9 +80,66 @@ namespace AnimationAPP
         return count;
     }
 
+    RasterLayerRuntimeLookup build_runtime_lookup(
+        const std::vector<RasterLayerBinding>& bindings,
+        const std::vector<RasterLayerRuntimeState>& runtime_states) {
+        RasterLayerRuntimeLookup lookup;
+        lookup.bindings = &bindings;
+        lookup.runtime_states = &runtime_states;
+        return lookup;
+    }
+
+    bool layer_transform_is_identity(const LayerTransform& transform) {
+        constexpr float kEpsilon = 1e-6f;
+        return std::abs(transform.position[0]) <= kEpsilon &&
+               std::abs(transform.position[1]) <= kEpsilon &&
+               std::abs(transform.scale[0] - 1.0f) <= kEpsilon &&
+               std::abs(transform.scale[1] - 1.0f) <= kEpsilon &&
+               std::abs(transform.rotation_radians) <= kEpsilon &&
+               std::abs(transform.anchor[0]) <= kEpsilon &&
+               std::abs(transform.anchor[1]) <= kEpsilon;
+    }
+
+    bool should_use_direct_single_layer_present(
+        const ProjectDocument& document,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id) {
+        const Composition* composition = nullptr;
+        for (const Composition& candidate : document.compositions) {
+            if (candidate.id == composition_id) {
+                composition = &candidate;
+                break;
+            }
+        }
+        if (!composition) {
+            return false;
+        }
+        if (composition->layers.size() != 1u || composition->raster_layers.size() != 1u) {
+            return false;
+        }
+
+        const Layer& layer = composition->layers.front();
+        if (layer.id != layer_id ||
+            layer.kind != LayerKind::Raster ||
+            !layer.visible ||
+            std::abs(layer.opacity - 1.0f) > 1e-6f ||
+            !layer_transform_is_identity(layer.transform)) {
+            return false;
+        }
+        if (layer.payload_index != 0u) {
+            return false;
+        }
+
+        const RasterLayer& raster = composition->raster_layers.front();
+        return raster.layer_id == layer.id &&
+               raster.width > 0u &&
+               raster.height > 0u;
+    }
+
     } // namespace
 
-    Renderer::Renderer() {}
+    Renderer::Renderer()
+        : m_compositionRenderer(&m_layerCompositePass) {}
 
     Renderer::~Renderer()
     {
@@ -122,11 +179,9 @@ namespace AnimationAPP
 
         IconLib::Shutdown();
 
-        m_presentShader.reset();
-        if (m_presentVao != 0) {
-            glDeleteVertexArrays(1, &m_presentVao);
-            m_presentVao = 0;
-        }
+        m_compositionRenderer.shutdown();
+        m_layerCompositePass.shutdown();
+        m_presentPass.shutdown();
     }
 
     void Renderer::render()
@@ -140,13 +195,6 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
             return;
         }
-
-        // Bind offscreen FBO — platform reads pixels from here after each render.
-        if (m_renderFBO.isValid())
-            m_renderFBO.bind(/*setViewport=*/true);
-
-        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
 
         // Delta time
         auto frameNow = Time::now();
@@ -170,39 +218,12 @@ namespace AnimationAPP
 
         // Advance canvas compositing (brush strokes → FBO ping-pong)
         active_canvas->update();
-        m_frameDirty = false;
-
-        if (m_renderFBO.isValid()) {
-            glDisable(GL_SCISSOR_TEST);
-            glDisable(GL_BLEND);
-            glDisable(GL_FRAMEBUFFER_SRGB);
-
-            if (m_presentShader && m_presentShader->isValid()) {
-                m_renderFBO.bind(true);
-                m_presentShader->use();
-                glActiveTexture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_2D, active_canvas->getDisplayTextureID());
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glBindVertexArray(m_presentVao);
-                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-                glBindVertexArray(0);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            } else {
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, active_canvas->getDisplayFramebufferID());
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_renderFBO.getID());
-                glBlitFramebuffer(
-                    0, 0, active_canvas->getWidth(), active_canvas->getHeight(),
-                    0, m_viewportHeight, m_viewportWidth, 0,
-                    GL_COLOR_BUFFER_BIT,
-                    (active_canvas->getWidth() == m_viewportWidth &&
-                     active_canvas->getHeight() == m_viewportHeight)
-                        ? GL_NEAREST
-                        : GL_LINEAR);
-            }
-            glEnable(GL_BLEND);
+        if (!renderActiveCompositionFrame()) {
+            ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
+            Framebuffer::bindDefault();
+            return;
         }
+        m_frameDirty = false;
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
@@ -282,7 +303,9 @@ namespace AnimationAPP
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         GLResourceManager::instance().onContextLost();
-        m_presentVao = 0;
+        m_compositionRenderer.shutdown();
+        m_layerCompositePass.shutdown();
+        m_presentPass.shutdown();
 
         if (ImGui::GetCurrentContext()) {
             ImGui_ImplOpenGL3_Shutdown();
@@ -299,9 +322,6 @@ namespace AnimationAPP
         glDisable(GL_DITHER);
         recreateImGuiResources();
         IconLib::ReloadAllIcons();
-        if (m_presentVao == 0) {
-            glGenVertexArrays(1, &m_presentVao);
-        }
 
         GLResourceManager::instance().setPostRecreateCallback([this]() {
             for (RasterLayerRuntimeState& runtime_state : m_rasterLayerRuntimeStates) {
@@ -314,9 +334,15 @@ namespace AnimationAPP
         if (!GLResourceManager::instance().onContextRestored()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - resource recreation failed");
         }
-        if (m_presentShader && m_presentShader->isValid()) {
-            m_presentShader->use();
-            m_presentShader->setInt("uCanvas", 0);
+
+        if (!m_layerCompositePass.recreate()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
+        }
+        if (!m_presentPass.recreate()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - present pass recreation failed");
+        }
+        if (!m_compositionRenderer.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - composition renderer initialization failed");
         }
 
         setViewport(0, 0, m_viewportWidth, m_viewportHeight);
@@ -414,6 +440,55 @@ namespace AnimationAPP
     void Renderer::requestFrame()
     {
         m_frameDirty = true;
+    }
+
+    bool Renderer::renderActiveCompositionFrame()
+    {
+        if (!m_renderFBO.isValid()) {
+            return false;
+        }
+
+        // Phase-6 migration safety: keep the verified phase-5 direct present
+        // path for the strict one-layer identity subset.
+        if (should_use_direct_single_layer_present(
+                m_projectDocument,
+                m_projectDocument.active_composition_id,
+                m_projectDocument.active_layer_id)) {
+            Canvas* active_canvas = findActiveCanvas();
+            if (!active_canvas || !active_canvas->isValid()) {
+                ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - active canvas unavailable for direct present");
+                return false;
+            }
+            const GLuint active_texture_id = active_canvas->getDisplayTextureID();
+            if (!m_presentPass.presentTextureToOutput(active_texture_id, m_renderFBO)) {
+                ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - direct present pass failed");
+                return false;
+            }
+            return true;
+        }
+
+        const RasterLayerRuntimeLookup lookup = build_runtime_lookup(
+            m_rasterLayerBindings,
+            m_rasterLayerRuntimeStates);
+        if (!m_compositionRenderer.renderComposition(
+                m_projectDocument,
+                m_projectDocument.active_composition_id,
+                lookup)) {
+            ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition render failed");
+            return false;
+        }
+
+        const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
+        if (!composition_output) {
+            ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition output missing");
+            return false;
+        }
+
+        if (!m_presentPass.presentToOutput(*composition_output, m_renderFBO)) {
+            ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
+            return false;
+        }
+        return true;
     }
 
     Canvas* Renderer::findActiveCanvas()
@@ -695,24 +770,16 @@ namespace AnimationAPP
         ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
         glDisable(GL_DITHER);
 
-        std::string compositeVertSrc;
-        std::string presentFragSrc;
-        if (!Utilities::LoadString("assets/shaders/composite.vert", compositeVertSrc) ||
-            !Utilities::LoadString("assets/shaders/present.frag", presentFragSrc)) {
-            ENGINE_LOG_ERROR("Failed to load present shader source");
+        if (!m_layerCompositePass.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");
             return false;
         }
-        m_presentShader = std::make_shared<Shader>();
-        m_presentShader->setName("PresentShader");
-        if (!m_presentShader->loadFromSource(compositeVertSrc, presentFragSrc)) {
-            ENGINE_LOG_ERROR("Failed to compile present shader");
+        if (!m_presentPass.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize present pass");
             return false;
         }
-        m_presentShader->use();
-        m_presentShader->setInt("uCanvas", 0);
-        glGenVertexArrays(1, &m_presentVao);
-        if (m_presentVao == 0) {
-            ENGINE_LOG_ERROR("Failed to create present VAO");
+        if (!m_compositionRenderer.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize composition renderer");
             return false;
         }
 

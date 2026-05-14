@@ -1,0 +1,98 @@
+#pragma once
+
+#include "project/project_document.h"
+#include "rendering/gl/framebuffer.h"
+#include "rendering/layer_composite_pass.h"
+#include "rendering/raster_layer_runtime.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+
+namespace AnimationAPP {
+
+class CompositionRenderer {
+public:
+    explicit CompositionRenderer(LayerCompositePass* layer_composite_pass);
+
+    bool initialize();
+    void shutdown();
+
+    bool ensureOutputSize(int width, int height);
+    bool renderComposition(
+        const ProjectDocument& document,
+        std::uint32_t composition_id,
+        const RasterLayerRuntimeLookup& runtime_lookup);
+
+    const Framebuffer* currentOutput() const;
+
+private:
+    LayerCompositePass* m_layer_composite_pass = nullptr;
+    Framebuffer m_output;
+};
+
+inline bool buildLayerCompositeState(
+    const Layer& layer,
+    const Composition& composition,
+    LayerCompositeState* out_state) {
+    if (!out_state) {
+        return false;
+    }
+    if (layer.kind != LayerKind::Raster) {
+        return false;
+    }
+    if (layer.payload_index >= composition.raster_layers.size()) {
+        return false;
+    }
+
+    const RasterLayer& raster = composition.raster_layers[layer.payload_index];
+    if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+        return false;
+    }
+
+    out_state->layer_id = layer.id;
+    out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
+    out_state->source_width = raster.width;
+    out_state->source_height = raster.height;
+
+    glm::mat3 translation_to_position(1.0f);
+    translation_to_position[2][0] = layer.transform.position[0];
+    translation_to_position[2][1] = layer.transform.position[1];
+
+    glm::mat3 translation_to_anchor(1.0f);
+    translation_to_anchor[2][0] = layer.transform.anchor[0];
+    translation_to_anchor[2][1] = layer.transform.anchor[1];
+
+    const float c = std::cos(layer.transform.rotation_radians);
+    const float s = std::sin(layer.transform.rotation_radians);
+    glm::mat3 rotation(1.0f);
+    rotation[0][0] = c;
+    rotation[1][0] = -s;
+    rotation[0][1] = s;
+    rotation[1][1] = c;
+
+    glm::mat3 scale(1.0f);
+    scale[0][0] = layer.transform.scale[0];
+    scale[1][1] = layer.transform.scale[1];
+
+    glm::mat3 translation_from_anchor(1.0f);
+    translation_from_anchor[2][0] = -layer.transform.anchor[0];
+    translation_from_anchor[2][1] = -layer.transform.anchor[1];
+
+    const glm::mat3 layer_to_composition =
+        translation_to_position *
+        translation_to_anchor *
+        rotation *
+        scale *
+        translation_from_anchor;
+
+    const float determinant = glm::determinant(layer_to_composition);
+    if (std::abs(determinant) <= std::numeric_limits<float>::epsilon()) {
+        return false;
+    }
+    out_state->composition_to_layer = glm::inverse(layer_to_composition);
+    return true;
+}
+
+} // namespace AnimationAPP

@@ -6,7 +6,11 @@
 #include "rendering/gl/gl_resource.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
+#include "rendering/composition_renderer.h"
+#include "rendering/layer_composite_pass.h"
+#include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
+#include "utils/utilities.h"
 #include "brush_engine/brush.h"
 #include "core/constants.h"
 
@@ -49,6 +53,15 @@ std::string readTextFile(const std::filesystem::path& path) {
 
 std::filesystem::path engineCoreRoot() {
     return std::filesystem::path(__FILE__).parent_path().parent_path();
+}
+
+std::string shaderAssetsBasePath() {
+    std::string path = (engineCoreRoot() / "assets").string();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (!path.empty() && path.back() != '/') {
+        path.push_back('/');
+    }
+    return path;
 }
 
 std::string staticBrushFragmentSource(
@@ -326,6 +339,8 @@ protected:
         if (!s_contextReady || !s_context || !s_context->makeCurrent()) {
             GTEST_SKIP() << "WGL test context unavailable";
         }
+
+        AnimationAPP::Utilities::setBasePaths(shaderAssetsBasePath(), "");
 
         while (glGetError() != GL_NO_ERROR) {
         }
@@ -1647,6 +1662,164 @@ TEST_F(WglOpenGLFixture, PresentShaderEncodesLinearCanvasToSrgb) {
     EXPECT_EQ(pixel[3], 255u);
 
     glDeleteVertexArrays(1, &vao);
+}
+
+TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    AnimationAPP::Framebuffer target;
+    ASSERT_TRUE(target.create("layer_composite_target", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::Framebuffer source_red;
+    ASSERT_TRUE(source_red.create("layer_composite_red", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    source_red.bind();
+    glDisable(GL_BLEND);
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    AnimationAPP::Framebuffer source_blue;
+    ASSERT_TRUE(source_blue.create("layer_composite_blue", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    source_blue.bind();
+    glDisable(GL_BLEND);
+    glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    AnimationAPP::LayerCompositeState state;
+    state.source_width = 4u;
+    state.source_height = 4u;
+    state.composition_to_layer = glm::mat3(1.0f);
+
+    composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
+    state.opacity = 1.0f;
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_red.getColorTexture()->getID(), target));
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_blue.getColorTexture()->getID(), target));
+    std::vector<unsigned char> pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 8u);
+    EXPECT_LT(pixel[1], 8u);
+    EXPECT_GT(pixel[2], 247u);
+    EXPECT_GT(pixel[3], 247u);
+
+    composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_blue.getColorTexture()->getID(), target));
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_red.getColorTexture()->getID(), target));
+    pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[0], 247u);
+    EXPECT_LT(pixel[1], 8u);
+    EXPECT_LT(pixel[2], 8u);
+    EXPECT_GT(pixel[3], 247u);
+
+    composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_red.getColorTexture()->getID(), target));
+    state.opacity = 0.5f;
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_blue.getColorTexture()->getID(), target));
+    pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_NEAR(static_cast<int>(pixel[0]), 128, 8);
+    EXPECT_LT(pixel[1], 8u);
+    EXPECT_NEAR(static_cast<int>(pixel[2]), 128, 8);
+    EXPECT_GT(pixel[3], 247u);
+}
+
+TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    AnimationAPP::Framebuffer target;
+    ASSERT_TRUE(target.create("layer_composite_transform_target", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create("layer_composite_transform_source", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    source.bind();
+    glDisable(GL_BLEND);
+    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    AnimationAPP::LayerCompositeState state;
+    state.source_width = 4u;
+    state.source_height = 4u;
+    state.opacity = 1.0f;
+    state.composition_to_layer = glm::mat3(1.0f);
+    state.composition_to_layer[2][0] = -1.0f;
+
+    composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
+    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source.getColorTexture()->getID(), target));
+
+    const std::vector<unsigned char> left_pixel = target.getColorTexture()->read(0, 2, 1, 1);
+    const std::vector<unsigned char> shifted_pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_EQ(left_pixel.size(), 4u);
+    ASSERT_EQ(shifted_pixel.size(), 4u);
+
+    EXPECT_LT(left_pixel[1], 8u);
+    EXPECT_GT(shifted_pixel[1], 247u);
+    EXPECT_GT(shifted_pixel[3], 247u);
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererFailsOnMissingVisibleRuntime) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back(AnimationAPP::RasterLayerBinding{
+        document.active_composition_id,
+        document.active_layer_id,
+        0u,
+    });
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = nullptr;
+
+    EXPECT_FALSE(composition_renderer.renderComposition(
+        document,
+        document.active_composition_id,
+        lookup));
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererSkipsInvisibleLayersWithoutRuntime) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    layer->visible = false;
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    EXPECT_TRUE(composition_renderer.renderComposition(
+        document,
+        document.active_composition_id,
+        lookup));
 }
 
 TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {

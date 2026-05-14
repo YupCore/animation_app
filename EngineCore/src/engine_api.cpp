@@ -347,7 +347,11 @@ void* engine_create(const EngineInitParams* params) {
 
     AnimationAPP::Renderer* renderer = new AnimationAPP::Renderer();
 
-    renderer->initEngine(params);
+    if (!renderer->initEngine(params)) {
+        delete renderer;
+        SetLastError("engine_create: renderer initialization failed");
+        return nullptr;
+    }
     ClearLastError();
 
     ENGINE_LOG("engine_create: OK (%dx%d)", params->viewport_width, params->viewport_height);

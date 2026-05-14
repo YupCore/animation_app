@@ -40,7 +40,8 @@ struct Layer {
   bool visible = true;
   float opacity = 1.0f;
   LayerTransform transform;
-  std::uint32_t payload_index = std::numeric_limits<std::uint32_t>::max();
+  std::uint32_t payload_index =
+      (std::numeric_limits<std::uint32_t>::max)();
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
@@ -63,7 +64,8 @@ struct RasterLayer {
   std::uint32_t layer_id = 0u;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
-  std::uint32_t payload_token = std::numeric_limits<std::uint32_t>::max();
+  std::uint32_t payload_token =
+      (std::numeric_limits<std::uint32_t>::max)();
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
