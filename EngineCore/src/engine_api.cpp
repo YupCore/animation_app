@@ -433,7 +433,10 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    renderer->handlePointer(*event);
+    if (!renderer->handlePointer(*event)) {
+        SetLastError("engine_post_movement: failed to route pointer event to active raster layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -470,12 +473,11 @@ EngineStatus engine_save(void* handle, const char* path) {
     }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer || !renderer->getCanvas()) {
-        SetLastError("engine_save: renderer/canvas unavailable");
+    if (!renderer) {
+        SetLastError("engine_save: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-
-    if (!renderer->getCanvas()->saveToFile(path)) {
+    if (!renderer->saveActiveRasterLayerToFile(path)) {
         SetLastError(std::string("engine_save: failed to save project to '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -494,12 +496,11 @@ EngineStatus engine_load(void* handle, const char* path) {
     }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer || !renderer->getCanvas()) {
-        SetLastError("engine_load: renderer/canvas unavailable");
+    if (!renderer) {
+        SetLastError("engine_load: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-
-    if (!renderer->getCanvas()->loadFromFile(path)) {
+    if (!renderer->loadActiveRasterLayerFromFile(path)) {
         SetLastError(std::string("engine_load: failed to load project from '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }

@@ -8,6 +8,7 @@ add_executable(engine_core_tests
     engine_project_document_test.cpp
     engine_status_test.cpp
     parameter_curve_test.cpp
+    renderer_raster_layer_test.cpp
     utilities_test.cpp
     ../src/brush_engine/parameter_curve.cpp
     ../src/brush_engine/stamp_packing.cpp

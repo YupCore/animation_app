@@ -32,5 +32,9 @@ struct ProjectDocument {
 ProjectDocument make_default_project_document();
 Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id);
 Layer* find_layer_by_id(Composition& composition, std::uint32_t id);
+RasterLayer* find_editable_raster_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id);
 
 }  // namespace AnimationAPP

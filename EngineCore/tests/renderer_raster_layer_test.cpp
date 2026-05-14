@@ -1,0 +1,105 @@
+#include "project/project_document.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+
+namespace {
+
+AnimationAPP::Layer make_raster_layer(std::uint32_t layer_id, std::uint32_t payload_index) {
+  AnimationAPP::Layer layer;
+  layer.id = layer_id;
+  layer.name = "Raster";
+  layer.kind = AnimationAPP::LayerKind::Raster;
+  layer.visible = true;
+  layer.opacity = 1.0f;
+  layer.payload_index = payload_index;
+  return layer;
+}
+
+AnimationAPP::RasterLayer make_raster_payload(
+    std::uint32_t layer_id,
+    std::uint32_t width,
+    std::uint32_t height) {
+  AnimationAPP::RasterLayer raster;
+  raster.layer_id = layer_id;
+  raster.width = width;
+  raster.height = height;
+  raster.payload_token = layer_id;
+  return raster;
+}
+
+}  // namespace
+
+TEST(RendererRasterLayerTest, DefaultProjectResolvesActiveEditableRasterLayer) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+
+  AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
+      document,
+      document.active_composition_id,
+      document.active_layer_id);
+  ASSERT_NE(raster, nullptr);
+
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  EXPECT_EQ(raster->width, composition->width);
+  EXPECT_EQ(raster->height, composition->height);
+}
+
+TEST(RendererRasterLayerTest, InvalidActiveLayerDoesNotFallbackToAnotherRasterLayer) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  document.active_layer_id = 9999u;
+
+  EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
+                document,
+                document.active_composition_id,
+                document.active_layer_id),
+            nullptr);
+}
+
+TEST(RendererRasterLayerTest, HiddenRasterLayerIsNotEditable) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* active_layer =
+      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+  ASSERT_NE(active_layer, nullptr);
+
+  active_layer->visible = false;
+  EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
+                document,
+                document.active_composition_id,
+                document.active_layer_id),
+            nullptr);
+}
+
+TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+
+  const std::uint32_t second_layer_id = 2u;
+  const std::uint32_t second_payload_index =
+      static_cast<std::uint32_t>(composition->raster_layers.size());
+  composition->layers.push_back(
+      make_raster_layer(second_layer_id, second_payload_index));
+  composition->raster_layers.push_back(
+      make_raster_payload(second_layer_id, 640u, 360u));
+
+  document.active_layer_id = second_layer_id;
+  AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
+      document,
+      document.active_composition_id,
+      document.active_layer_id);
+  ASSERT_NE(raster, nullptr);
+  EXPECT_EQ(raster->layer_id, second_layer_id);
+  EXPECT_EQ(raster->width, 640u);
+  EXPECT_EQ(raster->height, 360u);
+}

@@ -55,4 +55,34 @@ Layer* find_layer_by_id(Composition& composition, std::uint32_t id) {
   return nullptr;
 }
 
+RasterLayer* find_editable_raster_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id) {
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return nullptr;
+  }
+
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return nullptr;
+  }
+  if (layer->kind != LayerKind::Raster || !layer->visible) {
+    return nullptr;
+  }
+  if (layer->payload_index >= composition->raster_layers.size()) {
+    return nullptr;
+  }
+
+  RasterLayer& raster = composition->raster_layers[layer->payload_index];
+  if (raster.layer_id != layer->id) {
+    return nullptr;
+  }
+  if (raster.width == 0u || raster.height == 0u) {
+    return nullptr;
+  }
+  return &raster;
+}
+
 }  // namespace AnimationAPP

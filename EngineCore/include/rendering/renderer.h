@@ -6,6 +6,7 @@
 #include "project/project_document.h"
 #include "engine_api.h"
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -16,6 +17,18 @@ struct ImFont;
 
 namespace AnimationAPP
 {
+
+struct RasterLayerRuntimeState {
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::unique_ptr<Canvas> canvas;
+};
+
+struct RasterLayerBinding {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t runtime_index = 0u;
+};
 
 class Renderer {
 public:
@@ -50,13 +63,9 @@ public:
     void recreateImGuiResources();
 
     // Input — forwarded from Flutter / platform layer.
-    void handlePointer(const EnginePointerEvent& event);
+    bool handlePointer(const EnginePointerEvent& event);
 
-    void setBrushSettings(const BrushSettings& settings) {
-        if (m_canvas) {
-            m_canvas->getBrushSettings() = settings;
-        }
-    }
+    void setBrushSettings(const BrushSettings& settings);
 
     // File dialog integration — platform hooks this and shows native/flutter picker.
     // Callback receives (requestId, isSave). Returns result via deliverDialogResult.
@@ -68,7 +77,9 @@ public:
     int& getViewportWidth() { return m_viewportWidth; }
     int& getViewportHeight() { return m_viewportHeight; }
 
-    Canvas* getCanvas() { return m_canvas.get(); }
+    Canvas* getCanvas();
+    bool saveActiveRasterLayerToFile(const std::string& path);
+    bool loadActiveRasterLayerFromFile(const std::string& path);
 
 private:
     int m_viewportWidth  = 0;
@@ -77,7 +88,8 @@ private:
     std::chrono::steady_clock::time_point m_lastFrameTime{};
     bool m_frameTimerStarted = false;
 
-    std::unique_ptr<Canvas> m_canvas;
+    std::vector<RasterLayerRuntimeState> m_rasterLayerRuntimeStates;
+    std::vector<RasterLayerBinding> m_rasterLayerBindings;
     ProjectDocument m_projectDocument;
     Framebuffer m_renderFBO;
     std::shared_ptr<Shader> m_presentShader;
@@ -100,6 +112,12 @@ private:
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
+    bool rebuildRasterLayerRuntimeBindings();
+    bool ensureRasterLayerRuntimeForActiveLayer();
+    bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
+    bool syncActiveRasterLayerDimensionsFromCanvas();
+    Canvas* findActiveCanvas();
+    const Canvas* findActiveCanvas() const;
 };
 
 } // namespace AnimationAPP
