@@ -3,10 +3,12 @@ add_executable(engine_core_tests
     bridge_serialization_test.cpp
     compression_test.cpp
     engine_input_batch_test.cpp
+    engine_project_document_test.cpp
     engine_status_test.cpp
     parameter_curve_test.cpp
     utilities_test.cpp
     ../src/brush_engine/parameter_curve.cpp
+    ../src/project/project_document.cpp
 )
 
 target_include_directories(engine_core_tests

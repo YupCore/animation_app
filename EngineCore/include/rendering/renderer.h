@@ -3,6 +3,7 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/shader.h"
 #include "rendering/canvas.h"
+#include "project/project_document.h"
 #include "engine_api.h"
 #include <chrono>
 #include <functional>
@@ -44,6 +45,7 @@ public:
     void readPixels(void* dst, int stride);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
+    void requestFrame();
 
     void recreateImGuiResources();
 
@@ -76,6 +78,7 @@ private:
     bool m_frameTimerStarted = false;
 
     std::unique_ptr<Canvas> m_canvas;
+    ProjectDocument m_projectDocument;
     Framebuffer m_renderFBO;
     std::shared_ptr<Shader> m_presentShader;
     std::vector<uint8_t> m_readbackScratch;
@@ -96,6 +99,7 @@ private:
     int  m_nextDialogRequestId = 0;
 
     bool initializeGLFunctions();
+    bool initializeProjectDocumentDefaults();
 };
 
 } // namespace AnimationAPP

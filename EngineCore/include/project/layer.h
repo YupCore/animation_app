@@ -1,0 +1,74 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <type_traits>
+
+namespace zpp::serializer {
+class access;
+}
+
+namespace AnimationAPP {
+
+enum class LayerKind : std::uint8_t {
+  Raster = 0u,
+};
+
+struct LayerTransform {
+  friend zpp::serializer::access;
+
+  std::array<float, 2> position = {0.0f, 0.0f};
+  std::array<float, 2> scale = {1.0f, 1.0f};
+  float rotation_radians = 0.0f;
+  std::array<float, 2> anchor = {0.0f, 0.0f};
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(
+        self.position, self.scale, self.rotation_radians, self.anchor);
+  }
+};
+
+struct Layer {
+  friend zpp::serializer::access;
+
+  std::uint32_t id = 0u;
+  std::string name;
+  LayerKind kind = LayerKind::Raster;
+  bool visible = true;
+  float opacity = 1.0f;
+  LayerTransform transform;
+  std::uint32_t payload_index = std::numeric_limits<std::uint32_t>::max();
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.id, self.name);
+
+    std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
+    std::uint8_t visible = self.visible ? 1u : 0u;
+    archive(kind, visible, self.opacity, self.transform, self.payload_index);
+
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.kind = static_cast<LayerKind>(kind);
+      self.visible = visible != 0u;
+    }
+  }
+};
+
+struct RasterLayer {
+  friend zpp::serializer::access;
+
+  std::uint32_t layer_id = 0u;
+  std::uint32_t width = 0u;
+  std::uint32_t height = 0u;
+  std::uint32_t payload_token = std::numeric_limits<std::uint32_t>::max();
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.layer_id, self.width, self.height, self.payload_token);
+  }
+};
+
+}  // namespace AnimationAPP

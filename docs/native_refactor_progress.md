@@ -65,3 +65,62 @@
 - Explicit automated test for "viewport/output resize does not mutate document semantics" is deferred until project/document state exists in phase 01.
 - Dedicated PNG save/load round-trip test at engine API level is deferred; current phase keeps existing manual smoke and GL/resource tests.
 - Overflow guard branch in input batch validation depends on platform integer limits and is not practically reachable in the current x64 wire contract (`event_count` is 32-bit while `size_t` is 64-bit).
+
+## Phase 01 Project Document Bootstrap
+
+- Date: 2026-05-14
+- Starting commit: `496a826c1ee1ec44f9af6a90cf020dc057a6c801`
+- Scope: add durable project/composition/layer runtime structs and renderer bootstrap wiring without changing brush draw path.
+
+### Added Native Runtime Types
+
+- `ProjectSettings`
+- `LayerKind`
+- `LayerTransform`
+- `Layer`
+- `RasterLayer`
+- `Composition`
+- `ProjectDocument`
+
+All added as plain runtime structs with in-place `serialize()` and no duplicated schema mirrors.
+
+### Added Native Functions
+
+- `make_default_project_document()`
+- `find_composition_by_id(ProjectDocument&, uint32_t)`
+- `find_layer_by_id(Composition&, uint32_t)`
+- `Renderer::initializeProjectDocumentDefaults()`
+
+### Phase 01 Commands + Results
+
+1. Configure
+- Command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`
+- Result: pass
+
+2. Build
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests"`
+- Result: pass
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"`
+- Result: pass
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests"`
+- Result: pass
+
+3. Tests
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure -R EngineProjectDocumentTest"`
+- Result: pass (`3/3`)
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- Result: pass (`58/58`)
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"`
+- Result: pass (`19/19`)
+
+### Phase 01 Added Tests
+
+- `EngineCore/tests/engine_project_document_test.cpp`
+  - default bootstrap invariants
+  - active id resolve helpers
+  - serialization round-trip preserving raster payload index contract
+
+### Phase 01 Remaining Gaps
+
+- Automated integration test for renderer `setViewport` proving document settings unchanged is still deferred; current coverage validates document bootstrap at pure runtime-struct layer and keeps GL tests green.
+- Manual app smoke for draw/save/load/resize after phase 01 not executed in this run.

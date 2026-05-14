@@ -503,6 +503,7 @@ EngineStatus engine_load(void* handle, const char* path) {
         SetLastError(std::string("engine_load: failed to load project from '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
+    renderer->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

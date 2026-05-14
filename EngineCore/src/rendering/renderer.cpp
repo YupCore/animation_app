@@ -11,6 +11,7 @@
 #include "generated/fonts.h"
 #include "generated/images.h"
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace AnimationAPP
@@ -320,6 +321,11 @@ namespace AnimationAPP
         return m_frameDirty || m_canvas->isDrawing() || m_canvas->needsContinuousRendering();
     }
 
+    void Renderer::requestFrame()
+    {
+        m_frameDirty = true;
+    }
+
     void Renderer::handlePointer(const EnginePointerEvent& event)
     {
         if (!m_canvas || !m_canvas->isValid()) return;
@@ -491,13 +497,99 @@ namespace AnimationAPP
         checkGLError("Renderer initialization");
 
         IconLib::LoadIconFromMem("AAIcon", Resources::appIconPNG, sizeof(Resources::appIconPNG));
+        if (!initializeProjectDocumentDefaults()) {
+            ENGINE_LOG_ERROR("Failed to initialize default project document");
+            return false;
+        }
 
-        constexpr int kBootstrapCanvasWidth = 1920;
-        constexpr int kBootstrapCanvasHeight = 1080;
+        return true;
+    }
+
+    bool Renderer::initializeProjectDocumentDefaults()
+    {
+        m_projectDocument = make_default_project_document();
+
+        const ProjectSettings& settings = m_projectDocument.settings;
+        if (settings.width == 0u ||
+            settings.height == 0u ||
+            settings.fps_num == 0u ||
+            settings.fps_den == 0u ||
+            settings.duration_frames == 0u) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - invalid project settings");
+            return false;
+        }
+
+        if (m_projectDocument.compositions.empty()) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - missing compositions");
+            return false;
+        }
+
+        Composition* active_composition =
+            find_composition_by_id(m_projectDocument, m_projectDocument.active_composition_id);
+        if (!active_composition) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active composition id not found");
+            return false;
+        }
+
+        if (active_composition->width == 0u || active_composition->height == 0u) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active composition has invalid size");
+            return false;
+        }
+        if (active_composition->width != settings.width ||
+            active_composition->height != settings.height) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - composition size must match project settings");
+            return false;
+        }
+
+        Layer* active_layer =
+            find_layer_by_id(*active_composition, m_projectDocument.active_layer_id);
+        if (!active_layer) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active layer id not found");
+            return false;
+        }
+
+        for (const Layer& layer : active_composition->layers) {
+            if (layer.kind == LayerKind::Raster) {
+                if (layer.payload_index >= active_composition->raster_layers.size()) {
+                    ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - raster layer payload index out of range");
+                    return false;
+                }
+            } else if (layer.payload_index != std::numeric_limits<std::uint32_t>::max()) {
+                ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - non-raster layer must not use payload index");
+                return false;
+            }
+        }
+
+        if (active_layer->kind != LayerKind::Raster) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active layer is not raster");
+            return false;
+        }
+        if (active_layer->payload_index >= active_composition->raster_layers.size()) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active layer payload index out of range");
+            return false;
+        }
+
+        const RasterLayer& active_raster =
+            active_composition->raster_layers[active_layer->payload_index];
+        if (active_raster.layer_id != active_layer->id) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active raster layer id mismatch");
+            return false;
+        }
+        if (active_raster.width == 0u || active_raster.height == 0u) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active raster layer size invalid");
+            return false;
+        }
+        if (active_raster.width > static_cast<std::uint32_t>(std::numeric_limits<int>::max()) ||
+            active_raster.height > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active raster layer size too large for canvas");
+            return false;
+        }
 
         m_canvas = std::make_unique<Canvas>();
-        if (!m_canvas->initialize(kBootstrapCanvasWidth, kBootstrapCanvasHeight)) {
-            ENGINE_LOG_ERROR("Failed to initialize canvas");
+        if (!m_canvas->initialize(
+                static_cast<int>(active_raster.width),
+                static_cast<int>(active_raster.height))) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - failed to initialize canvas");
             return false;
         }
 
