@@ -22,15 +22,20 @@ vec4 sampleCanvasStraight(vec2 uv) {
     return vec4(c.rgb / c.a, c.a);
 }
 
+vec2 canvasUvFromPoint(vec2 point) {
+    return vec2(point.x * uCanvasTexelSize.x, 1.0 - point.y * uCanvasTexelSize.y);
+}
+
 void main() {
     vec2 bucketUv = vec2((floor(gl_FragCoord.x) + 0.5) / 256.0, 0.5);
     vec4 previous = texture(uPreviousSmudgeState, bucketUv);
+    float previousAlpha = abs(previous.a);
     if (int(floor(gl_FragCoord.x)) != uBucketIndex) {
         FragColor = previous;
         return;
     }
 
-    vec2 centerUv = uStampCenter * uCanvasTexelSize;
+    vec2 centerUv = canvasUvFromPoint(uStampCenter);
     float radiusPx = max(0.0, uSmudgeRadius) * uStampSize * 0.5;
     vec2 radiusUv = radiusPx * uCanvasTexelSize;
 
@@ -43,11 +48,14 @@ void main() {
 
     if ((uSmudgeTransparency > 0.0 && sampled.a < uSmudgeTransparency) ||
         (uSmudgeTransparency < 0.0 && sampled.a > -uSmudgeTransparency)) {
-        FragColor = previous;
+        FragColor = vec4(previous.rgb, -max(previousAlpha, 0.0001));
         return;
     }
 
     float retention = clamp(uSmudgeLength, 0.0, 1.0);
+    if (previousAlpha <= 0.0001) {
+        retention = 0.0;
+    }
     FragColor = vec4(mix(sampled.rgb, previous.rgb, retention),
-                     clamp(mix(sampled.a, previous.a, retention), 0.0, 1.0));
+                     clamp(mix(sampled.a, previousAlpha, retention), 0.0, 1.0));
 }

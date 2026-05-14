@@ -1956,6 +1956,8 @@ namespace AnimationAPP {
         const float softSegmentStartSize = m_hasPreviousSoftMaskDab ? m_previousSoftMaskSize : finalSize;
         const float softSegmentStartOpacity = m_hasPreviousSoftMaskDab ? m_previousSoftMaskOpacity : finalOpacity;
         const float softSegmentStartFlow = m_hasPreviousSoftMaskDab ? m_previousSoftMaskFlow : finalFlow;
+        const bool firstSmudgeStamp =
+            m_brushSettings.type == BrushType::Smudge && !m_hasPreviousSmudgeDab;
         if (m_brushSettings.type == BrushType::Smudge ||
             m_brushSettings.type == BrushType::Blur) {
             if (m_hasPreviousSmudgeDab) {
@@ -2091,6 +2093,7 @@ namespace AnimationAPP {
         }
 
         const std::uint16_t dabSeed = static_cast<std::uint16_t>(rand() & 0x3FFF);
+        const float effectiveSmudgePickup = firstSmudgeStamp ? 0.0f : smudgePickup;
 
         // === Conditional Single Storage ===
         // When fade-out is enabled: store ONLY to m_strokeStamps (will generate instance data in update())
@@ -2112,7 +2115,7 @@ namespace AnimationAPP {
                 paintColor,
                 mixAmount,
                 darkenAmount,
-                smudgePickup,
+                effectiveSmudgePickup,
                 smudgeLength,
                 smudgeRadius,
                 smudgeColorBlend,
@@ -2146,7 +2149,7 @@ namespace AnimationAPP {
                     flipH, flipV,
                     paintColor,
                     mixAmount, darkenAmount,
-                    smudgePickup, smudgeLength,
+                    effectiveSmudgePickup, smudgeLength,
                     smudgeRadius, smudgeColorBlend,
                     strokeDirection,
                     previousDabOffset,
