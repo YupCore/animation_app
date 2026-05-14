@@ -7,6 +7,7 @@
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
+#include "rendering/canvas.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
@@ -153,6 +154,33 @@ uint32_t packRgba8(float r, float g, float b, float a) {
     const uint32_t bb = static_cast<uint32_t>(std::round(std::clamp(b, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
     const uint32_t aa = static_cast<uint32_t>(std::round(std::clamp(a, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
     return (rr << 24) | (gg << 16) | (bb << 8) | aa;
+}
+
+std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
+    GLuint fbo = 0;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D,
+        textureId,
+        0);
+
+    std::vector<unsigned char> pixel;
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        pixel.resize(4u);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        if (glGetError() != GL_NO_ERROR) {
+            pixel.clear();
+        }
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fbo);
+    return pixel;
 }
 
 std::vector<uint32_t> makePackedStamp(
@@ -1820,6 +1848,135 @@ TEST_F(WglOpenGLFixture, CompositionRendererSkipsInvisibleLayersWithoutRuntime) 
         document,
         document.active_composition_id,
         lookup));
+}
+
+TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+
+    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Composition Regression Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(canvas->applyBrushSettings(brush), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(16.0f, 12.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->update();
+    canvas->endStroke();
+
+    const GLuint sourceTextureId = canvas->getDisplayTextureID();
+    ASSERT_NE(sourceTextureId, 0u);
+
+    auto countDarkPixels = [&](GLuint textureId, int yBegin, int yEnd) {
+        int count = 0;
+        for (int y = yBegin; y < yEnd; ++y) {
+            for (int x = 0; x < kSize; ++x) {
+                const std::vector<unsigned char> pixel = readTexturePixel(textureId, x, y);
+                if (pixel.size() == 4u && pixel[0] < 96u && pixel[1] < 96u && pixel[2] < 96u) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+
+    const int sourceBottomDark = countDarkPixels(sourceTextureId, 0, kSize / 2);
+    const int sourceTopDark = countDarkPixels(sourceTextureId, kSize / 2, kSize);
+    ASSERT_GT(sourceTopDark, 20);
+    ASSERT_LT(sourceBottomDark, sourceTopDark / 4);
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    document.settings.width = kSize;
+    document.settings.height = kSize;
+    document.settings.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    composition->width = kSize;
+    composition->height = kSize;
+    ASSERT_EQ(composition->layers.size(), 1u);
+    ASSERT_EQ(composition->raster_layers.size(), 1u);
+    composition->raster_layers[0].width = kSize;
+    composition->raster_layers[0].height = kSize;
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtimeStates;
+    runtimeStates.emplace_back();
+    runtimeStates[0].width = kSize;
+    runtimeStates[0].height = kSize;
+    runtimeStates[0].canvas = std::move(canvas);
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back(AnimationAPP::RasterLayerBinding{
+        document.active_composition_id,
+        document.active_layer_id,
+        0u,
+    });
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtimeStates;
+
+    AnimationAPP::LayerCompositePass compositePass;
+    ASSERT_TRUE(compositePass.initialize());
+    AnimationAPP::CompositionRenderer compositionRenderer(&compositePass);
+    ASSERT_TRUE(compositionRenderer.initialize());
+    ASSERT_TRUE(compositionRenderer.renderComposition(
+        document,
+        document.active_composition_id,
+        lookup));
+
+    const AnimationAPP::Framebuffer* compositionOutput = compositionRenderer.currentOutput();
+    ASSERT_NE(compositionOutput, nullptr);
+    ASSERT_TRUE(compositionOutput->isValid());
+
+    const GLuint compositionTextureId = compositionOutput->getColorTexture()->getID();
+    const int compositionBottomDark = countDarkPixels(compositionTextureId, 0, kSize / 2);
+    const int compositionTopDark = countDarkPixels(compositionTextureId, kSize / 2, kSize);
+    EXPECT_GT(compositionTopDark, 20);
+    EXPECT_LT(compositionBottomDark, compositionTopDark / 4);
+
+    AnimationAPP::PresentPass presentPass;
+    ASSERT_TRUE(presentPass.initialize());
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "live_canvas_composed_output",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    ASSERT_TRUE(presentPass.presentToOutput(*compositionOutput, output));
+
+    const GLuint outputTextureId = output.getColorTexture()->getID();
+    const int outputBottomDark = countDarkPixels(outputTextureId, 0, kSize / 2);
+    const int outputTopDark = countDarkPixels(outputTextureId, kSize / 2, kSize);
+    EXPECT_GT(outputBottomDark, 20);
+    EXPECT_LT(outputTopDark, outputBottomDark / 4);
 }
 
 TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {

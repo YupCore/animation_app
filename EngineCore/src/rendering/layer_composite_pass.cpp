@@ -1,6 +1,7 @@
 #include "rendering/layer_composite_pass.h"
 
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
 #include <string>
@@ -64,6 +65,19 @@ void LayerCompositePass::beginCompositionTarget(
     Framebuffer& target,
     const glm::vec4& background_rgba) {
     target.bind(true);
+    if (render_debug_enabled()) {
+        const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        ENGINE_LOG(
+            "[render.debug] LayerCompositePass::begin target_fbo=%u size=%dx%d status=0x%x bg=(%.3f,%.3f,%.3f,%.3f)",
+            target.getID(),
+            target.getWidth(),
+            target.getHeight(),
+            status,
+            background_rgba.r,
+            background_rgba.g,
+            background_rgba.b,
+            background_rgba.a);
+    }
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_FRAMEBUFFER_SRGB);
@@ -73,6 +87,7 @@ void LayerCompositePass::beginCompositionTarget(
         background_rgba.b,
         background_rgba.a);
     glClear(GL_COLOR_BUFFER_BIT);
+    render_debug_log_gl_errors("LayerCompositePass::beginCompositionTarget");
 }
 
 bool LayerCompositePass::compositeRasterLayer(
@@ -80,16 +95,60 @@ bool LayerCompositePass::compositeRasterLayer(
     GLuint source_texture_id,
     Framebuffer& target) {
     if (!m_shader.isValid() || m_vao == 0 || !target.isValid()) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG_ERROR(
+                "[render.debug] LayerCompositePass::composite invalid shader=%d vao=%u target_valid=%d",
+                m_shader.isValid() ? 1 : 0,
+                m_vao,
+                target.isValid() ? 1 : 0);
+        }
         return false;
     }
     if (state.source_width == 0u || state.source_height == 0u) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG_ERROR(
+                "[render.debug] LayerCompositePass::composite invalid source size layer=%u size=%ux%u",
+                state.layer_id,
+                state.source_width,
+                state.source_height);
+        }
         return false;
     }
     if (source_texture_id == 0) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG_ERROR(
+                "[render.debug] LayerCompositePass::composite missing source texture layer=%u",
+                state.layer_id);
+        }
         return false;
     }
 
     target.bind(true);
+    if (render_debug_enabled()) {
+        const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        ENGINE_LOG(
+            "[render.debug] LayerCompositePass::composite layer=%u source_tex=%u source_size=%ux%u "
+            "target_fbo=%u target_size=%dx%d opacity=%.3f status=0x%x "
+            "comp_to_layer=[%.3f %.3f %.3f | %.3f %.3f %.3f | %.3f %.3f %.3f]",
+            state.layer_id,
+            source_texture_id,
+            state.source_width,
+            state.source_height,
+            target.getID(),
+            target.getWidth(),
+            target.getHeight(),
+            state.opacity,
+            status,
+            state.composition_to_layer[0][0],
+            state.composition_to_layer[1][0],
+            state.composition_to_layer[2][0],
+            state.composition_to_layer[0][1],
+            state.composition_to_layer[1][1],
+            state.composition_to_layer[2][1],
+            state.composition_to_layer[0][2],
+            state.composition_to_layer[1][2],
+            state.composition_to_layer[2][2]);
+    }
     glEnable(GL_BLEND);
     glBlendFuncSeparate(
         GL_SRC_ALPHA,
@@ -117,6 +176,7 @@ bool LayerCompositePass::compositeRasterLayer(
     glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
+    render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayer draw");
 
     return true;
 }

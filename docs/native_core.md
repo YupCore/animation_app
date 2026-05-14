@@ -195,6 +195,23 @@ Raw GL handles can be passed inside renderer internals when lifetime is obvious.
 
 OpenGL is global-state heavy. Treat frame-loop GL calls as costs until measured otherwise.
 
+Correctness comes before state-change minimization. Every render pass must establish the
+fixed-function state it depends on: FBO binding, viewport, scissor, depth, blend,
+blend equation, color/depth masks, `GL_FRAMEBUFFER_SRGB`, program, VAO, texture units,
+samplers, and UBO bindings. Do not rely on the previous pass leaving "reasonable"
+state behind. If a pass mutates state for its own draw, either restore the state it
+promised to preserve or make the next pass explicitly set its own state before drawing.
+
+Concrete failure to remember: phase 6 composition introduced alpha-over blending for
+layer compositing and presentation. Brush scratch coverage rendering then inherited
+`glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)`.
+The coverage brush shader stores coverage in RGB/red while writing alpha as zero
+(`vec4(alphaOut, 0, 0, 0)`). With `GL_SRC_ALPHA`, the coverage contribution is multiplied
+by zero, so strokes generate stamps and report GL OK, but the scratch target remains
+empty and drawing appears to do nothing. Brush scratch rendering must explicitly set
+its additive coverage state (`GL_BLEND` enabled, `GL_ONE, GL_ONE`, `GL_FUNC_ADD`) before
+drawing. This kind of bug will not necessarily produce a GL error.
+
 Prefer:
 
 - Pass setup that sets FBO, viewport, clear, depth/blend/scissor once.
@@ -209,13 +226,20 @@ Avoid:
 - `glGet*` in frame code.
 - Shader compilation during interaction.
 - Texture/FBO allocation in frame code.
-- Rebinding unchanged state per draw.
+- Rebinding unchanged state per draw after the pass has already established its contract.
+- Skipping required state setup because a previous pass "should have" left it that way.
 - Re-uploading unchanged buffers.
 - `glFinish` in normal frame code.
 - Immediate query-result reads.
 - `glReadPixels` except behind a clear presentation/readback boundary.
 
 The current Windows pixel-buffer path uses readback. Keep it correct first. Optimize the transport later without changing viewport semantics.
+
+When diagnosing blank output with no GL errors, inspect state contracts before chasing
+shader math. A correct shader can silently draw nothing if inherited blend, color mask,
+scissor, viewport, FBO, texture unit, or sRGB state is wrong. Use opt-in debug logging
+or capture tooling for `glGet*` state checks; do not leave those queries in normal
+interactive paths.
 
 ## Canvas And Document State
 

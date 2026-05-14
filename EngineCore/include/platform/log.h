@@ -16,7 +16,7 @@ inline void setLogCallback(LogCallback cb) {
 }
 
 inline void engineLog(int level, const char* fmt, ...) {
-    char buf[1024];
+    char buf[4096];
     va_list args;
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);

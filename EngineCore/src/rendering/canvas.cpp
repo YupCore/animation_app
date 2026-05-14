@@ -10,6 +10,7 @@
 
 #include "platform/log.h"
 #include "rendering/canvas.h"
+#include "rendering/render_debug.h"
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
 #include "brush_engine/brush_preset.h"
@@ -716,6 +717,13 @@ namespace AnimationAPP {
     void Canvas::update()
     {
         if (!m_isDrawing || m_strokeState.currentStroke.empty() || !isValid()) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] Canvas::update skipped drawing=%d stroke_points=%zu valid=%d",
+                    m_isDrawing ? 1 : 0,
+                    m_strokeState.currentStroke.size(),
+                    isValid() ? 1 : 0);
+            }
             return;
         }
 
@@ -734,6 +742,12 @@ namespace AnimationAPP {
         }
 
         if (m_strokeState.lastDrawnIndex >= m_strokeState.currentStroke.size()) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] Canvas::update skipped no-new-points last_drawn=%zu stroke_points=%zu",
+                    m_strokeState.lastDrawnIndex,
+                    m_strokeState.currentStroke.size());
+            }
             return;
         }
 
@@ -871,6 +885,15 @@ namespace AnimationAPP {
                 (m_strokeState.needsFadeOut &&
                  m_strokeState.lastRenderedStamp < m_strokeState.strokeStamps.size());
             if (!hasPendingStampData) {
+                if (render_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[render.debug] Canvas::update skipped no-pending-stamps start=%zu limit=%zu stroke_points=%zu first_deferred=%d finishing=%d",
+                        startIndex,
+                        limit,
+                        m_strokeState.currentStroke.size(),
+                        m_strokeState.firstStampDeferred ? 1 : 0,
+                        m_strokeState.finishingStroke ? 1 : 0);
+                }
                 return;
             }
             skipSegments = true;
@@ -952,6 +975,25 @@ namespace AnimationAPP {
             ? PACKED_SOFT_SEGMENT_SIZE
             : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Canvas::update stamps instances=%d words=%zu words_per_stamp=%zu stroke_points=%zu "
+                "last_drawn=%zu start=%zu limit=%zu dirty=(%.1f,%.1f)-(%.1f,%.1f) scratch_color=%d swept=%d brush='%s'",
+                totalInstances,
+                m_instanceData.size(),
+                wordsPerStamp,
+                m_strokeState.currentStroke.size(),
+                m_strokeState.lastDrawnIndex,
+                startIndex,
+                limit,
+                m_strokeState.dirtyMin.x,
+                m_strokeState.dirtyMin.y,
+                m_strokeState.dirtyMax.x,
+                m_strokeState.dirtyMax.y,
+                m_paintTargets.scratch_stores_color ? 1 : 0,
+                sweptSoftMask ? 1 : 0,
+                m_brushSettings.name.c_str());
+        }
 
         if (totalInstances > 0) {
             m_paintTargets.scratch->bind();
@@ -1038,6 +1080,7 @@ namespace AnimationAPP {
             }
 
             Framebuffer::bindDefault();
+            render_debug_log_gl_errors("Canvas::update paint/composite");
         }
 
         m_strokeState.lastDrawnIndex = limit + 1;

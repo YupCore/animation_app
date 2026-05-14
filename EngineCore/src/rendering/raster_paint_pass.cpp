@@ -1,6 +1,7 @@
 #include "rendering/raster_paint_pass.h"
 
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 
 #include <algorithm>
 #include <cmath>
@@ -130,6 +131,40 @@ void RasterPaintPass::renderBrushInstances(
     }
 
     glDisable(GL_FRAMEBUFFER_SRGB);
+    if (render_debug_enabled()) {
+        const GLboolean blend_enabled = glIsEnabled(GL_BLEND);
+        GLint blend_src_rgb = 0;
+        GLint blend_dst_rgb = 0;
+        GLint blend_src_alpha = 0;
+        GLint blend_dst_alpha = 0;
+        GLint blend_equation_rgb = 0;
+        GLint blend_equation_alpha = 0;
+        glGetIntegerv(GL_BLEND_SRC_RGB, &blend_src_rgb);
+        glGetIntegerv(GL_BLEND_DST_RGB, &blend_dst_rgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &blend_src_alpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &blend_dst_alpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB, &blend_equation_rgb);
+        glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &blend_equation_alpha);
+        if (blend_enabled != GL_TRUE ||
+            blend_src_rgb != GL_ONE ||
+            blend_dst_rgb != GL_ONE ||
+            blend_src_alpha != GL_ONE ||
+            blend_dst_alpha != GL_ONE ||
+            blend_equation_rgb != GL_FUNC_ADD ||
+            blend_equation_alpha != GL_FUNC_ADD) {
+            ENGINE_LOG(
+                "[render.debug] RasterPaintPass::renderBrushInstances resetting scratch blend "
+                "enabled=%d src_rgb=0x%x dst_rgb=0x%x src_a=0x%x dst_a=0x%x eq_rgb=0x%x eq_a=0x%x",
+                blend_enabled == GL_TRUE ? 1 : 0,
+                blend_src_rgb,
+                blend_dst_rgb,
+                blend_src_alpha,
+                blend_dst_alpha,
+                blend_equation_rgb,
+                blend_equation_alpha);
+        }
+    }
+    setupBrushBlendState();
     if (sample_canvas && m_targets->work_dest && m_targets->work_dest->getColorTexture()) {
         m_targets->work_dest->getColorTexture()->bind(6);
     }

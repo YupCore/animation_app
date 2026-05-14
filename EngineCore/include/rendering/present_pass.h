@@ -11,10 +11,6 @@ public:
     bool recreate();
     void shutdown();
 
-    bool presentTextureToOutput(
-        GLuint source_texture_id,
-        Framebuffer& output_target);
-
     bool presentToOutput(
         const Framebuffer& composition_output,
         Framebuffer& output_target);

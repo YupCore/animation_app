@@ -1,5 +1,6 @@
 #include "rendering/renderer.h"
 #include "rendering/gl/gl_resource.h"
+#include "rendering/render_debug.h"
 #include "platform/log.h"
 #include "platform/time.h"
 #include <glm.hpp>
@@ -8,7 +9,6 @@
 #include "utils/icon_lib.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
-#include <cmath>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -89,53 +89,6 @@ namespace AnimationAPP
         return lookup;
     }
 
-    bool layer_transform_is_identity(const LayerTransform& transform) {
-        constexpr float kEpsilon = 1e-6f;
-        return std::abs(transform.position[0]) <= kEpsilon &&
-               std::abs(transform.position[1]) <= kEpsilon &&
-               std::abs(transform.scale[0] - 1.0f) <= kEpsilon &&
-               std::abs(transform.scale[1] - 1.0f) <= kEpsilon &&
-               std::abs(transform.rotation_radians) <= kEpsilon &&
-               std::abs(transform.anchor[0]) <= kEpsilon &&
-               std::abs(transform.anchor[1]) <= kEpsilon;
-    }
-
-    bool should_use_direct_single_layer_present(
-        const ProjectDocument& document,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id) {
-        const Composition* composition = nullptr;
-        for (const Composition& candidate : document.compositions) {
-            if (candidate.id == composition_id) {
-                composition = &candidate;
-                break;
-            }
-        }
-        if (!composition) {
-            return false;
-        }
-        if (composition->layers.size() != 1u || composition->raster_layers.size() != 1u) {
-            return false;
-        }
-
-        const Layer& layer = composition->layers.front();
-        if (layer.id != layer_id ||
-            layer.kind != LayerKind::Raster ||
-            !layer.visible ||
-            std::abs(layer.opacity - 1.0f) > 1e-6f ||
-            !layer_transform_is_identity(layer.transform)) {
-            return false;
-        }
-        if (layer.payload_index != 0u) {
-            return false;
-        }
-
-        const RasterLayer& raster = composition->raster_layers.front();
-        return raster.layer_id == layer.id &&
-               raster.width > 0u &&
-               raster.height > 0u;
-    }
-
     } // namespace
 
     Renderer::Renderer()
@@ -195,6 +148,28 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
             return;
         }
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Renderer::render begin viewport=%dx%d render_fbo=%u render_valid=%d "
+                "active_comp=%u active_layer=%u runtime_bindings=%zu runtime_states=%zu "
+                "renderer_drawing=%d pen_down=%d frame_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
+                m_viewportWidth,
+                m_viewportHeight,
+                m_renderFBO.getID(),
+                m_renderFBO.isValid() ? 1 : 0,
+                m_projectDocument.active_composition_id,
+                m_projectDocument.active_layer_id,
+                m_rasterLayerBindings.size(),
+                m_rasterLayerRuntimeStates.size(),
+                m_isDrawing ? 1 : 0,
+                m_penDown ? 1 : 0,
+                m_frameDirty ? 1 : 0,
+                active_canvas->getWidth(),
+                active_canvas->getHeight(),
+                active_canvas->isDrawing() ? 1 : 0,
+                active_canvas->getDisplayTextureID());
+            render_debug_log_gl_errors("Renderer::render begin");
+        }
 
         // Delta time
         auto frameNow = Time::now();
@@ -218,6 +193,14 @@ namespace AnimationAPP
 
         // Advance canvas compositing (brush strokes → FBO ping-pong)
         active_canvas->update();
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("Renderer::render after Canvas::update");
+            render_debug_log_texture_summary(
+                "active canvas after update",
+                active_canvas->getDisplayTextureID(),
+                active_canvas->getWidth(),
+                active_canvas->getHeight());
+        }
         if (!renderActiveCompositionFrame()) {
             ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
             Framebuffer::bindDefault();
@@ -227,6 +210,7 @@ namespace AnimationAPP
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
+        render_debug_log_gl_errors("Renderer::render end");
     }
 
     void Renderer::recreateImGuiResources()
@@ -373,6 +357,15 @@ namespace AnimationAPP
         m_viewportWidth  = width;
         m_viewportHeight = height;
         glViewport(x, y, width, height);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Renderer::setViewport x=%d y=%d size=%dx%d render_fbo_valid=%d",
+                x,
+                y,
+                width,
+                height,
+                m_renderFBO.isValid() ? 1 : 0);
+        }
 
         if (m_renderFBO.isValid()) {
             m_renderFBO.destroy();
@@ -448,23 +441,14 @@ namespace AnimationAPP
             return false;
         }
 
-        // Phase-6 migration safety: keep the verified phase-5 direct present
-        // path for the strict one-layer identity subset.
-        if (should_use_direct_single_layer_present(
-                m_projectDocument,
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Renderer::renderActiveCompositionFrame render_fbo=%u render_size=%dx%d active_comp=%u active_layer=%u",
+                m_renderFBO.getID(),
+                m_renderFBO.getWidth(),
+                m_renderFBO.getHeight(),
                 m_projectDocument.active_composition_id,
-                m_projectDocument.active_layer_id)) {
-            Canvas* active_canvas = findActiveCanvas();
-            if (!active_canvas || !active_canvas->isValid()) {
-                ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - active canvas unavailable for direct present");
-                return false;
-            }
-            const GLuint active_texture_id = active_canvas->getDisplayTextureID();
-            if (!m_presentPass.presentTextureToOutput(active_texture_id, m_renderFBO)) {
-                ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - direct present pass failed");
-                return false;
-            }
-            return true;
+                m_projectDocument.active_layer_id);
         }
 
         const RasterLayerRuntimeLookup lookup = build_runtime_lookup(
@@ -484,9 +468,27 @@ namespace AnimationAPP
             return false;
         }
 
+        if (render_debug_enabled()) {
+            const Texture2D* composition_texture = composition_output->getColorTexture();
+            render_debug_log_texture_summary(
+                "composition output before present",
+                composition_texture ? composition_texture->getID() : 0u,
+                composition_output->getWidth(),
+                composition_output->getHeight());
+        }
+
         if (!m_presentPass.presentToOutput(*composition_output, m_renderFBO)) {
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
             return false;
+        }
+        if (render_debug_enabled()) {
+            const Texture2D* render_texture = m_renderFBO.getColorTexture();
+            render_debug_log_texture_summary(
+                "renderer output after present",
+                render_texture ? render_texture->getID() : 0u,
+                m_renderFBO.getWidth(),
+                m_renderFBO.getHeight());
+            render_debug_log_gl_errors("Renderer::renderActiveCompositionFrame");
         }
         return true;
     }
@@ -599,6 +601,26 @@ namespace AnimationAPP
                 canvasY = 0.0f;
             }
         }
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Renderer::pointer phase=%u kind=%u coord_space=%u raw=(%.2f,%.2f) canvas=(%.2f,%.2f) "
+                "pressure=%.3f buttons=%u active_comp=%u active_layer=%u canvas_size=%dx%d renderer_drawing=%d canvas_drawing=%d",
+                static_cast<unsigned>(event.phase),
+                static_cast<unsigned>(event.kind),
+                static_cast<unsigned>(event.coordinate_space),
+                event.x,
+                event.y,
+                canvasX,
+                canvasY,
+                event.pressure,
+                event.buttons,
+                m_projectDocument.active_composition_id,
+                m_projectDocument.active_layer_id,
+                active_canvas->getWidth(),
+                active_canvas->getHeight(),
+                m_isDrawing ? 1 : 0,
+                active_canvas->isDrawing() ? 1 : 0);
+        }
 
         // Approximate dt from last rendered frame (render() and handlePointer share the mutex).
         float dt = m_frameTimerStarted
@@ -629,6 +651,15 @@ namespace AnimationAPP
                     now));
                 m_frameDirty = true;
                 m_isDrawing = true;
+                if (render_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[render.debug] Renderer::pointer began stroke frame_dirty=%d renderer_drawing=%d canvas_drawing=%d display_tex=%u",
+                        m_frameDirty ? 1 : 0,
+                        m_isDrawing ? 1 : 0,
+                        active_canvas->isDrawing() ? 1 : 0,
+                        active_canvas->getDisplayTextureID());
+                    render_debug_log_gl_errors("Renderer::pointer beginStroke");
+                }
             }
             break;
 
@@ -652,6 +683,7 @@ namespace AnimationAPP
                     event.input_flags,
                     now), dt);
                 m_frameDirty = true;
+                render_debug_log_gl_errors("Renderer::pointer continueStroke");
             } else {
                 active_canvas->updateHoverPosition(glm::vec2(canvasX, canvasY), now);
             }
@@ -665,6 +697,20 @@ namespace AnimationAPP
                 active_canvas->endStroke();
                 m_frameDirty = true;
                 m_isDrawing = false;
+                if (render_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[render.debug] Renderer::pointer ended stroke frame_dirty=%d renderer_drawing=%d canvas_drawing=%d display_tex=%u",
+                        m_frameDirty ? 1 : 0,
+                        m_isDrawing ? 1 : 0,
+                        active_canvas->isDrawing() ? 1 : 0,
+                        active_canvas->getDisplayTextureID());
+                    render_debug_log_gl_errors("Renderer::pointer endStroke");
+                    render_debug_log_texture_summary(
+                        "active canvas after endStroke",
+                        active_canvas->getDisplayTextureID(),
+                        active_canvas->getWidth(),
+                        active_canvas->getHeight());
+                }
             }
             break;
         }
@@ -769,6 +815,9 @@ namespace AnimationAPP
         ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
         ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
         glDisable(GL_DITHER);
+        if (render_debug_enabled()) {
+            ENGINE_LOG("[render.debug] Renderer render debug enabled via ANIMATIONAPP_RENDER_DEBUG");
+        }
 
         if (!m_layerCompositePass.initialize()) {
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");

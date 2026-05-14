@@ -1,4 +1,5 @@
 #include "rendering/gl/shader.h"
+#include "rendering/render_debug.h"
 #include <vector>
 #include <utility>
 
@@ -70,7 +71,8 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
         glGetProgramiv(m_program, GL_INFO_LOG_LENGTH, &logLength);
         std::vector<char> log(logLength);
         glGetProgramInfoLog(m_program, logLength, nullptr, log.data());
-        ENGINE_LOG("Shader '%s' linking failed: %s", m_name.c_str(), log.data());
+        ENGINE_LOG_ERROR("Shader '%s' linking failed: %s", m_name.c_str(), log.data());
+        render_debug_log_gl_errors("Shader::loadFromSource link");
         
         glDeleteShader(vertexShader);
         glDeleteShader(fragmentShader);
@@ -112,7 +114,8 @@ GLuint Shader::compileShader(GLenum type, const char* source) {
         glGetShaderInfoLog(shader, logLength, nullptr, log.data());
         
         const char* shaderType = (type == GL_VERTEX_SHADER) ? "Vertex" : "Fragment";
-        ENGINE_LOG("%s shader compilation failed for '%s': %s", shaderType, m_name.c_str(), log.data());
+        ENGINE_LOG_ERROR("%s shader compilation failed for '%s': %s", shaderType, m_name.c_str(), log.data());
+        render_debug_log_gl_errors("Shader::compileShader");
         
         glDeleteShader(shader);
         return 0;

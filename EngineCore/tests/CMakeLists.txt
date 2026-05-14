@@ -47,11 +47,26 @@ if(WIN32)
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
         ../src/rendering/gl/shader.cpp
+        ../src/rendering/gl/mesh.cpp
+        ../src/rendering/gl/uniform_buffer.cpp
+        ../src/rendering/gl/texture_array.cpp
         ../src/rendering/composition_renderer.cpp
         ../src/rendering/layer_composite_pass.cpp
         ../src/rendering/present_pass.cpp
+        ../src/rendering/render_debug.cpp
         ../src/project/project_document.cpp
+        ../src/brush_engine/parameter_curve.cpp
+        ../src/brush_engine/stamp_packing.cpp
+        ../src/brush_engine/stroke_pipeline.cpp
+        ../src/brush_engine/brush_runtime_resources.cpp
+        ../src/assets/asset_resolver.cpp
+        ../src/io/animated_brush_tip_loader.cpp
         ../src/rendering/raster_paint_targets.cpp
+        ../src/rendering/raster_paint_pass.cpp
+        ../src/rendering/brush_program_set.cpp
+        ../src/rendering/canvas.cpp
+        ../src/utils/zip_util.cpp
+        ../src/third_party/stb_impl.cpp
     )
 
     target_include_directories(engine_gl_tests
@@ -62,7 +77,9 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/stb
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
             ${CMAKE_BINARY_DIR}/vendor/lpng1653
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
@@ -75,6 +92,9 @@ if(WIN32)
             GTest::gtest_main
             glad
             opengl32
+            libzip::zip
+            png_static
+            zlibstatic
     )
 
     gtest_discover_tests(engine_gl_tests)

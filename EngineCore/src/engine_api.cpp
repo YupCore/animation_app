@@ -2,6 +2,7 @@
 #include "platform/log.h"
 #include "utils/utilities.h"
 #include "rendering/renderer.h"
+#include "rendering/render_debug.h"
 #include "core/constants.h"
 
 #include <algorithm>
@@ -403,6 +404,14 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.height = renderer->getViewportHeight();
 
     const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
+    if (AnimationAPP::render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] engine_render_frame frame_id=%llu should_render=%d size=%dx%d",
+            static_cast<unsigned long long>(frame_id),
+            shouldRender ? 1 : 0,
+            info.width,
+            info.height);
+    }
 
     if (!shouldRender) return info;
 
@@ -416,6 +425,13 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
             .count());
 
     info.rendered = 1;
+    if (AnimationAPP::render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] engine_render_frame rendered frame_id=%llu readback_us=%llu",
+            static_cast<unsigned long long>(frame_id),
+            static_cast<unsigned long long>(info.readback_time_us));
+        AnimationAPP::render_debug_log_gl_errors("engine_render_frame");
+    }
 
     return info;
 }
