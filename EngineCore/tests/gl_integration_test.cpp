@@ -50,6 +50,32 @@ std::filesystem::path engineCoreRoot() {
     return std::filesystem::path(__FILE__).parent_path().parent_path();
 }
 
+std::string staticBrushFragmentSource(
+    const std::string& source,
+    int outputColor,
+    int samplesCanvas,
+    int tool,
+    int smudgeMode) {
+    const std::size_t versionEnd = source.find('\n');
+    if (versionEnd == std::string::npos) {
+        return {};
+    }
+    std::string defines;
+    defines += "#define BRUSH_STATIC 1\n";
+    defines += "#define BRUSH_OUTPUT_COLOR " + std::to_string(outputColor) + "\n";
+    defines += "#define BRUSH_SAMPLES_CANVAS " + std::to_string(samplesCanvas) + "\n";
+    defines += "#define BRUSH_TOOL " + std::to_string(tool) + "\n";
+    defines += "#define BRUSH_SMUDGE_MODE " + std::to_string(smudgeMode) + "\n";
+    defines += "#define BRUSH_CANVAS_LINEAR 1\n";
+
+    std::string result;
+    result.reserve(source.size() + defines.size());
+    result.append(source, 0, versionEnd + 1);
+    result += defines;
+    result.append(source, versionEnd + 1, std::string::npos);
+    return result;
+}
+
 uint32_t floatBits(float value) {
     uint32_t bits = 0;
     std::memcpy(&bits, &value, sizeof(float));
@@ -479,6 +505,38 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     AnimationAPP::Shader brushShader;
     brushShader.setName("project_brush_shader");
     EXPECT_TRUE(brushShader.loadFromSource(brushVert, brushFrag));
+
+    struct BrushVariantCase {
+        const char* name;
+        int outputColor;
+        int samplesCanvas;
+        int tool;
+        int smudgeMode;
+    };
+    const BrushVariantCase variants[] = {
+        {"brush_variant_coverage", 0, 0, 0, 0},
+        {"brush_variant_color", 1, 0, 0, 0},
+        {"brush_variant_color_mix", 1, 1, 0, 0},
+        {"brush_variant_smudge_smear", 1, 1, 1, 0},
+        {"brush_variant_smudge_dull", 1, 1, 1, 1},
+        {"brush_variant_smudge_blender", 1, 1, 1, 2},
+        {"brush_variant_smudge_krita_smear", 1, 1, 1, 3},
+        {"brush_variant_smudge_krita_dull", 1, 1, 1, 4},
+        {"brush_variant_smudge_mypaint", 1, 1, 1, 5},
+        {"brush_variant_blur", 1, 1, 2, 0},
+    };
+    for (const BrushVariantCase& variant : variants) {
+        AnimationAPP::Shader variantShader;
+        variantShader.setName(variant.name);
+        const std::string variantFrag = staticBrushFragmentSource(
+            brushFrag,
+            variant.outputColor,
+            variant.samplesCanvas,
+            variant.tool,
+            variant.smudgeMode);
+        ASSERT_FALSE(variantFrag.empty());
+        EXPECT_TRUE(variantShader.loadFromSource(brushVert, variantFrag)) << variant.name;
+    }
 
     AnimationAPP::Shader compositeShader;
     compositeShader.setName("project_composite_shader");

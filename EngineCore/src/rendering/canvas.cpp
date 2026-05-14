@@ -43,7 +43,7 @@ namespace AnimationAPP {
         , m_smudgeStateRead(std::exchange(other.m_smudgeStateRead, nullptr))
         , m_smudgeStateWrite(std::exchange(other.m_smudgeStateWrite, nullptr))
         , m_brushSettings(other.m_brushSettings)
-        , m_brushShader(std::move(other.m_brushShader))
+        , m_brushShaders(std::move(other.m_brushShaders))
         , m_compositeShader(std::move(other.m_compositeShader))
         , m_smudgeStateShader(std::move(other.m_smudgeStateShader))
         , m_currentStroke(std::move(other.m_currentStroke))
@@ -70,6 +70,18 @@ namespace AnimationAPP {
         , m_hasMovementSinceTimedDab(std::exchange(other.m_hasMovementSinceTimedDab, false))
         , m_previousSmudgeDabPos(std::exchange(other.m_previousSmudgeDabPos, glm::vec2(0.0f)))
         , m_hasPreviousSmudgeDab(std::exchange(other.m_hasPreviousSmudgeDab, false))
+        , m_lastBrushDrawShader(std::exchange(other.m_lastBrushDrawShader, nullptr))
+        , m_cachedBrushWidth(std::exchange(other.m_cachedBrushWidth, -1))
+        , m_cachedBrushHeight(std::exchange(other.m_cachedBrushHeight, -1))
+        , m_cachedScratchStoresColor(std::exchange(other.m_cachedScratchStoresColor, -1))
+        , m_cachedUseTexture(std::exchange(other.m_cachedUseTexture, -1))
+        , m_cachedUseTextureArray(std::exchange(other.m_cachedUseTextureArray, -1))
+        , m_cachedLayerCount(std::exchange(other.m_cachedLayerCount, -1))
+        , m_cachedMaskingEnabled(std::exchange(other.m_cachedMaskingEnabled, -1))
+        , m_cachedMaskUseTexture(std::exchange(other.m_cachedMaskUseTexture, -1))
+        , m_cachedMaskUseTextureArray(std::exchange(other.m_cachedMaskUseTextureArray, -1))
+        , m_cachedMaskLayerCount(std::exchange(other.m_cachedMaskLayerCount, -1))
+        , m_cachedMaskCompositeOp(std::exchange(other.m_cachedMaskCompositeOp, -1))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
@@ -97,7 +109,7 @@ namespace AnimationAPP {
             m_smudgeStateRead = std::exchange(other.m_smudgeStateRead, nullptr);
             m_smudgeStateWrite = std::exchange(other.m_smudgeStateWrite, nullptr);
             m_brushSettings = other.m_brushSettings;
-            m_brushShader = std::move(other.m_brushShader);
+            m_brushShaders = std::move(other.m_brushShaders);
             m_compositeShader = std::move(other.m_compositeShader);
             m_smudgeStateShader = std::move(other.m_smudgeStateShader);
             m_currentStroke = std::move(other.m_currentStroke);
@@ -124,6 +136,18 @@ namespace AnimationAPP {
             m_hasMovementSinceTimedDab = std::exchange(other.m_hasMovementSinceTimedDab, false);
             m_previousSmudgeDabPos = std::exchange(other.m_previousSmudgeDabPos, glm::vec2(0.0f));
             m_hasPreviousSmudgeDab = std::exchange(other.m_hasPreviousSmudgeDab, false);
+            m_lastBrushDrawShader = std::exchange(other.m_lastBrushDrawShader, nullptr);
+            m_cachedBrushWidth = std::exchange(other.m_cachedBrushWidth, -1);
+            m_cachedBrushHeight = std::exchange(other.m_cachedBrushHeight, -1);
+            m_cachedScratchStoresColor = std::exchange(other.m_cachedScratchStoresColor, -1);
+            m_cachedUseTexture = std::exchange(other.m_cachedUseTexture, -1);
+            m_cachedUseTextureArray = std::exchange(other.m_cachedUseTextureArray, -1);
+            m_cachedLayerCount = std::exchange(other.m_cachedLayerCount, -1);
+            m_cachedMaskingEnabled = std::exchange(other.m_cachedMaskingEnabled, -1);
+            m_cachedMaskUseTexture = std::exchange(other.m_cachedMaskUseTexture, -1);
+            m_cachedMaskUseTextureArray = std::exchange(other.m_cachedMaskUseTextureArray, -1);
+            m_cachedMaskLayerCount = std::exchange(other.m_cachedMaskLayerCount, -1);
+            m_cachedMaskCompositeOp = std::exchange(other.m_cachedMaskCompositeOp, -1);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
@@ -163,13 +187,13 @@ namespace AnimationAPP {
         }
 
         m_bufferA = std::make_shared<Framebuffer>();
-        if (!m_bufferA->create("Ping", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!m_bufferA->create("Ping", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create ping framebuffer");
             return false;
         }
 
         m_bufferB = std::make_shared<Framebuffer>();
-        if (!m_bufferB->create("Pong", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!m_bufferB->create("Pong", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create pong framebuffer");
             return false;
         }
@@ -248,13 +272,13 @@ namespace AnimationAPP {
         }
 
         auto newBufferA = std::make_shared<Framebuffer>();
-        if (!newBufferA->create("Ping", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!newBufferA->create("Ping", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create ping framebuffer");
             return false;
         }
 
         auto newBufferB = std::make_shared<Framebuffer>();
-        if (!newBufferB->create("Pong", width, height, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!newBufferB->create("Pong", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create pong framebuffer");
             return false;
         }
@@ -285,6 +309,7 @@ namespace AnimationAPP {
         m_smudgeStateWrite = nullptr;
         m_width = width;
         m_height = height;
+        m_lastBrushDrawShader = nullptr;
         m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
 
         m_isDrawing = false;
@@ -319,7 +344,9 @@ namespace AnimationAPP {
         m_noiseMap.reset();
         m_smudgeStateA.reset();
         m_smudgeStateB.reset();
-        m_brushShader.reset();
+        for (auto& shader : m_brushShaders) {
+            shader.reset();
+        }
         m_compositeShader.reset();
         m_smudgeStateShader.reset();
 
@@ -327,15 +354,14 @@ namespace AnimationAPP {
         m_workDest = nullptr;
         m_smudgeStateRead = nullptr;
         m_smudgeStateWrite = nullptr;
+        m_lastBrushDrawShader = nullptr;
     }
 
     bool Canvas::initializeShaders()
     {
-        m_brushShader = std::make_shared<Shader>();
         m_compositeShader = std::make_shared<Shader>();
         m_smudgeStateShader = std::make_shared<Shader>();
 
-        m_brushShader->setName("BrushShader");
         m_compositeShader->setName("CompositeShader");
         m_smudgeStateShader->setName("SmudgeStateShader");
 
@@ -351,14 +377,18 @@ namespace AnimationAPP {
             return false;
         }
 
-        if (!m_brushShader->loadFromSource(brushVertSrc, brushFragSrc)) {
-            ENGINE_LOG("Failed to compile BRUSH shader");
-            return false;
+        for (auto& shader : m_brushShaders) {
+            shader.reset();
         }
-
-        GLuint brushBlockIndex = glGetUniformBlockIndex(m_brushShader->getID(), "bufferBrushSettings");
-        if (brushBlockIndex != GL_INVALID_INDEX) {
-            glUniformBlockBinding(m_brushShader->getID(), brushBlockIndex, 0);
+        m_lastBrushDrawShader = nullptr;
+        for (int i = 0; i < kBrushShaderVariantCount; ++i) {
+            if (!loadBrushShaderVariant(
+                    static_cast<BrushShaderVariant>(i),
+                    brushVertSrc,
+                    brushFragSrc)) {
+                ENGINE_LOG("Failed to compile brush shader variant %d", i);
+                return false;
+            }
         }
 
         if (!m_compositeShader->loadFromSource(compositeVertSrc, compositeFragSrc)) {
@@ -381,6 +411,181 @@ namespace AnimationAPP {
         m_smudgeStateShader->setInt("uCanvasState", 6);
 
         return true;
+    }
+
+    bool Canvas::loadBrushShaderVariant(
+        BrushShaderVariant variant,
+        const std::string& vertexSource,
+        const std::string& fragmentSource)
+    {
+        const int variantIndex = static_cast<int>(variant);
+        if (variantIndex < 0 || variantIndex >= kBrushShaderVariantCount) {
+            return false;
+        }
+
+        int outputColor = 0;
+        int samplesCanvas = 0;
+        int tool = 0;
+        int smudgeMode = 0;
+        const char* name = "BrushCoverage";
+
+        switch (variant) {
+        case BrushShaderVariant::Coverage:
+            name = "BrushCoverage";
+            break;
+        case BrushShaderVariant::Color:
+            name = "BrushColor";
+            outputColor = 1;
+            break;
+        case BrushShaderVariant::ColorMix:
+            name = "BrushColorMix";
+            outputColor = 1;
+            samplesCanvas = 1;
+            break;
+        case BrushShaderVariant::SmudgeSmear:
+            name = "BrushSmudgeSmear";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 1;
+            smudgeMode = 0;
+            break;
+        case BrushShaderVariant::SmudgeDull:
+            name = "BrushSmudgeDull";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 1;
+            smudgeMode = 1;
+            break;
+        case BrushShaderVariant::SmudgeBlender:
+            name = "BrushSmudgeBlender";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 1;
+            smudgeMode = 2;
+            break;
+        case BrushShaderVariant::SmudgeKritaSmear:
+            name = "BrushSmudgeKritaSmear";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 1;
+            smudgeMode = 3;
+            break;
+        case BrushShaderVariant::SmudgeKritaDull:
+            name = "BrushSmudgeKritaDull";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 1;
+            smudgeMode = 4;
+            break;
+        case BrushShaderVariant::SmudgeMyPaintClassic:
+            name = "BrushSmudgeMyPaintClassic";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 1;
+            smudgeMode = 5;
+            break;
+        case BrushShaderVariant::Blur:
+            name = "BrushBlur";
+            outputColor = 1;
+            samplesCanvas = 1;
+            tool = 2;
+            break;
+        case BrushShaderVariant::Count:
+            return false;
+        }
+
+        const std::size_t versionEnd = fragmentSource.find('\n');
+        if (versionEnd == std::string::npos) {
+            return false;
+        }
+
+        std::string defines;
+        defines.reserve(256);
+        defines += "#define BRUSH_STATIC 1\n";
+        defines += "#define BRUSH_OUTPUT_COLOR ";
+        defines += std::to_string(outputColor);
+        defines += "\n#define BRUSH_SAMPLES_CANVAS ";
+        defines += std::to_string(samplesCanvas);
+        defines += "\n#define BRUSH_TOOL ";
+        defines += std::to_string(tool);
+        defines += "\n#define BRUSH_SMUDGE_MODE ";
+        defines += std::to_string(smudgeMode);
+        defines += "\n#define BRUSH_CANVAS_LINEAR 1\n";
+
+        std::string variantFragmentSource;
+        variantFragmentSource.reserve(fragmentSource.size() + defines.size());
+        variantFragmentSource.append(fragmentSource, 0, versionEnd + 1);
+        variantFragmentSource += defines;
+        variantFragmentSource.append(fragmentSource, versionEnd + 1, std::string::npos);
+
+        auto shader = std::make_shared<Shader>();
+        shader->setName(name);
+        if (!shader->loadFromSource(vertexSource, variantFragmentSource)) {
+            return false;
+        }
+
+        bindBrushShaderStaticUniforms(*shader);
+        m_brushShaders[variantIndex] = std::move(shader);
+        return true;
+    }
+
+    void Canvas::bindBrushShaderStaticUniforms(Shader& shader)
+    {
+        GLuint blockIndex = glGetUniformBlockIndex(shader.getID(), "bufferBrushSettings");
+        if (blockIndex != GL_INVALID_INDEX) {
+            glUniformBlockBinding(shader.getID(), blockIndex, 0);
+        }
+
+        shader.use();
+        auto setSampler = [&](const char* name, int unit) {
+            const GLint location = glGetUniformLocation(shader.getID(), name);
+            if (location >= 0) {
+                glUniform1i(location, unit);
+            }
+        };
+        setSampler("uBrushTip", 0);
+        setSampler("uBrushTipArray", 1);
+        setSampler("uMaskBrushTip", 2);
+        setSampler("uMaskBrushTipArray", 3);
+        setSampler("uCanvasState", 6);
+        setSampler("uSmudgeState", 7);
+    }
+
+    Shader* Canvas::currentBrushShader() const
+    {
+        BrushShaderVariant variant = BrushShaderVariant::Coverage;
+        if (m_brushSettings.type == BrushType::Blur) {
+            variant = BrushShaderVariant::Blur;
+        } else if (m_brushSettings.type == BrushType::Smudge) {
+            switch (m_brushSettings.smudge.mode) {
+            case SmudgeMode::Dull:
+                variant = BrushShaderVariant::SmudgeDull;
+                break;
+            case SmudgeMode::Blender:
+                variant = BrushShaderVariant::SmudgeBlender;
+                break;
+            case SmudgeMode::KritaSmear:
+                variant = BrushShaderVariant::SmudgeKritaSmear;
+                break;
+            case SmudgeMode::KritaDull:
+                variant = BrushShaderVariant::SmudgeKritaDull;
+                break;
+            case SmudgeMode::MyPaintClassic:
+                variant = BrushShaderVariant::SmudgeMyPaintClassic;
+                break;
+            case SmudgeMode::Smear:
+            default:
+                variant = BrushShaderVariant::SmudgeSmear;
+                break;
+            }
+        } else if (samplesCanvasColor()) {
+            variant = BrushShaderVariant::ColorMix;
+        } else if (m_scratchStoresColor) {
+            variant = BrushShaderVariant::Color;
+        }
+
+        const int index = static_cast<int>(variant);
+        return m_brushShaders[index].get();
     }
 
     void Canvas::setupBrushBlendState()
@@ -609,19 +814,10 @@ namespace AnimationAPP {
 
     void Canvas::bindShaderUBOs()
     {
-        if (m_brushShader) {
-            GLuint blockIndex = glGetUniformBlockIndex(m_brushShader->getID(), "bufferBrushSettings");
-            if (blockIndex != GL_INVALID_INDEX) {
-                glUniformBlockBinding(m_brushShader->getID(), blockIndex, 0);
+        for (auto& shader : m_brushShaders) {
+            if (shader) {
+                bindBrushShaderStaticUniforms(*shader);
             }
-            m_brushShader->use();
-            m_brushShader->setInt("uBrushTip", 0);
-            m_brushShader->setInt("uBrushTipArray", 1);
-            m_brushShader->setInt("uMaskBrushTip", 2);
-            m_brushShader->setInt("uMaskBrushTipArray", 3);
-            m_brushShader->setInt("uCanvasState", 6);
-            m_brushShader->setInt("uSmudgeState", 7);
-            m_brushShader->setInt("uSmudgeMode", static_cast<int>(m_brushSettings.smudge.mode));
         }
         if (m_compositeShader) {
             GLuint blockIndex = glGetUniformBlockIndex(m_compositeShader->getID(), "bufferBrushSettings");
@@ -892,19 +1088,42 @@ namespace AnimationAPP {
 
         const bool sampleCanvas = samplesCanvasColor();
 
-        m_brushShader->use();
-        m_brushShader->setMat4("uProjection", glm::value_ptr(projection));
-        m_brushShader->setInt("uBrushType", static_cast<int>(m_brushSettings.type));
-        m_brushShader->setInt("uSmudgeMode", static_cast<int>(m_brushSettings.smudge.mode));
-        m_brushShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
-        m_brushShader->setInt("uSamplesCanvasColor", sampleCanvas ? 1 : 0);
-        m_brushShader->setVec2(
-            "uCanvasTexelSize",
-            m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
-            m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
+        Shader* brushShader = currentBrushShader();
+        if (!brushShader) {
+            ENGINE_LOG("Canvas::renderBrushInstances - Missing brush shader variant");
+            return;
+        }
 
+        const bool shaderChanged = brushShader != m_lastBrushDrawShader;
+        if (shaderChanged) {
+            m_lastBrushDrawShader = brushShader;
+        }
+
+        brushShader->use();
+        if (shaderChanged ||
+            m_cachedBrushWidth != m_width ||
+            m_cachedBrushHeight != m_height) {
+            brushShader->setMat4("uProjection", glm::value_ptr(projection));
+            m_cachedBrushWidth = m_width;
+            m_cachedBrushHeight = m_height;
+        }
+
+        const int scratchStoresColor = m_scratchStoresColor ? 1 : 0;
+        if (shaderChanged || m_cachedScratchStoresColor != scratchStoresColor) {
+            brushShader->setInt("uScratchStoresColor", scratchStoresColor);
+            m_cachedScratchStoresColor = scratchStoresColor;
+        }
+
+        glDisable(GL_FRAMEBUFFER_SRGB);
         if (sampleCanvas) {
-            glActiveTexture(GL_TEXTURE6);
+            if (shaderChanged ||
+                m_cachedBrushWidth != m_width ||
+                m_cachedBrushHeight != m_height) {
+                brushShader->setVec2(
+                    "uCanvasTexelSize",
+                    m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
+                    m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
+            }
             m_workDest->getColorTexture()->bind(6);
         }
         if (m_brushSettings.type == BrushType::Smudge &&
@@ -923,34 +1142,70 @@ namespace AnimationAPP {
 
         if (useTextureArray) {
             auto* texArray = m_brushSettings.brushTextureArray.get();
-            glActiveTexture(GL_TEXTURE1);
             texArray->bind(1);
-            m_brushShader->setInt("uLayerCount", texArray->getLayerCount());
-            m_brushShader->setInt("uUseTextureArray", 1);
-            m_brushShader->setInt("uUseTexture", 0);
+            const int layerCount = texArray->getLayerCount();
+            if (shaderChanged || m_cachedLayerCount != layerCount) {
+                brushShader->setInt("uLayerCount", layerCount);
+                m_cachedLayerCount = layerCount;
+            }
+            if (shaderChanged || m_cachedUseTextureArray != 1) {
+                brushShader->setInt("uUseTextureArray", 1);
+                m_cachedUseTextureArray = 1;
+            }
+            if (shaderChanged || m_cachedUseTexture != 0) {
+                brushShader->setInt("uUseTexture", 0);
+                m_cachedUseTexture = 0;
+            }
         } else if (useTexture) {
             Texture2D* tex = m_brushSettings.brushTexture.get();
             if (tex) {
-                glActiveTexture(GL_TEXTURE0);
                 tex->bind(0);
-                m_brushShader->setInt("uUseTexture", 1);
-                m_brushShader->setInt("uUseTextureArray", 0);
-                m_brushShader->setInt("uLayerCount", 0);
+                if (shaderChanged || m_cachedUseTexture != 1) {
+                    brushShader->setInt("uUseTexture", 1);
+                    m_cachedUseTexture = 1;
+                }
+                if (shaderChanged || m_cachedUseTextureArray != 0) {
+                    brushShader->setInt("uUseTextureArray", 0);
+                    m_cachedUseTextureArray = 0;
+                }
+                if (shaderChanged || m_cachedLayerCount != 0) {
+                    brushShader->setInt("uLayerCount", 0);
+                    m_cachedLayerCount = 0;
+                }
             }
             else {
-                m_brushShader->setInt("uUseTexture", 0);
-                m_brushShader->setInt("uUseTextureArray", 0);
+                if (shaderChanged || m_cachedUseTexture != 0) {
+                    brushShader->setInt("uUseTexture", 0);
+                    m_cachedUseTexture = 0;
+                }
+                if (shaderChanged || m_cachedUseTextureArray != 0) {
+                    brushShader->setInt("uUseTextureArray", 0);
+                    m_cachedUseTextureArray = 0;
+                }
             }
         }
         else {
-            m_brushShader->setInt("uUseTexture", 0);
-            m_brushShader->setInt("uUseTextureArray", 0);
-            m_brushShader->setInt("uLayerCount", 0);
+            if (shaderChanged || m_cachedUseTexture != 0) {
+                brushShader->setInt("uUseTexture", 0);
+                m_cachedUseTexture = 0;
+            }
+            if (shaderChanged || m_cachedUseTextureArray != 0) {
+                brushShader->setInt("uUseTextureArray", 0);
+                m_cachedUseTextureArray = 0;
+            }
+            if (shaderChanged || m_cachedLayerCount != 0) {
+                brushShader->setInt("uLayerCount", 0);
+                m_cachedLayerCount = 0;
+            }
         }
 
         // === Masking brush binding ===
         bool maskingEnabled = m_brushSettings.maskingBrush.enabled;
-        m_brushShader->setInt("uMaskingEnabled", maskingEnabled ? 1 : 0);
+        const int maskingEnabledInt = maskingEnabled ? 1 : 0;
+        if (shaderChanged || m_cachedMaskingEnabled != maskingEnabledInt) {
+            brushShader->setInt("uMaskingEnabled", maskingEnabledInt);
+            m_cachedMaskingEnabled = maskingEnabledInt;
+        }
         
         if (maskingEnabled) {
             bool useMaskTextureArray = (m_brushSettings.maskingBrush.maskTextureArray != nullptr &&
@@ -960,32 +1215,71 @@ namespace AnimationAPP {
 
             if (useMaskTextureArray) {
                 auto* maskTexArray = m_brushSettings.maskingBrush.maskTextureArray.get();
-                glActiveTexture(GL_TEXTURE3);
                 maskTexArray->bind(3);
-                m_brushShader->setInt("uMaskLayerCount", maskTexArray->getLayerCount());
-                m_brushShader->setInt("uMaskUseTextureArray", 1);
-                m_brushShader->setInt("uMaskUseTexture", 0);
+                const int maskLayerCount = maskTexArray->getLayerCount();
+                if (shaderChanged || m_cachedMaskLayerCount != maskLayerCount) {
+                    brushShader->setInt("uMaskLayerCount", maskLayerCount);
+                    m_cachedMaskLayerCount = maskLayerCount;
+                }
+                if (shaderChanged || m_cachedMaskUseTextureArray != 1) {
+                    brushShader->setInt("uMaskUseTextureArray", 1);
+                    m_cachedMaskUseTextureArray = 1;
+                }
+                if (shaderChanged || m_cachedMaskUseTexture != 0) {
+                    brushShader->setInt("uMaskUseTexture", 0);
+                    m_cachedMaskUseTexture = 0;
+                }
             } else if (useMaskTexture) {
                 Texture2D* maskTex = m_brushSettings.maskingBrush.maskTexture.get();
                 if (maskTex) {
-                    glActiveTexture(GL_TEXTURE2);
                     maskTex->bind(2);
-                    m_brushShader->setInt("uMaskUseTexture", 1);
-                    m_brushShader->setInt("uMaskUseTextureArray", 0);
-                    m_brushShader->setInt("uMaskLayerCount", 0);
+                    if (shaderChanged || m_cachedMaskUseTexture != 1) {
+                        brushShader->setInt("uMaskUseTexture", 1);
+                        m_cachedMaskUseTexture = 1;
+                    }
+                    if (shaderChanged || m_cachedMaskUseTextureArray != 0) {
+                        brushShader->setInt("uMaskUseTextureArray", 0);
+                        m_cachedMaskUseTextureArray = 0;
+                    }
+                    if (shaderChanged || m_cachedMaskLayerCount != 0) {
+                        brushShader->setInt("uMaskLayerCount", 0);
+                        m_cachedMaskLayerCount = 0;
+                    }
                 }
             } else {
-                m_brushShader->setInt("uMaskUseTexture", 0);
-                m_brushShader->setInt("uMaskUseTextureArray", 0);
-                m_brushShader->setInt("uMaskLayerCount", 0);
+                if (shaderChanged || m_cachedMaskUseTexture != 0) {
+                    brushShader->setInt("uMaskUseTexture", 0);
+                    m_cachedMaskUseTexture = 0;
+                }
+                if (shaderChanged || m_cachedMaskUseTextureArray != 0) {
+                    brushShader->setInt("uMaskUseTextureArray", 0);
+                    m_cachedMaskUseTextureArray = 0;
+                }
+                if (shaderChanged || m_cachedMaskLayerCount != 0) {
+                    brushShader->setInt("uMaskLayerCount", 0);
+                    m_cachedMaskLayerCount = 0;
+                }
             }
-            
+
             // Mask composite operation
-            m_brushShader->setInt("uMaskCompositeOp", static_cast<int>(m_brushSettings.maskingBrush.compositeOp));
+            const int maskCompositeOp = static_cast<int>(m_brushSettings.maskingBrush.compositeOp);
+            if (shaderChanged || m_cachedMaskCompositeOp != maskCompositeOp) {
+                brushShader->setInt("uMaskCompositeOp", maskCompositeOp);
+                m_cachedMaskCompositeOp = maskCompositeOp;
+            }
         } else {
-            m_brushShader->setInt("uMaskUseTexture", 0);
-            m_brushShader->setInt("uMaskUseTextureArray", 0);
-            m_brushShader->setInt("uMaskLayerCount", 0);
+            if (shaderChanged || m_cachedMaskUseTexture != 0) {
+                brushShader->setInt("uMaskUseTexture", 0);
+                m_cachedMaskUseTexture = 0;
+            }
+            if (shaderChanged || m_cachedMaskUseTextureArray != 0) {
+                brushShader->setInt("uMaskUseTextureArray", 0);
+                m_cachedMaskUseTextureArray = 0;
+            }
+            if (shaderChanged || m_cachedMaskLayerCount != 0) {
+                brushShader->setInt("uMaskLayerCount", 0);
+                m_cachedMaskLayerCount = 0;
+            }
         }
 
         Mesh* mesh = m_scratchStoresColor ? m_colorQuadMesh.get() : m_quadMesh.get();
@@ -1000,6 +1294,7 @@ namespace AnimationAPP {
     {
         m_workDest->bind();
         glDisable(GL_BLEND);
+        glEnable(GL_FRAMEBUFFER_SRGB);
 
         if (scW > 0 && scH > 0) {
             glEnable(GL_SCISSOR_TEST);
@@ -1029,12 +1324,14 @@ namespace AnimationAPP {
 
         glBindVertexArray(0);
         glEnable(GL_BLEND);
+        glDisable(GL_FRAMEBUFFER_SRGB);
     }
 
     void Canvas::compositeScratchOverLive(int scX, int scY, int scW, int scH)
     {
         m_workDest->bind();
         glEnable(GL_BLEND);
+        glEnable(GL_FRAMEBUFFER_SRGB);
         glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glBlendEquation(GL_FUNC_ADD);
 
@@ -1063,6 +1360,7 @@ namespace AnimationAPP {
 
         m_compositeShader->setInt("uOutputScratchOnly", 0);
         glBindVertexArray(0);
+        glDisable(GL_FRAMEBUFFER_SRGB);
         setupBrushBlendState();
     }
 
@@ -1088,12 +1386,15 @@ namespace AnimationAPP {
 
     void Canvas::clear(float r, float g, float b, float a)
     {
+        glDisable(GL_FRAMEBUFFER_SRGB);
         m_scratch->bind();
         m_scratch->clear(0, 0, 0, 0);
+        glEnable(GL_FRAMEBUFFER_SRGB);
         m_bufferA->bind();
         m_bufferA->clear(r, g, b, a);
         m_bufferB->bind();
         m_bufferB->clear(r, g, b, a);
+        glDisable(GL_FRAMEBUFFER_SRGB);
     }
 
     void Canvas::resetStroke()
@@ -2275,6 +2576,7 @@ namespace AnimationAPP {
         // Rebind UBOs to shaders (uniform block bindings reset on shader recreate)
         bindShaderUBOs();
         updateUBO();
+        m_lastBrushDrawShader = nullptr;
 
         // Restore canvas content from backup
         if (m_backupValid && !m_backupPixels.empty()) {

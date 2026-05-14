@@ -7,6 +7,7 @@
 #include "brush_engine/brush.h"
 #include <cassert>
 #include <glm.hpp>
+#include <array>
 #include <vector>
 #include <memory>
 #include <deque>
@@ -177,7 +178,23 @@ private:
 
     BrushSettings m_brushSettings;
 
-    std::shared_ptr<Shader> m_brushShader;
+    enum class BrushShaderVariant : int {
+        Coverage = 0,
+        Color,
+        ColorMix,
+        SmudgeSmear,
+        SmudgeDull,
+        SmudgeBlender,
+        SmudgeKritaSmear,
+        SmudgeKritaDull,
+        SmudgeMyPaintClassic,
+        Blur,
+        Count,
+    };
+    static constexpr int kBrushShaderVariantCount =
+        static_cast<int>(BrushShaderVariant::Count);
+
+    std::array<std::shared_ptr<Shader>, kBrushShaderVariantCount> m_brushShaders;
     std::shared_ptr<Shader> m_compositeShader;
     std::shared_ptr<Shader> m_smudgeStateShader;
 
@@ -250,6 +267,19 @@ private:
     glm::vec2 m_previousSmudgeDabPos = glm::vec2(0.0f);
     bool m_hasPreviousSmudgeDab = false;
 
+    Shader* m_lastBrushDrawShader = nullptr;
+    int m_cachedBrushWidth = -1;
+    int m_cachedBrushHeight = -1;
+    int m_cachedScratchStoresColor = -1;
+    int m_cachedUseTexture = -1;
+    int m_cachedUseTextureArray = -1;
+    int m_cachedLayerCount = -1;
+    int m_cachedMaskingEnabled = -1;
+    int m_cachedMaskUseTexture = -1;
+    int m_cachedMaskUseTextureArray = -1;
+    int m_cachedMaskLayerCount = -1;
+    int m_cachedMaskCompositeOp = -1;
+
     bool m_isDrawing;
     
     int m_width;
@@ -280,6 +310,9 @@ private:
      * @brief Bind UBO to shader uniform blocks
      */
     void bindShaderUBOs();
+    bool loadBrushShaderVariant(BrushShaderVariant variant, const std::string& vertexSource, const std::string& fragmentSource);
+    void bindBrushShaderStaticUniforms(Shader& shader);
+    Shader* currentBrushShader() const;
 
     // Instanced rendering resources
     std::shared_ptr<Mesh> m_quadMesh;

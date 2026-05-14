@@ -63,6 +63,25 @@ uniform bool uScratchStoresColor;
 uniform bool uSamplesCanvasColor;
 uniform vec2 uCanvasTexelSize;
 
+#ifndef BRUSH_STATIC
+#define BRUSH_STATIC 0
+#endif
+#ifndef BRUSH_OUTPUT_COLOR
+#define BRUSH_OUTPUT_COLOR 1
+#endif
+#ifndef BRUSH_SAMPLES_CANVAS
+#define BRUSH_SAMPLES_CANVAS 1
+#endif
+#ifndef BRUSH_TOOL
+#define BRUSH_TOOL 0
+#endif
+#ifndef BRUSH_SMUDGE_MODE
+#define BRUSH_SMUDGE_MODE 0
+#endif
+#ifndef BRUSH_CANVAS_LINEAR
+#define BRUSH_CANVAS_LINEAR 0
+#endif
+
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
@@ -147,7 +166,11 @@ vec4 sampleCanvasLinearPremul(vec2 uv) {
         return vec4(0.0);
     }
     vec3 straight = clamp(c.rgb / c.a, 0.0, 1.0);
+#if BRUSH_CANVAS_LINEAR
+    return vec4(straight * c.a, c.a);
+#else
     return vec4(srgbToLinear(straight) * c.a, c.a);
+#endif
 }
 
 vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
@@ -291,6 +314,61 @@ vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
     float colorRate = clamp(vSmudgeRadiusBlend.y, 0.0, 1.0);
     float brushAlpha = clamp(vPaintColor.a, 0.0, 1.0);
 
+#if BRUSH_STATIC
+    #if BRUSH_SMUDGE_MODE == 3
+        vec2 srcUv = gl_FragCoord.xy * uCanvasTexelSize + vPreviousDabOffset * uCanvasTexelSize;
+        vec3 smeared = sampleSmudgeColor(srcUv, canvasColor);
+        vec3 smudged = mix(canvasColor, smeared, pickup);
+        return vec4(mix(smudged, paintColor, colorRate * brushAlpha), 1.0);
+    #elif BRUSH_SMUDGE_MODE == 4
+        vec3 dull = sampleKritaDullColor(uCanvasTexelSize, radiusFactor, canvasColor);
+        vec3 smudged = mix(canvasColor, dull, pickup);
+        return vec4(mix(smudged, paintColor, colorRate * brushAlpha), 1.0);
+    #elif BRUSH_SMUDGE_MODE == 5
+        float bucketX = (clamp(round(vSmudgeAlphaBucket.y), 0.0, 255.0) + 0.5) / 256.0;
+        vec4 bucket = texture(uSmudgeState, vec2(bucketX, 0.5));
+        float smudgeFactor = pickup;
+        float brushFactor = (1.0 - smudgeFactor) * brushAlpha;
+        float alphaScale = clamp(brushFactor + smudgeFactor * bucket.a, 0.0, 1.0);
+        if (alphaScale <= 1e-5) {
+            return vec4(1.0, 0.0, 0.0, 0.0);
+        }
+        vec3 mixed = (smudgeFactor * bucket.rgb + brushFactor * paintColor) / alphaScale;
+        return vec4(clamp(mixed, 0.0, 1.0), alphaScale);
+    #else
+    vec3 sampled;
+        #if BRUSH_SMUDGE_MODE == 1
+        sampled = sampleDullColor(
+            uCanvasTexelSize,
+            lengthFactor,
+            radiusFactor,
+            vStrokeDirection,
+            canvasColor);
+        #elif BRUSH_SMUDGE_MODE == 2
+        sampled = sampleBlenderColor(
+            uCanvasTexelSize,
+            lengthFactor,
+            radiusFactor,
+            vStrokeDirection,
+            canvasColor);
+        #else
+        sampled = sampleSmearColor(
+            uCanvasTexelSize,
+            lengthFactor,
+            radiusFactor,
+            vStrokeDirection,
+            canvasColor);
+        #endif
+
+    float smudgeStrength = clamp(pickup * colorRate, 0.0, 1.0);
+        #if BRUSH_SMUDGE_MODE == 2
+        smudgeStrength *= 0.9;
+        #endif
+    bool transparentSmudge = vPaintColor.a <= 0.001;
+    vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
+    return vec4(mix(smudgeBase, sampled, smudgeStrength), 1.0);
+    #endif
+#else
     if (uSmudgeMode == 3) {
         vec2 srcUv = gl_FragCoord.xy * uCanvasTexelSize + vPreviousDabOffset * uCanvasTexelSize;
         vec3 smeared = sampleSmudgeColor(srcUv, canvasColor);
@@ -348,6 +426,7 @@ vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
     bool transparentSmudge = vPaintColor.a <= 0.001;
     vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
     return vec4(mix(smudgeBase, sampled, smudgeStrength), 1.0);
+#endif
 }
 
 vec4 applyBlurTool(vec3 canvasColor) {
@@ -370,22 +449,14 @@ void main()
     float coverage = 0.0;
 
     vec2 uv = vOffset;
-    if (vFlipH > 0.5) {
-        uv.x = -uv.x;
-    }
-    if (vFlipV > 0.5) {
-        uv.y = -uv.y;
-    }
+    uv *= mix(vec2(1.0), vec2(-1.0), vec2(vFlipH, vFlipV));
 
     float threshold = bufferUniformSharpnessThreshold / 100.0;
 
     if (uUseTextureArray && uLayerCount > 0) {
         vec3 uvw = vec3(uv + 0.5, vLayerIndex);
         vec4 texColor = texture(uBrushTipArray, uvw);
-        float rawAlpha = texColor.r;
-        if (texColor.a < 0.99) {
-            rawAlpha *= texColor.a;
-        }
+        float rawAlpha = texColor.r * texColor.a;
         if (rawAlpha < threshold) {
             rawAlpha = 0.0;
         } else if (threshold > 0.0) {
@@ -398,10 +469,7 @@ void main()
         }
     } else if (uUseTexture) {
         vec4 texColor = texture(uBrushTip, uv + 0.5);
-        float rawAlpha = texColor.r;
-        if (texColor.a < 0.99) {
-            rawAlpha *= texColor.a;
-        }
+        float rawAlpha = texColor.r * texColor.a;
         if (rawAlpha < threshold) {
             rawAlpha = 0.0;
         } else if (threshold > 0.0) {
@@ -446,26 +514,15 @@ void main()
     if (uMaskingEnabled && coverage > 0.0) {
         float maskValue = 1.0;
         vec2 maskUV = vMaskOffset;
-        if (vFlipH > 0.5) {
-            maskUV.x = -maskUV.x;
-        }
-        if (vFlipV > 0.5) {
-            maskUV.y = -maskUV.y;
-        }
+        maskUV *= mix(vec2(1.0), vec2(-1.0), vec2(vFlipH, vFlipV));
 
         if (uMaskUseTextureArray && uMaskLayerCount > 0) {
             vec3 maskUVW = vec3(maskUV + 0.5, vMaskLayerIndex);
             vec4 maskColor = texture(uMaskBrushTipArray, maskUVW);
-            maskValue = maskColor.r;
-            if (maskColor.a < 0.99) {
-                maskValue *= maskColor.a;
-            }
+            maskValue = maskColor.r * maskColor.a;
         } else if (uMaskUseTexture) {
             vec4 maskColor = texture(uMaskBrushTip, maskUV + 0.5);
-            maskValue = maskColor.r;
-            if (maskColor.a < 0.99) {
-                maskValue *= maskColor.a;
-            }
+            maskValue = maskColor.r * maskColor.a;
         }
 
         if (uMaskCompositeOp == 0) {
@@ -485,6 +542,31 @@ void main()
 
     vec3 paintColor = vPaintColor.rgb;
 
+#if BRUSH_STATIC
+    #if BRUSH_OUTPUT_COLOR
+    paintColor = srgbToLinear(paintColor);
+        #if BRUSH_SAMPLES_CANVAS
+    vec3 canvasColor = unpremulOr(
+        sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize),
+        paintColor);
+            #if BRUSH_TOOL == 1
+    vec4 smudgeResult = applySmudgeMode(paintColor, canvasColor, coverage);
+    paintColor = smudgeResult.rgb;
+    coverage *= smudgeResult.a;
+            #elif BRUSH_TOOL == 2
+    vec4 blurResult = applyBlurTool(canvasColor);
+    paintColor = blurResult.rgb;
+    coverage *= blurResult.a;
+            #endif
+    paintColor = applyDarkenMix(
+        paintColor,
+        canvasColor,
+        vMixDarken.y,
+        vMixDarken.x,
+        coverage);
+        #endif
+    #endif
+#else
     if (uSamplesCanvasColor) {
         vec3 canvasColor = unpremulOr(
             sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize),
@@ -507,6 +589,7 @@ void main()
             vMixDarken.x,
             coverage);
     }
+#endif
 
     float alphaOut;
     if (bufferUniformAccumulationMode == 1) {
@@ -515,7 +598,13 @@ void main()
         alphaOut = coverage;
     }
 
-    if (uScratchStoresColor) {
+    if (
+#if BRUSH_STATIC
+        BRUSH_OUTPUT_COLOR != 0
+#else
+        uScratchStoresColor
+#endif
+    ) {
         vec3 premul = paintColor * alphaOut;
         FragColor = vec4(premul, alphaOut);
     } else {

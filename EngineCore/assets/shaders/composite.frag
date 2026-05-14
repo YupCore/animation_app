@@ -35,6 +35,10 @@ uniform bool uOutputScratchOnly;
 
 out vec4 FragColor;
 
+vec3 srgbToLinear(vec3 c) {
+    return pow(clamp(c, 0.0, 1.0), vec3(2.2));
+}
+
 // --- HSL Helper Functions ---
 
 float getLuminosity(vec3 c) {
@@ -120,7 +124,7 @@ void main() {
     float strokeAlpha = derivedAlpha * bufferUniformStrokeOpacity * bufferUniformColor.a;
     vec3 S = uScratchStoresColor
         ? ((coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0))
-        : bufferUniformColor.rgb;
+        : srgbToLinear(bufferUniformColor.rgb);
 
     if (bufferUniformMode == 0) {
         float outAlpha = strokeAlpha + D.a * (1.0 - strokeAlpha);
