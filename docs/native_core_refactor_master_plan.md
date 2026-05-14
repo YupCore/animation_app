@@ -117,7 +117,8 @@ These are the types/functions this plan expects future phases to consider. Subpl
 
 - `save_project(ProjectDocument&, const char* path)` / `load_project(ProjectDocument&, const char* path)`: Nontrivial format functions. Needed because project files combine metadata and raster payloads.
 - `serialize()` functions on `ProjectSettings`, `Composition`, `Layer`, `RasterLayer`, `LayerTransform`, and brush structs. Needed for in-place serialization with no mirror schema.
-- `read_png_rgba8(...)` / `write_png_rgba8(...)`: IO functions moved from broad utilities. Needed because image IO has format, color-space, and row-order rules.
+- `ImageRgba8`: Plain decoded RGBA8 image buffer for PNG/project payload IO. Needed so import/save/load code shares one explicit row-order/channel contract.
+- `read_png_rgba8(...)` / `write_png_rgba8(...)`: IO functions moved from broad utilities in the project IO phase. Needed because image IO has format, color-space, and row-order rules. Later import phases must reuse these functions, not create a second PNG path.
 
 ### Timeline, Cache, Effects
 
@@ -129,6 +130,25 @@ These are the types/functions this plan expects future phases to consider. Subpl
 - `EffectStack`: Owned vector of `Effect` on a layer. Needed once at least one real GPU effect pass exists.
 
 ## Phase Plan
+
+### Subplan Coverage Status
+
+Current repository has authored subplans for all planned phases `00..11`:
+
+- `docs/native_refactor_phase_00_baseline.md`
+- `docs/native_refactor_phase_01_project_document.md`
+- `docs/native_refactor_phase_02_brush_runtime_resources.md`
+- `docs/native_refactor_phase_03_stroke_sampler.md`
+- `docs/native_refactor_phase_04_raster_paint_pass.md`
+- `docs/native_refactor_phase_05_raster_layer.md`
+- `docs/native_refactor_phase_06_composition_renderer.md`
+- `docs/native_refactor_phase_07_project_creation_io.md`
+- `docs/native_refactor_phase_08_gl_resources.md`
+- `docs/native_refactor_phase_09_onion_skin.md`
+- `docs/native_refactor_phase_10_frame_cache.md`
+- `docs/native_refactor_phase_11_effects_import_readiness.md`
+
+Do not start implementation for a phase unless its subplan still matches the master intent and the previous phase exit criteria are satisfied. If a subplan drifts from the master, patch the plan first rather than improvising during implementation.
 
 ### Phase 0: Baseline And Guardrails
 
@@ -426,4 +446,3 @@ Each implementation phase should stop before starting the next phase if:
 - A new class only forwards to one other class.
 - Serialization duplicates runtime structs.
 - A GL resource lacks clear create/destroy/recreate ownership.
-

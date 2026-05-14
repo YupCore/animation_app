@@ -10,10 +10,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (128): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (131): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (96): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (45): repo guidance and generated project index
+- `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `docs/` (58): repo guidance and generated project index
 - `test/` (29): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -35,18 +35,21 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (128)
-  - `assets/` (44)
+- `EngineCore/` (131)
+  - `assets/` (47)
     - `brush_resources/` (37)
-    - `shaders/` (4)
+    - `shaders/` (6)
       - `brush.frag`
       - `brush.vert`
       - `composite.frag`
       - `composite.vert`
+      - `present.frag`
+      - `smudge_state.frag`
     - `textures/` (1)
       - `noise.png`
     - `e) Marker Dry.xml`
     - `e)_Marker_Medium_(mypaint).myb`
+    - `e)_Marker_Plain_(mypaint).myb`
   - `include/` (25)
     - `rendering/` (10)
       - `gl/` (8)
@@ -221,18 +224,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (96)
-  - `features/` (65)
-    - `right_panel/` (31)
-      - `presentation/` (26)
+- `lib/` (98)
+  - `features/` (67)
+    - `right_panel/` (33)
+      - `presentation/` (28)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
         - `brush_controls/` (9)
           - `...` (0 dirs, 9 files)
+        - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
         - `right_fx_panel.dart`
         - `right_media_panel.dart`
         - `right_sidebar.dart`
+        - `smudge_tool_properties_panel.dart`
       - `domain/` (3)
         - `right_panel_brush_state.dart`
         - `right_panel_state.dart`
@@ -327,7 +332,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (45)
+- `docs/` (58)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -363,6 +368,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
+  - `native_core_refactor_master_plan.md`
+  - `native_refactor_phase_00_baseline.md`
+  - `native_refactor_phase_01_project_document.md`
+  - `native_refactor_phase_02_brush_runtime_resources.md`
+  - `native_refactor_phase_03_stroke_sampler.md`
+  - `native_refactor_phase_04_raster_paint_pass.md`
+  - `native_refactor_phase_05_raster_layer.md`
+  - `...` (+0 dirs, +6 files)
 - `test/` (29)
   - `features/` (22)
     - `editor_shell/` (6)
