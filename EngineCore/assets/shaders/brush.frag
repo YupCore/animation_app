@@ -133,6 +133,62 @@ vec3 sampleSmudgeColor(vec2 uv, vec3 fallback) {
     return unpremulOr(sampleCanvasPremul(uv), fallback);
 }
 
+vec3 srgbToLinear(vec3 c) {
+    return pow(clamp(c, 0.0, 1.0), vec3(2.2));
+}
+
+vec3 linearToSrgb(vec3 c) {
+    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+
+vec4 sampleCanvasLinearPremul(vec2 uv) {
+    vec4 c = texture(uCanvasState, uv);
+    if (c.a <= 1e-5) {
+        return vec4(0.0);
+    }
+    vec3 straight = clamp(c.rgb / c.a, 0.0, 1.0);
+    return vec4(srgbToLinear(straight) * c.a, c.a);
+}
+
+vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
+    float radiusPx = max(1.0, radiusFactor * vInstanceSize * 0.5);
+    vec2 radiusUv = radiusPx * texelSize;
+    vec2 fragUv = gl_FragCoord.xy * texelSize;
+
+    vec4 sum = sampleCanvasLinearPremul(fragUv) * 0.20;
+    float weight = 0.20;
+
+    vec2 nearX = vec2(radiusUv.x * 0.45, 0.0);
+    vec2 nearY = vec2(0.0, radiusUv.y * 0.45);
+    vec2 diag = radiusUv * 0.32;
+    vec2 farX = vec2(radiusUv.x * 0.90, 0.0);
+    vec2 farY = vec2(0.0, radiusUv.y * 0.90);
+
+    sum += sampleCanvasLinearPremul(fragUv + nearX) * 0.12;
+    sum += sampleCanvasLinearPremul(fragUv - nearX) * 0.12;
+    sum += sampleCanvasLinearPremul(fragUv + nearY) * 0.12;
+    sum += sampleCanvasLinearPremul(fragUv - nearY) * 0.12;
+    weight += 0.48;
+
+    sum += sampleCanvasLinearPremul(fragUv + diag) * 0.07;
+    sum += sampleCanvasLinearPremul(fragUv - diag) * 0.07;
+    sum += sampleCanvasLinearPremul(fragUv + vec2(diag.x, -diag.y)) * 0.07;
+    sum += sampleCanvasLinearPremul(fragUv + vec2(-diag.x, diag.y)) * 0.07;
+    weight += 0.28;
+
+    sum += sampleCanvasLinearPremul(fragUv + farX) * 0.04;
+    sum += sampleCanvasLinearPremul(fragUv - farX) * 0.04;
+    sum += sampleCanvasLinearPremul(fragUv + farY) * 0.04;
+    sum += sampleCanvasLinearPremul(fragUv - farY) * 0.04;
+    weight += 0.16;
+
+    vec4 blurred = sum / max(weight, 1e-5);
+    if (blurred.a <= 1e-5) {
+        return vec4(fallback, 0.0);
+    }
+    return vec4(linearToSrgb(blurred.rgb / blurred.a), blurred.a);
+}
+
 vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
     vec2 dir = strokeDir;
     float lenSq = dot(dir, dir);
@@ -294,6 +350,13 @@ vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
     return vec4(mix(smudgeBase, sampled, smudgeStrength), 1.0);
 }
 
+vec4 applyBlurTool(vec3 canvasColor) {
+    float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
+    float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
+    vec4 blurred = sampleBlurColor(uCanvasTexelSize, radiusFactor, canvasColor);
+    return vec4(mix(canvasColor, blurred.rgb, strength), blurred.a);
+}
+
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
     float value = max(canvasColor.r, max(canvasColor.g, canvasColor.b));
     float darken = clamp(darkenAmount * (1.0 - value) * coverage, 0.0, 1.0);
@@ -431,6 +494,10 @@ void main()
             vec4 smudgeResult = applySmudgeMode(paintColor, canvasColor, coverage);
             paintColor = smudgeResult.rgb;
             coverage *= smudgeResult.a;
+        } else if (uBrushType == 3) {
+            vec4 blurResult = applyBlurTool(canvasColor);
+            paintColor = blurResult.rgb;
+            coverage *= blurResult.a;
         }
 
         paintColor = applyDarkenMix(

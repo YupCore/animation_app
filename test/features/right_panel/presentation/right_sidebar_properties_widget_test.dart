@@ -49,6 +49,15 @@ void main() {
     expect(find.text('Pickup'), findsOneWidget);
     expect(find.text('Strength'), findsOneWidget);
 
+    await tester.ensureVisible(toolButtons.at(14)); // blur
+    await tester.pumpAndSettle();
+    await tester.tap(toolButtons.at(14));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('blur-tool-section-size')), findsOneWidget);
+    expect(find.byKey(const Key('blur-tool-section-blur')), findsOneWidget);
+    expect(find.text('Radius'), findsOneWidget);
+
     await tester.ensureVisible(toolButtons.at(5)); // eraser
     await tester.pumpAndSettle();
     await tester.tap(toolButtons.at(5));

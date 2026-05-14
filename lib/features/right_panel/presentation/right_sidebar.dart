@@ -1,5 +1,6 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/domain/tool_properties_kind.dart';
+import 'package:animation_app/features/right_panel/presentation/blur_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/smudge_tool_properties_panel.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -74,6 +75,9 @@ class _RightPanelBody extends StatelessWidget {
     }
     if (kind == ToolPropertiesKind.smudge) {
       return const SmudgeToolPropertiesPanel();
+    }
+    if (kind == ToolPropertiesKind.blur) {
+      return const BlurToolPropertiesPanel();
     }
     if (kind == ToolPropertiesKind.eraser) {
       return const Center(child: Text('Eraser properties scaffold'));

@@ -8,6 +8,8 @@ String brushTypeName(BrushType value) {
       return 'Texture';
     case BrushType.smudge:
       return 'Smudge';
+    case BrushType.blur:
+      return 'Blur';
   }
 }
 

@@ -338,6 +338,65 @@ void main() {
       expect(restored.color.a, 1.0);
     },
   );
+
+  test(
+    'blur tool applies transparent blur settings and keeps its own cache',
+    () async {
+      final appliedPayloads = <Uint8List>[];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.applySettings(
+        const BrushSettings(
+          type: BrushType.texture,
+          color: BrushColor(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+        ),
+      );
+      await controller.activateBlurTool();
+
+      final blurState = container.read(rightPanelBrushControllerProvider);
+      expect(blurState.settings.type, BrushType.blur);
+      expect(blurState.settings.color.a, 0.0);
+      expect(blurState.settings.blur.strength.baseValue, closeTo(0.75, 0.0001));
+      expect(blurState.settings.blur.radius.baseValue, closeTo(0.45, 0.0001));
+
+      await controller.updateSetting(
+        (current) => current.copyWith(
+          blur: current.blur.copyWith(
+            strength: current.blur.strength.copyWith(baseValue: 0.4),
+          ),
+        ),
+      );
+      await controller.activatePaintTool();
+      await controller.activateBlurTool();
+
+      final restoredBlur = container.read(rightPanelBrushControllerProvider);
+      expect(restoredBlur.settings.type, BrushType.blur);
+      expect(
+        restoredBlur.settings.blur.strength.baseValue,
+        closeTo(0.4, 0.0001),
+      );
+
+      final appliedBlur = BrushSettings.readFrom(
+        BinaryReader(appliedPayloads.last),
+      );
+      expect(appliedBlur.type, BrushType.blur);
+      expect(appliedBlur.color.a, 0.0);
+    },
+  );
 }
 
 class _FakeEngineService extends EngineService {

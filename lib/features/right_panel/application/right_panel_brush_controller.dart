@@ -11,17 +11,20 @@ part 'right_panel_brush_controller.g.dart';
 
 enum BrushApplyMode { immediate, debounced }
 
+enum ActiveBrushToolSlot { paint, smudge, blur }
+
 @Riverpod(keepAlive: true)
 class RightPanelBrushController extends _$RightPanelBrushController {
   static const Duration _debounceDelay = Duration(milliseconds: 75);
   static const String _hiddenSmudgePresetName = 'Smudge';
 
   bool _loading = false;
-  bool _smudgeToolActive = false;
+  ActiveBrushToolSlot _activeToolSlot = ActiveBrushToolSlot.paint;
   Timer? _debounceTimer;
   BrushSettings? _debouncedSettings;
   BrushSettings? _paintToolSettings;
   BrushSettings? _smudgeToolSettings;
+  BrushSettings? _blurToolSettings;
 
   @override
   RightPanelBrushState build() {
@@ -45,14 +48,18 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       final loadedSettings = await _service.load();
       final presets = await _service.listPresets();
       final BrushSettings nextSettings;
-      if (_smudgeToolActive) {
-        _paintToolSettings =
-            loadedSettings ?? _paintToolSettings ?? BrushSettings.defaults();
-        nextSettings = _smudgeToolSettings ?? state.settings;
-        _smudgeToolSettings = nextSettings;
-      } else {
+      if (_activeToolSlot == ActiveBrushToolSlot.paint) {
         nextSettings = loadedSettings ?? state.settings;
         _paintToolSettings = nextSettings;
+      } else {
+        _paintToolSettings =
+            loadedSettings ?? _paintToolSettings ?? BrushSettings.defaults();
+        nextSettings = switch (_activeToolSlot) {
+          ActiveBrushToolSlot.smudge => _smudgeToolSettings ?? state.settings,
+          ActiveBrushToolSlot.blur => _blurToolSettings ?? state.settings,
+          ActiveBrushToolSlot.paint => _paintToolSettings ?? state.settings,
+        };
+        _cacheActiveSettings(nextSettings);
       }
       state = state.copyWith(
         settings: nextSettings,
@@ -62,7 +69,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
             ? 'Failed to decode or load brush settings from engine.'
             : null,
       );
-      if (_smudgeToolActive) {
+      if (_activeToolSlot != ActiveBrushToolSlot.paint) {
         await _applyToEngine(nextSettings, busy: false);
       }
     } catch (error) {
@@ -97,7 +104,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       if (settings != null) {
         final colorPreservingSettings = settings.copyWith(color: currentColor);
         _paintToolSettings = colorPreservingSettings;
-        if (!_smudgeToolActive) {
+        if (_activeToolSlot == ActiveBrushToolSlot.paint) {
           _cacheActiveSettings(colorPreservingSettings);
         }
         state = state.copyWith(
@@ -162,7 +169,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       b: color.blue8 / 255.0,
       a: color.alpha8 / 255.0,
     );
-    if (_smudgeToolActive) {
+    if (_activeToolSlot != ActiveBrushToolSlot.paint) {
       final paint = _paintToolSettings ?? BrushSettings.defaults();
       _paintToolSettings = paint.copyWith(color: nextColor);
       return;
@@ -178,22 +185,37 @@ class RightPanelBrushController extends _$RightPanelBrushController {
 
   Future<void> activateSmudgeTool() async {
     await _flushDebouncedSettings();
-    if (!_smudgeToolActive) {
+    if (_activeToolSlot == ActiveBrushToolSlot.paint) {
       _paintToolSettings = state.settings;
+    } else {
+      _cacheActiveSettings(state.settings);
     }
-    _smudgeToolActive = true;
+    _activeToolSlot = ActiveBrushToolSlot.smudge;
     final next =
         _smudgeToolSettings ?? _defaultSmudgeToolSettings(state.settings);
     _smudgeToolSettings = next;
     await applySettings(next);
   }
 
+  Future<void> activateBlurTool() async {
+    await _flushDebouncedSettings();
+    if (_activeToolSlot == ActiveBrushToolSlot.paint) {
+      _paintToolSettings = state.settings;
+    } else {
+      _cacheActiveSettings(state.settings);
+    }
+    _activeToolSlot = ActiveBrushToolSlot.blur;
+    final next = _blurToolSettings ?? _defaultBlurToolSettings(state.settings);
+    _blurToolSettings = next;
+    await applySettings(next);
+  }
+
   Future<void> activatePaintTool() async {
     await _flushDebouncedSettings();
-    if (_smudgeToolActive) {
-      _smudgeToolSettings = state.settings;
+    if (_activeToolSlot != ActiveBrushToolSlot.paint) {
+      _cacheActiveSettings(state.settings);
     }
-    _smudgeToolActive = false;
+    _activeToolSlot = ActiveBrushToolSlot.paint;
     final next = _paintToolSettings ?? BrushSettings.defaults();
     _paintToolSettings = next;
     await applySettings(next);
@@ -250,11 +272,14 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   }
 
   void _cacheActiveSettings(BrushSettings settings) {
-    if (_smudgeToolActive) {
-      _smudgeToolSettings = settings;
-      return;
+    switch (_activeToolSlot) {
+      case ActiveBrushToolSlot.paint:
+        _paintToolSettings = settings;
+      case ActiveBrushToolSlot.smudge:
+        _smudgeToolSettings = settings;
+      case ActiveBrushToolSlot.blur:
+        _blurToolSettings = settings;
     }
-    _paintToolSettings = settings;
   }
 
   List<String> _visibleBrushPresetNames(List<String> names) {
@@ -307,6 +332,57 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         length: ParameterSettings(baseValue: 0.45),
         radius: ParameterSettings(baseValue: 0.5),
         colorBlend: ParameterSettings(baseValue: 1.0),
+      ),
+      airbrush: const AirbrushSettings(),
+      precision: const PrecisionSettings(antiAliasing: 1.0),
+      color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+      smoothing: 0.0,
+      sizeFade: const FadeSettings(),
+      opacityFade: const FadeSettings(),
+    );
+  }
+
+  BrushSettings _defaultBlurToolSettings(BrushSettings base) {
+    return base.copyWith(
+      name: 'Blur Tool',
+      type: BrushType.blur,
+      blendMode: BrushBlendMode.normal,
+      textureScale: 1.0,
+      brushTipUri: '',
+      maskUri: '',
+      size: const ParameterSettings(baseValue: 42.0),
+      opacity: const ParameterSettings(baseValue: 1.0),
+      flow: const ParameterSettings(baseValue: 1.0),
+      hardness: const ParameterSettings(baseValue: 0.65),
+      sharpness: const ParameterSettings(baseValue: 8.0),
+      spacing: const ParameterSettings(baseValue: 0.025),
+      ratio: const ParameterSettings(baseValue: 1.0),
+      softness: const ParameterSettings(baseValue: 0.0),
+      dabShape: DabShape.ellipse,
+      hfade: 1.0,
+      vfade: 1.0,
+      density: 1.0,
+      randomness: 0.0,
+      superellipsePower: 2.0,
+      spikeCount: 5.0,
+      spikeDepth: 0.5,
+      dabsPerBasicRadius: 0.0,
+      dabsPerActualRadius: 0.0,
+      dabsPerSecond: 0.0,
+      rotationSmoothingSeconds: 0.0,
+      sharpnessThreshold: 0.0,
+      angle: 0.0,
+      rotationMode: RotationMode.fixed,
+      rotationAmount: const ParameterSettings(baseValue: 1.0),
+      scatter: const ScatterSettings(),
+      mirror: const MirrorSettings(),
+      accumulationMode: AccumulationMode.normal,
+      maskingBrush: const MaskingBrushSettings(),
+      colorDynamics: const ColorDynamics(),
+      colorMix: const ColorMixSettings(),
+      blur: const BlurSettings(
+        strength: ParameterSettings(baseValue: 0.75),
+        radius: ParameterSettings(baseValue: 0.45),
       ),
       airbrush: const AirbrushSettings(),
       precision: const PrecisionSettings(antiAliasing: 1.0),

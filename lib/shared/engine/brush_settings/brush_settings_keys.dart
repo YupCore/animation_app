@@ -66,6 +66,13 @@ class SmudgeKeys {
   static const bucket = 'bucket';
 }
 
+class BlurKeys {
+  const BlurKeys._();
+
+  static const strength = 'strength';
+  static const radius = 'radius';
+}
+
 class AirbrushKeys {
   const AirbrushKeys._();
 

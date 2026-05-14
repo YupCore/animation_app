@@ -31,6 +31,14 @@ void main() {
         ),
         isTrue,
       );
+      expect(
+        canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
+          selectedTool: ToolId.droplet,
+          forwardedEngineStrokeActive: false,
+        ),
+        isTrue,
+      );
     },
   );
 
@@ -97,7 +105,7 @@ void main() {
     expect(
       shouldCancelForwardedEngineStrokeOnToolSwitch(
         previous: ToolId.brush,
-        next: ToolId.handMovingRight,
+        next: ToolId.droplet,
         forwardedEngineStrokeActive: true,
       ),
       isFalse,

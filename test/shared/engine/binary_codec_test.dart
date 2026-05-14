@@ -77,6 +77,13 @@ void main() {
         ),
         bucket: ParameterSettings(baseValue: 17.0),
       ),
+      blur: BlurSettings(
+        strength: ParameterSettings(
+          baseValue: 0.75,
+          source: InputSource.pressure,
+        ),
+        radius: ParameterSettings(baseValue: 0.5, source: InputSource.speed),
+      ),
       color: BrushColor(r: 0.2, g: 0.4, b: 0.6, a: 0.9),
       smoothing: 0.5,
     );
@@ -128,6 +135,16 @@ void main() {
       decoded.smudge.bucket.baseValue,
       closeTo(source.smudge.bucket.baseValue, 0.0001),
     );
+    expect(
+      decoded.blur.strength.baseValue,
+      closeTo(source.blur.strength.baseValue, 0.0001),
+    );
+    expect(decoded.blur.strength.source, source.blur.strength.source);
+    expect(
+      decoded.blur.radius.baseValue,
+      closeTo(source.blur.radius.baseValue, 0.0001),
+    );
+    expect(decoded.blur.radius.source, source.blur.radius.source);
     expect(decoded.color.r, closeTo(source.color.r, 0.0001));
     expect(decoded.color.g, closeTo(source.color.g, 0.0001));
     expect(decoded.color.b, closeTo(source.color.b, 0.0001));

@@ -1,6 +1,6 @@
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 
-enum ToolPropertiesKind { brush, smudge, eraser, generic }
+enum ToolPropertiesKind { brush, smudge, blur, eraser, generic }
 
 ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
   switch (tool) {
@@ -8,6 +8,8 @@ ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
       return ToolPropertiesKind.brush;
     case ToolId.handMovingRight:
       return ToolPropertiesKind.smudge;
+    case ToolId.droplet:
+      return ToolPropertiesKind.blur;
     case ToolId.eraser:
       return ToolPropertiesKind.eraser;
     default:

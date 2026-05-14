@@ -422,6 +422,51 @@ SmudgeMode _smudgeModeFromValue(int value) {
   return SmudgeMode.smear;
 }
 
+class BlurSettings {
+  const BlurSettings({
+    this.strength = const ParameterSettings(baseValue: 0.75),
+    this.radius = const ParameterSettings(baseValue: 0.45),
+  });
+
+  final ParameterSettings strength;
+  final ParameterSettings radius;
+
+  BlurSettings copyWith({
+    ParameterSettings? strength,
+    ParameterSettings? radius,
+  }) {
+    return BlurSettings(
+      strength: strength ?? this.strength,
+      radius: radius ?? this.radius,
+    );
+  }
+
+  Map<String, Object> toMap() => {
+    BlurKeys.strength: strength.toMap(),
+    BlurKeys.radius: radius.toMap(),
+  };
+
+  void writeTo(BinaryWriter writer) {
+    strength.writeTo(writer);
+    radius.writeTo(writer);
+  }
+
+  factory BlurSettings.readFrom(BinaryReader reader) {
+    return BlurSettings(
+      strength: ParameterSettings.readFrom(reader),
+      radius: ParameterSettings.readFrom(reader),
+    );
+  }
+
+  factory BlurSettings.fromDynamic(Object? value) {
+    final map = asBrushMap(value);
+    return BlurSettings(
+      strength: readParameter(map, BlurKeys.strength, fallbackValue: 0.75),
+      radius: readParameter(map, BlurKeys.radius, fallbackValue: 0.45),
+    );
+  }
+}
+
 class AirbrushSettings {
   const AirbrushSettings({
     this.enabled = false,

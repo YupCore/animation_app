@@ -50,4 +50,43 @@ void main() {
       BrushType.texture,
     );
   });
+
+  test('blur tool selects toolbar item and transparent blur brush', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.droplet);
+
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.droplet,
+    );
+    final settings = container.read(rightPanelBrushControllerProvider).settings;
+    expect(settings.type, BrushType.blur);
+    expect(settings.color.a, 0.0);
+    expect(settings.blur.strength.baseValue, closeTo(0.75, 0.0001));
+    expect(settings.blur.radius.baseValue, closeTo(0.45, 0.0001));
+  });
+
+  test('paint tool restores prior paint settings after blur tool', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    await container
+        .read(rightPanelBrushControllerProvider.notifier)
+        .applySettings(const BrushSettings(type: BrushType.texture));
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.droplet);
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
+
+    expect(
+      container.read(rightPanelBrushControllerProvider).settings.type,
+      BrushType.texture,
+    );
+  });
 }

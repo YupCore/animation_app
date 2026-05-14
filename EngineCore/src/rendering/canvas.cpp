@@ -393,6 +393,7 @@ namespace AnimationAPP {
     bool Canvas::usesColorScratch() const
     {
         return m_brushSettings.type == BrushType::Smudge ||
+               m_brushSettings.type == BrushType::Blur ||
                !m_brushSettings.colorDynamics.isDefault() ||
                !m_brushSettings.colorMix.isDefault();
     }
@@ -400,6 +401,7 @@ namespace AnimationAPP {
     bool Canvas::samplesCanvasColor() const
     {
         return m_brushSettings.type == BrushType::Smudge ||
+               m_brushSettings.type == BrushType::Blur ||
                !m_brushSettings.colorMix.isDefault();
     }
 
@@ -1165,8 +1167,10 @@ namespace AnimationAPP {
             std::abs(m_brushSettings.colorMix.mix.baseValue) > 0.001f ||
             m_brushSettings.colorMix.pressureDarken ||
             m_brushSettings.colorMix.pressureMix;
-        const bool hasSmudgeSampling = m_brushSettings.type == BrushType::Smudge;
-        const bool allowsFadeRerender = !hasColorMixSampling && !hasSmudgeSampling;
+        const bool hasLiveCanvasSampling =
+            m_brushSettings.type == BrushType::Smudge ||
+            m_brushSettings.type == BrushType::Blur;
+        const bool allowsFadeRerender = !hasColorMixSampling && !hasLiveCanvasSampling;
 
         // Cache fade-out need for Conditional Single Storage optimization.
         m_needsFadeOut = allowsFadeRerender &&
@@ -1338,36 +1342,49 @@ namespace AnimationAPP {
                     m_brushSettings.colorMix.pressureDarken),
                 0.0f,
                 1.0f);
-            smudgePickup = std::clamp(
-                m_brushSettings.smudge.pickup.compute(
-                    getInputValue(m_brushSettings.smudge.pickup.source, pressure, speed, tiltMag)),
-                0.0f,
-                1.0f);
-            smudgeLength = std::clamp(
-                m_brushSettings.smudge.length.compute(
-                    getInputValue(m_brushSettings.smudge.length.source, pressure, speed, tiltMag)),
-                0.0f,
-                1.0f);
-            smudgeRadius = std::clamp(
-                m_brushSettings.smudge.radius.compute(
-                    getInputValue(m_brushSettings.smudge.radius.source, pressure, speed, tiltMag)),
-                0.0f,
-                1.0f);
-            smudgeColorBlend = std::clamp(
-                m_brushSettings.smudge.colorBlend.compute(
-                    getInputValue(m_brushSettings.smudge.colorBlend.source, pressure, speed, tiltMag)),
-                0.0f,
-                1.0f);
-            smudgeTransparency = std::clamp(
-                m_brushSettings.smudge.transparency.compute(
-                    getInputValue(m_brushSettings.smudge.transparency.source, pressure, speed, tiltMag)),
-                -1.0f,
-                1.0f);
-            smudgeBucket = std::clamp(
-                m_brushSettings.smudge.bucket.compute(
-                    getInputValue(m_brushSettings.smudge.bucket.source, pressure, speed, tiltMag)),
-                0.0f,
-                255.0f);
+            if (m_brushSettings.type == BrushType::Blur) {
+                smudgePickup = std::clamp(
+                    m_brushSettings.blur.strength.compute(
+                        getInputValue(m_brushSettings.blur.strength.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    1.0f);
+                smudgeRadius = std::clamp(
+                    m_brushSettings.blur.radius.compute(
+                        getInputValue(m_brushSettings.blur.radius.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    1.0f);
+            } else {
+                smudgePickup = std::clamp(
+                    m_brushSettings.smudge.pickup.compute(
+                        getInputValue(m_brushSettings.smudge.pickup.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    1.0f);
+                smudgeLength = std::clamp(
+                    m_brushSettings.smudge.length.compute(
+                        getInputValue(m_brushSettings.smudge.length.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    1.0f);
+                smudgeRadius = std::clamp(
+                    m_brushSettings.smudge.radius.compute(
+                        getInputValue(m_brushSettings.smudge.radius.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    1.0f);
+                smudgeColorBlend = std::clamp(
+                    m_brushSettings.smudge.colorBlend.compute(
+                        getInputValue(m_brushSettings.smudge.colorBlend.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    1.0f);
+                smudgeTransparency = std::clamp(
+                    m_brushSettings.smudge.transparency.compute(
+                        getInputValue(m_brushSettings.smudge.transparency.source, pressure, speed, tiltMag)),
+                    -1.0f,
+                    1.0f);
+                smudgeBucket = std::clamp(
+                    m_brushSettings.smudge.bucket.compute(
+                        getInputValue(m_brushSettings.smudge.bucket.source, pressure, speed, tiltMag)),
+                    0.0f,
+                    255.0f);
+            }
             strokeDirection = glm::vec2(std::cos(strokeAngle), std::sin(strokeAngle));
             if (glm::dot(strokeDirection, strokeDirection) < 1e-6f) {
                 strokeDirection = glm::vec2(1.0f, 0.0f);
@@ -1467,7 +1484,8 @@ namespace AnimationAPP {
 
         // === Final stamp position with scatter ===
         glm::vec2 finalPos(position.x + scatterOffset.x, position.y + scatterOffset.y);
-        if (m_brushSettings.type == BrushType::Smudge) {
+        if (m_brushSettings.type == BrushType::Smudge ||
+            m_brushSettings.type == BrushType::Blur) {
             if (m_hasPreviousSmudgeDab) {
                 previousDabOffset = m_previousSmudgeDabPos - finalPos;
             }
@@ -2092,7 +2110,9 @@ namespace AnimationAPP {
             int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_dirtyMax.y - m_dirtyMin.y)));
 
             if (samplesCanvasColor()) {
-                const bool liveSmudge = m_brushSettings.type == BrushType::Smudge;
+                const bool liveCanvasSamplingBrush =
+                    m_brushSettings.type == BrushType::Smudge ||
+                    m_brushSettings.type == BrushType::Blur;
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =
                         m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
@@ -2115,12 +2135,13 @@ namespace AnimationAPP {
                     }
 
                     clearScratchRect(stampScX, stampScY, stampScW, stampScH);
-                    if (liveSmudge && m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
+                    if (m_brushSettings.type == BrushType::Smudge &&
+                        m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
                         updateMyPaintSmudgeBucket(stampData);
                         m_scratch->bind();
                     }
                     renderBrushInstances(stampData, wordsPerStamp, 1, m_projection);
-                    if (liveSmudge) {
+                    if (liveCanvasSamplingBrush) {
                         compositeScratchOverLive(stampScX, stampScY, stampScW, stampScH);
                     } else {
                         compositeToCanvas(stampScX, stampScY, stampScW, stampScH);

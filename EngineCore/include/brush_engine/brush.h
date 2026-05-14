@@ -81,6 +81,7 @@ enum class BrushType {
   Standard, // Procedural Circle (current)
   Texture,  // Bitmap Mask
   Smudge,   // Canvas-sampling smudge brush
+  Blur,     // Canvas-sampling local blur brush
 };
 
 enum class SmudgeMode : int {
@@ -394,6 +395,30 @@ struct SmudgeSettings {
     }
     archive(self.pickup, self.length, self.radius, self.colorBlend,
             self.transparency, self.bucket);
+  }
+};
+
+/**
+ * @brief Blur settings for invisible canvas-filter brush behavior
+ */
+struct BlurSettings {
+  friend zpp::serializer::access;
+
+  ParameterSettings strength; // Blend amount from source color to blurred color
+  ParameterSettings radius;   // Local blur footprint relative to dab size
+
+  BlurSettings()
+      : strength(0.75f, InputSource::Constant),
+        radius(0.45f, InputSource::Constant) {}
+
+  bool isDefault() const {
+    return std::abs(strength.baseValue - 0.75f) < 0.001f &&
+           std::abs(radius.baseValue - 0.45f) < 0.001f;
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.strength, self.radius);
   }
 };
 
@@ -737,6 +762,7 @@ struct BrushSettings {
   ColorDynamics colorDynamics;
   ColorMixSettings colorMix;
   SmudgeSettings smudge;
+  BlurSettings blur;
 
   // === Airbrush ===
   AirbrushSettings airbrush;
@@ -827,6 +853,7 @@ struct BrushSettings {
         self.colorDynamics,
         self.colorMix,
         self.smudge,
+        self.blur,
         self.airbrush,
         self.precision);
 

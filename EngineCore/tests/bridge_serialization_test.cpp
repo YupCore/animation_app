@@ -67,6 +67,10 @@ bool Decode(const std::uint8_t* payload,
 } // namespace
 
 TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
+    EXPECT_EQ(static_cast<int>(BrushType::Standard), 0);
+    EXPECT_EQ(static_cast<int>(BrushType::Texture), 1);
+    EXPECT_EQ(static_cast<int>(BrushType::Smudge), 2);
+    EXPECT_EQ(static_cast<int>(BrushType::Blur), 3);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Smear), 0);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Dull), 1);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Blender), 2);
@@ -116,6 +120,8 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
     source.smudge.transparency = ParameterSettings(0.25f, InputSource::Speed);
     source.smudge.bucket = ParameterSettings(17.0f, InputSource::Constant);
+    source.blur.strength = ParameterSettings(0.75f, InputSource::Pressure);
+    source.blur.radius = ParameterSettings(0.5f, InputSource::Speed);
     source.color = {0.2f, 0.4f, 0.6f, 0.9f};
     source.smoothing = 0.33f;
     source.sizeFade.forceFadeOut = true;
@@ -167,6 +173,10 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_FLOAT_EQ(decoded.smudge.transparency.baseValue, source.smudge.transparency.baseValue);
     EXPECT_EQ(decoded.smudge.transparency.source, source.smudge.transparency.source);
     EXPECT_FLOAT_EQ(decoded.smudge.bucket.baseValue, source.smudge.bucket.baseValue);
+    EXPECT_FLOAT_EQ(decoded.blur.strength.baseValue, source.blur.strength.baseValue);
+    EXPECT_EQ(decoded.blur.strength.source, source.blur.strength.source);
+    EXPECT_FLOAT_EQ(decoded.blur.radius.baseValue, source.blur.radius.baseValue);
+    EXPECT_EQ(decoded.blur.radius.source, source.blur.radius.source);
     EXPECT_FLOAT_EQ(decoded.color.x, source.color.x);
     EXPECT_FLOAT_EQ(decoded.color.y, source.color.y);
     EXPECT_FLOAT_EQ(decoded.color.z, source.color.z);

@@ -3,6 +3,13 @@ import 'package:animation_app/shared/engine/brush_settings/brush_settings_codec.
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('BrushType values stay bridge-stable', () {
+    expect(BrushType.standard.value, 0);
+    expect(BrushType.texture.value, 1);
+    expect(BrushType.smudge.value, 2);
+    expect(BrushType.blur.value, 3);
+  });
+
   test('BrushSettings parses C++-style payload shape', () {
     final map = <String, dynamic>{
       'name': 'Hard Round',
@@ -26,6 +33,10 @@ void main() {
         'transparency': <String, dynamic>{'baseValue': 0.25, 'source': 2},
         'bucket': <String, dynamic>{'baseValue': 42.0, 'source': 0},
       },
+      'blur': <String, dynamic>{
+        'strength': <String, dynamic>{'baseValue': 0.75, 'source': 1},
+        'radius': <String, dynamic>{'baseValue': 0.5, 'source': 2},
+      },
     };
 
     final settings = BrushSettings.fromMap(map);
@@ -41,6 +52,10 @@ void main() {
     expect(settings.smudge.transparency.baseValue, closeTo(0.25, 0.0001));
     expect(settings.smudge.transparency.source, InputSource.speed);
     expect(settings.smudge.bucket.baseValue, closeTo(42.0, 0.0001));
+    expect(settings.blur.strength.baseValue, closeTo(0.75, 0.0001));
+    expect(settings.blur.strength.source, InputSource.pressure);
+    expect(settings.blur.radius.baseValue, closeTo(0.5, 0.0001));
+    expect(settings.blur.radius.source, InputSource.speed);
     expect(settings.dabShape, DabShape.superellipse);
     expect(settings.density, closeTo(0.9, 0.0001));
     expect(settings.randomness, closeTo(0.2, 0.0001));
@@ -147,6 +162,7 @@ void main() {
     expect(reencoded['size_fade'], encoded['size_fade']);
     expect(reencoded['opacity_fade'], encoded['opacity_fade']);
     expect(reencoded['smudge'], encoded['smudge']);
+    expect(reencoded['blur'], encoded['blur']);
   });
 }
 

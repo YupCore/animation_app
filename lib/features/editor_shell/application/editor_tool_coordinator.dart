@@ -22,6 +22,13 @@ class EditorToolCoordinator {
       return;
     }
 
+    if (tool == ToolId.droplet) {
+      await _ref
+          .read(rightPanelBrushControllerProvider.notifier)
+          .activateBlurTool();
+      return;
+    }
+
     if (tool == ToolId.brush) {
       await _ref
           .read(rightPanelBrushControllerProvider.notifier)
