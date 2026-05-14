@@ -39,6 +39,6 @@ namespace AnimationAPP {
 
 	// Constants for packed buffer
 	constexpr size_t PACKED_COVERAGE_STAMP_SIZE = 7;   // 7 uint32_t per coverage-only stamp
-	constexpr size_t PACKED_STAMP_SIZE = 12;            // 12 uint32_t per color/smudge stamp
+	constexpr size_t PACKED_STAMP_SIZE = 14;            // 14 uint32_t per color/smudge stamp
 
 } // namespace AnimationAPP

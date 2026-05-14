@@ -74,9 +74,12 @@ TEST(UtilitiesTest, PackRgba8AndStampLayoutStayStable)
         0.2f,
         0.8f,
         glm::vec2(1.0f, 0.0f),
+        glm::vec2(-4.0f, 2.0f),
+        0.25f,
+        12.0f,
         123u);
 
-    EXPECT_EQ(stamp.size(), 12u);
+    EXPECT_EQ(stamp.size(), AnimationAPP::PACKED_STAMP_SIZE);
 
     std::vector<uint32_t> coverageStamp;
     AnimationAPP::Utilities::pushPackedCoverageStamp(

@@ -66,6 +66,8 @@ class BrushControlSpecs {
     'smudge.length.baseValue': NumericFieldSpec(min: 0, max: 1),
     'smudge.radius.baseValue': NumericFieldSpec(min: 0, max: 1),
     'smudge.colorBlend.baseValue': NumericFieldSpec(min: 0, max: 1),
+    'smudge.transparency.baseValue': NumericFieldSpec(min: -1, max: 1),
+    'smudge.bucket.baseValue': NumericFieldSpec(min: 0, max: 255),
 
     // Fade
     'sizeFade.start': NumericFieldSpec(min: 0.01, max: 2),

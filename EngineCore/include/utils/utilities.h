@@ -224,8 +224,13 @@ namespace AnimationAPP
             float smudgePickup, float smudgeLength,
             float smudgeRadius, float smudgeColorBlend,
             const glm::vec2& strokeDirection,
+            const glm::vec2& previousDabOffset = glm::vec2(0.0f),
+            float smudgeTransparency = 0.0f,
+            float smudgeBucket = 0.0f,
             std::uint16_t seed14 = 0u)
         {
+            const float safeSize = std::max(1.0f, std::abs(size));
+            const glm::vec2 normalizedPreviousOffset = previousDabOffset / safeSize;
             buffer.push_back(floatToUint(position.x));
             buffer.push_back(floatToUint(position.y));
             buffer.push_back(floatToUint(size));
@@ -238,6 +243,8 @@ namespace AnimationAPP
             buffer.push_back(packUnorms(smudgePickup, smudgeLength));
             buffer.push_back(packUnorms(smudgeRadius, smudgeColorBlend));
             buffer.push_back(packSnorm2x16(strokeDirection.x, strokeDirection.y));
+            buffer.push_back(packSnorm2x16(normalizedPreviousOffset.x, normalizedPreviousOffset.y));
+            buffer.push_back(packUnorms((smudgeTransparency + 1.0f) * 0.5f, smudgeBucket / 255.0f));
         }
 
         inline void pushPackedCoverageStamp(

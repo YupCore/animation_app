@@ -67,6 +67,13 @@ bool Decode(const std::uint8_t* payload,
 } // namespace
 
 TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
+    EXPECT_EQ(static_cast<int>(SmudgeMode::Smear), 0);
+    EXPECT_EQ(static_cast<int>(SmudgeMode::Dull), 1);
+    EXPECT_EQ(static_cast<int>(SmudgeMode::Blender), 2);
+    EXPECT_EQ(static_cast<int>(SmudgeMode::KritaSmear), 3);
+    EXPECT_EQ(static_cast<int>(SmudgeMode::KritaDull), 4);
+    EXPECT_EQ(static_cast<int>(SmudgeMode::MyPaintClassic), 5);
+
     BrushSettings source;
     source.name = "RoundTrip";
     source.blendMode = BlendMode::Overlay;
@@ -102,11 +109,13 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.maskingBrush.enabled = true;
     source.maskingBrush.useMasterSize = false;
     source.maskingBrush.pressureRotation = true;
-    source.smudge.mode = SmudgeMode::Blender;
+    source.smudge.mode = SmudgeMode::MyPaintClassic;
     source.smudge.pickup = ParameterSettings(0.8f, InputSource::Pressure);
     source.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
     source.smudge.radius = ParameterSettings(0.35f, InputSource::Constant);
     source.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
+    source.smudge.transparency = ParameterSettings(0.25f, InputSource::Speed);
+    source.smudge.bucket = ParameterSettings(17.0f, InputSource::Constant);
     source.color = {0.2f, 0.4f, 0.6f, 0.9f};
     source.smoothing = 0.33f;
     source.sizeFade.forceFadeOut = true;
@@ -155,6 +164,9 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_FLOAT_EQ(decoded.smudge.length.baseValue, source.smudge.length.baseValue);
     EXPECT_FLOAT_EQ(decoded.smudge.radius.baseValue, source.smudge.radius.baseValue);
     EXPECT_FLOAT_EQ(decoded.smudge.colorBlend.baseValue, source.smudge.colorBlend.baseValue);
+    EXPECT_FLOAT_EQ(decoded.smudge.transparency.baseValue, source.smudge.transparency.baseValue);
+    EXPECT_EQ(decoded.smudge.transparency.source, source.smudge.transparency.source);
+    EXPECT_FLOAT_EQ(decoded.smudge.bucket.baseValue, source.smudge.bucket.baseValue);
     EXPECT_FLOAT_EQ(decoded.color.x, source.color.x);
     EXPECT_FLOAT_EQ(decoded.color.y, source.color.y);
     EXPECT_FLOAT_EQ(decoded.color.z, source.color.z);

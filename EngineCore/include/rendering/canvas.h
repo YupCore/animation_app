@@ -170,11 +170,16 @@ private:
     std::shared_ptr<TypedUniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
 
     std::shared_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
+    std::shared_ptr<Framebuffer> m_smudgeStateA;
+    std::shared_ptr<Framebuffer> m_smudgeStateB;
+    Framebuffer* m_smudgeStateRead = nullptr;
+    Framebuffer* m_smudgeStateWrite = nullptr;
 
     BrushSettings m_brushSettings;
 
     std::shared_ptr<Shader> m_brushShader;
     std::shared_ptr<Shader> m_compositeShader;
+    std::shared_ptr<Shader> m_smudgeStateShader;
 
     std::vector<StrokePoint> m_currentStroke;
     std::deque<StrokePoint> m_inputHistory; // For weighted smoothing
@@ -210,6 +215,9 @@ private:
         float smudgeLength;
         float smudgeRadius;
         float smudgeColorBlend;
+        float smudgeTransparency;
+        float smudgeBucket;
+        glm::vec2 previousDabOffset;
         glm::vec2 strokeDirection;
         std::uint16_t seed;
         float distance;     // From stroke start
@@ -239,6 +247,8 @@ private:
     double m_nextTimedDabTime = 0.0;                    // Next scheduled timed dab timestamp
     StrokePoint m_lastStrokePoint;                      // Last stroke point for airbrush accumulation
     bool m_hasMovementSinceTimedDab = false;
+    glm::vec2 m_previousSmudgeDabPos = glm::vec2(0.0f);
+    bool m_hasPreviousSmudgeDab = false;
 
     bool m_isDrawing;
     
@@ -275,7 +285,7 @@ private:
     std::shared_ptr<Mesh> m_quadMesh;
     std::shared_ptr<Mesh> m_colorQuadMesh;
     std::shared_ptr<Mesh> m_screenMesh;
-    std::vector<uint32_t> m_instanceData;  // Packed instance buffer (7 or 12 uint32_t per instance)
+    std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
     
     // Helper to get or load a brush texture
     std::shared_ptr<Texture2D> getBrushTexture(const std::string& path);
@@ -291,6 +301,9 @@ private:
     bool usesColorScratch() const;
     bool samplesCanvasColor() const;
     bool ensureScratchFormat(bool storesColor);
+    bool ensureSmudgeStateTargets();
+    void clearSmudgeStateTargets();
+    void updateMyPaintSmudgeBucket(const uint32_t* instanceWords);
     
     void renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
     void compositeToCanvas(int scX, int scY, int scW, int scH);

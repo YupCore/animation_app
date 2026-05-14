@@ -66,9 +66,16 @@ void main() {
       ),
       opacity: ParameterSettings(baseValue: 0.7),
       smudge: SmudgeSettings(
-        mode: SmudgeMode.blender,
+        mode: SmudgeMode.myPaintClassic,
         pickup: ParameterSettings(baseValue: 0.8, source: InputSource.pressure),
         length: ParameterSettings(baseValue: 0.4),
+        radius: ParameterSettings(baseValue: 0.35),
+        colorBlend: ParameterSettings(baseValue: 0.9),
+        transparency: ParameterSettings(
+          baseValue: 0.25,
+          source: InputSource.speed,
+        ),
+        bucket: ParameterSettings(baseValue: 17.0),
       ),
       color: BrushColor(r: 0.2, g: 0.4, b: 0.6, a: 0.9),
       smoothing: 0.5,
@@ -100,6 +107,26 @@ void main() {
     expect(
       decoded.smudge.length.baseValue,
       closeTo(source.smudge.length.baseValue, 0.0001),
+    );
+    expect(
+      decoded.smudge.radius.baseValue,
+      closeTo(source.smudge.radius.baseValue, 0.0001),
+    );
+    expect(
+      decoded.smudge.colorBlend.baseValue,
+      closeTo(source.smudge.colorBlend.baseValue, 0.0001),
+    );
+    expect(
+      decoded.smudge.transparency.baseValue,
+      closeTo(source.smudge.transparency.baseValue, 0.0001),
+    );
+    expect(
+      decoded.smudge.transparency.source,
+      source.smudge.transparency.source,
+    );
+    expect(
+      decoded.smudge.bucket.baseValue,
+      closeTo(source.smudge.bucket.baseValue, 0.0001),
     );
     expect(decoded.color.r, closeTo(source.color.r, 0.0001));
     expect(decoded.color.g, closeTo(source.color.g, 0.0001));

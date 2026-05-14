@@ -38,9 +38,14 @@ namespace AnimationAPP {
         , m_workDest(std::exchange(other.m_workDest, nullptr))
         , m_brushSettingsUBO(std::exchange(other.m_brushSettingsUBO, nullptr))
         , m_noiseMap(std::move(other.m_noiseMap))
+        , m_smudgeStateA(std::move(other.m_smudgeStateA))
+        , m_smudgeStateB(std::move(other.m_smudgeStateB))
+        , m_smudgeStateRead(std::exchange(other.m_smudgeStateRead, nullptr))
+        , m_smudgeStateWrite(std::exchange(other.m_smudgeStateWrite, nullptr))
         , m_brushSettings(other.m_brushSettings)
         , m_brushShader(std::move(other.m_brushShader))
         , m_compositeShader(std::move(other.m_compositeShader))
+        , m_smudgeStateShader(std::move(other.m_smudgeStateShader))
         , m_currentStroke(std::move(other.m_currentStroke))
         , m_backupPixels(std::move(other.m_backupPixels))
         , m_backupValid(std::exchange(other.m_backupValid, false))
@@ -63,6 +68,8 @@ namespace AnimationAPP {
         , m_finishingStroke(std::exchange(other.m_finishingStroke, false))
         , m_nextTimedDabTime(std::exchange(other.m_nextTimedDabTime, 0.0))
         , m_hasMovementSinceTimedDab(std::exchange(other.m_hasMovementSinceTimedDab, false))
+        , m_previousSmudgeDabPos(std::exchange(other.m_previousSmudgeDabPos, glm::vec2(0.0f)))
+        , m_hasPreviousSmudgeDab(std::exchange(other.m_hasPreviousSmudgeDab, false))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
@@ -85,9 +92,14 @@ namespace AnimationAPP {
             m_workDest = std::exchange(other.m_workDest, nullptr);
             m_brushSettingsUBO = std::exchange(other.m_brushSettingsUBO, nullptr);
             m_noiseMap = std::move(other.m_noiseMap);
+            m_smudgeStateA = std::move(other.m_smudgeStateA);
+            m_smudgeStateB = std::move(other.m_smudgeStateB);
+            m_smudgeStateRead = std::exchange(other.m_smudgeStateRead, nullptr);
+            m_smudgeStateWrite = std::exchange(other.m_smudgeStateWrite, nullptr);
             m_brushSettings = other.m_brushSettings;
             m_brushShader = std::move(other.m_brushShader);
             m_compositeShader = std::move(other.m_compositeShader);
+            m_smudgeStateShader = std::move(other.m_smudgeStateShader);
             m_currentStroke = std::move(other.m_currentStroke);
             m_backupPixels = std::move(other.m_backupPixels);
             m_backupValid = std::exchange(other.m_backupValid, false);
@@ -110,6 +122,8 @@ namespace AnimationAPP {
             m_finishingStroke = std::exchange(other.m_finishingStroke, false);
             m_nextTimedDabTime = std::exchange(other.m_nextTimedDabTime, 0.0);
             m_hasMovementSinceTimedDab = std::exchange(other.m_hasMovementSinceTimedDab, false);
+            m_previousSmudgeDabPos = std::exchange(other.m_previousSmudgeDabPos, glm::vec2(0.0f));
+            m_hasPreviousSmudgeDab = std::exchange(other.m_hasPreviousSmudgeDab, false);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
@@ -265,6 +279,10 @@ namespace AnimationAPP {
         m_cleanSource = m_bufferA.get();
         m_workDest = m_bufferB.get();
         m_scratchStoresColor = false;
+        m_smudgeStateA.reset();
+        m_smudgeStateB.reset();
+        m_smudgeStateRead = nullptr;
+        m_smudgeStateWrite = nullptr;
         m_width = width;
         m_height = height;
         m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
@@ -299,27 +317,35 @@ namespace AnimationAPP {
         m_bufferA.reset();
         m_bufferB.reset();
         m_noiseMap.reset();
+        m_smudgeStateA.reset();
+        m_smudgeStateB.reset();
         m_brushShader.reset();
         m_compositeShader.reset();
-        
+        m_smudgeStateShader.reset();
+
         m_cleanSource = nullptr;
         m_workDest = nullptr;
+        m_smudgeStateRead = nullptr;
+        m_smudgeStateWrite = nullptr;
     }
 
     bool Canvas::initializeShaders()
     {
         m_brushShader = std::make_shared<Shader>();
         m_compositeShader = std::make_shared<Shader>();
+        m_smudgeStateShader = std::make_shared<Shader>();
 
         m_brushShader->setName("BrushShader");
         m_compositeShader->setName("CompositeShader");
+        m_smudgeStateShader->setName("SmudgeStateShader");
 
-        std::string compositeVertSrc, brushVertSrc, compositeFragSrc, brushFragSrc;
+        std::string compositeVertSrc, brushVertSrc, compositeFragSrc, brushFragSrc, smudgeStateFragSrc;
 
         if (!Utilities::LoadString("assets/shaders/composite.vert", compositeVertSrc) ||
             !Utilities::LoadString("assets/shaders/composite.frag", compositeFragSrc) ||
             !Utilities::LoadString("assets/shaders/brush.vert", brushVertSrc) ||
-            !Utilities::LoadString("assets/shaders/brush.frag", brushFragSrc))
+            !Utilities::LoadString("assets/shaders/brush.frag", brushFragSrc) ||
+            !Utilities::LoadString("assets/shaders/smudge_state.frag", smudgeStateFragSrc))
         {
             ENGINE_LOG("Failed to load shader source files");
             return false;
@@ -340,10 +366,19 @@ namespace AnimationAPP {
             return false;
         }
 
+        if (!m_smudgeStateShader->loadFromSource(compositeVertSrc, smudgeStateFragSrc)) {
+            ENGINE_LOG("Failed to compile SMUDGE STATE shader");
+            return false;
+        }
+
         GLuint compositeBlockIndex = glGetUniformBlockIndex(m_compositeShader->getID(), "bufferBrushSettings");
         if (compositeBlockIndex != GL_INVALID_INDEX) {
             glUniformBlockBinding(m_compositeShader->getID(), compositeBlockIndex, 0);
         }
+
+        m_smudgeStateShader->use();
+        m_smudgeStateShader->setInt("uPreviousSmudgeState", 7);
+        m_smudgeStateShader->setInt("uCanvasState", 6);
 
         return true;
     }
@@ -399,6 +434,95 @@ namespace AnimationAPP {
         return true;
     }
 
+    bool Canvas::ensureSmudgeStateTargets()
+    {
+        if (m_smudgeStateA && m_smudgeStateA->isValid() &&
+            m_smudgeStateB && m_smudgeStateB->isValid()) {
+            return true;
+        }
+
+        m_smudgeStateA = std::make_shared<Framebuffer>();
+        m_smudgeStateB = std::make_shared<Framebuffer>();
+        if (!m_smudgeStateA->create("SmudgeStateA", 256, 1, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE) ||
+            !m_smudgeStateB->create("SmudgeStateB", 256, 1, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+            ENGINE_LOG("Canvas::ensureSmudgeStateTargets - Failed to create smudge state targets");
+            m_smudgeStateA.reset();
+            m_smudgeStateB.reset();
+            m_smudgeStateRead = nullptr;
+            m_smudgeStateWrite = nullptr;
+            return false;
+        }
+
+        m_smudgeStateRead = m_smudgeStateA.get();
+        m_smudgeStateWrite = m_smudgeStateB.get();
+        clearSmudgeStateTargets();
+        return true;
+    }
+
+    void Canvas::clearSmudgeStateTargets()
+    {
+        if (m_smudgeStateA && m_smudgeStateA->isValid()) {
+            m_smudgeStateA->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        }
+        if (m_smudgeStateB && m_smudgeStateB->isValid()) {
+            m_smudgeStateB->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        }
+        m_smudgeStateRead = m_smudgeStateA.get();
+        m_smudgeStateWrite = m_smudgeStateB.get();
+    }
+
+    void Canvas::updateMyPaintSmudgeBucket(const uint32_t* instanceWords)
+    {
+        if (!instanceWords || !ensureSmudgeStateTargets() || !m_smudgeStateShader ||
+            !m_smudgeStateRead || !m_smudgeStateWrite || !m_screenMesh) {
+            return;
+        }
+
+        float stampX = 0.0f;
+        float stampY = 0.0f;
+        float stampSize = 0.0f;
+        std::memcpy(&stampX, instanceWords, sizeof(float));
+        std::memcpy(&stampY, instanceWords + 1, sizeof(float));
+        std::memcpy(&stampSize, instanceWords + 2, sizeof(float));
+
+        const uint32_t pickupLength = instanceWords[9];
+        const uint32_t radiusBlend = instanceWords[10];
+        const uint32_t transparencyBucket = instanceWords[13];
+        const float smudgeLength = static_cast<float>(pickupLength & 0xFFFFu) / 65535.0f;
+        const float smudgeRadius = static_cast<float>((radiusBlend >> 16u) & 0xFFFFu) / 65535.0f;
+        const float smudgeTransparency =
+            (static_cast<float>((transparencyBucket >> 16u) & 0xFFFFu) / 65535.0f) * 2.0f - 1.0f;
+        const int smudgeBucket = std::clamp(
+            static_cast<int>(std::round((static_cast<float>(transparencyBucket & 0xFFFFu) / 65535.0f) * 255.0f)),
+            0,
+            255);
+
+        m_smudgeStateWrite->bind();
+        glDisable(GL_BLEND);
+
+        m_smudgeStateShader->use();
+        m_smudgeStateShader->setVec2(
+            "uCanvasTexelSize",
+            m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
+            m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
+        m_smudgeStateShader->setVec2("uStampCenter", stampX, stampY);
+        m_smudgeStateShader->setFloat("uStampSize", stampSize);
+        m_smudgeStateShader->setFloat("uSmudgeLength", smudgeLength);
+        m_smudgeStateShader->setFloat("uSmudgeRadius", smudgeRadius);
+        m_smudgeStateShader->setFloat("uSmudgeTransparency", smudgeTransparency);
+        m_smudgeStateShader->setInt("uBucketIndex", smudgeBucket);
+
+        glActiveTexture(GL_TEXTURE6);
+        m_workDest->getColorTexture()->bind(6);
+        glActiveTexture(GL_TEXTURE7);
+        m_smudgeStateRead->getColorTexture()->bind(7);
+
+        m_screenMesh->draw(GL_TRIANGLE_STRIP, 4);
+
+        setupBrushBlendState();
+        std::swap(m_smudgeStateRead, m_smudgeStateWrite);
+    }
+
     void Canvas::createMesh()
     {
         m_quadMesh = std::make_shared<Mesh>();
@@ -410,7 +534,7 @@ namespace AnimationAPP {
         m_screenMesh->setName("ScreenMesh");
         
         // ============================================================================
-        // PACKED INSTANCE BUFFER (48 bytes / 12 uint32_t per instance)
+        // PACKED INSTANCE BUFFER (56 bytes / 14 uint32_t per instance)
         // ============================================================================
         // Layout:
         //   [0-1]  Position.xy         (vec2 as 2 floats)
@@ -424,6 +548,8 @@ namespace AnimationAPP {
         //   [9]    SmudgePickupLength  (pickup[16] | length[16])
         //   [10]   SmudgeRadiusBlend   (radius[16] | colorBlend[16])
         //   [11]   StrokeDirection     (snorm16 x/y)
+        //   [12]   PreviousDabOffset   (snorm16 x/y, normalized by stamp size)
+        //   [13]   SmudgeAlphaBucket   (transparency[16] | bucket[16])
         // ============================================================================
 
         constexpr std::size_t coverageStride = PACKED_COVERAGE_STAMP_SIZE * sizeof(uint32_t);  // 28 bytes
@@ -436,7 +562,7 @@ namespace AnimationAPP {
             {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(6 * sizeof(uint32_t)), 1}
         };
 
-        constexpr std::size_t stride = PACKED_STAMP_SIZE * sizeof(uint32_t);  // 48 bytes
+        constexpr std::size_t stride = PACKED_STAMP_SIZE * sizeof(uint32_t);  // 56 bytes
         std::vector<VertexAttribute> instanceAttribs{
             // Position (vec2 as 2 floats) - loc 0
             {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
@@ -459,7 +585,11 @@ namespace AnimationAPP {
             // SmudgeRadiusBlend (uint unorm16 pair) - loc 9
             {9, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(10 * sizeof(uint32_t)), 1},
             // StrokeDirection (uint snorm16 pair) - loc 10
-            {10, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(11 * sizeof(uint32_t)), 1}
+            {10, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(11 * sizeof(uint32_t)), 1},
+            // PreviousDabOffset (uint snorm16 pair) - loc 11
+            {11, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(12 * sizeof(uint32_t)), 1},
+            // SmudgeAlphaBucket (uint unorm16 pair) - loc 12
+            {12, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(13 * sizeof(uint32_t)), 1}
 		};
         
         // Initialize with empty capacity
@@ -488,6 +618,7 @@ namespace AnimationAPP {
             m_brushShader->setInt("uMaskBrushTip", 2);
             m_brushShader->setInt("uMaskBrushTipArray", 3);
             m_brushShader->setInt("uCanvasState", 6);
+            m_brushShader->setInt("uSmudgeState", 7);
             m_brushShader->setInt("uSmudgeMode", static_cast<int>(m_brushSettings.smudge.mode));
         }
         if (m_compositeShader) {
@@ -774,6 +905,12 @@ namespace AnimationAPP {
             glActiveTexture(GL_TEXTURE6);
             m_workDest->getColorTexture()->bind(6);
         }
+        if (m_brushSettings.type == BrushType::Smudge &&
+            m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic &&
+            ensureSmudgeStateTargets()) {
+            glActiveTexture(GL_TEXTURE7);
+            m_smudgeStateRead->getColorTexture()->bind(7);
+        }
 
         // === Main brush texture binding ===
         bool useTextureArray = (m_brushSettings.brushTextureArray != nullptr && 
@@ -976,6 +1113,8 @@ namespace AnimationAPP {
         m_hasMovementSinceTimedDab = false;
         m_lastRenderedStamp = 0;   // Reset for Conditional Single Storage
         m_needsFadeOut = false;
+        m_hasPreviousSmudgeDab = false;
+        m_previousSmudgeDabPos = glm::vec2(0.0f);
         // Reset dirty rect to invalid state
         m_dirtyMin = glm::vec2(static_cast<float>(m_width), static_cast<float>(m_height));
         m_dirtyMax = glm::vec2(0.0f, 0.0f);
@@ -991,6 +1130,16 @@ namespace AnimationAPP {
             ENGINE_LOG("Canvas::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
+        if (m_brushSettings.type == BrushType::Smudge &&
+            m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
+            if (!ensureSmudgeStateTargets()) {
+                ENGINE_LOG("Canvas::beginStroke - Smudge state setup failed");
+                return;
+            }
+            clearSmudgeStateTargets();
+        }
+        m_hasPreviousSmudgeDab = false;
+        m_previousSmudgeDabPos = point.position;
 
         m_cleanSource->bind(false, GL_READ_FRAMEBUFFER);
         m_workDest->bind(false, GL_DRAW_FRAMEBUFFER);
@@ -1149,6 +1298,9 @@ namespace AnimationAPP {
         float smudgeLength = 0.0f;
         float smudgeRadius = 0.0f;
         float smudgeColorBlend = 1.0f;
+        float smudgeTransparency = 0.0f;
+        float smudgeBucket = 0.0f;
+        glm::vec2 previousDabOffset(0.0f);
         glm::vec2 strokeDirection(1.0f, 0.0f);
 
         if (m_scratchStoresColor) {
@@ -1206,6 +1358,16 @@ namespace AnimationAPP {
                     getInputValue(m_brushSettings.smudge.colorBlend.source, pressure, speed, tiltMag)),
                 0.0f,
                 1.0f);
+            smudgeTransparency = std::clamp(
+                m_brushSettings.smudge.transparency.compute(
+                    getInputValue(m_brushSettings.smudge.transparency.source, pressure, speed, tiltMag)),
+                -1.0f,
+                1.0f);
+            smudgeBucket = std::clamp(
+                m_brushSettings.smudge.bucket.compute(
+                    getInputValue(m_brushSettings.smudge.bucket.source, pressure, speed, tiltMag)),
+                0.0f,
+                255.0f);
             strokeDirection = glm::vec2(std::cos(strokeAngle), std::sin(strokeAngle));
             if (glm::dot(strokeDirection, strokeDirection) < 1e-6f) {
                 strokeDirection = glm::vec2(1.0f, 0.0f);
@@ -1305,6 +1467,13 @@ namespace AnimationAPP {
 
         // === Final stamp position with scatter ===
         glm::vec2 finalPos(position.x + scatterOffset.x, position.y + scatterOffset.y);
+        if (m_brushSettings.type == BrushType::Smudge) {
+            if (m_hasPreviousSmudgeDab) {
+                previousDabOffset = m_previousSmudgeDabPos - finalPos;
+            }
+            m_previousSmudgeDabPos = finalPos;
+            m_hasPreviousSmudgeDab = true;
+        }
 
         // === Update dirty rect incrementally (avoids post-render loop) ===
         float radius = finalSize * 0.5f + 10.0f; // Padding for glow/sharpness
@@ -1451,6 +1620,9 @@ namespace AnimationAPP {
                 smudgeLength,
                 smudgeRadius,
                 smudgeColorBlend,
+                smudgeTransparency,
+                smudgeBucket,
+                previousDabOffset,
                 strokeDirection,
                 dabSeed,
                 distance
@@ -1470,6 +1642,8 @@ namespace AnimationAPP {
                     smudgePickup, smudgeLength,
                     smudgeRadius, smudgeColorBlend,
                     strokeDirection,
+                    previousDabOffset,
+                    smudgeTransparency, smudgeBucket,
                     dabSeed);
             } else {
                 Utilities::pushPackedCoverageStamp(
@@ -1568,7 +1742,7 @@ namespace AnimationAPP {
         }
 
         // Reserve memory to prevent stuttering from reallocations
-        // 7 or 12 uint32_t per stamp (packed format), typical stroke = 200 stamps
+        // Packed coverage or color/smudge stamp words, typical stroke = 200 stamps.
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
         const std::size_t reserveWordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
         if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
@@ -1888,6 +2062,8 @@ namespace AnimationAPP {
                         s.smudgePickup, s.smudgeLength,
                         s.smudgeRadius, s.smudgeColorBlend,
                         s.strokeDirection,
+                        s.previousDabOffset,
+                        s.smudgeTransparency, s.smudgeBucket,
                         s.seed);
                 } else {
                     Utilities::pushPackedCoverageStamp(m_instanceData,
@@ -1939,6 +2115,10 @@ namespace AnimationAPP {
                     }
 
                     clearScratchRect(stampScX, stampScY, stampScW, stampScH);
+                    if (liveSmudge && m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
+                        updateMyPaintSmudgeBucket(stampData);
+                        m_scratch->bind();
+                    }
                     renderBrushInstances(stampData, wordsPerStamp, 1, m_projection);
                     if (liveSmudge) {
                         compositeScratchOverLive(stampScX, stampScY, stampScW, stampScH);
@@ -2011,6 +2191,8 @@ namespace AnimationAPP {
                         stamp.smudgePickup, stamp.smudgeLength,
                         stamp.smudgeRadius, stamp.smudgeColorBlend,
                         stamp.strokeDirection,
+                        stamp.previousDabOffset,
+                        stamp.smudgeTransparency, stamp.smudgeBucket,
                         stamp.seed);
                 } else {
                     Utilities::pushPackedCoverageStamp(m_instanceData,
@@ -2066,6 +2248,8 @@ namespace AnimationAPP {
         // Reassign flip-flop pointers (resources already recreated by GLResourceManager)
         m_cleanSource = m_bufferA.get();
         m_workDest = m_bufferB.get();
+        m_smudgeStateRead = m_smudgeStateA.get();
+        m_smudgeStateWrite = m_smudgeStateB.get();
 
         // Rebind UBOs to shaders (uniform block bindings reset on shader recreate)
         bindShaderUBOs();

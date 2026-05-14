@@ -35,6 +35,8 @@ flat in vec2 vMixDarken;
 flat in vec2 vSmudgePickupLength;
 flat in vec2 vSmudgeRadiusBlend;
 flat in vec2 vStrokeDirection;
+flat in vec2 vPreviousDabOffset;
+flat in vec2 vSmudgeAlphaBucket;
 flat in float vInstanceSize;
 flat in vec2 vInstanceCenter;
 
@@ -54,6 +56,7 @@ uniform bool uMaskUseTextureArray;
 uniform int uMaskLayerCount;
 uniform int uMaskCompositeOp;
 uniform sampler2D uCanvasState;
+uniform sampler2D uSmudgeState;
 uniform int uBrushType;
 uniform int uSmudgeMode;
 uniform bool uScratchStoresColor;
@@ -124,6 +127,10 @@ vec3 unpremulOr(vec4 c, vec3 fallback) {
         return fallback;
     }
     return c.rgb / c.a;
+}
+
+vec3 sampleSmudgeColor(vec2 uv, vec3 fallback) {
+    return unpremulOr(sampleCanvasPremul(uv), fallback);
 }
 
 vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
@@ -201,9 +208,90 @@ vec3 sampleBlenderColor(vec2 texelSize, float lengthFactor, float radiusFactor, 
     sum += sampleCanvasPremul(fragUv + perp * radiusUv * 0.5);
     sum += sampleCanvasPremul(fragUv - perp * radiusUv * 0.5);
 
-    vec3 rgb = unpremulOr(sum / 8.5, fallback);
-    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
-    return mix(rgb, vec3(luma), 0.12 + 0.18 * clamp(radiusFactor, 0.0, 1.0));
+    return unpremulOr(sum / 8.5, fallback);
+}
+
+vec3 sampleKritaDullColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
+    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
+    vec2 centerUv = vInstanceCenter * texelSize;
+    vec2 radiusUv = sampleRadiusPx * texelSize;
+
+    vec4 sum = sampleCanvasPremul(centerUv) * 2.0;
+    sum += sampleCanvasPremul(centerUv + vec2(radiusUv.x, 0.0));
+    sum += sampleCanvasPremul(centerUv - vec2(radiusUv.x, 0.0));
+    sum += sampleCanvasPremul(centerUv + vec2(0.0, radiusUv.y));
+    sum += sampleCanvasPremul(centerUv - vec2(0.0, radiusUv.y));
+    sum += sampleCanvasPremul(centerUv + radiusUv * 0.7071);
+    sum += sampleCanvasPremul(centerUv - radiusUv * 0.7071);
+    sum += sampleCanvasPremul(centerUv + vec2(radiusUv.x, -radiusUv.y) * 0.7071);
+    sum += sampleCanvasPremul(centerUv + vec2(-radiusUv.x, radiusUv.y) * 0.7071);
+    return unpremulOr(sum / 10.0, fallback);
+}
+
+vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
+    float pickup = clamp(vSmudgePickupLength.x, 0.0, 1.0);
+    float lengthFactor = clamp(vSmudgePickupLength.y, 0.0, 1.0);
+    float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
+    float colorRate = clamp(vSmudgeRadiusBlend.y, 0.0, 1.0);
+    float brushAlpha = clamp(vPaintColor.a, 0.0, 1.0);
+
+    if (uSmudgeMode == 3) {
+        vec2 srcUv = gl_FragCoord.xy * uCanvasTexelSize + vPreviousDabOffset * uCanvasTexelSize;
+        vec3 smeared = sampleSmudgeColor(srcUv, canvasColor);
+        vec3 smudged = mix(canvasColor, smeared, pickup);
+        return vec4(mix(smudged, paintColor, colorRate * brushAlpha), 1.0);
+    }
+
+    if (uSmudgeMode == 4) {
+        vec3 dull = sampleKritaDullColor(uCanvasTexelSize, radiusFactor, canvasColor);
+        vec3 smudged = mix(canvasColor, dull, pickup);
+        return vec4(mix(smudged, paintColor, colorRate * brushAlpha), 1.0);
+    }
+
+    if (uSmudgeMode == 5) {
+        float bucketX = (clamp(round(vSmudgeAlphaBucket.y), 0.0, 255.0) + 0.5) / 256.0;
+        vec4 bucket = texture(uSmudgeState, vec2(bucketX, 0.5));
+        float smudgeFactor = pickup;
+        float brushFactor = (1.0 - smudgeFactor) * brushAlpha;
+        float alphaScale = clamp(brushFactor + smudgeFactor * bucket.a, 0.0, 1.0);
+        if (alphaScale <= 1e-5) {
+            return vec4(1.0, 0.0, 0.0, 0.0);
+        }
+        vec3 mixed = (smudgeFactor * bucket.rgb + brushFactor * paintColor) / alphaScale;
+        return vec4(clamp(mixed, 0.0, 1.0), alphaScale);
+    }
+
+    vec3 sampled;
+    if (uSmudgeMode == 1) {
+        sampled = sampleDullColor(
+            uCanvasTexelSize,
+            lengthFactor,
+            radiusFactor,
+            vStrokeDirection,
+            canvasColor);
+    } else if (uSmudgeMode == 2) {
+        sampled = sampleBlenderColor(
+            uCanvasTexelSize,
+            lengthFactor,
+            radiusFactor,
+            vStrokeDirection,
+            canvasColor);
+    } else {
+        sampled = sampleSmearColor(
+            uCanvasTexelSize,
+            lengthFactor,
+            radiusFactor,
+            vStrokeDirection,
+            canvasColor);
+    }
+
+    float smudgeStrength = clamp(pickup * colorRate, 0.0, 1.0);
+    if (uSmudgeMode == 2) {
+        smudgeStrength *= 0.9;
+    }
+    bool transparentSmudge = vPaintColor.a <= 0.001;
+    vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
+    return vec4(mix(smudgeBase, sampled, smudgeStrength), 1.0);
 }
 
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
@@ -340,37 +428,9 @@ void main()
             paintColor);
 
         if (uBrushType == 2) {
-            vec3 sampled;
-            if (uSmudgeMode == 1) {
-                sampled = sampleDullColor(
-                    uCanvasTexelSize,
-                    vSmudgePickupLength.y,
-                    vSmudgeRadiusBlend.x,
-                    vStrokeDirection,
-                    canvasColor);
-            } else if (uSmudgeMode == 2) {
-                sampled = sampleBlenderColor(
-                    uCanvasTexelSize,
-                    vSmudgePickupLength.y,
-                    vSmudgeRadiusBlend.x,
-                    vStrokeDirection,
-                    canvasColor);
-            } else {
-                sampled = sampleSmearColor(
-                    uCanvasTexelSize,
-                    vSmudgePickupLength.y,
-                    vSmudgeRadiusBlend.x,
-                    vStrokeDirection,
-                    canvasColor);
-            }
-
-            float smudgeStrength = clamp(vSmudgePickupLength.x * vSmudgeRadiusBlend.y, 0.0, 1.0);
-            if (uSmudgeMode == 2) {
-                smudgeStrength *= 0.9;
-            }
-            bool transparentSmudge = vPaintColor.a <= 0.001;
-            vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
-            paintColor = mix(smudgeBase, sampled, smudgeStrength);
+            vec4 smudgeResult = applySmudgeMode(paintColor, canvasColor, coverage);
+            paintColor = smudgeResult.rgb;
+            coverage *= smudgeResult.a;
         }
 
         paintColor = applyDarkenMix(

@@ -7,6 +7,7 @@
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "brush_engine/brush.h"
+#include "core/constants.h"
 
 #include <gtest/gtest.h>
 
@@ -106,9 +107,14 @@ std::vector<uint32_t> makePackedStamp(
     float smudgeLength,
     float smudgeRadius,
     float smudgeBlend,
-    const glm::vec2& direction) {
+    const glm::vec2& direction,
+    const glm::vec2& previousDabOffset = glm::vec2(0.0f),
+    float smudgeTransparency = 0.0f,
+    float smudgeBucket = 0.0f) {
     std::vector<uint32_t> stamp;
-    stamp.reserve(12);
+    stamp.reserve(AnimationAPP::PACKED_STAMP_SIZE);
+    const float safeSize = std::max(1.0f, std::abs(size));
+    const glm::vec2 normalizedPreviousOffset = previousDabOffset / safeSize;
     stamp.push_back(floatBits(position.x));
     stamp.push_back(floatBits(position.y));
     stamp.push_back(floatBits(size));
@@ -122,11 +128,13 @@ std::vector<uint32_t> makePackedStamp(
     stamp.push_back(packPair16(packUnorm16(smudgePickup), packUnorm16(smudgeLength)));
     stamp.push_back(packPair16(packUnorm16(smudgeRadius), packUnorm16(smudgeBlend)));
     stamp.push_back(packPair16(packSnorm16(direction.x), packSnorm16(direction.y)));
+    stamp.push_back(packPair16(packSnorm16(normalizedPreviousOffset.x), packSnorm16(normalizedPreviousOffset.y)));
+    stamp.push_back(packPair16(packUnorm16((smudgeTransparency + 1.0f) * 0.5f), packUnorm16(smudgeBucket / 255.0f)));
     return stamp;
 }
 
 void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
-    constexpr GLsizei stride = static_cast<GLsizei>(12 * sizeof(uint32_t));
+    constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_STAMP_SIZE * sizeof(uint32_t));
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
@@ -138,7 +146,7 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
     glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
     glVertexAttribDivisor(1, 1);
 
-    const std::array<std::size_t, 9> offsets = {
+    const std::array<std::size_t, 11> offsets = {
         3u * sizeof(uint32_t),
         4u * sizeof(uint32_t),
         5u * sizeof(uint32_t),
@@ -148,6 +156,8 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
         9u * sizeof(uint32_t),
         10u * sizeof(uint32_t),
         11u * sizeof(uint32_t),
+        12u * sizeof(uint32_t),
+        13u * sizeof(uint32_t),
     };
     for (GLuint attr = 0; attr < offsets.size(); ++attr) {
         const GLuint index = attr + 2u;
@@ -458,11 +468,13 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
     const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
     const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "composite.frag");
+    const std::string smudgeStateFrag = readTextFile(root / "assets" / "shaders" / "smudge_state.frag");
 
     ASSERT_FALSE(brushVert.empty());
     ASSERT_FALSE(brushFrag.empty());
     ASSERT_FALSE(compositeVert.empty());
     ASSERT_FALSE(compositeFrag.empty());
+    ASSERT_FALSE(smudgeStateFrag.empty());
 
     AnimationAPP::Shader brushShader;
     brushShader.setName("project_brush_shader");
@@ -471,6 +483,10 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     AnimationAPP::Shader compositeShader;
     compositeShader.setName("project_composite_shader");
     EXPECT_TRUE(compositeShader.loadFromSource(compositeVert, compositeFrag));
+
+    AnimationAPP::Shader smudgeStateShader;
+    smudgeStateShader.setName("project_smudge_state_shader");
+    EXPECT_TRUE(smudgeStateShader.loadFromSource(compositeVert, smudgeStateFrag));
 }
 
 TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
@@ -548,6 +564,89 @@ TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &ubo);
+}
+
+TEST_F(WglOpenGLFixture, MyPaintSmudgeStateUpdatesLengthBucketAndTransparency) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
+    const std::string smudgeStateFrag = readTextFile(root / "assets" / "shaders" / "smudge_state.frag");
+    ASSERT_FALSE(compositeVert.empty());
+    ASSERT_FALSE(smudgeStateFrag.empty());
+
+    AnimationAPP::Shader shader;
+    shader.setName("mypaint_smudge_state");
+    ASSERT_TRUE(shader.loadFromSource(compositeVert, smudgeStateFrag));
+
+    std::vector<float> previous(256u * 4u, 0.0f);
+    previous[7u * 4u + 0u] = 1.0f;
+    previous[7u * 4u + 3u] = 1.0f;
+    previous[8u * 4u + 2u] = 1.0f;
+    previous[8u * 4u + 3u] = 1.0f;
+    AnimationAPP::Texture2D previousTex;
+    ASSERT_TRUE(previousTex.create("smudge_prev", 256, 1, previous.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
+
+    std::array<float, 4> opaqueGreen = {0.0f, 1.0f, 0.0f, 1.0f};
+    AnimationAPP::Texture2D canvasTex;
+    ASSERT_TRUE(canvasTex.create("smudge_canvas_green", 1, 1, opaqueGreen.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
+
+    AnimationAPP::Framebuffer outFbo;
+    ASSERT_TRUE(outFbo.create("smudge_state_out", 256, 1, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    GLuint vao = 0;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+
+    auto renderBucket = [&](const AnimationAPP::Texture2D& sourceCanvas, float length, float transparency) {
+        outFbo.bind();
+        glViewport(0, 0, 256, 1);
+        glDisable(GL_BLEND);
+        shader.use();
+        shader.setInt("uPreviousSmudgeState", 7);
+        shader.setInt("uCanvasState", 6);
+        shader.setVec2("uCanvasTexelSize", 1.0f, 1.0f);
+        shader.setVec2("uStampCenter", 0.5f, 0.5f);
+        shader.setFloat("uStampSize", 1.0f);
+        shader.setFloat("uSmudgeLength", length);
+        shader.setFloat("uSmudgeRadius", 0.0f);
+        shader.setFloat("uSmudgeTransparency", transparency);
+        shader.setInt("uBucketIndex", 7);
+        sourceCanvas.bind(6);
+        previousTex.bind(7);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    };
+
+    renderBucket(canvasTex, 0.0f, 0.0f);
+    std::vector<unsigned char> bucket7 = outFbo.getColorTexture()->read(7, 0, 1, 1);
+    std::vector<unsigned char> bucket8 = outFbo.getColorTexture()->read(8, 0, 1, 1);
+    ASSERT_EQ(bucket7.size(), 4u);
+    ASSERT_EQ(bucket8.size(), 4u);
+    EXPECT_GT(bucket7[1], 220u);
+    EXPECT_LT(bucket7[0], 32u);
+    EXPECT_GT(bucket7[3], 220u);
+    EXPECT_GT(bucket8[2], 220u);
+    EXPECT_GT(bucket8[3], 220u);
+
+    renderBucket(canvasTex, 1.0f, 0.0f);
+    bucket7 = outFbo.getColorTexture()->read(7, 0, 1, 1);
+    ASSERT_EQ(bucket7.size(), 4u);
+    EXPECT_GT(bucket7[0], 220u);
+    EXPECT_LT(bucket7[1], 32u);
+
+    std::array<float, 4> lowAlphaGreen = {0.0f, 0.25f, 0.0f, 0.25f};
+    AnimationAPP::Texture2D lowAlphaCanvasTex;
+    ASSERT_TRUE(lowAlphaCanvasTex.create("smudge_canvas_low_alpha", 1, 1, lowAlphaGreen.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
+    renderBucket(lowAlphaCanvasTex, 0.0f, 0.5f);
+    bucket7 = outFbo.getColorTexture()->read(7, 0, 1, 1);
+    ASSERT_EQ(bucket7.size(), 4u);
+    EXPECT_GT(bucket7[0], 220u);
+    EXPECT_LT(bucket7[1], 32u);
+    EXPECT_GT(bucket7[3], 220u);
+
+    glDeleteVertexArrays(1, &vao);
 }
 
 TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
@@ -713,11 +812,6 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
 
     AnimationAPP::Framebuffer scratchFbo;
     ASSERT_TRUE(scratchFbo.create("scratch_transparent_smudge", 8, 8, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
-    scratchFbo.bind();
-    glViewport(0, 0, 8, 8);
-    glDisable(GL_BLEND);
-
     const std::vector<uint32_t> instance = makePackedStamp(
         glm::vec2(4.0f, 4.0f),
         7.0f,
@@ -757,10 +851,19 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     brushShader.setInt("uMaskCompositeOp", 0);
     canvasTex.bind(6);
 
-    glBindVertexArray(vao);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
+    auto renderMode = [&](int mode) {
+        scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        scratchFbo.bind();
+        glViewport(0, 0, 8, 8);
+        glDisable(GL_BLEND);
+        brushShader.use();
+        brushShader.setInt("uSmudgeMode", mode);
+        glBindVertexArray(vao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
+        return scratchFbo.getColorTexture()->read(0, 0, 8, 8);
+    };
 
-    const std::vector<unsigned char> pixels = scratchFbo.getColorTexture()->read(0, 0, 8, 8);
+    std::vector<unsigned char> pixels = renderMode(0);
     ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
     int chosenIndex = -1;
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
@@ -774,6 +877,23 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
         << "Expected transparent smudge to use canvas color, not black paint";
     EXPECT_LT(pixels[chosenIndex + 0], 32u);
     EXPECT_LT(pixels[chosenIndex + 2], 32u);
+
+    pixels = renderMode(2);
+    ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
+    chosenIndex = -1;
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        if (pixels[i + 3] > 0u) {
+            chosenIndex = static_cast<int>(i);
+            break;
+        }
+    }
+    ASSERT_GE(chosenIndex, 0) << "APP Blender transparent smudge stamp produced no coverage";
+    EXPECT_GT(pixels[chosenIndex + 1], 180u)
+        << "Expected APP Blender to preserve green source chroma";
+    EXPECT_LT(pixels[chosenIndex + 0], 16u)
+        << "APP Blender should not inject luma into red on a green source";
+    EXPECT_LT(pixels[chosenIndex + 2], 16u)
+        << "APP Blender should not inject luma into blue on a green source";
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
@@ -896,6 +1016,139 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     EXPECT_LT(smearRed, blenderRed);
     EXPECT_LT(smearRed, dullRed);
     EXPECT_NE(blenderRed, dullRed);
+
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &vbo);
+    glDeleteBuffers(1, &ubo);
+}
+
+TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string brushVert = readTextFile(root / "assets" / "shaders" / "brush.vert");
+    const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
+    ASSERT_FALSE(brushVert.empty());
+    ASSERT_FALSE(brushFrag.empty());
+
+    AnimationAPP::Shader brushShader;
+    brushShader.setName("source_backed_smudge_transparent_color");
+    ASSERT_TRUE(brushShader.loadFromSource(brushVert, brushFrag));
+
+    AnimationAPP::BrushSettingsLayout uboData{};
+    uboData.bufferUniformColor = glm::vec4(1.0f);
+    uboData.bufferUniformStrokeOpacity = 1.0f;
+    uboData.bufferUniformSharpness = 1.0f;
+    uboData.bufferUniformHardness = 1.0f;
+    uboData.bufferUniformMode = 0;
+    uboData.bufferUniformAccumulationMode = 0;
+    uboData.bufferUniformSoftness = 0.0f;
+    uboData.bufferUniformSharpnessThreshold = 0.0f;
+    uboData.bufferUniformDarken = 0.0f;
+    uboData.bufferUniformMix = 0.0f;
+    uboData.bufferUniformAntiAliasing = 1.0f;
+    uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
+    uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
+
+    GLuint ubo = 0;
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(uboData), &uboData, GL_STATIC_DRAW);
+    const GLuint blockIndex = glGetUniformBlockIndex(brushShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(blockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(brushShader.getID(), blockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+
+    std::vector<unsigned char> canvas(8u * 8u * 4u, 0u);
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 8 + x) * 4u;
+            canvas[i + 0] = static_cast<unsigned char>(x * 32);
+            canvas[i + 1] = static_cast<unsigned char>(255 - y * 24);
+            canvas[i + 2] = 0u;
+            canvas[i + 3] = 255u;
+        }
+    }
+    AnimationAPP::Texture2D canvasTex;
+    ASSERT_TRUE(canvasTex.create("smudge_source_canvas", 8, 8, canvas.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+
+    std::vector<float> smudgeState(256u * 4u, 0.0f);
+    smudgeState[7u * 4u + 0u] = 0.0f;
+    smudgeState[7u * 4u + 1u] = 1.0f;
+    smudgeState[7u * 4u + 2u] = 0.0f;
+    smudgeState[7u * 4u + 3u] = 1.0f;
+    AnimationAPP::Texture2D smudgeStateTex;
+    ASSERT_TRUE(smudgeStateTex.create("smudge_state_green_bucket", 256, 1, smudgeState.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
+
+    AnimationAPP::Framebuffer scratchFbo;
+    ASSERT_TRUE(scratchFbo.create("scratch_source_smudge", 8, 8, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    const std::vector<uint32_t> instance = makePackedStamp(
+        glm::vec2(4.0f, 4.0f),
+        7.0f,
+        glm::vec4(0.0f, 0.0f, 0.0f, 0.0f),
+        0.0f,
+        0.0f,
+        1.0f,
+        0.5f,
+        0.5f,
+        1.0f,
+        glm::vec2(1.0f, 0.0f),
+        glm::vec2(-1.0f, 0.0f),
+        0.0f,
+        7.0f);
+
+    GLuint vao = 0;
+    GLuint vbo = 0;
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, instance.size() * sizeof(uint32_t), instance.data(), GL_STREAM_DRAW);
+    setupPackedInstanceLayout(vao, vbo);
+
+    brushShader.use();
+    const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
+    brushShader.setMat4("uProjection", glm::value_ptr(projection));
+    brushShader.setInt("uBrushType", 2);
+    brushShader.setInt("uCanvasState", 6);
+    brushShader.setInt("uSmudgeState", 7);
+    brushShader.setInt("uScratchStoresColor", 1);
+    brushShader.setInt("uSamplesCanvasColor", 1);
+    brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
+    brushShader.setInt("uUseTexture", 0);
+    brushShader.setInt("uUseTextureArray", 0);
+    brushShader.setInt("uLayerCount", 0);
+    brushShader.setInt("uMaskingEnabled", 0);
+    brushShader.setInt("uMaskUseTexture", 0);
+    brushShader.setInt("uMaskUseTextureArray", 0);
+    brushShader.setInt("uMaskLayerCount", 0);
+    brushShader.setInt("uMaskCompositeOp", 0);
+    canvasTex.bind(6);
+    smudgeStateTex.bind(7);
+
+    auto renderModePixel = [&](int mode) {
+        scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        scratchFbo.bind();
+        glViewport(0, 0, 8, 8);
+        glDisable(GL_BLEND);
+        brushShader.use();
+        brushShader.setInt("uSmudgeMode", mode);
+        glBindVertexArray(vao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
+        std::vector<unsigned char> pixels = scratchFbo.getColorTexture()->read(4, 4, 1, 1);
+        EXPECT_EQ(pixels.size(), 4u);
+        return pixels;
+    };
+
+    for (int mode : {3, 4, 5}) {
+        const std::vector<unsigned char> pixel = renderModePixel(mode);
+        ASSERT_EQ(pixel.size(), 4u);
+        EXPECT_GT(pixel[3], 80u) << "mode " << mode;
+        EXPECT_GT(static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) + static_cast<int>(pixel[2]), 80)
+            << "mode " << mode << " rendered transparent black brush color instead of source color";
+    }
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);

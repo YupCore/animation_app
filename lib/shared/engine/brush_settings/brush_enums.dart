@@ -10,7 +10,10 @@ enum BrushType {
 enum SmudgeMode {
   smear(0),
   dull(1),
-  blender(2);
+  blender(2),
+  kritaSmear(3),
+  kritaDull(4),
+  myPaintClassic(5);
 
   const SmudgeMode(this.value);
   final int value;

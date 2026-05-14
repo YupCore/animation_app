@@ -91,6 +91,28 @@ class _SmudgeSection extends ConsumerWidget {
               (smudge) => smudge.copyWith(colorBlend: next),
             ),
           ),
+          brushParam(
+            ref,
+            fieldId: 'smudge.transparency',
+            label: 'Transparency',
+            value: state.smudge.transparency,
+            specId: 'smudge.transparency.baseValue',
+            set: (current, next) => updateSmudge(
+              current,
+              (smudge) => smudge.copyWith(transparency: next),
+            ),
+          ),
+          brushParam(
+            ref,
+            fieldId: 'smudge.bucket',
+            label: 'Bucket',
+            value: state.smudge.bucket,
+            specId: 'smudge.bucket.baseValue',
+            set: (current, next) => updateSmudge(
+              current,
+              (smudge) => smudge.copyWith(bucket: next),
+            ),
+          ),
         ],
       ),
     );
