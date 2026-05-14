@@ -1,15 +1,15 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/shader.h"
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/typed_uniform_buffer.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "brush_engine/stroke_pipeline.h"
+#include "rendering/brush_program_set.h"
+#include "rendering/raster_paint_pass.h"
+#include "rendering/raster_paint_targets.h"
 #include <cassert>
 #include <glm.hpp>
-#include <array>
 #include <vector>
 #include <memory>
 
@@ -123,17 +123,19 @@ public:
 
     // Get texture for display
     GLuint getDisplayTextureID() const {
-        assert(m_cleanSource && m_workDest);
-        if (!m_cleanSource || !m_workDest) return 0;
-        const Framebuffer* displayFBO = m_isDrawing ? m_workDest : m_cleanSource;
+        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
+        if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) return 0;
+        const Framebuffer* displayFBO =
+            m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
         const Texture2D* texture = displayFBO->getColorTexture();
         assert(texture && texture->isValid());
         return texture && texture->isValid() ? texture->getID() : 0;
     }
 
     GLuint getDisplayFramebufferID() const {
-        assert(m_cleanSource && m_workDest);
-        const Framebuffer* displayFBO = m_isDrawing ? m_workDest : m_cleanSource;
+        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
+        const Framebuffer* displayFBO =
+            m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
         return displayFBO ? displayFBO->getID() : 0;
     }
 
@@ -147,7 +149,11 @@ public:
         }
         return glm::vec2(0.0f);
 	}
-	bool isValid() const { return m_scratch && m_scratch->isValid() && m_bufferA && m_bufferA->isValid() && m_bufferB && m_bufferB->isValid(); }
+	bool isValid() const {
+        return m_paintTargets.scratch && m_paintTargets.scratch->isValid() &&
+               m_paintTargets.buffer_a && m_paintTargets.buffer_a->isValid() &&
+               m_paintTargets.buffer_b && m_paintTargets.buffer_b->isValid();
+    }
     bool isDrawing() const { return m_isDrawing; }
     bool needsContinuousRendering() const {
         return m_isDrawing &&
@@ -155,69 +161,27 @@ public:
     }
 
 private:
-    std::shared_ptr<Framebuffer> m_scratch; // Render current brush stroke here
-    std::shared_ptr<Framebuffer> m_bufferA; // Ping, Final canvas framebuffer after applying blend modes
-    std::shared_ptr<Framebuffer> m_bufferB; // Pong, Baked canvas content (ping-pong buffer)
-
-    // Pointers that flip-flop (raw pointers to managed objects)
-    Framebuffer* m_cleanSource = nullptr; // "m_canvas" (Read Only!)
-    Framebuffer* m_workDest = nullptr;    // "m_liveBuffer" (Draw / Display)
+    RasterPaintTargets m_paintTargets;
+    BrushProgramSet m_brushPrograms;
+    BrushDrawCache m_brushDrawCache;
+    RasterPaintPass m_rasterPaintPass;
 
     std::shared_ptr<TypedUniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
 
     std::shared_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
-    std::shared_ptr<Framebuffer> m_smudgeStateA;
-    std::shared_ptr<Framebuffer> m_smudgeStateB;
-    Framebuffer* m_smudgeStateRead = nullptr;
-    Framebuffer* m_smudgeStateWrite = nullptr;
 
     BrushSettings m_brushSettings;
     BrushRuntimeResources m_brushRuntimeResources;
 
-    enum class BrushShaderVariant : int {
-        Coverage = 0,
-        Color,
-        ColorMix,
-        SmudgeSmear,
-        SmudgeDull,
-        SmudgeBlender,
-        SmudgeKritaSmear,
-        SmudgeKritaDull,
-        SmudgeMyPaintClassic,
-        Blur,
-        SoftMaskSegment,
-        Count,
-    };
-    static constexpr int kBrushShaderVariantCount =
-        static_cast<int>(BrushShaderVariant::Count);
-
-    std::array<std::shared_ptr<Shader>, kBrushShaderVariantCount> m_brushShaders;
-    std::shared_ptr<Shader> m_compositeShader;
-    std::shared_ptr<Shader> m_smudgeStateShader;
-
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data
     BrushStrokeState m_strokeState;
-    bool m_scratchStoresColor = false;         // Scratch format: false = R16F coverage, true = RGBA16F premul color
 
     // Pre-stroke velocity tracking for accurate first stamp direction
     glm::vec2 m_preStrokeVelocity = glm::vec2(0.0f);   // Velocity before stroke started
     glm::vec2 m_lastHoverPos = glm::vec2(0.0f);        // Last position while hovering (not drawing)
     double m_lastHoverTime = 0.0;                       // Timestamp of last hover position
     bool m_hasPreStrokeVelocity = false;               // Whether we have valid pre-stroke velocity
-
-    Shader* m_lastBrushDrawShader = nullptr;
-    int m_cachedBrushWidth = -1;
-    int m_cachedBrushHeight = -1;
-    int m_cachedScratchStoresColor = -1;
-    int m_cachedUseTexture = -1;
-    int m_cachedUseTextureArray = -1;
-    int m_cachedLayerCount = -1;
-    int m_cachedMaskingEnabled = -1;
-    int m_cachedMaskUseTexture = -1;
-    int m_cachedMaskUseTextureArray = -1;
-    int m_cachedMaskLayerCount = -1;
-    int m_cachedMaskCompositeOp = -1;
 
     bool m_isDrawing;
     
@@ -228,7 +192,7 @@ private:
     /**
      * @brief Initialize shaders for rendering
      */
-    bool initializeShaders();
+    bool initializeRasterPaintPassResources();
 
     /**
      * @brief Setup OpenGL blend state for brush accumulation
@@ -249,9 +213,6 @@ private:
      * @brief Bind UBO to shader uniform blocks
      */
     void bindShaderUBOs();
-    bool loadBrushShaderVariant(BrushShaderVariant variant, const std::string& vertexSource, const std::string& fragmentSource);
-    void bindBrushShaderStaticUniforms(Shader& shader);
-    Shader* currentBrushShader() const;
 
     // Instanced rendering resources
     std::shared_ptr<Mesh> m_quadMesh;
@@ -267,16 +228,6 @@ private:
     bool usesColorScratch() const;
     bool samplesCanvasColor() const;
     bool usesSweptSoftMask() const;
-    bool ensureScratchFormat(bool storesColor);
-    bool ensureSmudgeStateTargets();
-    void clearSmudgeStateTargets();
-    void updateMyPaintSmudgeBucket(const uint32_t* instanceWords);
-    
-    void renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
-    void renderSoftMaskSegments(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
-    void compositeToCanvas(int scX, int scY, int scW, int scH);
-    void compositeScratchOverLive(int scX, int scY, int scW, int scH);
-    void clearScratchRect(int scX, int scY, int scW, int scH);
 };
 
 } // namespace AnimationAPP

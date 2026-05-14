@@ -90,42 +90,21 @@ namespace AnimationAPP {
     }
 
     Canvas::Canvas(Canvas&& other) noexcept
-        : m_scratch(std::move(other.m_scratch))
-        , m_bufferA(std::move(other.m_bufferA))
-        , m_bufferB(std::move(other.m_bufferB))
-        , m_cleanSource(std::exchange(other.m_cleanSource, nullptr))
-        , m_workDest(std::exchange(other.m_workDest, nullptr))
+        : m_paintTargets(std::move(other.m_paintTargets))
+        , m_brushPrograms(std::move(other.m_brushPrograms))
+        , m_brushDrawCache(other.m_brushDrawCache)
+        , m_rasterPaintPass(std::move(other.m_rasterPaintPass))
         , m_brushSettingsUBO(std::exchange(other.m_brushSettingsUBO, nullptr))
         , m_noiseMap(std::move(other.m_noiseMap))
-        , m_smudgeStateA(std::move(other.m_smudgeStateA))
-        , m_smudgeStateB(std::move(other.m_smudgeStateB))
-        , m_smudgeStateRead(std::exchange(other.m_smudgeStateRead, nullptr))
-        , m_smudgeStateWrite(std::exchange(other.m_smudgeStateWrite, nullptr))
         , m_brushSettings(other.m_brushSettings)
         , m_brushRuntimeResources(std::move(other.m_brushRuntimeResources))
-        , m_brushShaders(std::move(other.m_brushShaders))
-        , m_compositeShader(std::move(other.m_compositeShader))
-        , m_smudgeStateShader(std::move(other.m_smudgeStateShader))
         , m_backupPixels(std::move(other.m_backupPixels))
         , m_backupValid(std::exchange(other.m_backupValid, false))
         , m_strokeState(std::move(other.m_strokeState))
-        , m_scratchStoresColor(std::exchange(other.m_scratchStoresColor, false))
         , m_preStrokeVelocity(std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f)))
         , m_lastHoverPos(std::exchange(other.m_lastHoverPos, glm::vec2(0.0f)))
         , m_lastHoverTime(std::exchange(other.m_lastHoverTime, 0.0))
         , m_hasPreStrokeVelocity(std::exchange(other.m_hasPreStrokeVelocity, false))
-        , m_lastBrushDrawShader(std::exchange(other.m_lastBrushDrawShader, nullptr))
-        , m_cachedBrushWidth(std::exchange(other.m_cachedBrushWidth, -1))
-        , m_cachedBrushHeight(std::exchange(other.m_cachedBrushHeight, -1))
-        , m_cachedScratchStoresColor(std::exchange(other.m_cachedScratchStoresColor, -1))
-        , m_cachedUseTexture(std::exchange(other.m_cachedUseTexture, -1))
-        , m_cachedUseTextureArray(std::exchange(other.m_cachedUseTextureArray, -1))
-        , m_cachedLayerCount(std::exchange(other.m_cachedLayerCount, -1))
-        , m_cachedMaskingEnabled(std::exchange(other.m_cachedMaskingEnabled, -1))
-        , m_cachedMaskUseTexture(std::exchange(other.m_cachedMaskUseTexture, -1))
-        , m_cachedMaskUseTextureArray(std::exchange(other.m_cachedMaskUseTextureArray, -1))
-        , m_cachedMaskLayerCount(std::exchange(other.m_cachedMaskLayerCount, -1))
-        , m_cachedMaskCompositeOp(std::exchange(other.m_cachedMaskCompositeOp, -1))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
@@ -137,7 +116,10 @@ namespace AnimationAPP {
         , m_instanceData(std::move(other.m_instanceData))
     {
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
+        m_brushDrawCache.invalidate();
         other.m_strokeState.runtimeResources = nullptr;
+        other.m_rasterPaintPass.shutdown();
+        initializeRasterPaintPassResources();
     }
 
     Canvas& Canvas::operator=(Canvas&& other) noexcept
@@ -145,42 +127,21 @@ namespace AnimationAPP {
         if (this != &other) {
             shutdown();
 
-            m_scratch = std::move(other.m_scratch);
-            m_bufferA = std::move(other.m_bufferA);
-            m_bufferB = std::move(other.m_bufferB);
-            m_cleanSource = std::exchange(other.m_cleanSource, nullptr);
-            m_workDest = std::exchange(other.m_workDest, nullptr);
+            m_paintTargets = std::move(other.m_paintTargets);
+            m_brushPrograms = std::move(other.m_brushPrograms);
+            m_brushDrawCache = other.m_brushDrawCache;
+            m_rasterPaintPass = std::move(other.m_rasterPaintPass);
             m_brushSettingsUBO = std::exchange(other.m_brushSettingsUBO, nullptr);
             m_noiseMap = std::move(other.m_noiseMap);
-            m_smudgeStateA = std::move(other.m_smudgeStateA);
-            m_smudgeStateB = std::move(other.m_smudgeStateB);
-            m_smudgeStateRead = std::exchange(other.m_smudgeStateRead, nullptr);
-            m_smudgeStateWrite = std::exchange(other.m_smudgeStateWrite, nullptr);
             m_brushSettings = other.m_brushSettings;
             m_brushRuntimeResources = std::move(other.m_brushRuntimeResources);
-            m_brushShaders = std::move(other.m_brushShaders);
-            m_compositeShader = std::move(other.m_compositeShader);
-            m_smudgeStateShader = std::move(other.m_smudgeStateShader);
             m_backupPixels = std::move(other.m_backupPixels);
             m_backupValid = std::exchange(other.m_backupValid, false);
             m_strokeState = std::move(other.m_strokeState);
-            m_scratchStoresColor = std::exchange(other.m_scratchStoresColor, false);
             m_preStrokeVelocity = std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f));
             m_lastHoverPos = std::exchange(other.m_lastHoverPos, glm::vec2(0.0f));
             m_lastHoverTime = std::exchange(other.m_lastHoverTime, 0.0);
             m_hasPreStrokeVelocity = std::exchange(other.m_hasPreStrokeVelocity, false);
-            m_lastBrushDrawShader = std::exchange(other.m_lastBrushDrawShader, nullptr);
-            m_cachedBrushWidth = std::exchange(other.m_cachedBrushWidth, -1);
-            m_cachedBrushHeight = std::exchange(other.m_cachedBrushHeight, -1);
-            m_cachedScratchStoresColor = std::exchange(other.m_cachedScratchStoresColor, -1);
-            m_cachedUseTexture = std::exchange(other.m_cachedUseTexture, -1);
-            m_cachedUseTextureArray = std::exchange(other.m_cachedUseTextureArray, -1);
-            m_cachedLayerCount = std::exchange(other.m_cachedLayerCount, -1);
-            m_cachedMaskingEnabled = std::exchange(other.m_cachedMaskingEnabled, -1);
-            m_cachedMaskUseTexture = std::exchange(other.m_cachedMaskUseTexture, -1);
-            m_cachedMaskUseTextureArray = std::exchange(other.m_cachedMaskUseTextureArray, -1);
-            m_cachedMaskLayerCount = std::exchange(other.m_cachedMaskLayerCount, -1);
-            m_cachedMaskCompositeOp = std::exchange(other.m_cachedMaskCompositeOp, -1);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
@@ -192,7 +153,10 @@ namespace AnimationAPP {
             m_instanceData = std::move(other.m_instanceData);
 
             m_strokeState.runtimeResources = &m_brushRuntimeResources;
+            m_brushDrawCache.invalidate();
             other.m_strokeState.runtimeResources = nullptr;
+            other.m_rasterPaintPass.shutdown();
+            initializeRasterPaintPassResources();
         }
         return *this;
     }
@@ -215,28 +179,13 @@ namespace AnimationAPP {
         m_height = height;
         m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
 
-        // Create framebuffers as shared_ptr and register with GLResourceManager
-        m_scratch = std::make_shared<Framebuffer>();
-        m_scratchStoresColor = false;
-        if (!m_scratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::initialize - Failed to create scratch framebuffer");
+        if (!m_paintTargets.initialize(width, height)) {
+            ENGINE_LOG("Canvas::initialize - Failed to initialize raster paint targets");
             return false;
         }
 
-        m_bufferA = std::make_shared<Framebuffer>();
-        if (!m_bufferA->create("Ping", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::initialize - Failed to create ping framebuffer");
-            return false;
-        }
-
-        m_bufferB = std::make_shared<Framebuffer>();
-        if (!m_bufferB->create("Pong", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::initialize - Failed to create pong framebuffer");
-            return false;
-        }
-
-        if (!initializeShaders()) {
-            ENGINE_LOG("Canvas::initialize - Failed to initialize shaders");
+        if (!m_brushPrograms.initialize()) {
+            ENGINE_LOG("Canvas::initialize - Failed to initialize brush programs");
             return false;
         }
 
@@ -247,10 +196,6 @@ namespace AnimationAPP {
         createMesh();
         createBrushUBO();
         bindShaderUBOs();
-
-        // Initialize ping-pong buffer pointers
-        m_cleanSource = m_bufferA.get();
-        m_workDest = m_bufferB.get();
 
         clear(1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -270,10 +215,13 @@ namespace AnimationAPP {
                 m_noiseMap->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
                 stbi_image_free(data);
                 
+                if (!initializeRasterPaintPassResources()) {
+                    ENGINE_LOG("Canvas::initialize - Failed to initialize raster paint pass");
+                    return false;
+                }
+
                 ENGINE_LOG("Canvas initialized: %dx%d (Instanced Rendering Enabled)", width, height);
-
                 createDefaultBrushes();
-
                 return true;
             }
             stbi_image_free(data);
@@ -298,55 +246,12 @@ namespace AnimationAPP {
             return initialize(width, height);
         }
 
-        Framebuffer* oldDisplay = m_isDrawing ? m_workDest : m_cleanSource;
-        const int oldWidth = m_width;
-        const int oldHeight = m_height;
-
-        auto newScratch = std::make_shared<Framebuffer>();
-        if (!newScratch->create("ScratchFBO", width, height, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::resize - Failed to create scratch framebuffer");
+        if (!m_paintTargets.resize(width, height)) {
+            ENGINE_LOG("Canvas::resize - Failed to resize raster paint targets");
             return false;
         }
-
-        auto newBufferA = std::make_shared<Framebuffer>();
-        if (!newBufferA->create("Ping", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::resize - Failed to create ping framebuffer");
-            return false;
-        }
-
-        auto newBufferB = std::make_shared<Framebuffer>();
-        if (!newBufferB->create("Pong", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::resize - Failed to create pong framebuffer");
-            return false;
-        }
-
-        newScratch->clear(0, 0, 0, 0);
-        newBufferA->clear(1, 1, 1, 1);
-        newBufferB->clear(1, 1, 1, 1);
-
-        if (oldDisplay && oldDisplay->isValid()) {
-            oldDisplay->bind(false, GL_READ_FRAMEBUFFER);
-            newBufferA->bind(false, GL_DRAW_FRAMEBUFFER);
-            glBlitFramebuffer(
-                0, 0, oldWidth, oldHeight,
-                0, 0, width, height,
-                GL_COLOR_BUFFER_BIT,
-                GL_LINEAR);
-        }
-
-        m_scratch = std::move(newScratch);
-        m_bufferA = std::move(newBufferA);
-        m_bufferB = std::move(newBufferB);
-        m_cleanSource = m_bufferA.get();
-        m_workDest = m_bufferB.get();
-        m_scratchStoresColor = false;
-        m_smudgeStateA.reset();
-        m_smudgeStateB.reset();
-        m_smudgeStateRead = nullptr;
-        m_smudgeStateWrite = nullptr;
         m_width = width;
         m_height = height;
-        m_lastBrushDrawShader = nullptr;
         m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
 
         m_isDrawing = false;
@@ -355,10 +260,12 @@ namespace AnimationAPP {
         m_instanceData.clear();
         reset_stroke_state(m_strokeState, m_width, m_height);
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
-        m_strokeState.scratchStoresColor = m_scratchStoresColor;
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = false;
         m_backupValid = false;
 
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
         setupBrushBlendState();
         Framebuffer::bindDefault();
 
@@ -373,269 +280,33 @@ namespace AnimationAPP {
         m_softMaskSegmentMesh.reset();
         m_screenMesh.reset();
         m_brushSettingsUBO.reset();
-        m_scratch.reset();
-        m_bufferA.reset();
-        m_bufferB.reset();
         m_noiseMap.reset();
-        m_smudgeStateA.reset();
-        m_smudgeStateB.reset();
-        for (auto& shader : m_brushShaders) {
-            shader.reset();
-        }
-        m_compositeShader.reset();
-        m_smudgeStateShader.reset();
-
-        m_cleanSource = nullptr;
-        m_workDest = nullptr;
-        m_smudgeStateRead = nullptr;
-        m_smudgeStateWrite = nullptr;
-        m_lastBrushDrawShader = nullptr;
+        m_paintTargets.shutdown();
+        m_brushPrograms.shutdown();
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.shutdown();
     }
 
-    bool Canvas::initializeShaders()
+    bool Canvas::initializeRasterPaintPassResources()
     {
-        m_compositeShader = std::make_shared<Shader>();
-        m_smudgeStateShader = std::make_shared<Shader>();
-
-        m_compositeShader->setName("CompositeShader");
-        m_smudgeStateShader->setName("SmudgeStateShader");
-
-        std::string compositeVertSrc, brushVertSrc, compositeFragSrc, brushFragSrc, smudgeStateFragSrc;
-
-        if (!Utilities::LoadString("assets/shaders/composite.vert", compositeVertSrc) ||
-            !Utilities::LoadString("assets/shaders/composite.frag", compositeFragSrc) ||
-            !Utilities::LoadString("assets/shaders/brush.vert", brushVertSrc) ||
-            !Utilities::LoadString("assets/shaders/brush.frag", brushFragSrc) ||
-            !Utilities::LoadString("assets/shaders/smudge_state.frag", smudgeStateFragSrc))
-        {
-            ENGINE_LOG("Failed to load shader source files");
+        if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
+            !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_screenMesh || !m_noiseMap ||
+            !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
+            !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader) {
             return false;
         }
 
-        for (auto& shader : m_brushShaders) {
-            shader.reset();
-        }
-        m_lastBrushDrawShader = nullptr;
-        for (int i = 0; i < kBrushShaderVariantCount; ++i) {
-            if (!loadBrushShaderVariant(
-                    static_cast<BrushShaderVariant>(i),
-                    brushVertSrc,
-                    brushFragSrc)) {
-                ENGINE_LOG("Failed to compile brush shader variant %d", i);
-                return false;
-            }
-        }
-
-        if (!m_compositeShader->loadFromSource(compositeVertSrc, compositeFragSrc)) {
-            ENGINE_LOG("Failed to compile COMPOSITE shader");
-            return false;
-        }
-
-        if (!m_smudgeStateShader->loadFromSource(compositeVertSrc, smudgeStateFragSrc)) {
-            ENGINE_LOG("Failed to compile SMUDGE STATE shader");
-            return false;
-        }
-
-        GLuint compositeBlockIndex = glGetUniformBlockIndex(m_compositeShader->getID(), "bufferBrushSettings");
-        if (compositeBlockIndex != GL_INVALID_INDEX) {
-            glUniformBlockBinding(m_compositeShader->getID(), compositeBlockIndex, 0);
-        }
-
-        m_smudgeStateShader->use();
-        m_smudgeStateShader->setInt("uPreviousSmudgeState", 7);
-        m_smudgeStateShader->setInt("uCanvasState", 6);
-
-        return true;
-    }
-
-    bool Canvas::loadBrushShaderVariant(
-        BrushShaderVariant variant,
-        const std::string& vertexSource,
-        const std::string& fragmentSource)
-    {
-        const int variantIndex = static_cast<int>(variant);
-        if (variantIndex < 0 || variantIndex >= kBrushShaderVariantCount) {
-            return false;
-        }
-
-        int outputColor = 0;
-        int samplesCanvas = 0;
-        int tool = 0;
-        int smudgeMode = 0;
-        const char* name = "BrushCoverage";
-
-        switch (variant) {
-        case BrushShaderVariant::Coverage:
-            name = "BrushCoverage";
-            break;
-        case BrushShaderVariant::Color:
-            name = "BrushColor";
-            outputColor = 1;
-            break;
-        case BrushShaderVariant::ColorMix:
-            name = "BrushColorMix";
-            outputColor = 1;
-            samplesCanvas = 1;
-            break;
-        case BrushShaderVariant::SmudgeSmear:
-            name = "BrushSmudgeSmear";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 1;
-            smudgeMode = 0;
-            break;
-        case BrushShaderVariant::SmudgeDull:
-            name = "BrushSmudgeDull";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 1;
-            smudgeMode = 1;
-            break;
-        case BrushShaderVariant::SmudgeBlender:
-            name = "BrushSmudgeBlender";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 1;
-            smudgeMode = 2;
-            break;
-        case BrushShaderVariant::SmudgeKritaSmear:
-            name = "BrushSmudgeKritaSmear";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 1;
-            smudgeMode = 3;
-            break;
-        case BrushShaderVariant::SmudgeKritaDull:
-            name = "BrushSmudgeKritaDull";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 1;
-            smudgeMode = 4;
-            break;
-        case BrushShaderVariant::SmudgeMyPaintClassic:
-            name = "BrushSmudgeMyPaintClassic";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 1;
-            smudgeMode = 5;
-            break;
-        case BrushShaderVariant::Blur:
-            name = "BrushBlur";
-            outputColor = 1;
-            samplesCanvas = 1;
-            tool = 2;
-            break;
-        case BrushShaderVariant::SoftMaskSegment:
-            name = "BrushSoftMaskSegment";
-            break;
-        case BrushShaderVariant::Count:
-            return false;
-        }
-
-        const std::size_t versionEnd = fragmentSource.find('\n');
-        if (versionEnd == std::string::npos) {
-            return false;
-        }
-
-        std::string defines;
-        defines.reserve(256);
-        defines += "#define BRUSH_STATIC 1\n";
-        defines += "#define BRUSH_OUTPUT_COLOR ";
-        defines += std::to_string(outputColor);
-        defines += "\n#define BRUSH_SAMPLES_CANVAS ";
-        defines += std::to_string(samplesCanvas);
-        defines += "\n#define BRUSH_TOOL ";
-        defines += std::to_string(tool);
-        defines += "\n#define BRUSH_SMUDGE_MODE ";
-        defines += std::to_string(smudgeMode);
-        defines += "\n#define BRUSH_CANVAS_LINEAR 1\n";
-        defines += "#define BRUSH_SOFT_SEGMENT ";
-        defines += variant == BrushShaderVariant::SoftMaskSegment ? "1\n" : "0\n";
-
-        std::string variantVertexSource;
-        variantVertexSource.reserve(vertexSource.size() + defines.size());
-        const std::size_t vertexVersionEnd = vertexSource.find('\n');
-        if (vertexVersionEnd == std::string::npos) {
-            return false;
-        }
-        variantVertexSource.append(vertexSource, 0, vertexVersionEnd + 1);
-        variantVertexSource += defines;
-        variantVertexSource.append(vertexSource, vertexVersionEnd + 1, std::string::npos);
-
-        std::string variantFragmentSource;
-        variantFragmentSource.reserve(fragmentSource.size() + defines.size());
-        variantFragmentSource.append(fragmentSource, 0, versionEnd + 1);
-        variantFragmentSource += defines;
-        variantFragmentSource.append(fragmentSource, versionEnd + 1, std::string::npos);
-
-        auto shader = std::make_shared<Shader>();
-        shader->setName(name);
-        if (!shader->loadFromSource(variantVertexSource, variantFragmentSource)) {
-            return false;
-        }
-
-        bindBrushShaderStaticUniforms(*shader);
-        m_brushShaders[variantIndex] = std::move(shader);
-        return true;
-    }
-
-    void Canvas::bindBrushShaderStaticUniforms(Shader& shader)
-    {
-        GLuint blockIndex = glGetUniformBlockIndex(shader.getID(), "bufferBrushSettings");
-        if (blockIndex != GL_INVALID_INDEX) {
-            glUniformBlockBinding(shader.getID(), blockIndex, 0);
-        }
-
-        shader.use();
-        auto setSampler = [&](const char* name, int unit) {
-            const GLint location = glGetUniformLocation(shader.getID(), name);
-            if (location >= 0) {
-                glUniform1i(location, unit);
-            }
-        };
-        setSampler("uBrushTip", 0);
-        setSampler("uBrushTipArray", 1);
-        setSampler("uMaskBrushTip", 2);
-        setSampler("uMaskBrushTipArray", 3);
-        setSampler("uCanvasState", 6);
-        setSampler("uSmudgeState", 7);
-    }
-
-    Shader* Canvas::currentBrushShader() const
-    {
-        BrushShaderVariant variant = BrushShaderVariant::Coverage;
-        if (m_brushSettings.type == BrushType::Blur) {
-            variant = BrushShaderVariant::Blur;
-        } else if (m_brushSettings.type == BrushType::Smudge) {
-            switch (m_brushSettings.smudge.mode) {
-            case SmudgeMode::Dull:
-                variant = BrushShaderVariant::SmudgeDull;
-                break;
-            case SmudgeMode::Blender:
-                variant = BrushShaderVariant::SmudgeBlender;
-                break;
-            case SmudgeMode::KritaSmear:
-                variant = BrushShaderVariant::SmudgeKritaSmear;
-                break;
-            case SmudgeMode::KritaDull:
-                variant = BrushShaderVariant::SmudgeKritaDull;
-                break;
-            case SmudgeMode::MyPaintClassic:
-                variant = BrushShaderVariant::SmudgeMyPaintClassic;
-                break;
-            case SmudgeMode::Smear:
-            default:
-                variant = BrushShaderVariant::SmudgeSmear;
-                break;
-            }
-        } else if (samplesCanvasColor()) {
-            variant = BrushShaderVariant::ColorMix;
-        } else if (m_scratchStoresColor) {
-            variant = BrushShaderVariant::Color;
-        }
-
-        const int index = static_cast<int>(variant);
-        return m_brushShaders[index].get();
+        return m_rasterPaintPass.initialize(
+            &m_brushPrograms,
+            &m_paintTargets,
+            &m_brushDrawCache,
+            m_brushSettingsUBO.get(),
+            &m_brushRuntimeResources,
+            m_noiseMap.get(),
+            m_quadMesh.get(),
+            m_colorQuadMesh.get(),
+            m_softMaskSegmentMesh.get(),
+            m_screenMesh.get());
     }
 
     void Canvas::setupBrushBlendState()
@@ -663,7 +334,7 @@ namespace AnimationAPP {
     bool Canvas::usesSweptSoftMask() const
     {
         return m_brushSettings.accumulationMode == AccumulationMode::SweptSoftMask &&
-               !m_scratchStoresColor &&
+               !m_paintTargets.scratch_stores_color &&
                m_brushSettings.type == BrushType::Standard &&
                m_brushSettings.dabShape == DabShape::Ellipse &&
                !m_brushSettings.maskingBrush.enabled &&
@@ -671,126 +342,6 @@ namespace AnimationAPP {
                !m_brushRuntimeResources.brushTextureArray &&
                m_brushSettings.colorDynamics.isDefault() &&
                m_brushSettings.colorMix.isDefault();
-    }
-
-    bool Canvas::ensureScratchFormat(bool storesColor)
-    {
-        if (m_scratch && m_scratch->isValid() && m_scratchStoresColor == storesColor) {
-            return true;
-        }
-
-        const GLint internalFormat = storesColor ? GL_RGBA16F : GL_R16F;
-        const GLenum format = storesColor ? GL_RGBA : GL_RED;
-        if (!m_scratch) {
-            m_scratch = std::make_shared<Framebuffer>();
-        }
-
-        if (!m_scratch->create(
-                "ScratchFBO",
-                m_width,
-                m_height,
-                false,
-                internalFormat,
-                format,
-                GL_FLOAT,
-                GL_NEAREST,
-                GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::ensureScratchFormat - Failed to create scratch framebuffer");
-            return false;
-        }
-
-        m_scratchStoresColor = storesColor;
-        m_scratch->clear(0, 0, 0, 0);
-        return true;
-    }
-
-    bool Canvas::ensureSmudgeStateTargets()
-    {
-        if (m_smudgeStateA && m_smudgeStateA->isValid() &&
-            m_smudgeStateB && m_smudgeStateB->isValid()) {
-            return true;
-        }
-
-        m_smudgeStateA = std::make_shared<Framebuffer>();
-        m_smudgeStateB = std::make_shared<Framebuffer>();
-        if (!m_smudgeStateA->create("SmudgeStateA", 256, 1, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE) ||
-            !m_smudgeStateB->create("SmudgeStateB", 256, 1, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG("Canvas::ensureSmudgeStateTargets - Failed to create smudge state targets");
-            m_smudgeStateA.reset();
-            m_smudgeStateB.reset();
-            m_smudgeStateRead = nullptr;
-            m_smudgeStateWrite = nullptr;
-            return false;
-        }
-
-        m_smudgeStateRead = m_smudgeStateA.get();
-        m_smudgeStateWrite = m_smudgeStateB.get();
-        clearSmudgeStateTargets();
-        return true;
-    }
-
-    void Canvas::clearSmudgeStateTargets()
-    {
-        if (m_smudgeStateA && m_smudgeStateA->isValid()) {
-            m_smudgeStateA->clear(0.0f, 0.0f, 0.0f, 0.0f);
-        }
-        if (m_smudgeStateB && m_smudgeStateB->isValid()) {
-            m_smudgeStateB->clear(0.0f, 0.0f, 0.0f, 0.0f);
-        }
-        m_smudgeStateRead = m_smudgeStateA.get();
-        m_smudgeStateWrite = m_smudgeStateB.get();
-    }
-
-    void Canvas::updateMyPaintSmudgeBucket(const uint32_t* instanceWords)
-    {
-        if (!instanceWords || !ensureSmudgeStateTargets() || !m_smudgeStateShader ||
-            !m_smudgeStateRead || !m_smudgeStateWrite || !m_screenMesh) {
-            return;
-        }
-
-        float stampX = 0.0f;
-        float stampY = 0.0f;
-        float stampSize = 0.0f;
-        std::memcpy(&stampX, instanceWords, sizeof(float));
-        std::memcpy(&stampY, instanceWords + 1, sizeof(float));
-        std::memcpy(&stampSize, instanceWords + 2, sizeof(float));
-
-        const uint32_t pickupLength = instanceWords[9];
-        const uint32_t radiusBlend = instanceWords[10];
-        const uint32_t transparencyBucket = instanceWords[13];
-        const float smudgeLength = static_cast<float>(pickupLength & 0xFFFFu) / 65535.0f;
-        const float smudgeRadius = static_cast<float>((radiusBlend >> 16u) & 0xFFFFu) / 65535.0f;
-        const float smudgeTransparency =
-            (static_cast<float>((transparencyBucket >> 16u) & 0xFFFFu) / 65535.0f) * 2.0f - 1.0f;
-        const int smudgeBucket = std::clamp(
-            static_cast<int>(std::round((static_cast<float>(transparencyBucket & 0xFFFFu) / 65535.0f) * 255.0f)),
-            0,
-            255);
-
-        m_smudgeStateWrite->bind();
-        glDisable(GL_BLEND);
-
-        m_smudgeStateShader->use();
-        m_smudgeStateShader->setVec2(
-            "uCanvasTexelSize",
-            m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
-            m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
-        m_smudgeStateShader->setVec2("uStampCenter", stampX, stampY);
-        m_smudgeStateShader->setFloat("uStampSize", stampSize);
-        m_smudgeStateShader->setFloat("uSmudgeLength", smudgeLength);
-        m_smudgeStateShader->setFloat("uSmudgeRadius", smudgeRadius);
-        m_smudgeStateShader->setFloat("uSmudgeTransparency", smudgeTransparency);
-        m_smudgeStateShader->setInt("uBucketIndex", smudgeBucket);
-
-        glActiveTexture(GL_TEXTURE6);
-        m_workDest->getColorTexture()->bind(6);
-        glActiveTexture(GL_TEXTURE7);
-        m_smudgeStateRead->getColorTexture()->bind(7);
-
-        m_screenMesh->draw(GL_TRIANGLE_STRIP, 4);
-
-        setupBrushBlendState();
-        std::swap(m_smudgeStateRead, m_smudgeStateWrite);
     }
 
     void Canvas::createMesh()
@@ -890,21 +441,21 @@ namespace AnimationAPP {
 
     void Canvas::bindShaderUBOs()
     {
-        for (auto& shader : m_brushShaders) {
+        for (auto& shader : m_brushPrograms.brush_shaders) {
             if (shader) {
-                bindBrushShaderStaticUniforms(*shader);
+                m_brushPrograms.bindBrushShaderStaticUniforms(*shader);
             }
         }
-        if (m_compositeShader) {
-            GLuint blockIndex = glGetUniformBlockIndex(m_compositeShader->getID(), "bufferBrushSettings");
+        if (m_brushPrograms.composite_shader) {
+            GLuint blockIndex = glGetUniformBlockIndex(m_brushPrograms.composite_shader->getID(), "bufferBrushSettings");
             if (blockIndex != GL_INVALID_INDEX) {
-                glUniformBlockBinding(m_compositeShader->getID(), blockIndex, 0);
+                glUniformBlockBinding(m_brushPrograms.composite_shader->getID(), blockIndex, 0);
             }
-            m_compositeShader->use();
-            m_compositeShader->setInt("uCanvas", 0);
-            m_compositeShader->setInt("uScratch", 1);
-            m_compositeShader->setInt("uNoiseMap", 2);
-            m_compositeShader->setInt("uOutputScratchOnly", 0);
+            m_brushPrograms.composite_shader->use();
+            m_brushPrograms.composite_shader->setInt("uCanvas", 0);
+            m_brushPrograms.composite_shader->setInt("uScratch", 1);
+            m_brushPrograms.composite_shader->setInt("uNoiseMap", 2);
+            m_brushPrograms.composite_shader->setInt("uOutputScratchOnly", 0);
         }
     }
 
@@ -989,365 +540,16 @@ namespace AnimationAPP {
 
 #pragma endregion
 
-    void Canvas::renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection)
-    {
-        updateUBO();
-        m_brushSettingsUBO->bindBase(0);  // Bind UBO to binding point 0 for shaders
-
-        const bool sampleCanvas = samplesCanvasColor();
-
-        Shader* brushShader = currentBrushShader();
-        if (!brushShader) {
-            ENGINE_LOG("Canvas::renderBrushInstances - Missing brush shader variant");
-            return;
-        }
-
-        const bool shaderChanged = brushShader != m_lastBrushDrawShader;
-        if (shaderChanged) {
-            m_lastBrushDrawShader = brushShader;
-        }
-
-        brushShader->use();
-        if (shaderChanged ||
-            m_cachedBrushWidth != m_width ||
-            m_cachedBrushHeight != m_height) {
-            brushShader->setMat4("uProjection", glm::value_ptr(projection));
-            brushShader->setVec2(
-                "uCanvasTexelSize",
-                m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
-                m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
-            m_cachedBrushWidth = m_width;
-            m_cachedBrushHeight = m_height;
-        }
-
-        const int scratchStoresColor = m_scratchStoresColor ? 1 : 0;
-        if (shaderChanged || m_cachedScratchStoresColor != scratchStoresColor) {
-            brushShader->setInt("uScratchStoresColor", scratchStoresColor);
-            m_cachedScratchStoresColor = scratchStoresColor;
-        }
-
-        glDisable(GL_FRAMEBUFFER_SRGB);
-        if (sampleCanvas) {
-            if (shaderChanged ||
-                m_cachedBrushWidth != m_width ||
-                m_cachedBrushHeight != m_height) {
-                brushShader->setVec2(
-                    "uCanvasTexelSize",
-                    m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
-                    m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
-            }
-            m_workDest->getColorTexture()->bind(6);
-        }
-        if (m_brushSettings.type == BrushType::Smudge &&
-            m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic &&
-            ensureSmudgeStateTargets()) {
-            glActiveTexture(GL_TEXTURE7);
-            m_smudgeStateRead->getColorTexture()->bind(7);
-        }
-
-        // === Main brush texture binding ===
-        bool useTextureArray = (m_brushRuntimeResources.brushTextureArray != nullptr && 
-                                m_brushRuntimeResources.brushTextureArray->isValid());
-        bool useTexture = (!useTextureArray && 
-                           m_brushSettings.type == BrushType::Texture && 
-                           m_brushRuntimeResources.brushTexture != nullptr);
-
-        if (useTextureArray) {
-            auto* texArray = m_brushRuntimeResources.brushTextureArray.get();
-            texArray->bind(1);
-            const int layerCount = texArray->getLayerCount();
-            if (shaderChanged || m_cachedLayerCount != layerCount) {
-                brushShader->setInt("uLayerCount", layerCount);
-                m_cachedLayerCount = layerCount;
-            }
-            if (shaderChanged || m_cachedUseTextureArray != 1) {
-                brushShader->setInt("uUseTextureArray", 1);
-                m_cachedUseTextureArray = 1;
-            }
-            if (shaderChanged || m_cachedUseTexture != 0) {
-                brushShader->setInt("uUseTexture", 0);
-                m_cachedUseTexture = 0;
-            }
-        } else if (useTexture) {
-            Texture2D* tex = m_brushRuntimeResources.brushTexture.get();
-            if (tex) {
-                tex->bind(0);
-                if (shaderChanged || m_cachedUseTexture != 1) {
-                    brushShader->setInt("uUseTexture", 1);
-                    m_cachedUseTexture = 1;
-                }
-                if (shaderChanged || m_cachedUseTextureArray != 0) {
-                    brushShader->setInt("uUseTextureArray", 0);
-                    m_cachedUseTextureArray = 0;
-                }
-                if (shaderChanged || m_cachedLayerCount != 0) {
-                    brushShader->setInt("uLayerCount", 0);
-                    m_cachedLayerCount = 0;
-                }
-            }
-            else {
-                if (shaderChanged || m_cachedUseTexture != 0) {
-                    brushShader->setInt("uUseTexture", 0);
-                    m_cachedUseTexture = 0;
-                }
-                if (shaderChanged || m_cachedUseTextureArray != 0) {
-                    brushShader->setInt("uUseTextureArray", 0);
-                    m_cachedUseTextureArray = 0;
-                }
-            }
-        }
-        else {
-            if (shaderChanged || m_cachedUseTexture != 0) {
-                brushShader->setInt("uUseTexture", 0);
-                m_cachedUseTexture = 0;
-            }
-            if (shaderChanged || m_cachedUseTextureArray != 0) {
-                brushShader->setInt("uUseTextureArray", 0);
-                m_cachedUseTextureArray = 0;
-            }
-            if (shaderChanged || m_cachedLayerCount != 0) {
-                brushShader->setInt("uLayerCount", 0);
-                m_cachedLayerCount = 0;
-            }
-        }
-
-        // === Masking brush binding ===
-        bool maskingEnabled = m_brushSettings.maskingBrush.enabled;
-        const int maskingEnabledInt = maskingEnabled ? 1 : 0;
-        if (shaderChanged || m_cachedMaskingEnabled != maskingEnabledInt) {
-            brushShader->setInt("uMaskingEnabled", maskingEnabledInt);
-            m_cachedMaskingEnabled = maskingEnabledInt;
-        }
-        
-        if (maskingEnabled) {
-            bool useMaskTextureArray = (m_brushRuntimeResources.maskTextureArray != nullptr &&
-                                        m_brushRuntimeResources.maskTextureArray->isValid());
-            bool useMaskTexture = (!useMaskTextureArray &&
-                                   m_brushRuntimeResources.maskTexture != nullptr);
-
-            if (useMaskTextureArray) {
-                auto* maskTexArray = m_brushRuntimeResources.maskTextureArray.get();
-                maskTexArray->bind(3);
-                const int maskLayerCount = maskTexArray->getLayerCount();
-                if (shaderChanged || m_cachedMaskLayerCount != maskLayerCount) {
-                    brushShader->setInt("uMaskLayerCount", maskLayerCount);
-                    m_cachedMaskLayerCount = maskLayerCount;
-                }
-                if (shaderChanged || m_cachedMaskUseTextureArray != 1) {
-                    brushShader->setInt("uMaskUseTextureArray", 1);
-                    m_cachedMaskUseTextureArray = 1;
-                }
-                if (shaderChanged || m_cachedMaskUseTexture != 0) {
-                    brushShader->setInt("uMaskUseTexture", 0);
-                    m_cachedMaskUseTexture = 0;
-                }
-            } else if (useMaskTexture) {
-                Texture2D* maskTex = m_brushRuntimeResources.maskTexture.get();
-                if (maskTex) {
-                    maskTex->bind(2);
-                    if (shaderChanged || m_cachedMaskUseTexture != 1) {
-                        brushShader->setInt("uMaskUseTexture", 1);
-                        m_cachedMaskUseTexture = 1;
-                    }
-                    if (shaderChanged || m_cachedMaskUseTextureArray != 0) {
-                        brushShader->setInt("uMaskUseTextureArray", 0);
-                        m_cachedMaskUseTextureArray = 0;
-                    }
-                    if (shaderChanged || m_cachedMaskLayerCount != 0) {
-                        brushShader->setInt("uMaskLayerCount", 0);
-                        m_cachedMaskLayerCount = 0;
-                    }
-                }
-            } else {
-                if (shaderChanged || m_cachedMaskUseTexture != 0) {
-                    brushShader->setInt("uMaskUseTexture", 0);
-                    m_cachedMaskUseTexture = 0;
-                }
-                if (shaderChanged || m_cachedMaskUseTextureArray != 0) {
-                    brushShader->setInt("uMaskUseTextureArray", 0);
-                    m_cachedMaskUseTextureArray = 0;
-                }
-                if (shaderChanged || m_cachedMaskLayerCount != 0) {
-                    brushShader->setInt("uMaskLayerCount", 0);
-                    m_cachedMaskLayerCount = 0;
-                }
-            }
-
-            // Mask composite operation
-            const int maskCompositeOp = static_cast<int>(m_brushSettings.maskingBrush.compositeOp);
-            if (shaderChanged || m_cachedMaskCompositeOp != maskCompositeOp) {
-                brushShader->setInt("uMaskCompositeOp", maskCompositeOp);
-                m_cachedMaskCompositeOp = maskCompositeOp;
-            }
-        } else {
-            if (shaderChanged || m_cachedMaskUseTexture != 0) {
-                brushShader->setInt("uMaskUseTexture", 0);
-                m_cachedMaskUseTexture = 0;
-            }
-            if (shaderChanged || m_cachedMaskUseTextureArray != 0) {
-                brushShader->setInt("uMaskUseTextureArray", 0);
-                m_cachedMaskUseTextureArray = 0;
-            }
-            if (shaderChanged || m_cachedMaskLayerCount != 0) {
-                brushShader->setInt("uMaskLayerCount", 0);
-                m_cachedMaskLayerCount = 0;
-            }
-        }
-
-        Mesh* mesh = m_scratchStoresColor ? m_colorQuadMesh.get() : m_quadMesh.get();
-        if (mesh) {
-            mesh->updateInstanceData(instanceWords, wordCount * sizeof(uint32_t));
-            mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instanceCount);
-        }
-    }
-
-    void Canvas::renderSoftMaskSegments(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection)
-    {
-        updateUBO();
-        m_brushSettingsUBO->bindBase(0);
-
-        Shader* brushShader = m_brushShaders[static_cast<int>(BrushShaderVariant::SoftMaskSegment)].get();
-        if (!brushShader) {
-            ENGINE_LOG("Canvas::renderSoftMaskSegments - Missing soft mask shader variant");
-            return;
-        }
-
-        const bool shaderChanged = brushShader != m_lastBrushDrawShader;
-        if (shaderChanged) {
-            m_lastBrushDrawShader = brushShader;
-        }
-
-        brushShader->use();
-        if (shaderChanged ||
-            m_cachedBrushWidth != m_width ||
-            m_cachedBrushHeight != m_height) {
-            brushShader->setMat4("uProjection", glm::value_ptr(projection));
-            brushShader->setVec2(
-                "uCanvasTexelSize",
-                m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
-                m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
-            m_cachedBrushWidth = m_width;
-            m_cachedBrushHeight = m_height;
-        }
-
-        glDisable(GL_FRAMEBUFFER_SRGB);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glBlendEquation(GL_MAX);
-
-        if (m_softMaskSegmentMesh) {
-            m_softMaskSegmentMesh->updateInstanceData(instanceWords, wordCount * sizeof(uint32_t));
-            m_softMaskSegmentMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instanceCount);
-        }
-
-        setupBrushBlendState();
-    }
-
-    // A bit of manual OpenGL fuckery needed here, since compositing blends manually
-    void Canvas::compositeToCanvas(int scX, int scY, int scW, int scH)
-    {
-        m_workDest->bind();
-        glDisable(GL_BLEND);
-        glEnable(GL_FRAMEBUFFER_SRGB);
-
-        if (scW > 0 && scH > 0) {
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(scX, m_height - scY - scH, scW, scH);
-        }
-
-        m_brushSettingsUBO->bindBase(0);
-
-        m_compositeShader->use();
-        m_compositeShader->setInt("uScratchStoresColor", m_scratchStoresColor ? 1 : 0);
-        m_compositeShader->setInt("uOutputScratchOnly", 0);
-
-        glActiveTexture(GL_TEXTURE0);
-        m_cleanSource->getColorTexture()->bind(0);
-        glActiveTexture(GL_TEXTURE1);
-        m_scratch->getColorTexture()->bind(1);
-        glActiveTexture(GL_TEXTURE2);
-        m_noiseMap->bind(2);
-
-        if (m_screenMesh) {
-            m_screenMesh->draw(GL_TRIANGLE_STRIP, 4);
-        }
-
-        if (scW > 0 && scH > 0) {
-            glDisable(GL_SCISSOR_TEST);
-        }
-
-        glBindVertexArray(0);
-        glEnable(GL_BLEND);
-        glDisable(GL_FRAMEBUFFER_SRGB);
-    }
-
-    void Canvas::compositeScratchOverLive(int scX, int scY, int scW, int scH)
-    {
-        m_workDest->bind();
-        glEnable(GL_BLEND);
-        glEnable(GL_FRAMEBUFFER_SRGB);
-        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        glBlendEquation(GL_FUNC_ADD);
-
-        if (scW > 0 && scH > 0) {
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(scX, m_height - scY - scH, scW, scH);
-        }
-
-        m_brushSettingsUBO->bindBase(0);
-
-        m_compositeShader->use();
-        m_compositeShader->setInt("uScratch", 1);
-        m_compositeShader->setInt("uScratchStoresColor", 1);
-        m_compositeShader->setInt("uOutputScratchOnly", 1);
-
-        glActiveTexture(GL_TEXTURE1);
-        m_scratch->getColorTexture()->bind(1);
-
-        if (m_screenMesh) {
-            m_screenMesh->draw(GL_TRIANGLE_STRIP, 4);
-        }
-
-        if (scW > 0 && scH > 0) {
-            glDisable(GL_SCISSOR_TEST);
-        }
-
-        m_compositeShader->setInt("uOutputScratchOnly", 0);
-        glBindVertexArray(0);
-        glDisable(GL_FRAMEBUFFER_SRGB);
-        setupBrushBlendState();
-    }
-
-    void Canvas::clearScratchRect(int scX, int scY, int scW, int scH)
-    {
-        if (!m_scratch || !m_scratch->isValid()) {
-            return;
-        }
-
-        m_scratch->bind(false);
-        if (scW > 0 && scH > 0) {
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(scX, m_height - scY - scH, scW, scH);
-        }
-
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-
-        if (scW > 0 && scH > 0) {
-            glDisable(GL_SCISSOR_TEST);
-        }
-    }
-
     void Canvas::clear(float r, float g, float b, float a)
     {
         glDisable(GL_FRAMEBUFFER_SRGB);
-        m_scratch->bind();
-        m_scratch->clear(0, 0, 0, 0);
+        m_paintTargets.scratch->bind();
+        m_paintTargets.scratch->clear(0, 0, 0, 0);
         glEnable(GL_FRAMEBUFFER_SRGB);
-        m_bufferA->bind();
-        m_bufferA->clear(r, g, b, a);
-        m_bufferB->bind();
-        m_bufferB->clear(r, g, b, a);
+        m_paintTargets.buffer_a->bind();
+        m_paintTargets.buffer_a->clear(r, g, b, a);
+        m_paintTargets.buffer_b->bind();
+        m_paintTargets.buffer_b->clear(r, g, b, a);
         glDisable(GL_FRAMEBUFFER_SRGB);
     }
 
@@ -1355,37 +557,37 @@ namespace AnimationAPP {
     {
         reset_stroke_state(m_strokeState, m_width, m_height);
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
-        m_strokeState.scratchStoresColor = m_scratchStoresColor;
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
         m_strokeState.currentStroke.clear();
         m_strokeState.inputHistory.clear();
-        m_scratch->bind();
-        m_scratch->clear(0, 0, 0, 0);
+        m_paintTargets.scratch->bind();
+        m_paintTargets.scratch->clear(0, 0, 0, 0);
     }
 
     void Canvas::beginStroke(const StrokePoint& point)
     {
         resetStroke();
 
-        if (!ensureScratchFormat(usesColorScratch())) {
+        if (!m_paintTargets.ensureScratchFormat(usesColorScratch())) {
             ENGINE_LOG("Canvas::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
         if (m_brushSettings.type == BrushType::Smudge &&
             m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
-            if (!ensureSmudgeStateTargets()) {
+            if (!m_paintTargets.ensureSmudgeStateTargets()) {
                 ENGINE_LOG("Canvas::beginStroke - Smudge state setup failed");
                 return;
             }
-            clearSmudgeStateTargets();
+            m_paintTargets.clearSmudgeStateTargets();
         }
-        m_strokeState.scratchStoresColor = m_scratchStoresColor;
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
         m_strokeState.hasPreviousSmudgeDab = false;
         m_strokeState.previousSmudgeDabPos = point.position;
 
-        m_cleanSource->bind(false, GL_READ_FRAMEBUFFER);
-        m_workDest->bind(false, GL_DRAW_FRAMEBUFFER);
+        m_paintTargets.clean_source->bind(false, GL_READ_FRAMEBUFFER);
+        m_paintTargets.work_dest->bind(false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(0, 0, m_width, m_height,
             0, 0, m_width, m_height,
             GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -1518,7 +720,7 @@ namespace AnimationAPP {
         }
 
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
-        m_strokeState.scratchStoresColor = m_scratchStoresColor;
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
 
         // Reserve memory to prevent stuttering from reallocations
@@ -1526,7 +728,7 @@ namespace AnimationAPP {
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
         const std::size_t reserveWordsPerStamp = m_strokeState.usesSweptSoftMask
             ? PACKED_SOFT_SEGMENT_SIZE
-            : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+            : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
         if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
             m_instanceData.reserve(TYPICAL_STROKE_STAMPS * reserveWordsPerStamp);
         }
@@ -1715,7 +917,7 @@ namespace AnimationAPP {
                         start.flow,
                         s.opacity,
                         s.flow);
-                } else if (m_scratchStoresColor) {
+                } else if (m_paintTargets.scratch_stores_color) {
                     append_packed_stamp(m_instanceData,
                         s.position, s.size,
                         s.rotation, s.maskRotation,
@@ -1748,11 +950,11 @@ namespace AnimationAPP {
         const bool sweptSoftMask = m_strokeState.usesSweptSoftMask;
         const std::size_t wordsPerStamp = sweptSoftMask
             ? PACKED_SOFT_SEGMENT_SIZE
-            : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+            : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
         if (totalInstances > 0) {
-            m_scratch->bind();
+            m_paintTargets.scratch->bind();
 
             // Use incremental dirty rect (calculated in emitStamp) instead of post-render loop
             int scX = std::max(0, static_cast<int>(std::floor(m_strokeState.dirtyMin.x)));
@@ -1785,34 +987,54 @@ namespace AnimationAPP {
                         continue;
                     }
 
-                    clearScratchRect(stampScX, stampScY, stampScW, stampScH);
+                    m_rasterPaintPass.clearScratchRect(stampScX, stampScY, stampScW, stampScH);
                     if (m_brushSettings.type == BrushType::Smudge &&
                         m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
-                        updateMyPaintSmudgeBucket(stampData);
-                        m_scratch->bind();
+                        m_rasterPaintPass.updateMyPaintSmudgeBucket(stampData, m_brushSettings);
+                        m_paintTargets.scratch->bind();
                     }
-                    renderBrushInstances(stampData, wordsPerStamp, 1, m_projection);
+                    updateUBO();
+                    m_rasterPaintPass.renderBrushInstances(
+                        stampData,
+                        wordsPerStamp,
+                        1,
+                        m_projection,
+                        m_brushSettings);
                     if (liveCanvasSamplingBrush) {
-                        compositeScratchOverLive(stampScX, stampScY, stampScW, stampScH);
+                        m_rasterPaintPass.compositeScratchOverLive(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH,
+                            m_brushSettings);
                     } else {
-                        compositeToCanvas(stampScX, stampScY, stampScW, stampScH);
+                        m_rasterPaintPass.compositeToCanvas(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH,
+                            m_brushSettings);
                     }
                 }
             } else {
                 if (sweptSoftMask) {
-                    renderSoftMaskSegments(
+                    updateUBO();
+                    m_rasterPaintPass.renderSoftMaskSegments(
                         m_instanceData.data(),
                         m_instanceData.size(),
                         totalInstances,
-                        m_projection);
+                        m_projection,
+                        m_brushSettings);
                 } else {
-                    renderBrushInstances(
+                    updateUBO();
+                    m_rasterPaintPass.renderBrushInstances(
                         m_instanceData.data(),
                         m_instanceData.size(),
                         totalInstances,
-                        m_projection);
+                        m_projection,
+                        m_brushSettings);
                 }
-                compositeToCanvas(scX, scY, scW, scH);
+                m_rasterPaintPass.compositeToCanvas(scX, scY, scW, scH, m_brushSettings);
             }
 
             Framebuffer::bindDefault();
@@ -1840,15 +1062,15 @@ namespace AnimationAPP {
             !m_strokeState.strokeStamps.empty()) {
             float totalDistance = m_strokeState.strokeTotalDistance;
 
-            m_scratch->clear(0, 0, 0, 0);
-            m_scratch->bind();
+            m_paintTargets.scratch->clear(0, 0, 0, 0);
+            m_paintTargets.scratch->bind();
 
             // Rebuild packed instance data with end fade applied
             m_instanceData.clear();
             const bool sweptSoftMask = usesSweptSoftMask();
             const std::size_t reserveWordsPerStamp = sweptSoftMask
                 ? PACKED_SOFT_SEGMENT_SIZE
-                : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+                : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
             m_instanceData.reserve(m_strokeState.strokeStamps.size() * reserveWordsPerStamp);
 
             // Use base brush size for proportional fade zone calculation
@@ -1886,7 +1108,7 @@ namespace AnimationAPP {
                     previousSoftOpacity = fadedOpacity;
                     previousSoftFlow = stamp.flow;
                     hasPreviousSoftSegment = true;
-                } else if (m_scratchStoresColor) {
+                } else if (m_paintTargets.scratch_stores_color) {
                     append_packed_stamp(m_instanceData,
                         stamp.position, fadedSize,
                         stamp.rotation, stamp.maskRotation,
@@ -1916,7 +1138,7 @@ namespace AnimationAPP {
 
             const std::size_t wordsPerStamp = sweptSoftMask
                 ? PACKED_SOFT_SEGMENT_SIZE
-                : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+                : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
@@ -1925,27 +1147,31 @@ namespace AnimationAPP {
                 glDisable(GL_SCISSOR_TEST);
 
                 if (sweptSoftMask) {
-                    renderSoftMaskSegments(
+                    updateUBO();
+                    m_rasterPaintPass.renderSoftMaskSegments(
                         m_instanceData.data(),
                         m_instanceData.size(),
                         totalInstances,
-                        m_projection);
+                        m_projection,
+                        m_brushSettings);
                 } else {
-                    renderBrushInstances(
+                    updateUBO();
+                    m_rasterPaintPass.renderBrushInstances(
                         m_instanceData.data(),
                         m_instanceData.size(),
                         totalInstances,
-                        m_projection);
+                        m_projection,
+                        m_brushSettings);
                 }
 
                 // Full canvas composite (no scissor)
-                compositeToCanvas(0, 0, 0, 0);
+                m_rasterPaintPass.compositeToCanvas(0, 0, 0, 0, m_brushSettings);
             }
         }
 
         m_isDrawing = false;
 
-        std::swap(m_cleanSource, m_workDest);
+        m_paintTargets.swapCanvasPingPong();
 
         resetStroke();
 
@@ -1963,23 +1189,31 @@ namespace AnimationAPP {
     {
         ENGINE_LOG("Canvas::onResourcesRecreated - Restoring canvas state after context loss...");
 
-        // Reassign flip-flop pointers (resources already recreated by GLResourceManager)
-        m_cleanSource = m_bufferA.get();
-        m_workDest = m_bufferB.get();
-        m_smudgeStateRead = m_smudgeStateA.get();
-        m_smudgeStateWrite = m_smudgeStateB.get();
+        if (!m_paintTargets.recreate(m_width, m_height)) {
+            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to recreate raster paint targets");
+            return;
+        }
+        if (!m_brushPrograms.recreate()) {
+            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to recreate brush program set");
+            return;
+        }
+        if (!initializeRasterPaintPassResources()) {
+            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to rewire raster paint pass resources");
+            return;
+        }
 
         // Rebind UBOs to shaders (uniform block bindings reset on shader recreate)
         bindShaderUBOs();
         updateUBO();
-        m_lastBrushDrawShader = nullptr;
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
 
         // Restore canvas content from backup
         if (m_backupValid && !m_backupPixels.empty()) {
             ENGINE_LOG("Canvas::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
             
-            if (m_cleanSource && m_cleanSource->getColorTexture()) {
-                m_cleanSource->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
+            if (m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()) {
+                m_paintTargets.clean_source->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
             }
             
             glFinish();
@@ -2010,13 +1244,13 @@ namespace AnimationAPP {
     {
         if (!isValid()) return false;
 
-        const Texture2D* texture = m_cleanSource ? m_cleanSource->getColorTexture() : nullptr;
+        const Texture2D* texture = m_paintTargets.clean_source ? m_paintTargets.clean_source->getColorTexture() : nullptr;
         if (!texture || !texture->isValid()) {
             ENGINE_LOG("Canvas::saveToFile - No valid canvas texture to read");
             return false;
         }
 
-        std::vector<float> linearPixels = readLinearCanvasPixels(m_cleanSource, m_width, m_height);
+        std::vector<float> linearPixels = readLinearCanvasPixels(m_paintTargets.clean_source, m_width, m_height);
         if (linearPixels.empty()) {
             ENGINE_LOG("Canvas::saveToFile - Texture readback failed");
             return false;
@@ -2051,7 +1285,7 @@ namespace AnimationAPP {
         }
 
         std::vector<float> linearPixels = srgbBytesToLinearFloats(data, w, h);
-        m_cleanSource->getColorTexture()->update(linearPixels.data(), 0, 0, w, h);
+        m_paintTargets.clean_source->getColorTexture()->update(linearPixels.data(), 0, 0, w, h);
 
         stbi_image_free(data);
         ENGINE_LOG("Loaded canvas from %s", filename.c_str());
@@ -2434,18 +1668,18 @@ namespace AnimationAPP {
 
     void Canvas::backup()
     {
-        if (!m_cleanSource || !m_cleanSource->isValid()) {
+        if (!m_paintTargets.clean_source || !m_paintTargets.clean_source->isValid()) {
             ENGINE_LOG("Canvas::backup - No valid source to backup from");
             return;
         }
 
-        const Texture2D* texture = m_cleanSource->getColorTexture();
+        const Texture2D* texture = m_paintTargets.clean_source->getColorTexture();
         if (!texture || !texture->isValid()) {
             ENGINE_LOG("Canvas::backup - No valid canvas texture to read");
             return;
         }
 
-        m_backupPixels = readLinearCanvasPixels(m_cleanSource, m_width, m_height);
+        m_backupPixels = readLinearCanvasPixels(m_paintTargets.clean_source, m_width, m_height);
         if (m_backupPixels.empty()) {
             ENGINE_LOG("Canvas::backup - Texture readback failed, backup may be invalid");
             return;

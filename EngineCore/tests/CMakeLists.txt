@@ -45,6 +45,7 @@ if(WIN32)
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
         ../src/rendering/gl/shader.cpp
+        ../src/rendering/raster_paint_targets.cpp
     )
 
     target_include_directories(engine_gl_tests

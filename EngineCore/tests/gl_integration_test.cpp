@@ -6,6 +6,7 @@
 #include "rendering/gl/gl_resource.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
+#include "rendering/raster_paint_targets.h"
 #include "brush_engine/brush.h"
 #include "core/constants.h"
 
@@ -499,6 +500,49 @@ TEST_F(WglOpenGLFixture, FramebufferRecreatePreservesAttachmentConfiguration) {
     EXPECT_EQ(readback[1], 255u);
     EXPECT_EQ(readback[2], 0u);
     EXPECT_EQ(readback[3], 255u);
+}
+
+TEST_F(WglOpenGLFixture, RasterPaintTargetsRecreateMaintainsPingPongAndSmudgeInvariants) {
+    if (!supportsFramebuffers()) {
+        GTEST_SKIP() << "Framebuffer API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::RasterPaintTargets targets;
+    ASSERT_TRUE(targets.initialize(16, 12));
+    ASSERT_TRUE(targets.scratch && targets.scratch->isValid());
+    ASSERT_TRUE(targets.buffer_a && targets.buffer_a->isValid());
+    ASSERT_TRUE(targets.buffer_b && targets.buffer_b->isValid());
+    ASSERT_NE(targets.clean_source, nullptr);
+    ASSERT_NE(targets.work_dest, nullptr);
+    EXPECT_NE(targets.clean_source, targets.work_dest);
+
+    ASSERT_TRUE(targets.ensureScratchFormat(true));
+    EXPECT_TRUE(targets.scratch_stores_color);
+    ASSERT_TRUE(targets.ensureScratchFormat(false));
+    EXPECT_FALSE(targets.scratch_stores_color);
+
+    ASSERT_TRUE(targets.ensureSmudgeStateTargets());
+    ASSERT_NE(targets.smudge_state_read, nullptr);
+    ASSERT_NE(targets.smudge_state_write, nullptr);
+    EXPECT_NE(targets.smudge_state_read, targets.smudge_state_write);
+    AnimationAPP::Framebuffer* before_swap_read = targets.smudge_state_read;
+    AnimationAPP::Framebuffer* before_swap_write = targets.smudge_state_write;
+    targets.swapSmudgePingPong();
+    EXPECT_EQ(targets.smudge_state_read, before_swap_write);
+    EXPECT_EQ(targets.smudge_state_write, before_swap_read);
+
+    AnimationAPP::Framebuffer* before_canvas_read = targets.clean_source;
+    AnimationAPP::Framebuffer* before_canvas_write = targets.work_dest;
+    targets.swapCanvasPingPong();
+    EXPECT_EQ(targets.clean_source, before_canvas_write);
+    EXPECT_EQ(targets.work_dest, before_canvas_read);
+
+    ASSERT_TRUE(targets.recreate(10, 8));
+    EXPECT_EQ(targets.width, 10);
+    EXPECT_EQ(targets.height, 8);
+    ASSERT_NE(targets.clean_source, nullptr);
+    ASSERT_NE(targets.work_dest, nullptr);
+    EXPECT_NE(targets.clean_source, targets.work_dest);
 }
 
 TEST_F(WglOpenGLFixture, GLStateCacheCaptureAndApplyRoundTrip) {
