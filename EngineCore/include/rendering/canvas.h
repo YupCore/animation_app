@@ -200,7 +200,7 @@ private:
 
     std::vector<StrokePoint> m_currentStroke;
     std::deque<StrokePoint> m_inputHistory; // For weighted smoothing
-    std::vector<uint8_t> m_backupPixels; // RAM backup for context loss
+    std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data
     glm::vec2 m_filteredPos; // For stabilizer
     size_t m_lastDrawnIndex = 0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/shader.h"
 #include "rendering/canvas.h"
 #include "engine_api.h"
 #include <chrono>
@@ -76,7 +77,9 @@ private:
 
     std::unique_ptr<Canvas> m_canvas;
     Framebuffer m_renderFBO;
+    std::shared_ptr<Shader> m_presentShader;
     std::vector<uint8_t> m_readbackScratch;
+    GLuint m_presentVao = 0;
 
     bool  m_isDrawing       = false;
     float m_penPressure     = 1.0f;

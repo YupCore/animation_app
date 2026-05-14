@@ -175,37 +175,41 @@ vec4 sampleCanvasLinearPremul(vec2 uv) {
 
 vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
     float radiusPx = max(1.0, radiusFactor * vInstanceSize * 0.5);
-    vec2 radiusUv = radiusPx * texelSize;
+    vec2 stepUv = radiusPx * 0.5 * texelSize;
     vec2 fragUv = gl_FragCoord.xy * texelSize;
 
-    vec4 sum = sampleCanvasLinearPremul(fragUv) * 0.20;
-    float weight = 0.20;
+    vec4 sum = vec4(0.0);
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-2.0, -2.0)) * 1.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, -2.0)) * 4.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 0.0, -2.0)) * 6.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 1.0, -2.0)) * 4.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 2.0, -2.0)) * 1.0;
 
-    vec2 nearX = vec2(radiusUv.x * 0.45, 0.0);
-    vec2 nearY = vec2(0.0, radiusUv.y * 0.45);
-    vec2 diag = radiusUv * 0.32;
-    vec2 farX = vec2(radiusUv.x * 0.90, 0.0);
-    vec2 farY = vec2(0.0, radiusUv.y * 0.90);
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-2.0, -1.0)) * 4.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, -1.0)) * 16.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 0.0, -1.0)) * 24.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 1.0, -1.0)) * 16.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 2.0, -1.0)) * 4.0;
 
-    sum += sampleCanvasLinearPremul(fragUv + nearX) * 0.12;
-    sum += sampleCanvasLinearPremul(fragUv - nearX) * 0.12;
-    sum += sampleCanvasLinearPremul(fragUv + nearY) * 0.12;
-    sum += sampleCanvasLinearPremul(fragUv - nearY) * 0.12;
-    weight += 0.48;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-2.0, 0.0)) * 6.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, 0.0)) * 24.0;
+    sum += sampleCanvasLinearPremul(fragUv) * 36.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 1.0, 0.0)) * 24.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 2.0, 0.0)) * 6.0;
 
-    sum += sampleCanvasLinearPremul(fragUv + diag) * 0.07;
-    sum += sampleCanvasLinearPremul(fragUv - diag) * 0.07;
-    sum += sampleCanvasLinearPremul(fragUv + vec2(diag.x, -diag.y)) * 0.07;
-    sum += sampleCanvasLinearPremul(fragUv + vec2(-diag.x, diag.y)) * 0.07;
-    weight += 0.28;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-2.0, 1.0)) * 4.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, 1.0)) * 16.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 0.0, 1.0)) * 24.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 1.0, 1.0)) * 16.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 2.0, 1.0)) * 4.0;
 
-    sum += sampleCanvasLinearPremul(fragUv + farX) * 0.04;
-    sum += sampleCanvasLinearPremul(fragUv - farX) * 0.04;
-    sum += sampleCanvasLinearPremul(fragUv + farY) * 0.04;
-    sum += sampleCanvasLinearPremul(fragUv - farY) * 0.04;
-    weight += 0.16;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-2.0, 2.0)) * 1.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, 2.0)) * 4.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 0.0, 2.0)) * 6.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 1.0, 2.0)) * 4.0;
+    sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2( 2.0, 2.0)) * 1.0;
 
-    vec4 blurred = sum / max(weight, 1e-5);
+    vec4 blurred = sum * (1.0 / 256.0);
     if (blurred.a <= 1e-5) {
         return vec4(fallback, 0.0);
     }
@@ -440,9 +444,10 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
     float colorDelta = max(
         max(abs(blurred.r - canvasColor.r), abs(blurred.g - canvasColor.g)),
         abs(blurred.b - canvasColor.b));
-    float edgeAmount = smoothstep(0.015, 0.12, colorDelta + abs(blurred.a - canvasAlpha) * 0.25);
-    float blurAmount = strength * edgeAmount;
-    return vec4(mix(canvasColor, blurred.rgb, blurAmount), blurred.a * edgeAmount);
+    if (max(colorDelta, abs(blurred.a - canvasAlpha)) <= 1e-5) {
+        return vec4(canvasColor, 0.0);
+    }
+    return vec4(mix(canvasColor, blurred.rgb, strength), blurred.a);
 }
 
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {

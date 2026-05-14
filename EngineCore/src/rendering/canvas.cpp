@@ -21,6 +21,66 @@
 
 namespace AnimationAPP {
 
+    namespace {
+        float srgbByteToLinearFloat(unsigned char value)
+        {
+            const float c = static_cast<float>(value) / 255.0f;
+            return c <= 0.04045f
+                ? c / 12.92f
+                : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+
+        unsigned char linearFloatToSrgbByte(float value)
+        {
+            const float c = std::clamp(value, 0.0f, 1.0f);
+            const float encoded = c <= 0.0031308f
+                ? c * 12.92f
+                : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+            return static_cast<unsigned char>(
+                std::clamp(std::lround(encoded * 255.0f), 0l, 255l));
+        }
+
+        std::vector<float> srgbBytesToLinearFloats(const unsigned char* pixels, int width, int height)
+        {
+            std::vector<float> linear(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+            for (std::size_t i = 0; i < linear.size(); i += 4) {
+                linear[i + 0] = srgbByteToLinearFloat(pixels[i + 0]);
+                linear[i + 1] = srgbByteToLinearFloat(pixels[i + 1]);
+                linear[i + 2] = srgbByteToLinearFloat(pixels[i + 2]);
+                linear[i + 3] = static_cast<float>(pixels[i + 3]) / 255.0f;
+            }
+            return linear;
+        }
+
+        std::vector<unsigned char> linearFloatsToSrgbBytes(const float* pixels, int width, int height)
+        {
+            std::vector<unsigned char> srgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+            for (std::size_t i = 0; i < srgb.size(); i += 4) {
+                srgb[i + 0] = linearFloatToSrgbByte(pixels[i + 0]);
+                srgb[i + 1] = linearFloatToSrgbByte(pixels[i + 1]);
+                srgb[i + 2] = linearFloatToSrgbByte(pixels[i + 2]);
+                srgb[i + 3] = static_cast<unsigned char>(
+                    std::clamp(std::lround(std::clamp(pixels[i + 3], 0.0f, 1.0f) * 255.0f), 0l, 255l));
+            }
+            return srgb;
+        }
+
+        std::vector<float> readLinearCanvasPixels(const Framebuffer* source, int width, int height)
+        {
+            std::vector<float> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+            source->bind(false, GL_READ_FRAMEBUFFER);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, pixels.data());
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            Framebuffer::bindDefault();
+
+            if (glGetError() != GL_NO_ERROR) {
+                pixels.clear();
+            }
+            return pixels;
+        }
+    }
+
     #pragma region Constructors Destructors
     Canvas::Canvas()
         : m_isDrawing(false)
@@ -187,13 +247,13 @@ namespace AnimationAPP {
         }
 
         m_bufferA = std::make_shared<Framebuffer>();
-        if (!m_bufferA->create("Ping", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!m_bufferA->create("Ping", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create ping framebuffer");
             return false;
         }
 
         m_bufferB = std::make_shared<Framebuffer>();
-        if (!m_bufferB->create("Pong", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!m_bufferB->create("Pong", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::initialize - Failed to create pong framebuffer");
             return false;
         }
@@ -272,13 +332,13 @@ namespace AnimationAPP {
         }
 
         auto newBufferA = std::make_shared<Framebuffer>();
-        if (!newBufferA->create("Ping", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!newBufferA->create("Ping", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create ping framebuffer");
             return false;
         }
 
         auto newBufferB = std::make_shared<Framebuffer>();
-        if (!newBufferB->create("Pong", width, height, false, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
+        if (!newBufferB->create("Pong", width, height, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE)) {
             ENGINE_LOG("Canvas::resize - Failed to create pong framebuffer");
             return false;
         }
@@ -2580,7 +2640,7 @@ namespace AnimationAPP {
 
         // Restore canvas content from backup
         if (m_backupValid && !m_backupPixels.empty()) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Restoring content from backup (%zu bytes)...", m_backupPixels.size());
+            ENGINE_LOG("Canvas::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
             
             if (m_cleanSource && m_cleanSource->getColorTexture()) {
                 m_cleanSource->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
@@ -2620,11 +2680,12 @@ namespace AnimationAPP {
             return false;
         }
 
-        std::vector<unsigned char> pixels = texture->read();
-        if (pixels.empty()) {
+        std::vector<float> linearPixels = readLinearCanvasPixels(m_cleanSource, m_width, m_height);
+        if (linearPixels.empty()) {
             ENGINE_LOG("Canvas::saveToFile - Texture readback failed");
             return false;
         }
+        std::vector<unsigned char> pixels = linearFloatsToSrgbBytes(linearPixels.data(), m_width, m_height);
 
         if (!Utilities::WritePNG(filename.c_str(), pixels.data(), m_width, m_height, 4, true)) {
             ENGINE_LOG("Failed to write image to %s", filename.c_str());
@@ -2653,8 +2714,8 @@ namespace AnimationAPP {
             return false;
         }
 
-        // Upload texture data
-        m_cleanSource->getColorTexture()->update(data, 0, 0, w, h);
+        std::vector<float> linearPixels = srgbBytesToLinearFloats(data, w, h);
+        m_cleanSource->getColorTexture()->update(linearPixels.data(), 0, 0, w, h);
 
         stbi_image_free(data);
         ENGINE_LOG("Loaded canvas from %s", filename.c_str());
@@ -3170,14 +3231,14 @@ namespace AnimationAPP {
             return;
         }
 
-        m_backupPixels = texture->read();
+        m_backupPixels = readLinearCanvasPixels(m_cleanSource, m_width, m_height);
         if (m_backupPixels.empty()) {
             ENGINE_LOG("Canvas::backup - Texture readback failed, backup may be invalid");
             return;
         }
 
         m_backupValid = true;
-        ENGINE_LOG("Canvas backed up to RAM (%zu bytes)", m_backupPixels.size());
+        ENGINE_LOG("Canvas backed up to RAM (%zu floats)", m_backupPixels.size());
     }
 } // namespace AnimationAPP
 

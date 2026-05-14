@@ -494,12 +494,14 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
     const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
     const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "composite.frag");
+    const std::string presentFrag = readTextFile(root / "assets" / "shaders" / "present.frag");
     const std::string smudgeStateFrag = readTextFile(root / "assets" / "shaders" / "smudge_state.frag");
 
     ASSERT_FALSE(brushVert.empty());
     ASSERT_FALSE(brushFrag.empty());
     ASSERT_FALSE(compositeVert.empty());
     ASSERT_FALSE(compositeFrag.empty());
+    ASSERT_FALSE(presentFrag.empty());
     ASSERT_FALSE(smudgeStateFrag.empty());
 
     AnimationAPP::Shader brushShader;
@@ -541,6 +543,10 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     AnimationAPP::Shader compositeShader;
     compositeShader.setName("project_composite_shader");
     EXPECT_TRUE(compositeShader.loadFromSource(compositeVert, compositeFrag));
+
+    AnimationAPP::Shader presentShader;
+    presentShader.setName("project_present_shader");
+    EXPECT_TRUE(presentShader.loadFromSource(compositeVert, presentFrag));
 
     AnimationAPP::Shader smudgeStateShader;
     smudgeStateShader.setName("project_smudge_state_shader");
@@ -1051,16 +1057,16 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
         return pixels;
     };
 
-    std::vector<unsigned char> redGreen(8u * 8u * 4u, 0u);
+    std::vector<float> redGreen(8u * 8u * 4u, 0.0f);
     for (int y = 0; y < 8; ++y) {
         for (int x = 0; x < 8; ++x) {
             const std::size_t i = static_cast<std::size_t>(y * 8 + x) * 4u;
-            redGreen[i + (x < 4 ? 0u : 1u)] = 255u;
-            redGreen[i + 3] = 255u;
+            redGreen[i + (x < 4 ? 0u : 1u)] = 1.0f;
+            redGreen[i + 3] = 1.0f;
         }
     }
     AnimationAPP::Texture2D redGreenTex;
-    ASSERT_TRUE(redGreenTex.create("blur_red_green", 8, 8, redGreen.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+    ASSERT_TRUE(redGreenTex.create("blur_red_green", 8, 8, redGreen.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     const std::vector<unsigned char> edgePixel = renderCenter(redGreenTex);
     ASSERT_EQ(edgePixel.size(), 4u);
@@ -1069,13 +1075,13 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     EXPECT_LT(edgePixel[2], 32u);
     EXPECT_GT(edgePixel[3], 0u);
 
-    std::vector<unsigned char> green(8u * 8u * 4u, 0u);
+    std::vector<float> green(8u * 8u * 4u, 0.0f);
     for (std::size_t i = 0; i < green.size(); i += 4) {
-        green[i + 1] = 255u;
-        green[i + 3] = 255u;
+        green[i + 1] = 1.0f;
+        green[i + 3] = 1.0f;
     }
     AnimationAPP::Texture2D greenTex;
-    ASSERT_TRUE(greenTex.create("blur_green", 8, 8, green.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+    ASSERT_TRUE(greenTex.create("blur_green", 8, 8, green.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     const std::vector<unsigned char> greenPixel = renderCenter(greenTex);
     ASSERT_EQ(greenPixel.size(), 4u);
@@ -1085,15 +1091,15 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     EXPECT_EQ(greenPixel[1], 0u);
     EXPECT_EQ(greenPixel[2], 0u);
 
-    std::vector<unsigned char> hiddenTransparent(8u * 8u * 4u, 0u);
+    std::vector<float> hiddenTransparent(8u * 8u * 4u, 0.0f);
     for (std::size_t i = 0; i < hiddenTransparent.size(); i += 4) {
-        hiddenTransparent[i + 0] = 255u;
-        hiddenTransparent[i + 1] = 255u;
-        hiddenTransparent[i + 2] = 0u;
-        hiddenTransparent[i + 3] = 0u;
+        hiddenTransparent[i + 0] = 1.0f;
+        hiddenTransparent[i + 1] = 1.0f;
+        hiddenTransparent[i + 2] = 0.0f;
+        hiddenTransparent[i + 3] = 0.0f;
     }
     AnimationAPP::Texture2D hiddenTex;
-    ASSERT_TRUE(hiddenTex.create("blur_hidden_transparent", 8, 8, hiddenTransparent.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+    ASSERT_TRUE(hiddenTex.create("blur_hidden_transparent", 8, 8, hiddenTransparent.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     const std::vector<unsigned char> hiddenPixel = renderCenter(hiddenTex);
     ASSERT_EQ(hiddenPixel.size(), 4u);
@@ -1105,6 +1111,51 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ubo);
+}
+
+TEST_F(WglOpenGLFixture, PresentShaderEncodesLinearCanvasToSrgb) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
+    const std::string presentFrag = readTextFile(root / "assets" / "shaders" / "present.frag");
+    ASSERT_FALSE(compositeVert.empty());
+    ASSERT_FALSE(presentFrag.empty());
+
+    AnimationAPP::Shader shader;
+    shader.setName("present_linear_to_srgb");
+    ASSERT_TRUE(shader.loadFromSource(compositeVert, presentFrag));
+
+    const float linearPixel[4] = {0.25f, 0.5f, 1.0f, 1.0f};
+    AnimationAPP::Texture2D canvasTex;
+    ASSERT_TRUE(canvasTex.create("present_linear_canvas", 1, 1, linearPixel, GL_RGBA16F, GL_RGBA, GL_FLOAT));
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create("present_output", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    GLuint vao = 0;
+    glGenVertexArrays(1, &vao);
+    output.bind();
+    glViewport(0, 0, 1, 1);
+    glDisable(GL_BLEND);
+    glDisable(GL_FRAMEBUFFER_SRGB);
+    shader.use();
+    shader.setInt("uCanvas", 0);
+    canvasTex.bind(0);
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(0);
+
+    const std::vector<unsigned char> pixel = output.getColorTexture()->read(0, 0, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_NEAR(static_cast<int>(pixel[0]), 137, 2);
+    EXPECT_NEAR(static_cast<int>(pixel[1]), 188, 2);
+    EXPECT_EQ(pixel[2], 255u);
+    EXPECT_EQ(pixel[3], 255u);
+
+    glDeleteVertexArrays(1, &vao);
 }
 
 TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {

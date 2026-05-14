@@ -7,6 +7,7 @@
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include "utils/icon_lib.h"
+#include "utils/utilities.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
 #include <cstring>
@@ -57,6 +58,12 @@ namespace AnimationAPP
         }
 
         IconLib::Shutdown();
+
+        m_presentShader.reset();
+        if (m_presentVao != 0) {
+            glDeleteVertexArrays(1, &m_presentVao);
+            m_presentVao = 0;
+        }
     }
 
     void Renderer::render()
@@ -92,17 +99,33 @@ namespace AnimationAPP
 
         if (m_renderFBO.isValid() && m_canvas && m_canvas->isValid()) {
             glDisable(GL_SCISSOR_TEST);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, m_canvas->getDisplayFramebufferID());
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_renderFBO.getID());
-            // Write vertically flipped so glReadPixels bottom-up output is already
-            // top-to-bottom for Flutter texture consumers.
-            glBlitFramebuffer(
-                0, 0, m_canvas->getWidth(), m_canvas->getHeight(),
-                0, m_viewportHeight, m_viewportWidth, 0,
-                GL_COLOR_BUFFER_BIT,
-                (m_canvas->getWidth() == m_viewportWidth && m_canvas->getHeight() == m_viewportHeight)
-                    ? GL_NEAREST
-                    : GL_LINEAR);
+            glDisable(GL_BLEND);
+            glDisable(GL_FRAMEBUFFER_SRGB);
+
+            if (m_presentShader && m_presentShader->isValid()) {
+                m_renderFBO.bind(true);
+                m_presentShader->use();
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, m_canvas->getDisplayTextureID());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glBindVertexArray(m_presentVao);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                glBindVertexArray(0);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            } else {
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, m_canvas->getDisplayFramebufferID());
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_renderFBO.getID());
+                glBlitFramebuffer(
+                    0, 0, m_canvas->getWidth(), m_canvas->getHeight(),
+                    0, m_viewportHeight, m_viewportWidth, 0,
+                    GL_COLOR_BUFFER_BIT,
+                    (m_canvas->getWidth() == m_viewportWidth && m_canvas->getHeight() == m_viewportHeight)
+                        ? GL_NEAREST
+                        : GL_LINEAR);
+            }
+            glEnable(GL_BLEND);
         }
 
         // Restore default FBO — platform plugin owns swap/present.
@@ -178,6 +201,7 @@ namespace AnimationAPP
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         GLResourceManager::instance().onContextLost();
+        m_presentVao = 0;
 
         if (ImGui::GetCurrentContext()) {
             ImGui_ImplOpenGL3_Shutdown();
@@ -191,14 +215,22 @@ namespace AnimationAPP
 
         // Context is already rebound by the platform layer before this call.
         initializeGLFunctions();
+        glDisable(GL_DITHER);
         recreateImGuiResources();
         IconLib::ReloadAllIcons();
+        if (m_presentVao == 0) {
+            glGenVertexArrays(1, &m_presentVao);
+        }
 
         GLResourceManager::instance().setPostRecreateCallback([this]() {
             if (m_canvas) m_canvas->onResourcesRecreated();
         });
         if (!GLResourceManager::instance().onContextRestored()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - resource recreation failed");
+        }
+        if (m_presentShader && m_presentShader->isValid()) {
+            m_presentShader->use();
+            m_presentShader->setInt("uCanvas", 0);
         }
 
         setViewport(0, 0, m_viewportWidth, m_viewportHeight);
@@ -422,6 +454,28 @@ namespace AnimationAPP
         ENGINE_LOG("OpenGL Version: %s", glGetString(GL_VERSION));
         ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
         ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
+        glDisable(GL_DITHER);
+
+        std::string compositeVertSrc;
+        std::string presentFragSrc;
+        if (!Utilities::LoadString("assets/shaders/composite.vert", compositeVertSrc) ||
+            !Utilities::LoadString("assets/shaders/present.frag", presentFragSrc)) {
+            ENGINE_LOG_ERROR("Failed to load present shader source");
+            return false;
+        }
+        m_presentShader = std::make_shared<Shader>();
+        m_presentShader->setName("PresentShader");
+        if (!m_presentShader->loadFromSource(compositeVertSrc, presentFragSrc)) {
+            ENGINE_LOG_ERROR("Failed to compile present shader");
+            return false;
+        }
+        m_presentShader->use();
+        m_presentShader->setInt("uCanvas", 0);
+        glGenVertexArrays(1, &m_presentVao);
+        if (m_presentVao == 0) {
+            ENGINE_LOG_ERROR("Failed to create present VAO");
+            return false;
+        }
 
         setViewport(0, 0, m_viewportWidth, m_viewportHeight);
 
