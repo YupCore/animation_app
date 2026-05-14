@@ -712,6 +712,178 @@ TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
     glDeleteBuffers(1, &ubo);
 }
 
+TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string brushVert = readTextFile(root / "assets" / "shaders" / "brush.vert");
+    const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
+    const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
+    const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "composite.frag");
+    ASSERT_FALSE(brushVert.empty());
+    ASSERT_FALSE(brushFrag.empty());
+    ASSERT_FALSE(compositeVert.empty());
+    ASSERT_FALSE(compositeFrag.empty());
+
+    AnimationAPP::Shader brushShader;
+    brushShader.setName("brush_soft_mask_incremental");
+    ASSERT_TRUE(brushShader.loadFromSource(
+        staticBrushVertexSource(brushVert, true),
+        staticBrushFragmentSource(brushFrag, 0, 0, 0, 0, true)));
+
+    AnimationAPP::Shader compositeShader;
+    compositeShader.setName("composite_soft_mask_incremental");
+    ASSERT_TRUE(compositeShader.loadFromSource(compositeVert, compositeFrag));
+
+    AnimationAPP::BrushSettingsLayout uboData{};
+    uboData.bufferUniformColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    uboData.bufferUniformStrokeOpacity = 1.0f;
+    uboData.bufferUniformSharpness = 1.0f;
+    uboData.bufferUniformHardness = 0.0f;
+    uboData.bufferUniformMode = 0;
+    uboData.bufferUniformAccumulationMode = 2;
+    uboData.bufferUniformSoftness = 0.0f;
+    uboData.bufferUniformSharpnessThreshold = 0.0f;
+    uboData.bufferUniformDarken = 0.0f;
+    uboData.bufferUniformMix = 0.0f;
+    uboData.bufferUniformAntiAliasing = 1.0f;
+    uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
+    uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
+
+    GLuint ubo = 0;
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(uboData), &uboData, GL_STATIC_DRAW);
+
+    const GLuint brushBlockIndex = glGetUniformBlockIndex(brushShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(brushBlockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(brushShader.getID(), brushBlockIndex, 0);
+    const GLuint compositeBlockIndex = glGetUniformBlockIndex(compositeShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(compositeBlockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(compositeShader.getID(), compositeBlockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+
+    AnimationAPP::Framebuffer scratchFbo;
+    ASSERT_TRUE(scratchFbo.create("soft_mask_incremental_scratch", 64, 64, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    AnimationAPP::Framebuffer cleanFbo;
+    ASSERT_TRUE(cleanFbo.create("soft_mask_incremental_clean", 64, 64, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    AnimationAPP::Framebuffer workFbo;
+    ASSERT_TRUE(workFbo.create("soft_mask_incremental_work", 64, 64, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    const std::vector<uint32_t> firstSegment = makePackedSoftSegment(
+        glm::vec2(8.0f, 32.0f),
+        glm::vec2(32.0f, 32.0f),
+        20.0f,
+        20.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f);
+    const std::vector<uint32_t> secondSegment = makePackedSoftSegment(
+        glm::vec2(32.0f, 32.0f),
+        glm::vec2(56.0f, 32.0f),
+        20.0f,
+        20.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f);
+
+    GLuint segmentVao = 0;
+    GLuint segmentVbo = 0;
+    GLuint screenVao = 0;
+    glGenVertexArrays(1, &segmentVao);
+    glGenBuffers(1, &segmentVbo);
+    glGenVertexArrays(1, &screenVao);
+    setupPackedSoftSegmentLayout(segmentVao, segmentVbo);
+
+    brushShader.use();
+    const glm::mat4 projection = glm::ortho(0.0f, 64.0f, 64.0f, 0.0f, -1.0f, 1.0f);
+    brushShader.setMat4("uProjection", glm::value_ptr(projection));
+    brushShader.setVec2("uCanvasTexelSize", 1.0f / 64.0f, 1.0f / 64.0f);
+
+    compositeShader.use();
+    compositeShader.setInt("uCanvas", 0);
+    compositeShader.setInt("uScratch", 1);
+    compositeShader.setInt("uNoiseMap", 2);
+    compositeShader.setInt("uScratchStoresColor", 0);
+    compositeShader.setInt("uOutputScratchOnly", 0);
+
+    auto drawSoftSegment = [&](const std::vector<uint32_t>& segment) {
+        scratchFbo.bind();
+        glViewport(0, 0, 64, 64);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glBlendEquation(GL_MAX);
+        brushShader.use();
+        glBindBuffer(GL_ARRAY_BUFFER, segmentVbo);
+        glBufferData(GL_ARRAY_BUFFER, segment.size() * sizeof(uint32_t), segment.data(), GL_STREAM_DRAW);
+        glBindVertexArray(segmentVao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
+        glBindVertexArray(0);
+        glDisable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+    };
+
+    auto composite = [&]() {
+        workFbo.bind();
+        glViewport(0, 0, 64, 64);
+        glDisable(GL_BLEND);
+        glDisable(GL_FRAMEBUFFER_SRGB);
+        compositeShader.use();
+        glActiveTexture(GL_TEXTURE0);
+        cleanFbo.getColorTexture()->bind(0);
+        glActiveTexture(GL_TEXTURE1);
+        scratchFbo.getColorTexture()->bind(1);
+        glBindVertexArray(screenVao);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glBindVertexArray(0);
+    };
+
+    auto bakeWorkIntoClean = [&]() {
+        workFbo.bind(false, GL_READ_FRAMEBUFFER);
+        cleanFbo.bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(0, 0, 64, 64, 0, 0, 64, 64, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    };
+
+    auto sampleWork = [&](int x, int y) {
+        const std::vector<unsigned char> pixel = workFbo.getColorTexture()->read(x, y, 1, 1);
+        EXPECT_EQ(pixel.size(), 4u);
+        return pixel.empty() ? 0 : static_cast<int>(pixel[0]);
+    };
+
+    cleanFbo.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    workFbo.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    drawSoftSegment(firstSegment);
+    drawSoftSegment(secondSegment);
+    composite();
+    const int strokeScopedJointEdge = sampleWork(32, 39);
+    const int strokeScopedMidEdge = sampleWork(20, 39);
+
+    cleanFbo.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    workFbo.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    drawSoftSegment(firstSegment);
+    composite();
+    bakeWorkIntoClean();
+    scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    drawSoftSegment(secondSegment);
+    composite();
+    const int bakedJointEdge = sampleWork(32, 39);
+
+    EXPECT_NEAR(strokeScopedJointEdge, strokeScopedMidEdge, 5);
+    EXPECT_LT(bakedJointEdge, strokeScopedJointEdge - 20)
+        << "Baking soft-mask batches into clean canvas creates dark joint blobs";
+
+    glDeleteVertexArrays(1, &segmentVao);
+    glDeleteVertexArrays(1, &screenVao);
+    glDeleteBuffers(1, &segmentVbo);
+    glDeleteBuffers(1, &ubo);
+}
+
 TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     if (!supportsShaders()) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";

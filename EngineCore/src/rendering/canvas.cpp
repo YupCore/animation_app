@@ -2609,7 +2609,6 @@ namespace AnimationAPP {
         }
 
         const bool sweptSoftMask = usesSweptSoftMask();
-        const bool commitSweptSoftMaskBatch = sweptSoftMask && !m_needsFadeOut;
         const std::size_t wordsPerStamp = sweptSoftMask
             ? PACKED_SOFT_SEGMENT_SIZE
             : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
@@ -2677,21 +2676,7 @@ namespace AnimationAPP {
                         m_projection);
                 }
                 compositeToCanvas(scX, scY, scW, scH);
-
-                if (commitSweptSoftMaskBatch && scW > 0 && scH > 0) {
-                    const int glY = m_height - scY - scH;
                     m_workDest->bind(false, GL_READ_FRAMEBUFFER);
-                    m_cleanSource->bind(false, GL_DRAW_FRAMEBUFFER);
-                    glBlitFramebuffer(
-                        scX, glY, scX + scW, glY + scH,
-                        scX, glY, scX + scW, glY + scH,
-                        GL_COLOR_BUFFER_BIT,
-                        GL_NEAREST);
-
-                    clearScratchRect(scX, scY, scW, scH);
-                    m_dirtyMin = glm::vec2(static_cast<float>(m_width), static_cast<float>(m_height));
-                    m_dirtyMax = glm::vec2(0.0f, 0.0f);
-                }
             }
 
             Framebuffer::bindDefault();
