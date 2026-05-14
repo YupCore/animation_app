@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <cmath>
 #include <glm.hpp>
-#include <memory>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -499,10 +498,6 @@ struct PrecisionSettings {
   }
 };
 
-// Forward declarations for textures
-class Texture2D;
-class Texture2DArray;
-
 /**
  * @brief Masking brush settings (Krita's "Brush Tip: Masked Brush" feature)
  *
@@ -517,10 +512,6 @@ struct MaskingBrushSettings {
       MaskCompositeOp::Multiply; // How mask combines with main brush
   float masterSizeCoeff = 1.0f;  // Size relative to main brush
   bool useMasterSize = true;     // Scale with main brush size
-
-  // Masking brush texture (can be single or array)
-  std::shared_ptr<Texture2D> maskTexture = nullptr;
-  std::shared_ptr<Texture2DArray> maskTextureArray = nullptr;
   LayerSelectionMode maskLayerSelection = LayerSelectionMode::Random;
 
   // Independent dynamics for masking brush
@@ -562,7 +553,12 @@ struct MaskingBrushSettings {
     std::uint8_t use_master_size = self.useMasterSize ? 1u : 0u;
     std::uint32_t mask_layer_selection =
         static_cast<std::uint32_t>(self.maskLayerSelection);
-    archive(enabled, composite_op, self.masterSizeCoeff, use_master_size, mask_layer_selection);
+    archive(
+        enabled,
+        composite_op,
+        self.masterSizeCoeff,
+        use_master_size,
+        mask_layer_selection);
     archive(
         self.maskSize,
         self.maskOpacity,
@@ -693,23 +689,6 @@ struct BrushSettings {
   std::string name;
   BlendMode blendMode; // Brush blend mode
   BrushType type;      // Procedural or texture
-
-  // === Textures ===
-  std::shared_ptr<Texture2D> brushTexture = nullptr;
-  std::shared_ptr<Texture2DArray> brushTextureArray = nullptr;
-  LayerSelectionMode layerSelection = LayerSelectionMode::Random;
-  mutable int stampCounter = 0;
-
-  // GIH Support
-  std::vector<GIHDimensionInfo> gihDimensions;
-  mutable std::vector<int>
-      dimensionCounters; // State for Incremental mode per dimension
-
-  struct TextureLayout {
-    int width = 0;
-    int height = 0;
-    int layers = 0;
-  } textureLayout;
 
   float textureScale = 1.0f; // Texture scale factor (Krita: 0.1 - 10.0)
 

@@ -1,4 +1,4 @@
-﻿#include <cmath>
+#include <cmath>
 #include <utility>
 #include <algorithm>
 #include <fstream>
@@ -12,11 +12,9 @@
 #include "platform/log.h"
 #include "rendering/canvas.h"
 #include "rendering/renderer.h"
-#include "rendering/gl/texture_array.h"
-#include "io/animated_brush_tip_loader.h"
 #include "utils/utilities.h"
-#include "assets/asset_resolver.h"
 #include "brush_engine/brush_preset.h"
+#include "brush_engine/brush_runtime_resources.h"
 #include "core/constants.h"
 
 namespace AnimationAPP {
@@ -103,6 +101,7 @@ namespace AnimationAPP {
         , m_smudgeStateRead(std::exchange(other.m_smudgeStateRead, nullptr))
         , m_smudgeStateWrite(std::exchange(other.m_smudgeStateWrite, nullptr))
         , m_brushSettings(other.m_brushSettings)
+        , m_brushRuntimeResources(std::move(other.m_brushRuntimeResources))
         , m_brushShaders(std::move(other.m_brushShaders))
         , m_compositeShader(std::move(other.m_compositeShader))
         , m_smudgeStateShader(std::move(other.m_smudgeStateShader))
@@ -176,6 +175,7 @@ namespace AnimationAPP {
             m_smudgeStateRead = std::exchange(other.m_smudgeStateRead, nullptr);
             m_smudgeStateWrite = std::exchange(other.m_smudgeStateWrite, nullptr);
             m_brushSettings = other.m_brushSettings;
+            m_brushRuntimeResources = std::move(other.m_brushRuntimeResources);
             m_brushShaders = std::move(other.m_brushShaders);
             m_compositeShader = std::move(other.m_compositeShader);
             m_smudgeStateShader = std::move(other.m_smudgeStateShader);
@@ -706,8 +706,8 @@ namespace AnimationAPP {
                m_brushSettings.type == BrushType::Standard &&
                m_brushSettings.dabShape == DabShape::Ellipse &&
                !m_brushSettings.maskingBrush.enabled &&
-               !m_brushSettings.brushTexture &&
-               !m_brushSettings.brushTextureArray &&
+               !m_brushRuntimeResources.brushTexture &&
+               !m_brushRuntimeResources.brushTextureArray &&
                m_brushSettings.colorDynamics.isDefault() &&
                m_brushSettings.colorMix.isDefault();
     }
@@ -1253,14 +1253,14 @@ namespace AnimationAPP {
         }
 
         // === Main brush texture binding ===
-        bool useTextureArray = (m_brushSettings.brushTextureArray != nullptr && 
-                                m_brushSettings.brushTextureArray->isValid());
+        bool useTextureArray = (m_brushRuntimeResources.brushTextureArray != nullptr && 
+                                m_brushRuntimeResources.brushTextureArray->isValid());
         bool useTexture = (!useTextureArray && 
                            m_brushSettings.type == BrushType::Texture && 
-                           m_brushSettings.brushTexture != nullptr);
+                           m_brushRuntimeResources.brushTexture != nullptr);
 
         if (useTextureArray) {
-            auto* texArray = m_brushSettings.brushTextureArray.get();
+            auto* texArray = m_brushRuntimeResources.brushTextureArray.get();
             texArray->bind(1);
             const int layerCount = texArray->getLayerCount();
             if (shaderChanged || m_cachedLayerCount != layerCount) {
@@ -1276,7 +1276,7 @@ namespace AnimationAPP {
                 m_cachedUseTexture = 0;
             }
         } else if (useTexture) {
-            Texture2D* tex = m_brushSettings.brushTexture.get();
+            Texture2D* tex = m_brushRuntimeResources.brushTexture.get();
             if (tex) {
                 tex->bind(0);
                 if (shaderChanged || m_cachedUseTexture != 1) {
@@ -1327,13 +1327,13 @@ namespace AnimationAPP {
         }
         
         if (maskingEnabled) {
-            bool useMaskTextureArray = (m_brushSettings.maskingBrush.maskTextureArray != nullptr &&
-                                        m_brushSettings.maskingBrush.maskTextureArray->isValid());
+            bool useMaskTextureArray = (m_brushRuntimeResources.maskTextureArray != nullptr &&
+                                        m_brushRuntimeResources.maskTextureArray->isValid());
             bool useMaskTexture = (!useMaskTextureArray &&
-                                   m_brushSettings.maskingBrush.maskTexture != nullptr);
+                                   m_brushRuntimeResources.maskTexture != nullptr);
 
             if (useMaskTextureArray) {
-                auto* maskTexArray = m_brushSettings.maskingBrush.maskTextureArray.get();
+                auto* maskTexArray = m_brushRuntimeResources.maskTextureArray.get();
                 maskTexArray->bind(3);
                 const int maskLayerCount = maskTexArray->getLayerCount();
                 if (shaderChanged || m_cachedMaskLayerCount != maskLayerCount) {
@@ -1349,7 +1349,7 @@ namespace AnimationAPP {
                     m_cachedMaskUseTexture = 0;
                 }
             } else if (useMaskTexture) {
-                Texture2D* maskTex = m_brushSettings.maskingBrush.maskTexture.get();
+                Texture2D* maskTex = m_brushRuntimeResources.maskTexture.get();
                 if (maskTex) {
                     maskTex->bind(2);
                     if (shaderChanged || m_cachedMaskUseTexture != 1) {
@@ -1980,17 +1980,17 @@ namespace AnimationAPP {
 
         // === Calculate layer index for texture arrays ===
         float layerIndex = 0.0f;
-        if (m_brushSettings.brushTextureArray && m_brushSettings.brushTextureArray->isValid()) {
-            int layerCount = m_brushSettings.brushTextureArray->getLayerCount();
-            if (m_brushSettings.gihDimensions.empty()) {
+        if (m_brushRuntimeResources.brushTextureArray && m_brushRuntimeResources.brushTextureArray->isValid()) {
+            int layerCount = m_brushRuntimeResources.brushTextureArray->getLayerCount();
+            if (m_brushRuntimeResources.gihDimensions.empty()) {
                 // Fallback to single dimension (Legacy / Flat Texture Array)
-                switch (m_brushSettings.layerSelection) {
+                switch (m_brushRuntimeResources.layerSelection) {
                     case LayerSelectionMode::Random:
                         layerIndex = static_cast<float>(rand() % layerCount);
                         break;
                     case LayerSelectionMode::Incremental:
-                        layerIndex = static_cast<float>(m_brushSettings.stampCounter % layerCount);
-                        m_brushSettings.stampCounter++;
+                        layerIndex = static_cast<float>(m_brushRuntimeResources.stampCounter % layerCount);
+                        m_brushRuntimeResources.stampCounter++;
                         break;
                     case LayerSelectionMode::Pressure:
                         layerIndex = std::floor(pressure * (layerCount - 1));
@@ -2010,12 +2010,12 @@ namespace AnimationAPP {
                 int finalIndex = 0;
                 int stride = 1;
 
-                if (m_brushSettings.dimensionCounters.size() != m_brushSettings.gihDimensions.size()) {
-                    m_brushSettings.dimensionCounters.resize(m_brushSettings.gihDimensions.size(), 0);
+                if (m_brushRuntimeResources.dimensionCounters.size() != m_brushRuntimeResources.gihDimensions.size()) {
+                    m_brushRuntimeResources.dimensionCounters.resize(m_brushRuntimeResources.gihDimensions.size(), 0);
                 }
 
-                for (int d = static_cast<int>(m_brushSettings.gihDimensions.size()) - 1; d >= 0; --d) {
-                    const auto& dim = m_brushSettings.gihDimensions[d];
+                for (int d = static_cast<int>(m_brushRuntimeResources.gihDimensions.size()) - 1; d >= 0; --d) {
+                    const auto& dim = m_brushRuntimeResources.gihDimensions[d];
                     int rank = dim.rank;
                     if (rank <= 0) continue;
 
@@ -2025,8 +2025,8 @@ namespace AnimationAPP {
                             dimIndex = rand() % rank;
                             break;
                         case LayerSelectionMode::Incremental:
-                            dimIndex = m_brushSettings.dimensionCounters[d];
-                            m_brushSettings.dimensionCounters[d] = (dimIndex + 1) % rank;
+                            dimIndex = m_brushRuntimeResources.dimensionCounters[d];
+                            m_brushRuntimeResources.dimensionCounters[d] = (dimIndex + 1) % rank;
                             break;
                         case LayerSelectionMode::Pressure:
                             dimIndex = static_cast<int>(std::floor(pressure * (rank - 0.01f)));
@@ -2069,16 +2069,16 @@ namespace AnimationAPP {
                 maskRotation += m_brushSettings.maskingBrush.maskRotation.compute(maskRotInput) * TWO_PI;
             }
 
-            auto maskTexArray = m_brushSettings.maskingBrush.maskTextureArray;
+            auto maskTexArray = m_brushRuntimeResources.maskTextureArray;
             if (maskTexArray && maskTexArray->isValid()) {
                 int maskLayerCount = maskTexArray->getLayerCount();
                 if (maskLayerCount > 0) {
-                    switch (m_brushSettings.maskingBrush.maskLayerSelection) {
+                    switch (m_brushRuntimeResources.maskLayerSelection) {
                         case LayerSelectionMode::Random:
                             maskLayerIndex = static_cast<float>(rand() % maskLayerCount);
                             break;
                         case LayerSelectionMode::Incremental:
-                            maskLayerIndex = static_cast<float>(m_brushSettings.stampCounter % maskLayerCount);
+                            maskLayerIndex = static_cast<float>(m_brushRuntimeResources.stampCounter % maskLayerCount);
                             break;
                         case LayerSelectionMode::Pressure:
                             maskLayerIndex = std::floor(pressure * (maskLayerCount - 1));
@@ -2922,107 +2922,6 @@ namespace AnimationAPP {
         return true;
     }
 
-    std::shared_ptr<Texture2D> Canvas::getBrushTexture(const std::string& path)
-    {
-        if (path.empty()) return nullptr;
-
-        // Load new texture
-        std::vector<std::uint8_t> out;
-        if (Utilities::LoadFile(path.c_str(), out)) {
-            int w, h, channels;
-            std::uint8_t* data = stbi_load_from_memory(out.data(), out.size(), &w, &h, &channels, 0);
-
-            if (data) {
-
-                GLenum internalFormat = GL_RGB8;
-                GLenum format = GL_RGB;
-                if (channels == 1)
-                {
-                    format = GL_RED;
-                    internalFormat = GL_R8;
-                }
-                else if (channels == 3)
-                {
-                    format = GL_RGB;
-                    internalFormat = GL_RGB8;
-                }
-                else if (channels == 4)
-                {
-                    format = GL_RGBA;
-                    internalFormat = GL_RGBA8;
-                }
-
-                auto texture = std::make_shared<Texture2D>();
-                if (texture->create(std::filesystem::path(path).stem().generic_string(), w, h, data, internalFormat, format, GL_UNSIGNED_BYTE, true)) {
-                    texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
-
-                    stbi_image_free(data);
-
-                    return texture;
-                }
-                stbi_image_free(data);
-            }
-        }
-
-        ENGINE_LOG("Failed to load brush texture: %s", path.c_str());
-        return nullptr;
-    }
-
-    void Canvas::loadTextureFromURI(const std::string& uriString, bool isMask)
-    {
-        AssetURI uri = AssetURI::parse(uriString);
-        if (!uri.isValid()) {
-            ENGINE_LOG("Invalid texture URI: %s", uriString.c_str());
-            return;
-        }
-
-        // Resolve URI to local filesystem path
-        std::string resolvedPath = AssetResolver::instance().resolve(uri);
-        if (resolvedPath.empty()) {
-            ENGINE_LOG("Failed to resolve texture URI: %s", uriString.c_str());
-            return;
-        }
-
-        // Check format extensions
-        bool isGIH = resolvedPath.size() >= 4 && 
-                     resolvedPath.substr(resolvedPath.size() - 4) == ".gih";
-        bool isABTT = resolvedPath.size() >= 5 && 
-                      resolvedPath.substr(resolvedPath.size() - 5) == ".abtt";
-
-        if (isGIH || isABTT) {
-            // Load as Animated Brush Tip (GIH or ABTT)
-            auto result = AnimatedBrushTipLoader::load(resolvedPath);
-            if (result) {
-                if (isMask) {
-                    m_brushSettings.maskingBrush.maskTextureArray = result->textureArray;
-                    m_brushSettings.maskingBrush.maskLayerSelection = result->selectionMode;
-                } else {
-                    m_brushSettings.brushTextureArray = result->textureArray;
-                    m_brushSettings.layerSelection = result->selectionMode;
-                    m_brushSettings.gihDimensions = result->dimensions;
-                    m_brushSettings.textureLayout.width = result->cellWidth;
-                    m_brushSettings.textureLayout.height = result->cellHeight;
-                    m_brushSettings.textureLayout.layers = result->cellCount;
-                }
-                ENGINE_LOG("Loaded animated brush tip from URI: %s (%d layers)", 
-                        uriString.c_str(), result->cellCount);
-            } else {
-                ENGINE_LOG("Failed to load animated brush tip from URI: %s", uriString.c_str());
-            }
-        } else {
-            // Load as single texture (PNG)
-            auto texture = getBrushTexture(resolvedPath);
-            if (texture) {
-                if (isMask) {
-                    m_brushSettings.maskingBrush.maskTexture = texture;
-                } else {
-                    m_brushSettings.brushTexture = texture;
-                }
-                ENGINE_LOG("Loaded texture from URI: %s", uriString.c_str());
-            }
-        }
-    }
-
     bool Canvas::saveBrushPreset(const std::string& filename)
     {
         std::string brushDir = Utilities::getPrefDir("brushes/");
@@ -3082,20 +2981,9 @@ namespace AnimationAPP {
             return false;
         }
 
-        const glm::vec4 previousColor = m_brushSettings.color;
-        m_brushSettings = *brush;
-        m_brushSettings.color = previousColor;
-
-        // Resolve textures via URIs
-        if (!m_brushSettings.brushTipURI.empty()) {
-            loadTextureFromURI(m_brushSettings.brushTipURI, false);
-        }
-
-        if (!m_brushSettings.maskURI.empty()) {
-            loadTextureFromURI(m_brushSettings.maskURI, true);
-        }
-
-        updateUBO();
+        BrushSettings nextSettings = *brush;
+        nextSettings.color = m_brushSettings.color;
+        applyBrushSettings(nextSettings);
         ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), data.size());
         return true;
     }
@@ -3109,20 +2997,9 @@ namespace AnimationAPP {
             return 1;
         }
 
-        const glm::vec4 previousColor = m_brushSettings.color;
-        m_brushSettings = *brush;
-        m_brushSettings.color = previousColor;
-
-        // Resolve textures via URIs
-        if (!m_brushSettings.brushTipURI.empty()) {
-            loadTextureFromURI(m_brushSettings.brushTipURI, false);
-        }
-
-        if (!m_brushSettings.maskURI.empty()) {
-            loadTextureFromURI(m_brushSettings.maskURI, true);
-        }
-
-        updateUBO();
+        BrushSettings nextSettings = *brush;
+        nextSettings.color = m_brushSettings.color;
+        applyBrushSettings(nextSettings);
         ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), size);
         return 0;
     }
@@ -3131,49 +3008,47 @@ namespace AnimationAPP {
     {
         const std::string previousBrushTipUri = m_brushSettings.brushTipURI;
         const std::string previousMaskUri = m_brushSettings.maskURI;
-        auto previousBrushTexture = m_brushSettings.brushTexture;
-        auto previousBrushTextureArray = m_brushSettings.brushTextureArray;
-        auto previousLayerSelection = m_brushSettings.layerSelection;
-        auto previousGihDimensions = m_brushSettings.gihDimensions;
-        auto previousDimensionCounters = m_brushSettings.dimensionCounters;
-        auto previousTextureLayout = m_brushSettings.textureLayout;
-        const int previousStampCounter = m_brushSettings.stampCounter;
-        auto previousMaskTexture = m_brushSettings.maskingBrush.maskTexture;
-        auto previousMaskTextureArray = m_brushSettings.maskingBrush.maskTextureArray;
-        auto previousMaskLayerSelection = m_brushSettings.maskingBrush.maskLayerSelection;
+        const BrushRuntimeResources previousRuntime = m_brushRuntimeResources;
 
         m_brushSettings = settings;
 
         if (m_brushSettings.brushTipURI.empty()) {
-            m_brushSettings.brushTexture.reset();
-            m_brushSettings.brushTextureArray.reset();
-            m_brushSettings.gihDimensions.clear();
-            m_brushSettings.dimensionCounters.clear();
-            m_brushSettings.textureLayout = {};
-            m_brushSettings.stampCounter = 0;
+            clear_main_brush_runtime_resources(m_brushRuntimeResources);
         } else if (m_brushSettings.brushTipURI == previousBrushTipUri &&
-                   (previousBrushTexture || previousBrushTextureArray)) {
-            m_brushSettings.brushTexture = std::move(previousBrushTexture);
-            m_brushSettings.brushTextureArray = std::move(previousBrushTextureArray);
-            m_brushSettings.layerSelection = previousLayerSelection;
-            m_brushSettings.gihDimensions = std::move(previousGihDimensions);
-            m_brushSettings.dimensionCounters = std::move(previousDimensionCounters);
-            m_brushSettings.textureLayout = previousTextureLayout;
-            m_brushSettings.stampCounter = previousStampCounter;
-        } else {
-            loadTextureFromURI(m_brushSettings.brushTipURI, false);
+                   (previousRuntime.brushTexture || previousRuntime.brushTextureArray)) {
+            m_brushRuntimeResources.brushTexture = previousRuntime.brushTexture;
+            m_brushRuntimeResources.brushTextureArray = previousRuntime.brushTextureArray;
+            m_brushRuntimeResources.layerSelection = previousRuntime.layerSelection;
+            m_brushRuntimeResources.stampCounter = previousRuntime.stampCounter;
+            m_brushRuntimeResources.gihDimensions = previousRuntime.gihDimensions;
+            m_brushRuntimeResources.dimensionCounters = previousRuntime.dimensionCounters;
+            m_brushRuntimeResources.textureLayout = previousRuntime.textureLayout;
+        } else if (!load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources)) {
+            m_brushRuntimeResources.brushTexture = previousRuntime.brushTexture;
+            m_brushRuntimeResources.brushTextureArray = previousRuntime.brushTextureArray;
+            m_brushRuntimeResources.layerSelection = previousRuntime.layerSelection;
+            m_brushRuntimeResources.stampCounter = previousRuntime.stampCounter;
+            m_brushRuntimeResources.gihDimensions = previousRuntime.gihDimensions;
+            m_brushRuntimeResources.dimensionCounters = previousRuntime.dimensionCounters;
+            m_brushRuntimeResources.textureLayout = previousRuntime.textureLayout;
         }
 
         if (m_brushSettings.maskURI.empty()) {
-            m_brushSettings.maskingBrush.maskTexture.reset();
-            m_brushSettings.maskingBrush.maskTextureArray.reset();
+            clear_mask_brush_runtime_resources(m_brushRuntimeResources);
         } else if (m_brushSettings.maskURI == previousMaskUri &&
-                   (previousMaskTexture || previousMaskTextureArray)) {
-            m_brushSettings.maskingBrush.maskTexture = std::move(previousMaskTexture);
-            m_brushSettings.maskingBrush.maskTextureArray = std::move(previousMaskTextureArray);
-            m_brushSettings.maskingBrush.maskLayerSelection = previousMaskLayerSelection;
+                   (previousRuntime.maskTexture || previousRuntime.maskTextureArray)) {
+            m_brushRuntimeResources.maskTexture = previousRuntime.maskTexture;
+            m_brushRuntimeResources.maskTextureArray = previousRuntime.maskTextureArray;
+            m_brushRuntimeResources.maskLayerSelection =
+                m_brushSettings.maskingBrush.maskLayerSelection;
+        } else if (!load_mask_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources)) {
+            m_brushRuntimeResources.maskTexture = previousRuntime.maskTexture;
+            m_brushRuntimeResources.maskTextureArray = previousRuntime.maskTextureArray;
+            m_brushRuntimeResources.maskLayerSelection =
+                previousRuntime.maskLayerSelection;
         } else {
-            loadTextureFromURI(m_brushSettings.maskURI, true);
+            m_brushRuntimeResources.maskLayerSelection =
+                m_brushSettings.maskingBrush.maskLayerSelection;
         }
 
         updateUBO();
@@ -3238,7 +3113,7 @@ namespace AnimationAPP {
         m_brushSettings.type = BrushType::Texture;
         // Use URI for texture loading
         m_brushSettings.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
-        loadTextureFromURI(m_brushSettings.brushTipURI, false);
+        load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources);
         
         // Size settings: pressure-based, linear curve
         m_brushSettings.size = ParameterSettings(60.0f, InputSource::Pressure);
@@ -3287,7 +3162,7 @@ namespace AnimationAPP {
         m_brushSettings.name = "Roller";
         m_brushSettings.type = BrushType::Texture;
         m_brushSettings.brushTipURI = "assets://brush_resources/brush_noise.png";
-        loadTextureFromURI(m_brushSettings.brushTipURI, false);
+        load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources);
         m_brushSettings.size = ParameterSettings(50.0f, InputSource::Constant);
         m_brushSettings.ratio.baseValue = 0.3f;            // Slightly elongated
         m_brushSettings.angle = 1.5708f;             // 90 degrees (perpendicular to stroke)
@@ -3303,7 +3178,7 @@ namespace AnimationAPP {
         m_brushSettings.name = "Clouds";
         m_brushSettings.type = BrushType::Texture;
         m_brushSettings.brushTipURI = "assets://brush_resources/brush_noise.png";
-        loadTextureFromURI(m_brushSettings.brushTipURI, false);
+        load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources);
         m_brushSettings.size = ParameterSettings(100.0f, InputSource::Pressure);
         m_brushSettings.size.minFactor = 0.5f;
         m_brushSettings.opacity = ParameterSettings(0.9f, InputSource::Pressure);

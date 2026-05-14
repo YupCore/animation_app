@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 #include <serializer.h>
+#include <type_traits>
+#include <utility>
 
 using AnimationAPP::AccumulationMode;
 using AnimationAPP::AirbrushSettings;
@@ -10,6 +12,7 @@ using AnimationAPP::BrushSettings;
 using AnimationAPP::BrushType;
 using AnimationAPP::DabShape;
 using AnimationAPP::InputSource;
+using AnimationAPP::MaskingBrushSettings;
 using AnimationAPP::ParameterSettings;
 using AnimationAPP::RotationMode;
 using AnimationAPP::SmudgeMode;
@@ -63,6 +66,38 @@ bool Decode(const std::uint8_t* payload,
         return false;
     }
 }
+
+template <typename T, typename = void>
+struct HasBrushTextureField : std::false_type {};
+
+template <typename T>
+struct HasBrushTextureField<
+    T,
+    std::void_t<decltype(std::declval<T&>().brushTexture)>> : std::true_type {};
+
+template <typename T, typename = void>
+struct HasBrushTextureArrayField : std::false_type {};
+
+template <typename T>
+struct HasBrushTextureArrayField<
+    T,
+    std::void_t<decltype(std::declval<T&>().brushTextureArray)>> : std::true_type {};
+
+template <typename T, typename = void>
+struct HasMaskTextureField : std::false_type {};
+
+template <typename T>
+struct HasMaskTextureField<
+    T,
+    std::void_t<decltype(std::declval<T&>().maskTexture)>> : std::true_type {};
+
+template <typename T, typename = void>
+struct HasMaskTextureArrayField : std::false_type {};
+
+template <typename T>
+struct HasMaskTextureArrayField<
+    T,
+    std::void_t<decltype(std::declval<T&>().maskTextureArray)>> : std::true_type {};
 
 } // namespace
 
@@ -186,6 +221,13 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_FLOAT_EQ(decoded.color.w, source.color.w);
     EXPECT_FLOAT_EQ(decoded.smoothing, source.smoothing);
     EXPECT_TRUE(decoded.sizeFade.forceFadeOut);
+}
+
+TEST(BridgeSerializationTest, BrushSettingsContainOnlyDurableDataFields) {
+    EXPECT_FALSE((HasBrushTextureField<BrushSettings>::value));
+    EXPECT_FALSE((HasBrushTextureArrayField<BrushSettings>::value));
+    EXPECT_FALSE((HasMaskTextureField<MaskingBrushSettings>::value));
+    EXPECT_FALSE((HasMaskTextureArrayField<MaskingBrushSettings>::value));
 }
 
 TEST(BridgeSerializationTest, DecodeFailsOnTruncatedPayload) {

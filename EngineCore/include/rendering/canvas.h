@@ -5,6 +5,7 @@
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/typed_uniform_buffer.h"
 #include "brush_engine/brush.h"
+#include "brush_engine/brush_runtime_resources.h"
 #include <cassert>
 #include <glm.hpp>
 #include <array>
@@ -177,6 +178,7 @@ private:
     Framebuffer* m_smudgeStateWrite = nullptr;
 
     BrushSettings m_brushSettings;
+    BrushRuntimeResources m_brushRuntimeResources;
 
     enum class BrushShaderVariant : int {
         Coverage = 0,
@@ -327,12 +329,6 @@ private:
     std::shared_ptr<Mesh> m_screenMesh;
     std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
     
-    // Helper to get or load a brush texture
-    std::shared_ptr<Texture2D> getBrushTexture(const std::string& path);
-    
-    // Load texture from URI (resources://, file://, uid://)
-    void loadTextureFromURI(const std::string& uri, bool isMask);
-
     void updateUBO();
 
     // Refactored helpers
