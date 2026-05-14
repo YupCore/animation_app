@@ -266,6 +266,23 @@ namespace AnimationAPP
             buffer.push_back(packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
         }
 
+        inline void pushPackedSoftSegment(
+            std::vector<uint32_t>& buffer,
+            glm::vec2 start, glm::vec2 end,
+            float startSize, float endSize,
+            float startOpacity, float startFlow,
+            float endOpacity, float endFlow)
+        {
+            buffer.push_back(floatToUint(start.x));
+            buffer.push_back(floatToUint(start.y));
+            buffer.push_back(floatToUint(end.x));
+            buffer.push_back(floatToUint(end.y));
+            buffer.push_back(floatToUint(startSize));
+            buffer.push_back(floatToUint(endSize));
+            buffer.push_back(packUnorms(startOpacity, startFlow));
+            buffer.push_back(packUnorms(endOpacity, endFlow));
+        }
+
         inline int ChannelsToColorType(int channels) {
             switch (channels) {
             case 1: return PNG_COLOR_TYPE_GRAY;

@@ -2,6 +2,94 @@
 precision highp float;
 precision highp int;
 
+#ifndef BRUSH_SOFT_SEGMENT
+#define BRUSH_SOFT_SEGMENT 0
+#endif
+
+#if BRUSH_SOFT_SEGMENT
+
+layout(location = 0) in vec2 aSegmentStart;
+layout(location = 1) in vec2 aSegmentEnd;
+layout(location = 2) in float aSegmentStartSize;
+layout(location = 3) in float aSegmentEndSize;
+layout(location = 4) in uint aSegmentStartOpacityFlow;
+layout(location = 5) in uint aSegmentEndOpacityFlow;
+
+uniform mat4 uProjection;
+
+out vec2 vOffset;
+flat out float vOpacity;
+flat out float vLayerIndex;
+flat out float vFlipH;
+flat out float vFlipV;
+flat out float vMaskLayerIndex;
+out vec2 vMaskOffset;
+flat out float vMaskScale;
+flat out float vDabSeed;
+flat out float vFlow;
+flat out vec4 vPaintColor;
+flat out vec2 vMixDarken;
+flat out vec2 vSmudgePickupLength;
+flat out vec2 vSmudgeRadiusBlend;
+flat out vec2 vStrokeDirection;
+flat out vec2 vPreviousDabOffset;
+flat out vec2 vSmudgeAlphaBucket;
+flat out float vInstanceSize;
+flat out vec2 vInstanceCenter;
+
+flat out vec2 vSegmentStart;
+flat out vec2 vSegmentEnd;
+flat out float vSegmentStartSize;
+flat out float vSegmentEndSize;
+flat out vec2 vSegmentStartOpacityFlow;
+flat out vec2 vSegmentEndOpacityFlow;
+
+vec2 unpackUnormPair(uint bits) {
+    uint high = (bits >> 16u) & 0xFFFFu;
+    uint low = bits & 0xFFFFu;
+    return vec2(float(high), float(low)) / 65535.0;
+}
+
+void main()
+{
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    float maxRadius = max(aSegmentStartSize, aSegmentEndSize) * 0.5 + 2.0;
+    vec2 boundsMin = min(aSegmentStart, aSegmentEnd) - vec2(maxRadius);
+    vec2 boundsMax = max(aSegmentStart, aSegmentEnd) + vec2(maxRadius);
+    vec2 worldPos = mix(boundsMin, boundsMax, corner);
+
+    vOffset = vec2(0.0);
+    vOpacity = 1.0;
+    vLayerIndex = 0.0;
+    vFlipH = 0.0;
+    vFlipV = 0.0;
+    vMaskLayerIndex = 0.0;
+    vMaskOffset = vec2(0.0);
+    vMaskScale = 1.0;
+    vDabSeed = 0.0;
+    vFlow = 1.0;
+    vPaintColor = vec4(0.0);
+    vMixDarken = vec2(0.0);
+    vSmudgePickupLength = vec2(0.0);
+    vSmudgeRadiusBlend = vec2(0.0);
+    vStrokeDirection = vec2(1.0, 0.0);
+    vPreviousDabOffset = vec2(0.0);
+    vSmudgeAlphaBucket = vec2(0.0);
+    vInstanceSize = max(aSegmentStartSize, aSegmentEndSize);
+    vInstanceCenter = (aSegmentStart + aSegmentEnd) * 0.5;
+
+    vSegmentStart = aSegmentStart;
+    vSegmentEnd = aSegmentEnd;
+    vSegmentStartSize = aSegmentStartSize;
+    vSegmentEndSize = aSegmentEndSize;
+    vSegmentStartOpacityFlow = unpackUnormPair(aSegmentStartOpacityFlow);
+    vSegmentEndOpacityFlow = unpackUnormPair(aSegmentEndOpacityFlow);
+
+    gl_Position = uProjection * vec4(worldPos, 0.0, 1.0);
+}
+
+#else
+
 // ============================================================================
 // PACKED INSTANCE BUFFER (56 bytes per instance)
 // ============================================================================
@@ -183,3 +271,5 @@ void main()
 
     gl_Position = uProjection * vec4(worldPos, 0.0, 1.0);
 }
+
+#endif

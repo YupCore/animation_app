@@ -77,6 +77,9 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_EQ(static_cast<int>(SmudgeMode::KritaSmear), 3);
     EXPECT_EQ(static_cast<int>(SmudgeMode::KritaDull), 4);
     EXPECT_EQ(static_cast<int>(SmudgeMode::MyPaintClassic), 5);
+    EXPECT_EQ(static_cast<int>(AccumulationMode::Normal), 0);
+    EXPECT_EQ(static_cast<int>(AccumulationMode::SmoothAdditive), 1);
+    EXPECT_EQ(static_cast<int>(AccumulationMode::SweptSoftMask), 2);
 
     BrushSettings source;
     source.name = "RoundTrip";
@@ -105,7 +108,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.dabsPerBasicRadius = 2.5f;
     source.dabsPerActualRadius = 1.25f;
     source.dabsPerSecond = 8.0f;
-    source.accumulationMode = AccumulationMode::SmoothAdditive;
+    source.accumulationMode = AccumulationMode::SweptSoftMask;
     source.airbrush = AirbrushSettings{};
     source.airbrush.enabled = true;
     source.airbrush.rate = 37.0f;

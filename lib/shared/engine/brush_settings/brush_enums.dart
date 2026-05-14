@@ -98,7 +98,8 @@ enum LayerSelectionMode {
 
 enum AccumulationMode {
   normal(0),
-  smoothAdditive(1);
+  smoothAdditive(1),
+  sweptSoftMask(2);
 
   const AccumulationMode(this.value);
   final int value;

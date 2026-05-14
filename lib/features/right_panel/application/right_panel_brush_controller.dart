@@ -16,6 +16,7 @@ enum ActiveBrushToolSlot { paint, smudge, blur }
 @Riverpod(keepAlive: true)
 class RightPanelBrushController extends _$RightPanelBrushController {
   static const Duration _debounceDelay = Duration(milliseconds: 75);
+  static const String _defaultPaintPresetName = 'HardRound';
   static const String _hiddenSmudgePresetName = 'Smudge';
 
   bool _loading = false;
@@ -47,6 +48,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     try {
       final loadedSettings = await _service.load();
       final presets = await _service.listPresets();
+      final visiblePresets = _visibleBrushPresetNames(presets);
       final BrushSettings nextSettings;
       if (_activeToolSlot == ActiveBrushToolSlot.paint) {
         nextSettings = loadedSettings ?? state.settings;
@@ -63,7 +65,9 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       }
       state = state.copyWith(
         settings: nextSettings,
-        presetNames: _visibleBrushPresetNames(presets),
+        presetNames: visiblePresets,
+        selectedPresetName: () =>
+            _presetNameForSettings(visiblePresets, nextSettings),
         loadedFromEngine: loadedSettings != null,
         lastError: () => loadedSettings == null
             ? 'Failed to decode or load brush settings from engine.'
@@ -86,7 +90,12 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     state = state.copyWith(busy: true);
     try {
       final presets = await _service.listPresets();
-      state = state.copyWith(presetNames: _visibleBrushPresetNames(presets));
+      final visiblePresets = _visibleBrushPresetNames(presets);
+      state = state.copyWith(
+        presetNames: visiblePresets,
+        selectedPresetName: () =>
+            _selectedPresetAfterRefresh(visiblePresets, state.settings),
+      );
     } catch (error) {
       _recordError('Failed to refresh brush presets', error);
     } finally {
@@ -97,18 +106,18 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   Future<void> loadPreset(String name) async {
     await _flushDebouncedSettings();
     if (!ref.read(engineServiceProvider).initialized) return;
-    final currentColor = state.settings.color;
+    final currentColor = _currentPaintColor();
     state = state.copyWith(busy: true);
     try {
       final settings = await _service.loadPresetByName(name);
       if (settings != null) {
         final colorPreservingSettings = settings.copyWith(color: currentColor);
+        _activeToolSlot = ActiveBrushToolSlot.paint;
         _paintToolSettings = colorPreservingSettings;
-        if (_activeToolSlot == ActiveBrushToolSlot.paint) {
-          _cacheActiveSettings(colorPreservingSettings);
-        }
+        _cacheActiveSettings(colorPreservingSettings);
         state = state.copyWith(
           settings: colorPreservingSettings,
+          selectedPresetName: () => name,
           lastError: () => null,
         );
         await _applyToEngine(colorPreservingSettings, busy: false);
@@ -118,12 +127,30 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         );
       }
       final presets = await _service.listPresets();
-      state = state.copyWith(presetNames: _visibleBrushPresetNames(presets));
+      final visiblePresets = _visibleBrushPresetNames(presets);
+      state = state.copyWith(
+        presetNames: visiblePresets,
+        selectedPresetName: () =>
+            visiblePresets.contains(name) ? name : state.selectedPresetName,
+      );
     } catch (error) {
       _recordError('Failed to load brush preset "$name"', error);
     } finally {
       state = state.copyWith(busy: false);
     }
+  }
+
+  Future<void> resetSelectedPreset() async {
+    await _flushDebouncedSettings();
+    if (!ref.read(engineServiceProvider).initialized) return;
+    final presetName =
+        state.selectedPresetName ??
+        _presetNameForSettings(state.presetNames, state.settings);
+    if (presetName == null || presetName.isEmpty) {
+      await refreshPresets();
+      return;
+    }
+    await loadPreset(presetName);
   }
 
   Future<void> applySettings(BrushSettings settings) async {
@@ -282,11 +309,51 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     }
   }
 
+  BrushColor _currentPaintColor() {
+    final color = _activeToolSlot == ActiveBrushToolSlot.paint
+        ? state.settings.color
+        : (_paintToolSettings?.color ?? state.settings.color);
+    return color.a <= 0.0 ? color.copyWith(a: 1.0) : color;
+  }
+
   List<String> _visibleBrushPresetNames(List<String> names) {
     return List.unmodifiable(
       names.where((name) => name != _hiddenSmudgePresetName),
     );
   }
+
+  String? _selectedPresetAfterRefresh(
+    List<String> visiblePresets,
+    BrushSettings settings,
+  ) {
+    final selected = state.selectedPresetName;
+    if (selected != null && visiblePresets.contains(selected)) {
+      return selected;
+    }
+    return _presetNameForSettings(visiblePresets, settings);
+  }
+
+  String? _presetNameForSettings(
+    List<String> visiblePresets,
+    BrushSettings settings,
+  ) {
+    if (visiblePresets.contains(settings.name)) {
+      return settings.name;
+    }
+    final normalizedSettingsName = _normalizePresetIdentity(settings.name);
+    for (final preset in visiblePresets) {
+      if (_normalizePresetIdentity(preset) == normalizedSettingsName) {
+        return preset;
+      }
+    }
+    if (visiblePresets.contains(_defaultPaintPresetName)) {
+      return _defaultPaintPresetName;
+    }
+    return visiblePresets.isEmpty ? null : visiblePresets.first;
+  }
+
+  String _normalizePresetIdentity(String value) =>
+      value.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 
   BrushSettings _defaultSmudgeToolSettings(BrushSettings base) {
     return base.copyWith(

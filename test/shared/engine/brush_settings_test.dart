@@ -8,6 +8,9 @@ void main() {
     expect(BrushType.texture.value, 1);
     expect(BrushType.smudge.value, 2);
     expect(BrushType.blur.value, 3);
+    expect(AccumulationMode.normal.value, 0);
+    expect(AccumulationMode.smoothAdditive.value, 1);
+    expect(AccumulationMode.sweptSoftMask.value, 2);
   });
 
   test('BrushSettings parses C++-style payload shape', () {
@@ -27,6 +30,7 @@ void main() {
       'rotationSmoothingSeconds': 0.1,
       'color': <double>[0.2, 0.4, 0.6, 1.0],
       'rotation_mode': 2,
+      'accumulation_mode': 2,
       'smudge': <String, dynamic>{
         'mode': 5,
         'pickup': <String, dynamic>{'baseValue': 0.7, 'source': 1},
@@ -47,6 +51,7 @@ void main() {
     expect(settings.opacity.baseValue, 0.75);
     expect(settings.color.r, closeTo(0.2, 0.0001));
     expect(settings.rotationMode, RotationMode.strokeDirection);
+    expect(settings.accumulationMode, AccumulationMode.sweptSoftMask);
     expect(settings.smudge.mode, SmudgeMode.myPaintClassic);
     expect(settings.smudge.pickup.baseValue, closeTo(0.7, 0.0001));
     expect(settings.smudge.transparency.baseValue, closeTo(0.25, 0.0001));
@@ -71,12 +76,14 @@ void main() {
       opacity: ParameterSettings(baseValue: 0.9),
       flow: ParameterSettings(baseValue: 1.0),
       color: BrushColor(r: 0.5, g: 0.25, b: 0.1, a: 1.0),
+      accumulationMode: AccumulationMode.sweptSoftMask,
     );
 
     final map = settings.toMap();
     expect(map['name'], 'Marker');
     expect(map['type'], 0);
     expect(map['blend_mode'], 0);
+    expect(map['accumulation_mode'], 2);
     expect(map['size'], isA<Map>());
     expect(map['color'], isA<List>());
   });

@@ -9,7 +9,7 @@ layout(std140) uniform bufferBrushSettings {
     float bufferUniformSharpness;
     float bufferUniformHardness;
     int bufferUniformMode;
-    int bufferUniformAccumulationMode; // 0 = Normal, 1 = SmoothAdditive
+    int bufferUniformAccumulationMode; // 0 = Normal, 1 = SmoothAdditive, 2 = SweptSoftMask
     // Extended parameters (Phase 4)
     float bufferUniformSoftness;
     float bufferUniformSharpnessThreshold;

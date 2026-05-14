@@ -95,6 +95,45 @@ void main() {
     ]);
   });
 
+  test(
+    'initialize selects HardRound filename for Hard Round engine brush',
+    () async {
+      final engine = _FakeEngineService(
+        onInvoke: (type, _) {
+          if (type == EngineCommandType.brushSettingsGet) {
+            final writer = BinaryWriter();
+            BrushSettings.defaults()
+                .copyWith(name: 'Hard Round')
+                .writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          if (type == EngineCommandType.brushPresetList) {
+            final writer = BinaryWriter();
+            writer.writeList([
+              'Airbrush',
+              'HardRound',
+              'SoftRound',
+            ], writer.writeStringUtf8);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(rightPanelBrushControllerProvider.notifier)
+          .initializeIfReady();
+
+      final state = container.read(rightPanelBrushControllerProvider);
+      expect(state.settings.name, 'Hard Round');
+      expect(state.selectedPresetName, 'HardRound');
+    },
+  );
+
   test('initialize retries after failed decode/load', () async {
     var getCalls = 0;
     final engine = _FakeEngineService(
@@ -267,6 +306,7 @@ void main() {
 
       final state = container.read(rightPanelBrushControllerProvider);
       expect(state.settings.name, 'Hard Round');
+      expect(state.selectedPresetName, 'Hard Round');
       expect(state.settings.color.r, closeTo(0x33 / 255.0, 0.0001));
       expect(state.settings.color.g, closeTo(0x66 / 255.0, 0.0001));
       expect(state.settings.color.b, closeTo(0xAA / 255.0, 0.0001));
@@ -277,6 +317,74 @@ void main() {
       expect(lastApplied.color.r, closeTo(0x33 / 255.0, 0.0001));
       expect(lastApplied.color.g, closeTo(0x66 / 255.0, 0.0001));
       expect(lastApplied.color.b, closeTo(0xAA / 255.0, 0.0001));
+    },
+  );
+
+  test(
+    'resetSelectedPreset reloads selected preset and keeps opaque paint color',
+    () async {
+      final loadedPresetNames = <String>[];
+      final appliedPayloads = <Uint8List>[];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            final reader = BinaryReader(payload!);
+            loadedPresetNames.add(reader.readStringUtf8());
+            final writer = BinaryWriter();
+            BrushSettings.defaults()
+                .copyWith(
+                  name: 'Soft Round',
+                  accumulationMode: AccumulationMode.sweptSoftMask,
+                )
+                .writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+          }
+          if (type == EngineCommandType.brushPresetList) {
+            final writer = BinaryWriter();
+            writer.writeList([
+              'HardRound',
+              'SoftRound',
+            ], writer.writeStringUtf8);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.applySettings(
+        const BrushSettings(
+          name: 'Blur Tool',
+          type: BrushType.blur,
+          color: BrushColor(r: 0.2, g: 0.3, b: 0.4, a: 0.0),
+        ),
+      );
+      await controller.loadPreset('SoftRound');
+      await controller.updateSetting(
+        (current) =>
+            current.copyWith(size: const ParameterSettings(baseValue: 99.0)),
+      );
+      await controller.resetSelectedPreset();
+
+      final state = container.read(rightPanelBrushControllerProvider);
+      expect(loadedPresetNames, ['SoftRound', 'SoftRound']);
+      expect(state.selectedPresetName, 'SoftRound');
+      expect(state.settings.name, 'Soft Round');
+      expect(state.settings.color.a, 1.0);
+      final applied = BrushSettings.readFrom(
+        BinaryReader(appliedPayloads.last),
+      );
+      expect(applied.accumulationMode, AccumulationMode.sweptSoftMask);
+      expect(applied.color.a, 1.0);
     },
   );
 

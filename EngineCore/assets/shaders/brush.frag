@@ -40,6 +40,13 @@ flat in vec2 vSmudgeAlphaBucket;
 flat in float vInstanceSize;
 flat in vec2 vInstanceCenter;
 
+flat in vec2 vSegmentStart;
+flat in vec2 vSegmentEnd;
+flat in float vSegmentStartSize;
+flat in float vSegmentEndSize;
+flat in vec2 vSegmentStartOpacityFlow;
+flat in vec2 vSegmentEndOpacityFlow;
+
 out vec4 FragColor;
 
 uniform sampler2D uBrushTip;
@@ -80,6 +87,9 @@ uniform vec2 uCanvasTexelSize;
 #endif
 #ifndef BRUSH_CANVAS_LINEAR
 #define BRUSH_CANVAS_LINEAR 0
+#endif
+#ifndef BRUSH_SOFT_SEGMENT
+#define BRUSH_SOFT_SEGMENT 0
 #endif
 
 float hash12(vec2 p) {
@@ -134,6 +144,34 @@ float shapeCoverage(vec2 uv) {
     float fx = mix(max(0.0, 1.0 - abs(uv.x) * 2.0), 1.0, hfade);
     float fy = mix(max(0.0, 1.0 - abs(uv.y) * 2.0), 1.0, vfade);
     return clamp(coverage * fx * fy, 0.0, 1.0);
+}
+
+float softSegmentCoverage() {
+    float canvasHeight = uCanvasTexelSize.y > 0.0 ? (1.0 / uCanvasTexelSize.y) : 0.0;
+    vec2 p = vec2(gl_FragCoord.x, canvasHeight - gl_FragCoord.y);
+    vec2 ab = vSegmentEnd - vSegmentStart;
+    float abLenSq = dot(ab, ab);
+    float h = abLenSq > 1e-5
+        ? clamp(dot(p - vSegmentStart, ab) / abLenSq, 0.0, 1.0)
+        : 0.0;
+    vec2 center = mix(vSegmentStart, vSegmentEnd, h);
+    float size = max(1.0, mix(vSegmentStartSize, vSegmentEndSize, h));
+    float radius = size * 0.5;
+    float edgeMetric = length(p - center) / max(radius, 0.5);
+
+    if (edgeMetric > 1.2) {
+        return 0.0;
+    }
+
+    float aa = max(fwidth(edgeMetric), 1e-4);
+    aa *= mix(0.4, 1.8, clamp(bufferUniformAntiAliasing, 0.0, 1.0));
+
+    float hardness = clamp(bufferUniformHardness, 0.0, 1.0);
+    float innerRadius = mix(0.0, 0.95, hardness * hardness);
+    float outerRadius = 1.0 + aa;
+    float coverage = 1.0 - smoothstep(innerRadius, outerRadius, edgeMetric);
+    vec2 opacityFlow = mix(vSegmentStartOpacityFlow, vSegmentEndOpacityFlow, h);
+    return clamp(coverage * opacityFlow.x * opacityFlow.y, 0.0, 1.0);
 }
 
 vec4 sampleCanvasPremul(vec2 uv) {
@@ -460,6 +498,15 @@ vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float
 
 void main()
 {
+#if BRUSH_SOFT_SEGMENT
+    float segmentAlphaOut = softSegmentCoverage();
+    if (segmentAlphaOut <= 0.0) {
+        discard;
+    }
+    FragColor = vec4(segmentAlphaOut, 0.0, 0.0, 0.0);
+    return;
+#endif
+
     float coverage = 0.0;
 
     vec2 uv = vOffset;

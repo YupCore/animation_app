@@ -55,7 +55,8 @@ std::string staticBrushFragmentSource(
     int outputColor,
     int samplesCanvas,
     int tool,
-    int smudgeMode) {
+    int smudgeMode,
+    bool softSegment = false) {
     const std::size_t versionEnd = source.find('\n');
     if (versionEnd == std::string::npos) {
         return {};
@@ -67,11 +68,28 @@ std::string staticBrushFragmentSource(
     defines += "#define BRUSH_TOOL " + std::to_string(tool) + "\n";
     defines += "#define BRUSH_SMUDGE_MODE " + std::to_string(smudgeMode) + "\n";
     defines += "#define BRUSH_CANVAS_LINEAR 1\n";
+    defines += std::string("#define BRUSH_SOFT_SEGMENT ") + (softSegment ? "1\n" : "0\n");
 
     std::string result;
     result.reserve(source.size() + defines.size());
     result.append(source, 0, versionEnd + 1);
     result += defines;
+    result.append(source, versionEnd + 1, std::string::npos);
+    return result;
+}
+
+std::string staticBrushVertexSource(const std::string& source, bool softSegment) {
+    const std::size_t versionEnd = source.find('\n');
+    if (versionEnd == std::string::npos) {
+        return {};
+    }
+    const std::string define =
+        std::string("#define BRUSH_SOFT_SEGMENT ") + (softSegment ? "1\n" : "0\n");
+
+    std::string result;
+    result.reserve(source.size() + define.size());
+    result.append(source, 0, versionEnd + 1);
+    result += define;
     result.append(source, versionEnd + 1, std::string::npos);
     return result;
 }
@@ -157,6 +175,61 @@ std::vector<uint32_t> makePackedStamp(
     stamp.push_back(packPair16(packSnorm16(normalizedPreviousOffset.x), packSnorm16(normalizedPreviousOffset.y)));
     stamp.push_back(packPair16(packUnorm16((smudgeTransparency + 1.0f) * 0.5f), packUnorm16(smudgeBucket / 255.0f)));
     return stamp;
+}
+
+std::vector<uint32_t> makePackedSoftSegment(
+    const glm::vec2& start,
+    const glm::vec2& end,
+    float startSize,
+    float endSize,
+    float startOpacity,
+    float startFlow,
+    float endOpacity,
+    float endFlow) {
+    std::vector<uint32_t> segment;
+    segment.reserve(AnimationAPP::PACKED_SOFT_SEGMENT_SIZE);
+    segment.push_back(floatBits(start.x));
+    segment.push_back(floatBits(start.y));
+    segment.push_back(floatBits(end.x));
+    segment.push_back(floatBits(end.y));
+    segment.push_back(floatBits(startSize));
+    segment.push_back(floatBits(endSize));
+    segment.push_back(packPair16(packUnorm16(startOpacity), packUnorm16(startFlow)));
+    segment.push_back(packPair16(packUnorm16(endOpacity), packUnorm16(endFlow)));
+    return segment;
+}
+
+void setupPackedSoftSegmentLayout(GLuint vao, GLuint vbo) {
+    constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_SOFT_SEGMENT_SIZE * sizeof(uint32_t));
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(0));
+    glVertexAttribDivisor(0, 1);
+
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
+    glVertexAttribDivisor(1, 1);
+
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(4 * sizeof(uint32_t)));
+    glVertexAttribDivisor(2, 1);
+
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(5 * sizeof(uint32_t)));
+    glVertexAttribDivisor(3, 1);
+
+    glEnableVertexAttribArray(4);
+    glVertexAttribIPointer(4, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(6 * sizeof(uint32_t)));
+    glVertexAttribDivisor(4, 1);
+
+    glEnableVertexAttribArray(5);
+    glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(7 * sizeof(uint32_t)));
+    glVertexAttribDivisor(5, 1);
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
@@ -482,6 +555,161 @@ TEST_F(WglOpenGLFixture, GLStateCacheCaptureAndApplyRoundTrip) {
     EXPECT_NEAR(clearColor[1], 0.4f, 0.001f);
     EXPECT_NEAR(clearColor[2], 0.6f, 0.001f);
     EXPECT_NEAR(clearColor[3], 0.8f, 0.001f);
+}
+
+TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string brushVert = readTextFile(root / "assets" / "shaders" / "brush.vert");
+    const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
+    ASSERT_FALSE(brushVert.empty());
+    ASSERT_FALSE(brushFrag.empty());
+
+    AnimationAPP::Shader brushShader;
+    brushShader.setName("brush_soft_mask_segment");
+    ASSERT_TRUE(brushShader.loadFromSource(
+        staticBrushVertexSource(brushVert, true),
+        staticBrushFragmentSource(brushFrag, 0, 0, 0, 0, true)));
+
+    AnimationAPP::BrushSettingsLayout uboData{};
+    uboData.bufferUniformColor = glm::vec4(1.0f);
+    uboData.bufferUniformStrokeOpacity = 1.0f;
+    uboData.bufferUniformSharpness = 1.0f;
+    uboData.bufferUniformHardness = 0.0f;
+    uboData.bufferUniformMode = 0;
+    uboData.bufferUniformAccumulationMode = 2;
+    uboData.bufferUniformSoftness = 0.0f;
+    uboData.bufferUniformSharpnessThreshold = 0.0f;
+    uboData.bufferUniformDarken = 0.0f;
+    uboData.bufferUniformMix = 0.0f;
+    uboData.bufferUniformAntiAliasing = 1.0f;
+    uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
+    uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
+
+    GLuint ubo = 0;
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(uboData), &uboData, GL_STATIC_DRAW);
+    const GLuint blockIndex = glGetUniformBlockIndex(brushShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(blockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(brushShader.getID(), blockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+
+    AnimationAPP::Framebuffer scratchFbo;
+    ASSERT_TRUE(scratchFbo.create("soft_mask_segment", 64, 64, false, GL_R16F, GL_RED, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    GLuint vao = 0;
+    GLuint vbo = 0;
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    setupPackedSoftSegmentLayout(vao, vbo);
+
+    brushShader.use();
+    const glm::mat4 projection = glm::ortho(0.0f, 64.0f, 64.0f, 0.0f, -1.0f, 1.0f);
+    brushShader.setMat4("uProjection", glm::value_ptr(projection));
+    brushShader.setVec2("uCanvasTexelSize", 1.0f / 64.0f, 1.0f / 64.0f);
+
+    auto renderSegments = [&](const std::vector<uint32_t>& segments) {
+        scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        scratchFbo.bind();
+        glViewport(0, 0, 64, 64);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glBlendEquation(GL_MAX);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, segments.size() * sizeof(uint32_t), segments.data(), GL_STREAM_DRAW);
+        glBindVertexArray(vao);
+        glDrawArraysInstanced(
+            GL_TRIANGLE_STRIP,
+            0,
+            4,
+            static_cast<GLsizei>(segments.size() / AnimationAPP::PACKED_SOFT_SEGMENT_SIZE));
+        glBindVertexArray(0);
+        glDisable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        return scratchFbo.getColorTexture()->read();
+    };
+
+    auto sample = [](const std::vector<unsigned char>& pixels, int x, int y) {
+        return static_cast<int>(pixels[static_cast<std::size_t>(y * 64 + x)]);
+    };
+
+    const std::vector<uint32_t> line = makePackedSoftSegment(
+        glm::vec2(12.0f, 32.0f),
+        glm::vec2(52.0f, 32.0f),
+        20.0f,
+        20.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f);
+    const std::vector<unsigned char> linePixels = renderSegments(line);
+    ASSERT_EQ(linePixels.size(), 64u * 64u);
+    const int lineCenter = sample(linePixels, 32, 32);
+    const int lineSoftEdge = sample(linePixels, 32, 39);
+    const int lineOutside = sample(linePixels, 32, 44);
+    EXPECT_GT(lineCenter, 220);
+    EXPECT_GT(lineSoftEdge, 0);
+    EXPECT_LT(lineSoftEdge, lineCenter / 2);
+    EXPECT_EQ(lineOutside, 0);
+
+    const std::vector<uint32_t> tap = makePackedSoftSegment(
+        glm::vec2(32.0f, 32.0f),
+        glm::vec2(32.0f, 32.0f),
+        20.0f,
+        20.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f);
+    const std::vector<unsigned char> tapPixels = renderSegments(tap);
+    EXPECT_GT(sample(tapPixels, 32, 32), 220);
+    EXPECT_GT(sample(tapPixels, 32, 39), 0);
+    EXPECT_LT(sample(tapPixels, 32, 39), sample(tapPixels, 32, 32) / 2);
+
+    const std::vector<uint32_t> upperLine = makePackedSoftSegment(
+        glm::vec2(12.0f, 18.0f),
+        glm::vec2(52.0f, 18.0f),
+        20.0f,
+        20.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f);
+    const std::vector<unsigned char> upperLinePixels = renderSegments(upperLine);
+    EXPECT_GT(sample(upperLinePixels, 32, 64 - 18), 220);
+    EXPECT_EQ(sample(upperLinePixels, 32, 18), 0);
+
+    std::vector<uint32_t> crossing = makePackedSoftSegment(
+        glm::vec2(12.0f, 12.0f),
+        glm::vec2(52.0f, 52.0f),
+        20.0f,
+        20.0f,
+        0.45f,
+        1.0f,
+        0.45f,
+        1.0f);
+    const std::vector<uint32_t> crossingB = makePackedSoftSegment(
+        glm::vec2(52.0f, 12.0f),
+        glm::vec2(12.0f, 52.0f),
+        20.0f,
+        20.0f,
+        0.45f,
+        1.0f,
+        0.45f,
+        1.0f);
+    crossing.insert(crossing.end(), crossingB.begin(), crossingB.end());
+    const std::vector<unsigned char> crossingPixels = renderSegments(crossing);
+    const int crossingCenter = sample(crossingPixels, 32, 32);
+    EXPECT_GT(crossingCenter, 95);
+    EXPECT_LT(crossingCenter, 130);
+
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &vbo);
+    glDeleteBuffers(1, &ubo);
 }
 
 TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {

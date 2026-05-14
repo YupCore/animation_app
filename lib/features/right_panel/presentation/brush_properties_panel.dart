@@ -51,14 +51,16 @@ class _PresetRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activePresetName = ref.watch(
-      rightPanelBrushControllerProvider.select((state) => state.settings.name),
+    final selectedPresetName = ref.watch(
+      rightPanelBrushControllerProvider.select(
+        (state) => state.selectedPresetName,
+      ),
     );
     final presets = ref.watch(
       rightPanelBrushControllerProvider.select((state) => state.presetNames),
     );
-    final selectedPreset = presets.contains(activePresetName)
-        ? activePresetName
+    final selectedPreset = presets.contains(selectedPresetName)
+        ? selectedPresetName
         : (presets.isEmpty ? null : presets.first);
     final controller = ref.read(rightPanelBrushControllerProvider.notifier);
     return Row(
@@ -69,7 +71,8 @@ class _PresetRow extends ConsumerWidget {
             child: Select<String>(
               filled: true,
               value: selectedPreset,
-              itemBuilder: (context, value) => Text(value).small.foreground,
+              itemBuilder: (context, value) =>
+                  Text(_presetLabel(value)).small.foreground,
               onChanged: (next) {
                 if (next != null) controller.loadPreset(next);
               },
@@ -80,7 +83,7 @@ class _PresetRow extends ConsumerWidget {
                     for (final preset in presets)
                       SelectItemButton(
                         value: preset,
-                        child: Text(preset).small.foreground,
+                        child: Text(_presetLabel(preset)).small.foreground,
                       ),
                   ],
                 ),
@@ -89,11 +92,24 @@ class _PresetRow extends ConsumerWidget {
           ),
         ),
         IconButton.ghost(
-          onPressed: controller.refreshPresets,
+          onPressed: controller.resetSelectedPreset,
           icon: const Icon(Icons.refresh),
         ),
       ],
     );
+  }
+}
+
+String _presetLabel(String presetName) {
+  switch (presetName) {
+    case 'HardRound':
+      return 'Hard Round';
+    case 'SoftRound':
+      return 'Soft Round';
+    case 'StippleInk':
+      return 'Stipple Ink';
+    default:
+      return presetName;
   }
 }
 

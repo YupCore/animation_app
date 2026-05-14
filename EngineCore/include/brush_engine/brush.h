@@ -128,8 +128,9 @@ struct GIHDimensionInfo {
 // Internal scratch buffer accumulation mode
 enum class AccumulationMode : int {
   Normal = 0,    // GL_ONE, GL_ONE; GL_FUNC_ADD; coverage clamped
-  SmoothAdditive // LogSumExp - allows colors to slightly accumulate; no
+  SmoothAdditive, // LogSumExp - allows colors to slightly accumulate; no
                  // clamping
+  SweptSoftMask  // Analytic swept scalar coverage mask; max-composited in R16F scratch
 };
 
 // Masking brush composite operations (matches Krita)

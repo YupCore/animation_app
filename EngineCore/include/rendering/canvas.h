@@ -189,6 +189,7 @@ private:
         SmudgeKritaDull,
         SmudgeMyPaintClassic,
         Blur,
+        SoftMaskSegment,
         Count,
     };
     static constexpr int kBrushShaderVariantCount =
@@ -266,6 +267,11 @@ private:
     bool m_hasMovementSinceTimedDab = false;
     glm::vec2 m_previousSmudgeDabPos = glm::vec2(0.0f);
     bool m_hasPreviousSmudgeDab = false;
+    bool m_hasPreviousSoftMaskDab = false;
+    glm::vec2 m_previousSoftMaskPos = glm::vec2(0.0f);
+    float m_previousSoftMaskSize = 1.0f;
+    float m_previousSoftMaskOpacity = 1.0f;
+    float m_previousSoftMaskFlow = 1.0f;
 
     Shader* m_lastBrushDrawShader = nullptr;
     int m_cachedBrushWidth = -1;
@@ -317,6 +323,7 @@ private:
     // Instanced rendering resources
     std::shared_ptr<Mesh> m_quadMesh;
     std::shared_ptr<Mesh> m_colorQuadMesh;
+    std::shared_ptr<Mesh> m_softMaskSegmentMesh;
     std::shared_ptr<Mesh> m_screenMesh;
     std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
     
@@ -333,12 +340,14 @@ private:
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
     bool usesColorScratch() const;
     bool samplesCanvasColor() const;
+    bool usesSweptSoftMask() const;
     bool ensureScratchFormat(bool storesColor);
     bool ensureSmudgeStateTargets();
     void clearSmudgeStateTargets();
     void updateMyPaintSmudgeBucket(const uint32_t* instanceWords);
     
     void renderBrushInstances(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
+    void renderSoftMaskSegments(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection);
     void compositeToCanvas(int scX, int scY, int scW, int scH);
     void compositeScratchOverLive(int scX, int scY, int scW, int scH);
     void clearScratchRect(int scX, int scY, int scW, int scH);

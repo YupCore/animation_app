@@ -36,6 +36,8 @@ String accumulationName(AccumulationMode value) {
       return 'Normal';
     case AccumulationMode.smoothAdditive:
       return 'Smooth Additive';
+    case AccumulationMode.sweptSoftMask:
+      return 'Swept Soft Mask';
   }
 }
 

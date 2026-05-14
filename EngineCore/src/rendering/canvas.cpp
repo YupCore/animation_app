@@ -130,6 +130,11 @@ namespace AnimationAPP {
         , m_hasMovementSinceTimedDab(std::exchange(other.m_hasMovementSinceTimedDab, false))
         , m_previousSmudgeDabPos(std::exchange(other.m_previousSmudgeDabPos, glm::vec2(0.0f)))
         , m_hasPreviousSmudgeDab(std::exchange(other.m_hasPreviousSmudgeDab, false))
+        , m_hasPreviousSoftMaskDab(std::exchange(other.m_hasPreviousSoftMaskDab, false))
+        , m_previousSoftMaskPos(std::exchange(other.m_previousSoftMaskPos, glm::vec2(0.0f)))
+        , m_previousSoftMaskSize(std::exchange(other.m_previousSoftMaskSize, 1.0f))
+        , m_previousSoftMaskOpacity(std::exchange(other.m_previousSoftMaskOpacity, 1.0f))
+        , m_previousSoftMaskFlow(std::exchange(other.m_previousSoftMaskFlow, 1.0f))
         , m_lastBrushDrawShader(std::exchange(other.m_lastBrushDrawShader, nullptr))
         , m_cachedBrushWidth(std::exchange(other.m_cachedBrushWidth, -1))
         , m_cachedBrushHeight(std::exchange(other.m_cachedBrushHeight, -1))
@@ -148,6 +153,8 @@ namespace AnimationAPP {
         , m_projection(other.m_projection)
         , m_quadMesh(std::move(other.m_quadMesh))
         , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
+        , m_softMaskSegmentMesh(std::move(other.m_softMaskSegmentMesh))
+        , m_screenMesh(std::move(other.m_screenMesh))
         , m_instanceData(std::move(other.m_instanceData))
     {
     }
@@ -196,6 +203,11 @@ namespace AnimationAPP {
             m_hasMovementSinceTimedDab = std::exchange(other.m_hasMovementSinceTimedDab, false);
             m_previousSmudgeDabPos = std::exchange(other.m_previousSmudgeDabPos, glm::vec2(0.0f));
             m_hasPreviousSmudgeDab = std::exchange(other.m_hasPreviousSmudgeDab, false);
+            m_hasPreviousSoftMaskDab = std::exchange(other.m_hasPreviousSoftMaskDab, false);
+            m_previousSoftMaskPos = std::exchange(other.m_previousSoftMaskPos, glm::vec2(0.0f));
+            m_previousSoftMaskSize = std::exchange(other.m_previousSoftMaskSize, 1.0f);
+            m_previousSoftMaskOpacity = std::exchange(other.m_previousSoftMaskOpacity, 1.0f);
+            m_previousSoftMaskFlow = std::exchange(other.m_previousSoftMaskFlow, 1.0f);
             m_lastBrushDrawShader = std::exchange(other.m_lastBrushDrawShader, nullptr);
             m_cachedBrushWidth = std::exchange(other.m_cachedBrushWidth, -1);
             m_cachedBrushHeight = std::exchange(other.m_cachedBrushHeight, -1);
@@ -214,6 +226,7 @@ namespace AnimationAPP {
             m_projection = other.m_projection;
             m_quadMesh = std::move(other.m_quadMesh);
             m_colorQuadMesh = std::move(other.m_colorQuadMesh);
+            m_softMaskSegmentMesh = std::move(other.m_softMaskSegmentMesh);
             m_screenMesh = std::move(other.m_screenMesh);
             m_instanceData = std::move(other.m_instanceData);
         }
@@ -396,6 +409,7 @@ namespace AnimationAPP {
     {
         m_quadMesh.reset();
         m_colorQuadMesh.reset();
+        m_softMaskSegmentMesh.reset();
         m_screenMesh.reset();
         m_brushSettingsUBO.reset();
         m_scratch.reset();
@@ -550,6 +564,9 @@ namespace AnimationAPP {
             samplesCanvas = 1;
             tool = 2;
             break;
+        case BrushShaderVariant::SoftMaskSegment:
+            name = "BrushSoftMaskSegment";
+            break;
         case BrushShaderVariant::Count:
             return false;
         }
@@ -571,6 +588,18 @@ namespace AnimationAPP {
         defines += "\n#define BRUSH_SMUDGE_MODE ";
         defines += std::to_string(smudgeMode);
         defines += "\n#define BRUSH_CANVAS_LINEAR 1\n";
+        defines += "#define BRUSH_SOFT_SEGMENT ";
+        defines += variant == BrushShaderVariant::SoftMaskSegment ? "1\n" : "0\n";
+
+        std::string variantVertexSource;
+        variantVertexSource.reserve(vertexSource.size() + defines.size());
+        const std::size_t vertexVersionEnd = vertexSource.find('\n');
+        if (vertexVersionEnd == std::string::npos) {
+            return false;
+        }
+        variantVertexSource.append(vertexSource, 0, vertexVersionEnd + 1);
+        variantVertexSource += defines;
+        variantVertexSource.append(vertexSource, vertexVersionEnd + 1, std::string::npos);
 
         std::string variantFragmentSource;
         variantFragmentSource.reserve(fragmentSource.size() + defines.size());
@@ -580,7 +609,7 @@ namespace AnimationAPP {
 
         auto shader = std::make_shared<Shader>();
         shader->setName(name);
-        if (!shader->loadFromSource(vertexSource, variantFragmentSource)) {
+        if (!shader->loadFromSource(variantVertexSource, variantFragmentSource)) {
             return false;
         }
 
@@ -668,6 +697,19 @@ namespace AnimationAPP {
         return m_brushSettings.type == BrushType::Smudge ||
                m_brushSettings.type == BrushType::Blur ||
                !m_brushSettings.colorMix.isDefault();
+    }
+
+    bool Canvas::usesSweptSoftMask() const
+    {
+        return m_brushSettings.accumulationMode == AccumulationMode::SweptSoftMask &&
+               !m_scratchStoresColor &&
+               m_brushSettings.type == BrushType::Standard &&
+               m_brushSettings.dabShape == DabShape::Ellipse &&
+               !m_brushSettings.maskingBrush.enabled &&
+               !m_brushSettings.brushTexture &&
+               !m_brushSettings.brushTextureArray &&
+               m_brushSettings.colorDynamics.isDefault() &&
+               m_brushSettings.colorMix.isDefault();
     }
 
     bool Canvas::ensureScratchFormat(bool storesColor)
@@ -796,6 +838,8 @@ namespace AnimationAPP {
         m_quadMesh->setName("BrushMesh");
         m_colorQuadMesh = std::make_shared<Mesh>();
         m_colorQuadMesh->setName("BrushColorMesh");
+        m_softMaskSegmentMesh = std::make_shared<Mesh>();
+        m_softMaskSegmentMesh->setName("SoftMaskSegmentMesh");
         
         m_screenMesh = std::make_shared<Mesh>();
         m_screenMesh->setName("ScreenMesh");
@@ -827,6 +871,16 @@ namespace AnimationAPP {
             {3, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(4 * sizeof(uint32_t)), 1},
             {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(5 * sizeof(uint32_t)), 1},
             {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(6 * sizeof(uint32_t)), 1}
+        };
+
+        constexpr std::size_t softSegmentStride = PACKED_SOFT_SEGMENT_SIZE * sizeof(uint32_t);  // 32 bytes
+        std::vector<VertexAttribute> softSegmentAttribs{
+            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)0, 1},
+            {1, 2, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(2 * sizeof(uint32_t)), 1},
+            {2, 1, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(4 * sizeof(uint32_t)), 1},
+            {3, 1, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(5 * sizeof(uint32_t)), 1},
+            {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(6 * sizeof(uint32_t)), 1},
+            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(7 * sizeof(uint32_t)), 1}
         };
 
         constexpr std::size_t stride = PACKED_STAMP_SIZE * sizeof(uint32_t);  // 56 bytes
@@ -862,6 +916,7 @@ namespace AnimationAPP {
         // Initialize with empty capacity
         m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);
         m_colorQuadMesh->setInstanceData(nullptr, 0, instanceAttribs, GL_STREAM_DRAW);
+        m_softMaskSegmentMesh->setInstanceData(nullptr, 0, softSegmentAttribs, GL_STREAM_DRAW);
     }
 
     void Canvas::createBrushUBO()
@@ -1164,6 +1219,10 @@ namespace AnimationAPP {
             m_cachedBrushWidth != m_width ||
             m_cachedBrushHeight != m_height) {
             brushShader->setMat4("uProjection", glm::value_ptr(projection));
+            brushShader->setVec2(
+                "uCanvasTexelSize",
+                m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
+                m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
             m_cachedBrushWidth = m_width;
             m_cachedBrushHeight = m_height;
         }
@@ -1349,6 +1408,48 @@ namespace AnimationAPP {
         }
     }
 
+    void Canvas::renderSoftMaskSegments(const uint32_t* instanceWords, std::size_t wordCount, int instanceCount, const glm::mat4& projection)
+    {
+        updateUBO();
+        m_brushSettingsUBO->bindBase(0);
+
+        Shader* brushShader = m_brushShaders[static_cast<int>(BrushShaderVariant::SoftMaskSegment)].get();
+        if (!brushShader) {
+            ENGINE_LOG("Canvas::renderSoftMaskSegments - Missing soft mask shader variant");
+            return;
+        }
+
+        const bool shaderChanged = brushShader != m_lastBrushDrawShader;
+        if (shaderChanged) {
+            m_lastBrushDrawShader = brushShader;
+        }
+
+        brushShader->use();
+        if (shaderChanged ||
+            m_cachedBrushWidth != m_width ||
+            m_cachedBrushHeight != m_height) {
+            brushShader->setMat4("uProjection", glm::value_ptr(projection));
+            brushShader->setVec2(
+                "uCanvasTexelSize",
+                m_width > 0 ? 1.0f / static_cast<float>(m_width) : 0.0f,
+                m_height > 0 ? 1.0f / static_cast<float>(m_height) : 0.0f);
+            m_cachedBrushWidth = m_width;
+            m_cachedBrushHeight = m_height;
+        }
+
+        glDisable(GL_FRAMEBUFFER_SRGB);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glBlendEquation(GL_MAX);
+
+        if (m_softMaskSegmentMesh) {
+            m_softMaskSegmentMesh->updateInstanceData(instanceWords, wordCount * sizeof(uint32_t));
+            m_softMaskSegmentMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instanceCount);
+        }
+
+        setupBrushBlendState();
+    }
+
     // A bit of manual OpenGL fuckery needed here, since compositing blends manually
     void Canvas::compositeToCanvas(int scX, int scY, int scW, int scH)
     {
@@ -1478,6 +1579,11 @@ namespace AnimationAPP {
         m_needsFadeOut = false;
         m_hasPreviousSmudgeDab = false;
         m_previousSmudgeDabPos = glm::vec2(0.0f);
+        m_hasPreviousSoftMaskDab = false;
+        m_previousSoftMaskPos = glm::vec2(0.0f);
+        m_previousSoftMaskSize = 1.0f;
+        m_previousSoftMaskOpacity = 1.0f;
+        m_previousSoftMaskFlow = 1.0f;
         // Reset dirty rect to invalid state
         m_dirtyMin = glm::vec2(static_cast<float>(m_width), static_cast<float>(m_height));
         m_dirtyMax = glm::vec2(0.0f, 0.0f);
@@ -1845,6 +1951,11 @@ namespace AnimationAPP {
 
         // === Final stamp position with scatter ===
         glm::vec2 finalPos(position.x + scatterOffset.x, position.y + scatterOffset.y);
+        const bool sweptSoftMask = usesSweptSoftMask();
+        const glm::vec2 softSegmentStart = m_hasPreviousSoftMaskDab ? m_previousSoftMaskPos : finalPos;
+        const float softSegmentStartSize = m_hasPreviousSoftMaskDab ? m_previousSoftMaskSize : finalSize;
+        const float softSegmentStartOpacity = m_hasPreviousSoftMaskDab ? m_previousSoftMaskOpacity : finalOpacity;
+        const float softSegmentStartFlow = m_hasPreviousSoftMaskDab ? m_previousSoftMaskFlow : finalFlow;
         if (m_brushSettings.type == BrushType::Smudge ||
             m_brushSettings.type == BrushType::Blur) {
             if (m_hasPreviousSmudgeDab) {
@@ -1855,9 +1966,15 @@ namespace AnimationAPP {
         }
 
         // === Update dirty rect incrementally (avoids post-render loop) ===
-        float radius = finalSize * 0.5f + 10.0f; // Padding for glow/sharpness
-        m_dirtyMin = glm::min(m_dirtyMin, finalPos - radius);
-        m_dirtyMax = glm::max(m_dirtyMax, finalPos + radius);
+        if (sweptSoftMask) {
+            const float radius = std::max(softSegmentStartSize, finalSize) * 0.5f + 10.0f;
+            m_dirtyMin = glm::min(m_dirtyMin, glm::min(softSegmentStart, finalPos) - radius);
+            m_dirtyMax = glm::max(m_dirtyMax, glm::max(softSegmentStart, finalPos) + radius);
+        } else {
+            float radius = finalSize * 0.5f + 10.0f; // Padding for glow/sharpness
+            m_dirtyMin = glm::min(m_dirtyMin, finalPos - radius);
+            m_dirtyMax = glm::max(m_dirtyMax, finalPos + radius);
+        }
 
         // === Calculate layer index for texture arrays ===
         float layerIndex = 0.0f;
@@ -2007,7 +2124,18 @@ namespace AnimationAPP {
                 distance
             });
         } else {
-            if (m_scratchStoresColor) {
+            if (sweptSoftMask) {
+                Utilities::pushPackedSoftSegment(
+                    m_instanceData,
+                    softSegmentStart,
+                    finalPos,
+                    softSegmentStartSize,
+                    finalSize,
+                    softSegmentStartOpacity,
+                    softSegmentStartFlow,
+                    finalOpacity,
+                    finalFlow);
+            } else if (m_scratchStoresColor) {
                 Utilities::pushPackedStamp(
                     m_instanceData,
                     finalPos, finalSize,
@@ -2035,6 +2163,14 @@ namespace AnimationAPP {
                     flipH, flipV,
                     dabSeed);
             }
+        }
+
+        if (sweptSoftMask) {
+            m_previousSoftMaskPos = finalPos;
+            m_previousSoftMaskSize = finalSize;
+            m_previousSoftMaskOpacity = finalOpacity;
+            m_previousSoftMaskFlow = finalFlow;
+            m_hasPreviousSoftMaskDab = true;
         }
 
         return finalSize;
@@ -2123,7 +2259,9 @@ namespace AnimationAPP {
         // Reserve memory to prevent stuttering from reallocations
         // Packed coverage or color/smudge stamp words, typical stroke = 200 stamps.
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
-        const std::size_t reserveWordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+        const std::size_t reserveWordsPerStamp = usesSweptSoftMask()
+            ? PACKED_SOFT_SEGMENT_SIZE
+            : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
         if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
             m_instanceData.reserve(TYPICAL_STROKE_STAMPS * reserveWordsPerStamp);
         }
@@ -2428,7 +2566,19 @@ namespace AnimationAPP {
         if (m_needsFadeOut && m_lastRenderedStamp < m_strokeStamps.size()) {
             for (size_t i = m_lastRenderedStamp; i < m_strokeStamps.size(); ++i) {
                 const auto& s = m_strokeStamps[i];
-                if (m_scratchStoresColor) {
+                if (usesSweptSoftMask()) {
+                    const auto& start = (i > 0) ? m_strokeStamps[i - 1] : s;
+                    Utilities::pushPackedSoftSegment(
+                        m_instanceData,
+                        start.position,
+                        s.position,
+                        start.size,
+                        s.size,
+                        start.opacity,
+                        start.flow,
+                        s.opacity,
+                        s.flow);
+                } else if (m_scratchStoresColor) {
                     Utilities::pushPackedStamp(m_instanceData,
                         s.position, s.size,
                         s.rotation, s.maskRotation,
@@ -2458,7 +2608,9 @@ namespace AnimationAPP {
             m_lastRenderedStamp = m_strokeStamps.size();
         }
 
-        const std::size_t wordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+        const std::size_t wordsPerStamp = usesSweptSoftMask()
+            ? PACKED_SOFT_SEGMENT_SIZE
+            : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
         if (totalInstances > 0) {
@@ -2509,11 +2661,19 @@ namespace AnimationAPP {
                     }
                 }
             } else {
-                renderBrushInstances(
-                    m_instanceData.data(),
-                    m_instanceData.size(),
-                    totalInstances,
-                    m_projection);
+                if (usesSweptSoftMask()) {
+                    renderSoftMaskSegments(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection);
+                } else {
+                    renderBrushInstances(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection);
+                }
                 compositeToCanvas(scX, scY, scW, scH);
             }
 
@@ -2545,11 +2705,19 @@ namespace AnimationAPP {
 
             // Rebuild packed instance data with end fade applied
             m_instanceData.clear();
-            const std::size_t reserveWordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+            const bool sweptSoftMask = usesSweptSoftMask();
+            const std::size_t reserveWordsPerStamp = sweptSoftMask
+                ? PACKED_SOFT_SEGMENT_SIZE
+                : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
             m_instanceData.reserve(m_strokeStamps.size() * reserveWordsPerStamp);
 
             // Use base brush size for proportional fade zone calculation
             float brushBaseSize = m_brushSettings.size.baseValue;
+            bool hasPreviousSoftSegment = false;
+            glm::vec2 previousSoftPos(0.0f);
+            float previousSoftSize = 1.0f;
+            float previousSoftOpacity = 1.0f;
+            float previousSoftFlow = 1.0f;
             
             for (const auto& stamp : m_strokeStamps) {
                 // Compute end fade multipliers
@@ -2559,12 +2727,30 @@ namespace AnimationAPP {
                 float opacityFadeMult = needsOpacityFade 
                     ? computeEndFadeMultiplier(stamp.distance, totalDistance, m_brushSettings.opacityFade, brushBaseSize) 
                     : 1.0f;
+                const float fadedSize = stamp.size * sizeFadeMult;
+                const float fadedOpacity = stamp.opacity * opacityFadeMult;
 
-                if (m_scratchStoresColor) {
+                if (sweptSoftMask) {
+                    Utilities::pushPackedSoftSegment(
+                        m_instanceData,
+                        hasPreviousSoftSegment ? previousSoftPos : stamp.position,
+                        stamp.position,
+                        hasPreviousSoftSegment ? previousSoftSize : fadedSize,
+                        fadedSize,
+                        hasPreviousSoftSegment ? previousSoftOpacity : fadedOpacity,
+                        hasPreviousSoftSegment ? previousSoftFlow : stamp.flow,
+                        fadedOpacity,
+                        stamp.flow);
+                    previousSoftPos = stamp.position;
+                    previousSoftSize = fadedSize;
+                    previousSoftOpacity = fadedOpacity;
+                    previousSoftFlow = stamp.flow;
+                    hasPreviousSoftSegment = true;
+                } else if (m_scratchStoresColor) {
                     Utilities::pushPackedStamp(m_instanceData,
-                        stamp.position, stamp.size * sizeFadeMult,
+                        stamp.position, fadedSize,
                         stamp.rotation, stamp.maskRotation,
-                        stamp.opacity * opacityFadeMult, stamp.flow,
+                        fadedOpacity, stamp.flow,
                         stamp.aspect, stamp.maskScale,
                         stamp.layerIndex, stamp.maskLayerIndex,
                         stamp.flipH, stamp.flipV,
@@ -2578,9 +2764,9 @@ namespace AnimationAPP {
                         stamp.seed);
                 } else {
                     Utilities::pushPackedCoverageStamp(m_instanceData,
-                        stamp.position, stamp.size * sizeFadeMult,
+                        stamp.position, fadedSize,
                         stamp.rotation, stamp.maskRotation,
-                        stamp.opacity * opacityFadeMult, stamp.flow,
+                        fadedOpacity, stamp.flow,
                         stamp.aspect, stamp.maskScale,
                         stamp.layerIndex, stamp.maskLayerIndex,
                         stamp.flipH, stamp.flipV,
@@ -2588,7 +2774,9 @@ namespace AnimationAPP {
                 }
             }
 
-            const std::size_t wordsPerStamp = m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE;
+            const std::size_t wordsPerStamp = sweptSoftMask
+                ? PACKED_SOFT_SEGMENT_SIZE
+                : (m_scratchStoresColor ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
@@ -2596,11 +2784,19 @@ namespace AnimationAPP {
                 setupBrushBlendState();
                 glDisable(GL_SCISSOR_TEST);
 
-                renderBrushInstances(
-                    m_instanceData.data(),
-                    m_instanceData.size(),
-                    totalInstances,
-                    m_projection);
+                if (sweptSoftMask) {
+                    renderSoftMaskSegments(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection);
+                } else {
+                    renderBrushInstances(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection);
+                }
 
                 // Full canvas composite (no scissor)
                 compositeToCanvas(0, 0, 0, 0);
@@ -3006,6 +3202,7 @@ namespace AnimationAPP {
         m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
         m_brushSettings.hardness.baseValue = 0.f;
         m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
+        m_brushSettings.accumulationMode = AccumulationMode::SweptSoftMask;
         saveBrushPreset("SoftRound");
 
         m_brushSettings = BrushSettings();
@@ -3241,4 +3438,3 @@ namespace AnimationAPP {
         ENGINE_LOG("Canvas backed up to RAM (%zu floats)", m_backupPixels.size());
     }
 } // namespace AnimationAPP
-
