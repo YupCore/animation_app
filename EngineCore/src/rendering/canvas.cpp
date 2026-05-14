@@ -1,4 +1,4 @@
-#include <cmath>
+﻿#include <cmath>
 #include <utility>
 #include <algorithm>
 #include <fstream>
@@ -3063,7 +3063,7 @@ namespace AnimationAPP {
         m_brushSettings.flow.curve.addPoint(0.477f, 0.477f);
         m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
         
-        m_brushSettings.hardness.baseValue = 0.5f;                  // Moderate hardness for texture visibility
+        m_brushSettings.hardness.baseValue = 0.75f;                  // Moderate hardness for texture visibility
         m_brushSettings.angle = 1.5708f;                  // 90° base angle (perpendicular to stroke)
         m_brushSettings.rotationMode = RotationMode::StrokeDirection;
         m_brushSettings.spacing.baseValue = 0.2f;                   // 20% spacing like reference
