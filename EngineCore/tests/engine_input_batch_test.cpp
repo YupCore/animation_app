@@ -98,3 +98,105 @@ TEST(EngineInputBatchTest, DecodeRejectsInvalidEventVersion) {
 
   EXPECT_EQ(status, ENGINE_STATUS_UNSUPPORTED);
 }
+
+TEST(EngineInputBatchTest, DecodeRejectsNullOutputView) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  const auto payload = BuildBatch({event});
+
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), nullptr);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsNullPayload) {
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status = engine_validate_input_batch_v2(nullptr, 0, &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(EngineInputBatchTest, DecodeAcceptsEmptyEventBatch) {
+  const auto payload = BuildBatch({});
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_OK);
+  EXPECT_EQ(view.header.event_count, 0u);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsUnsupportedBatchVersion) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  auto payload = BuildBatch({event});
+  auto* header = reinterpret_cast<EngineInputBatchHeaderV2*>(payload.data());
+  header->version = 999;
+
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_UNSUPPORTED);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsUnexpectedEventSize) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  auto payload = BuildBatch({event});
+  auto* header = reinterpret_cast<EngineInputBatchHeaderV2*>(payload.data());
+  header->event_size = sizeof(EnginePointerEvent) - 1;
+
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsNonZeroLayoutPadding) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  event.layout_padding0 = 1u;
+  const auto payload = BuildBatch({event});
+
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsInvalidPointerPhase) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_CANCEL + 1);
+  const auto payload = BuildBatch({event});
+
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsInvalidPointerKind) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  event.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS + 1);
+  const auto payload = BuildBatch({event});
+
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(EngineInputBatchTest, DecodeRejectsInvalidCoordinateSpace) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  event.coordinate_space = static_cast<std::uint16_t>(
+      ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS + 1);
+  const auto payload = BuildBatch({event});
+
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+}

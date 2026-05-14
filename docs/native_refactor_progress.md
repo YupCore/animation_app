@@ -1,0 +1,67 @@
+# Native Core Refactor Progress
+
+## Phase 00 Baseline Lock
+
+- Date: 2026-05-14
+- Baseline commit: `7137a64a999aa405f38887273e1f9b9f19740c40`
+- Scope: guardrail tests + baseline build/test command validation only
+- Production architecture changes: none
+
+## Command Transcript Summary (Windows/MSVC)
+
+1. Toolchain path check
+- Command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && where cl && where lib && where link"`
+- Result: pass
+- Resolved:
+  - `D:\VS2026\VC\Tools\MSVC\14.50.35717\bin\Hostx64\x64\cl.exe`
+  - `D:\VS2026\VC\Tools\MSVC\14.50.35717\bin\Hostx64\x64\lib.exe`
+  - `D:\VS2026\VC\Tools\MSVC\14.50.35717\bin\Hostx64\x64\link.exe`
+
+2. Fresh configure
+- Command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`
+- Result: pass
+
+3. Build tests
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"`
+- Result: pass
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests"`
+- Result: pass
+
+4. Run tests
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- Result: pass (`55/55`)
+- Command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"`
+- Result: pass (`19/19`)
+
+## Added/Extended Guardrail Tests
+
+- `EngineCore/tests/engine_input_batch_test.cpp`
+  - Added invalid-argument/unsupported cases:
+    - null output view
+    - null payload
+    - empty event batch accepted
+    - unsupported batch version
+    - unexpected event size
+    - non-zero `layout_padding0`
+    - invalid pointer phase
+    - invalid pointer kind
+    - invalid coordinate space
+
+- `EngineCore/tests/engine_status_test.cpp`
+  - Added bridge enum stability coverage for:
+    - brush command ids
+    - pointer phase/kind/coordinate-space ids
+
+## Manual Behavior Smoke
+
+- Manual app verification reported by user before phase kickoff:
+  - drawing works
+  - behavior as intended
+  - program stable
+
+## Known Gaps (Explicit Defer)
+
+- API-level error-string/status-path tests for `engine_resize`, `engine_save`, `engine_load`, and `engine_post_command` are not yet covered in `engine_core_tests` because that target currently avoids linking full renderer/engine runtime.
+- Explicit automated test for "viewport/output resize does not mutate document semantics" is deferred until project/document state exists in phase 01.
+- Dedicated PNG save/load round-trip test at engine API level is deferred; current phase keeps existing manual smoke and GL/resource tests.
+- Overflow guard branch in input batch validation depends on platform integer limits and is not practically reachable in the current x64 wire contract (`event_count` is 32-bit while `size_t` is 64-bit).
