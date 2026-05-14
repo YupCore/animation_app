@@ -8,6 +8,7 @@
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/canvas.h"
+#include "io/project_io.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
@@ -1977,6 +1978,208 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     const int outputTopDark = countDarkPixels(outputTextureId, kSize / 2, kSize);
     EXPECT_GT(outputBottomDark, 20);
     EXPECT_LT(outputTopDark, outputBottomDark / 4);
+}
+
+TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAndRasterPixels) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 96;
+    constexpr int kHeight = 48;
+
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    source_document.settings.width = static_cast<std::uint32_t>(kWidth);
+    source_document.settings.height = static_cast<std::uint32_t>(kHeight);
+    source_document.settings.fps_num = 24u;
+    source_document.settings.fps_den = 1u;
+    source_document.settings.duration_frames = 120u;
+    source_document.settings.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+
+    AnimationAPP::Composition* source_composition =
+        AnimationAPP::find_composition_by_id(
+            source_document,
+            source_document.active_composition_id);
+    ASSERT_NE(source_composition, nullptr);
+    source_composition->width = static_cast<std::uint32_t>(kWidth);
+    source_composition->height = static_cast<std::uint32_t>(kHeight);
+    ASSERT_EQ(source_composition->layers.size(), 1u);
+    ASSERT_EQ(source_composition->raster_layers.size(), 1u);
+    source_composition->raster_layers[0].width = static_cast<std::uint32_t>(kWidth);
+    source_composition->raster_layers[0].height = static_cast<std::uint32_t>(kHeight);
+
+    auto source_canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(source_canvas->initialize(kWidth, kHeight));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Phase07 Io Smoke Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(20.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.04f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(source_canvas->applyBrushSettings(brush), 0);
+
+    source_canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(20.0f, 20.0f), 1.0f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, 0.0));
+    source_canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(70.0f, 24.0f), 1.0f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, 0.05), 0.05f);
+    source_canvas->update();
+    source_canvas->endStroke();
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> source_runtime_states;
+    source_runtime_states.emplace_back();
+    source_runtime_states[0].width = static_cast<std::uint32_t>(kWidth);
+    source_runtime_states[0].height = static_cast<std::uint32_t>(kHeight);
+    source_runtime_states[0].canvas = std::move(source_canvas);
+
+    std::vector<AnimationAPP::RasterLayerBinding> source_bindings;
+    source_bindings.push_back(AnimationAPP::RasterLayerBinding{
+        source_document.active_composition_id,
+        source_document.active_layer_id,
+        0u,
+    });
+
+    struct SourceIoContext {
+        const std::vector<AnimationAPP::RasterLayerBinding>* bindings = nullptr;
+        const std::vector<AnimationAPP::RasterLayerRuntimeState>* runtime_states = nullptr;
+    } source_io_context{&source_bindings, &source_runtime_states};
+
+    const auto read_layer = [](void* user_context,
+                               std::uint32_t composition_id,
+                               std::uint32_t layer_id,
+                               AnimationAPP::ImageRgba8* out_image) -> bool {
+        if (!user_context || !out_image) {
+            return false;
+        }
+        const auto* context = static_cast<const SourceIoContext*>(user_context);
+        if (!context->bindings || !context->runtime_states) {
+            return false;
+        }
+        for (const AnimationAPP::RasterLayerBinding& binding : *context->bindings) {
+            if (binding.composition_id != composition_id || binding.layer_id != layer_id) {
+                continue;
+            }
+            if (binding.runtime_index >= context->runtime_states->size()) {
+                return false;
+            }
+            const AnimationAPP::RasterLayerRuntimeState& runtime =
+                (*context->runtime_states)[binding.runtime_index];
+            if (!runtime.canvas) {
+                return false;
+            }
+            out_image->width = runtime.canvas->getWidth();
+            out_image->height = runtime.canvas->getHeight();
+            return runtime.canvas->exportSrgbRgba8(&out_image->pixels);
+        }
+        return false;
+    };
+
+    AnimationAPP::ProjectRuntimeRasterSource source_io;
+    source_io.user_context = &source_io_context;
+    source_io.read_layer_rgba8 = read_layer;
+
+    const std::filesystem::path project_path =
+        std::filesystem::temp_directory_path() / "phase07_project_io_gl_smoke.aapp";
+    std::error_code remove_ec;
+    std::filesystem::remove(project_path, remove_ec);
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source_io,
+        project_path.string().c_str()));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>
+        loaded_payloads;
+
+    const auto write_layer = [](void* user_context,
+                                std::uint32_t composition_id,
+                                std::uint32_t layer_id,
+                                const AnimationAPP::ImageRgba8& image) -> bool {
+        if (!user_context) {
+            return false;
+        }
+        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
+        payloads->push_back({composition_id, layer_id, image});
+        return true;
+    };
+
+    AnimationAPP::ProjectRuntimeRasterSink sink_io;
+    sink_io.user_context = &loaded_payloads;
+    sink_io.write_layer_rgba8 = write_layer;
+    ASSERT_TRUE(AnimationAPP::load_project(
+        &loaded_document,
+        sink_io,
+        project_path.string().c_str()));
+
+    EXPECT_EQ(loaded_document.settings.width, static_cast<std::uint32_t>(kWidth));
+    EXPECT_EQ(loaded_document.settings.height, static_cast<std::uint32_t>(kHeight));
+    ASSERT_EQ(loaded_payloads.size(), 1u);
+
+    auto restored_canvas = std::make_unique<AnimationAPP::Canvas>();
+    const AnimationAPP::ImageRgba8& restored_image = std::get<2>(loaded_payloads[0]);
+    ASSERT_TRUE(restored_canvas->importSrgbRgba8(
+        restored_image.pixels.data(),
+        restored_image.width,
+        restored_image.height,
+        /*pixels_top_to_bottom=*/true));
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> loaded_runtime_states;
+    loaded_runtime_states.emplace_back();
+    loaded_runtime_states[0].width = static_cast<std::uint32_t>(kWidth);
+    loaded_runtime_states[0].height = static_cast<std::uint32_t>(kHeight);
+    loaded_runtime_states[0].canvas = std::move(restored_canvas);
+
+    std::vector<AnimationAPP::RasterLayerBinding> loaded_bindings;
+    loaded_bindings.push_back(AnimationAPP::RasterLayerBinding{
+        loaded_document.active_composition_id,
+        loaded_document.active_layer_id,
+        0u,
+    });
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &loaded_bindings;
+    lookup.runtime_states = &loaded_runtime_states;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    ASSERT_TRUE(composition_renderer.renderComposition(
+        loaded_document,
+        loaded_document.active_composition_id,
+        lookup));
+
+    const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
+    ASSERT_NE(output, nullptr);
+    EXPECT_EQ(output->getWidth(), kWidth);
+    EXPECT_EQ(output->getHeight(), kHeight);
+
+    const auto count_dark = [&](GLuint texture_id) {
+        int dark = 0;
+        for (int y = 0; y < kHeight; ++y) {
+            for (int x = 0; x < kWidth; ++x) {
+                const std::vector<unsigned char> pixel = readTexturePixel(texture_id, x, y);
+                if (pixel.size() == 4u &&
+                    pixel[0] < 80u &&
+                    pixel[1] < 80u &&
+                    pixel[2] < 80u) {
+                    ++dark;
+                }
+            }
+        }
+        return dark;
+    };
+
+    const GLuint output_texture_id = output->getColorTexture()->getID();
+    EXPECT_GT(count_dark(output_texture_id), 20);
+
+    std::filesystem::remove(project_path, remove_ec);
 }
 
 TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {

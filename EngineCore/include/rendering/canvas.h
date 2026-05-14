@@ -9,6 +9,7 @@
 #include "rendering/raster_paint_pass.h"
 #include "rendering/raster_paint_targets.h"
 #include <cassert>
+#include <cstdint>
 #include <glm.hpp>
 #include <vector>
 #include <memory>
@@ -110,6 +111,16 @@ public:
      * @return true if successful
      */
     bool loadFromFile(const std::string& filename);
+
+    // Export current clean canvas content as RGBA8 pixels in top-to-bottom row order.
+    bool exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const;
+
+    // Import RGBA8 pixels into the clean canvas surface.
+    bool importSrgbRgba8(
+        const std::uint8_t* pixels,
+        int width,
+        int height,
+        bool pixels_top_to_bottom);
     
     // Brush Presets
     bool saveBrushPreset(const std::string& filename);

@@ -2,6 +2,7 @@
 #include <utility>
 #include <algorithm>
 #include <fstream>
+#include <limits>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
 #include <stb_image.h>
@@ -9,6 +10,7 @@
 #include <cstring>
 
 #include "platform/log.h"
+#include "io/png_io.h"
 #include "rendering/canvas.h"
 #include "rendering/render_debug.h"
 #include "rendering/renderer.h"
@@ -78,6 +80,23 @@ namespace AnimationAPP {
                 pixels.clear();
             }
             return pixels;
+        }
+
+        void flip_rows_rgba8(std::vector<std::uint8_t>* pixels, int width, int height)
+        {
+            if (!pixels || width <= 0 || height <= 1) {
+                return;
+            }
+            const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+            std::vector<std::uint8_t> temp(row_bytes);
+            for (int y = 0; y < height / 2; ++y) {
+                const std::size_t top = static_cast<std::size_t>(y) * row_bytes;
+                const std::size_t bottom =
+                    static_cast<std::size_t>(height - 1 - y) * row_bytes;
+                std::memcpy(temp.data(), pixels->data() + top, row_bytes);
+                std::memcpy(pixels->data() + top, pixels->data() + bottom, row_bytes);
+                std::memcpy(pixels->data() + bottom, temp.data(), row_bytes);
+            }
         }
     }
 
@@ -1285,22 +1304,17 @@ namespace AnimationAPP {
 
     bool Canvas::saveToFile(const std::string& filename)
     {
-        if (!isValid()) return false;
-
-        const Texture2D* texture = m_paintTargets.clean_source ? m_paintTargets.clean_source->getColorTexture() : nullptr;
-        if (!texture || !texture->isValid()) {
-            ENGINE_LOG("Canvas::saveToFile - No valid canvas texture to read");
+        if (filename.empty()) {
             return false;
         }
-
-        std::vector<float> linearPixels = readLinearCanvasPixels(m_paintTargets.clean_source, m_width, m_height);
-        if (linearPixels.empty()) {
-            ENGINE_LOG("Canvas::saveToFile - Texture readback failed");
+        ImageRgba8 image;
+        image.width = m_width;
+        image.height = m_height;
+        if (!exportSrgbRgba8(&image.pixels)) {
+            ENGINE_LOG("Canvas::saveToFile - Failed to export RGBA8 pixels");
             return false;
         }
-        std::vector<unsigned char> pixels = linearFloatsToSrgbBytes(linearPixels.data(), m_width, m_height);
-
-        if (!Utilities::WritePNG(filename.c_str(), pixels.data(), m_width, m_height, 4, true)) {
+        if (!write_png_rgba8(filename.c_str(), image)) {
             ENGINE_LOG("Failed to write image to %s", filename.c_str());
             return false;
         }
@@ -1311,27 +1325,83 @@ namespace AnimationAPP {
 
     bool Canvas::loadFromFile(const std::string& filename)
     {
-        int w, h, c;
-        stbi_set_flip_vertically_on_load(true);
-        unsigned char* data = stbi_load(filename.c_str(), &w, &h, &c, 4); // Force 4 channels (RGBA)
-
-        if (!data) {
+        ImageRgba8 image;
+        if (!read_png_rgba8(filename.c_str(), &image)) {
             ENGINE_LOG("Failed to load image from %s", filename.c_str());
             return false;
         }
+        if (!importSrgbRgba8(
+                image.pixels.data(),
+                image.width,
+                image.height,
+                /*pixels_top_to_bottom=*/true)) {
+            ENGINE_LOG("Failed to upload image to canvas from %s", filename.c_str());
+            return false;
+        }
+        ENGINE_LOG("Loaded canvas from %s", filename.c_str());
+        return true;
+    }
 
-        // Resize canvas to match image dimensions
-        // This also recreates the framebuffer and clears it
-        if (!initialize(w, h)) {
-            stbi_image_free(data);
+    bool Canvas::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const
+    {
+        if (!out_pixels) {
+            return false;
+        }
+        out_pixels->clear();
+        if (!isValid()) {
+            return false;
+        }
+        if (m_width <= 0 || m_height <= 0) {
             return false;
         }
 
-        std::vector<float> linearPixels = srgbBytesToLinearFloats(data, w, h);
-        m_paintTargets.clean_source->getColorTexture()->update(linearPixels.data(), 0, 0, w, h);
+        std::vector<float> linear_pixels =
+            readLinearCanvasPixels(m_paintTargets.clean_source, m_width, m_height);
+        if (linear_pixels.empty()) {
+            return false;
+        }
 
-        stbi_image_free(data);
-        ENGINE_LOG("Loaded canvas from %s", filename.c_str());
+        *out_pixels = linearFloatsToSrgbBytes(linear_pixels.data(), m_width, m_height);
+        if (out_pixels->empty()) {
+            return false;
+        }
+        flip_rows_rgba8(out_pixels, m_width, m_height);
+        return true;
+    }
+
+    bool Canvas::importSrgbRgba8(
+        const std::uint8_t* pixels,
+        int width,
+        int height,
+        bool pixels_top_to_bottom)
+    {
+        if (!pixels || width <= 0 || height <= 0) {
+            return false;
+        }
+
+        const std::size_t width_size = static_cast<std::size_t>(width);
+        const std::size_t height_size = static_cast<std::size_t>(height);
+        if (width_size > (std::numeric_limits<std::size_t>::max() / 4u)) {
+            return false;
+        }
+        const std::size_t total_size = width_size * height_size * 4u;
+        std::vector<std::uint8_t> pixel_copy(total_size);
+        std::memcpy(pixel_copy.data(), pixels, total_size);
+        if (pixels_top_to_bottom) {
+            flip_rows_rgba8(&pixel_copy, width, height);
+        }
+
+        if (!initialize(width, height)) {
+            return false;
+        }
+        std::vector<float> linear_pixels =
+            srgbBytesToLinearFloats(pixel_copy.data(), width, height);
+        m_paintTargets.clean_source->getColorTexture()->update(
+            linear_pixels.data(),
+            0,
+            0,
+            width,
+            height);
         return true;
     }
 

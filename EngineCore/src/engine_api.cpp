@@ -6,6 +6,7 @@
 #include "core/constants.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <cstdint>
@@ -143,6 +144,58 @@ EngineStatus DecodeInputBatchV2(
 
     out_view->header = header;
     out_view->events_bytes = events_bytes;
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateProjectCreateParams(
+    const EngineProjectCreateParams* params,
+    AnimationAPP::ProjectSettings* out_settings) {
+    if (!params) {
+        SetLastError("engine_create_project: null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineProjectCreateParams)) {
+        SetLastError("engine_create_project: unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_PROJECT_CREATE_PARAMS_VERSION_1) {
+        SetLastError("engine_create_project: unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->width == 0u || params->height == 0u) {
+        SetLastError("engine_create_project: width and height must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->fps_numerator == 0u || params->fps_denominator == 0u) {
+        SetLastError("engine_create_project: fps numerator/denominator must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->duration_frames == 0u) {
+        SetLastError("engine_create_project: duration_frames must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!std::isfinite(params->background_rgba[i])) {
+            SetLastError("engine_create_project: background color components must be finite");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (!out_settings) {
+        SetLastError("engine_create_project: output settings are missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    out_settings->width = params->width;
+    out_settings->height = params->height;
+    out_settings->fps_num = params->fps_numerator;
+    out_settings->fps_den = params->fps_denominator;
+    out_settings->duration_frames = params->duration_frames;
+    out_settings->bg_rgba = {
+        params->background_rgba[0],
+        params->background_rgba[1],
+        params->background_rgba[2],
+        params->background_rgba[3],
+    };
     return ENGINE_STATUS_OK;
 }
 
@@ -483,45 +536,80 @@ void engine_post_key(void* handle, const EngineKeyEvent* event) {
 }
 
 EngineStatus engine_save(void* handle, const char* path) {
+    return engine_save_project(handle, path);
+}
+
+EngineStatus engine_load(void* handle, const char* path) {
+    return engine_load_project(handle, path);
+}
+
+EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params) {
     if (!handle) {
-        SetLastError("engine_save: null engine handle");
+        SetLastError("engine_create_project: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_create_project: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    AnimationAPP::ProjectSettings settings;
+    const EngineStatus validation_status = ValidateProjectCreateParams(params, &settings);
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    if (!renderer->createProject(settings)) {
+        SetLastError("engine_create_project: renderer failed to create project");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_save_project(void* handle, const char* path) {
+    if (!handle) {
+        SetLastError("engine_save_project: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     if (!path || !*path) {
-        SetLastError("engine_save: empty path");
+        SetLastError("engine_save_project: empty path");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer) {
-        SetLastError("engine_save: invalid renderer handle");
+        SetLastError("engine_save_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->saveActiveRasterLayerToFile(path)) {
-        SetLastError(std::string("engine_save: failed to save project to '") + path + "'");
+    if (!renderer->saveProjectToFile(path)) {
+        SetLastError(std::string("engine_save_project: failed to save project to '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_load(void* handle, const char* path) {
+EngineStatus engine_load_project(void* handle, const char* path) {
     if (!handle) {
-        SetLastError("engine_load: null engine handle");
+        SetLastError("engine_load_project: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     if (!path || !*path) {
-        SetLastError("engine_load: empty path");
+        SetLastError("engine_load_project: empty path");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer) {
-        SetLastError("engine_load: invalid renderer handle");
+        SetLastError("engine_load_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->loadActiveRasterLayerFromFile(path)) {
-        SetLastError(std::string("engine_load: failed to load project from '") + path + "'");
+    if (!renderer->loadProjectFromFile(path)) {
+        SetLastError(std::string("engine_load_project: failed to load project from '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     renderer->requestFrame();

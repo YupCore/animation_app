@@ -6,11 +6,15 @@ add_executable(engine_core_tests
     composition_renderer_test.cpp
     compression_test.cpp
     engine_input_batch_test.cpp
+    engine_project_create_test.cpp
     engine_project_document_test.cpp
     engine_status_test.cpp
     parameter_curve_test.cpp
+    project_io_test.cpp
     renderer_raster_layer_test.cpp
     utilities_test.cpp
+    ../src/io/png_io.cpp
+    ../src/io/project_io.cpp
     ../src/brush_engine/parameter_curve.cpp
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
@@ -32,6 +36,7 @@ target_include_directories(engine_core_tests
 target_link_libraries(engine_core_tests
     PRIVATE
         GTest::gtest_main
+        png_static
         zlibstatic
 )
 
@@ -61,6 +66,8 @@ if(WIN32)
         ../src/brush_engine/brush_runtime_resources.cpp
         ../src/assets/asset_resolver.cpp
         ../src/io/animated_brush_tip_loader.cpp
+        ../src/io/png_io.cpp
+        ../src/io/project_io.cpp
         ../src/rendering/raster_paint_targets.cpp
         ../src/rendering/raster_paint_pass.cpp
         ../src/rendering/brush_program_set.cpp

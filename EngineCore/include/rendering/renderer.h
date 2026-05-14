@@ -69,6 +69,9 @@ public:
     int& getViewportHeight() { return m_viewportHeight; }
 
     Canvas* getCanvas();
+    bool createProject(const ProjectSettings& settings);
+    bool saveProjectToFile(const std::string& path);
+    bool loadProjectFromFile(const std::string& path);
     bool saveActiveRasterLayerToFile(const std::string& path);
     bool loadActiveRasterLayerFromFile(const std::string& path);
 
@@ -108,7 +111,6 @@ private:
     bool ensureRasterLayerRuntimeForActiveLayer();
     bool renderActiveCompositionFrame();
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
-    bool syncActiveRasterLayerDimensionsFromCanvas();
     Canvas* findActiveCanvas();
     const Canvas* findActiveCanvas() const;
 };

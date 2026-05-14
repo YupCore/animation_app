@@ -38,3 +38,12 @@ TEST(EngineStatusTest, PointerEventAbiDefaultsMatchVersionedStruct) {
         static_cast<uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS));
     EXPECT_FLOAT_EQ(event.pressure, 1.0f);
 }
+
+TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
+    EXPECT_EQ(ENGINE_PROJECT_CREATE_PARAMS_VERSION_1, 1u);
+
+    const EngineProjectCreateParams params =
+        engine_project_create_params_defaults_v1();
+    EXPECT_EQ(params.struct_size, sizeof(EngineProjectCreateParams));
+    EXPECT_EQ(params.version, ENGINE_PROJECT_CREATE_PARAMS_VERSION_1);
+}

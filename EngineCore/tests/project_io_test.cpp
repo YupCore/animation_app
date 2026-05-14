@@ -1,0 +1,250 @@
+#include "io/project_io.h"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <tuple>
+#include <vector>
+
+namespace {
+
+struct SourceContext {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    AnimationAPP::ImageRgba8 image;
+    int calls = 0;
+};
+
+struct SinkContext {
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>> payloads;
+};
+
+bool read_single_layer(
+    void* user_context,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    AnimationAPP::ImageRgba8* out_image) {
+    auto* context = static_cast<SourceContext*>(user_context);
+    if (!context || !out_image) {
+        return false;
+    }
+    if (context->composition_id != composition_id ||
+        context->layer_id != layer_id) {
+        return false;
+    }
+    *out_image = context->image;
+    ++context->calls;
+    return true;
+}
+
+bool write_collect_layer(
+    void* user_context,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    const AnimationAPP::ImageRgba8& image) {
+    auto* context = static_cast<SinkContext*>(user_context);
+    if (!context) {
+        return false;
+    }
+    context->payloads.push_back({composition_id, layer_id, image});
+    return true;
+}
+
+std::filesystem::path unique_test_path(const char* stem) {
+    const auto temp_dir = std::filesystem::temp_directory_path();
+    const auto unique = std::to_string(
+        static_cast<unsigned long long>(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    return temp_dir / (std::string(stem) + "_" + unique + ".aapp");
+}
+
+std::vector<std::uint8_t> read_file_bytes(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input.is_open()) {
+        return {};
+    }
+    const std::streamsize size = input.tellg();
+    if (size <= 0) {
+        return {};
+    }
+    input.seekg(0, std::ios::beg);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), size)) {
+        return {};
+    }
+    return bytes;
+}
+
+bool write_file_bytes(
+    const std::filesystem::path& path,
+    const std::vector<std::uint8_t>& bytes) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output.is_open()) {
+        return false;
+    }
+    output.write(
+        reinterpret_cast<const char*>(bytes.data()),
+        static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(output);
+}
+
+AnimationAPP::ImageRgba8 make_test_image(int width, int height) {
+    AnimationAPP::ImageRgba8 image;
+    image.width = width;
+    image.height = height;
+    image.pixels.resize(static_cast<std::size_t>(width * height * 4));
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * width + x) * 4);
+            image.pixels[index + 0] = static_cast<std::uint8_t>(x * 12);
+            image.pixels[index + 1] = static_cast<std::uint8_t>(y * 18);
+            image.pixels[index + 2] = static_cast<std::uint8_t>((x + y) * 7);
+            image.pixels[index + 3] = 255u;
+        }
+    }
+    return image;
+}
+
+} // namespace
+
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document, source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition, source_document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    raster.width = 8u;
+    raster.height = 6u;
+    composition->width = raster.width;
+    composition->height = raster.height;
+    source_document.settings.width = raster.width;
+    source_document.settings.height = raster.height;
+    source_document.settings.fps_num = 24u;
+    source_document.settings.fps_den = 1u;
+    source_document.settings.duration_frames = 96u;
+    source_document.settings.bg_rgba = {0.2f, 0.3f, 0.4f, 1.0f};
+
+    SourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    source_context.image = make_test_image(8, 6);
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_rgba8 = read_single_layer;
+
+    const std::filesystem::path file_path = unique_test_path("project_roundtrip");
+    ASSERT_TRUE(
+        AnimationAPP::save_project(source_document, source, file_path.string().c_str()));
+    EXPECT_EQ(source_context.calls, 1);
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    ASSERT_TRUE(
+        AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
+
+    ASSERT_EQ(loaded_document.settings.width, source_document.settings.width);
+    ASSERT_EQ(loaded_document.settings.height, source_document.settings.height);
+    ASSERT_EQ(loaded_document.settings.fps_num, source_document.settings.fps_num);
+    ASSERT_EQ(loaded_document.settings.fps_den, source_document.settings.fps_den);
+    ASSERT_EQ(
+        loaded_document.settings.duration_frames,
+        source_document.settings.duration_frames);
+    ASSERT_EQ(loaded_document.active_composition_id, source_document.active_composition_id);
+    ASSERT_EQ(loaded_document.active_layer_id, source_document.active_layer_id);
+
+    ASSERT_EQ(sink_context.payloads.size(), 1u);
+    const auto& restored = sink_context.payloads[0];
+    EXPECT_EQ(std::get<0>(restored), source_context.composition_id);
+    EXPECT_EQ(std::get<1>(restored), source_context.layer_id);
+    EXPECT_EQ(std::get<2>(restored).width, source_context.image.width);
+    EXPECT_EQ(std::get<2>(restored).height, source_context.image.height);
+    EXPECT_EQ(std::get<2>(restored).pixels, source_context.image.pixels);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, LoadRejectsInvalidHeaderOrVersion) {
+    const std::filesystem::path file_path = unique_test_path("project_header_invalid");
+    std::vector<std::uint8_t> invalid_bytes = {
+        0x00, 0x00, 0x00, 0x00, // bad magic
+        0x01, 0x00, 0x00, 0x00, // version
+        0x00, 0x00, 0x00, 0x00, // document bytes
+        0x00, 0x00, 0x00, 0x00, // raster chunk count
+    };
+    ASSERT_TRUE(write_file_bytes(file_path, invalid_bytes));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    EXPECT_FALSE(
+        AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document, source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition, source_document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    raster.width = 4u;
+    raster.height = 4u;
+    composition->width = raster.width;
+    composition->height = raster.height;
+    source_document.settings.width = raster.width;
+    source_document.settings.height = raster.height;
+
+    SourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    source_context.image = make_test_image(4, 4);
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_rgba8 = read_single_layer;
+
+    const std::filesystem::path file_path = unique_test_path("project_chunk_bounds");
+    ASSERT_TRUE(
+        AnimationAPP::save_project(source_document, source, file_path.string().c_str()));
+
+    std::vector<std::uint8_t> bytes = read_file_bytes(file_path);
+    ASSERT_GT(bytes.size(), 0u);
+    bytes.pop_back(); // truncate payload body
+    ASSERT_TRUE(write_file_bytes(file_path, bytes));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    EXPECT_FALSE(
+        AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}

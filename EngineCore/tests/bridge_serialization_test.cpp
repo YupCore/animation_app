@@ -1,4 +1,5 @@
 #include "brush_engine/brush.h"
+#include "engine_api.h"
 
 #include <gtest/gtest.h>
 #include <serializer.h>
@@ -257,4 +258,13 @@ TEST(BridgeSerializationTest, DecodeFailsOnTrailingPayloadBytes) {
     BrushSettings decoded;
     ASSERT_FALSE(Decode(payload.data(), payload.size(), decoded, &error));
     EXPECT_NE(error.find("trailing"), std::string::npos);
+}
+
+TEST(BridgeSerializationTest, ProjectCreateParamsExposeSizeAndVersionFields) {
+    const EngineProjectCreateParams params =
+        engine_project_create_params_defaults_v1();
+    EXPECT_EQ(params.struct_size, sizeof(EngineProjectCreateParams));
+    EXPECT_EQ(params.version, ENGINE_PROJECT_CREATE_PARAMS_VERSION_1);
+    EXPECT_GT(params.width, 0u);
+    EXPECT_GT(params.height, 0u);
 }

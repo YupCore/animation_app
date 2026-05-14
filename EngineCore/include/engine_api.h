@@ -109,6 +109,35 @@ typedef struct {
     void  (*log_callback)(int level, const char* msg);
 } EngineInitParams;
 
+#define ENGINE_PROJECT_CREATE_PARAMS_VERSION_1 1u
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t width;
+    uint32_t height;
+    uint32_t fps_numerator;
+    uint32_t fps_denominator;
+    uint32_t duration_frames;
+    float background_rgba[4];
+} EngineProjectCreateParams;
+
+static inline EngineProjectCreateParams engine_project_create_params_defaults_v1(void) {
+    EngineProjectCreateParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineProjectCreateParams);
+    params.version = ENGINE_PROJECT_CREATE_PARAMS_VERSION_1;
+    params.width = 1920u;
+    params.height = 1080u;
+    params.fps_numerator = 60u;
+    params.fps_denominator = 1u;
+    params.duration_frames = 600u;
+    params.background_rgba[0] = 0.0f;
+    params.background_rgba[1] = 0.0f;
+    params.background_rgba[2] = 0.0f;
+    params.background_rgba[3] = 0.0f;
+    return params;
+}
+
 typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
@@ -228,6 +257,9 @@ void         engine_post_key(void* handle, const EngineKeyEvent* event);
 
 EngineStatus engine_save(void* handle, const char* path);
 EngineStatus engine_load(void* handle, const char* path);
+EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params);
+EngineStatus engine_save_project(void* handle, const char* path);
+EngineStatus engine_load_project(void* handle, const char* path);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 
