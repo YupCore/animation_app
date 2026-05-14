@@ -1,6 +1,8 @@
 add_executable(engine_core_tests
     asset_uri_test.cpp
     bridge_serialization_test.cpp
+    brush_stamp_packing_test.cpp
+    brush_stroke_sampler_test.cpp
     compression_test.cpp
     engine_input_batch_test.cpp
     engine_project_document_test.cpp
@@ -8,6 +10,8 @@ add_executable(engine_core_tests
     parameter_curve_test.cpp
     utilities_test.cpp
     ../src/brush_engine/parameter_curve.cpp
+    ../src/brush_engine/stamp_packing.cpp
+    ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
 )
 
@@ -17,6 +21,7 @@ target_include_directories(engine_core_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
         ${CMAKE_BINARY_DIR}/vendor/lpng1653

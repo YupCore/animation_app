@@ -6,12 +6,12 @@
 #include "rendering/gl/typed_uniform_buffer.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
+#include "brush_engine/stroke_pipeline.h"
 #include <cassert>
 #include <glm.hpp>
 #include <array>
 #include <vector>
 #include <memory>
-#include <deque>
 
 namespace AnimationAPP {
 
@@ -92,12 +92,6 @@ public:
     void update();
 
     /**
-     * @brief Update airbrush accumulation
-     * @param currentTime Current timestamp
-     */
-    void updateAirbrush(double currentTime);
-
-    /**
      * @brief Called by GLResourceManager after all GPU resources are recreated
      * Restores pixel backup and rebinds shader UBOs
      */
@@ -148,8 +142,8 @@ public:
     BrushSettings& getBrushSettings() { return m_brushSettings; }
     const BrushSettings& getBrushSettings() const { return m_brushSettings; }
     glm::vec2 getLastPointPos() const {
-        if (!m_currentStroke.empty()) {
-            return m_currentStroke.back().position;
+        if (!m_strokeState.currentStroke.empty()) {
+            return m_strokeState.currentStroke.back().position;
         }
         return glm::vec2(0.0f);
 	}
@@ -201,79 +195,16 @@ private:
     std::shared_ptr<Shader> m_compositeShader;
     std::shared_ptr<Shader> m_smudgeStateShader;
 
-    std::vector<StrokePoint> m_currentStroke;
-    std::deque<StrokePoint> m_inputHistory; // For weighted smoothing
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data
-    glm::vec2 m_filteredPos; // For stabilizer
-    size_t m_lastDrawnIndex = 0;
-    float m_distanceRemainder = 0.0f;
-    float m_smoothedSpeed = 0.0f;       // EMA-smoothed speed for smooth transitions
-    float m_smoothedStrokeAngle = 0.0f;
-    bool m_hasSmoothedStrokeAngle = false;
-    double m_lastRotationSampleTime = 0.0;
-    float m_strokeTotalDistance = 0.0f; // Accumulated distance from stroke start
-
-    // Store stamp data for Force Fade Out re-rendering
-    struct StampData {
-        glm::vec2 position;
-        float size;
-        float flow;         // Flow (alpha per stamp)
-        float opacity;      // Opacity (global alpha limit)
-        float rotation;
-        float aspect;
-        float layerIndex;
-        float flipH;
-        float flipV;
-        float maskLayerIndex;
-        float maskScale;
-        float maskRotation;
-        glm::vec4 paintColor;
-        float mixAmount;
-        float darkenAmount;
-        float smudgePickup;
-        float smudgeLength;
-        float smudgeRadius;
-        float smudgeColorBlend;
-        float smudgeTransparency;
-        float smudgeBucket;
-        glm::vec2 previousDabOffset;
-        glm::vec2 strokeDirection;
-        std::uint16_t seed;
-        float distance;     // From stroke start
-    };
-    std::vector<StampData> m_strokeStamps;
-    size_t m_lastRenderedStamp = 0;           // Tracks which stamps have been rendered (for fade-out mode)
-    bool m_needsFadeOut = false;              // Cached: whether current stroke needs fade-out processing
+    BrushStrokeState m_strokeState;
     bool m_scratchStoresColor = false;         // Scratch format: false = R16F coverage, true = RGBA16F premul color
-
-    // Incremental dirty rect tracking (avoids post-render loop)
-    glm::vec2 m_dirtyMin = glm::vec2(0.0f);
-    glm::vec2 m_dirtyMax = glm::vec2(0.0f);
 
     // Pre-stroke velocity tracking for accurate first stamp direction
     glm::vec2 m_preStrokeVelocity = glm::vec2(0.0f);   // Velocity before stroke started
     glm::vec2 m_lastHoverPos = glm::vec2(0.0f);        // Last position while hovering (not drawing)
     double m_lastHoverTime = 0.0;                       // Timestamp of last hover position
     bool m_hasPreStrokeVelocity = false;               // Whether we have valid pre-stroke velocity
-
-    // First stamp deferral for StrokeDirection rotation mode
-    bool m_firstStampDeferred = false;                  // Whether first stamp is waiting for direction
-    StrokePoint m_deferredFirstPoint;                   // Stored first point data
-    bool m_finishingStroke = false;                     // Force deferred first stamp before stroke commit
-
-    // Airbrush mode state
-    double m_lastAirbrushTime = 0.0;                    // Last time an airbrush stamp was emitted
-    double m_nextTimedDabTime = 0.0;                    // Next scheduled timed dab timestamp
-    StrokePoint m_lastStrokePoint;                      // Last stroke point for airbrush accumulation
-    bool m_hasMovementSinceTimedDab = false;
-    glm::vec2 m_previousSmudgeDabPos = glm::vec2(0.0f);
-    bool m_hasPreviousSmudgeDab = false;
-    bool m_hasPreviousSoftMaskDab = false;
-    glm::vec2 m_previousSoftMaskPos = glm::vec2(0.0f);
-    float m_previousSoftMaskSize = 1.0f;
-    float m_previousSoftMaskOpacity = 1.0f;
-    float m_previousSoftMaskFlow = 1.0f;
 
     Shader* m_lastBrushDrawShader = nullptr;
     int m_cachedBrushWidth = -1;
@@ -332,7 +263,6 @@ private:
     void updateUBO();
 
     // Refactored helpers
-    float emitStamp(glm::vec2 position, float pressure, float speed, float tiltMag, float distance, float strokeAngle, const StrokePoint* sourcePoint);
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
     bool usesColorScratch() const;
     bool samplesCanvasColor() const;
