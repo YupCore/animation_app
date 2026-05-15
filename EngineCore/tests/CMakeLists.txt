@@ -11,6 +11,8 @@ add_executable(engine_core_tests
     engine_status_test.cpp
     parameter_curve_test.cpp
     project_io_test.cpp
+    readback_buffer_test.cpp
+    render_target_desc_test.cpp
     renderer_raster_layer_test.cpp
     utilities_test.cpp
     ../src/io/png_io.cpp
@@ -19,6 +21,7 @@ add_executable(engine_core_tests
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
+    ../src/rendering/readback_buffer.cpp
 )
 
 target_include_directories(engine_core_tests
@@ -46,12 +49,13 @@ gtest_discover_tests(engine_core_tests)
 if(WIN32)
     add_executable(engine_gl_tests
         gl_integration_test.cpp
+        gl_resource_lifecycle_test.cpp
         wgl_test_context.cpp
         gl_error_stub.cpp
-        ../src/rendering/gl/gl_resource.cpp
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
         ../src/rendering/gl/shader.cpp
+        ../src/rendering/gl/fullscreen_triangle.cpp
         ../src/rendering/gl/mesh.cpp
         ../src/rendering/gl/uniform_buffer.cpp
         ../src/rendering/gl/texture_array.cpp
@@ -59,6 +63,7 @@ if(WIN32)
         ../src/rendering/layer_composite_pass.cpp
         ../src/rendering/present_pass.cpp
         ../src/rendering/render_debug.cpp
+        ../src/rendering/readback_buffer.cpp
         ../src/project/project_document.cpp
         ../src/brush_engine/parameter_curve.cpp
         ../src/brush_engine/stamp_packing.cpp

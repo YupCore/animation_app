@@ -10,10 +10,7 @@
 namespace AnimationAPP {
 
 bool LayerCompositePass::initialize() {
-    if (m_vao == 0) {
-        glGenVertexArrays(1, &m_vao);
-    }
-    if (m_vao == 0) {
+    if (!m_fullscreen_triangle.initialize()) {
         ENGINE_LOG_ERROR("LayerCompositePass::initialize - failed to allocate VAO");
         return false;
     }
@@ -22,14 +19,7 @@ bool LayerCompositePass::initialize() {
 }
 
 bool LayerCompositePass::recreate() {
-    if (m_vao != 0) {
-        glDeleteVertexArrays(1, &m_vao);
-        m_vao = 0;
-    }
-    if (m_vao == 0) {
-        glGenVertexArrays(1, &m_vao);
-    }
-    if (m_vao == 0) {
+    if (!m_fullscreen_triangle.recreate()) {
         ENGINE_LOG_ERROR("LayerCompositePass::recreate - failed to allocate VAO");
         return false;
     }
@@ -55,10 +45,7 @@ void LayerCompositePass::shutdown() {
     m_uLayerSize = -1;
     m_uOpacity = -1;
 
-    if (m_vao != 0) {
-        glDeleteVertexArrays(1, &m_vao);
-        m_vao = 0;
-    }
+    m_fullscreen_triangle.shutdown();
 }
 
 void LayerCompositePass::beginCompositionTarget(
@@ -94,12 +81,12 @@ bool LayerCompositePass::compositeRasterLayer(
     const LayerCompositeState& state,
     GLuint source_texture_id,
     Framebuffer& target) {
-    if (!m_shader.isValid() || m_vao == 0 || !target.isValid()) {
+    if (!m_shader.isValid() || !m_fullscreen_triangle.isValid() || !target.isValid()) {
         if (render_debug_enabled()) {
             ENGINE_LOG_ERROR(
                 "[render.debug] LayerCompositePass::composite invalid shader=%d vao=%u target_valid=%d",
                 m_shader.isValid() ? 1 : 0,
-                m_vao,
+                m_fullscreen_triangle.isValid() ? 1u : 0u,
                 target.isValid() ? 1 : 0);
         }
         return false;
@@ -173,9 +160,7 @@ bool LayerCompositePass::compositeRasterLayer(
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, source_texture_id);
 
-    glBindVertexArray(m_vao);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindVertexArray(0);
+    m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayer draw");
 
     return true;

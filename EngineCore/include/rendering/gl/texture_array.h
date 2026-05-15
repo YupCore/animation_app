@@ -1,8 +1,7 @@
 #pragma once
 
-#include "gl_resource.h"
+#include "core/gl_includes.h"
 #include <vector>
-#include <memory>
 #include <string>
 
 namespace AnimationAPP {
@@ -13,10 +12,10 @@ namespace AnimationAPP {
  * Uses GL_TEXTURE_2D_ARRAY to store multiple brush textures in a single GPU resource.
  * Each layer can be selected per-stamp based on various criteria (random, pressure, etc.)
  */
-class Texture2DArray : public IGLResource, public std::enable_shared_from_this<Texture2DArray> {
+class Texture2DArray {
 public:
     Texture2DArray();
-    ~Texture2DArray() override;
+    ~Texture2DArray();
 
     // Non-copyable but movable
     Texture2DArray(const Texture2DArray&) = delete;
@@ -87,19 +86,19 @@ public:
      */
     void bind(int unit = 0) const;
 
-    void destroy() override;
+    void destroy();
 
     /**
      * @brief Recreate texture (for context restoration)
      */
-    [[nodiscard]] bool recreate() override;
+    [[nodiscard]] bool recreate();
 
     // Accessors
     GLuint getID() const { return m_textureID; }
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
     int getLayerCount() const { return m_layerCount; }
-    [[nodiscard]] bool isValid() const override { return m_textureID != 0; }
+    [[nodiscard]] bool isValid() const { return m_textureID != 0; }
 
     int getChannelCount() const {
         if (m_format == GL_RGB) return 3;
@@ -116,9 +115,6 @@ public:
     // Filtering and wrapping
     void setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT);
 
-    // IGLResource interface
-    [[nodiscard]] ResourceType getResourceType() const override { return ResourceType::Texture; }
-    [[nodiscard]] std::string getResourceName() const override { return m_name; }
     void setName(const std::string& name) { m_name = name; }
 
 private:

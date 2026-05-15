@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 #include <cstdint>
@@ -39,7 +40,7 @@ private:
     GLint m_uCompositionToLayer = -1;
     GLint m_uLayerSize = -1;
     GLint m_uOpacity = -1;
-    GLuint m_vao = 0;
+    FullscreenTriangle m_fullscreen_triangle;
 };
 
 } // namespace AnimationAPP

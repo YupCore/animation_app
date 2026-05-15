@@ -5,6 +5,7 @@
 #include "rendering/canvas.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_layer_runtime.h"
@@ -89,7 +90,7 @@ private:
     LayerCompositePass m_layerCompositePass;
     CompositionRenderer m_compositionRenderer;
     PresentPass m_presentPass;
-    std::vector<uint8_t> m_readbackScratch;
+    ReadbackBuffer m_readbackBuffer;
 
     bool  m_isDrawing       = false;
     float m_penPressure     = 1.0f;

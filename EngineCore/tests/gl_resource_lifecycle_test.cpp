@@ -1,0 +1,293 @@
+#ifdef _WIN32
+
+#include "wgl_test_context.h"
+
+#include "brush_engine/brush.h"
+#include "rendering/brush_program_set.h"
+#include "rendering/canvas.h"
+#include "rendering/gl/framebuffer.h"
+#include "rendering/gl/framebuffer_desc.h"
+#include "rendering/gl/fullscreen_triangle.h"
+#include "rendering/gl/texture.h"
+#include "rendering/raster_paint_targets.h"
+#include "utils/utilities.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <glm.hpp>
+
+namespace {
+
+std::filesystem::path engine_core_root() {
+    return std::filesystem::path(__FILE__).parent_path().parent_path();
+}
+
+std::string shader_assets_base_path() {
+    std::string path = (engine_core_root() / "assets").string();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (!path.empty() && path.back() != '/') {
+        path.push_back('/');
+    }
+    return path;
+}
+
+bool supports_shaders() {
+    return GLAD_GL_VERSION_2_0 != 0 && glCreateShader != nullptr;
+}
+
+class GlLifecycleFixture : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() {
+        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context_ready = s_context->initialize();
+    }
+
+    static void TearDownTestSuite() {
+        s_context.reset();
+        s_context_ready = false;
+    }
+
+    void SetUp() override {
+        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
+            GTEST_SKIP() << "WGL test context unavailable";
+        }
+        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
+        while (glGetError() != GL_NO_ERROR) {
+        }
+    }
+
+    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static bool s_context_ready;
+};
+
+std::unique_ptr<AnimationAPP::WglTestContext> GlLifecycleFixture::s_context;
+bool GlLifecycleFixture::s_context_ready = false;
+
+} // namespace
+
+TEST_F(GlLifecycleFixture, FramebufferDescriptorCreateExpectedDimensions) {
+    AnimationAPP::FramebufferDesc desc;
+    desc.with_depth = false;
+    desc.color.target = GL_TEXTURE_2D;
+    desc.color.width = 96;
+    desc.color.height = 64;
+    desc.color.internal_format = GL_RGBA8;
+    desc.color.format = GL_RGBA;
+    desc.color.type = GL_UNSIGNED_BYTE;
+    desc.color.min_filter = GL_LINEAR;
+    desc.color.mag_filter = GL_LINEAR;
+    desc.color.wrap_s = GL_CLAMP_TO_EDGE;
+    desc.color.wrap_t = GL_CLAMP_TO_EDGE;
+
+    AnimationAPP::Framebuffer framebuffer;
+    ASSERT_TRUE(framebuffer.create("LifecycleFramebuffer", desc));
+    EXPECT_TRUE(framebuffer.isValid());
+    EXPECT_EQ(framebuffer.getWidth(), 96);
+    EXPECT_EQ(framebuffer.getHeight(), 64);
+}
+
+TEST_F(GlLifecycleFixture, TextureDescriptorRecreateRestoresKeptData) {
+    AnimationAPP::TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = 2;
+    desc.height = 1;
+    desc.internal_format = GL_RGBA8;
+    desc.format = GL_RGBA;
+    desc.type = GL_UNSIGNED_BYTE;
+    desc.min_filter = GL_NEAREST;
+    desc.mag_filter = GL_NEAREST;
+    desc.wrap_s = GL_CLAMP_TO_EDGE;
+    desc.wrap_t = GL_CLAMP_TO_EDGE;
+
+    const unsigned char pixels[] = {
+        255, 0, 0, 255,
+        0, 255, 0, 255,
+    };
+
+    AnimationAPP::Texture2D texture;
+    ASSERT_TRUE(texture.create("LifecycleTexture", desc, pixels, true));
+    ASSERT_TRUE(texture.recreate());
+
+    const std::vector<unsigned char> readback = texture.read(0, 0, 2, 1);
+    ASSERT_EQ(readback.size(), sizeof(pixels));
+    EXPECT_EQ(readback[0], 255);
+    EXPECT_EQ(readback[1], 0);
+    EXPECT_EQ(readback[4], 0);
+    EXPECT_EQ(readback[5], 255);
+}
+
+TEST_F(GlLifecycleFixture, TextureMovePreservesDescriptorAndRecreateData) {
+    AnimationAPP::TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = 2;
+    desc.height = 1;
+    desc.internal_format = GL_RGBA8;
+    desc.format = GL_RGBA;
+    desc.type = GL_UNSIGNED_BYTE;
+    desc.min_filter = GL_NEAREST;
+    desc.mag_filter = GL_NEAREST;
+
+    const unsigned char pixels[] = {
+        10, 20, 30, 255,
+        40, 50, 60, 255,
+    };
+
+    AnimationAPP::Texture2D source;
+    ASSERT_TRUE(source.create("MovedTextureSource", desc, pixels, true));
+    AnimationAPP::Texture2D moved = std::move(source);
+    EXPECT_FALSE(source.isValid());
+    ASSERT_TRUE(moved.isValid());
+    EXPECT_EQ(moved.getWidth(), 2);
+    EXPECT_EQ(moved.getHeight(), 1);
+
+    ASSERT_TRUE(moved.recreate());
+    const std::vector<unsigned char> readback = moved.read(0, 0, 2, 1);
+    ASSERT_EQ(readback.size(), sizeof(pixels));
+    EXPECT_EQ(readback[0], 10);
+    EXPECT_EQ(readback[4], 40);
+}
+
+TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
+    AnimationAPP::FullscreenTriangle triangle;
+    ASSERT_TRUE(triangle.initialize());
+    EXPECT_TRUE(triangle.isValid());
+    triangle.draw();
+    EXPECT_TRUE(triangle.recreate());
+    EXPECT_TRUE(triangle.isValid());
+    triangle.shutdown();
+    EXPECT_FALSE(triangle.isValid());
+}
+
+TEST_F(GlLifecycleFixture, FramebufferMovePreservesDescriptorForRecreate) {
+    AnimationAPP::FramebufferDesc desc;
+    desc.with_depth = false;
+    desc.color.target = GL_TEXTURE_2D;
+    desc.color.width = 16;
+    desc.color.height = 9;
+    desc.color.internal_format = GL_RGBA8;
+    desc.color.format = GL_RGBA;
+    desc.color.type = GL_UNSIGNED_BYTE;
+    desc.color.min_filter = GL_NEAREST;
+    desc.color.mag_filter = GL_NEAREST;
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create("MovedFramebufferSource", desc));
+    AnimationAPP::Framebuffer moved = std::move(source);
+    EXPECT_FALSE(source.isValid());
+    ASSERT_TRUE(moved.isValid());
+    EXPECT_EQ(moved.getWidth(), 16);
+    EXPECT_EQ(moved.getHeight(), 9);
+    ASSERT_TRUE(moved.recreate());
+    EXPECT_TRUE(moved.isValid());
+    EXPECT_EQ(moved.getWidth(), 16);
+    EXPECT_EQ(moved.getHeight(), 9);
+}
+
+TEST_F(GlLifecycleFixture, BrushProgramSetCachesUniformLocations) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::BrushProgramSet programs;
+    ASSERT_TRUE(programs.initialize());
+
+    AnimationAPP::BrushSettings settings;
+    const AnimationAPP::BrushProgramSelection selection =
+        programs.currentBrushProgram(settings, /*scratch_stores_color=*/false);
+    ASSERT_NE(selection.shader, nullptr);
+    ASSERT_NE(selection.uniforms, nullptr);
+
+    const AnimationAPP::BrushProgramSelection soft_selection =
+        programs.softMaskSegmentProgram();
+    EXPECT_NE(soft_selection.shader, nullptr);
+    EXPECT_NE(soft_selection.uniforms, nullptr);
+}
+
+TEST_F(GlLifecycleFixture, RasterTargetsAndProgramsRecreateSmoke) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::RasterPaintTargets targets;
+    ASSERT_TRUE(targets.initialize(128, 96));
+    ASSERT_TRUE(targets.ensureSmudgeStateTargets());
+    ASSERT_TRUE(targets.scratch && targets.scratch->isValid());
+    ASSERT_TRUE(targets.clean_source && targets.clean_source->isValid());
+    ASSERT_TRUE(targets.work_dest && targets.work_dest->isValid());
+
+    AnimationAPP::BrushProgramSet programs;
+    ASSERT_TRUE(programs.initialize());
+    ASSERT_TRUE(programs.recreate());
+    ASSERT_TRUE(targets.recreate(128, 96));
+    ASSERT_TRUE(targets.ensureSmudgeStateTargets());
+}
+
+TEST_F(GlLifecycleFixture, CanvasDirectContextRestoreKeepsPaintingUsable) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Canvas canvas;
+    ASSERT_TRUE(canvas.initialize(64, 64));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Restore Smoke Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(canvas.applyBrushSettings(brush), 0);
+
+    canvas.beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(18.0f, 18.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas.update();
+    canvas.endStroke();
+
+    canvas.backup();
+    canvas.releaseGpuResourcesForContextLoss();
+    canvas.onResourcesRecreated();
+
+    canvas.beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(46.0f, 46.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.1));
+    canvas.update();
+    canvas.endStroke();
+
+    std::vector<std::uint8_t> pixels;
+    ASSERT_TRUE(canvas.exportSrgbRgba8(&pixels));
+    ASSERT_EQ(pixels.size(), 64u * 64u * 4u);
+
+    int dark_pixels = 0;
+    for (std::size_t i = 0; i < pixels.size(); i += 4u) {
+        if (pixels[i] < 96u && pixels[i + 1u] < 96u && pixels[i + 2u] < 96u) {
+            ++dark_pixels;
+        }
+    }
+    EXPECT_GT(dark_pixels, 40);
+}
+
+#endif // _WIN32

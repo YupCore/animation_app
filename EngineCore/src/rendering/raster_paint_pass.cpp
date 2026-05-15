@@ -45,8 +45,7 @@ bool RasterPaintPass::initialize(
     Texture2D* noise_map,
     Mesh* quad_mesh,
     Mesh* color_quad_mesh,
-    Mesh* soft_mask_segment_mesh,
-    Mesh* screen_mesh) {
+    Mesh* soft_mask_segment_mesh) {
     m_programs = programs;
     m_targets = targets;
     m_draw_cache = draw_cache;
@@ -56,9 +55,8 @@ bool RasterPaintPass::initialize(
     m_quad_mesh = quad_mesh;
     m_color_quad_mesh = color_quad_mesh;
     m_soft_mask_segment_mesh = soft_mask_segment_mesh;
-    m_screen_mesh = screen_mesh;
 
-    if (!hasRequiredState()) {
+    if (!m_fullscreen_triangle.initialize() || !hasRequiredState()) {
         shutdown();
         return false;
     }
@@ -77,7 +75,7 @@ void RasterPaintPass::shutdown() {
     m_quad_mesh = nullptr;
     m_color_quad_mesh = nullptr;
     m_soft_mask_segment_mesh = nullptr;
-    m_screen_mesh = nullptr;
+    m_fullscreen_triangle.shutdown();
 }
 
 void RasterPaintPass::resetDrawCache() {
@@ -99,9 +97,11 @@ void RasterPaintPass::renderBrushInstances(
     m_brush_settings_ubo->bindBase(0);
     const bool sample_canvas = samples_canvas_color(settings);
 
-    Shader* brush_shader =
-        m_programs->currentBrushShader(settings, m_targets->scratch_stores_color);
-    if (!brush_shader) {
+    const BrushProgramSelection program_selection =
+        m_programs->currentBrushProgram(settings, m_targets->scratch_stores_color);
+    Shader* brush_shader = program_selection.shader;
+    const BrushShaderUniformLocations* uniforms = program_selection.uniforms;
+    if (!brush_shader || !uniforms) {
         ENGINE_LOG("RasterPaintPass::renderBrushInstances - Missing brush shader variant");
         return;
     }
@@ -114,9 +114,13 @@ void RasterPaintPass::renderBrushInstances(
     brush_shader->use();
     if (shader_changed || m_draw_cache->cached_brush_width != m_targets->width ||
         m_draw_cache->cached_brush_height != m_targets->height) {
-        brush_shader->setMat4("uProjection", glm::value_ptr(projection));
-        brush_shader->setVec2(
-            "uCanvasTexelSize",
+        glUniformMatrix4fv(
+            uniforms->u_projection,
+            1,
+            GL_FALSE,
+            glm::value_ptr(projection));
+        glUniform2f(
+            uniforms->u_canvas_texel_size,
             m_targets->width > 0 ? 1.0f / static_cast<float>(m_targets->width) : 0.0f,
             m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
         m_draw_cache->cached_brush_width = m_targets->width;
@@ -126,7 +130,7 @@ void RasterPaintPass::renderBrushInstances(
     const int scratch_stores_color = m_targets->scratch_stores_color ? 1 : 0;
     if (shader_changed ||
         m_draw_cache->cached_scratch_stores_color != scratch_stores_color) {
-        brush_shader->setInt("uScratchStoresColor", scratch_stores_color);
+        glUniform1i(uniforms->u_scratch_stores_color, scratch_stores_color);
         m_draw_cache->cached_scratch_stores_color = scratch_stores_color;
     }
 
@@ -189,15 +193,15 @@ void RasterPaintPass::renderBrushInstances(
         tex_array->bind(1);
         const int layer_count = tex_array->getLayerCount();
         if (shader_changed || m_draw_cache->cached_layer_count != layer_count) {
-            brush_shader->setInt("uLayerCount", layer_count);
+            glUniform1i(uniforms->u_layer_count, layer_count);
             m_draw_cache->cached_layer_count = layer_count;
         }
         if (shader_changed || m_draw_cache->cached_use_texture_array != 1) {
-            brush_shader->setInt("uUseTextureArray", 1);
+            glUniform1i(uniforms->u_use_texture_array, 1);
             m_draw_cache->cached_use_texture_array = 1;
         }
         if (shader_changed || m_draw_cache->cached_use_texture != 0) {
-            brush_shader->setInt("uUseTexture", 0);
+            glUniform1i(uniforms->u_use_texture, 0);
             m_draw_cache->cached_use_texture = 0;
         }
     } else if (use_texture) {
@@ -205,29 +209,29 @@ void RasterPaintPass::renderBrushInstances(
         if (tex) {
             tex->bind(0);
             if (shader_changed || m_draw_cache->cached_use_texture != 1) {
-                brush_shader->setInt("uUseTexture", 1);
+                glUniform1i(uniforms->u_use_texture, 1);
                 m_draw_cache->cached_use_texture = 1;
             }
             if (shader_changed || m_draw_cache->cached_use_texture_array != 0) {
-                brush_shader->setInt("uUseTextureArray", 0);
+                glUniform1i(uniforms->u_use_texture_array, 0);
                 m_draw_cache->cached_use_texture_array = 0;
             }
             if (shader_changed || m_draw_cache->cached_layer_count != 0) {
-                brush_shader->setInt("uLayerCount", 0);
+                glUniform1i(uniforms->u_layer_count, 0);
                 m_draw_cache->cached_layer_count = 0;
             }
         }
     } else {
         if (shader_changed || m_draw_cache->cached_use_texture != 0) {
-            brush_shader->setInt("uUseTexture", 0);
+            glUniform1i(uniforms->u_use_texture, 0);
             m_draw_cache->cached_use_texture = 0;
         }
         if (shader_changed || m_draw_cache->cached_use_texture_array != 0) {
-            brush_shader->setInt("uUseTextureArray", 0);
+            glUniform1i(uniforms->u_use_texture_array, 0);
             m_draw_cache->cached_use_texture_array = 0;
         }
         if (shader_changed || m_draw_cache->cached_layer_count != 0) {
-            brush_shader->setInt("uLayerCount", 0);
+            glUniform1i(uniforms->u_layer_count, 0);
             m_draw_cache->cached_layer_count = 0;
         }
     }
@@ -236,7 +240,7 @@ void RasterPaintPass::renderBrushInstances(
     const int masking_enabled_int = masking_enabled ? 1 : 0;
     if (shader_changed ||
         m_draw_cache->cached_masking_enabled != masking_enabled_int) {
-        brush_shader->setInt("uMaskingEnabled", masking_enabled_int);
+        glUniform1i(uniforms->u_masking_enabled, masking_enabled_int);
         m_draw_cache->cached_masking_enabled = masking_enabled_int;
     }
 
@@ -254,16 +258,16 @@ void RasterPaintPass::renderBrushInstances(
             const int mask_layer_count = mask_tex_array->getLayerCount();
             if (shader_changed ||
                 m_draw_cache->cached_mask_layer_count != mask_layer_count) {
-                brush_shader->setInt("uMaskLayerCount", mask_layer_count);
+                glUniform1i(uniforms->u_mask_layer_count, mask_layer_count);
                 m_draw_cache->cached_mask_layer_count = mask_layer_count;
             }
             if (shader_changed ||
                 m_draw_cache->cached_mask_use_texture_array != 1) {
-                brush_shader->setInt("uMaskUseTextureArray", 1);
+                glUniform1i(uniforms->u_mask_use_texture_array, 1);
                 m_draw_cache->cached_mask_use_texture_array = 1;
             }
             if (shader_changed || m_draw_cache->cached_mask_use_texture != 0) {
-                brush_shader->setInt("uMaskUseTexture", 0);
+                glUniform1i(uniforms->u_mask_use_texture, 0);
                 m_draw_cache->cached_mask_use_texture = 0;
             }
         } else if (use_mask_texture) {
@@ -271,31 +275,31 @@ void RasterPaintPass::renderBrushInstances(
             if (mask_tex) {
                 mask_tex->bind(2);
                 if (shader_changed || m_draw_cache->cached_mask_use_texture != 1) {
-                    brush_shader->setInt("uMaskUseTexture", 1);
+                    glUniform1i(uniforms->u_mask_use_texture, 1);
                     m_draw_cache->cached_mask_use_texture = 1;
                 }
                 if (shader_changed ||
                     m_draw_cache->cached_mask_use_texture_array != 0) {
-                    brush_shader->setInt("uMaskUseTextureArray", 0);
+                    glUniform1i(uniforms->u_mask_use_texture_array, 0);
                     m_draw_cache->cached_mask_use_texture_array = 0;
                 }
                 if (shader_changed || m_draw_cache->cached_mask_layer_count != 0) {
-                    brush_shader->setInt("uMaskLayerCount", 0);
+                    glUniform1i(uniforms->u_mask_layer_count, 0);
                     m_draw_cache->cached_mask_layer_count = 0;
                 }
             }
         } else {
             if (shader_changed || m_draw_cache->cached_mask_use_texture != 0) {
-                brush_shader->setInt("uMaskUseTexture", 0);
+                glUniform1i(uniforms->u_mask_use_texture, 0);
                 m_draw_cache->cached_mask_use_texture = 0;
             }
             if (shader_changed ||
                 m_draw_cache->cached_mask_use_texture_array != 0) {
-                brush_shader->setInt("uMaskUseTextureArray", 0);
+                glUniform1i(uniforms->u_mask_use_texture_array, 0);
                 m_draw_cache->cached_mask_use_texture_array = 0;
             }
             if (shader_changed || m_draw_cache->cached_mask_layer_count != 0) {
-                brush_shader->setInt("uMaskLayerCount", 0);
+                glUniform1i(uniforms->u_mask_layer_count, 0);
                 m_draw_cache->cached_mask_layer_count = 0;
             }
         }
@@ -304,20 +308,20 @@ void RasterPaintPass::renderBrushInstances(
             static_cast<int>(settings.maskingBrush.compositeOp);
         if (shader_changed ||
             m_draw_cache->cached_mask_composite_op != mask_composite_op) {
-            brush_shader->setInt("uMaskCompositeOp", mask_composite_op);
+            glUniform1i(uniforms->u_mask_composite_op, mask_composite_op);
             m_draw_cache->cached_mask_composite_op = mask_composite_op;
         }
     } else {
         if (shader_changed || m_draw_cache->cached_mask_use_texture != 0) {
-            brush_shader->setInt("uMaskUseTexture", 0);
+            glUniform1i(uniforms->u_mask_use_texture, 0);
             m_draw_cache->cached_mask_use_texture = 0;
         }
         if (shader_changed || m_draw_cache->cached_mask_use_texture_array != 0) {
-            brush_shader->setInt("uMaskUseTextureArray", 0);
+            glUniform1i(uniforms->u_mask_use_texture_array, 0);
             m_draw_cache->cached_mask_use_texture_array = 0;
         }
         if (shader_changed || m_draw_cache->cached_mask_layer_count != 0) {
-            brush_shader->setInt("uMaskLayerCount", 0);
+            glUniform1i(uniforms->u_mask_layer_count, 0);
             m_draw_cache->cached_mask_layer_count = 0;
         }
     }
@@ -341,11 +345,10 @@ void RasterPaintPass::renderSoftMaskSegments(
     }
 
     m_brush_settings_ubo->bindBase(0);
-    Shader* brush_shader =
-        m_programs
-            ->brush_shaders[static_cast<int>(BrushShaderVariant::SoftMaskSegment)]
-            .get();
-    if (!brush_shader) {
+    const BrushProgramSelection program_selection = m_programs->softMaskSegmentProgram();
+    Shader* brush_shader = program_selection.shader;
+    const BrushShaderUniformLocations* uniforms = program_selection.uniforms;
+    if (!brush_shader || !uniforms) {
         ENGINE_LOG("RasterPaintPass::renderSoftMaskSegments - Missing soft-mask shader variant");
         return;
     }
@@ -358,9 +361,13 @@ void RasterPaintPass::renderSoftMaskSegments(
     brush_shader->use();
     if (shader_changed || m_draw_cache->cached_brush_width != m_targets->width ||
         m_draw_cache->cached_brush_height != m_targets->height) {
-        brush_shader->setMat4("uProjection", glm::value_ptr(projection));
-        brush_shader->setVec2(
-            "uCanvasTexelSize",
+        glUniformMatrix4fv(
+            uniforms->u_projection,
+            1,
+            GL_FALSE,
+            glm::value_ptr(projection));
+        glUniform2f(
+            uniforms->u_canvas_texel_size,
             m_targets->width > 0 ? 1.0f / static_cast<float>(m_targets->width) : 0.0f,
             m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
         m_draw_cache->cached_brush_width = m_targets->width;
@@ -393,7 +400,7 @@ void RasterPaintPass::compositeToCanvas(
     const BrushSettings& settings) {
     (void)settings;
     if (!hasRequiredState() || !m_targets->work_dest || !m_targets->clean_source ||
-        !m_targets->scratch || !m_programs->composite_shader) {
+        !m_targets->scratch || !m_programs->composite_shader.isValid()) {
         return;
     }
 
@@ -408,11 +415,11 @@ void RasterPaintPass::compositeToCanvas(
 
     m_brush_settings_ubo->bindBase(0);
 
-    m_programs->composite_shader->use();
-    m_programs->composite_shader->setInt(
-        "uScratchStoresColor",
+    m_programs->composite_shader.use();
+    glUniform1i(
+        m_programs->compositeUniforms().u_scratch_stores_color,
         m_targets->scratch_stores_color ? 1 : 0);
-    m_programs->composite_shader->setInt("uOutputScratchOnly", 0);
+    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
 
     glActiveTexture(GL_TEXTURE0);
     m_targets->clean_source->getColorTexture()->bind(0);
@@ -423,9 +430,7 @@ void RasterPaintPass::compositeToCanvas(
         m_noise_map->bind(2);
     }
 
-    if (m_screen_mesh) {
-        m_screen_mesh->draw(GL_TRIANGLE_STRIP, 4);
-    }
+    m_fullscreen_triangle.draw();
 
     if (sc_w > 0 && sc_h > 0) {
         glDisable(GL_SCISSOR_TEST);
@@ -444,7 +449,7 @@ void RasterPaintPass::compositeScratchOverLive(
     const BrushSettings& settings) {
     (void)settings;
     if (!hasRequiredState() || !m_targets->work_dest || !m_targets->scratch ||
-        !m_programs->composite_shader) {
+        !m_programs->composite_shader.isValid()) {
         return;
     }
 
@@ -464,23 +469,20 @@ void RasterPaintPass::compositeScratchOverLive(
     }
 
     m_brush_settings_ubo->bindBase(0);
-    m_programs->composite_shader->use();
-    m_programs->composite_shader->setInt("uScratch", 1);
-    m_programs->composite_shader->setInt("uScratchStoresColor", 1);
-    m_programs->composite_shader->setInt("uOutputScratchOnly", 1);
+    m_programs->composite_shader.use();
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
+    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
 
     glActiveTexture(GL_TEXTURE1);
     m_targets->scratch->getColorTexture()->bind(1);
 
-    if (m_screen_mesh) {
-        m_screen_mesh->draw(GL_TRIANGLE_STRIP, 4);
-    }
+    m_fullscreen_triangle.draw();
 
     if (sc_w > 0 && sc_h > 0) {
         glDisable(GL_SCISSOR_TEST);
     }
 
-    m_programs->composite_shader->setInt("uOutputScratchOnly", 0);
+    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
@@ -510,8 +512,8 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
     const BrushSettings& settings) {
     (void)settings;
     if (!instance_words || !m_targets || !m_programs ||
-        !m_programs->smudge_state_shader || !m_targets->work_dest ||
-        !m_screen_mesh || !m_targets->ensureSmudgeStateTargets() ||
+        !m_programs->smudge_state_shader.isValid() || !m_targets->work_dest ||
+        !m_targets->ensureSmudgeStateTargets() ||
         !m_targets->smudge_state_read || !m_targets->smudge_state_write) {
         return;
     }
@@ -542,26 +544,26 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
     m_targets->smudge_state_write->bind();
     glDisable(GL_BLEND);
 
-    m_programs->smudge_state_shader->use();
-    m_programs->smudge_state_shader->setVec2(
-        "uCanvasTexelSize",
+    m_programs->smudge_state_shader.use();
+    const SmudgeStateUniformLocations& smudge_uniforms =
+        m_programs->smudgeStateUniforms();
+    glUniform2f(
+        smudge_uniforms.u_canvas_texel_size,
         m_targets->width > 0 ? 1.0f / static_cast<float>(m_targets->width) : 0.0f,
         m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
-    m_programs->smudge_state_shader->setVec2("uStampCenter", stamp_x, stamp_y);
-    m_programs->smudge_state_shader->setFloat("uStampSize", stamp_size);
-    m_programs->smudge_state_shader->setFloat("uSmudgeLength", smudge_length);
-    m_programs->smudge_state_shader->setFloat("uSmudgeRadius", smudge_radius);
-    m_programs->smudge_state_shader->setFloat(
-        "uSmudgeTransparency",
-        smudge_transparency);
-    m_programs->smudge_state_shader->setInt("uBucketIndex", smudge_bucket);
+    glUniform2f(smudge_uniforms.u_stamp_center, stamp_x, stamp_y);
+    glUniform1f(smudge_uniforms.u_stamp_size, stamp_size);
+    glUniform1f(smudge_uniforms.u_smudge_length, smudge_length);
+    glUniform1f(smudge_uniforms.u_smudge_radius, smudge_radius);
+    glUniform1f(smudge_uniforms.u_smudge_transparency, smudge_transparency);
+    glUniform1i(smudge_uniforms.u_bucket_index, smudge_bucket);
 
     glActiveTexture(GL_TEXTURE6);
     m_targets->work_dest->getColorTexture()->bind(6);
     glActiveTexture(GL_TEXTURE7);
     m_targets->smudge_state_read->getColorTexture()->bind(7);
 
-    m_screen_mesh->draw(GL_TRIANGLE_STRIP, 4);
+    m_fullscreen_triangle.draw();
 
     setupBrushBlendState();
     m_targets->swapSmudgePingPong();
@@ -569,7 +571,8 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
 
 bool RasterPaintPass::hasRequiredState() const {
     return m_programs != nullptr && m_targets != nullptr && m_draw_cache != nullptr &&
-           m_brush_settings_ubo != nullptr && m_brush_runtime_resources != nullptr;
+           m_brush_settings_ubo != nullptr && m_brush_runtime_resources != nullptr &&
+           m_fullscreen_triangle.isValid();
 }
 
 void RasterPaintPass::setupBrushBlendState() {

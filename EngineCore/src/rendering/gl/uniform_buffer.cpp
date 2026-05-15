@@ -7,8 +7,6 @@ UniformBufferObject::UniformBufferObject(size_t size, GLenum usage)
     : m_size(size), m_usage(usage)
 {
     recreate();
-    // Note: Cannot auto-register in constructor because shared_ptr is not yet managing 'this'.
-    // Registration is deferred to first bindBase() call.
 }
 
 UniformBufferObject::~UniformBufferObject()
@@ -42,14 +40,6 @@ void UniformBufferObject::bindBase(GLuint bindingPoint) const
 {
     if (isValid()) {
         glBindBufferBase(GL_UNIFORM_BUFFER, bindingPoint, m_rendererID);
-
-        // Lazy auto-registration on first use (constructor can't use weak_from_this)
-        if (!m_registered) {
-            if (auto self = const_cast<UniformBufferObject*>(this)->weak_from_this().lock()) {
-                GLResourceManager::instance().registerResource(self);
-                m_registered = true;
-            }
-        }
     }
 }
 

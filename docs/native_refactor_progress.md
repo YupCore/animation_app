@@ -194,3 +194,124 @@ Updated:
 - Added GL smoke `ProjectIoRoundTripPreservesNonDefaultCompositionSizeAndRasterPixels` to cover:
   - non-default project dimensions through composition output
   - save/load project raster payload round-trip into render path
+
+## Phase 08+ GL Foundation Cleanup
+
+- Date: 2026-05-15
+- Scope: finish phase 8 with explicit GL resource ownership, descriptor-backed recreate contracts, shared fullscreen-pass primitive, and a cleaner foundation for onion skin, frame cache, and effects work.
+- ABI impact: none. C ABI and Flutter/native bridge contracts remain unchanged.
+
+### Added Native GL / Rendering Types
+
+- `TextureDesc`
+- `FramebufferDesc`
+- `FullscreenTriangle`
+- `ReadbackBuffer`
+- `render_target_desc.h` semantic descriptor helpers:
+  - output RGBA8
+  - composition output
+  - linear canvas
+  - scratch
+  - smudge-state targets
+
+### Resource Ownership And Lifecycle Changes
+
+- Removed fake centralized GL management:
+  - deleted production `IGLResource` / `ResourceType` inheritance
+  - deleted `GLResourceManager`
+  - deleted production `GLStateCache`
+  - removed stale centralized-management comments and tests
+- GL wrappers now expose direct concrete lifecycle methods:
+  - `create`
+  - `recreate`
+  - `destroy`
+  - `isValid`
+- `Texture2D`
+  - now stores full `TextureDesc`
+  - move construction/assignment preserve descriptor, debug name, dimensions, and recreate behavior
+  - `bind()` always calls `glActiveTexture` and `glBindTexture`
+- `Framebuffer`
+  - now stores full `FramebufferDesc`
+  - move construction/assignment preserve descriptor, debug name, dimensions, and recreate behavior
+- `Shader`
+  - `use()` always calls `glUseProgram`
+  - string-based uniform setters remain for tests/convenience only; production hot paths use explicit cached locations
+- `Mesh`
+  - `recreate()` restores recorded VAO/VBO/EBO/instance-buffer layout metadata
+- `RasterPaintTargets`
+  - owns framebuffer members directly with explicit ping-pong pointers
+- `Canvas`
+  - removed `m_screenMesh`
+  - converted owned brush meshes, noise texture, and brush UBO to `unique_ptr`
+  - keeps brush runtime textures as `shared_ptr` for now because loader/runtime resource structs still expose shared ownership
+- `Renderer::readPixels`
+  - uses `ReadbackBuffer` as the only presentation readback scratch/repack boundary
+
+### Pass And Uniform Flow Changes
+
+- `FullscreenTriangle`
+  - now owns the core-profile VAO for fullscreen triangle drawing
+  - used by `LayerCompositePass`, `PresentPass`, and `RasterPaintPass`
+- `RasterPaintPass`
+  - no longer receives or uses `ScreenMesh`
+  - brush composite and smudge-state fullscreen draws now use `FullscreenTriangle`
+  - brush stamp meshes remain separate and are only used for actual instanced brush geometry
+- `BrushProgramSet`
+  - owns static sampler bindings and UBO block binding for brush, composite, and smudge-state programs
+  - caches explicit sampler/uniform locations for the affected passes
+- `Canvas::bindShaderUBOs`
+  - removed; duplicate uniform lookups are gone
+- `CompositionRenderer`, `Renderer`, and `RasterPaintTargets`
+  - use `render_target_desc.h` helpers instead of local descriptor builders
+
+### Added/Updated Tests
+
+Added:
+- `EngineCore/tests/gl_resource_lifecycle_test.cpp`
+  - framebuffer descriptor create dimensions
+  - texture descriptor recreate restores kept data
+  - fullscreen triangle initialize/recreate/shutdown lifecycle
+  - brush program selection + uniform-cache availability smoke
+  - raster targets/programs recreate smoke
+  - canvas direct context-restore path remains paintable
+  - texture move preserves recreate contract
+  - framebuffer move preserves recreate contract
+- `EngineCore/tests/readback_buffer_test.cpp`
+  - reusable readback byte sizing
+  - invalid dimension rejection
+  - packed row copy
+  - strided row copy/repack
+- `EngineCore/tests/render_target_desc_test.cpp`
+  - semantic descriptor helpers produce expected formats and dimensions
+
+Updated:
+- `EngineCore/tests/CMakeLists.txt`
+- `EngineCore/tests/gl_integration_test.cpp`
+  - removed obsolete global resource manager / state cache tests
+  - kept raster/context-restore/composition smoke coverage
+
+### Phase 08+ Commands + Results
+
+1. Configure
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`
+- Result: pass
+
+2. Build
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"`
+- Result: pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests"`
+- Result: pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target AnimationAPP"`
+- Result: pass
+
+3. Tests
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- Result: pass (`101/101`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"`
+- Result: pass (`24/24`)
+
+### Remaining Phase 08+ Notes
+
+- Brush runtime textures intentionally remain `shared_ptr` until loader/runtime resource ownership is narrowed in a later pass.
+- `Texture2DArray` still carries its older descriptor fields; it is not blocking phase 9 and can be cleaned when array targets become active production infrastructure.
+- Phase 9 is ready to build on this foundation, but frame/exposure selection policy should stay outside GL pass code. The onion-skin pass should composite resolved targets; it should not decide timeline semantics.

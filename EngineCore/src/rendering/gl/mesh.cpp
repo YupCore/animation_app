@@ -21,7 +21,56 @@ bool Mesh::recreate()
     }
 
     glGenVertexArrays(1, &m_vao);
-    return m_vao != 0;
+    if (m_vao == 0) {
+        return false;
+    }
+
+    glBindVertexArray(m_vao);
+
+    if (m_vboConfig.active) {
+        glGenBuffers(1, &m_vbo);
+        if (m_vbo == 0) {
+            glBindVertexArray(0);
+            return false;
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+        glBufferData(GL_ARRAY_BUFFER, m_vboConfig.size, nullptr, m_vboConfig.usage);
+        applyLayout(m_vboConfig.layout);
+    }
+
+    if (m_instanceConfig.active) {
+        glGenBuffers(1, &m_instanceVbo);
+        if (m_instanceVbo == 0) {
+            glBindVertexArray(0);
+            return false;
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            m_instanceConfig.size,
+            nullptr,
+            m_instanceConfig.usage);
+        applyLayout(m_instanceConfig.layout);
+    }
+
+    if (m_eboConfig.active) {
+        glGenBuffers(1, &m_ebo);
+        if (m_ebo == 0) {
+            glBindVertexArray(0);
+            return false;
+        }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
+        glBufferData(
+            GL_ELEMENT_ARRAY_BUFFER,
+            m_eboConfig.size,
+            nullptr,
+            m_eboConfig.usage);
+    }
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    return true;
 }
 
 void Mesh::destroy()
@@ -129,13 +178,6 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     m_instanceConfig.size = size;
     m_instanceConfig.active = true;
 
-    // Auto-register with GLResourceManager on first data setup (if managed by shared_ptr)
-    if (!m_registered) {
-        if (auto self = weak_from_this().lock()) {
-            GLResourceManager::instance().registerResource(self);
-            m_registered = true;
-        }
-    }
 }
 
 void Mesh::updateInstanceData(const void* data, size_t size)

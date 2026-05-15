@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 namespace AnimationAPP {
@@ -20,7 +21,7 @@ private:
 
     Shader m_shader;
     GLint m_uCanvas = -1;
-    GLuint m_vao = 0;
+    FullscreenTriangle m_fullscreen_triangle;
 };
 
 } // namespace AnimationAPP

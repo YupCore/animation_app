@@ -15,9 +15,81 @@ bool samples_canvas_color(const BrushSettings& settings) {
            !settings.colorMix.isDefault();
 }
 
+void reset_uniform_locations(BrushShaderUniformLocations* uniforms) {
+    if (!uniforms) {
+        return;
+    }
+    *uniforms = BrushShaderUniformLocations{};
+}
+
+bool cache_brush_uniforms(
+    const Shader& shader,
+    BrushShaderUniformLocations* uniforms) {
+    if (!uniforms) {
+        return false;
+    }
+    reset_uniform_locations(uniforms);
+    const GLuint program = shader.getID();
+    uniforms->u_projection = glGetUniformLocation(program, "uProjection");
+    uniforms->u_canvas_texel_size = glGetUniformLocation(program, "uCanvasTexelSize");
+    uniforms->u_scratch_stores_color =
+        glGetUniformLocation(program, "uScratchStoresColor");
+    uniforms->u_use_texture = glGetUniformLocation(program, "uUseTexture");
+    uniforms->u_use_texture_array = glGetUniformLocation(program, "uUseTextureArray");
+    uniforms->u_layer_count = glGetUniformLocation(program, "uLayerCount");
+    uniforms->u_masking_enabled = glGetUniformLocation(program, "uMaskingEnabled");
+    uniforms->u_mask_use_texture = glGetUniformLocation(program, "uMaskUseTexture");
+    uniforms->u_mask_use_texture_array =
+        glGetUniformLocation(program, "uMaskUseTextureArray");
+    uniforms->u_mask_layer_count = glGetUniformLocation(program, "uMaskLayerCount");
+    uniforms->u_mask_composite_op = glGetUniformLocation(program, "uMaskCompositeOp");
+    return true;
+}
+
+bool cache_composite_uniforms(
+    const Shader& shader,
+    CompositeUniformLocations* uniforms) {
+    if (!uniforms) {
+        return false;
+    }
+    *uniforms = CompositeUniformLocations{};
+    const GLuint program = shader.getID();
+    uniforms->u_canvas = glGetUniformLocation(program, "uCanvas");
+    uniforms->u_scratch = glGetUniformLocation(program, "uScratch");
+    uniforms->u_noise_map = glGetUniformLocation(program, "uNoiseMap");
+    uniforms->u_scratch_stores_color =
+        glGetUniformLocation(program, "uScratchStoresColor");
+    uniforms->u_output_scratch_only =
+        glGetUniformLocation(program, "uOutputScratchOnly");
+    return true;
+}
+
+bool cache_smudge_state_uniforms(
+    const Shader& shader,
+    SmudgeStateUniformLocations* uniforms) {
+    if (!uniforms) {
+        return false;
+    }
+    *uniforms = SmudgeStateUniformLocations{};
+    const GLuint program = shader.getID();
+    uniforms->u_previous_smudge_state =
+        glGetUniformLocation(program, "uPreviousSmudgeState");
+    uniforms->u_canvas_state = glGetUniformLocation(program, "uCanvasState");
+    uniforms->u_canvas_texel_size = glGetUniformLocation(program, "uCanvasTexelSize");
+    uniforms->u_stamp_center = glGetUniformLocation(program, "uStampCenter");
+    uniforms->u_stamp_size = glGetUniformLocation(program, "uStampSize");
+    uniforms->u_smudge_length = glGetUniformLocation(program, "uSmudgeLength");
+    uniforms->u_smudge_radius = glGetUniformLocation(program, "uSmudgeRadius");
+    uniforms->u_smudge_transparency =
+        glGetUniformLocation(program, "uSmudgeTransparency");
+    uniforms->u_bucket_index = glGetUniformLocation(program, "uBucketIndex");
+    return true;
+}
+
 bool load_brush_shader_variant(
-    std::array<std::shared_ptr<Shader>, BrushProgramSet::kBrushShaderVariantCount>&
-        brush_shaders,
+    std::array<Shader, BrushProgramSet::kBrushShaderVariantCount>& brush_shaders,
+    std::array<BrushShaderUniformLocations, BrushProgramSet::kBrushShaderVariantCount>&
+        brush_uniforms,
     BrushShaderVariant variant,
     const std::string& vertex_source,
     const std::string& fragment_source,
@@ -138,25 +210,26 @@ bool load_brush_shader_variant(
         fragment_version_end + 1,
         std::string::npos);
 
-    auto shader = std::make_shared<Shader>();
-    shader->setName(name);
-    if (!shader->loadFromSource(variant_vertex_source, variant_fragment_source)) {
+    Shader& shader = brush_shaders[variant_index];
+    shader.destroy();
+    shader.setName(name);
+    if (!shader.loadFromSource(variant_vertex_source, variant_fragment_source)) {
         return false;
     }
 
-    program_set.bindBrushShaderStaticUniforms(*shader);
-    brush_shaders[variant_index] = std::move(shader);
+    program_set.bindBrushShaderStaticUniforms(shader);
+    cache_brush_uniforms(shader, &brush_uniforms[variant_index]);
     return true;
 }
 
 } // namespace
 
 bool BrushProgramSet::initialize() {
-    composite_shader = std::make_shared<Shader>();
-    smudge_state_shader = std::make_shared<Shader>();
+    composite_shader.destroy();
+    smudge_state_shader.destroy();
 
-    composite_shader->setName("CompositeShader");
-    smudge_state_shader->setName("SmudgeStateShader");
+    composite_shader.setName("CompositeShader");
+    smudge_state_shader.setName("SmudgeStateShader");
 
     std::string composite_vert_src;
     std::string brush_vert_src;
@@ -173,13 +246,15 @@ bool BrushProgramSet::initialize() {
         return false;
     }
 
-    for (auto& shader : brush_shaders) {
-        shader.reset();
+    for (int i = 0; i < kBrushShaderVariantCount; ++i) {
+        brush_shaders[i].destroy();
+        reset_uniform_locations(&brush_uniforms[i]);
     }
 
     for (int i = 0; i < kBrushShaderVariantCount; ++i) {
         if (!load_brush_shader_variant(
                 brush_shaders,
+                brush_uniforms,
                 static_cast<BrushShaderVariant>(i),
                 brush_vert_src,
                 brush_frag_src,
@@ -189,31 +264,45 @@ bool BrushProgramSet::initialize() {
         }
     }
 
-    if (!composite_shader->loadFromSource(composite_vert_src, composite_frag_src)) {
+    if (!composite_shader.loadFromSource(composite_vert_src, composite_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile composite shader");
         return false;
     }
+    cache_composite_uniforms(composite_shader, &composite_uniforms);
 
-    if (!smudge_state_shader->loadFromSource(composite_vert_src, smudge_state_frag_src)) {
+    GLuint composite_block_index =
+        glGetUniformBlockIndex(composite_shader.getID(), "bufferBrushSettings");
+    if (composite_block_index != GL_INVALID_INDEX) {
+        glUniformBlockBinding(composite_shader.getID(), composite_block_index, 0);
+    }
+
+    composite_shader.use();
+    if (composite_uniforms.u_canvas >= 0) {
+        glUniform1i(composite_uniforms.u_canvas, 0);
+    }
+    if (composite_uniforms.u_scratch >= 0) {
+        glUniform1i(composite_uniforms.u_scratch, 1);
+    }
+    if (composite_uniforms.u_noise_map >= 0) {
+        glUniform1i(composite_uniforms.u_noise_map, 2);
+    }
+    if (composite_uniforms.u_output_scratch_only >= 0) {
+        glUniform1i(composite_uniforms.u_output_scratch_only, 0);
+    }
+
+    if (!smudge_state_shader.loadFromSource(composite_vert_src, smudge_state_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile smudge-state shader");
         return false;
     }
+    cache_smudge_state_uniforms(smudge_state_shader, &smudge_state_uniforms);
 
-    GLuint composite_block_index =
-        glGetUniformBlockIndex(composite_shader->getID(), "bufferBrushSettings");
-    if (composite_block_index != GL_INVALID_INDEX) {
-        glUniformBlockBinding(composite_shader->getID(), composite_block_index, 0);
+    smudge_state_shader.use();
+    if (smudge_state_uniforms.u_previous_smudge_state >= 0) {
+        glUniform1i(smudge_state_uniforms.u_previous_smudge_state, 7);
     }
-
-    composite_shader->use();
-    composite_shader->setInt("uCanvas", 0);
-    composite_shader->setInt("uScratch", 1);
-    composite_shader->setInt("uNoiseMap", 2);
-    composite_shader->setInt("uOutputScratchOnly", 0);
-
-    smudge_state_shader->use();
-    smudge_state_shader->setInt("uPreviousSmudgeState", 7);
-    smudge_state_shader->setInt("uCanvasState", 6);
+    if (smudge_state_uniforms.u_canvas_state >= 0) {
+        glUniform1i(smudge_state_uniforms.u_canvas_state, 6);
+    }
 
     return true;
 }
@@ -224,49 +313,60 @@ bool BrushProgramSet::recreate() {
 }
 
 void BrushProgramSet::shutdown() {
-    for (auto& shader : brush_shaders) {
-        shader.reset();
+    for (Shader& shader : brush_shaders) {
+        shader.destroy();
     }
-    composite_shader.reset();
-    smudge_state_shader.reset();
+    for (BrushShaderUniformLocations& uniforms : brush_uniforms) {
+        reset_uniform_locations(&uniforms);
+    }
+    composite_shader.destroy();
+    composite_uniforms = CompositeUniformLocations{};
+    smudge_state_shader.destroy();
+    smudge_state_uniforms = SmudgeStateUniformLocations{};
 }
 
-Shader* BrushProgramSet::currentBrushShader(
+BrushProgramSelection BrushProgramSet::currentBrushProgram(
     const BrushSettings& settings,
     bool scratch_stores_color) const {
-    BrushShaderVariant variant = BrushShaderVariant::Coverage;
-    if (settings.type == BrushType::Blur) {
-        variant = BrushShaderVariant::Blur;
-    } else if (settings.type == BrushType::Smudge) {
-        switch (settings.smudge.mode) {
-        case SmudgeMode::Dull:
-            variant = BrushShaderVariant::SmudgeDull;
-            break;
-        case SmudgeMode::Blender:
-            variant = BrushShaderVariant::SmudgeBlender;
-            break;
-        case SmudgeMode::KritaSmear:
-            variant = BrushShaderVariant::SmudgeKritaSmear;
-            break;
-        case SmudgeMode::KritaDull:
-            variant = BrushShaderVariant::SmudgeKritaDull;
-            break;
-        case SmudgeMode::MyPaintClassic:
-            variant = BrushShaderVariant::SmudgeMyPaintClassic;
-            break;
-        case SmudgeMode::Smear:
-        default:
-            variant = BrushShaderVariant::SmudgeSmear;
-            break;
-        }
-    } else if (samples_canvas_color(settings)) {
-        variant = BrushShaderVariant::ColorMix;
-    } else if (scratch_stores_color) {
-        variant = BrushShaderVariant::Color;
+    const BrushShaderVariant variant = selectBrushVariant(settings, scratch_stores_color);
+    const int index = static_cast<int>(variant);
+    if (index < 0 || index >= kBrushShaderVariantCount) {
+        return {};
+    }
+    const Shader& shader = brush_shaders[index];
+    if (!shader.isValid()) {
+        return {};
     }
 
-    const int index = static_cast<int>(variant);
-    return brush_shaders[index].get();
+    BrushProgramSelection selection;
+    selection.shader = const_cast<Shader*>(&shader);
+    selection.uniforms = &brush_uniforms[index];
+    selection.variant = variant;
+    return selection;
+}
+
+BrushProgramSelection BrushProgramSet::softMaskSegmentProgram() const {
+    const int index = static_cast<int>(BrushShaderVariant::SoftMaskSegment);
+    if (index < 0 || index >= kBrushShaderVariantCount) {
+        return {};
+    }
+    const Shader& shader = brush_shaders[index];
+    if (!shader.isValid()) {
+        return {};
+    }
+    BrushProgramSelection selection;
+    selection.shader = const_cast<Shader*>(&shader);
+    selection.uniforms = &brush_uniforms[index];
+    selection.variant = BrushShaderVariant::SoftMaskSegment;
+    return selection;
+}
+
+const CompositeUniformLocations& BrushProgramSet::compositeUniforms() const {
+    return composite_uniforms;
+}
+
+const SmudgeStateUniformLocations& BrushProgramSet::smudgeStateUniforms() const {
+    return smudge_state_uniforms;
 }
 
 void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
@@ -288,6 +388,38 @@ void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
     set_sampler("uMaskBrushTipArray", 3);
     set_sampler("uCanvasState", 6);
     set_sampler("uSmudgeState", 7);
+}
+
+BrushShaderVariant BrushProgramSet::selectBrushVariant(
+    const BrushSettings& settings,
+    bool scratch_stores_color) {
+    if (settings.type == BrushType::Blur) {
+        return BrushShaderVariant::Blur;
+    }
+    if (settings.type == BrushType::Smudge) {
+        switch (settings.smudge.mode) {
+        case SmudgeMode::Dull:
+            return BrushShaderVariant::SmudgeDull;
+        case SmudgeMode::Blender:
+            return BrushShaderVariant::SmudgeBlender;
+        case SmudgeMode::KritaSmear:
+            return BrushShaderVariant::SmudgeKritaSmear;
+        case SmudgeMode::KritaDull:
+            return BrushShaderVariant::SmudgeKritaDull;
+        case SmudgeMode::MyPaintClassic:
+            return BrushShaderVariant::SmudgeMyPaintClassic;
+        case SmudgeMode::Smear:
+        default:
+            return BrushShaderVariant::SmudgeSmear;
+        }
+    }
+    if (samples_canvas_color(settings)) {
+        return BrushShaderVariant::ColorMix;
+    }
+    if (scratch_stores_color) {
+        return BrushShaderVariant::Color;
+    }
+    return BrushShaderVariant::Coverage;
 }
 
 } // namespace AnimationAPP

@@ -1,0 +1,40 @@
+#include "rendering/render_target_desc.h"
+
+#include <gtest/gtest.h>
+
+TEST(RenderTargetDescTest, OutputRgba8UsesDisplayFormat) {
+    const AnimationAPP::FramebufferDesc desc =
+        AnimationAPP::make_output_rgba8_desc(320, 180);
+
+    EXPECT_FALSE(desc.with_depth);
+    EXPECT_EQ(desc.color.width, 320);
+    EXPECT_EQ(desc.color.height, 180);
+    EXPECT_EQ(desc.color.internal_format, GL_RGBA8);
+    EXPECT_EQ(desc.color.format, GL_RGBA);
+    EXPECT_EQ(desc.color.type, GL_UNSIGNED_BYTE);
+    EXPECT_EQ(desc.color.min_filter, GL_LINEAR);
+    EXPECT_EQ(desc.color.wrap_s, GL_CLAMP_TO_EDGE);
+}
+
+TEST(RenderTargetDescTest, LinearCanvasUsesFloatNearestStorage) {
+    const AnimationAPP::FramebufferDesc desc =
+        AnimationAPP::make_linear_canvas_desc(64, 32);
+
+    EXPECT_FALSE(desc.with_depth);
+    EXPECT_EQ(desc.color.internal_format, GL_RGBA16F);
+    EXPECT_EQ(desc.color.format, GL_RGBA);
+    EXPECT_EQ(desc.color.type, GL_FLOAT);
+    EXPECT_EQ(desc.color.min_filter, GL_NEAREST);
+}
+
+TEST(RenderTargetDescTest, ScratchFormatReflectsStoredPayload) {
+    const AnimationAPP::FramebufferDesc coverage =
+        AnimationAPP::make_scratch_desc(64, 32, false);
+    const AnimationAPP::FramebufferDesc color =
+        AnimationAPP::make_scratch_desc(64, 32, true);
+
+    EXPECT_EQ(coverage.color.internal_format, GL_R16F);
+    EXPECT_EQ(coverage.color.format, GL_RED);
+    EXPECT_EQ(color.color.internal_format, GL_RGBA16F);
+    EXPECT_EQ(color.color.format, GL_RGBA);
+}

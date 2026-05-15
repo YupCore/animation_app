@@ -5,9 +5,6 @@
 
 namespace AnimationAPP {
 
-// Static for tracking currently bound program (optimization)
-static GLuint s_currentProgram = 0;
-
 Shader::Shader() 
     : m_program(0) 
 {
@@ -19,7 +16,6 @@ Shader::~Shader() {
 
 Shader::Shader(Shader&& other) noexcept
     : m_program(std::exchange(other.m_program, 0))
-    , m_uniformCache(std::move(other.m_uniformCache))
     , m_vertexSource(std::move(other.m_vertexSource))
     , m_fragmentSource(std::move(other.m_fragmentSource))
     , m_name(std::move(other.m_name))
@@ -30,7 +26,6 @@ Shader& Shader::operator=(Shader&& other) noexcept {
     if (this != &other) {
         destroy();
         m_program = std::exchange(other.m_program, 0);
-        m_uniformCache = std::move(other.m_uniformCache);
         m_vertexSource = std::move(other.m_vertexSource);
         m_fragmentSource = std::move(other.m_fragmentSource);
         m_name = std::move(other.m_name);
@@ -56,7 +51,6 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
     // Link program
     if (m_program != 0) {
         glDeleteProgram(m_program);
-        m_uniformCache.clear();
     }
     m_program = glCreateProgram();
     glAttachShader(m_program, vertexShader);
@@ -86,11 +80,6 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
     glDeleteShader(fragmentShader);
     
     ENGINE_LOG("Shader '%s' compiled and linked successfully", m_name.c_str());
-
-    // Auto-register with GLResourceManager if managed by shared_ptr
-    if (auto self = weak_from_this().lock()) {
-        GLResourceManager::instance().registerResource(self);
-    }
 
     return true;
 }
@@ -125,22 +114,11 @@ GLuint Shader::compileShader(GLenum type, const char* source) {
 }
 
 void Shader::use() const {
-    if (m_program != s_currentProgram) {
-        glUseProgram(m_program);
-        s_currentProgram = m_program;
-    }
+    glUseProgram(m_program);
 }
 
 GLint Shader::getUniformLocation(const char* name) {
-    // Check cache first
-    auto it = m_uniformCache.find(name);
-    if (it != m_uniformCache.end()) {
-        return it->second;
-    }
-    
-    // Get location and cache it
     GLint location = glGetUniformLocation(m_program, name);
-    m_uniformCache[name] = location;
     
     if (location == -1) {
         ENGINE_LOG("Warning: Uniform '%s' not found in shader '%s'", name, m_name.c_str());
@@ -173,10 +151,6 @@ void Shader::setMat4(const char* name, const float* matrix) {
     glUniformMatrix4fv(getUniformLocation(name), 1, GL_FALSE, matrix);
 }
 
-// ============================================================================
-// IGLResource Implementation
-// ============================================================================
-
 bool Shader::recreate() {
     if (m_vertexSource.empty() || m_fragmentSource.empty()) {
         ENGINE_LOG("Shader::recreate '%s' - No stored sources, cannot recreate", m_name.c_str());
@@ -187,11 +161,7 @@ bool Shader::recreate() {
 
     // Clear existing program (GPU handle is invalid after context loss anyway)
     m_program = 0;
-    m_uniformCache.clear();
     
-    // Reset static tracking since context was lost
-    s_currentProgram = 0;
-
     // Recompile from stored sources
     return loadFromSource(m_vertexSource.c_str(), m_fragmentSource.c_str());
 }
@@ -201,7 +171,6 @@ void Shader::destroy() {
         glDeleteProgram(m_program);
         m_program = 0;
     }
-    m_uniformCache.clear();
     
     // Don't clear sources - we may need them for recreation
     // Sources are only cleared when the Shader object is destroyed

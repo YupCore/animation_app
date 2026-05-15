@@ -1,20 +1,20 @@
 #pragma once
 
 #include "core/gl_includes.h"
+#include "rendering/gl/framebuffer_desc.h"
 #include "rendering/gl/texture.h"
-#include <memory>
+#include <string>
 
 namespace AnimationAPP {
 
 /**
  * @brief Framebuffer Object wrapper for render-to-texture operations
- * Handles automatic recreation on context loss for cross-platform stability.
- * Implements IGLResource for centralized resource management.
+ * Stores its attachment descriptor for explicit owner-driven recreation.
  */
-class Framebuffer : public IGLResource, public std::enable_shared_from_this<Framebuffer> {
+class Framebuffer {
 public:
     Framebuffer();
-    ~Framebuffer() override;
+    ~Framebuffer();
 
     // Non-copyable but movable
     Framebuffer(const Framebuffer&) = delete;
@@ -42,6 +42,7 @@ public:
         GLenum dataType = GL_UNSIGNED_BYTE,
         GLint filter = GL_LINEAR,
         GLint wrap = GL_CLAMP_TO_EDGE);
+    [[nodiscard]] bool create(const std::string& debugName, const FramebufferDesc& desc);
 
     /**
      * @brief Bind framebuffer for rendering
@@ -63,12 +64,12 @@ public:
     /**
      * @brief Free GPU resources
      */
-    void destroy() override;
+    void destroy();
 
     /**
      * @brief Recreate framebuffer (for context restoration)
      */
-    [[nodiscard]] bool recreate() override;
+    [[nodiscard]] bool recreate();
 
     // Getters
     GLuint getID() const { return m_fboID; }
@@ -76,11 +77,7 @@ public:
     const Texture2D* getColorTexture() const { return &m_colorTexture; }
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
-    [[nodiscard]] bool isValid() const override { return m_fboID != 0 && m_colorTexture.isValid(); }
-
-    // IGLResource interface
-    [[nodiscard]] ResourceType getResourceType() const override { return ResourceType::Framebuffer; }
-    [[nodiscard]] std::string getResourceName() const override { return m_name; }
+    [[nodiscard]] bool isValid() const { return m_fboID != 0 && m_colorTexture.isValid(); }
     void setName(const std::string& name) { m_name = name; }
 
 private:
@@ -92,12 +89,7 @@ private:
     bool m_hasDepth;
     bool m_created;
 
-    // Format storage for recreation
-    GLint m_internalFormat = GL_RGBA8;
-    GLenum m_format = GL_RGBA;
-    GLenum m_type = GL_UNSIGNED_BYTE;
-    GLint m_filter = GL_LINEAR;
-    GLint m_wrap = GL_CLAMP_TO_EDGE;
+    FramebufferDesc m_desc;
 
     bool checkStatus() const;
 

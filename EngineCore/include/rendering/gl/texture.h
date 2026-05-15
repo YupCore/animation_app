@@ -1,21 +1,21 @@
 #pragma once
 
-#include "gl_resource.h"
-#include <memory>
+#include "core/gl_includes.h"
+#include "rendering/gl/texture_desc.h"
 #include <functional>
+#include <string>
+#include <vector>
 
 namespace AnimationAPP {
 
     /**
-     * @brief Cross-platform texture wrapper with automatic resource management
-     * Handles texture creation, updates, and automatic recreation on context loss (Android)
-     * Implements IGLResource for centralized resource management.
-     * @brief NOTE: This class does not guarantee content persistence, textures can vanish on context loss.
+     * @brief Move-only texture wrapper.
+     * Stores its allocation descriptor for explicit owner-driven recreation.
      */
-    class Texture2D : public IGLResource, public std::enable_shared_from_this<Texture2D> {
+    class Texture2D {
     public:
         Texture2D();
-        ~Texture2D() override;
+        ~Texture2D();
 
         // Non-copyable but movable
         Texture2D(const Texture2D&) = delete;
@@ -35,6 +35,11 @@ namespace AnimationAPP {
          */
         [[nodiscard]] bool create(const std::string& debugName, int width, int height, const void* data = nullptr, GLenum internalFormat = GL_RGBA8,
             GLenum format = GL_RGBA, GLenum type = GL_UNSIGNED_BYTE, bool keepData = false);
+        [[nodiscard]] bool create(
+            const std::string& debugName,
+            const TextureDesc& desc,
+            const void* data = nullptr,
+            bool keepData = false);
 
         /**
          * @brief Update texture data
@@ -68,44 +73,35 @@ namespace AnimationAPP {
          */
         void bind(int unit = 0) const;
 
-        void destroy() override;
+        void destroy();
 
         /**
          * @brief Recreate texture (for context restoration)
          */
-        [[nodiscard]] bool recreate() override;
+        [[nodiscard]] bool recreate();
 
         // Getters
         GLuint getID() const { return m_textureID; }
-        int getWidth() const { return m_width; }
-        int getHeight() const { return m_height; }
+        int getWidth() const { return m_desc.width; }
+        int getHeight() const { return m_desc.height; }
         int getChannelCount() const;
-        [[nodiscard]] bool isValid() const override { return m_textureID != 0; }
+        [[nodiscard]] bool isValid() const { return m_textureID != 0; }
 
         // Filtering and wrapping
         void setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT);
 
         uint64_t getMemorySize() const;
 
-        // IGLResource interface
-        [[nodiscard]] ResourceType getResourceType() const override { return ResourceType::Texture; }
-        [[nodiscard]] std::string getResourceName() const override { return m_name; }
         void setName(const std::string& name) { m_name = name; }
 
     private:
         GLuint m_textureID;
-        int m_width;
-        int m_height;
-        GLenum m_internalFormat;
-        GLenum m_format;
-        GLenum m_type;
-        GLenum m_minFilter;
-        GLenum m_magFilter;
-        GLenum m_wrapS;
-        GLenum m_wrapT;
+        TextureDesc m_desc;
 
         bool m_created;
+        bool m_keepData;
         std::string m_name;
+        std::vector<unsigned char> m_backupData;
     };
 
 } // namespace AnimationAPP

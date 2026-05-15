@@ -1,8 +1,7 @@
 #pragma once
 
-#include "gl_resource.h"
+#include "core/gl_includes.h"
 #include <string>
-#include <unordered_map>
 
 namespace AnimationAPP {
 
@@ -10,12 +9,11 @@ namespace AnimationAPP {
  * @brief Shader program wrapper with automatic recreation support
  * 
  * Stores shader source code to enable recreation after OpenGL context loss.
- * Implements IGLResource for centralized resource management.
  */
-class Shader : public IGLResource, public std::enable_shared_from_this<Shader> {
+class Shader {
 public:
     Shader();
-    ~Shader() override;
+    ~Shader();
 
     // Non-copyable but movable
     Shader(const Shader&) = delete;
@@ -56,39 +54,24 @@ public:
      */
     void setName(const std::string& name) { m_name = name; }
 
-    // =========================================================================
-    // IGLResource Interface Implementation
-    // =========================================================================
-
     /**
      * @brief Recreate shader program from stored sources
      * @return true if recreation successful
      */
-    [[nodiscard]] bool recreate() override;
+    [[nodiscard]] bool recreate();
 
     /**
      * @brief Destroy the shader program
      */
-    void destroy() override;
+    void destroy();
 
     /**
      * @brief Check if shader program is valid
      */
-    [[nodiscard]] bool isValid() const override { return m_program != 0; }
-
-    /**
-     * @brief Get resource type
-     */
-    [[nodiscard]] ResourceType getResourceType() const override { return ResourceType::Shader; }
-
-    /**
-     * @brief Get shader name for debugging
-     */
-    [[nodiscard]] std::string getResourceName() const override { return m_name; }
+    [[nodiscard]] bool isValid() const { return m_program != 0; }
 
 private:
     GLuint m_program;
-    std::unordered_map<std::string, GLint> m_uniformCache;
 
     // Stored sources for recreation
     std::string m_vertexSource;

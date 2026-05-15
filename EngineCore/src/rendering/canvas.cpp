@@ -132,7 +132,6 @@ namespace AnimationAPP {
         , m_quadMesh(std::move(other.m_quadMesh))
         , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
         , m_softMaskSegmentMesh(std::move(other.m_softMaskSegmentMesh))
-        , m_screenMesh(std::move(other.m_screenMesh))
         , m_instanceData(std::move(other.m_instanceData))
     {
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
@@ -169,7 +168,6 @@ namespace AnimationAPP {
             m_quadMesh = std::move(other.m_quadMesh);
             m_colorQuadMesh = std::move(other.m_colorQuadMesh);
             m_softMaskSegmentMesh = std::move(other.m_softMaskSegmentMesh);
-            m_screenMesh = std::move(other.m_screenMesh);
             m_instanceData = std::move(other.m_instanceData);
 
             m_strokeState.runtimeResources = &m_brushRuntimeResources;
@@ -215,40 +213,24 @@ namespace AnimationAPP {
         // Create instanced rendering resources
         createMesh();
         createBrushUBO();
-        bindShaderUBOs();
 
         clear(1.0f, 1.0f, 1.0f, 1.0f);
 
         checkGLError("Canvas::initialize - After resource creation");
 
-        // Load noise map texture
-        std::vector<std::uint8_t> out;
-        if (Utilities::LoadFile("assets/textures/noise.png", out))
-        {
-            m_noiseMap = std::make_shared<Texture2D>();
-
-            int w, h, channels;
-            std::uint8_t* data = stbi_load_from_memory(out.data(), out.size(), &w, &h, &channels, 3);
-
-            if (m_noiseMap->create("NoiseMap", w, h, data, GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE, true))
-            {
-                m_noiseMap->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
-                stbi_image_free(data);
-                
-                if (!initializeRasterPaintPassResources()) {
-                    ENGINE_LOG("Canvas::initialize - Failed to initialize raster paint pass");
-                    return false;
-                }
-
-                ENGINE_LOG("Canvas initialized: %dx%d (Instanced Rendering Enabled)", width, height);
-                createDefaultBrushes();
-                return true;
-            }
-            stbi_image_free(data);
+        if (!loadNoiseMap()) {
+            ENGINE_LOG("Canvas initialization FAILED: could not load \"assets/textures/noise.png\"");
+            return false;
         }
 
-        ENGINE_LOG("Canvas initialization FAILED: could not load \"assets/textures/noise.png\"");
-        return false;
+        if (!initializeRasterPaintPassResources()) {
+            ENGINE_LOG("Canvas::initialize - Failed to initialize raster paint pass");
+            return false;
+        }
+
+        ENGINE_LOG("Canvas initialized: %dx%d (Instanced Rendering Enabled)", width, height);
+        createDefaultBrushes();
+        return true;
     }
 
     bool Canvas::resize(int width, int height)
@@ -298,7 +280,6 @@ namespace AnimationAPP {
         m_quadMesh.reset();
         m_colorQuadMesh.reset();
         m_softMaskSegmentMesh.reset();
-        m_screenMesh.reset();
         m_brushSettingsUBO.reset();
         m_noiseMap.reset();
         m_paintTargets.shutdown();
@@ -307,12 +288,67 @@ namespace AnimationAPP {
         m_rasterPaintPass.shutdown();
     }
 
+    bool Canvas::loadNoiseMap()
+    {
+        std::vector<std::uint8_t> file_data;
+        if (!Utilities::LoadFile("assets/textures/noise.png", file_data)) {
+            return false;
+        }
+
+        int width = 0;
+        int height = 0;
+        int channels = 0;
+        std::uint8_t* pixels = stbi_load_from_memory(
+            file_data.data(),
+            static_cast<int>(file_data.size()),
+            &width,
+            &height,
+            &channels,
+            3);
+        if (!pixels) {
+            return false;
+        }
+
+        auto noise_map = std::make_unique<Texture2D>();
+        const bool created = noise_map->create(
+            "NoiseMap",
+            width,
+            height,
+            pixels,
+            GL_RGB8,
+            GL_RGB,
+            GL_UNSIGNED_BYTE,
+            true);
+        stbi_image_free(pixels);
+        if (!created) {
+            return false;
+        }
+
+        noise_map->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
+        m_noiseMap = std::move(noise_map);
+        return true;
+    }
+
+    bool Canvas::reloadBrushRuntimeResources()
+    {
+        BrushRuntimeResources rebuilt;
+        if (!load_main_brush_runtime_resources(m_brushSettings, rebuilt)) {
+            return false;
+        }
+        if (!load_mask_brush_runtime_resources(m_brushSettings, rebuilt)) {
+            return false;
+        }
+        m_brushRuntimeResources = std::move(rebuilt);
+        m_strokeState.runtimeResources = &m_brushRuntimeResources;
+        return true;
+    }
+
     bool Canvas::initializeRasterPaintPassResources()
     {
         if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
-            !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_screenMesh || !m_noiseMap ||
+            !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
             !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
-            !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader) {
+            !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid()) {
             return false;
         }
 
@@ -325,8 +361,7 @@ namespace AnimationAPP {
             m_noiseMap.get(),
             m_quadMesh.get(),
             m_colorQuadMesh.get(),
-            m_softMaskSegmentMesh.get(),
-            m_screenMesh.get());
+            m_softMaskSegmentMesh.get());
     }
 
     void Canvas::setupBrushBlendState()
@@ -366,15 +401,12 @@ namespace AnimationAPP {
 
     void Canvas::createMesh()
     {
-        m_quadMesh = std::make_shared<Mesh>();
+        m_quadMesh = std::make_unique<Mesh>();
         m_quadMesh->setName("BrushMesh");
-        m_colorQuadMesh = std::make_shared<Mesh>();
+        m_colorQuadMesh = std::make_unique<Mesh>();
         m_colorQuadMesh->setName("BrushColorMesh");
-        m_softMaskSegmentMesh = std::make_shared<Mesh>();
+        m_softMaskSegmentMesh = std::make_unique<Mesh>();
         m_softMaskSegmentMesh->setName("SoftMaskSegmentMesh");
-        
-        m_screenMesh = std::make_shared<Mesh>();
-        m_screenMesh->setName("ScreenMesh");
         
         // ============================================================================
         // PACKED INSTANCE BUFFER (56 bytes / 14 uint32_t per instance)
@@ -453,31 +485,11 @@ namespace AnimationAPP {
 
     void Canvas::createBrushUBO()
     {
-        m_brushSettingsUBO = std::make_shared<TypedUniformBuffer<BrushSettingsLayout>>();
+        m_brushSettingsUBO = std::make_unique<TypedUniformBuffer<BrushSettingsLayout>>();
         m_brushSettingsUBO->setName("BrushSettingsUBO");
     }
 
     #pragma endregion
-
-    void Canvas::bindShaderUBOs()
-    {
-        for (auto& shader : m_brushPrograms.brush_shaders) {
-            if (shader) {
-                m_brushPrograms.bindBrushShaderStaticUniforms(*shader);
-            }
-        }
-        if (m_brushPrograms.composite_shader) {
-            GLuint blockIndex = glGetUniformBlockIndex(m_brushPrograms.composite_shader->getID(), "bufferBrushSettings");
-            if (blockIndex != GL_INVALID_INDEX) {
-                glUniformBlockBinding(m_brushPrograms.composite_shader->getID(), blockIndex, 0);
-            }
-            m_brushPrograms.composite_shader->use();
-            m_brushPrograms.composite_shader->setInt("uCanvas", 0);
-            m_brushPrograms.composite_shader->setInt("uScratch", 1);
-            m_brushPrograms.composite_shader->setInt("uNoiseMap", 2);
-            m_brushPrograms.composite_shader->setInt("uOutputScratchOnly", 0);
-        }
-    }
 
     void Canvas::updateUBO()
     {
@@ -1259,13 +1271,21 @@ namespace AnimationAPP {
             ENGINE_LOG("Canvas::onResourcesRecreated - Failed to recreate brush program set");
             return;
         }
+        createMesh();
+        createBrushUBO();
+        if (!loadNoiseMap()) {
+            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to reload noise map");
+            return;
+        }
+        if (!reloadBrushRuntimeResources()) {
+            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to reload brush runtime resources");
+            return;
+        }
         if (!initializeRasterPaintPassResources()) {
             ENGINE_LOG("Canvas::onResourcesRecreated - Failed to rewire raster paint pass resources");
             return;
         }
 
-        // Rebind UBOs to shaders (uniform block bindings reset on shader recreate)
-        bindShaderUBOs();
         updateUBO();
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();
@@ -1300,6 +1320,21 @@ namespace AnimationAPP {
         setupBrushBlendState();
 
         ENGINE_LOG("Canvas restoration complete");
+    }
+
+    void Canvas::releaseGpuResourcesForContextLoss()
+    {
+        m_rasterPaintPass.shutdown();
+        m_paintTargets.shutdown();
+        m_brushPrograms.shutdown();
+        m_quadMesh.reset();
+        m_colorQuadMesh.reset();
+        m_softMaskSegmentMesh.reset();
+        m_brushSettingsUBO.reset();
+        m_noiseMap.reset();
+        clear_main_brush_runtime_resources(m_brushRuntimeResources);
+        clear_mask_brush_runtime_resources(m_brushRuntimeResources);
+        m_brushDrawCache.invalidate();
     }
 
     bool Canvas::saveToFile(const std::string& filename)

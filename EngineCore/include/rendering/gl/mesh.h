@@ -1,8 +1,8 @@
 #pragma once
 
-#include "gl_resource.h"
+#include "core/gl_includes.h"
+#include <string>
 #include <vector>
-#include <memory>
 
 namespace AnimationAPP {
 
@@ -23,19 +23,15 @@ struct VertexAttribute {
  * @brief Wrapper for VAO, VBO, and EBO
  * 
  * Manages geometry and instancing data.
- * Inherits from IGLResource for automatic recreation on context loss.
  */
-class Mesh : public IGLResource, public std::enable_shared_from_this<Mesh> {
+class Mesh {
 public:
     Mesh();
-    ~Mesh() override;
+    ~Mesh();
 
-    // IGLResource implementation
-    bool recreate() override;
-    void destroy() override;
-    bool isValid() const override { return m_vao != 0; }
-    ResourceType getResourceType() const override { return ResourceType::VertexArray; }
-    std::string getResourceName() const override { return m_name; }
+    bool recreate();
+    void destroy();
+    bool isValid() const { return m_vao != 0; }
 
     void setName(const std::string& name) { m_name = name; }
 
@@ -101,8 +97,6 @@ private:
     GLenum m_indexType = GL_UNSIGNED_INT;
 
     std::string m_name;
-    bool m_registered = false;  // Tracks if auto-registered with GLResourceManager
-
     // Buffer configuration for potential recreation
     struct BufferConfig {
         std::vector<VertexAttribute> layout;

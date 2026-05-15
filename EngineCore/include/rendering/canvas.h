@@ -93,10 +93,10 @@ public:
     void update();
 
     /**
-     * @brief Called by GLResourceManager after all GPU resources are recreated
-     * Restores pixel backup and rebinds shader UBOs
+     * @brief Recreates canvas GPU resources after the platform restores a GL context.
      */
     void onResourcesRecreated();
+    void releaseGpuResourcesForContextLoss();
 
     /**
      * @brief Save canvas content to a file
@@ -170,9 +170,9 @@ private:
     BrushDrawCache m_brushDrawCache;
     RasterPaintPass m_rasterPaintPass;
 
-    std::shared_ptr<TypedUniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
+    std::unique_ptr<TypedUniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
 
-    std::shared_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
+    std::unique_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
 
     BrushSettings m_brushSettings;
     BrushRuntimeResources m_brushRuntimeResources;
@@ -197,6 +197,8 @@ private:
      * @brief Initialize shaders for rendering
      */
     bool initializeRasterPaintPassResources();
+    bool loadNoiseMap();
+    bool reloadBrushRuntimeResources();
 
     /**
      * @brief Setup OpenGL blend state for brush accumulation
@@ -213,16 +215,10 @@ private:
      */
     void createBrushUBO();
 
-    /**
-     * @brief Bind UBO to shader uniform blocks
-     */
-    void bindShaderUBOs();
-
     // Instanced rendering resources
-    std::shared_ptr<Mesh> m_quadMesh;
-    std::shared_ptr<Mesh> m_colorQuadMesh;
-    std::shared_ptr<Mesh> m_softMaskSegmentMesh;
-    std::shared_ptr<Mesh> m_screenMesh;
+    std::unique_ptr<Mesh> m_quadMesh;
+    std::unique_ptr<Mesh> m_colorQuadMesh;
+    std::unique_ptr<Mesh> m_softMaskSegmentMesh;
     std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
     
     void updateUBO();

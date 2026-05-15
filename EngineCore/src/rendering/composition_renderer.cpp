@@ -3,6 +3,7 @@
 #include "platform/log.h"
 #include "rendering/canvas.h"
 #include "rendering/render_debug.h"
+#include "rendering/render_target_desc.h"
 
 #include <cstdio>
 
@@ -50,16 +51,7 @@ bool CompositionRenderer::ensureOutputSize(int width, int height) {
     }
 
     m_output.destroy();
-    return m_output.create(
-        "CompositionOutput",
-        width,
-        height,
-        false,
-        GL_RGBA8,
-        GL_RGBA,
-        GL_UNSIGNED_BYTE,
-        GL_LINEAR,
-        GL_CLAMP_TO_EDGE);
+    return m_output.create("CompositionOutput", make_composition_output_desc(width, height));
 }
 
 bool CompositionRenderer::renderComposition(

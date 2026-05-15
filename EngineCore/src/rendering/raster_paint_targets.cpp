@@ -1,6 +1,7 @@
 #include "rendering/raster_paint_targets.h"
 
 #include "platform/log.h"
+#include "rendering/render_target_desc.h"
 
 #include <utility>
 
@@ -10,23 +11,31 @@ namespace {
 
 bool create_canvas_buffer(
     const char* name,
-    std::shared_ptr<Framebuffer>& framebuffer,
+    Framebuffer& framebuffer,
+    Framebuffer** framebuffer_ptr,
     int width,
     int height) {
-    framebuffer = std::make_shared<Framebuffer>();
-    return framebuffer->create(
-        name,
-        width,
-        height,
-        false,
-        GL_RGBA16F,
-        GL_RGBA,
-        GL_FLOAT,
-        GL_NEAREST,
-        GL_CLAMP_TO_EDGE);
+    if (!framebuffer.create(name, make_linear_canvas_desc(width, height))) {
+        *framebuffer_ptr = nullptr;
+        return false;
+    }
+    *framebuffer_ptr = &framebuffer;
+    return true;
 }
 
 } // namespace
+
+RasterPaintTargets::RasterPaintTargets(RasterPaintTargets&& other) noexcept {
+    relinkPointersFrom(std::move(other));
+}
+
+RasterPaintTargets& RasterPaintTargets::operator=(RasterPaintTargets&& other) noexcept {
+    if (this != &other) {
+        shutdown();
+        relinkPointersFrom(std::move(other));
+    }
+    return *this;
+}
 
 bool RasterPaintTargets::initialize(int target_width, int target_height) {
     if (target_width <= 0 || target_height <= 0) {
@@ -40,33 +49,29 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
     width = target_width;
     height = target_height;
 
-    scratch = std::make_shared<Framebuffer>();
     scratch_stores_color = false;
-    if (!scratch->create(
+    if (!scratch_storage.create(
             "ScratchFBO",
-            width,
-            height,
-            false,
-            GL_R16F,
-            GL_RED,
-            GL_FLOAT,
-            GL_NEAREST,
-            GL_CLAMP_TO_EDGE)) {
+            make_scratch_desc(width, height, /*stores_color=*/false))) {
         ENGINE_LOG("RasterPaintTargets::initialize - Failed to create scratch framebuffer");
+        scratch = nullptr;
         return false;
     }
+    scratch = &scratch_storage;
 
-    if (!create_canvas_buffer("Ping", buffer_a, width, height)) {
+    if (!create_canvas_buffer("Ping", buffer_a_storage, &buffer_a, width, height)) {
         ENGINE_LOG("RasterPaintTargets::initialize - Failed to create ping framebuffer");
         return false;
     }
-    if (!create_canvas_buffer("Pong", buffer_b, width, height)) {
+    if (!create_canvas_buffer("Pong", buffer_b_storage, &buffer_b, width, height)) {
         ENGINE_LOG("RasterPaintTargets::initialize - Failed to create pong framebuffer");
         return false;
     }
 
-    clean_source = buffer_a.get();
-    work_dest = buffer_b.get();
+    clean_source = buffer_a;
+    work_dest = buffer_b;
+    smudge_state_a = nullptr;
+    smudge_state_b = nullptr;
     smudge_state_read = nullptr;
     smudge_state_write = nullptr;
     return true;
@@ -130,11 +135,16 @@ bool RasterPaintTargets::recreate(int target_width, int target_height) {
 }
 
 void RasterPaintTargets::shutdown() {
-    scratch.reset();
-    buffer_a.reset();
-    buffer_b.reset();
-    smudge_state_a.reset();
-    smudge_state_b.reset();
+    scratch_storage.destroy();
+    buffer_a_storage.destroy();
+    buffer_b_storage.destroy();
+    smudge_state_a_storage.destroy();
+    smudge_state_b_storage.destroy();
+    scratch = nullptr;
+    buffer_a = nullptr;
+    buffer_b = nullptr;
+    smudge_state_a = nullptr;
+    smudge_state_b = nullptr;
     clean_source = nullptr;
     work_dest = nullptr;
     smudge_state_read = nullptr;
@@ -149,26 +159,15 @@ bool RasterPaintTargets::ensureScratchFormat(bool stores_color) {
         return true;
     }
 
-    const GLint internal_format = stores_color ? GL_RGBA16F : GL_R16F;
-    const GLenum format = stores_color ? GL_RGBA : GL_RED;
-    if (!scratch) {
-        scratch = std::make_shared<Framebuffer>();
-    }
-
-    if (!scratch->create(
+    if (!scratch_storage.create(
             "ScratchFBO",
-            width,
-            height,
-            false,
-            internal_format,
-            format,
-            GL_FLOAT,
-            GL_NEAREST,
-            GL_CLAMP_TO_EDGE)) {
+            make_scratch_desc(width, height, stores_color))) {
         ENGINE_LOG("RasterPaintTargets::ensureScratchFormat - Failed to create scratch framebuffer");
+        scratch = nullptr;
         return false;
     }
 
+    scratch = &scratch_storage;
     scratch_stores_color = stores_color;
     scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
     return true;
@@ -180,39 +179,24 @@ bool RasterPaintTargets::ensureSmudgeStateTargets() {
         return true;
     }
 
-    smudge_state_a = std::make_shared<Framebuffer>();
-    smudge_state_b = std::make_shared<Framebuffer>();
-    if (!smudge_state_a->create(
-            "SmudgeStateA",
-            256,
-            1,
-            false,
-            GL_RGBA16F,
-            GL_RGBA,
-            GL_FLOAT,
-            GL_NEAREST,
-            GL_CLAMP_TO_EDGE) ||
-        !smudge_state_b->create(
-            "SmudgeStateB",
-            256,
-            1,
-            false,
-            GL_RGBA16F,
-            GL_RGBA,
-            GL_FLOAT,
-            GL_NEAREST,
-            GL_CLAMP_TO_EDGE)) {
+    const FramebufferDesc desc = make_smudge_state_desc();
+    if (!smudge_state_a_storage.create("SmudgeStateA", desc) ||
+        !smudge_state_b_storage.create("SmudgeStateB", desc)) {
         ENGINE_LOG(
             "RasterPaintTargets::ensureSmudgeStateTargets - Failed to create smudge state targets");
-        smudge_state_a.reset();
-        smudge_state_b.reset();
+        smudge_state_a_storage.destroy();
+        smudge_state_b_storage.destroy();
+        smudge_state_a = nullptr;
+        smudge_state_b = nullptr;
         smudge_state_read = nullptr;
         smudge_state_write = nullptr;
         return false;
     }
 
-    smudge_state_read = smudge_state_a.get();
-    smudge_state_write = smudge_state_b.get();
+    smudge_state_a = &smudge_state_a_storage;
+    smudge_state_b = &smudge_state_b_storage;
+    smudge_state_read = smudge_state_a;
+    smudge_state_write = smudge_state_b;
     clearSmudgeStateTargets();
     return true;
 }
@@ -224,8 +208,8 @@ void RasterPaintTargets::clearSmudgeStateTargets() {
     if (smudge_state_b && smudge_state_b->isValid()) {
         smudge_state_b->clear(0.0f, 0.0f, 0.0f, 0.0f);
     }
-    smudge_state_read = smudge_state_a.get();
-    smudge_state_write = smudge_state_b.get();
+    smudge_state_read = smudge_state_a;
+    smudge_state_write = smudge_state_b;
 }
 
 void RasterPaintTargets::swapCanvasPingPong() {
@@ -234,6 +218,67 @@ void RasterPaintTargets::swapCanvasPingPong() {
 
 void RasterPaintTargets::swapSmudgePingPong() {
     std::swap(smudge_state_read, smudge_state_write);
+}
+
+void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
+    const bool other_has_scratch = other.scratch != nullptr;
+    const bool other_has_buffer_a = other.buffer_a != nullptr;
+    const bool other_has_buffer_b = other.buffer_b != nullptr;
+    const bool clean_was_a = other.clean_source == &other.buffer_a_storage;
+    const bool work_was_a = other.work_dest == &other.buffer_a_storage;
+    const bool other_has_smudge_a = other.smudge_state_a != nullptr;
+    const bool other_has_smudge_b = other.smudge_state_b != nullptr;
+    const bool smudge_read_was_a =
+        other.smudge_state_read == &other.smudge_state_a_storage;
+    const bool smudge_write_was_a =
+        other.smudge_state_write == &other.smudge_state_a_storage;
+
+    scratch_storage = std::move(other.scratch_storage);
+    buffer_a_storage = std::move(other.buffer_a_storage);
+    buffer_b_storage = std::move(other.buffer_b_storage);
+    smudge_state_a_storage = std::move(other.smudge_state_a_storage);
+    smudge_state_b_storage = std::move(other.smudge_state_b_storage);
+
+    width = other.width;
+    height = other.height;
+    scratch_stores_color = other.scratch_stores_color;
+
+    scratch = other_has_scratch ? &scratch_storage : nullptr;
+    buffer_a = other_has_buffer_a ? &buffer_a_storage : nullptr;
+    buffer_b = other_has_buffer_b ? &buffer_b_storage : nullptr;
+    clean_source = clean_was_a ? buffer_a : buffer_b;
+    work_dest = work_was_a ? buffer_a : buffer_b;
+
+    smudge_state_a = other_has_smudge_a ? &smudge_state_a_storage : nullptr;
+    smudge_state_b = other_has_smudge_b ? &smudge_state_b_storage : nullptr;
+    smudge_state_read = smudge_read_was_a ? smudge_state_a : smudge_state_b;
+    smudge_state_write = smudge_write_was_a ? smudge_state_a : smudge_state_b;
+
+    if (!other.clean_source) {
+        clean_source = nullptr;
+    }
+    if (!other.work_dest) {
+        work_dest = nullptr;
+    }
+    if (!other.smudge_state_read) {
+        smudge_state_read = nullptr;
+    }
+    if (!other.smudge_state_write) {
+        smudge_state_write = nullptr;
+    }
+
+    other.scratch = nullptr;
+    other.buffer_a = nullptr;
+    other.buffer_b = nullptr;
+    other.clean_source = nullptr;
+    other.work_dest = nullptr;
+    other.smudge_state_a = nullptr;
+    other.smudge_state_b = nullptr;
+    other.smudge_state_read = nullptr;
+    other.smudge_state_write = nullptr;
+    other.width = 0;
+    other.height = 0;
+    other.scratch_stores_color = false;
 }
 
 } // namespace AnimationAPP

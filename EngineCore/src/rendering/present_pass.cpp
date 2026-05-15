@@ -9,10 +9,7 @@
 namespace AnimationAPP {
 
 bool PresentPass::initialize() {
-    if (m_vao == 0) {
-        glGenVertexArrays(1, &m_vao);
-    }
-    if (m_vao == 0) {
+    if (!m_fullscreen_triangle.initialize()) {
         ENGINE_LOG_ERROR("PresentPass::initialize - failed to allocate VAO");
         return false;
     }
@@ -21,14 +18,7 @@ bool PresentPass::initialize() {
 }
 
 bool PresentPass::recreate() {
-    if (m_vao != 0) {
-        glDeleteVertexArrays(1, &m_vao);
-        m_vao = 0;
-    }
-    if (m_vao == 0) {
-        glGenVertexArrays(1, &m_vao);
-    }
-    if (m_vao == 0) {
+    if (!m_fullscreen_triangle.recreate()) {
         ENGINE_LOG_ERROR("PresentPass::recreate - failed to allocate VAO");
         return false;
     }
@@ -53,22 +43,18 @@ bool PresentPass::recreate() {
 void PresentPass::shutdown() {
     m_shader.destroy();
     m_uCanvas = -1;
-
-    if (m_vao != 0) {
-        glDeleteVertexArrays(1, &m_vao);
-        m_vao = 0;
-    }
+    m_fullscreen_triangle.shutdown();
 }
 
 bool PresentPass::presentToOutput(
     const Framebuffer& composition_output,
     Framebuffer& output_target) {
-    if (!m_shader.isValid() || m_vao == 0) {
+    if (!m_shader.isValid() || !m_fullscreen_triangle.isValid()) {
         if (render_debug_enabled()) {
             ENGINE_LOG_ERROR(
                 "[render.debug] PresentPass::present invalid shader=%d vao=%u",
                 m_shader.isValid() ? 1 : 0,
-                m_vao);
+                m_fullscreen_triangle.isValid() ? 1u : 0u);
         }
         return false;
     }
@@ -113,9 +99,7 @@ bool PresentPass::presentToOutput(
     glActiveTexture(GL_TEXTURE0);
     source_texture->bind(0);
 
-    glBindVertexArray(m_vao);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindVertexArray(0);
+    m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("PresentPass::presentToOutput draw");
 
     glEnable(GL_BLEND);

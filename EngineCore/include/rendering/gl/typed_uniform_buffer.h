@@ -26,7 +26,7 @@ namespace detail {
  * - Works with any std140-compatible struct that has operator==
  * 
  * Usage:
- *   auto ubo = std::make_shared<TypedUniformBuffer<MyLayout>>();
+ *   auto ubo = std::make_unique<TypedUniformBuffer<MyLayout>>();
  *   ubo->update(newData);  // Only uploads changed bytes
  */
 template<typename T>

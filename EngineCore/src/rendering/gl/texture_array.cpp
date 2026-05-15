@@ -1,6 +1,8 @@
 #include "rendering/gl/texture_array.h"
 #include "platform/log.h"
+#include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace AnimationAPP {
 

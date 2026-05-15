@@ -3,6 +3,7 @@
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "rendering/brush_program_set.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/texture.h"
 #include "rendering/gl/typed_uniform_buffer.h"
@@ -41,8 +42,7 @@ public:
         Texture2D* noise_map,
         Mesh* quad_mesh,
         Mesh* color_quad_mesh,
-        Mesh* soft_mask_segment_mesh,
-        Mesh* screen_mesh);
+        Mesh* soft_mask_segment_mesh);
     void shutdown();
     void resetDrawCache();
 
@@ -85,7 +85,7 @@ private:
     Mesh* m_quad_mesh = nullptr;
     Mesh* m_color_quad_mesh = nullptr;
     Mesh* m_soft_mask_segment_mesh = nullptr;
-    Mesh* m_screen_mesh = nullptr;
+    FullscreenTriangle m_fullscreen_triangle;
 
     bool hasRequiredState() const;
     static void setupBrushBlendState();

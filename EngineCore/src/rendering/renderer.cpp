@@ -1,7 +1,7 @@
 #include "rendering/renderer.h"
 #include "io/project_io.h"
-#include "rendering/gl/gl_resource.h"
 #include "rendering/render_debug.h"
+#include "rendering/render_target_desc.h"
 #include "platform/log.h"
 #include "platform/time.h"
 #include <glm.hpp>
@@ -285,10 +285,12 @@ namespace AnimationAPP
                 continue;
             }
             runtime_state.canvas->backup();
+            runtime_state.canvas->releaseGpuResourcesForContextLoss();
         }
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
-        GLResourceManager::instance().onContextLost();
+        m_renderFBO.destroy();
+        m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
@@ -309,16 +311,11 @@ namespace AnimationAPP
         recreateImGuiResources();
         IconLib::ReloadAllIcons();
 
-        GLResourceManager::instance().setPostRecreateCallback([this]() {
-            for (RasterLayerRuntimeState& runtime_state : m_rasterLayerRuntimeStates) {
-                if (!runtime_state.canvas) {
-                    continue;
-                }
-                runtime_state.canvas->onResourcesRecreated();
+        for (RasterLayerRuntimeState& runtime_state : m_rasterLayerRuntimeStates) {
+            if (!runtime_state.canvas) {
+                continue;
             }
-        });
-        if (!GLResourceManager::instance().onContextRestored()) {
-            ENGINE_LOG_ERROR("Renderer::onContextRestored - resource recreation failed");
+            runtime_state.canvas->onResourcesRecreated();
         }
 
         if (!m_layerCompositePass.recreate()) {
@@ -353,8 +350,13 @@ namespace AnimationAPP
             return;
         }
 
-        if (width == m_viewportWidth && height == m_viewportHeight)
+        const bool size_unchanged =
+            width == m_viewportWidth &&
+            height == m_viewportHeight;
+        if (size_unchanged && m_renderFBO.isValid()) {
+            glViewport(x, y, width, height);
             return;
+        }
 
         m_viewportWidth  = width;
         m_viewportHeight = height;
@@ -369,15 +371,12 @@ namespace AnimationAPP
                 m_renderFBO.isValid() ? 1 : 0);
         }
 
-        if (m_renderFBO.isValid()) {
-            m_renderFBO.destroy();
-            if (!m_renderFBO.create("RendererOutput", width, height, false,
-                    GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
-                ENGINE_LOG_ERROR("Renderer::setViewport - failed to recreate render FBO");
-            }
+        m_renderFBO.destroy();
+        if (!m_renderFBO.create("RendererOutput", make_output_rgba8_desc(width, height))) {
+            ENGINE_LOG_ERROR("Renderer::setViewport - failed to recreate render FBO");
         }
 
-        m_readbackScratch.clear();
+        m_readbackBuffer = ReadbackBuffer{};
     }
 
     void Renderer::readPixels(void* dst, int stride)
@@ -389,8 +388,6 @@ namespace AnimationAPP
         if (w <= 0 || h <= 0) return;
 
         const int rowBytes = (stride > 0) ? stride : w * 4;
-        const std::size_t packedBytes = static_cast<std::size_t>(w) *
-                                        static_cast<std::size_t>(h) * 4u;
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO.getID());
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -400,18 +397,19 @@ namespace AnimationAPP
             glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
         } else {
             // Non-packed stride path: one packed readback, then repack rows.
-            if (m_readbackScratch.size() != packedBytes) {
-                m_readbackScratch.resize(packedBytes);
+            if (!m_readbackBuffer.ensure_size(w, h, 4)) {
+                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                return;
             }
-            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, m_readbackScratch.data());
-            uint8_t* out = static_cast<uint8_t*>(dst);
-            for (int row = 0; row < h; ++row) {
-                std::memcpy(
-                    out + static_cast<std::size_t>(row) * static_cast<std::size_t>(rowBytes),
-                    m_readbackScratch.data() +
-                        static_cast<std::size_t>(row) * static_cast<std::size_t>(w) * 4u,
-                    static_cast<std::size_t>(w) * 4u);
+            std::uint8_t* scratch = m_readbackBuffer.data();
+            if (!scratch) {
+                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                return;
             }
+            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
+            m_readbackBuffer.copy_to(dst, w, h, 4, rowBytes);
         }
 
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
@@ -1075,12 +1073,6 @@ namespace AnimationAPP
 
         // Initialize ImGui
         recreateImGuiResources();
-
-        if (!m_renderFBO.create("RendererOutput", m_viewportWidth, m_viewportHeight, /*depth=*/false,
-                GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, GL_CLAMP_TO_EDGE)) {
-            ENGINE_LOG_ERROR("Failed to create render FBO");
-            return false;
-        }
 
         checkGLError("Renderer initialization");
 

@@ -2,25 +2,34 @@
 
 #include "rendering/gl/framebuffer.h"
 
-#include <memory>
-
 namespace AnimationAPP {
 
 struct RasterPaintTargets {
-    std::shared_ptr<Framebuffer> scratch;
-    std::shared_ptr<Framebuffer> buffer_a;
-    std::shared_ptr<Framebuffer> buffer_b;
+    Framebuffer scratch_storage;
+    Framebuffer buffer_a_storage;
+    Framebuffer buffer_b_storage;
+    Framebuffer* scratch = nullptr;
+    Framebuffer* buffer_a = nullptr;
+    Framebuffer* buffer_b = nullptr;
     Framebuffer* clean_source = nullptr;
     Framebuffer* work_dest = nullptr;
 
-    std::shared_ptr<Framebuffer> smudge_state_a;
-    std::shared_ptr<Framebuffer> smudge_state_b;
+    Framebuffer smudge_state_a_storage;
+    Framebuffer smudge_state_b_storage;
+    Framebuffer* smudge_state_a = nullptr;
+    Framebuffer* smudge_state_b = nullptr;
     Framebuffer* smudge_state_read = nullptr;
     Framebuffer* smudge_state_write = nullptr;
 
     int width = 0;
     int height = 0;
     bool scratch_stores_color = false;
+
+    RasterPaintTargets() = default;
+    RasterPaintTargets(const RasterPaintTargets&) = delete;
+    RasterPaintTargets& operator=(const RasterPaintTargets&) = delete;
+    RasterPaintTargets(RasterPaintTargets&& other) noexcept;
+    RasterPaintTargets& operator=(RasterPaintTargets&& other) noexcept;
 
     bool initialize(int target_width, int target_height);
     bool resize(int target_width, int target_height);
@@ -32,6 +41,9 @@ struct RasterPaintTargets {
     void clearSmudgeStateTargets();
     void swapCanvasPingPong();
     void swapSmudgePingPong();
+
+private:
+    void relinkPointersFrom(RasterPaintTargets&& other);
 };
 
 } // namespace AnimationAPP

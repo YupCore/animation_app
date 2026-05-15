@@ -1,6 +1,7 @@
 #pragma once
 
-#include "gl_resource.h"
+#include "core/gl_includes.h"
+#include <string>
 #include <vector>
 
 namespace AnimationAPP {
@@ -9,9 +10,8 @@ namespace AnimationAPP {
  * @brief Wrapper for OpenGL Uniform Buffer Objects (UBO)
  * 
  * Manages UBO creation, updates, and binding.
- * Inherits from IGLResource for automatic recreation on context loss.
  */
-class UniformBufferObject : public IGLResource, public std::enable_shared_from_this<UniformBufferObject> {
+class UniformBufferObject {
 public:
     /**
      * @brief Create a UBO with specified size
@@ -19,14 +19,11 @@ public:
      * @param usage GL usage hint (e.g. GL_DYNAMIC_DRAW)
      */
     UniformBufferObject(size_t size, GLenum usage = GL_DYNAMIC_DRAW);
-    ~UniformBufferObject() override;
+    virtual ~UniformBufferObject();
 
-    // IGLResource implementation
-    bool recreate() override;
-    void destroy() override;
-    bool isValid() const override { return m_rendererID != 0; }
-    ResourceType getResourceType() const override { return ResourceType::Buffer; }
-    std::string getResourceName() const override { return m_name; }
+    virtual bool recreate();
+    virtual void destroy();
+    bool isValid() const { return m_rendererID != 0; }
 
     /**
      * @brief Set debug name
@@ -67,7 +64,6 @@ private:
     size_t m_size = 0;
     GLenum m_usage = GL_DYNAMIC_DRAW;
     std::string m_name;
-    mutable bool m_registered = false;  // Tracks if auto-registered with GLResourceManager
 };
 
 } // namespace AnimationAPP

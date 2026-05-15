@@ -10,10 +10,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (131): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (177): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (58): repo guidance and generated project index
+- `docs/` (59): repo guidance and generated project index
 - `test/` (29): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -35,14 +35,15 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (131)
-  - `assets/` (47)
+- `EngineCore/` (177)
+  - `assets/` (48)
     - `brush_resources/` (37)
-    - `shaders/` (6)
+    - `shaders/` (7)
       - `brush.frag`
       - `brush.vert`
       - `composite.frag`
       - `composite.vert`
+      - `layer_composite.frag`
       - `present.frag`
       - `smudge_state.frag`
     - `textures/` (1)
@@ -50,28 +51,52 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `e) Marker Dry.xml`
     - `e)_Marker_Medium_(mypaint).myb`
     - `e)_Marker_Plain_(mypaint).myb`
-  - `include/` (25)
-    - `rendering/` (10)
-      - `gl/` (8)
+  - `include/` (46)
+    - `rendering/` (22)
+      - `gl/` (10)
         - `framebuffer.h`
-        - `gl_resource.h`
+        - `framebuffer_desc.h`
+        - `fullscreen_triangle.h`
         - `mesh.h`
         - `shader.h`
         - `texture.h`
         - `texture_array.h`
+        - `texture_desc.h`
         - `typed_uniform_buffer.h`
         - `uniform_buffer.h`
+      - `brush_program_set.h`
       - `canvas.h`
+      - `composition_renderer.h`
+      - `layer_composite_pass.h`
+      - `present_pass.h`
+      - `raster_layer_runtime.h`
+      - `raster_paint_pass.h`
+      - `raster_paint_targets.h`
+      - `readback_buffer.h`
+      - `render_debug.h`
+      - `render_target_desc.h`
       - `renderer.h`
+    - `brush_engine/` (6)
+      - `brush.h`
+      - `brush_preset.h`
+      - `brush_runtime_resources.h`
+      - `parameter_curve.h`
+      - `stamp_packing.h`
+      - `stroke_pipeline.h`
+    - `project/` (4)
+      - `composition.h`
+      - `layer.h`
+      - `project_document.h`
+      - `project_settings.h`
     - `utils/` (4)
       - `compression.h`
       - `icon_lib.h`
       - `utilities.h`
       - `zip_util.h`
-    - `brush_engine/` (3)
-      - `brush.h`
-      - `brush_preset.h`
-      - `parameter_curve.h`
+    - `io/` (3)
+      - `animated_brush_tip_loader.h`
+      - `png_io.h`
+      - `project_io.h`
     - `assets/` (2)
       - `asset_resolver.h`
       - `asset_uri.h`
@@ -81,9 +106,60 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `platform/` (2)
       - `log.h`
       - `time.h`
-    - `io/` (1)
-      - `animated_brush_tip_loader.h`
     - `engine_api.h`
+  - `src/` (30)
+    - `rendering/` (17)
+      - `gl/` (7)
+        - `framebuffer.cpp`
+        - `fullscreen_triangle.cpp`
+        - `mesh.cpp`
+        - `shader.cpp`
+        - `texture.cpp`
+        - `texture_array.cpp`
+        - `uniform_buffer.cpp`
+      - `brush_program_set.cpp`
+      - `canvas.cpp`
+      - `composition_renderer.cpp`
+      - `layer_composite_pass.cpp`
+      - `present_pass.cpp`
+      - `raster_paint_pass.cpp`
+      - `raster_paint_targets.cpp`
+      - `readback_buffer.cpp`
+      - `render_debug.cpp`
+      - `renderer.cpp`
+    - `brush_engine/` (4)
+      - `brush_runtime_resources.cpp`
+      - `parameter_curve.cpp`
+      - `stamp_packing.cpp`
+      - `stroke_pipeline.cpp`
+    - `io/` (3)
+      - `animated_brush_tip_loader.cpp`
+      - `png_io.cpp`
+      - `project_io.cpp`
+    - `utils/` (2)
+      - `icon_lib.cpp`
+      - `zip_util.cpp`
+    - `assets/` (1)
+      - `asset_resolver.cpp`
+    - `project/` (1)
+      - `project_document.cpp`
+    - `third_party/` (1)
+      - `stb_impl.cpp`
+    - `engine_api.cpp`
+  - `tests/` (22)
+    - `CMakeLists.txt`
+    - `asset_uri_test.cpp`
+    - `bridge_serialization_test.cpp`
+    - `brush_stamp_packing_test.cpp`
+    - `brush_stroke_sampler_test.cpp`
+    - `composition_renderer_test.cpp`
+    - `compression_test.cpp`
+    - `engine_input_batch_test.cpp`
+    - `engine_project_create_test.cpp`
+    - `engine_project_document_test.cpp`
+    - `engine_status_test.cpp`
+    - `gl_error_stub.cpp`
+    - `...` (+0 dirs, +10 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`
@@ -109,43 +185,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `lpng1653`
     - `miniaudio`
     - `zlib`
-  - `src/` (16)
-    - `rendering/` (9)
-      - `gl/` (7)
-        - `framebuffer.cpp`
-        - `gl_resource.cpp`
-        - `mesh.cpp`
-        - `shader.cpp`
-        - `texture.cpp`
-        - `texture_array.cpp`
-        - `uniform_buffer.cpp`
-      - `canvas.cpp`
-      - `renderer.cpp`
-    - `utils/` (2)
-      - `icon_lib.cpp`
-      - `zip_util.cpp`
-    - `assets/` (1)
-      - `asset_resolver.cpp`
-    - `brush_engine/` (1)
-      - `parameter_curve.cpp`
-    - `io/` (1)
-      - `animated_brush_tip_loader.cpp`
-    - `third_party/` (1)
-      - `stb_impl.cpp`
-    - `engine_api.cpp`
-  - `tests/` (12)
-    - `CMakeLists.txt`
-    - `asset_uri_test.cpp`
-    - `bridge_serialization_test.cpp`
-    - `compression_test.cpp`
-    - `engine_input_batch_test.cpp`
-    - `engine_status_test.cpp`
-    - `gl_error_stub.cpp`
-    - `gl_integration_test.cpp`
-    - `parameter_curve_test.cpp`
-    - `utilities_test.cpp`
-    - `wgl_test_context.cpp`
-    - `wgl_test_context.h`
   - `scripts/` (11)
     - `base64-convert.py`
     - `check_brush_resources.py`
@@ -332,7 +371,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (58)
+- `docs/` (59)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -375,7 +414,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `native_refactor_phase_03_stroke_sampler.md`
   - `native_refactor_phase_04_raster_paint_pass.md`
   - `native_refactor_phase_05_raster_layer.md`
-  - `...` (+0 dirs, +6 files)
+  - `...` (+0 dirs, +7 files)
 - `test/` (29)
   - `features/` (22)
     - `editor_shell/` (6)

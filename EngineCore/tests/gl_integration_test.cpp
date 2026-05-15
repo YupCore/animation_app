@@ -3,7 +3,6 @@
 #include "wgl_test_context.h"
 
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/gl_resource.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
@@ -317,41 +316,6 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-class RecreateProbeResource final : public AnimationAPP::IGLResource {
-public:
-    explicit RecreateProbeResource(std::string name) : m_name(std::move(name)) {}
-
-    bool recreate() override {
-        ++recreateCalls;
-        m_valid = true;
-        return true;
-    }
-
-    void destroy() override {
-        ++destroyCalls;
-        m_valid = false;
-    }
-
-    [[nodiscard]] bool isValid() const override {
-        return m_valid;
-    }
-
-    [[nodiscard]] AnimationAPP::ResourceType getResourceType() const override {
-        return AnimationAPP::ResourceType::Texture;
-    }
-
-    [[nodiscard]] std::string getResourceName() const override {
-        return m_name;
-    }
-
-    int recreateCalls = 0;
-    int destroyCalls = 0;
-
-private:
-    std::string m_name;
-    bool m_valid = true;
-};
-
 class WglOpenGLFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -587,62 +551,6 @@ TEST_F(WglOpenGLFixture, RasterPaintTargetsRecreateMaintainsPingPongAndSmudgeInv
     ASSERT_NE(targets.clean_source, nullptr);
     ASSERT_NE(targets.work_dest, nullptr);
     EXPECT_NE(targets.clean_source, targets.work_dest);
-}
-
-TEST_F(WglOpenGLFixture, GLStateCacheCaptureAndApplyRoundTrip) {
-    AnimationAPP::GLStateCache cache;
-
-    glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_GEQUAL);
-    glDepthMask(GL_FALSE);
-    glViewport(3, 4, 23, 17);
-    glClearColor(0.2f, 0.4f, 0.6f, 0.8f);
-
-    cache.capture();
-
-    glDisable(GL_BLEND);
-    glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
-    glBlendEquationSeparate(GL_FUNC_SUBTRACT, GL_FUNC_SUBTRACT);
-    glDisable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glDepthMask(GL_TRUE);
-    glViewport(0, 0, 1, 1);
-    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-
-    cache.apply();
-
-    EXPECT_TRUE(glIsEnabled(GL_BLEND) == GL_TRUE);
-    EXPECT_TRUE(glIsEnabled(GL_DEPTH_TEST) == GL_TRUE);
-
-    GLint blendSrcRgb = 0;
-    GLint blendDstRgb = 0;
-    GLint depthFunc = 0;
-    GLint viewport[4] = {0, 0, 0, 0};
-    GLboolean depthMask = GL_TRUE;
-    GLfloat clearColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-
-    glGetIntegerv(GL_BLEND_SRC_RGB, &blendSrcRgb);
-    glGetIntegerv(GL_BLEND_DST_RGB, &blendDstRgb);
-    glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
-    glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
-    glGetIntegerv(GL_VIEWPORT, viewport);
-    glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
-
-    EXPECT_EQ(blendSrcRgb, GL_SRC_ALPHA);
-    EXPECT_EQ(blendDstRgb, GL_ONE_MINUS_SRC_ALPHA);
-    EXPECT_EQ(depthFunc, GL_GEQUAL);
-    EXPECT_EQ(depthMask, GL_FALSE);
-    EXPECT_EQ(viewport[0], 3);
-    EXPECT_EQ(viewport[1], 4);
-    EXPECT_EQ(viewport[2], 23);
-    EXPECT_EQ(viewport[3], 17);
-    EXPECT_NEAR(clearColor[0], 0.2f, 0.001f);
-    EXPECT_NEAR(clearColor[1], 0.4f, 0.001f);
-    EXPECT_NEAR(clearColor[2], 0.6f, 0.001f);
-    EXPECT_NEAR(clearColor[3], 0.8f, 0.001f);
 }
 
 TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
@@ -2579,44 +2487,6 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ubo);
-}
-
-TEST_F(WglOpenGLFixture, ResourceManagerRestoresCallbacksInOrderAndRecreatesResources) {
-    AnimationAPP::GLResourceManager& manager = AnimationAPP::GLResourceManager::instance();
-    manager.destroyAll();
-    manager.setPostRecreateCallback({});
-    manager.setRestoreCallback({});
-
-    auto first = std::make_shared<RecreateProbeResource>("probe_first");
-    auto second = std::make_shared<RecreateProbeResource>("probe_second");
-    manager.registerResource(first);
-    manager.registerResource(second);
-    manager.registerResource(first);
-    EXPECT_EQ(manager.getResourceCount(), 2u);
-
-    std::vector<std::string> callbackOrder;
-    manager.setPostRecreateCallback([&callbackOrder]() { callbackOrder.emplace_back("post"); });
-    manager.setRestoreCallback([&callbackOrder]() { callbackOrder.emplace_back("restore"); });
-
-    manager.onContextLost();
-    EXPECT_TRUE(manager.isContextLost());
-
-    EXPECT_TRUE(manager.onContextRestored());
-    EXPECT_FALSE(manager.isContextLost());
-
-    EXPECT_EQ(first->recreateCalls, 1);
-    EXPECT_EQ(second->recreateCalls, 1);
-    ASSERT_EQ(callbackOrder.size(), 2u);
-    EXPECT_EQ(callbackOrder[0], "post");
-    EXPECT_EQ(callbackOrder[1], "restore");
-
-    manager.destroyAll();
-    manager.setPostRecreateCallback({});
-    manager.setRestoreCallback({});
-    EXPECT_FALSE(first->isValid());
-    EXPECT_FALSE(second->isValid());
-    EXPECT_EQ(first->destroyCalls, 1);
-    EXPECT_EQ(second->destroyCalls, 1);
 }
 
 #endif

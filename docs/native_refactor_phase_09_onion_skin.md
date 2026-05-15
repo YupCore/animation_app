@@ -17,6 +17,7 @@ This phase should keep current single-frame painting behavior as a strict subset
 - No frame cache in this phase.
 - No Flutter UI policy in native.
 - Viewport resize remains presentation-only.
+- No frame/exposure selection policy inside GL pass classes.
 
 ## Preconditions
 
@@ -27,6 +28,18 @@ Phase 9 assumes these are already true:
 - GL resource ownership/recreate paths are clear enough to add adjacent-frame render targets safely.
 
 If phase 8 skipped a GL ownership cleanup due to context-loss constraints, document whether onion-skin targets use the old or new ownership model.
+
+Phase 8+ completed the GL ownership cleanup. Onion-skin targets should use the descriptor-backed `Framebuffer` / `Texture2D` ownership model and the semantic helpers in `rendering/render_target_desc.h`.
+
+## Policy / Pass Boundary
+
+Keep frame selection separate from GL drawing:
+
+- `Renderer`, `ProjectDocument`, `Composition`, or a small local helper may resolve which `FrameTime` / `RasterFrameExposure` entries should render.
+- `CompositionRenderer` may sequence render calls, but it should not bury timeline policy or nearest-frame fallback rules inside GL plumbing.
+- `OnionSkinPass` only composites already-resolved source targets into a destination with tint/opacity.
+- Do not add a generic frame provider, frame cache, timeline manager, or render graph in this phase.
+- Missing adjacent-frame exposures are skipped by the resolver before GL compositing; the pass should not substitute unrelated content.
 
 ## Files To Touch
 
@@ -84,7 +97,7 @@ Add only these phase-9 types/functions.
   - `void shutdown()`
   - `bool recreate()`
   - `void compositeTinted(const Framebuffer& source, Framebuffer& target, const glm::vec4& tint, float opacity)`
-- Rule: pass does GL only. It does not choose frames or mutate project state.
+- Rule: pass does GL only. It does not choose frames, find exposures, apply fallback policy, or mutate project state.
 
 6. `bool Composition::set_active_frame(FrameTime frame)`
 - Why needed: central invariant for active frame changes and future invalidation.
@@ -121,11 +134,13 @@ Add only these phase-9 types/functions.
 
 5. Add `OnionSkinSettings` as render state and wire defaults disabled.
 
-6. Add `OnionSkinPass` and integrate it in composition renderer:
+6. Add `OnionSkinPass` and integrate it in composition rendering:
+- resolve previous/current/next frame exposures before issuing GL pass calls
 - render current frame normally
 - when enabled, composite previous frames with previous tint/opacity
 - composite next frames with next tint/opacity
 - keep ordering documented and tested
+- keep policy decisions out of `OnionSkinPass`
 
 7. Route active frame changes through `Renderer::setActiveFrame`.
 
@@ -140,6 +155,7 @@ Add only these phase-9 types/functions.
 - Missing adjacent frame exposure is skipped, not substituted with unrelated content.
 - Onion-skin render settings do not mutate durable layer content.
 - Viewport resize does not alter active frame or exposure ranges.
+- GL pass classes receive resolved targets/settings; they do not resolve timeline policy.
 
 ## Tests To Add/Run
 
@@ -192,6 +208,7 @@ Manual smoke:
 - Do not allocate per-frame raster targets eagerly.
 - If onion-skin rendering destabilizes composition output, keep frame-time/range state and disable onion pass until GL tests pass.
 - Do not start frame cache work until active frame and exposure rules are tested.
+- Do not hide frame selection inside `CompositionRenderer` just because it is convenient for the first pass. Keep the selection logic small, explicit, and testable so phase 10 can add cache keys without untangling GL pass code.
 
 ## Handoff To Phase 10
 
@@ -215,4 +232,4 @@ Phase 10 should rely on:
 - New timeline manager/service added: `0`.
 - New generic media provider added: `0`.
 - Per-frame raster storage is lazy and explicit.
-- Composition renderer remains direct: choose frames, render layers, apply onion tint, present.
+- Composition rendering remains direct: resolve frame/exposure inputs explicitly, render layers, apply onion tint, present.
