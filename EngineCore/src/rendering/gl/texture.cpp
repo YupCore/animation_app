@@ -39,6 +39,26 @@ int channel_count(GLenum format) {
     }
 }
 
+class ScopedUnpackAlignment {
+public:
+    explicit ScopedUnpackAlignment(GLint alignment)
+    {
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &m_previous);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    }
+
+    ~ScopedUnpackAlignment()
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, m_previous);
+    }
+
+    ScopedUnpackAlignment(const ScopedUnpackAlignment&) = delete;
+    ScopedUnpackAlignment& operator=(const ScopedUnpackAlignment&) = delete;
+
+private:
+    GLint m_previous = 4;
+};
+
 } // namespace
 
 Texture2D::Texture2D()
@@ -135,9 +155,13 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.wrap_s);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.wrap_t);
 
-    // Allocate texture storage
-    glTexImage2D(GL_TEXTURE_2D, 0, m_desc.internal_format, m_desc.width, m_desc.height,
-                 0, m_desc.format, m_desc.type, data);
+    // Uploads use tightly packed CPU rows. RGB/R textures with odd widths are
+    // otherwise misread by OpenGL's default 4-byte unpack alignment.
+    {
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glTexImage2D(GL_TEXTURE_2D, 0, m_desc.internal_format, m_desc.width, m_desc.height,
+                     0, m_desc.format, m_desc.type, data);
+    }
 
     checkGLError("Texture2D::create");
 
@@ -172,7 +196,10 @@ void Texture2D::update(const void* data, int x, int y, int width, int height)
     if (height < 0) height = m_desc.height;
 
     glBindTexture(GL_TEXTURE_2D, m_textureID);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, m_desc.format, m_desc.type, data);
+    {
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, m_desc.format, m_desc.type, data);
+    }
 
     checkGLError("Texture2D::update");
 }

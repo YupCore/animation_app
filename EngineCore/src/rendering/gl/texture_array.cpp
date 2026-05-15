@@ -6,6 +6,30 @@
 
 namespace AnimationAPP {
 
+namespace {
+
+class ScopedUnpackAlignment {
+public:
+    explicit ScopedUnpackAlignment(GLint alignment)
+    {
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &m_previous);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    }
+
+    ~ScopedUnpackAlignment()
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, m_previous);
+    }
+
+    ScopedUnpackAlignment(const ScopedUnpackAlignment&) = delete;
+    ScopedUnpackAlignment& operator=(const ScopedUnpackAlignment&) = delete;
+
+private:
+    GLint m_previous = 4;
+};
+
+} // namespace
+
 Texture2DArray::Texture2DArray() = default;
 
 Texture2DArray::~Texture2DArray() {
@@ -102,18 +126,22 @@ bool Texture2DArray::create(int width, int height, int layers,
     size_t layerSize = static_cast<size_t>(width) * height * bytesPerPixel;
     m_backupData.resize(layerSize * layers);
 
-    for (int i = 0; i < layers; ++i) {
-        if (layerData[i]) {
-            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0,
-                           0, 0, i, // offset
-                           m_width, m_height, 1, // size
-                           m_format, m_type, layerData[i]);
-            
-            // Backup for context loss
-            std::memcpy(m_backupData.data() + i * layerSize, layerData[i], layerSize);
+    {
+        // Uploads use tightly packed CPU rows. RGB/R texture-array brush cells can
+        // have odd widths, so do not rely on OpenGL's default 4-byte unpack stride.
+        const ScopedUnpackAlignment unpack_alignment(1);
+        for (int i = 0; i < layers; ++i) {
+            if (layerData[i]) {
+                glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0,
+                               0, 0, i, // offset
+                               m_width, m_height, 1, // size
+                               m_format, m_type, layerData[i]);
+
+                // Backup for context loss
+                std::memcpy(m_backupData.data() + i * layerSize, layerData[i], layerSize);
+            }
         }
     }
-
     // Default parameters
     setParameters(m_minFilter, m_magFilter, m_wrapS, m_wrapT);
 
@@ -204,9 +232,12 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_textureID);
 
     // Single upload of all layers at once - much more efficient than per-layer uploads
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, m_internalFormat,
-                 m_width, m_height, m_layerCount,
-                 0, m_format, m_type, data);
+    {
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, m_internalFormat,
+                     m_width, m_height, m_layerCount,
+                     0, m_format, m_type, data);
+    }
 
     // Backup for context loss recovery
     int bytesPerPixel = 4;

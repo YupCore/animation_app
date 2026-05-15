@@ -60,16 +60,16 @@ namespace AnimationAPP
         m_presentPass.shutdown();
     }
 
-    void Renderer::render()
+    bool Renderer::render()
     {
         if (!ensureActivePaintLayerRuntime()) {
             ENGINE_LOG_ERROR("Renderer::render - active raster runtime unavailable");
-            return;
+            return false;
         }
         PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         if (!active_canvas || !active_canvas->isValid()) {
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
-            return;
+            return false;
         }
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -112,13 +112,14 @@ namespace AnimationAPP
         if (!renderActiveCompositionFrame()) {
             ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
             Framebuffer::bindDefault();
-            return;
+            return false;
         }
         m_frameDirty = false;
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
+        return true;
     }
 
     void Renderer::recreateImGuiResources()
@@ -762,6 +763,7 @@ namespace AnimationAPP
         checkGLError("Renderer initialization");
 
         IconLib::LoadIconFromMem("AAIcon", Resources::appIconPNG, sizeof(Resources::appIconPNG));
+        ensure_default_brush_presets_in_preferences();
         if (!initializeProjectDocumentDefaults()) {
             ENGINE_LOG_ERROR("Failed to initialize default project document");
             return false;

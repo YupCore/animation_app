@@ -24,6 +24,9 @@ bool decode_brush_preset_payload(
     const BrushSettings& current_settings,
     BrushSettings* out_settings);
 
+BrushSettings make_default_brush_settings();
+void ensure_default_brush_presets_in_preferences();
+
 std::vector<std::string> list_brush_presets_in_preferences();
 
 } // namespace AnimationAPP

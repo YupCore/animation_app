@@ -459,7 +459,10 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
     if (!shouldRender) return info;
 
-    renderer->render();
+    if (!renderer->render()) {
+        SetLastError("engine_render_frame: renderer failed to render frame");
+        return info;
+    }
     const auto readback_start = std::chrono::steady_clock::now();
     renderer->readPixels(dst, stride);
     const auto readback_end = std::chrono::steady_clock::now();

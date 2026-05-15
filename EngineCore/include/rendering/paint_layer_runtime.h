@@ -192,8 +192,6 @@ private:
     bool initializeRasterPaintPassResources();
     bool loadNoiseMap();
     bool reloadBrushRuntimeResources();
-    void createDefaultBrushes();
-
     /**
      * @brief Setup OpenGL blend state for brush accumulation
      */

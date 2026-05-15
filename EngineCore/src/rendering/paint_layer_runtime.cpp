@@ -226,8 +226,12 @@ namespace AnimationAPP {
             return false;
         }
 
+        if (applyBrushSettings(make_default_brush_settings()) != 0) {
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to apply default brush settings");
+            return false;
+        }
+
         ENGINE_LOG("PaintLayerRuntime initialized: %dx%d (Instanced Rendering Enabled)", width, height);
-        createDefaultBrushes();
         return true;
     }
 
@@ -1533,292 +1537,39 @@ namespace AnimationAPP {
     {
         const std::string previousBrushTipUri = m_brushSettings.brushTipURI;
         const std::string previousMaskUri = m_brushSettings.maskURI;
-        const BrushRuntimeResources previousRuntime = m_brushRuntimeResources;
+        BrushRuntimeResources nextRuntime = m_brushRuntimeResources;
+
+        if (settings.brushTipURI.empty()) {
+            clear_main_brush_runtime_resources(nextRuntime);
+        } else if (settings.brushTipURI == previousBrushTipUri &&
+                   (nextRuntime.brushTexture || nextRuntime.brushTextureArray)) {
+            // Keep existing derived GPU resources.
+        } else {
+            BrushRuntimeResources candidate = nextRuntime;
+            if (!load_main_brush_runtime_resources(settings, candidate)) {
+                return 2;
+            }
+            nextRuntime = std::move(candidate);
+        }
+
+        if (settings.maskURI.empty()) {
+            clear_mask_brush_runtime_resources(nextRuntime);
+        } else if (settings.maskURI == previousMaskUri &&
+                   (nextRuntime.maskTexture || nextRuntime.maskTextureArray)) {
+            nextRuntime.maskLayerSelection = settings.maskingBrush.maskLayerSelection;
+        } else {
+            BrushRuntimeResources candidate = nextRuntime;
+            if (!load_mask_brush_runtime_resources(settings, candidate)) {
+                return 2;
+            }
+            nextRuntime = std::move(candidate);
+        }
 
         m_brushSettings = settings;
-
-        if (m_brushSettings.brushTipURI.empty()) {
-            clear_main_brush_runtime_resources(m_brushRuntimeResources);
-        } else if (m_brushSettings.brushTipURI == previousBrushTipUri &&
-                   (previousRuntime.brushTexture || previousRuntime.brushTextureArray)) {
-            m_brushRuntimeResources.brushTexture = previousRuntime.brushTexture;
-            m_brushRuntimeResources.brushTextureArray = previousRuntime.brushTextureArray;
-            m_brushRuntimeResources.layerSelection = previousRuntime.layerSelection;
-            m_brushRuntimeResources.stampCounter = previousRuntime.stampCounter;
-            m_brushRuntimeResources.gihDimensions = previousRuntime.gihDimensions;
-            m_brushRuntimeResources.dimensionCounters = previousRuntime.dimensionCounters;
-            m_brushRuntimeResources.textureLayout = previousRuntime.textureLayout;
-        } else if (!load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources)) {
-            m_brushRuntimeResources.brushTexture = previousRuntime.brushTexture;
-            m_brushRuntimeResources.brushTextureArray = previousRuntime.brushTextureArray;
-            m_brushRuntimeResources.layerSelection = previousRuntime.layerSelection;
-            m_brushRuntimeResources.stampCounter = previousRuntime.stampCounter;
-            m_brushRuntimeResources.gihDimensions = previousRuntime.gihDimensions;
-            m_brushRuntimeResources.dimensionCounters = previousRuntime.dimensionCounters;
-            m_brushRuntimeResources.textureLayout = previousRuntime.textureLayout;
-        }
-
-        if (m_brushSettings.maskURI.empty()) {
-            clear_mask_brush_runtime_resources(m_brushRuntimeResources);
-        } else if (m_brushSettings.maskURI == previousMaskUri &&
-                   (previousRuntime.maskTexture || previousRuntime.maskTextureArray)) {
-            m_brushRuntimeResources.maskTexture = previousRuntime.maskTexture;
-            m_brushRuntimeResources.maskTextureArray = previousRuntime.maskTextureArray;
-            m_brushRuntimeResources.maskLayerSelection =
-                m_brushSettings.maskingBrush.maskLayerSelection;
-        } else if (!load_mask_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources)) {
-            m_brushRuntimeResources.maskTexture = previousRuntime.maskTexture;
-            m_brushRuntimeResources.maskTextureArray = previousRuntime.maskTextureArray;
-            m_brushRuntimeResources.maskLayerSelection =
-                previousRuntime.maskLayerSelection;
-        } else {
-            m_brushRuntimeResources.maskLayerSelection =
-                m_brushSettings.maskingBrush.maskLayerSelection;
-        }
-
+        m_brushRuntimeResources = std::move(nextRuntime);
+        m_strokeState.runtimeResources = &m_brushRuntimeResources;
         updateUBO();
         return 0;
-    }
-
-    void PaintLayerRuntime::createDefaultBrushes() {
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Ink";
-        m_brushSettings.size = ParameterSettings(15.0f, InputSource::Speed);
-        m_brushSettings.size.minFactor = 0.2f;      // Never go below 20% size
-        m_brushSettings.size.curve = ParameterCurve::power(0.8f);     // Slightly faster response
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.hardness.baseValue = 0.9f;
-        m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
-		m_brushSettings.sizeFade = FadeSettings(0.15f, 0.15f, 3.0f, true); // Size fade over 3x brush size
-        save_brush_preset_to_preferences("Ink", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Hard Round";
-        m_brushSettings.size = ParameterSettings(15.0f, InputSource::Constant);
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
-        save_brush_preset_to_preferences("HardRound", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Soft Round";
-        m_brushSettings.size = ParameterSettings(15.0f, InputSource::Constant);
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.hardness.baseValue = 0.f;
-        m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
-        m_brushSettings.accumulationMode = AccumulationMode::SweptSoftMask;
-        save_brush_preset_to_preferences("SoftRound", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Stipple Ink";
-        m_brushSettings.size = ParameterSettings(32.0f, InputSource::Constant);
-        m_brushSettings.size.minFactor = 0.25f;
-        m_brushSettings.size.curve = ParameterCurve::power(0.8f);
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.hardness.baseValue = 0.9f;             // Sharp edges
-        m_brushSettings.ratio.baseValue = 0.3f;            // Elliptical stamps (key for dashes!)
-        m_brushSettings.rotationMode = RotationMode::StrokeDirection; // Orient along stroke
-        m_brushSettings.spacing.baseValue = 2.0f;              // Gaps between dashes
-        // Note: size jitter removed - use Random input source if needed
-        save_brush_preset_to_preferences("StippleInk", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Airbrush";
-        m_brushSettings.type = BrushType::Texture;
-        m_brushSettings.size = ParameterSettings(80.0f, InputSource::Constant);
-        m_brushSettings.opacity = ParameterSettings(0.9f, InputSource::Pressure);
-        m_brushSettings.flow = ParameterSettings(0.8f, InputSource::Constant);
-        m_brushSettings.hardness.baseValue = 0.0f;
-        m_brushSettings.spacing.baseValue = 0.15f;
-        m_brushSettings.accumulationMode = AccumulationMode::SmoothAdditive;
-        save_brush_preset_to_preferences("Airbrush", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Pencil";
-        m_brushSettings.type = BrushType::Texture;
-        // Use URI for texture loading
-        m_brushSettings.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
-        load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources);
-        
-        // Size settings: pressure-based, linear curve
-        m_brushSettings.size = ParameterSettings(60.0f, InputSource::Pressure);
-        m_brushSettings.size.minFactor = 0.0f;            // Full pressure range
-        m_brushSettings.size.curve = ParameterCurve::linear();
-        
-        // Opacity settings: custom S-curve from reference
-        // Reference points: (0,0) (0.167,0.054) (0.568,0.764) (1,1)
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Pressure);
-        m_brushSettings.opacity.minFactor = 0.0f;
-        m_brushSettings.opacity.curve.clear();
-        m_brushSettings.opacity.curve.addPoint(0.0f, 0.0f);
-        m_brushSettings.opacity.curve.addPoint(0.167f, 0.054f);
-        m_brushSettings.opacity.curve.addPoint(0.568f, 0.764f);
-        m_brushSettings.opacity.curve.addPoint(1.0f, 1.0f);
-        
-        // Flow settings: nearly linear curve from reference
-        // Reference points: (0,0) (0.477,0.477) (1,1)
-        m_brushSettings.flow = ParameterSettings(1.0f, InputSource::Pressure);
-        m_brushSettings.flow.minFactor = 0.0f;
-        m_brushSettings.flow.curve.clear();
-        m_brushSettings.flow.curve.addPoint(0.0f, 0.0f);
-        m_brushSettings.flow.curve.addPoint(0.477f, 0.477f);
-        m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
-        
-        m_brushSettings.hardness.baseValue = 0.75f;                  // Moderate hardness for texture visibility
-        m_brushSettings.angle = 1.5708f;                  // 90° base angle (perpendicular to stroke)
-        m_brushSettings.rotationMode = RotationMode::StrokeDirection;
-        m_brushSettings.spacing.baseValue = 0.2f;                   // 20% spacing like reference
-        m_brushSettings.density = 0.78f;
-        m_brushSettings.randomness = 0.35f;
-        m_brushSettings.accumulationMode = AccumulationMode::Normal;
-        save_brush_preset_to_preferences("Pencil", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Calligraphy";
-        m_brushSettings.size = ParameterSettings(40.0f, InputSource::Constant);
-        m_brushSettings.ratio.baseValue = 0.2f;
-        m_brushSettings.angle = 0.785f;              // 45 degrees for pleasing calligraphy
-        m_brushSettings.rotationMode = RotationMode::Fixed;
-        m_brushSettings.hardness.baseValue = 0.95f;
-        m_brushSettings.spacing.baseValue = 0.05f;
-        save_brush_preset_to_preferences("Calligraphy", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Roller";
-        m_brushSettings.type = BrushType::Texture;
-        m_brushSettings.brushTipURI = "assets://brush_resources/brush_noise.png";
-        load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources);
-        m_brushSettings.size = ParameterSettings(50.0f, InputSource::Constant);
-        m_brushSettings.ratio.baseValue = 0.3f;            // Slightly elongated
-        m_brushSettings.angle = 1.5708f;             // 90 degrees (perpendicular to stroke)
-        m_brushSettings.rotationMode = RotationMode::StrokeDirection;
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.flow = ParameterSettings(1.0, InputSource::Constant);
-        m_brushSettings.hardness.baseValue = 0.6f;
-        m_brushSettings.spacing.baseValue = 0.01f;             // Tight for solid coverage
-        m_brushSettings.accumulationMode = AccumulationMode::SmoothAdditive;
-        save_brush_preset_to_preferences("Roller", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Clouds";
-        m_brushSettings.type = BrushType::Texture;
-        m_brushSettings.brushTipURI = "assets://brush_resources/brush_noise.png";
-        load_main_brush_runtime_resources(m_brushSettings, m_brushRuntimeResources);
-        m_brushSettings.size = ParameterSettings(100.0f, InputSource::Pressure);
-        m_brushSettings.size.minFactor = 0.5f;
-        m_brushSettings.opacity = ParameterSettings(0.9f, InputSource::Pressure);
-        m_brushSettings.flow = ParameterSettings(0.25f, InputSource::Constant);
-        m_brushSettings.hardness.baseValue = 0.2f;
-        m_brushSettings.rotationMode = RotationMode::Random;
-        // Scatter settings (replaces legacy positionJitter)
-        m_brushSettings.scatter.amount.baseValue = 0.6f;
-        m_brushSettings.scatter.axisX = true;
-        m_brushSettings.scatter.axisY = true;
-        m_brushSettings.spacing.baseValue = 0.12f;                  // Denser
-        m_brushSettings.accumulationMode = AccumulationMode::SmoothAdditive;
-        save_brush_preset_to_preferences("Clouds", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Simple Marker";
-        m_brushSettings.size = ParameterSettings(36.0f, InputSource::Constant); // ~log(2.9) radius
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Pressure);
-        m_brushSettings.opacity.minFactor = 0.0f;
-        m_brushSettings.opacity.curve = ParameterCurve::linear();
-        m_brushSettings.hardness = ParameterSettings(0.75f, InputSource::Constant);
-        m_brushSettings.ratio = ParameterSettings(0.24f, InputSource::Constant);
-        m_brushSettings.angle = 1.5708f;
-        m_brushSettings.rotationMode = RotationMode::DrawingAngle;
-        m_brushSettings.rotationSmoothingSeconds = 0.14f;
-        m_brushSettings.smoothing = 0.55f;
-        m_brushSettings.spacing = ParameterSettings(0.0f, InputSource::Constant);
-        m_brushSettings.dabsPerActualRadius = 7.5f;
-        m_brushSettings.precision.autoSmoothing = true;
-        save_brush_preset_to_preferences("Simple Marker", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Medium Marker";
-        m_brushSettings.type = BrushType::Smudge;
-        m_brushSettings.size = ParameterSettings(20.2f, InputSource::Constant);
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.flow = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.flow.minFactor = 0.0f;
-        m_brushSettings.flow.curve.clear();
-        m_brushSettings.flow.curve.addPoint(0.0f, 0.0f);
-        m_brushSettings.flow.curve.addPoint(0.058642f, 0.604167f);
-        m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
-        m_brushSettings.hardness = ParameterSettings(0.52f, InputSource::Constant);
-        m_brushSettings.ratio = ParameterSettings(0.4f, InputSource::Speed);
-        m_brushSettings.ratio.curve.clear();
-        m_brushSettings.ratio.curve.addPoint(0.0f, 1.0f);
-        m_brushSettings.ratio.curve.addPoint(0.24f, 0.3125f);
-        m_brushSettings.ratio.curve.addPoint(1.0f, 0.22f);
-        m_brushSettings.angle = 1.5708f;
-        m_brushSettings.rotationMode = RotationMode::DrawingAngle;
-        m_brushSettings.rotationSmoothingSeconds = 0.16f;
-        m_brushSettings.smoothing = 0.5f;
-        m_brushSettings.spacing = ParameterSettings(0.01f, InputSource::Constant);
-        m_brushSettings.dabsPerBasicRadius = 7.0f;
-        m_brushSettings.dabsPerSecond = 0.0f;
-        m_brushSettings.smudge.pickup = ParameterSettings(0.3f, InputSource::Constant);
-        m_brushSettings.smudge.mode = SmudgeMode::Smear;
-        m_brushSettings.smudge.length = ParameterSettings(0.5f, InputSource::Constant);
-        m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
-        m_brushSettings.smudge.colorBlend = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.precision.autoSmoothing = true;
-        m_brushSettings.precision.antiAliasing = 0.0f;
-        save_brush_preset_to_preferences("Medium Marker", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Dry Marker";
-        m_brushSettings.size = ParameterSettings(35.0f, InputSource::Constant);
-        m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Pressure);
-        m_brushSettings.opacity.minFactor = 0.0f;
-        m_brushSettings.opacity.curve.clear();
-        m_brushSettings.opacity.curve.addPoint(0.0f, 0.0100503f);
-        m_brushSettings.opacity.curve.addPoint(0.38191f, 0.140704f);
-        m_brushSettings.opacity.curve.addPoint(1.0f, 1.0f);
-        m_brushSettings.flow = ParameterSettings(1.0f, InputSource::Pressure);
-        m_brushSettings.flow.minFactor = 0.0f;
-        m_brushSettings.flow.curve.clear();
-        m_brushSettings.flow.curve.addPoint(0.0f, 0.00502513f);
-        m_brushSettings.flow.curve.addPoint(0.550725f, 0.221106f);
-        m_brushSettings.flow.curve.addPoint(1.0f, 1.0f);
-        m_brushSettings.hardness = ParameterSettings(1.0f, InputSource::Constant);
-        m_brushSettings.softness = ParameterSettings(0.0f, InputSource::Constant);
-        m_brushSettings.sharpnessThreshold = 4.0f;
-        m_brushSettings.dabShape = DabShape::Rect;
-        m_brushSettings.hfade = 1.0f;
-        m_brushSettings.vfade = 1.0f;
-        m_brushSettings.ratio = ParameterSettings(0.5f, InputSource::Constant);
-        m_brushSettings.angle = 1.5708f;
-        m_brushSettings.rotationMode = RotationMode::Ascension;
-        m_brushSettings.smoothing = 0.35f;
-        m_brushSettings.spacing = ParameterSettings(0.06f, InputSource::Constant);
-        m_brushSettings.precision.autoSmoothing = true;
-        m_brushSettings.precision.antiAliasing = 0.0f;
-        m_brushSettings.density = 0.8f;
-        m_brushSettings.randomness = 0.0f;
-        save_brush_preset_to_preferences("Dry Marker", m_brushSettings);
-
-        m_brushSettings = BrushSettings();
-        m_brushSettings.name = "Smudge";
-        m_brushSettings.type = BrushType::Smudge;
-        m_brushSettings.size = ParameterSettings(42.0f, InputSource::Pressure);
-        m_brushSettings.size.minFactor = 0.3f;
-        m_brushSettings.opacity = ParameterSettings(0.85f, InputSource::Pressure);
-        m_brushSettings.flow = ParameterSettings(0.95f, InputSource::Constant);
-        m_brushSettings.hardness = ParameterSettings(0.35f, InputSource::Constant);
-        m_brushSettings.spacing = ParameterSettings(0.025f, InputSource::Constant);
-        m_brushSettings.smudge.pickup = ParameterSettings(0.82f, InputSource::Pressure);
-        m_brushSettings.smudge.mode = SmudgeMode::Blender;
-        m_brushSettings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
-        m_brushSettings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
-        m_brushSettings.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
-        m_brushSettings.colorMix.mix = ParameterSettings(0.35f, InputSource::Pressure);
-        m_brushSettings.colorMix.darken = ParameterSettings(0.12f, InputSource::Pressure);
-        save_brush_preset_to_preferences("Smudge", m_brushSettings);
-
-        BrushSettings hard_round; if (load_brush_preset_from_preferences("HardRound", m_brushSettings, &hard_round)) { applyBrushSettings(hard_round); }
     }
 
     void PaintLayerRuntime::backup()

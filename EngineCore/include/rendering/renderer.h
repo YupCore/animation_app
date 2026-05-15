@@ -30,7 +30,7 @@ public:
     bool initEngine(const EngineInitParams* params);
     void shutdown();
 
-    void render();
+    bool render();
 
     void setClearColor(float r, float g, float b, float a);
     void clear();

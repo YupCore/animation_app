@@ -163,6 +163,34 @@ TEST_F(GlLifecycleFixture, TextureMovePreservesDescriptorAndRecreateData) {
     EXPECT_EQ(readback[4], 40);
 }
 
+TEST_F(GlLifecycleFixture, TextureUploadUsesTightUnpackRowsForOddWidthRgb) {
+    AnimationAPP::TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = 3;
+    desc.height = 2;
+    desc.internal_format = GL_RGB8;
+    desc.format = GL_RGB;
+    desc.type = GL_UNSIGNED_BYTE;
+    desc.min_filter = GL_NEAREST;
+    desc.mag_filter = GL_NEAREST;
+    desc.wrap_s = GL_CLAMP_TO_EDGE;
+    desc.wrap_t = GL_CLAMP_TO_EDGE;
+
+    const unsigned char pixels[] = {
+        1, 2, 3, 4, 5, 6, 7, 8, 9,
+        10, 11, 12, 13, 14, 15, 16, 17, 18,
+    };
+
+    AnimationAPP::Texture2D texture;
+    ASSERT_TRUE(texture.create("OddWidthRgbTexture", desc, pixels, true));
+
+    const std::vector<unsigned char> readback = texture.read(0, 0, 3, 2);
+    ASSERT_EQ(readback.size(), sizeof(pixels));
+    EXPECT_EQ(readback, std::vector<unsigned char>(
+                            pixels,
+                            pixels + sizeof(pixels)));
+}
+
 TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
     AnimationAPP::FullscreenTriangle triangle;
     ASSERT_TRUE(triangle.initialize());
@@ -308,6 +336,26 @@ TEST_F(GlLifecycleFixture, RasterTargetsAndProgramsRecreateSmoke) {
     ASSERT_TRUE(programs.recreate());
     ASSERT_TRUE(targets.recreate(128, 96));
     ASSERT_TRUE(targets.ensureSmudgeStateTargets());
+}
+
+TEST_F(GlLifecycleFixture, BrushSettingsRejectInvalidTextureWithoutChangingSettings) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Canvas canvas;
+    ASSERT_TRUE(canvas.initialize(32, 32));
+
+    const AnimationAPP::BrushSettings before = canvas.getBrushSettings();
+    AnimationAPP::BrushSettings invalid = before;
+    invalid.name = "Invalid Texture Brush";
+    invalid.type = AnimationAPP::BrushType::Texture;
+    invalid.brushTipURI = "assets://brush_resources/does_not_exist.png";
+
+    EXPECT_NE(canvas.applyBrushSettings(invalid), 0);
+    EXPECT_EQ(canvas.getBrushSettings().name, before.name);
+    EXPECT_EQ(canvas.getBrushSettings().brushTipURI, before.brushTipURI);
+    EXPECT_EQ(canvas.getBrushSettings().type, before.type);
 }
 
 TEST_F(GlLifecycleFixture, CanvasDirectContextRestoreKeepsPaintingUsable) {
