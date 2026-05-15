@@ -2,6 +2,17 @@
 
 namespace AnimationAPP {
 
+const RasterLayer::RasterFrameExposure* find_raster_exposure(
+    const RasterLayer& layer,
+    FrameTime frame) {
+  for (const RasterLayer::RasterFrameExposure& exposure : layer.exposures) {
+    if (exposure.frame_index == frame.frame_index) {
+      return &exposure;
+    }
+  }
+  return nullptr;
+}
+
 ProjectDocument make_default_project_document() {
   constexpr std::uint32_t kDefaultCompositionId = 1u;
   constexpr std::uint32_t kDefaultLayerId = 1u;
@@ -12,6 +23,8 @@ ProjectDocument make_default_project_document() {
   composition.id = kDefaultCompositionId;
   composition.width = document.settings.width;
   composition.height = document.settings.height;
+  composition.duration_frames = document.settings.duration_frames;
+  composition.active_frame.frame_index = 0;
 
   Layer layer;
   layer.id = kDefaultLayerId;
@@ -19,6 +32,9 @@ ProjectDocument make_default_project_document() {
   layer.kind = LayerKind::Raster;
   layer.visible = true;
   layer.opacity = 1.0f;
+  layer.frame_range.start_frame = 0;
+  layer.frame_range.end_frame_exclusive =
+      static_cast<std::int64_t>(document.settings.duration_frames);
   layer.payload_index = 0u;
 
   RasterLayer raster_layer;
@@ -26,6 +42,7 @@ ProjectDocument make_default_project_document() {
   raster_layer.width = composition.width;
   raster_layer.height = composition.height;
   raster_layer.payload_token = 0u;
+  raster_layer.exposures.push_back({0, 0u});
 
   composition.layers.push_back(layer);
   composition.raster_layers.push_back(raster_layer);
@@ -46,8 +63,28 @@ Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id)
   return nullptr;
 }
 
+const Composition* find_composition_by_id(
+    const ProjectDocument& document,
+    std::uint32_t id) {
+  for (const Composition& composition : document.compositions) {
+    if (composition.id == id) {
+      return &composition;
+    }
+  }
+  return nullptr;
+}
+
 Layer* find_layer_by_id(Composition& composition, std::uint32_t id) {
   for (Layer& layer : composition.layers) {
+    if (layer.id == id) {
+      return &layer;
+    }
+  }
+  return nullptr;
+}
+
+const Layer* find_layer_by_id(const Composition& composition, std::uint32_t id) {
+  for (const Layer& layer : composition.layers) {
     if (layer.id == id) {
       return &layer;
     }
@@ -71,11 +108,29 @@ RasterLayer* find_editable_raster_layer(
   if (layer->kind != LayerKind::Raster || !layer->visible) {
     return nullptr;
   }
+  if (!layer->frame_range.contains(composition->active_frame)) {
+    return nullptr;
+  }
+
   if (layer->payload_index >= composition->raster_layers.size()) {
     return nullptr;
   }
 
-  RasterLayer& raster = composition->raster_layers[layer->payload_index];
+  RasterLayer& canonical_raster = composition->raster_layers[layer->payload_index];
+  if (canonical_raster.layer_id != layer->id) {
+    return nullptr;
+  }
+
+  const RasterLayer::RasterFrameExposure* exposure =
+      find_raster_exposure(canonical_raster, composition->active_frame);
+  if (!exposure) {
+    return nullptr;
+  }
+  if (exposure->raster_payload_index >= composition->raster_layers.size()) {
+    return nullptr;
+  }
+
+  RasterLayer& raster = composition->raster_layers[exposure->raster_payload_index];
   if (raster.layer_id != layer->id) {
     return nullptr;
   }

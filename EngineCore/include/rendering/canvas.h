@@ -142,6 +142,18 @@ public:
         assert(texture && texture->isValid());
         return texture && texture->isValid() ? texture->getID() : 0;
     }
+    const Framebuffer* getDisplayFramebuffer() const {
+        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
+        if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) {
+            return nullptr;
+        }
+        const Framebuffer* displayFBO =
+            m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
+        if (!displayFBO || !displayFBO->isValid()) {
+            return nullptr;
+        }
+        return displayFBO;
+    }
 
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }

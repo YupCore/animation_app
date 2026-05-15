@@ -58,6 +58,13 @@ bool document_has_valid_active_ids(const ProjectDocument& document) {
     if (!active_composition) {
         return false;
     }
+    if (active_composition->duration_frames == 0u) {
+        return false;
+    }
+    if (active_composition->active_frame.frame_index < 0 ||
+        active_composition->active_frame.frame_index >= static_cast<std::int64_t>(active_composition->duration_frames)) {
+        return false;
+    }
     for (const Layer& layer : active_composition->layers) {
         if (layer.id == document.active_layer_id) {
             return true;
@@ -111,16 +118,47 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
         if (composition.width == 0u || composition.height == 0u) {
             return false;
         }
+        if (composition.duration_frames == 0u) {
+            return false;
+        }
+        if (composition.active_frame.frame_index < 0 ||
+            composition.active_frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
+            return false;
+        }
         for (const Layer& layer : composition.layers) {
+            if (!layer.frame_range.is_valid()) {
+                return false;
+            }
+            if (layer.frame_range.start_frame < 0 ||
+                layer.frame_range.end_frame_exclusive > static_cast<std::int64_t>(composition.duration_frames)) {
+                return false;
+            }
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
             if (layer.payload_index >= composition.raster_layers.size()) {
                 return false;
             }
-            const RasterLayer& raster = composition.raster_layers[layer.payload_index];
-            if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+            const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
+            if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
                 return false;
+            }
+            if (canonical.exposures.empty()) {
+                return false;
+            }
+            for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
+                if (exposure.frame_index < 0 ||
+                    exposure.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
+                    return false;
+                }
+                if (exposure.raster_payload_index >= composition.raster_layers.size()) {
+                    return false;
+                }
+                const RasterLayer& raster =
+                    composition.raster_layers[exposure.raster_payload_index];
+                if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+                    return false;
+                }
             }
         }
     }

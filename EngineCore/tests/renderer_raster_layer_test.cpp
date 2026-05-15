@@ -20,12 +20,14 @@ AnimationAPP::Layer make_raster_layer(std::uint32_t layer_id, std::uint32_t payl
 AnimationAPP::RasterLayer make_raster_payload(
     std::uint32_t layer_id,
     std::uint32_t width,
-    std::uint32_t height) {
+    std::uint32_t height,
+    std::uint32_t payload_index) {
   AnimationAPP::RasterLayer raster;
   raster.layer_id = layer_id;
   raster.width = width;
   raster.height = height;
   raster.payload_token = layer_id;
+  raster.exposures.push_back({0, payload_index});
   return raster;
 }
 
@@ -91,7 +93,7 @@ TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) 
   composition->layers.push_back(
       make_raster_layer(second_layer_id, second_payload_index));
   composition->raster_layers.push_back(
-      make_raster_payload(second_layer_id, 640u, 360u));
+      make_raster_payload(second_layer_id, 640u, 360u, second_payload_index));
 
   document.active_layer_id = second_layer_id;
   AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(

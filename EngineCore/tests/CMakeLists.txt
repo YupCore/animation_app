@@ -9,6 +9,8 @@ add_executable(engine_core_tests
     engine_project_create_test.cpp
     engine_project_document_test.cpp
     engine_status_test.cpp
+    frame_time_test.cpp
+    onion_skin_test.cpp
     parameter_curve_test.cpp
     project_io_test.cpp
     readback_buffer_test.cpp
@@ -61,6 +63,7 @@ if(WIN32)
         ../src/rendering/gl/texture_array.cpp
         ../src/rendering/composition_renderer.cpp
         ../src/rendering/layer_composite_pass.cpp
+        ../src/rendering/onion_skin_pass.cpp
         ../src/rendering/present_pass.cpp
         ../src/rendering/render_debug.cpp
         ../src/rendering/readback_buffer.cpp

@@ -10,6 +10,7 @@
 #include "utils/icon_lib.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -24,10 +25,12 @@ namespace AnimationAPP
         std::vector<RasterLayerBinding>& bindings,
         std::vector<RasterLayerRuntimeState>& runtime_states,
         std::uint32_t composition_id,
-        std::uint32_t layer_id) {
+        std::uint32_t layer_id,
+        std::uint32_t payload_index) {
         for (const RasterLayerBinding& binding : bindings) {
             if (binding.composition_id != composition_id ||
-                binding.layer_id != layer_id) {
+                binding.layer_id != layer_id ||
+                binding.payload_index != payload_index) {
                 continue;
             }
             if (binding.runtime_index >= runtime_states.size()) {
@@ -42,10 +45,12 @@ namespace AnimationAPP
         const std::vector<RasterLayerBinding>& bindings,
         const std::vector<RasterLayerRuntimeState>& runtime_states,
         std::uint32_t composition_id,
-        std::uint32_t layer_id) {
+        std::uint32_t layer_id,
+        std::uint32_t payload_index) {
         for (const RasterLayerBinding& binding : bindings) {
             if (binding.composition_id != composition_id ||
-                binding.layer_id != layer_id) {
+                binding.layer_id != layer_id ||
+                binding.payload_index != payload_index) {
                 continue;
             }
             if (binding.runtime_index >= runtime_states.size()) {
@@ -70,13 +75,64 @@ namespace AnimationAPP
         return raster.width > 0u && raster.height > 0u;
     }
 
-    std::size_t count_raster_layer_entries(const ProjectDocument& document) {
+    bool resolve_active_payload_index(
+        const ProjectDocument& document,
+        std::uint32_t* out_payload_index) {
+        if (!out_payload_index) {
+            return false;
+        }
+        const Composition* composition = find_composition_by_id(
+            document,
+            document.active_composition_id);
+        if (!composition) {
+            return false;
+        }
+        const Layer* layer = find_layer_by_id(*composition, document.active_layer_id);
+        if (!layer || layer->kind != LayerKind::Raster) {
+            return false;
+        }
+        if (layer->payload_index >= composition->raster_layers.size()) {
+            return false;
+        }
+        const RasterLayer& canonical = composition->raster_layers[layer->payload_index];
+        if (canonical.layer_id != layer->id || canonical.width == 0u || canonical.height == 0u) {
+            return false;
+        }
+        const RasterLayer::RasterFrameExposure* exposure =
+            find_raster_exposure(canonical, composition->active_frame);
+        if (!exposure) {
+            return false;
+        }
+        if (exposure->raster_payload_index >= composition->raster_layers.size()) {
+            return false;
+        }
+        const RasterLayer& raster = composition->raster_layers[exposure->raster_payload_index];
+        if (raster.layer_id != layer->id || raster.width == 0u || raster.height == 0u) {
+            return false;
+        }
+        *out_payload_index = exposure->raster_payload_index;
+        return true;
+    }
+
+    std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
         std::size_t count = 0u;
         for (const Composition& composition : document.compositions) {
             for (const Layer& layer : composition.layers) {
-                if (layer.kind == LayerKind::Raster) {
-                    ++count;
+                if (!raster_layer_entry_is_valid(composition, layer)) {
+                    continue;
                 }
+                std::vector<std::uint32_t> payload_indices;
+                payload_indices.push_back(layer.payload_index);
+                const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
+                for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
+                    if (std::find(
+                            payload_indices.begin(),
+                            payload_indices.end(),
+                            exposure.raster_payload_index) == payload_indices.end()) {
+                        payload_indices.push_back(exposure.raster_payload_index);
+                    }
+                }
+                count += payload_indices.size();
             }
         }
         return count;
@@ -94,7 +150,7 @@ namespace AnimationAPP
     } // namespace
 
     Renderer::Renderer()
-        : m_compositionRenderer(&m_layerCompositePass) {}
+        : m_compositionRenderer(&m_layerCompositePass, &m_onionSkinPass) {}
 
     Renderer::~Renderer()
     {
@@ -135,6 +191,7 @@ namespace AnimationAPP
         IconLib::Shutdown();
 
         m_compositionRenderer.shutdown();
+        m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
     }
@@ -292,6 +349,7 @@ namespace AnimationAPP
         m_renderFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
+        m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
 
@@ -320,6 +378,9 @@ namespace AnimationAPP
 
         if (!m_layerCompositePass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
+        }
+        if (!m_onionSkinPass.recreate()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - onion skin pass recreation failed");
         }
         if (!m_presentPass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - present pass recreation failed");
@@ -495,11 +556,16 @@ namespace AnimationAPP
 
     Canvas* Renderer::findActiveCanvas()
     {
+        std::uint32_t active_payload_index = 0u;
+        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
+            return nullptr;
+        }
         const RasterLayerRuntimeState* state = find_raster_runtime_state(
             m_rasterLayerBindings,
             m_rasterLayerRuntimeStates,
             m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id);
+            m_projectDocument.active_layer_id,
+            active_payload_index);
         if (!state) {
             return nullptr;
         }
@@ -508,11 +574,16 @@ namespace AnimationAPP
 
     const Canvas* Renderer::findActiveCanvas() const
     {
+        std::uint32_t active_payload_index = 0u;
+        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
+            return nullptr;
+        }
         const RasterLayerRuntimeState* state = find_raster_runtime_state(
             m_rasterLayerBindings,
             m_rasterLayerRuntimeStates,
             m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id);
+            m_projectDocument.active_layer_id,
+            active_payload_index);
         if (!state) {
             return nullptr;
         }
@@ -546,10 +617,16 @@ namespace AnimationAPP
         Composition& composition = document.compositions[0];
         composition.width = settings.width;
         composition.height = settings.height;
+        composition.duration_frames = settings.duration_frames;
+        composition.active_frame.frame_index = 0;
+        composition.onion_skin.enabled = false;
         for (Layer& layer : composition.layers) {
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
+            layer.frame_range.start_frame = 0;
+            layer.frame_range.end_frame_exclusive =
+                static_cast<std::int64_t>(settings.duration_frames);
             if (layer.payload_index >= composition.raster_layers.size()) {
                 return false;
             }
@@ -559,6 +636,8 @@ namespace AnimationAPP
             }
             raster.width = settings.width;
             raster.height = settings.height;
+            raster.exposures.clear();
+            raster.exposures.push_back({0, layer.payload_index});
         }
 
         ProjectDocument previous_document = m_projectDocument;
@@ -593,6 +672,28 @@ namespace AnimationAPP
             m_frameDirty = previous_frame_dirty;
             return false;
         }
+        return true;
+    }
+
+    bool Renderer::setActiveFrame(FrameTime frame)
+    {
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition) {
+            return false;
+        }
+        if (!composition->set_active_frame(frame)) {
+            return false;
+        }
+        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+            return false;
+        }
+        m_isDrawing = false;
+        m_penDown = false;
+        m_penPressure = 1.0f;
+        m_smoothPressure = 1.0f;
+        m_frameDirty = true;
         return true;
     }
 
@@ -634,7 +735,8 @@ namespace AnimationAPP
                 renderer->m_rasterLayerBindings,
                 renderer->m_rasterLayerRuntimeStates,
                 composition_id,
-                layer_id);
+                layer_id,
+                layer->payload_index);
             if (!runtime) {
                 if (!renderer->rebuildRasterLayerRuntimeBindings()) {
                     return false;
@@ -643,7 +745,8 @@ namespace AnimationAPP
                     renderer->m_rasterLayerBindings,
                     renderer->m_rasterLayerRuntimeStates,
                     composition_id,
-                    layer_id);
+                    layer_id,
+                    layer->payload_index);
             }
             if (!runtime) {
                 return false;
@@ -775,7 +878,8 @@ namespace AnimationAPP
                 m_rasterLayerBindings,
                 m_rasterLayerRuntimeStates,
                 composition_id,
-                layer_id);
+                layer_id,
+                layer->payload_index);
             if (!runtime) {
                 if (!rebuildRasterLayerRuntimeBindings()) {
                     rollback();
@@ -785,7 +889,8 @@ namespace AnimationAPP
                     m_rasterLayerBindings,
                     m_rasterLayerRuntimeStates,
                     composition_id,
-                    layer_id);
+                    layer_id,
+                    layer->payload_index);
             }
             if (!runtime) {
                 rollback();
@@ -1060,6 +1165,10 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");
             return false;
         }
+        if (!m_onionSkinPass.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize onion skin pass");
+            return false;
+        }
         if (!m_presentPass.initialize()) {
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize present pass");
             return false;
@@ -1110,33 +1219,68 @@ namespace AnimationAPP
                     continue;
                 }
 
-                const RasterLayer& raster = composition.raster_layers[layer.payload_index];
+                const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
 
-                RasterLayerRuntimeState runtime_state;
-                runtime_state.width = raster.width;
-                runtime_state.height = raster.height;
-
-                const RasterLayerRuntimeState* old_state = find_raster_runtime_state(
-                    m_rasterLayerBindings,
-                    m_rasterLayerRuntimeStates,
-                    composition.id,
-                    layer.id);
-                if (old_state && old_state->canvas) {
-                    // Preserve already-painted content when binding table is rebuilt.
-                    const std::uint32_t old_index =
-                        static_cast<std::uint32_t>(old_state - m_rasterLayerRuntimeStates.data());
-                    runtime_state.canvas = std::move(m_rasterLayerRuntimeStates[old_index].canvas);
+                std::vector<std::uint32_t> payload_indices;
+                payload_indices.push_back(layer.payload_index);
+                for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
+                    if (exposure.raster_payload_index >= composition.raster_layers.size()) {
+                        ENGINE_LOG_ERROR(
+                            "Renderer::rebuildRasterLayerRuntimeBindings - exposure payload out of range (composition=%u layer=%u payload=%u)",
+                            composition.id,
+                            layer.id,
+                            exposure.raster_payload_index);
+                        return false;
+                    }
+                    if (std::find(
+                            payload_indices.begin(),
+                            payload_indices.end(),
+                            exposure.raster_payload_index) == payload_indices.end()) {
+                        payload_indices.push_back(exposure.raster_payload_index);
+                    }
                 }
 
-                const std::uint32_t runtime_index =
-                    static_cast<std::uint32_t>(rebuilt_runtime_states.size());
-                rebuilt_runtime_states.push_back(std::move(runtime_state));
+                for (const std::uint32_t payload_index : payload_indices) {
+                    const RasterLayer& raster = composition.raster_layers[payload_index];
+                    if (raster.layer_id != layer.id ||
+                        raster.width == 0u ||
+                        raster.height == 0u) {
+                        ENGINE_LOG_ERROR(
+                            "Renderer::rebuildRasterLayerRuntimeBindings - invalid raster payload binding (composition=%u layer=%u payload=%u)",
+                            composition.id,
+                            layer.id,
+                            payload_index);
+                        return false;
+                    }
 
-                RasterLayerBinding binding;
-                binding.composition_id = composition.id;
-                binding.layer_id = layer.id;
-                binding.runtime_index = runtime_index;
-                rebuilt_bindings.push_back(binding);
+                    RasterLayerRuntimeState runtime_state;
+                    runtime_state.width = raster.width;
+                    runtime_state.height = raster.height;
+
+                    const RasterLayerRuntimeState* old_state = find_raster_runtime_state(
+                        m_rasterLayerBindings,
+                        m_rasterLayerRuntimeStates,
+                        composition.id,
+                        layer.id,
+                        payload_index);
+                    if (old_state && old_state->canvas) {
+                        // Preserve already-painted content when binding table is rebuilt.
+                        const std::uint32_t old_index =
+                            static_cast<std::uint32_t>(old_state - m_rasterLayerRuntimeStates.data());
+                        runtime_state.canvas = std::move(m_rasterLayerRuntimeStates[old_index].canvas);
+                    }
+
+                    const std::uint32_t runtime_index =
+                        static_cast<std::uint32_t>(rebuilt_runtime_states.size());
+                    rebuilt_runtime_states.push_back(std::move(runtime_state));
+
+                    RasterLayerBinding binding;
+                    binding.composition_id = composition.id;
+                    binding.layer_id = layer.id;
+                    binding.payload_index = payload_index;
+                    binding.runtime_index = runtime_index;
+                    rebuilt_bindings.push_back(binding);
+                }
             }
         }
 
@@ -1148,7 +1292,7 @@ namespace AnimationAPP
     bool Renderer::ensureRasterLayerRuntimeForActiveLayer()
     {
         const std::size_t expected_binding_count =
-            count_raster_layer_entries(m_projectDocument);
+            count_raster_runtime_entries(m_projectDocument);
         if ((m_rasterLayerBindings.empty() ||
              m_rasterLayerBindings.size() != expected_binding_count) &&
             !rebuildRasterLayerRuntimeBindings()) {
@@ -1173,11 +1317,18 @@ namespace AnimationAPP
             }
         }
 
+        std::uint32_t active_payload_index = 0u;
+        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
+            ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - active frame exposure payload not found");
+            return false;
+        }
+
         RasterLayerRuntimeState* active_runtime = find_raster_runtime_state(
             m_rasterLayerBindings,
             m_rasterLayerRuntimeStates,
             m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id);
+            m_projectDocument.active_layer_id,
+            active_payload_index);
         if (!active_runtime) {
             if (!rebuildRasterLayerRuntimeBindings()) {
                 return false;
@@ -1186,7 +1337,8 @@ namespace AnimationAPP
                 m_rasterLayerBindings,
                 m_rasterLayerRuntimeStates,
                 m_projectDocument.active_composition_id,
-                m_projectDocument.active_layer_id);
+                m_projectDocument.active_layer_id,
+                active_payload_index);
             if (!active_runtime) {
                 ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - runtime binding missing after rebuild");
                 return false;
@@ -1253,6 +1405,15 @@ namespace AnimationAPP
         if (active_composition->width != settings.width ||
             active_composition->height != settings.height) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - composition size must match project settings");
+            return false;
+        }
+        if (active_composition->duration_frames == 0u) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - composition duration is invalid");
+            return false;
+        }
+        if (active_composition->active_frame.frame_index < 0 ||
+            active_composition->active_frame.frame_index >= static_cast<std::int64_t>(active_composition->duration_frames)) {
+            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active frame out of bounds");
             return false;
         }
         if (!find_layer_by_id(*active_composition, m_projectDocument.active_layer_id)) {

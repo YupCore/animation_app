@@ -315,3 +315,120 @@ Updated:
 - Brush runtime textures intentionally remain `shared_ptr` until loader/runtime resource ownership is narrowed in a later pass.
 - `Texture2DArray` still carries its older descriptor fields; it is not blocking phase 9 and can be cleaned when array targets become active production infrastructure.
 - Phase 9 is ready to build on this foundation, but frame/exposure selection policy should stay outside GL pass code. The onion-skin pass should composite resolved targets; it should not decide timeline semantics.
+
+## Phase 09 Onion Skin Foundation
+
+- Date: 2026-05-15
+- Scope: add frame/time primitives, active composition frame state, per-frame raster exposure mapping, and onion-skin compositing pass integration without timeline manager/cache/effects abstractions.
+- ABI impact: none. C ABI and Flutter/native bridge contracts unchanged.
+
+### Added Native Types And State
+
+- `FrameTime` (`EngineCore/include/project/frame_time.h`)
+- `FrameRange` (`EngineCore/include/project/frame_range.h`)
+- `RasterLayer::RasterFrameExposure` plus exposure list on canonical raster payload
+- `OnionSkinSettings` on `Composition`
+- `Composition::duration_frames`
+- `Composition::active_frame`
+- `Composition::set_active_frame(FrameTime)`
+
+### Added Native Rendering Pass
+
+- `OnionSkinPass`
+  - `EngineCore/include/rendering/onion_skin_pass.h`
+  - `EngineCore/src/rendering/onion_skin_pass.cpp`
+  - shader: `EngineCore/assets/shaders/onion_skin.frag`
+
+Responsibilities:
+- pass does only tinted/opacity compositing of already-resolved source targets
+- frame/exposure selection remains in composition/renderer logic, outside GL pass internals
+
+### Runtime Wiring Changes
+
+- `CompositionRenderer`
+  - now receives both `LayerCompositePass` and `OnionSkinPass`
+  - resolves active/adjacent exposures by `FrameTime`
+  - composites current frame raster first, then previous/next onion overlays with tint+opacity
+  - skips missing adjacent exposures (no nearest-frame fallback)
+- `Renderer`
+  - adds `setActiveFrame(FrameTime)` entrypoint
+  - raster runtime bindings now keyed by `(composition_id, layer_id, payload_index)`
+  - active canvas routing resolves current frame exposure payload explicitly
+  - runtime rebuild preserves existing canvases per payload key when possible
+- `Canvas`
+  - adds `getDisplayFramebuffer()` accessor for onion pass source compositing
+
+### Serialization / Topology Validation Updates
+
+- project/runtime structs now serialize:
+  - layer frame range
+  - composition duration/active frame/onion settings
+  - raster exposure list
+- `project_io` topology validation now enforces:
+  - composition active frame bounds
+  - valid half-open layer frame ranges
+  - non-empty exposure list on canonical raster payload
+  - exposure payload/frame bounds and layer-id consistency
+
+### Added / Updated Tests
+
+Added:
+- `EngineCore/tests/frame_time_test.cpp`
+- `EngineCore/tests/onion_skin_test.cpp`
+
+Updated:
+- `EngineCore/tests/gl_integration_test.cpp`
+  - `OnionSkinDisabledRendersCurrentFrameOnly`
+  - `OnionSkinOverlaysTintedFramesAndSkipsMissingExposure`
+- `EngineCore/tests/renderer_raster_layer_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+
+### Phase 09 Commands + Results
+
+1. Configure
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`
+- Result: pass
+
+2. Build
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"`
+- Result: pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests"`
+- Result: pass
+
+3. Tests
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- Result: pass (`106/106`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"`
+- Result: pass (`26/26`)
+
+### Phase 09 Exit Check
+
+- Native renderer resolves current + nearby frame raster exposures and composites onion overlays: yes
+- Single-frame painting path still works (existing brush/composition/present GL integration tests remain green): yes
+- Frame state remains separate from viewport/present sizing: yes
+
+### Phase 09 Verification Pass (Post-Implementation)
+
+- Date: 2026-05-15
+- Purpose: explicit gap/regression sweep against `docs/native_refactor_phase_09_onion_skin.md`.
+
+Fixes applied in verification pass:
+
+- Onion tint compositing corrected to alpha-mask tinting so black-source strokes still display onion color.
+  - updated: `EngineCore/assets/shaders/onion_skin.frag`
+- Removed stale const-cast path and duplicate lookup drift by adding const overloads for document/layer find helpers and using them in renderer/composition code.
+  - updated: `EngineCore/include/project/project_document.h`
+  - updated: `EngineCore/src/project/project_document.cpp`
+  - updated: `EngineCore/src/rendering/renderer.cpp`
+  - updated: `EngineCore/src/rendering/composition_renderer.cpp`
+- Added targeted GL regressions for phase-9 invariants:
+  - active-frame switch keeps composition output size stable
+  - onion tint works for black source content (alpha mask semantics)
+  - updated: `EngineCore/tests/gl_integration_test.cpp`
+
+Verification commands + results:
+
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"` → pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"` → pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` → pass (`108/108`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests && ctest --preset x64-debug-gl-tests --output-on-failure"` → pass (`28/28`)

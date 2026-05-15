@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (177): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (184): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (59): repo guidance and generated project index
@@ -35,15 +35,16 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (177)
-  - `assets/` (48)
+- `EngineCore/` (184)
+  - `assets/` (49)
     - `brush_resources/` (37)
-    - `shaders/` (7)
+    - `shaders/` (8)
       - `brush.frag`
       - `brush.vert`
       - `composite.frag`
       - `composite.vert`
       - `layer_composite.frag`
+      - `onion_skin.frag`
       - `present.frag`
       - `smudge_state.frag`
     - `textures/` (1)
@@ -51,8 +52,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `e) Marker Dry.xml`
     - `e)_Marker_Medium_(mypaint).myb`
     - `e)_Marker_Plain_(mypaint).myb`
-  - `include/` (46)
-    - `rendering/` (22)
+  - `include/` (49)
+    - `rendering/` (23)
       - `gl/` (10)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -68,6 +69,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `canvas.h`
       - `composition_renderer.h`
       - `layer_composite_pass.h`
+      - `onion_skin_pass.h`
       - `present_pass.h`
       - `raster_layer_runtime.h`
       - `raster_paint_pass.h`
@@ -75,7 +77,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `readback_buffer.h`
       - `render_debug.h`
       - `render_target_desc.h`
-      - `renderer.h`
+      - `...` (+0 dirs, +1 files)
     - `brush_engine/` (6)
       - `brush.h`
       - `brush_preset.h`
@@ -83,8 +85,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `parameter_curve.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
-    - `project/` (4)
+    - `project/` (6)
       - `composition.h`
+      - `frame_range.h`
+      - `frame_time.h`
       - `layer.h`
       - `project_document.h`
       - `project_settings.h`
@@ -107,8 +111,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (30)
-    - `rendering/` (17)
+  - `src/` (31)
+    - `rendering/` (18)
       - `gl/` (7)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -121,6 +125,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `canvas.cpp`
       - `composition_renderer.cpp`
       - `layer_composite_pass.cpp`
+      - `onion_skin_pass.cpp`
       - `present_pass.cpp`
       - `raster_paint_pass.cpp`
       - `raster_paint_targets.cpp`
@@ -146,7 +151,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (22)
+  - `tests/` (24)
     - `CMakeLists.txt`
     - `asset_uri_test.cpp`
     - `bridge_serialization_test.cpp`
@@ -158,8 +163,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `engine_project_create_test.cpp`
     - `engine_project_document_test.cpp`
     - `engine_status_test.cpp`
-    - `gl_error_stub.cpp`
-    - `...` (+0 dirs, +10 files)
+    - `frame_time_test.cpp`
+    - `...` (+0 dirs, +12 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`

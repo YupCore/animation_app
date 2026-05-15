@@ -7,6 +7,7 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
+#include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_layer_runtime.h"
 
@@ -71,6 +72,7 @@ public:
 
     Canvas* getCanvas();
     bool createProject(const ProjectSettings& settings);
+    bool setActiveFrame(FrameTime frame);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);
     bool saveActiveRasterLayerToFile(const std::string& path);
@@ -88,6 +90,7 @@ private:
     ProjectDocument m_projectDocument;
     Framebuffer m_renderFBO;
     LayerCompositePass m_layerCompositePass;
+    OnionSkinPass m_onionSkinPass;
     CompositionRenderer m_compositionRenderer;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;

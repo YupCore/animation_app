@@ -3,6 +3,7 @@
 #include "project/project_document.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_composite_pass.h"
+#include "rendering/onion_skin_pass.h"
 #include "rendering/raster_layer_runtime.h"
 
 #include <algorithm>
@@ -14,7 +15,9 @@ namespace AnimationAPP {
 
 class CompositionRenderer {
 public:
-    explicit CompositionRenderer(LayerCompositePass* layer_composite_pass);
+    CompositionRenderer(
+        LayerCompositePass* layer_composite_pass,
+        OnionSkinPass* onion_skin_pass);
 
     bool initialize();
     void shutdown();
@@ -29,12 +32,14 @@ public:
 
 private:
     LayerCompositePass* m_layer_composite_pass = nullptr;
+    OnionSkinPass* m_onion_skin_pass = nullptr;
     Framebuffer m_output;
 };
 
-inline bool buildLayerCompositeState(
+inline bool buildLayerCompositeStateForPayload(
     const Layer& layer,
     const Composition& composition,
+    std::uint32_t payload_index,
     LayerCompositeState* out_state) {
     if (!out_state) {
         return false;
@@ -42,11 +47,11 @@ inline bool buildLayerCompositeState(
     if (layer.kind != LayerKind::Raster) {
         return false;
     }
-    if (layer.payload_index >= composition.raster_layers.size()) {
+    if (payload_index >= composition.raster_layers.size()) {
         return false;
     }
 
-    const RasterLayer& raster = composition.raster_layers[layer.payload_index];
+    const RasterLayer& raster = composition.raster_layers[payload_index];
     if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
         return false;
     }
@@ -93,6 +98,17 @@ inline bool buildLayerCompositeState(
     }
     out_state->composition_to_layer = glm::inverse(layer_to_composition);
     return true;
+}
+
+inline bool buildLayerCompositeState(
+    const Layer& layer,
+    const Composition& composition,
+    LayerCompositeState* out_state) {
+    return buildLayerCompositeStateForPayload(
+        layer,
+        composition,
+        layer.payload_index,
+        out_state);
 }
 
 } // namespace AnimationAPP
