@@ -50,6 +50,7 @@ gtest_discover_tests(engine_core_tests)
 
 if(WIN32)
     add_executable(engine_gl_tests
+        frame_cache_test.cpp
         gl_integration_test.cpp
         gl_resource_lifecycle_test.cpp
         wgl_test_context.cpp
@@ -62,6 +63,7 @@ if(WIN32)
         ../src/rendering/gl/uniform_buffer.cpp
         ../src/rendering/gl/texture_array.cpp
         ../src/rendering/composition_renderer.cpp
+        ../src/rendering/frame_cache.cpp
         ../src/rendering/layer_composite_pass.cpp
         ../src/rendering/onion_skin_pass.cpp
         ../src/rendering/present_pass.cpp

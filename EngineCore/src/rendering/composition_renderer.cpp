@@ -6,11 +6,64 @@
 #include "rendering/render_target_desc.h"
 
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace AnimationAPP {
 
 namespace {
+
+std::uint32_t float_bits(float value) {
+    std::uint32_t bits = 0u;
+    static_assert(sizeof(bits) == sizeof(value), "float bit cast requires 32-bit float");
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
+    return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
+}
+
+std::uint64_t build_layer_stack_revision(const Composition& composition) {
+    std::uint64_t hash = 1469598103934665603ull;
+    hash = hash_combine(hash, static_cast<std::uint64_t>(composition.layers.size()));
+    for (const Layer& layer : composition.layers) {
+        hash = hash_combine(hash, layer.id);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(layer.kind));
+        hash = hash_combine(hash, layer.visible ? 1u : 0u);
+        hash = hash_combine(hash, float_bits(layer.opacity));
+        hash = hash_combine(hash, float_bits(layer.transform.position[0]));
+        hash = hash_combine(hash, float_bits(layer.transform.position[1]));
+        hash = hash_combine(hash, float_bits(layer.transform.scale[0]));
+        hash = hash_combine(hash, float_bits(layer.transform.scale[1]));
+        hash = hash_combine(hash, float_bits(layer.transform.rotation_radians));
+        hash = hash_combine(hash, float_bits(layer.transform.anchor[0]));
+        hash = hash_combine(hash, float_bits(layer.transform.anchor[1]));
+        hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.start_frame));
+        hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.end_frame_exclusive));
+        hash = hash_combine(hash, layer.payload_index);
+        hash = hash_combine(hash, layer.render_revision);
+    }
+    return hash;
+}
+
+std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
+    std::uint64_t hash = 1469598103934665603ull;
+    hash = hash_combine(hash, settings.enabled ? 1u : 0u);
+    hash = hash_combine(hash, settings.previous_count);
+    hash = hash_combine(hash, settings.next_count);
+    hash = hash_combine(hash, float_bits(settings.previous_opacity));
+    hash = hash_combine(hash, float_bits(settings.next_opacity));
+    hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[0]));
+    hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[1]));
+    hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[2]));
+    hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[3]));
+    hash = hash_combine(hash, float_bits(settings.next_tint_rgba[0]));
+    hash = hash_combine(hash, float_bits(settings.next_tint_rgba[1]));
+    hash = hash_combine(hash, float_bits(settings.next_tint_rgba[2]));
+    hash = hash_combine(hash, float_bits(settings.next_tint_rgba[3]));
+    return hash;
+}
 
 bool resolve_payload_index_for_frame(
     const Composition& composition,
@@ -120,11 +173,13 @@ bool CompositionRenderer::initialize() {
         ENGINE_LOG_ERROR("CompositionRenderer::initialize - onion skin pass missing");
         return false;
     }
+    m_current_output = nullptr;
     return true;
 }
 
 void CompositionRenderer::shutdown() {
     m_output.destroy();
+    m_current_output = nullptr;
 }
 
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
@@ -146,10 +201,6 @@ bool CompositionRenderer::renderComposition(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     const RasterLayerRuntimeLookup& runtime_lookup) {
-    if (!m_layer_composite_pass || !m_onion_skin_pass) {
-        return false;
-    }
-
     const Composition* composition = find_composition_by_id(document, composition_id);
     if (!composition) {
         ENGINE_LOG_ERROR(
@@ -163,32 +214,118 @@ bool CompositionRenderer::renderComposition(
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - failed to ensure output size");
         return false;
     }
+    if (!renderCompositionToTarget(
+            document,
+            *composition,
+            runtime_lookup,
+            m_output)) {
+        return false;
+    }
+    m_current_output = &m_output;
+    return true;
+}
+
+bool CompositionRenderer::renderWithCache(
+    FrameCache* cache,
+    const CompositionRenderRequest& request) {
+    if (!request.document || !request.runtime_lookup) {
+        return false;
+    }
+    if (!cache) {
+        return renderComposition(
+            *request.document,
+            request.composition_id,
+            *request.runtime_lookup);
+    }
+
+    const Composition* composition =
+        find_composition_by_id(*request.document, request.composition_id);
+    if (!composition) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderWithCache - composition %u not found",
+            request.composition_id);
+        return false;
+    }
+    if (composition->width == 0u || composition->height == 0u) {
+        return false;
+    }
+
+    FrameCacheKey key;
+    key.composition_id = composition->id;
+    key.frame_index = composition->active_frame.frame_index;
+    key.output_width = composition->width;
+    key.output_height = composition->height;
+    key.quality_tier = request.quality_tier;
+    key.composition_revision = composition->render_revision;
+    key.layer_stack_revision = build_layer_stack_revision(*composition);
+    key.onion_skin_revision = build_onion_skin_revision(composition->onion_skin);
+
+    Framebuffer* cached = cache->find(key);
+    if (cached) {
+        m_current_output = cached;
+        return true;
+    }
+
+    Framebuffer* write_target = cache->acquireWriteTarget(
+        key,
+        static_cast<int>(composition->width),
+        static_cast<int>(composition->height));
+    if (!write_target) {
+        return renderComposition(
+            *request.document,
+            request.composition_id,
+            *request.runtime_lookup);
+    }
+
+    if (!renderCompositionToTarget(
+            *request.document,
+            *composition,
+            *request.runtime_lookup,
+            *write_target)) {
+        return false;
+    }
+    cache->markFilled(key);
+    m_current_output = write_target;
+    return true;
+}
+
+bool CompositionRenderer::renderCompositionToTarget(
+    const ProjectDocument& document,
+    const Composition& composition,
+    const RasterLayerRuntimeLookup& runtime_lookup,
+    Framebuffer& output_target) {
+    if (!m_layer_composite_pass || !m_onion_skin_pass) {
+        return false;
+    }
+    if (!output_target.isValid()) {
+        return false;
+    }
 
     const auto& bg = document.settings.bg_rgba;
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] CompositionRenderer::render composition=%u size=%ux%u layers=%zu raster_payloads=%zu output_fbo=%u output_size=%dx%d bg=(%.3f,%.3f,%.3f,%.3f)",
-            composition->id,
-            composition->width,
-            composition->height,
-            composition->layers.size(),
-            composition->raster_layers.size(),
-            m_output.getID(),
-            m_output.getWidth(),
-            m_output.getHeight(),
+            composition.id,
+            composition.width,
+            composition.height,
+            composition.layers.size(),
+            composition.raster_layers.size(),
+            output_target.getID(),
+            output_target.getWidth(),
+            output_target.getHeight(),
             bg[0],
             bg[1],
             bg[2],
             bg[3]);
     }
     m_layer_composite_pass->beginCompositionTarget(
-        m_output,
+        output_target,
         glm::vec4(bg[0], bg[1], bg[2], bg[3]));
 
     std::vector<std::uint32_t> previous_payloads;
     std::vector<std::uint32_t> next_payloads;
 
-    for (const Layer& layer : composition->layers) {
+    for (const Layer& layer : composition.layers) {
         if (!layer.visible || layer.opacity <= 0.0f || layer.kind != LayerKind::Raster) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
@@ -203,21 +340,21 @@ bool CompositionRenderer::renderComposition(
 
         std::uint32_t current_payload_index = 0u;
         if (!resolve_payload_index_for_frame(
-                *composition,
+                composition,
                 layer,
-                composition->active_frame,
+                composition.active_frame,
                 &current_payload_index)) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - missing active frame payload for layer %u frame=%lld",
                 layer.id,
-                static_cast<long long>(composition->active_frame.frame_index));
+                static_cast<long long>(composition.active_frame.frame_index));
             return false;
         }
 
         LayerCompositeState state;
         if (!buildLayerCompositeStateForPayload(
                 layer,
-                *composition,
+                composition,
                 current_payload_index,
                 &state)) {
             ENGINE_LOG_ERROR(
@@ -227,7 +364,7 @@ bool CompositionRenderer::renderComposition(
         }
 
         const RasterLayerRuntimeState* runtime =
-            runtime_lookup.find(composition->id, layer.id, current_payload_index);
+            runtime_lookup.find(composition.id, layer.id, current_payload_index);
         if (render_debug_enabled()) {
             ENGINE_LOG(
                 "[render.debug] CompositionRenderer::render layer=%u payload=%u opacity=%.3f "
@@ -245,7 +382,7 @@ bool CompositionRenderer::renderComposition(
         if (!runtime || !runtime->canvas || !runtime->canvas->isValid()) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - missing raster runtime for composition=%u layer=%u",
-                composition->id,
+                composition.id,
                 layer.id);
             return false;
         }
@@ -254,7 +391,7 @@ bool CompositionRenderer::renderComposition(
             runtime->height != state.source_height) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - runtime size mismatch for composition=%u layer=%u",
-                composition->id,
+                composition.id,
                 layer.id);
             return false;
         }
@@ -266,7 +403,7 @@ bool CompositionRenderer::renderComposition(
                 label,
                 sizeof(label),
                 "composition=%u layer=%u source",
-                composition->id,
+                composition.id,
                 layer.id);
             render_debug_log_texture_summary(
                 label,
@@ -277,7 +414,7 @@ bool CompositionRenderer::renderComposition(
         if (!m_layer_composite_pass->compositeRasterLayer(
                 state,
                 layer_texture,
-                m_output)) {
+                output_target)) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - composite failed for layer %u",
                 layer.id);
@@ -285,20 +422,20 @@ bool CompositionRenderer::renderComposition(
         }
 
         collect_onion_payloads(
-            *composition,
+            composition,
             layer,
-            composition->onion_skin,
+            composition.onion_skin,
             &previous_payloads,
             &next_payloads);
 
         const glm::vec4 previous_tint(
-            composition->onion_skin.previous_tint_rgba[0],
-            composition->onion_skin.previous_tint_rgba[1],
-            composition->onion_skin.previous_tint_rgba[2],
-            composition->onion_skin.previous_tint_rgba[3]);
+            composition.onion_skin.previous_tint_rgba[0],
+            composition.onion_skin.previous_tint_rgba[1],
+            composition.onion_skin.previous_tint_rgba[2],
+            composition.onion_skin.previous_tint_rgba[3]);
         for (const std::uint32_t payload_index : previous_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(composition->id, layer.id, payload_index);
+                runtime_lookup.find(composition.id, layer.id, payload_index);
             if (!overlay_runtime || !overlay_runtime->canvas || !overlay_runtime->canvas->isValid()) {
                 continue;
             }
@@ -309,9 +446,9 @@ bool CompositionRenderer::renderComposition(
             }
             if (!m_onion_skin_pass->compositeTinted(
                     *overlay_source,
-                    m_output,
+                    output_target,
                     previous_tint,
-                    composition->onion_skin.previous_opacity)) {
+                    composition.onion_skin.previous_opacity)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - previous onion composite failed for layer %u payload=%u",
                     layer.id,
@@ -321,13 +458,13 @@ bool CompositionRenderer::renderComposition(
         }
 
         const glm::vec4 next_tint(
-            composition->onion_skin.next_tint_rgba[0],
-            composition->onion_skin.next_tint_rgba[1],
-            composition->onion_skin.next_tint_rgba[2],
-            composition->onion_skin.next_tint_rgba[3]);
+            composition.onion_skin.next_tint_rgba[0],
+            composition.onion_skin.next_tint_rgba[1],
+            composition.onion_skin.next_tint_rgba[2],
+            composition.onion_skin.next_tint_rgba[3]);
         for (const std::uint32_t payload_index : next_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(composition->id, layer.id, payload_index);
+                runtime_lookup.find(composition.id, layer.id, payload_index);
             if (!overlay_runtime || !overlay_runtime->canvas || !overlay_runtime->canvas->isValid()) {
                 continue;
             }
@@ -338,9 +475,9 @@ bool CompositionRenderer::renderComposition(
             }
             if (!m_onion_skin_pass->compositeTinted(
                     *overlay_source,
-                    m_output,
+                    output_target,
                     next_tint,
-                    composition->onion_skin.next_opacity)) {
+                    composition.onion_skin.next_opacity)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - next onion composite failed for layer %u payload=%u",
                     layer.id,
@@ -355,14 +492,14 @@ bool CompositionRenderer::renderComposition(
                 label,
                 sizeof(label),
                 "composition=%u after-layer=%u output",
-                composition->id,
+                composition.id,
                 layer.id);
-            const Texture2D* output_texture = m_output.getColorTexture();
+            const Texture2D* output_texture = output_target.getColorTexture();
             render_debug_log_texture_summary(
                 label,
                 output_texture ? output_texture->getID() : 0u,
-                m_output.getWidth(),
-                m_output.getHeight());
+                output_target.getWidth(),
+                output_target.getHeight());
         }
     }
 
@@ -371,10 +508,10 @@ bool CompositionRenderer::renderComposition(
 }
 
 const Framebuffer* CompositionRenderer::currentOutput() const {
-    if (!m_output.isValid()) {
+    if (!m_current_output || !m_current_output->isValid()) {
         return nullptr;
     }
-    return &m_output;
+    return m_current_output;
 }
 
 } // namespace AnimationAPP

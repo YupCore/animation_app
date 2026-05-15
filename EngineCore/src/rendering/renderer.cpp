@@ -191,6 +191,7 @@ namespace AnimationAPP
         IconLib::Shutdown();
 
         m_compositionRenderer.shutdown();
+        m_frameCache.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
@@ -349,6 +350,7 @@ namespace AnimationAPP
         m_renderFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
+        m_frameCache.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
@@ -387,6 +389,9 @@ namespace AnimationAPP
         }
         if (!m_compositionRenderer.initialize()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - composition renderer initialization failed");
+        }
+        if (!m_frameCache.initialize(m_frameCacheConfig)) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - frame cache initialization failed");
         }
 
         setViewport(0, 0, m_viewportWidth, m_viewportHeight);
@@ -496,6 +501,18 @@ namespace AnimationAPP
         m_frameDirty = true;
     }
 
+    void Renderer::invalidateActiveCompositionFrameCache()
+    {
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition) {
+            m_frameCache.invalidateAll();
+            return;
+        }
+        m_frameCache.invalidateComposition(composition->id);
+    }
+
     bool Renderer::renderActiveCompositionFrame()
     {
         if (!m_renderFBO.isValid()) {
@@ -512,15 +529,34 @@ namespace AnimationAPP
                 m_projectDocument.active_layer_id);
         }
 
+        m_frameCache.beginFrameTick();
         const RasterLayerRuntimeLookup lookup = build_runtime_lookup(
             m_rasterLayerBindings,
             m_rasterLayerRuntimeStates);
-        if (!m_compositionRenderer.renderComposition(
-                m_projectDocument,
-                m_projectDocument.active_composition_id,
-                lookup)) {
-            ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition render failed");
-            return false;
+        const Canvas* active_canvas = findActiveCanvas();
+        const bool bypass_cache_for_live_edit =
+            active_canvas &&
+            (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
+
+        if (bypass_cache_for_live_edit) {
+            // Live-edit frames must reflect current stroke evolution; render directly.
+            if (!m_compositionRenderer.renderComposition(
+                    m_projectDocument,
+                    m_projectDocument.active_composition_id,
+                    lookup)) {
+                ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - live composition render failed");
+                return false;
+            }
+        } else {
+            CompositionRenderRequest request;
+            request.document = &m_projectDocument;
+            request.composition_id = m_projectDocument.active_composition_id;
+            request.runtime_lookup = &lookup;
+            request.quality_tier = 0u;
+            if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
+                ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition render failed");
+                return false;
+            }
         }
 
         const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
@@ -620,10 +656,12 @@ namespace AnimationAPP
         composition.duration_frames = settings.duration_frames;
         composition.active_frame.frame_index = 0;
         composition.onion_skin.enabled = false;
+        composition.render_revision = 1u;
         for (Layer& layer : composition.layers) {
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
+            layer.render_revision = 1u;
             layer.frame_range.start_frame = 0;
             layer.frame_range.end_frame_exclusive =
                 static_cast<std::int64_t>(settings.duration_frames);
@@ -672,6 +710,7 @@ namespace AnimationAPP
             m_frameDirty = previous_frame_dirty;
             return false;
         }
+        m_frameCache.invalidateAll();
         return true;
     }
 
@@ -937,6 +976,7 @@ namespace AnimationAPP
             return false;
         }
 
+        m_frameCache.invalidateAll();
         m_frameDirty = true;
         return true;
     }
@@ -1092,6 +1132,19 @@ namespace AnimationAPP
             m_penPressure   = 1.0f;
             if (m_isDrawing) {
                 active_canvas->endStroke();
+                Composition* composition = find_composition_by_id(
+                    m_projectDocument,
+                    m_projectDocument.active_composition_id);
+                if (composition) {
+                    Layer* layer = find_layer_by_id(
+                        *composition,
+                        m_projectDocument.active_layer_id);
+                    if (layer) {
+                        ++layer->render_revision;
+                    }
+                    ++composition->render_revision;
+                }
+                invalidateActiveCompositionFrameCache();
                 m_frameDirty = true;
                 m_isDrawing = false;
                 if (render_debug_enabled()) {
@@ -1175,6 +1228,10 @@ namespace AnimationAPP
         }
         if (!m_compositionRenderer.initialize()) {
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize composition renderer");
+            return false;
+        }
+        if (!m_frameCache.initialize(m_frameCacheConfig)) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize frame cache");
             return false;
         }
 

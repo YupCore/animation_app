@@ -4,6 +4,7 @@
 #include "project/project_document.h"
 #include "rendering/canvas.h"
 #include "rendering/composition_renderer.h"
+#include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
@@ -77,6 +78,7 @@ public:
     bool loadProjectFromFile(const std::string& path);
     bool saveActiveRasterLayerToFile(const std::string& path);
     bool loadActiveRasterLayerFromFile(const std::string& path);
+    void invalidateActiveCompositionFrameCache();
 
 private:
     int m_viewportWidth  = 0;
@@ -92,6 +94,8 @@ private:
     LayerCompositePass m_layerCompositePass;
     OnionSkinPass m_onionSkinPass;
     CompositionRenderer m_compositionRenderer;
+    FrameCache m_frameCache;
+    FrameCacheConfig m_frameCacheConfig{8u, 64u};
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
 

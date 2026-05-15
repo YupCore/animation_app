@@ -25,6 +25,7 @@ ProjectDocument make_default_project_document() {
   composition.height = document.settings.height;
   composition.duration_frames = document.settings.duration_frames;
   composition.active_frame.frame_index = 0;
+  composition.render_revision = 1u;
 
   Layer layer;
   layer.id = kDefaultLayerId;
@@ -36,6 +37,7 @@ ProjectDocument make_default_project_document() {
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(document.settings.duration_frames);
   layer.payload_index = 0u;
+  layer.render_revision = 1u;
 
   RasterLayer raster_layer;
   raster_layer.layer_id = kDefaultLayerId;

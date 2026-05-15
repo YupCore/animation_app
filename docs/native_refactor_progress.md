@@ -432,3 +432,100 @@ Verification commands + results:
 - `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"` → pass
 - `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` → pass (`108/108`)
 - `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests && ctest --preset x64-debug-gl-tests --output-on-failure"` → pass (`28/28`)
+
+## Phase 10 Frame Cache Foundation
+
+- Date: 2026-05-15
+- Scope: bounded composition-preview frame cache with explicit keying, deterministic eviction, and explicit renderer invalidation entrypoints.
+- ABI impact: none. C ABI and Flutter/native bridge contracts unchanged.
+
+### Added Native Types
+
+- `FrameCacheKey`
+- `FrameCacheEntry`
+- `FrameCacheConfig`
+- `FrameCache`
+- `CompositionRenderRequest`
+- `Composition::render_revision`
+- `Layer::render_revision`
+
+### Runtime Wiring Changes
+
+- Added cache module:
+  - `EngineCore/include/rendering/frame_cache.h`
+  - `EngineCore/src/rendering/frame_cache.cpp`
+- `CompositionRenderer`
+  - added `renderWithCache(FrameCache*, const CompositionRenderRequest&)`
+  - cache key includes composition id, frame index, output size, quality tier, composition revision, layer-stack revision hash, onion-skin revision hash
+  - non-cache `renderComposition(...)` remains as fallback
+- `Renderer`
+  - now owns and initializes bounded `FrameCache`
+  - `renderActiveCompositionFrame` now uses cache-aware composition render request
+  - added explicit `invalidateActiveCompositionFrameCache()`
+  - stroke commit (`pointer up/cancel` after active draw) increments layer/composition render revisions and invalidates active composition cache
+  - project create/load success paths invalidate cache
+- Default document bootstrap now starts composition/layer render revisions at `1`.
+
+### Added / Updated Tests
+
+Added:
+- `EngineCore/tests/frame_cache_test.cpp`
+  - exact-key hit
+  - frame mismatch miss
+  - composition revision mismatch miss
+  - layer revision mismatch miss
+  - bounded LRU eviction
+  - composition-only invalidation
+
+Updated:
+- `EngineCore/tests/gl_integration_test.cpp`
+  - unchanged-frame cache hit reuse
+  - invalidation-triggered rerender after layer content change
+  - present/readback remains valid with cached composition output
+- `EngineCore/tests/CMakeLists.txt`
+  - includes new cache test and cache translation unit in GL test target
+
+### Phase 10 Commands + Results
+
+1. Configure
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`
+- Result: pass
+
+2. Build
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build D:\source\animation_app\EngineCore\out\build\x64-debug-tests"`
+- Result: pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"`
+- Result: pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-gl-tests"`
+- Result: pass
+
+3. Tests
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- Result: pass (`119/119`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"`
+- Result: pass (`31/31`)
+
+### Phase 10 Exit Check
+
+- Unchanged frame renders reuse cached composition output: yes
+- Dirty stroke edits invalidate and rerender affected composition cache entries: yes
+- Cache behavior bounded and deterministic: yes
+- Core and GL presets pass on Windows/MSVC: yes
+
+### Phase 10 Verification Pass (Post-Implementation)
+
+- Date: 2026-05-15
+- Purpose: explicit implementation-gap/regression sweep against `docs/native_refactor_phase_10_frame_cache.md`.
+
+Findings and fixes applied:
+
+- Fixed live-stroke cache staleness regression.
+  - Issue: renderer revisions were bumped on stroke commit only, so in-progress stroke frames could reuse stale cached composition output.
+  - Fix: bypass frame-cache path during live canvas mutation (`isDrawing()` or `needsContinuousRendering()`), render composition directly for those frames.
+  - updated: `EngineCore/src/rendering/renderer.cpp`
+
+Verification commands + results:
+
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build D:\source\animation_app\EngineCore\out\build\x64-debug-tests"` → transient `LNK1168` lock on `engine_core_tests.exe`, rerun `ctest` after lock cleared
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` → pass (`119/119`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"` → pass (`31/31`)

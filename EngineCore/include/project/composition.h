@@ -45,6 +45,7 @@ struct Composition {
   std::uint32_t duration_frames = 1u;
   FrameTime active_frame;
   OnionSkinSettings onion_skin;
+  std::uint64_t render_revision = 0u;
   std::vector<Layer> layers;
   std::vector<RasterLayer> raster_layers;
 
@@ -69,6 +70,7 @@ struct Composition {
         self.duration_frames,
         self.active_frame.frame_index,
         self.onion_skin,
+        self.render_revision,
         self.layers,
         self.raster_layers);
   }

@@ -7,6 +7,7 @@
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/canvas.h"
+#include "rendering/frame_cache.h"
 #include "io/project_io.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
@@ -1763,6 +1764,295 @@ TEST_F(WglOpenGLFixture, CompositionRendererSkipsInvisibleLayersWithoutRuntime) 
         document,
         document.active_composition_id,
         lookup));
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 8;
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+
+    composition->width = kSize;
+    composition->height = kSize;
+    composition->duration_frames = 1u;
+    composition->onion_skin.enabled = false;
+    composition->raster_layers[0].width = kSize;
+    composition->raster_layers[0].height = kSize;
+    composition->raster_layers[0].layer_id = layer->id;
+    composition->raster_layers[0].exposures.clear();
+    composition->raster_layers[0].exposures.push_back({0, 0u});
+
+    auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        EXPECT_TRUE(canvas->initialize(kSize, kSize));
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        for (int i = 0; i < kSize * kSize; ++i) {
+            const std::size_t index = static_cast<std::size_t>(i) * 4u;
+            pixels[index + 0] = r;
+            pixels[index + 1] = g;
+            pixels[index + 2] = b;
+            pixels[index + 3] = 255u;
+        }
+        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        return canvas;
+    };
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
+    runtime_states[0].width = kSize;
+    runtime_states[0].height = kSize;
+    runtime_states[0].canvas = make_canvas(255u, 0u, 0u);
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = document.active_composition_id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    const std::vector<unsigned char> first_pixel =
+        readTexturePixel(first_output->getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(first_pixel.size(), 4u);
+    EXPECT_GT(first_pixel[0], 240u);
+    EXPECT_LT(first_pixel[1], 20u);
+    EXPECT_LT(first_pixel[2], 20u);
+
+    runtime_states[0].canvas = make_canvas(0u, 255u, 0u);
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    const std::vector<unsigned char> second_pixel =
+        readTexturePixel(second_output->getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(second_pixel.size(), 4u);
+    EXPECT_GT(second_pixel[0], 240u);
+    EXPECT_LT(second_pixel[1], 20u);
+    EXPECT_LT(second_pixel[2], 20u);
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLayer) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 8;
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+
+    composition->width = kSize;
+    composition->height = kSize;
+    composition->duration_frames = 1u;
+    composition->onion_skin.enabled = false;
+    composition->raster_layers[0].width = kSize;
+    composition->raster_layers[0].height = kSize;
+    composition->raster_layers[0].layer_id = layer->id;
+    composition->raster_layers[0].exposures.clear();
+    composition->raster_layers[0].exposures.push_back({0, 0u});
+
+    auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        EXPECT_TRUE(canvas->initialize(kSize, kSize));
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        for (int i = 0; i < kSize * kSize; ++i) {
+            const std::size_t index = static_cast<std::size_t>(i) * 4u;
+            pixels[index + 0] = r;
+            pixels[index + 1] = g;
+            pixels[index + 2] = b;
+            pixels[index + 3] = 255u;
+        }
+        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        return canvas;
+    };
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
+    runtime_states[0].width = kSize;
+    runtime_states[0].height = kSize;
+    runtime_states[0].canvas = make_canvas(255u, 0u, 0u);
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = document.active_composition_id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+
+    runtime_states[0].canvas = make_canvas(0u, 255u, 0u);
+    cache.invalidateLayer(document.active_composition_id, document.active_layer_id);
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
+    ASSERT_NE(output, nullptr);
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(output->getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 20u);
+    EXPECT_GT(pixel[1], 240u);
+    EXPECT_LT(pixel[2], 20u);
+}
+
+TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 8;
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+
+    composition->width = kSize;
+    composition->height = kSize;
+    composition->duration_frames = 1u;
+    composition->onion_skin.enabled = false;
+    composition->raster_layers[0].width = kSize;
+    composition->raster_layers[0].height = kSize;
+    composition->raster_layers[0].layer_id = layer->id;
+    composition->raster_layers[0].exposures.clear();
+    composition->raster_layers[0].exposures.push_back({0, 0u});
+
+    auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        EXPECT_TRUE(canvas->initialize(kSize, kSize));
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        for (int i = 0; i < kSize * kSize; ++i) {
+            const std::size_t index = static_cast<std::size_t>(i) * 4u;
+            pixels[index + 0] = r;
+            pixels[index + 1] = g;
+            pixels[index + 2] = b;
+            pixels[index + 3] = 255u;
+        }
+        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        return canvas;
+    };
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
+    runtime_states[0].width = kSize;
+    runtime_states[0].height = kSize;
+    runtime_states[0].canvas = make_canvas(255u, 0u, 0u);
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+    AnimationAPP::PresentPass present_pass;
+    ASSERT_TRUE(present_pass.initialize());
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "phase10_cache_present_output",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = document.active_composition_id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_composition = composition_renderer.currentOutput();
+    ASSERT_NE(first_composition, nullptr);
+    ASSERT_TRUE(present_pass.presentToOutput(*first_composition, output));
+    std::vector<unsigned char> first_pixel =
+        readTexturePixel(output.getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(first_pixel.size(), 4u);
+    EXPECT_GT(first_pixel[0], 240u);
+    EXPECT_LT(first_pixel[1], 20u);
+    EXPECT_LT(first_pixel[2], 20u);
+
+    runtime_states[0].canvas = make_canvas(0u, 255u, 0u);
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* cached_composition = composition_renderer.currentOutput();
+    ASSERT_NE(cached_composition, nullptr);
+    ASSERT_TRUE(present_pass.presentToOutput(*cached_composition, output));
+    std::vector<unsigned char> cached_pixel =
+        readTexturePixel(output.getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(cached_pixel.size(), 4u);
+    EXPECT_GT(cached_pixel[0], 240u);
+    EXPECT_LT(cached_pixel[1], 20u);
+    EXPECT_LT(cached_pixel[2], 20u);
 }
 
 TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {

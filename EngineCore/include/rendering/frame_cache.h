@@ -1,0 +1,68 @@
+#pragma once
+
+#include "rendering/gl/framebuffer.h"
+
+#include <cstdint>
+#include <vector>
+
+namespace AnimationAPP {
+
+struct FrameCacheKey {
+    std::uint32_t composition_id = 0u;
+    std::int64_t frame_index = 0;
+    std::uint32_t output_width = 0u;
+    std::uint32_t output_height = 0u;
+    std::uint32_t quality_tier = 0u;
+    std::uint64_t composition_revision = 0u;
+    std::uint64_t layer_stack_revision = 0u;
+    std::uint64_t onion_skin_revision = 0u;
+
+    bool operator==(const FrameCacheKey& other) const {
+        return composition_id == other.composition_id &&
+               frame_index == other.frame_index &&
+               output_width == other.output_width &&
+               output_height == other.output_height &&
+               quality_tier == other.quality_tier &&
+               composition_revision == other.composition_revision &&
+               layer_stack_revision == other.layer_stack_revision &&
+               onion_skin_revision == other.onion_skin_revision;
+    }
+};
+
+struct FrameCacheEntry {
+    FrameCacheKey key;
+    Framebuffer target;
+    std::uint64_t last_use_tick = 0u;
+    bool valid = false;
+};
+
+struct FrameCacheConfig {
+    std::uint32_t max_entries = 0u;
+    std::uint32_t max_megapixels_per_entry = 0u;
+};
+
+class FrameCache {
+public:
+    bool initialize(const FrameCacheConfig& config);
+    void shutdown();
+
+    Framebuffer* find(const FrameCacheKey& key);
+    Framebuffer* acquireWriteTarget(const FrameCacheKey& key, int width, int height);
+    void markFilled(const FrameCacheKey& key);
+
+    void invalidateComposition(std::uint32_t composition_id);
+    void invalidateLayer(std::uint32_t composition_id, std::uint32_t layer_id);
+    void invalidateAll();
+
+    void beginFrameTick();
+
+private:
+    bool ensureTarget(FrameCacheEntry& entry, int width, int height);
+
+    FrameCacheConfig m_config;
+    std::vector<FrameCacheEntry> m_entries;
+    std::uint64_t m_current_tick = 1u;
+    bool m_initialized = false;
+};
+
+} // namespace AnimationAPP

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "project/project_document.h"
+#include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
@@ -12,6 +13,13 @@
 #include <limits>
 
 namespace AnimationAPP {
+
+struct CompositionRenderRequest {
+    const ProjectDocument* document = nullptr;
+    std::uint32_t composition_id = 0u;
+    const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
+    std::uint32_t quality_tier = 0u;
+};
 
 class CompositionRenderer {
 public:
@@ -27,13 +35,23 @@ public:
         const ProjectDocument& document,
         std::uint32_t composition_id,
         const RasterLayerRuntimeLookup& runtime_lookup);
+    bool renderWithCache(
+        FrameCache* cache,
+        const CompositionRenderRequest& request);
 
     const Framebuffer* currentOutput() const;
 
 private:
+    bool renderCompositionToTarget(
+        const ProjectDocument& document,
+        const Composition& composition,
+        const RasterLayerRuntimeLookup& runtime_lookup,
+        Framebuffer& output_target);
+
     LayerCompositePass* m_layer_composite_pass = nullptr;
     OnionSkinPass* m_onion_skin_pass = nullptr;
     Framebuffer m_output;
+    const Framebuffer* m_current_output = nullptr;
 };
 
 inline bool buildLayerCompositeStateForPayload(
