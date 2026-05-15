@@ -1,515 +1,492 @@
 #include "io/animated_brush_tip_loader.h"
+
+#include "platform/log.h"
 #include "utils/utilities.h"
 #include "utils/zip_util.h"
-#include "platform/log.h"
+
 #include <stb_image.h>
-#include <sstream>
+
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
+#include <sstream>
 
 namespace AnimationAPP {
 
-    uint32_t AnimatedBrushTipLoader::readBE32(const uint8_t* data) {
-        return (static_cast<uint32_t>(data[0]) << 24) |
-            (static_cast<uint32_t>(data[1]) << 16) |
-            (static_cast<uint32_t>(data[2]) << 8) |
-            static_cast<uint32_t>(data[3]);
+uint32_t AnimatedBrushTipLoader::readBE32(const uint8_t* data) {
+    return (static_cast<uint32_t>(data[0]) << 24) |
+           (static_cast<uint32_t>(data[1]) << 16) |
+           (static_cast<uint32_t>(data[2]) << 8) | static_cast<uint32_t>(data[3]);
+}
+
+LayerSelectionMode AnimatedBrushTipLoader::parseSelectionMode(const std::string& mode) {
+    if (mode == "random") {
+        return LayerSelectionMode::Random;
+    }
+    if (mode == "incremental" || mode == "constant") {
+        return LayerSelectionMode::Incremental;
+    }
+    if (mode == "pressure") {
+        return LayerSelectionMode::Pressure;
+    }
+    if (mode == "velocity") {
+        return LayerSelectionMode::Velocity;
+    }
+    if (mode == "angular") {
+        return LayerSelectionMode::Angular;
+    }
+    return LayerSelectionMode::Random;
+}
+
+bool AnimatedBrushTipLoader::parseGIHHeader(const std::string& line2,
+                                            int& outCells,
+                                            int& outCellWidth,
+                                            int& outCellHeight,
+                                            float& outSpacing,
+                                            std::vector<GIHDimensionInfo>& outDims) {
+    outCells = 0;
+    outCellWidth = 128;
+    outCellHeight = 128;
+    outSpacing = 0.25f;
+    outDims.clear();
+    outDims.resize(1);
+    outDims[0].rank = 0;
+    outDims[0].selection = LayerSelectionMode::Random;
+
+    std::istringstream iss(line2);
+    std::string token;
+
+    if (iss >> token) {
+        try {
+            outCells = std::stoi(token);
+        } catch (...) {
+        }
     }
 
-    LayerSelectionMode AnimatedBrushTipLoader::parseSelectionMode(const std::string& mode) {
-        if (mode == "random") return LayerSelectionMode::Random;
-        if (mode == "incremental" || mode == "constant") return LayerSelectionMode::Incremental;
-        if (mode == "pressure") return LayerSelectionMode::Pressure;
-        if (mode == "velocity") return LayerSelectionMode::Velocity;
-        if (mode == "angular") return LayerSelectionMode::Angular;
-        return LayerSelectionMode::Random; // Default
-    }
+    while (iss >> token) {
+        const std::size_t colon_pos = token.find(':');
+        if (colon_pos == std::string::npos) {
+            continue;
+        }
 
-    bool AnimatedBrushTipLoader::parseGIHHeader(const std::string& line2, int& outCells,
-        int& outCellWidth, int& outCellHeight,
-        float& outSpacing, std::vector<GIHDimensionInfo>& outDims) {
-        // Example: "7 ncells:7 cellwidth:128 cellheight:128 step:0 dim:1 cols:1 rows:1 placement:(null) rank0:7 sel0:random"
+        const std::string key = token.substr(0, colon_pos);
+        const std::string value = token.substr(colon_pos + 1);
 
-        outCells = 0;
-        outCellWidth = 128;
-        outCellHeight = 128;
-        outSpacing = 0.25f;
-        outDims.clear();
-        outDims.resize(1); // Default to 1D
-        outDims[0].rank = 0;
-        outDims[0].selection = LayerSelectionMode::Random;
-
-        std::istringstream iss(line2);
-        std::string token;
-
-        // First token is usually the cell count
-        if (iss >> token) {
+        if (key == "ncells") {
             try {
-                outCells = std::stoi(token);
+                outCells = std::stoi(value);
+            } catch (...) {
             }
-            catch (...) {}
-        }
-
-        // Parse key:value pairs
-        while (iss >> token) {
-            size_t colonPos = token.find(':');
-            if (colonPos == std::string::npos) continue;
-
-            std::string key = token.substr(0, colonPos);
-            std::string value = token.substr(colonPos + 1);
-
-            if (key == "ncells") {
-                try { outCells = std::stoi(value); }
-                catch (...) {}
+        } else if (key == "cellwidth") {
+            try {
+                outCellWidth = std::stoi(value);
+            } catch (...) {
             }
-            else if (key == "cellwidth") {
-                try { outCellWidth = std::stoi(value); }
-                catch (...) {}
+        } else if (key == "cellheight") {
+            try {
+                outCellHeight = std::stoi(value);
+            } catch (...) {
             }
-            else if (key == "cellheight") {
-                try { outCellHeight = std::stoi(value); }
-                catch (...) {}
+        } else if (key == "spacing") {
+            try {
+                outSpacing = std::stof(value);
+            } catch (...) {
             }
-            else if (key == "spacing") {
-                try { outSpacing = std::stof(value); }
-                catch (...) {}
+        } else if (key == "step") {
+            try {
+                outSpacing = std::stof(value) / 100.0f;
+            } catch (...) {
             }
-            else if (key == "step") {
-                try { outSpacing = std::stof(value) / 100.0f; }
-                catch (...) {}
-            }
-            else if (key == "dim") {
-                try {
-                    int d = std::stoi(value);
-                    if (d > 0 && d < 16) outDims.resize(d);
+        } else if (key == "dim") {
+            try {
+                const int dim = std::stoi(value);
+                if (dim > 0 && dim < 16) {
+                    outDims.resize(dim);
                 }
-                catch (...) {}
+            } catch (...) {
             }
-            else if (key.rfind("rank", 0) == 0) { // Starts with "rank"
-                try {
-                    int idx = std::stoi(key.substr(4));
-                    if (idx >= 0 && idx < (int)outDims.size()) {
-                        outDims[idx].rank = std::stoi(value);
-                    }
+        } else if (key.rfind("rank", 0) == 0) {
+            try {
+                const int idx = std::stoi(key.substr(4));
+                if (idx >= 0 && idx < static_cast<int>(outDims.size())) {
+                    outDims[idx].rank = std::stoi(value);
                 }
-                catch (...) {}
+            } catch (...) {
             }
-            else if (key.rfind("sel", 0) == 0) { // Starts with "sel"
-                try {
-                    int idx = std::stoi(key.substr(3));
-                    if (idx >= 0 && idx < (int)outDims.size()) {
-                        outDims[idx].selection = parseSelectionMode(value);
-                    }
+        } else if (key.rfind("sel", 0) == 0) {
+            try {
+                const int idx = std::stoi(key.substr(3));
+                if (idx >= 0 && idx < static_cast<int>(outDims.size())) {
+                    outDims[idx].selection = parseSelectionMode(value);
                 }
-                catch (...) {}
+            } catch (...) {
             }
         }
-
-        return outCells > 0 && outCellWidth > 0 && outCellHeight > 0;
     }
 
-    GBRPixelData AnimatedBrushTipLoader::loadGBRFromMemory(const uint8_t* data, size_t size) {
-        if (size < 28) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Data too small for GBR header");
-            return {};
-        }
+    return outCells > 0 && outCellWidth > 0 && outCellHeight > 0;
+}
 
-        uint32_t headerSize = readBE32(data);
-        uint32_t version = readBE32(data + 4);
-        int width = static_cast<int>(readBE32(data + 8));
-        int height = static_cast<int>(readBE32(data + 12));
-        uint32_t bytesPerPixel = readBE32(data + 16);
-
-        if (version < 1 || version > 3) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported GBR version: %u", version);
-            return {};
-        }
-
-        if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Invalid dimensions: %dx%d", width, height);
-            return {};
-        }
-
-        if (bytesPerPixel != 1 && bytesPerPixel != 4) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported bytes per pixel: %u", bytesPerPixel);
-            return {};
-        }
-
-        size_t pixelDataSize = static_cast<size_t>(width) * height * bytesPerPixel;
-        if (headerSize + pixelDataSize > size) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Insufficient data for pixels");
-            return {};
-        }
-
-        const uint8_t* pixelData = data + headerSize;
-
-        GBRPixelData result;
-        result.width = width;
-        result.height = height;
-        result.bytesPerPixel = static_cast<int>(bytesPerPixel);
-        result.pixels.assign(pixelData, pixelData + pixelDataSize);
-
-        return result;
+GBRPixelData AnimatedBrushTipLoader::loadGBRFromMemory(const uint8_t* data, size_t size) {
+    if (size < 28) {
+        ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Data too small for GBR header");
+        return {};
     }
 
-    std::optional<AnimatedBrushTip> AnimatedBrushTipLoader::loadGIHFromMemory(const uint8_t* data, size_t size) {
-        if (!data || size < 64) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Invalid data");
-            return std::nullopt;
-        }
+    const uint32_t header_size = readBE32(data);
+    const uint32_t version = readBE32(data + 4);
+    const int width = static_cast<int>(readBE32(data + 8));
+    const int height = static_cast<int>(readBE32(data + 12));
+    const uint32_t bytes_per_pixel = readBE32(data + 16);
 
-        // Find first newline (end of name)
-        const uint8_t* ptr = data;
-        const uint8_t* end = data + size;
-
-        // Line 1: Brush name
-        const uint8_t* nameEnd = std::find(ptr, end, '\n');
-        if (nameEnd == end) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Could not find brush name");
-            return std::nullopt;
-        }
-        std::string brushName(reinterpret_cast<const char*>(ptr), nameEnd - ptr);
-        ptr = nameEnd + 1;
-
-        // Line 2: Parameters
-        const uint8_t* paramsEnd = std::find(ptr, end, '\n');
-        if (paramsEnd == end) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Could not find parameters line");
-            return std::nullopt;
-        }
-        std::string paramsLine(reinterpret_cast<const char*>(ptr), paramsEnd - ptr);
-        ptr = paramsEnd + 1;
-
-        int cellCount, cellWidth, cellHeight;
-        float spacing;
-        std::vector<GIHDimensionInfo> dims;
-
-        if (!parseGIHHeader(paramsLine, cellCount, cellWidth, cellHeight, spacing, dims)) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Failed to parse GIH header");
-            return std::nullopt;
-        }
-
-        ENGINE_LOG("AnimatedBrushTipLoader: Loading '%s' with %d cells (%dx%d)",
-            brushName.c_str(), cellCount, cellWidth, cellHeight);
-
-        // First pass: determine consistent format from first valid layer
-        int nativeBytesPerPixel = 0;
-        std::vector<uint8_t> allLayersData;
-
-        int loadedLayers = 0;
-        const uint8_t* layerPtr = ptr;
-
-        while (layerPtr < end && loadedLayers < cellCount) {
-            size_t remaining = end - layerPtr;
-            if (remaining < 28) break;
-
-            uint32_t headerSize = readBE32(layerPtr);
-            if (headerSize < 28 || headerSize > remaining) {
-                ENGINE_LOG("AnimatedBrushTipLoader: Invalid GBR header size: %u", headerSize);
-                return std::nullopt;
-            }
-
-            auto gbrData = loadGBRFromMemory(layerPtr, remaining);
-
-            if (gbrData.empty()) {
-                ENGINE_LOG("AnimatedBrushTipLoader: Failed to load GBR layer %d", loadedLayers);
-                return std::nullopt;
-            }
-
-            // Track bytes per pixel from first layer
-            if (loadedLayers == 0) {
-                nativeBytesPerPixel = gbrData.bytesPerPixel;
-                if (gbrData.width != cellWidth || gbrData.height != cellHeight) {
-                    ENGINE_LOG("AnimatedBrushTipLoader: Header dimensions (%dx%d) differ from first layer (%dx%d). Using layer dimensions.",
-                        cellWidth, cellHeight, gbrData.width, gbrData.height);
-                    cellWidth = gbrData.width;
-                    cellHeight = gbrData.height;
-                }
-                // Pre-allocate for all layers
-                size_t layerSize = static_cast<size_t>(cellWidth) * cellHeight * nativeBytesPerPixel;
-                allLayersData.reserve(layerSize * cellCount);
-            }
-            else {
-                // Validate dimensions and format consistency
-                if (gbrData.width != cellWidth || gbrData.height != cellHeight) {
-                    ENGINE_LOG("AnimatedBrushTipLoader: Layer %d dimension mismatch (%dx%d). Expected %dx%d.",
-                        loadedLayers, gbrData.width, gbrData.height, cellWidth, cellHeight);
-                    return std::nullopt;
-                }
-                if (gbrData.bytesPerPixel != nativeBytesPerPixel) {
-                    ENGINE_LOG("AnimatedBrushTipLoader: Layer %d format mismatch (%d bpp). Expected %d bpp. Mixed formats not supported.",
-                        loadedLayers, gbrData.bytesPerPixel, nativeBytesPerPixel);
-                    return std::nullopt;
-                }
-            }
-
-            // Append to contiguous buffer
-            allLayersData.insert(allLayersData.end(), gbrData.pixels.begin(), gbrData.pixels.end());
-            loadedLayers++;
-
-            // Advance to next GBR
-            uint32_t bytesPerPixelGBR = readBE32(layerPtr + 16);
-            size_t gbrSize = headerSize + static_cast<size_t>(gbrData.width) * gbrData.height * bytesPerPixelGBR;
-            if (gbrSize > remaining) {
-                ENGINE_LOG("AnimatedBrushTipLoader: GBR chunk size calculation error");
-                return std::nullopt;
-            }
-            layerPtr += gbrSize;
-        }
-
-        if (loadedLayers == 0) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - No valid brush layers found");
-            return std::nullopt;
-        }
-
-        // Determine OpenGL format based on native bit depth
-        GLenum internalFormat, format;
-        if (nativeBytesPerPixel == 1) {
-            internalFormat = GL_R8;
-            format = GL_RED;
-            ENGINE_LOG("AnimatedBrushTipLoader: Using grayscale format (GL_R8) - %d bpp", nativeBytesPerPixel);
-        }
-        else {
-            internalFormat = GL_RGBA8;
-            format = GL_RGBA;
-            ENGINE_LOG("AnimatedBrushTipLoader: Using RGBA format (GL_RGBA8) - %d bpp", nativeBytesPerPixel);
-        }
-
-        // Create texture array directly from contiguous buffer - single GPU upload
-        auto textureArray = std::make_shared<Texture2DArray>();
-        textureArray->setName(brushName);
-
-        if (!textureArray->createFromContiguousBuffer(allLayersData.data(),
-            cellWidth, cellHeight, loadedLayers,
-            internalFormat, format, GL_UNSIGNED_BYTE)) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadFromMemory - Failed to create texture array");
-            return std::nullopt;
-        }
-
-        textureArray->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
-
-        AnimatedBrushTip result;
-        result.name = brushName;
-        result.textureArray = textureArray;
-        result.cellWidth = cellWidth;
-        result.cellHeight = cellHeight;
-        result.cellCount = loadedLayers;
-        result.bytesPerPixel = nativeBytesPerPixel;
-        result.spacing = spacing;
-        result.dimensions = dims;
-        result.selectionMode = dims.empty() ? LayerSelectionMode::Random : dims[0].selection;
-
-        ENGINE_LOG("AnimatedBrushTipLoader: Loaded brush '%s' with %d layers (%s format)",
-            brushName.c_str(), result.cellCount,
-            nativeBytesPerPixel == 1 ? "grayscale" : "RGBA");
-        return result;
+    if (version < 1 || version > 3) {
+        ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported GBR version: %u",
+                   version);
+        return {};
+    }
+    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
+        ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Invalid dimensions: %dx%d",
+                   width,
+                   height);
+        return {};
+    }
+    if (bytes_per_pixel != 1 && bytes_per_pixel != 4) {
+        ENGINE_LOG(
+            "AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported bytes per pixel: %u",
+            bytes_per_pixel);
+        return {};
     }
 
-    std::optional<AnimatedBrushTip> AnimatedBrushTipLoader::loadABTT(const std::string& path) {
-        zip_t* zip = ZipUtil::LoadZip(path);
-        if (!zip) {
-            ENGINE_LOG("Failed to open ABTT file: %s", path.c_str());
+    const std::size_t pixel_data_size =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * bytes_per_pixel;
+    if (header_size + pixel_data_size > size) {
+        ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Insufficient data for pixels");
+        return {};
+    }
+
+    GBRPixelData result;
+    result.width = width;
+    result.height = height;
+    result.bytesPerPixel = static_cast<int>(bytes_per_pixel);
+    result.pixels.assign(data + header_size, data + header_size + pixel_data_size);
+    return result;
+}
+
+std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeGIHFromMemory(
+    const uint8_t* data,
+    size_t size) {
+    if (!data || size < 64) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeFromMemory - Invalid data");
+        return std::nullopt;
+    }
+
+    const uint8_t* ptr = data;
+    const uint8_t* end = data + size;
+
+    const uint8_t* name_end = std::find(ptr, end, '\n');
+    if (name_end == end) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeFromMemory - Could not find brush name");
+        return std::nullopt;
+    }
+    std::string brush_name(reinterpret_cast<const char*>(ptr), name_end - ptr);
+    ptr = name_end + 1;
+
+    const uint8_t* params_end = std::find(ptr, end, '\n');
+    if (params_end == end) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeFromMemory - Could not find parameters line");
+        return std::nullopt;
+    }
+    std::string params_line(reinterpret_cast<const char*>(ptr), params_end - ptr);
+    ptr = params_end + 1;
+
+    int cell_count = 0;
+    int cell_width = 0;
+    int cell_height = 0;
+    float spacing = 0.25f;
+    std::vector<GIHDimensionInfo> dims;
+    if (!parseGIHHeader(
+            params_line, cell_count, cell_width, cell_height, spacing, dims)) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeFromMemory - Failed to parse GIH header");
+        return std::nullopt;
+    }
+
+    int loaded_layers = 0;
+    int native_bytes_per_pixel = 0;
+    std::vector<uint8_t> all_layers_data;
+    const uint8_t* layer_ptr = ptr;
+
+    while (layer_ptr < end && loaded_layers < cell_count) {
+        const std::size_t remaining = static_cast<std::size_t>(end - layer_ptr);
+        if (remaining < 28) {
+            break;
+        }
+
+        const uint32_t header_size = readBE32(layer_ptr);
+        if (header_size < 28 || header_size > remaining) {
+            ENGINE_LOG("AnimatedBrushTipLoader: Invalid GBR header size: %u", header_size);
             return std::nullopt;
         }
 
-        std::vector<FileDesc> files = ZipUtil::ListFiles(zip);
-        std::string metadataFilename;
-        std::string textureFilename;
+        const GBRPixelData gbr_data = loadGBRFromMemory(layer_ptr, remaining);
+        if (gbr_data.empty()) {
+            ENGINE_LOG("AnimatedBrushTipLoader: Failed to decode GBR layer %d", loaded_layers);
+            return std::nullopt;
+        }
 
-        // Find metadata and texture files
-        for (const auto& f : files) {
-            if (f.filepath.size() > 13 && f.filepath.substr(f.filepath.size() - 13) == ".metadata.txt") {
-                metadataFilename = f.filepath;
+        if (loaded_layers == 0) {
+            native_bytes_per_pixel = gbr_data.bytesPerPixel;
+            if (gbr_data.width != cell_width || gbr_data.height != cell_height) {
+                ENGINE_LOG(
+                    "AnimatedBrushTipLoader: Header dims (%dx%d) differ from first layer "
+                    "(%dx%d). Using layer dims.",
+                    cell_width,
+                    cell_height,
+                    gbr_data.width,
+                    gbr_data.height);
+                cell_width = gbr_data.width;
+                cell_height = gbr_data.height;
             }
-            else if (f.filepath.size() > 4 && f.filepath.substr(f.filepath.size() - 4) == ".png") {
-                textureFilename = f.filepath;
-            }
-        }
-
-        if (metadataFilename.empty() || textureFilename.empty()) {
-            ZipUtil::CloseZip(zip); // Closes IO too
-            ENGINE_LOG("ABTT missing required files (need .metadata.txt and .png)");
-            return std::nullopt;
-        }
-
-        // Load Metadata
-        std::vector<uint8_t> metaData;
-        if (!ZipUtil::ReadFile(zip, metadataFilename, metaData)) {
-            ZipUtil::CloseZip(zip);
-            return std::nullopt;
-        }
-        std::string metaStr(metaData.begin(), metaData.end());
-        AnimatedBrushTipMetadata meta = loadMetadataFromString(metaStr);
-
-        // Load Texture
-        std::vector<uint8_t> textureData;
-        if (!ZipUtil::ReadFile(zip, textureFilename, textureData)) {
-            ZipUtil::CloseZip(zip);
-            return std::nullopt;
-        }
-
-        ZipUtil::CloseZip(zip); // Close zip after reading
-
-        // Decode PNG
-        int w, h, c;
-        stbi_set_flip_vertically_on_load(false); // DO NOT FLIP, already flattened
-        uint8_t* pixels = stbi_load_from_memory(textureData.data(), textureData.size(), &w, &h, &c, 0);
-
-        if (!pixels) {
-            ENGINE_LOG("Failed to decode PNG in ABTT");
-            return std::nullopt;
-        }
-
-        if (w != meta.cellWidth) {
-            ENGINE_LOG("ABTT texture width mismatch. Meta says %d, PNG is %d", meta.cellWidth, w);
-            stbi_image_free(pixels);
-            return std::nullopt;
-        }
-
-        // Calculate layers from height
-        int layers = h / meta.cellHeight;
-        if (h % meta.cellHeight != 0) {
-            ENGINE_LOG("ABTT texture height %d not divisible by cell height %d", h, meta.cellHeight);
-            // Warning, but proceed?
-        }
-        
-        if (layers != meta.cellCount) {
-             ENGINE_LOG("ABTT layer count mismatch. Meta says %d, Texture implies %d", meta.cellCount, layers);
-             // Update meta?
-             meta.cellCount = layers;
-        }
-
-        GLenum internalFormat, format;
-        if (c == 1) {
-            internalFormat = GL_R8;
-            format = GL_RED;
-            meta.bytesPerPixel = 1;
-        } else if (c == 3) {
-            internalFormat = GL_RGB8;
-            format = GL_RGB;
-             meta.bytesPerPixel = 3;
+            const std::size_t layer_size =
+                static_cast<std::size_t>(cell_width) * static_cast<std::size_t>(cell_height) *
+                static_cast<std::size_t>(native_bytes_per_pixel);
+            all_layers_data.reserve(layer_size * static_cast<std::size_t>(cell_count));
         } else {
-            internalFormat = GL_RGBA8;
-            format = GL_RGBA;
-             meta.bytesPerPixel = 4;
+            if (gbr_data.width != cell_width || gbr_data.height != cell_height) {
+                ENGINE_LOG(
+                    "AnimatedBrushTipLoader: Layer %d dimension mismatch (%dx%d). Expected "
+                    "%dx%d.",
+                    loaded_layers,
+                    gbr_data.width,
+                    gbr_data.height,
+                    cell_width,
+                    cell_height);
+                return std::nullopt;
+            }
+            if (gbr_data.bytesPerPixel != native_bytes_per_pixel) {
+                ENGINE_LOG(
+                    "AnimatedBrushTipLoader: Layer %d format mismatch (%d bpp). Expected %d bpp.",
+                    loaded_layers,
+                    gbr_data.bytesPerPixel,
+                    native_bytes_per_pixel);
+                return std::nullopt;
+            }
         }
 
-        auto textureArray = std::make_shared<Texture2DArray>();
-        textureArray->setName(meta.name);
-        
-        if (!textureArray->createFromContiguousBuffer(pixels, meta.cellWidth, meta.cellHeight, meta.cellCount, internalFormat, format, GL_UNSIGNED_BYTE)) {
-             stbi_image_free(pixels);
-             ENGINE_LOG("Failed to create texture array from ABTT");
-             return std::nullopt;
-        }
-        
-        textureArray->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
-        stbi_image_free(pixels);
+        all_layers_data.insert(
+            all_layers_data.end(), gbr_data.pixels.begin(), gbr_data.pixels.end());
+        ++loaded_layers;
 
-        AnimatedBrushTip result;
-        static_cast<AnimatedBrushTipMetadata&>(result) = meta;
-        result.textureArray = textureArray;
-
-        return result;
-    }
-
-    std::optional<AnimatedBrushTip> AnimatedBrushTipLoader::load(const std::string& path) {
-        // Detect extension
-        if (path.length() >= 5 && path.substr(path.length() - 5) == ".abtt") {
-            return loadABTT(path);
-        }
-
-        // Fallback to GIH
-        std::vector<uint8_t> fileData;
-        if (!Utilities::LoadFile(path.c_str(), fileData)) {
-            ENGINE_LOG("AnimatedBrushTipLoader::load - Failed to load file: %s", path.c_str());
+        const std::size_t gbr_size = header_size +
+                                     static_cast<std::size_t>(gbr_data.width) *
+                                         static_cast<std::size_t>(gbr_data.height) *
+                                         static_cast<std::size_t>(gbr_data.bytesPerPixel);
+        if (gbr_size > remaining) {
+            ENGINE_LOG("AnimatedBrushTipLoader: GBR chunk size calculation error");
             return std::nullopt;
         }
-        return loadGIHFromMemory(fileData.data(), fileData.size());
+        layer_ptr += gbr_size;
     }
 
-    std::optional<AnimatedBrushTip> AnimatedBrushTipLoader::loadFromMemory(const uint8_t* data, size_t size) {
-        return loadGIHFromMemory(data, size);
+    if (loaded_layers == 0) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeFromMemory - No valid brush layers found");
+        return std::nullopt;
     }
 
-    std::shared_ptr<Texture2D> AnimatedBrushTipLoader::loadGBR(const std::string& path) {
-        std::vector<uint8_t> fileData;
-        if (!Utilities::LoadFile(path.c_str(), fileData)) {
-            ENGINE_LOG("AnimatedBrushTipLoader::loadGBR - Failed to load file: %s", path.c_str());
-            return nullptr;
-        }
+    AnimatedBrushTipDecoded result;
+    result.name = std::move(brush_name);
+    result.cellWidth = cell_width;
+    result.cellHeight = cell_height;
+    result.cellCount = loaded_layers;
+    result.bytesPerPixel = native_bytes_per_pixel;
+    result.spacing = spacing;
+    result.dimensions = std::move(dims);
+    result.selectionMode =
+        result.dimensions.empty() ? LayerSelectionMode::Random : result.dimensions[0].selection;
+    result.layerPixels = std::move(all_layers_data);
+    return result;
+}
 
-        auto gbrData = loadGBRFromMemory(fileData.data(), fileData.size());
-        if (gbrData.empty()) {
-            return nullptr;
-        }
-
-        // Determine format based on native bit depth
-        GLenum internalFormat, format;
-        if (gbrData.isGrayscale()) {
-            internalFormat = GL_R8;
-            format = GL_RED;
-        }
-        else {
-            internalFormat = GL_RGBA8;
-            format = GL_RGBA;
-        }
-
-        auto texture = std::make_shared<Texture2D>();
-        if (!texture->create(std::filesystem::path(path).stem().generic_string(), gbrData.width, gbrData.height, gbrData.pixels.data(),
-            internalFormat, format, GL_UNSIGNED_BYTE, true)) {
-            return nullptr;
-        }
-        texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
-
-        ENGINE_LOG("AnimatedBrushTipLoader::loadGBR - Loaded '%s' (%dx%d, %s format)",
-            path.c_str(), gbrData.width, gbrData.height,
-            gbrData.isGrayscale() ? "grayscale" : "RGBA");
-        return texture;
+std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeABTT(
+    const std::string& path) {
+    zip_t* zip = ZipUtil::LoadZip(path);
+    if (!zip) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to open %s", path.c_str());
+        return std::nullopt;
     }
 
-    AnimatedBrushTipMetadata AnimatedBrushTipLoader::loadMetadataFromString(const std::string& str) {
-        AnimatedBrushTipMetadata meta;
-        if (str.empty()) return meta;
+    std::vector<FileDesc> files = ZipUtil::ListFiles(zip);
+    std::string metadata_filename;
+    std::string texture_filename;
 
-        std::string paramsLine;
-
-        // Check for newline to split Name and Params
-        size_t newlinePos = str.find('\n');
-        if (newlinePos != std::string::npos) {
-            meta.name = str.substr(0, newlinePos);
-            // Trim \r if present
-            if (!meta.name.empty() && meta.name.back() == '\r') meta.name.pop_back();
-
-            if (newlinePos + 1 < str.length()) {
-                paramsLine = str.substr(newlinePos + 1);
-            }
+    for (const auto& file : files) {
+        if (file.filepath.size() > 13 &&
+            file.filepath.substr(file.filepath.size() - 13) == ".metadata.txt") {
+            metadata_filename = file.filepath;
+        } else if (file.filepath.size() > 4 &&
+                   file.filepath.substr(file.filepath.size() - 4) == ".png") {
+            texture_filename = file.filepath;
         }
-        else {
-            // No newline, assume "Name Params..."
-            // Split by first space
-            size_t spacePos = str.find(' ');
-            if (spacePos != std::string::npos) {
-                meta.name = str.substr(0, spacePos);
-                paramsLine = str.substr(spacePos + 1);
-            }
-            else {
-                // Only name?
-                meta.name = str;
-            }
-        }
-
-        if (!paramsLine.empty()) {
-            parseGIHHeader(paramsLine, meta.cellCount, meta.cellWidth, meta.cellHeight,
-                meta.spacing, meta.dimensions);
-
-            // Update selection mode from dimensions
-            if (!meta.dimensions.empty()) {
-                meta.selectionMode = meta.dimensions[0].selection;
-            }
-        }
-
-        return meta;
     }
+
+    if (metadata_filename.empty() || texture_filename.empty()) {
+        ZipUtil::CloseZip(zip);
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Missing .metadata.txt or .png");
+        return std::nullopt;
+    }
+
+    std::vector<uint8_t> metadata_bytes;
+    if (!ZipUtil::ReadFile(zip, metadata_filename, metadata_bytes)) {
+        ZipUtil::CloseZip(zip);
+        return std::nullopt;
+    }
+
+    std::vector<uint8_t> texture_bytes;
+    if (!ZipUtil::ReadFile(zip, texture_filename, texture_bytes)) {
+        ZipUtil::CloseZip(zip);
+        return std::nullopt;
+    }
+    ZipUtil::CloseZip(zip);
+
+    AnimatedBrushTipMetadata metadata = parseMetadataFromString(
+        std::string(metadata_bytes.begin(), metadata_bytes.end()));
+
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_set_flip_vertically_on_load(false);
+    uint8_t* pixels = stbi_load_from_memory(
+        texture_bytes.data(), static_cast<int>(texture_bytes.size()), &width, &height, &channels, 0);
+    if (!pixels) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to decode PNG");
+        return std::nullopt;
+    }
+
+    if (channels != 1 && channels != 3 && channels != 4) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Unsupported channel count: %d", channels);
+        stbi_image_free(pixels);
+        return std::nullopt;
+    }
+
+    if (metadata.cellWidth > 0 && width != metadata.cellWidth) {
+        ENGINE_LOG(
+            "AnimatedBrushTipLoader::decodeABTT - Width mismatch metadata=%d png=%d",
+            metadata.cellWidth,
+            width);
+        stbi_image_free(pixels);
+        return std::nullopt;
+    }
+    if (metadata.cellWidth <= 0) {
+        metadata.cellWidth = width;
+    }
+
+    if (metadata.cellHeight <= 0) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Invalid cell height in metadata");
+        stbi_image_free(pixels);
+        return std::nullopt;
+    }
+
+    const int inferred_layers = height / metadata.cellHeight;
+    if (inferred_layers <= 0) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Invalid inferred layer count");
+        stbi_image_free(pixels);
+        return std::nullopt;
+    }
+    if (height % metadata.cellHeight != 0) {
+        ENGINE_LOG(
+            "AnimatedBrushTipLoader::decodeABTT - PNG height %d not divisible by cell height %d",
+            height,
+            metadata.cellHeight);
+    }
+    if (metadata.cellCount != inferred_layers) {
+        ENGINE_LOG(
+            "AnimatedBrushTipLoader::decodeABTT - Layer mismatch metadata=%d inferred=%d "
+            "(using inferred)",
+            metadata.cellCount,
+            inferred_layers);
+        metadata.cellCount = inferred_layers;
+    }
+
+    const std::size_t pixel_count = static_cast<std::size_t>(width) *
+                                    static_cast<std::size_t>(height) *
+                                    static_cast<std::size_t>(channels);
+    std::vector<uint8_t> layer_pixels;
+    layer_pixels.assign(pixels, pixels + pixel_count);
+    stbi_image_free(pixels);
+
+    AnimatedBrushTipDecoded result;
+    static_cast<AnimatedBrushTipMetadata&>(result) = std::move(metadata);
+    result.bytesPerPixel = channels;
+    result.layerPixels = std::move(layer_pixels);
+    result.selectionMode =
+        result.dimensions.empty() ? LayerSelectionMode::Random : result.dimensions[0].selection;
+    return result;
+}
+
+std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decode(
+    const std::string& path) {
+    std::string extension = std::filesystem::path(path).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+
+    if (extension == ".abtt") {
+        return decodeABTT(path);
+    }
+
+    std::vector<uint8_t> file_data;
+    if (!Utilities::LoadFile(path.c_str(), file_data)) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decode - Failed to load file: %s", path.c_str());
+        return std::nullopt;
+    }
+    return decodeGIHFromMemory(file_data.data(), file_data.size());
+}
+
+std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeFromMemory(
+    const uint8_t* data,
+    size_t size) {
+    return decodeGIHFromMemory(data, size);
+}
+
+AnimatedBrushTipMetadata AnimatedBrushTipLoader::parseMetadataFromString(
+    const std::string& str) {
+    AnimatedBrushTipMetadata metadata;
+    if (str.empty()) {
+        return metadata;
+    }
+
+    std::string params_line;
+    const std::size_t newline_pos = str.find('\n');
+    if (newline_pos != std::string::npos) {
+        metadata.name = str.substr(0, newline_pos);
+        if (!metadata.name.empty() && metadata.name.back() == '\r') {
+            metadata.name.pop_back();
+        }
+        if (newline_pos + 1 < str.length()) {
+            params_line = str.substr(newline_pos + 1);
+        }
+    } else {
+        const std::size_t space_pos = str.find(' ');
+        if (space_pos != std::string::npos) {
+            metadata.name = str.substr(0, space_pos);
+            params_line = str.substr(space_pos + 1);
+        } else {
+            metadata.name = str;
+        }
+    }
+
+    if (!params_line.empty()) {
+        parseGIHHeader(
+            params_line,
+            metadata.cellCount,
+            metadata.cellWidth,
+            metadata.cellHeight,
+            metadata.spacing,
+            metadata.dimensions);
+        if (!metadata.dimensions.empty()) {
+            metadata.selectionMode = metadata.dimensions[0].selection;
+        }
+    }
+    return metadata;
+}
 
 } // namespace AnimationAPP

@@ -25,7 +25,7 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 - [x] Phase 03: Renderer Orchestration And Edit Sessions
 - [x] Phase 04: Composition, Effects, And Cache Pipeline
 - [x] Phase 05: Project Runtime Payloads And IO Boundaries
-- [ ] Phase 06: Brush Resources And Shader ABI Cleanup
+- [x] Phase 06: Brush Resources And Shader ABI Cleanup
 - [ ] Phase 07: GL Resource Lifecycle And Context Restore
 - [ ] Phase 08: Validation, Tests, And Regression Gates
 
@@ -238,8 +238,34 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 06
 
-- Status: not started.
-- Depends on: Phase 00 brush asset/API dependency audit.
+- Status: complete on 2026-05-16.
+- Changed files:
+  - `EngineCore/include/assets/asset_resolver.h`
+  - `EngineCore/include/brush_engine/brush_runtime_resources.h`
+  - `EngineCore/include/brush_engine/stamp_packing.h`
+  - `EngineCore/include/io/animated_brush_tip_loader.h`
+  - `EngineCore/src/assets/asset_resolver.cpp`
+  - `EngineCore/src/brush_engine/brush_runtime_resources.cpp`
+  - `EngineCore/src/brush_engine/stamp_packing.cpp`
+  - `EngineCore/src/io/animated_brush_tip_loader.cpp`
+  - `EngineCore/src/rendering/paint_layer_runtime.cpp`
+  - `EngineCore/src/rendering/raster_paint_pass.cpp`
+  - `EngineCore/tests/brush_stamp_packing_test.cpp`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 135/135 tests passed.
+- Phase notes:
+  - Split animated brush tip path into explicit CPU decode payloads (`AnimatedBrushTipDecoded`) and context-owned GPU upload in `brush_runtime_resources`, so decode logic no longer owns `Texture2D`/`Texture2DArray`.
+  - Kept `BrushRuntimeResources` as derived GPU state and clarified rebuild intent in-code.
+  - Marked `AssetResolver` `uid://` remote fetch/upload as explicitly deferred cache-only behavior to prevent accidental dependence on placeholder cloud paths.
+  - Moved packed stamp ABI indices into `stamp_packing` constants and rewired paint mesh vertex attributes to those indices so pack layout and shader attribute wiring stay coupled.
+  - Replaced repeated raster-pass texture/mask uniform branch ladders with a compact `BrushMaterialState` resolve/apply path and cached uniform helper.
+- Deferred issues:
+  - `AnimatedBrushTipLoader::decodeFromMemory` remains GIH-only; ABTT decode currently requires filesystem zip path.
+  - Brush shader source still uses existing GLSL target/profile setup; this phase focused on ABI/layout and state cleanup, not shader language migration.
+- Next phase recommendation:
+  - Start Phase 07 by auditing explicit recreate ownership for brush textures/arrays, paint targets, and pass resources under context-loss restore, then tighten GL wrapper recreate contracts and remaining raw state edges.
 
 ### Phase 07
 

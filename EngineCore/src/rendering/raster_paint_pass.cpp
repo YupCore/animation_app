@@ -20,6 +20,62 @@ bool samples_canvas_color(const BrushSettings& settings) {
            !settings.colorMix.isDefault();
 }
 
+struct BrushMaterialState {
+    bool use_texture = false;
+    bool use_texture_array = false;
+    int layer_count = 0;
+    Texture2D* brush_texture = nullptr;
+    Texture2DArray* brush_texture_array = nullptr;
+
+    bool masking_enabled = false;
+    bool mask_use_texture = false;
+    bool mask_use_texture_array = false;
+    int mask_layer_count = 0;
+    int mask_composite_op = 0;
+    Texture2D* mask_texture = nullptr;
+    Texture2DArray* mask_texture_array = nullptr;
+};
+
+BrushMaterialState resolve_brush_material_state(const BrushSettings& settings,
+                                                const BrushRuntimeResources& runtime_resources) {
+    BrushMaterialState state;
+
+    state.brush_texture_array = runtime_resources.brushTextureArray.get();
+    if (state.brush_texture_array && state.brush_texture_array->isValid()) {
+        state.use_texture_array = true;
+        state.layer_count = state.brush_texture_array->getLayerCount();
+    } else if (settings.type == BrushType::Texture) {
+        state.brush_texture = runtime_resources.brushTexture.get();
+        state.use_texture = state.brush_texture != nullptr;
+    }
+
+    state.masking_enabled = settings.maskingBrush.enabled;
+    state.mask_composite_op = static_cast<int>(settings.maskingBrush.compositeOp);
+    if (!state.masking_enabled) {
+        return state;
+    }
+
+    state.mask_texture_array = runtime_resources.maskTextureArray.get();
+    if (state.mask_texture_array && state.mask_texture_array->isValid()) {
+        state.mask_use_texture_array = true;
+        state.mask_layer_count = state.mask_texture_array->getLayerCount();
+    } else {
+        state.mask_texture = runtime_resources.maskTexture.get();
+        state.mask_use_texture = state.mask_texture != nullptr;
+    }
+    return state;
+}
+
+void set_cached_uniform_i(GLint location, int value, int* cached_value, bool force) {
+    if (location < 0 || !cached_value) {
+        return;
+    }
+    if (force || *cached_value != value) {
+        glUniform1i(location, value);
+        *cached_value = value;
+    }
+}
+
 } // namespace
 
 void BrushDrawCache::invalidate() {
@@ -185,150 +241,54 @@ void RasterPaintPass::renderBrushInstances(
             gl_pass::kSmudgeStateTextureUnit);
     }
 
-    const bool use_texture_array =
-        m_brush_runtime_resources->brushTextureArray != nullptr &&
-        m_brush_runtime_resources->brushTextureArray->isValid();
-    const bool use_texture =
-        !use_texture_array && settings.type == BrushType::Texture &&
-        m_brush_runtime_resources->brushTexture != nullptr;
-
-    if (use_texture_array) {
-        auto* tex_array = m_brush_runtime_resources->brushTextureArray.get();
-        tex_array->bind(gl_pass::kScratchTextureUnit);
-        const int layer_count = tex_array->getLayerCount();
-        if (shader_changed || m_draw_cache->cached_layer_count != layer_count) {
-            glUniform1i(uniforms->u_layer_count, layer_count);
-            m_draw_cache->cached_layer_count = layer_count;
-        }
-        if (shader_changed || m_draw_cache->cached_use_texture_array != 1) {
-            glUniform1i(uniforms->u_use_texture_array, 1);
-            m_draw_cache->cached_use_texture_array = 1;
-        }
-        if (shader_changed || m_draw_cache->cached_use_texture != 0) {
-            glUniform1i(uniforms->u_use_texture, 0);
-            m_draw_cache->cached_use_texture = 0;
-        }
-    } else if (use_texture) {
-        Texture2D* tex = m_brush_runtime_resources->brushTexture.get();
-        if (tex) {
-            tex->bind(gl_pass::kBrushTextureUnit);
-            if (shader_changed || m_draw_cache->cached_use_texture != 1) {
-                glUniform1i(uniforms->u_use_texture, 1);
-                m_draw_cache->cached_use_texture = 1;
-            }
-            if (shader_changed || m_draw_cache->cached_use_texture_array != 0) {
-                glUniform1i(uniforms->u_use_texture_array, 0);
-                m_draw_cache->cached_use_texture_array = 0;
-            }
-            if (shader_changed || m_draw_cache->cached_layer_count != 0) {
-                glUniform1i(uniforms->u_layer_count, 0);
-                m_draw_cache->cached_layer_count = 0;
-            }
-        }
-    } else {
-        if (shader_changed || m_draw_cache->cached_use_texture != 0) {
-            glUniform1i(uniforms->u_use_texture, 0);
-            m_draw_cache->cached_use_texture = 0;
-        }
-        if (shader_changed || m_draw_cache->cached_use_texture_array != 0) {
-            glUniform1i(uniforms->u_use_texture_array, 0);
-            m_draw_cache->cached_use_texture_array = 0;
-        }
-        if (shader_changed || m_draw_cache->cached_layer_count != 0) {
-            glUniform1i(uniforms->u_layer_count, 0);
-            m_draw_cache->cached_layer_count = 0;
-        }
+    const BrushMaterialState material_state =
+        resolve_brush_material_state(settings, *m_brush_runtime_resources);
+    if (material_state.use_texture_array && material_state.brush_texture_array) {
+        material_state.brush_texture_array->bind(gl_pass::kScratchTextureUnit);
+    } else if (material_state.use_texture && material_state.brush_texture) {
+        material_state.brush_texture->bind(gl_pass::kBrushTextureUnit);
+    }
+    if (material_state.mask_use_texture_array && material_state.mask_texture_array) {
+        material_state.mask_texture_array->bind(gl_pass::kMaskTextureArrayUnit);
+    } else if (material_state.mask_use_texture && material_state.mask_texture) {
+        material_state.mask_texture->bind(gl_pass::kMaskTextureUnit);
     }
 
-    const bool masking_enabled = settings.maskingBrush.enabled;
-    const int masking_enabled_int = masking_enabled ? 1 : 0;
-    if (shader_changed ||
-        m_draw_cache->cached_masking_enabled != masking_enabled_int) {
-        glUniform1i(uniforms->u_masking_enabled, masking_enabled_int);
-        m_draw_cache->cached_masking_enabled = masking_enabled_int;
-    }
+    set_cached_uniform_i(uniforms->u_use_texture,
+                         material_state.use_texture ? 1 : 0,
+                         &m_draw_cache->cached_use_texture,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_use_texture_array,
+                         material_state.use_texture_array ? 1 : 0,
+                         &m_draw_cache->cached_use_texture_array,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_layer_count,
+                         material_state.use_texture_array ? material_state.layer_count : 0,
+                         &m_draw_cache->cached_layer_count,
+                         shader_changed);
 
-    if (masking_enabled) {
-        const bool use_mask_texture_array =
-            m_brush_runtime_resources->maskTextureArray != nullptr &&
-            m_brush_runtime_resources->maskTextureArray->isValid();
-        const bool use_mask_texture =
-            !use_mask_texture_array &&
-            m_brush_runtime_resources->maskTexture != nullptr;
-
-        if (use_mask_texture_array) {
-            auto* mask_tex_array = m_brush_runtime_resources->maskTextureArray.get();
-            mask_tex_array->bind(gl_pass::kMaskTextureArrayUnit);
-            const int mask_layer_count = mask_tex_array->getLayerCount();
-            if (shader_changed ||
-                m_draw_cache->cached_mask_layer_count != mask_layer_count) {
-                glUniform1i(uniforms->u_mask_layer_count, mask_layer_count);
-                m_draw_cache->cached_mask_layer_count = mask_layer_count;
-            }
-            if (shader_changed ||
-                m_draw_cache->cached_mask_use_texture_array != 1) {
-                glUniform1i(uniforms->u_mask_use_texture_array, 1);
-                m_draw_cache->cached_mask_use_texture_array = 1;
-            }
-            if (shader_changed || m_draw_cache->cached_mask_use_texture != 0) {
-                glUniform1i(uniforms->u_mask_use_texture, 0);
-                m_draw_cache->cached_mask_use_texture = 0;
-            }
-        } else if (use_mask_texture) {
-            Texture2D* mask_tex = m_brush_runtime_resources->maskTexture.get();
-            if (mask_tex) {
-                mask_tex->bind(gl_pass::kMaskTextureUnit);
-                if (shader_changed || m_draw_cache->cached_mask_use_texture != 1) {
-                    glUniform1i(uniforms->u_mask_use_texture, 1);
-                    m_draw_cache->cached_mask_use_texture = 1;
-                }
-                if (shader_changed ||
-                    m_draw_cache->cached_mask_use_texture_array != 0) {
-                    glUniform1i(uniforms->u_mask_use_texture_array, 0);
-                    m_draw_cache->cached_mask_use_texture_array = 0;
-                }
-                if (shader_changed || m_draw_cache->cached_mask_layer_count != 0) {
-                    glUniform1i(uniforms->u_mask_layer_count, 0);
-                    m_draw_cache->cached_mask_layer_count = 0;
-                }
-            }
-        } else {
-            if (shader_changed || m_draw_cache->cached_mask_use_texture != 0) {
-                glUniform1i(uniforms->u_mask_use_texture, 0);
-                m_draw_cache->cached_mask_use_texture = 0;
-            }
-            if (shader_changed ||
-                m_draw_cache->cached_mask_use_texture_array != 0) {
-                glUniform1i(uniforms->u_mask_use_texture_array, 0);
-                m_draw_cache->cached_mask_use_texture_array = 0;
-            }
-            if (shader_changed || m_draw_cache->cached_mask_layer_count != 0) {
-                glUniform1i(uniforms->u_mask_layer_count, 0);
-                m_draw_cache->cached_mask_layer_count = 0;
-            }
-        }
-
-        const int mask_composite_op =
-            static_cast<int>(settings.maskingBrush.compositeOp);
-        if (shader_changed ||
-            m_draw_cache->cached_mask_composite_op != mask_composite_op) {
-            glUniform1i(uniforms->u_mask_composite_op, mask_composite_op);
-            m_draw_cache->cached_mask_composite_op = mask_composite_op;
-        }
-    } else {
-        if (shader_changed || m_draw_cache->cached_mask_use_texture != 0) {
-            glUniform1i(uniforms->u_mask_use_texture, 0);
-            m_draw_cache->cached_mask_use_texture = 0;
-        }
-        if (shader_changed || m_draw_cache->cached_mask_use_texture_array != 0) {
-            glUniform1i(uniforms->u_mask_use_texture_array, 0);
-            m_draw_cache->cached_mask_use_texture_array = 0;
-        }
-        if (shader_changed || m_draw_cache->cached_mask_layer_count != 0) {
-            glUniform1i(uniforms->u_mask_layer_count, 0);
-            m_draw_cache->cached_mask_layer_count = 0;
-        }
-    }
+    set_cached_uniform_i(uniforms->u_masking_enabled,
+                         material_state.masking_enabled ? 1 : 0,
+                         &m_draw_cache->cached_masking_enabled,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_mask_use_texture,
+                         material_state.mask_use_texture ? 1 : 0,
+                         &m_draw_cache->cached_mask_use_texture,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_mask_use_texture_array,
+                         material_state.mask_use_texture_array ? 1 : 0,
+                         &m_draw_cache->cached_mask_use_texture_array,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_mask_layer_count,
+                         material_state.mask_use_texture_array
+                             ? material_state.mask_layer_count
+                             : 0,
+                         &m_draw_cache->cached_mask_layer_count,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_mask_composite_op,
+                         material_state.mask_composite_op,
+                         &m_draw_cache->cached_mask_composite_op,
+                         shader_changed);
 
     Mesh* mesh = m_targets->scratch_stores_color ? m_color_quad_mesh : m_quad_mesh;
     if (mesh) {

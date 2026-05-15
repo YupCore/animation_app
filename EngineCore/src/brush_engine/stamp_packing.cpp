@@ -1,10 +1,15 @@
 #include "brush_engine/stamp_packing.h"
 
+#include "core/constants.h"
 #include "utils/utilities.h"
 
 #include <algorithm>
 
 namespace AnimationAPP {
+
+static_assert(PACKED_STAMP_SIZE == packed_stamp::kColorStampWordCount);
+static_assert(PACKED_COVERAGE_STAMP_SIZE == packed_stamp::kCoverageStampWordCount);
+static_assert(PACKED_SOFT_SEGMENT_SIZE == packed_stamp::kSoftSegmentWordCount);
 
 void append_packed_stamp(
     std::vector<std::uint32_t>& buffer,

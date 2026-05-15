@@ -36,6 +36,42 @@ bool resolve_uri_path(const std::string& uri_string, std::string& out_path) {
     return true;
 }
 
+bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
+                                       std::shared_ptr<Texture2DArray>& out_texture_array) {
+    if (decoded.empty() || decoded.cellCount <= 0) {
+        return false;
+    }
+
+    GLenum internal_format = GL_RGBA8;
+    GLenum format = GL_RGBA;
+    if (decoded.bytesPerPixel == 1) {
+        internal_format = GL_R8;
+        format = GL_RED;
+    } else if (decoded.bytesPerPixel == 3) {
+        internal_format = GL_RGB8;
+        format = GL_RGB;
+    } else if (decoded.bytesPerPixel != 4) {
+        ENGINE_LOG("Unsupported animated brush pixel format: %d bpp", decoded.bytesPerPixel);
+        return false;
+    }
+
+    auto texture_array = std::make_shared<Texture2DArray>();
+    texture_array->setName(decoded.name);
+    if (!texture_array->createFromContiguousBuffer(decoded.layerPixels.data(),
+                                                   decoded.cellWidth,
+                                                   decoded.cellHeight,
+                                                   decoded.cellCount,
+                                                   internal_format,
+                                                   format,
+                                                   GL_UNSIGNED_BYTE)) {
+        return false;
+    }
+
+    texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+    out_texture_array = std::move(texture_array);
+    return true;
+}
+
 } // namespace
 
 std::shared_ptr<Texture2D> load_brush_texture_2d(const std::string& resolved_path) {
@@ -125,15 +161,17 @@ bool load_main_brush_runtime_resources(const BrushSettings& settings,
 
     const std::string extension = lowercase_extension(resolved_path);
     if (extension == ".gih" || extension == ".abtt") {
-        auto animated_tip = AnimatedBrushTipLoader::load(resolved_path);
-        if (!animated_tip || !animated_tip->textureArray ||
-            !animated_tip->textureArray->isValid()) {
+        const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
+        std::shared_ptr<Texture2DArray> texture_array;
+        if (!animated_tip ||
+            !create_texture_array_from_decoded(*animated_tip, texture_array) ||
+            !texture_array || !texture_array->isValid()) {
             ENGINE_LOG("Failed to load animated brush tip: %s", settings.brushTipURI.c_str());
             return false;
         }
 
         runtime.brushTexture.reset();
-        runtime.brushTextureArray = animated_tip->textureArray;
+        runtime.brushTextureArray = std::move(texture_array);
         runtime.layerSelection = animated_tip->selectionMode;
         runtime.stampCounter = 0;
         runtime.gihDimensions = animated_tip->dimensions;
@@ -178,15 +216,17 @@ bool load_mask_brush_runtime_resources(const BrushSettings& settings,
 
     const std::string extension = lowercase_extension(resolved_path);
     if (extension == ".gih" || extension == ".abtt") {
-        auto animated_tip = AnimatedBrushTipLoader::load(resolved_path);
-        if (!animated_tip || !animated_tip->textureArray ||
-            !animated_tip->textureArray->isValid()) {
+        const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
+        std::shared_ptr<Texture2DArray> texture_array;
+        if (!animated_tip ||
+            !create_texture_array_from_decoded(*animated_tip, texture_array) ||
+            !texture_array || !texture_array->isValid()) {
             ENGINE_LOG("Failed to load animated mask brush tip: %s", settings.maskURI.c_str());
             return false;
         }
 
         runtime.maskTexture.reset();
-        runtime.maskTextureArray = animated_tip->textureArray;
+        runtime.maskTextureArray = std::move(texture_array);
         runtime.maskLayerSelection = animated_tip->selectionMode;
         ENGINE_LOG("Loaded animated mask brush tip from URI: %s (%d layers)",
                    settings.maskURI.c_str(),

@@ -101,41 +101,18 @@ bool AssetResolver::isCached(const AssetURI& uri) const {
 }
 
 std::future<std::string> AssetResolver::fetchAsync(const AssetURI& uri) {
-    // PLACEHOLDER: Server download not implemented
-    // In the future, this would:
-    // 1. Download from CDN: https://cdn.yourapp.com/assets/{uid}
-    // 2. Save to cache directory
-    // 3. Update m_cachedUIDs
-    // 4. Return local cache path
-    
     return std::async(std::launch::async, [this, uri]() -> std::string {
-        ENGINE_LOG("AssetResolver: Server download not implemented for uid://%s", uri.path.c_str());
-        
-        // When implemented, would look like:
-        // auto data = downloadFromCDN(uri.path);
-        // if (data.empty()) return "";
-        // std::string cachePath = getCachePath(uri.path);
-        // writeFile(cachePath, data);
-        // m_cachedUIDs.insert(uri.path);
-        // return cachePath;
-        
-        return "";  // Placeholder: always fails
+        ENGINE_LOG("AssetResolver: uid remote fetch deferred; cache-only mode for uid://%s",
+                   uri.path.c_str());
+        return "";
     });
 }
 
 std::future<std::string> AssetResolver::uploadAsset(const std::string& localPath) {
-    // PLACEHOLDER: Server upload not implemented
-    // In the future, this would:
-    // 1. Compute content hash of asset
-    // 2. Check if already exists on server (by hash)
-    // 3. If not, upload binary data
-    // 4. Return uid:// URI string
-    
     return std::async(std::launch::async, [localPath]() -> std::string {
-        ENGINE_LOG("AssetResolver: Server upload not implemented for: %s", localPath.c_str());
-        
-        // When implemented, would return: "uid://sha256-abc123..."
-        return "";  // Placeholder: always fails
+        ENGINE_LOG("AssetResolver: uid upload deferred; cache-only mode for: %s",
+                   localPath.c_str());
+        return "";
     });
 }
 

@@ -17,6 +17,7 @@ struct BrushTextureLayout {
 };
 
 struct BrushRuntimeResources {
+    // Derived GPU resources. Rebuild from BrushSettings URIs on context restore.
     std::shared_ptr<Texture2D> brushTexture;
     std::shared_ptr<Texture2DArray> brushTextureArray;
     LayerSelectionMode layerSelection = LayerSelectionMode::Random;

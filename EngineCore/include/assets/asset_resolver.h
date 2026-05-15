@@ -9,10 +9,10 @@
  * @file asset_resolver.h
  * @brief Generic asset resolution system with caching
  * 
- * Resolves asset URIs to local filesystem paths.
+ * Resolves local asset URIs to local filesystem paths.
  * - assets:// maps to assets/ folder
  * - file:// uses direct path
- * - uid:// checks cache, downloads if missing (placeholder)
+ * - uid:// checks local cache only (remote fetch/upload deferred)
  * 
  * This resolver is designed to be generic and can be extended
  * for any asset type (textures, audio, etc.)
@@ -35,8 +35,7 @@ public:
      * @brief Resolve a URI to a local filesystem path
      * 
      * For assets:// and file://, returns path immediately.
-     * For uid://, checks cache first. If not cached, returns empty
-     * and caller should use fetchAsync() to download.
+     * For uid://, checks local cache only. If not cached, returns empty.
      * 
      * @param uri Parsed asset URI
      * @return Local filesystem path, or empty string if unavailable
@@ -56,10 +55,9 @@ public:
     bool isCached(const AssetURI& uri) const;
 
     /**
-     * @brief Async fetch for uid:// assets
-     * 
-     * Downloads asset from CDN and stores in cache.
-     * Returns future with local path on success or empty on failure.
+     * @brief Async fetch for uid:// assets (deferred)
+     *
+     * Current behavior: returns empty string and logs deferred status.
      * 
      * @param uri Parsed asset URI (must be uid:// scheme)
      * @return Future containing local path when download completes
@@ -67,10 +65,9 @@ public:
     std::future<std::string> fetchAsync(const AssetURI& uri);
 
     /**
-     * @brief Upload a local asset to get a uid://
-     * 
-     * PLACEHOLDER: Currently logs a message and returns empty future.
-     * To be implemented when server integration is added.
+     * @brief Upload a local asset to get a uid:// (deferred)
+     *
+     * Current behavior: returns empty string and logs deferred status.
      * 
      * @param localPath Path to local asset file
      * @return Future containing uid:// URI string

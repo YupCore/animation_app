@@ -425,55 +425,190 @@ namespace AnimationAPP {
         //   [13]   SmudgeAlphaBucket   (transparency[16] | bucket[16])
         // ============================================================================
 
-        constexpr std::size_t coverageStride = PACKED_COVERAGE_STAMP_SIZE * sizeof(uint32_t);  // 28 bytes
+        constexpr std::size_t coverageStride =
+            packed_stamp::kCoverageStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> coverageAttribs{
             {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)coverageStride, (void*)0, 1},
-            {1, 1, GL_FLOAT, GL_FALSE, (GLsizei)coverageStride, (void*)(2 * sizeof(uint32_t)), 1},
-            {2, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(3 * sizeof(uint32_t)), 1},
-            {3, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(4 * sizeof(uint32_t)), 1},
-            {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(5 * sizeof(uint32_t)), 1},
-            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)(6 * sizeof(uint32_t)), 1}
+            {1,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageSizeWord * sizeof(uint32_t)),
+             1},
+            {2,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageRotationPackedWord * sizeof(uint32_t)),
+             1},
+            {3,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            {4,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageAspectMaskScaleWord * sizeof(uint32_t)),
+             1},
+            {5,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageFlagsWord * sizeof(uint32_t)),
+             1}
         };
 
-        constexpr std::size_t softSegmentStride = PACKED_SOFT_SEGMENT_SIZE * sizeof(uint32_t);  // 32 bytes
+        constexpr std::size_t softSegmentStride =
+            packed_stamp::kSoftSegmentWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> softSegmentAttribs{
             {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)0, 1},
-            {1, 2, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(2 * sizeof(uint32_t)), 1},
-            {2, 1, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(4 * sizeof(uint32_t)), 1},
-            {3, 1, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(5 * sizeof(uint32_t)), 1},
-            {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(6 * sizeof(uint32_t)), 1},
-            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)softSegmentStride, (void*)(7 * sizeof(uint32_t)), 1}
+            {1,
+             2,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentEndXWord * sizeof(uint32_t)),
+             1},
+            {2,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentStartSizeWord * sizeof(uint32_t)),
+             1},
+            {3,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentEndSizeWord * sizeof(uint32_t)),
+             1},
+            {4,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentStartOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            {5,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentEndOpacityFlowWord * sizeof(uint32_t)),
+             1}
         };
 
-        constexpr std::size_t stride = PACKED_STAMP_SIZE * sizeof(uint32_t);  // 56 bytes
+        constexpr std::size_t stride =
+            packed_stamp::kColorStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> instanceAttribs{
             // Position (vec2 as 2 floats) - loc 0
             {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
             // Size (float) - loc 1
-            {1, 1, GL_FLOAT, GL_FALSE, (GLsizei)stride, (void*)(2 * sizeof(uint32_t)), 1},
+            {1,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSizeWord * sizeof(uint32_t)),
+             1},
             // RotationPacked (uint) - loc 2
-            {2, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(3 * sizeof(uint32_t)), 1},
+            {2,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kRotationPackedWord * sizeof(uint32_t)),
+             1},
             // OpacityFlow (uint) - loc 3
-            {3, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(4 * sizeof(uint32_t)), 1},
+            {3,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kOpacityFlowWord * sizeof(uint32_t)),
+             1},
             // AspectMaskScale (uint) - loc 4
-            {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(5 * sizeof(uint32_t)), 1},
+            {4,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kAspectMaskScaleWord * sizeof(uint32_t)),
+             1},
             // PackedFlags (uint) - loc 5
-            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(6 * sizeof(uint32_t)), 1},
+            {5,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kFlagsWord * sizeof(uint32_t)),
+             1},
             // PaintColor (uint RGBA8) - loc 6
-            {6, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(7 * sizeof(uint32_t)), 1},
+            {6,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kPaintColorWord * sizeof(uint32_t)),
+             1},
             // MixDarken (uint unorm16 pair) - loc 7
-            {7, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(8 * sizeof(uint32_t)), 1},
+            {7,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMixDarkenWord * sizeof(uint32_t)),
+             1},
             // SmudgePickupLength (uint unorm16 pair) - loc 8
-            {8, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(9 * sizeof(uint32_t)), 1},
+            {8,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSmudgePickupLengthWord * sizeof(uint32_t)),
+             1},
             // SmudgeRadiusBlend (uint unorm16 pair) - loc 9
-            {9, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(10 * sizeof(uint32_t)), 1},
+            {9,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSmudgeRadiusBlendWord * sizeof(uint32_t)),
+             1},
             // StrokeDirection (uint snorm16 pair) - loc 10
-            {10, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(11 * sizeof(uint32_t)), 1},
+            {10,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kStrokeDirectionWord * sizeof(uint32_t)),
+             1},
             // PreviousDabOffset (uint snorm16 pair) - loc 11
-            {11, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(12 * sizeof(uint32_t)), 1},
+            {11,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kPreviousDabOffsetWord * sizeof(uint32_t)),
+             1},
             // SmudgeAlphaBucket (uint unorm16 pair) - loc 12
-            {12, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)(13 * sizeof(uint32_t)), 1}
-		};
+            {12,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSmudgeAlphaBucketWord * sizeof(uint32_t)),
+             1}
+			};
         
         // Initialize with empty capacity
         m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);

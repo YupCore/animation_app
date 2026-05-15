@@ -165,3 +165,14 @@ TEST(BrushStampPackingTest, RotationPackingWrapsFullTurns) {
     ASSERT_EQ(wrapped.size(), AnimationAPP::PACKED_COVERAGE_STAMP_SIZE);
     EXPECT_EQ(first[3], wrapped[3]);
 }
+
+TEST(BrushStampPackingTest, PackedLayoutIndicesMatchStableAbiWords) {
+    using namespace AnimationAPP;
+    EXPECT_EQ(packed_stamp::kCoverageStampWordCount, PACKED_COVERAGE_STAMP_SIZE);
+    EXPECT_EQ(packed_stamp::kSoftSegmentWordCount, PACKED_SOFT_SEGMENT_SIZE);
+    EXPECT_EQ(packed_stamp::kColorStampWordCount, PACKED_STAMP_SIZE);
+
+    EXPECT_EQ(packed_stamp::kSizeWord, packed_stamp::kPositionYWord + 1u);
+    EXPECT_EQ(packed_stamp::kFlagsWord, packed_stamp::kAspectMaskScaleWord + 1u);
+    EXPECT_EQ(packed_stamp::kSmudgeAlphaBucketWord + 1u, packed_stamp::kColorStampWordCount);
+}
