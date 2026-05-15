@@ -72,7 +72,9 @@ if(WIN32)
         ../src/rendering/frame_cache.cpp
         ../src/rendering/layer_composite_pass.cpp
         ../src/rendering/onion_skin_pass.cpp
+        ../src/rendering/paint_edit_session.cpp
         ../src/rendering/present_pass.cpp
+        ../src/rendering/raster_layer_runtime.cpp
         ../src/rendering/render_debug.cpp
         ../src/rendering/readback_buffer.cpp
         ../src/project/project_document.cpp
@@ -86,6 +88,7 @@ if(WIN32)
         ../src/io/paint_layer_runtime_io.cpp
         ../src/io/png_io.cpp
         ../src/io/project_io.cpp
+        ../src/io/project_runtime_payload_io.cpp
         ../src/rendering/raster_paint_targets.cpp
         ../src/rendering/raster_paint_pass.cpp
         ../src/rendering/brush_program_set.cpp

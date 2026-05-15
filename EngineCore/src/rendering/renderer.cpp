@@ -1,8 +1,7 @@
 #include "rendering/renderer.h"
 #include "brush_engine/brush_preset_store.h"
 #include "io/paint_layer_runtime_io.h"
-#include "io/png_io.h"
-#include "io/project_io.h"
+#include "io/project_runtime_payload_io.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "platform/log.h"
@@ -13,199 +12,12 @@
 #include "utils/icon_lib.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
-#include <algorithm>
-#include <cstring>
-#include <limits>
 #include <string>
-#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace AnimationAPP
 {
-    namespace {
-
-    RasterLayerRuntimeState* find_raster_runtime_state(
-        std::vector<RasterLayerBinding>& bindings,
-        std::vector<RasterLayerRuntimeState>& runtime_states,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint32_t payload_index) {
-        for (const RasterLayerBinding& binding : bindings) {
-            if (binding.composition_id != composition_id ||
-                binding.layer_id != layer_id ||
-                binding.payload_index != payload_index) {
-                continue;
-            }
-            if (binding.runtime_index >= runtime_states.size()) {
-                return nullptr;
-            }
-            return &runtime_states[binding.runtime_index];
-        }
-        return nullptr;
-    }
-
-    const RasterLayerRuntimeState* find_raster_runtime_state(
-        const std::vector<RasterLayerBinding>& bindings,
-        const std::vector<RasterLayerRuntimeState>& runtime_states,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint32_t payload_index) {
-        for (const RasterLayerBinding& binding : bindings) {
-            if (binding.composition_id != composition_id ||
-                binding.layer_id != layer_id ||
-                binding.payload_index != payload_index) {
-                continue;
-            }
-            if (binding.runtime_index >= runtime_states.size()) {
-                return nullptr;
-            }
-            return &runtime_states[binding.runtime_index];
-        }
-        return nullptr;
-    }
-
-    bool raster_layer_entry_is_valid(const Composition& composition, const Layer& layer) {
-        if (layer.kind != LayerKind::Raster) {
-            return false;
-        }
-        if (layer.payload_index >= composition.raster_layers.size()) {
-            return false;
-        }
-        const RasterLayer& raster = composition.raster_layers[layer.payload_index];
-        if (raster.layer_id != layer.id) {
-            return false;
-        }
-        return raster.width > 0u && raster.height > 0u;
-    }
-
-    bool resolve_active_payload_index(
-        const ProjectDocument& document,
-        std::uint32_t* out_payload_index) {
-        if (!out_payload_index) {
-            return false;
-        }
-        const Composition* composition = find_composition_by_id(
-            document,
-            document.active_composition_id);
-        if (!composition) {
-            return false;
-        }
-        const Layer* layer = find_layer_by_id(*composition, document.active_layer_id);
-        if (!layer || layer->kind != LayerKind::Raster) {
-            return false;
-        }
-        if (layer->payload_index >= composition->raster_layers.size()) {
-            return false;
-        }
-        const RasterLayer& canonical = composition->raster_layers[layer->payload_index];
-        if (canonical.layer_id != layer->id || canonical.width == 0u || canonical.height == 0u) {
-            return false;
-        }
-        const RasterLayer::RasterFrameExposure* exposure =
-            find_raster_exposure(canonical, composition->active_frame);
-        if (!exposure) {
-            return false;
-        }
-        if (exposure->raster_payload_index >= composition->raster_layers.size()) {
-            return false;
-        }
-        const RasterLayer& raster = composition->raster_layers[exposure->raster_payload_index];
-        if (raster.layer_id != layer->id || raster.width == 0u || raster.height == 0u) {
-            return false;
-        }
-        *out_payload_index = exposure->raster_payload_index;
-        return true;
-    }
-
-    bool scale_rgba8_nearest(
-        const ImageRgba8& source,
-        int dst_width,
-        int dst_height,
-        ImageRgba8* out_image) {
-        if (!out_image) {
-            return false;
-        }
-        if (source.width <= 0 ||
-            source.height <= 0 ||
-            dst_width <= 0 ||
-            dst_height <= 0) {
-            return false;
-        }
-
-        const std::size_t source_width = static_cast<std::size_t>(source.width);
-        const std::size_t source_height = static_cast<std::size_t>(source.height);
-        const std::size_t dst_width_size = static_cast<std::size_t>(dst_width);
-        const std::size_t dst_height_size = static_cast<std::size_t>(dst_height);
-        if (source.pixels.size() != source_width * source_height * 4u) {
-            return false;
-        }
-        if (dst_width_size >
-                (std::numeric_limits<std::size_t>::max)() / 4u ||
-            dst_height_size >
-                (std::numeric_limits<std::size_t>::max)() /
-                    (dst_width_size * 4u)) {
-            return false;
-        }
-
-        ImageRgba8 scaled;
-        scaled.width = dst_width;
-        scaled.height = dst_height;
-        scaled.pixels.resize(dst_width_size * dst_height_size * 4u);
-
-        for (int y = 0; y < dst_height; ++y) {
-            const int src_y = (y * source.height) / dst_height;
-            for (int x = 0; x < dst_width; ++x) {
-                const int src_x = (x * source.width) / dst_width;
-                const std::size_t dst_index =
-                    static_cast<std::size_t>((y * dst_width + x) * 4);
-                const std::size_t src_index =
-                    static_cast<std::size_t>((src_y * source.width + src_x) * 4);
-                scaled.pixels[dst_index + 0u] = source.pixels[src_index + 0u];
-                scaled.pixels[dst_index + 1u] = source.pixels[src_index + 1u];
-                scaled.pixels[dst_index + 2u] = source.pixels[src_index + 2u];
-                scaled.pixels[dst_index + 3u] = source.pixels[src_index + 3u];
-            }
-        }
-
-        *out_image = std::move(scaled);
-        return true;
-    }
-
-    std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
-        std::size_t count = 0u;
-        for (const Composition& composition : document.compositions) {
-            for (const Layer& layer : composition.layers) {
-                if (!raster_layer_entry_is_valid(composition, layer)) {
-                    continue;
-                }
-                std::vector<std::uint32_t> payload_indices;
-                payload_indices.push_back(layer.payload_index);
-                const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
-                for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                    if (std::find(
-                            payload_indices.begin(),
-                            payload_indices.end(),
-                            exposure.raster_payload_index) == payload_indices.end()) {
-                        payload_indices.push_back(exposure.raster_payload_index);
-                    }
-                }
-                count += payload_indices.size();
-            }
-        }
-        return count;
-    }
-
-    RasterLayerRuntimeLookup build_runtime_lookup(
-        const std::vector<RasterLayerBinding>& bindings,
-        const std::vector<RasterLayerRuntimeState>& runtime_states) {
-        RasterLayerRuntimeLookup lookup;
-        lookup.bindings = &bindings;
-        lookup.runtime_states = &runtime_states;
-        return lookup;
-    }
-
-    } // namespace
-
     Renderer::Renderer()
         : m_compositionRenderer(
               &m_layerCompositePass, &m_onionSkinPass, &m_effectPass) {}
@@ -231,15 +43,7 @@ namespace AnimationAPP
 
     void Renderer::shutdown()
     {
-        for (RasterLayerRuntimeState& runtime_state : m_rasterLayerRuntimeStates) {
-            if (!runtime_state.paint_runtime) {
-                continue;
-            }
-            runtime_state.paint_runtime->shutdown();
-            runtime_state.paint_runtime.reset();
-        }
-        m_rasterLayerRuntimeStates.clear();
-        m_rasterLayerBindings.clear();
+        m_rasterLayerRuntimes.shutdown();
 
         if (ImGui::GetCurrentContext()) {
             ImGui_ImplOpenGL3_Shutdown();
@@ -258,11 +62,11 @@ namespace AnimationAPP
 
     void Renderer::render()
     {
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!ensureActivePaintLayerRuntime()) {
             ENGINE_LOG_ERROR("Renderer::render - active raster runtime unavailable");
             return;
         }
-        PaintLayerRuntime* active_canvas = findActivePaintLayerRuntime();
+        PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         if (!active_canvas || !active_canvas->isValid()) {
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
             return;
@@ -278,10 +82,10 @@ namespace AnimationAPP
                 m_renderFBO.isValid() ? 1 : 0,
                 m_projectDocument.active_composition_id,
                 m_projectDocument.active_layer_id,
-                m_rasterLayerBindings.size(),
-                m_rasterLayerRuntimeStates.size(),
-                m_isDrawing ? 1 : 0,
-                m_penDown ? 1 : 0,
+                m_rasterLayerRuntimes.bindingCount(),
+                m_rasterLayerRuntimes.stateCount(),
+                m_paintEditSession.isDrawing() ? 1 : 0,
+                m_paintEditSession.penDown() ? 1 : 0,
                 m_frameDirty ? 1 : 0,
                 active_canvas->getWidth(),
                 active_canvas->getHeight(),
@@ -294,21 +98,6 @@ namespace AnimationAPP
         auto frameNow = Time::now();
         m_lastFrameTime     = frameNow;
         m_frameTimerStarted = true;
-
-        // Flush pending file ops (written by deliverDialogResult / engine_save / engine_load)
-        std::string pending_save_path;
-        std::string pending_load_path;
-        {
-            std::lock_guard<std::mutex> lock(m_dialogMutex);
-            pending_save_path.swap(m_pendingSavePath);
-            pending_load_path.swap(m_pendingLoadPath);
-        }
-        if (!pending_save_path.empty() && !saveActiveRasterLayerToFile(pending_save_path)) {
-            ENGINE_LOG_ERROR("Renderer::render - failed to save active raster layer to '%s'", pending_save_path.c_str());
-        }
-        if (!pending_load_path.empty() && !loadActiveRasterLayerFromFile(pending_load_path)) {
-            ENGINE_LOG_ERROR("Renderer::render - failed to load active raster layer from '%s'", pending_load_path.c_str());
-        }
 
         // Advance canvas compositing (brush strokes → FBO ping-pong)
         active_canvas->update();
@@ -397,13 +186,7 @@ namespace AnimationAPP
     void Renderer::onContextLost()
     {
         ENGINE_LOG("App entering background - Backing up canvas...");
-        for (RasterLayerRuntimeState& runtime_state : m_rasterLayerRuntimeStates) {
-            if (!runtime_state.paint_runtime) {
-                continue;
-            }
-            runtime_state.paint_runtime->backup();
-            runtime_state.paint_runtime->releaseGpuResourcesForContextLoss();
-        }
+        m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         m_renderFBO.destroy();
@@ -431,12 +214,7 @@ namespace AnimationAPP
         recreateImGuiResources();
         IconLib::ReloadAllIcons();
 
-        for (RasterLayerRuntimeState& runtime_state : m_rasterLayerRuntimeStates) {
-            if (!runtime_state.paint_runtime) {
-                continue;
-            }
-            runtime_state.paint_runtime->onResourcesRecreated();
-        }
+        m_rasterLayerRuntimes.recreateGpuResourcesForContextRestore();
 
         if (!m_layerCompositePass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
@@ -551,7 +329,7 @@ namespace AnimationAPP
 
     bool Renderer::needsContinuousRendering() const
     {
-        const PaintLayerRuntime* active_canvas = findActivePaintLayerRuntime();
+        const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         if (!active_canvas) {
             return false;
         }
@@ -597,10 +375,8 @@ namespace AnimationAPP
         }
 
         m_frameCache.beginFrameTick();
-        const RasterLayerRuntimeLookup lookup = build_runtime_lookup(
-            m_rasterLayerBindings,
-            m_rasterLayerRuntimeStates);
-        const PaintLayerRuntime* active_canvas = findActivePaintLayerRuntime();
+        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         const bool bypass_cache_for_live_edit =
             active_canvas &&
             (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
@@ -657,48 +433,12 @@ namespace AnimationAPP
         return true;
     }
 
-    PaintLayerRuntime* Renderer::findActivePaintLayerRuntime()
-    {
-        std::uint32_t active_payload_index = 0u;
-        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
-            return nullptr;
-        }
-        const RasterLayerRuntimeState* state = find_raster_runtime_state(
-            m_rasterLayerBindings,
-            m_rasterLayerRuntimeStates,
-            m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id,
-            active_payload_index);
-        if (!state) {
-            return nullptr;
-        }
-        return state->paint_runtime.get();
-    }
-
-    const PaintLayerRuntime* Renderer::findActivePaintLayerRuntime() const
-    {
-        std::uint32_t active_payload_index = 0u;
-        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
-            return nullptr;
-        }
-        const RasterLayerRuntimeState* state = find_raster_runtime_state(
-            m_rasterLayerBindings,
-            m_rasterLayerRuntimeStates,
-            m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id,
-            active_payload_index);
-        if (!state) {
-            return nullptr;
-        }
-        return state->paint_runtime.get();
-    }
-
     PaintLayerRuntime* Renderer::getActivePaintLayerRuntime()
     {
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!ensureActivePaintLayerRuntime()) {
             return nullptr;
         }
-        return findActivePaintLayerRuntime();
+        return m_rasterLayerRuntimes.active(m_projectDocument);
     }
 
     bool Renderer::createProject(const ProjectSettings& settings)
@@ -746,34 +486,20 @@ namespace AnimationAPP
         }
 
         ProjectDocument previous_document = m_projectDocument;
-        std::vector<RasterLayerRuntimeState> previous_runtime_states =
-            std::move(m_rasterLayerRuntimeStates);
-        std::vector<RasterLayerBinding> previous_bindings =
-            std::move(m_rasterLayerBindings);
-        const bool previous_is_drawing = m_isDrawing;
-        const bool previous_pen_down = m_penDown;
-        const float previous_pen_pressure = m_penPressure;
-        const float previous_smooth_pressure = m_smoothPressure;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_frame_dirty = m_frameDirty;
 
         m_projectDocument = std::move(document);
-        m_rasterLayerRuntimeStates.clear();
-        m_rasterLayerBindings.clear();
-        m_isDrawing = false;
-        m_penDown = false;
-        m_penPressure = 1.0f;
-        m_smoothPressure = 1.0f;
+        m_rasterLayerRuntimes.clear();
+        m_paintEditSession.reset();
         m_frameDirty = true;
 
-        if (!rebuildRasterLayerRuntimeBindings() ||
-            !ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
+            !ensureActivePaintLayerRuntime()) {
             m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimeStates = std::move(previous_runtime_states);
-            m_rasterLayerBindings = std::move(previous_bindings);
-            m_isDrawing = previous_is_drawing;
-            m_penDown = previous_pen_down;
-            m_penPressure = previous_pen_pressure;
-            m_smoothPressure = previous_smooth_pressure;
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
             m_frameDirty = previous_frame_dirty;
             return false;
         }
@@ -792,253 +518,55 @@ namespace AnimationAPP
         if (!composition->set_active_frame(frame)) {
             return false;
         }
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!ensureActivePaintLayerRuntime()) {
             return false;
         }
-        m_isDrawing = false;
-        m_penDown = false;
-        m_penPressure = 1.0f;
-        m_smoothPressure = 1.0f;
+        m_paintEditSession.reset();
         m_frameDirty = true;
         return true;
     }
 
     bool Renderer::saveProjectToFile(const std::string& path)
     {
-        if (path.empty()) {
-            return false;
-        }
-        if (!rebuildRasterLayerRuntimeBindings()) {
-            return false;
-        }
-
-        const auto read_layer = [](void* user_context,
-                                   std::uint32_t composition_id,
-                                   std::uint32_t layer_id,
-                                   ImageRgba8* out_image) -> bool {
-            if (!user_context || !out_image) {
-                return false;
-            }
-            Renderer* renderer = static_cast<Renderer*>(user_context);
-            Composition* composition =
-                find_composition_by_id(renderer->m_projectDocument, composition_id);
-            if (!composition) {
-                return false;
-            }
-            Layer* layer = find_layer_by_id(*composition, layer_id);
-            if (!layer || layer->kind != LayerKind::Raster) {
-                return false;
-            }
-            if (layer->payload_index >= composition->raster_layers.size()) {
-                return false;
-            }
-            RasterLayer& raster = composition->raster_layers[layer->payload_index];
-            if (raster.layer_id != layer->id) {
-                return false;
-            }
-
-            RasterLayerRuntimeState* runtime = find_raster_runtime_state(
-                renderer->m_rasterLayerBindings,
-                renderer->m_rasterLayerRuntimeStates,
-                composition_id,
-                layer_id,
-                layer->payload_index);
-            if (!runtime) {
-                if (!renderer->rebuildRasterLayerRuntimeBindings()) {
-                    return false;
-                }
-                runtime = find_raster_runtime_state(
-                    renderer->m_rasterLayerBindings,
-                    renderer->m_rasterLayerRuntimeStates,
-                    composition_id,
-                    layer_id,
-                    layer->payload_index);
-            }
-            if (!runtime) {
-                return false;
-            }
-
-            const bool needs_canvas_init =
-                !runtime->paint_runtime ||
-                runtime->width != raster.width ||
-                runtime->height != raster.height;
-            if (needs_canvas_init) {
-                if (!runtime->paint_runtime) {
-                    runtime->paint_runtime = std::make_unique<PaintLayerRuntime>();
-                } else {
-                    runtime->paint_runtime->shutdown();
-                }
-                if (!runtime->paint_runtime->initialize(
-                        static_cast<int>(raster.width),
-                        static_cast<int>(raster.height))) {
-                    return false;
-                }
-                runtime->width = raster.width;
-                runtime->height = raster.height;
-            }
-            if (!runtime->paint_runtime) {
-                return false;
-            }
-            out_image->width = runtime->paint_runtime->getWidth();
-            out_image->height = runtime->paint_runtime->getHeight();
-            return runtime->paint_runtime->exportSrgbRgba8(&out_image->pixels);
-        };
-
-        ProjectRuntimeRasterSource source;
-        source.user_context = this;
-        source.read_layer_rgba8 = read_layer;
-
-        return save_project(m_projectDocument, source, path.c_str());
+        return save_project_runtime_payloads(
+            m_projectDocument,
+            m_rasterLayerRuntimes,
+            path);
     }
 
     bool Renderer::loadProjectFromFile(const std::string& path)
     {
-        if (path.empty()) {
-            return false;
-        }
-
         ProjectDocument loaded_document;
-        std::vector<std::tuple<std::uint32_t, std::uint32_t, ImageRgba8>> loaded_payloads;
-
-        const auto write_layer = [](void* user_context,
-                                    std::uint32_t composition_id,
-                                    std::uint32_t layer_id,
-                                    const ImageRgba8& image) -> bool {
-            if (!user_context) {
-                return false;
-            }
-            auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, ImageRgba8>>*>(user_context);
-            payloads->push_back({composition_id, layer_id, image});
-            return true;
-        };
-
-        ProjectRuntimeRasterSink sink;
-        sink.user_context = &loaded_payloads;
-        sink.write_layer_rgba8 = write_layer;
-
-        if (!load_project(&loaded_document, sink, path.c_str())) {
+        std::vector<LoadedPaintPayload> loaded_payloads;
+        if (!load_project_runtime_payloads(
+                path,
+                &loaded_document,
+                &loaded_payloads)) {
             return false;
         }
 
         ProjectDocument previous_document = m_projectDocument;
-        std::vector<RasterLayerRuntimeState> previous_runtime_states =
-            std::move(m_rasterLayerRuntimeStates);
-        std::vector<RasterLayerBinding> previous_bindings =
-            std::move(m_rasterLayerBindings);
-        const bool previous_is_drawing = m_isDrawing;
-        const bool previous_pen_down = m_penDown;
-        const float previous_pen_pressure = m_penPressure;
-        const float previous_smooth_pressure = m_smoothPressure;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_frame_dirty = m_frameDirty;
 
         m_projectDocument = std::move(loaded_document);
-        m_rasterLayerRuntimeStates.clear();
-        m_rasterLayerBindings.clear();
-        m_isDrawing = false;
-        m_penDown = false;
-        m_penPressure = 1.0f;
-        m_smoothPressure = 1.0f;
+        m_rasterLayerRuntimes.clear();
+        m_paintEditSession.reset();
         m_frameDirty = true;
 
         const auto rollback = [&]() {
             m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimeStates = std::move(previous_runtime_states);
-            m_rasterLayerBindings = std::move(previous_bindings);
-            m_isDrawing = previous_is_drawing;
-            m_penDown = previous_pen_down;
-            m_penPressure = previous_pen_pressure;
-            m_smoothPressure = previous_smooth_pressure;
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
             m_frameDirty = previous_frame_dirty;
         };
 
-        if (!rebuildRasterLayerRuntimeBindings()) {
-            rollback();
-            return false;
-        }
-
-        for (const auto& payload : loaded_payloads) {
-            const std::uint32_t composition_id = std::get<0>(payload);
-            const std::uint32_t layer_id = std::get<1>(payload);
-            Composition* composition =
-                find_composition_by_id(m_projectDocument, composition_id);
-            if (!composition) {
-                rollback();
-                return false;
-            }
-            Layer* layer = find_layer_by_id(*composition, layer_id);
-            if (!layer || layer->kind != LayerKind::Raster) {
-                rollback();
-                return false;
-            }
-            if (layer->payload_index >= composition->raster_layers.size()) {
-                rollback();
-                return false;
-            }
-            const RasterLayer& raster = composition->raster_layers[layer->payload_index];
-            if (raster.layer_id != layer->id) {
-                rollback();
-                return false;
-            }
-
-            RasterLayerRuntimeState* runtime = find_raster_runtime_state(
-                m_rasterLayerBindings,
-                m_rasterLayerRuntimeStates,
-                composition_id,
-                layer_id,
-                layer->payload_index);
-            if (!runtime) {
-                if (!rebuildRasterLayerRuntimeBindings()) {
-                    rollback();
-                    return false;
-                }
-                runtime = find_raster_runtime_state(
-                    m_rasterLayerBindings,
-                    m_rasterLayerRuntimeStates,
-                    composition_id,
-                    layer_id,
-                    layer->payload_index);
-            }
-            if (!runtime) {
-                rollback();
-                return false;
-            }
-
-            const bool needs_canvas_init =
-                !runtime->paint_runtime ||
-                runtime->width != raster.width ||
-                runtime->height != raster.height;
-            if (needs_canvas_init) {
-                if (!runtime->paint_runtime) {
-                    runtime->paint_runtime = std::make_unique<PaintLayerRuntime>();
-                } else {
-                    runtime->paint_runtime->shutdown();
-                }
-                if (!runtime->paint_runtime->initialize(
-                        static_cast<int>(raster.width),
-                        static_cast<int>(raster.height))) {
-                    rollback();
-                    return false;
-                }
-                runtime->width = raster.width;
-                runtime->height = raster.height;
-            }
-            if (!runtime->paint_runtime) {
-                rollback();
-                return false;
-            }
-
-            const ImageRgba8& image = std::get<2>(payload);
-            if (!runtime->paint_runtime->importSrgbRgba8(
-                    image.pixels.data(),
-                    image.width,
-                    image.height,
-                    /*pixels_top_to_bottom=*/true)) {
-                rollback();
-                return false;
-            }
-        }
-
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!import_project_runtime_payloads(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                loaded_payloads) ||
+            !ensureActivePaintLayerRuntime()) {
             rollback();
             return false;
         }
@@ -1052,84 +580,13 @@ namespace AnimationAPP
         const char* path,
         bool fit_to_layer_bounds)
     {
-        if (!path || !*path) {
+        if (!import_png_to_active_paint_payload(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                path,
+                fit_to_layer_bounds)) {
             return false;
         }
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
-            return false;
-        }
-
-        Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
-        if (!composition) {
-            return false;
-        }
-        Layer* layer = find_layer_by_id(*composition, m_projectDocument.active_layer_id);
-        if (!layer || layer->kind != LayerKind::Raster) {
-            return false;
-        }
-        if (layer->payload_index >= composition->raster_layers.size()) {
-            return false;
-        }
-
-        const RasterLayer& raster = composition->raster_layers[layer->payload_index];
-        if (raster.layer_id != layer->id || raster.width == 0u || raster.height == 0u) {
-            return false;
-        }
-
-        std::uint32_t active_payload_index = 0u;
-        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
-            return false;
-        }
-
-        RasterLayerRuntimeState* runtime = find_raster_runtime_state(
-            m_rasterLayerBindings,
-            m_rasterLayerRuntimeStates,
-            composition->id,
-            layer->id,
-            active_payload_index);
-        if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
-            return false;
-        }
-
-        ImageRgba8 decoded;
-        if (!read_png_rgba8(decoded, path)) {
-            return false;
-        }
-
-        ImageRgba8 import_image = std::move(decoded);
-        const bool dimension_mismatch =
-            import_image.width != static_cast<int>(runtime->width) ||
-            import_image.height != static_cast<int>(runtime->height);
-        if (dimension_mismatch) {
-            if (!fit_to_layer_bounds) {
-                return false;
-            }
-            ImageRgba8 fitted;
-            if (!scale_rgba8_nearest(
-                    import_image,
-                    static_cast<int>(runtime->width),
-                    static_cast<int>(runtime->height),
-                    &fitted)) {
-                return false;
-            }
-            import_image = std::move(fitted);
-        }
-
-        if (!runtime->paint_runtime->importSrgbRgba8(
-                import_image.pixels.data(),
-                import_image.width,
-                import_image.height,
-                /*pixels_top_to_bottom=*/true)) {
-            return false;
-        }
-
-        if (active_payload_index < composition->raster_layers.size()) {
-            ++composition->raster_layers[active_payload_index].payload_token;
-        }
-        ++layer->render_revision;
-        ++composition->render_revision;
         invalidateActiveCompositionFrameCache();
         m_frameDirty = true;
         return true;
@@ -1149,7 +606,7 @@ namespace AnimationAPP
 
     const BrushSettings* Renderer::getActiveBrushSettings() const
     {
-        const PaintLayerRuntime* active_runtime = findActivePaintLayerRuntime();
+        const PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
         return active_runtime ? &active_runtime->getBrushSettings() : nullptr;
     }
 
@@ -1196,194 +653,55 @@ namespace AnimationAPP
 
     bool Renderer::routePointerToActiveRasterLayer(const EnginePointerEvent& event)
     {
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!ensureActivePaintLayerRuntime()) {
             return false;
         }
 
-        PaintLayerRuntime* active_canvas = findActivePaintLayerRuntime();
-        if (!active_canvas || !active_canvas->isValid()) {
+        PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
+        if (!active_runtime || !active_runtime->isValid()) {
             return false;
         }
 
-        const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
-        const auto event_kind = static_cast<EnginePointerKind>(event.kind);
-
-        float canvasX = event.x;
-        float canvasY = event.y;
-
-        // Preserve already-normalized canvas/document coordinates.
-        if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
-            if (m_viewportWidth > 0 && m_viewportHeight > 0) {
-                canvasX = event.x / static_cast<float>(m_viewportWidth) *
-                          static_cast<float>(active_canvas->getWidth());
-                canvasY = event.y / static_cast<float>(m_viewportHeight) *
-                          static_cast<float>(active_canvas->getHeight());
-            } else {
-                canvasX = 0.0f;
-                canvasY = 0.0f;
-            }
-        }
-        if (render_debug_enabled()) {
-            ENGINE_LOG(
-                "[render.debug] Renderer::pointer phase=%u kind=%u coord_space=%u raw=(%.2f,%.2f) canvas=(%.2f,%.2f) "
-                "pressure=%.3f buttons=%u active_comp=%u active_layer=%u canvas_size=%dx%d renderer_drawing=%d canvas_drawing=%d",
-                static_cast<unsigned>(event.phase),
-                static_cast<unsigned>(event.kind),
-                static_cast<unsigned>(event.coordinate_space),
-                event.x,
-                event.y,
-                canvasX,
-                canvasY,
-                event.pressure,
-                event.buttons,
-                m_projectDocument.active_composition_id,
-                m_projectDocument.active_layer_id,
-                active_canvas->getWidth(),
-                active_canvas->getHeight(),
-                m_isDrawing ? 1 : 0,
-                active_canvas->isDrawing() ? 1 : 0);
-        }
-
-        // Approximate dt from last rendered frame (render() and handlePointer share the mutex).
-        float dt = m_frameTimerStarted
+        // Approximate dt from last rendered frame. Render thread serialization is
+        // owned by the caller; the edit session only owns stroke-local state.
+        const float dt = m_frameTimerStarted
             ? (float)Time::elapsedSeconds(m_lastFrameTime, Time::now())
             : 1.0f / 60.0f;
+        PaintEditSessionContext context;
+        context.viewport_width = m_viewportWidth;
+        context.viewport_height = m_viewportHeight;
+        context.composition_id = m_projectDocument.active_composition_id;
+        context.layer_id = m_projectDocument.active_layer_id;
+        context.dt = dt;
+        context.now_seconds = Time::getTicksSec();
 
-        double now = Time::getTicksSec();
-
-        switch (event_phase) {
-        case ENGINE_POINTER_DOWN:
-            m_penDown       = true;
-            if (event_kind == ENGINE_POINTER_KIND_STYLUS) {
-                m_penPressure = event.pressure > 0.0f ? event.pressure : 1.0f;
-                m_penTilt.x   = event.tilt_x;
-                m_penTilt.y   = event.tilt_y;
-            } else {
-                m_smoothPressure = event.pressure > 0.0f ? event.pressure : 1.0f;
-                m_penPressure    = m_smoothPressure;
-            }
-            if (!m_isDrawing) {
-                active_canvas->beginStroke(StrokePoint(
-                    glm::vec2(canvasX, canvasY),
-                    m_penPressure,
-                    m_penTilt,
-                    event.orientation_radians,
-                    event.tilt_radians,
-                    event.input_flags,
-                    now));
-                m_frameDirty = true;
-                m_isDrawing = true;
-                if (render_debug_enabled()) {
-                    ENGINE_LOG(
-                        "[render.debug] Renderer::pointer began stroke frame_dirty=%d renderer_drawing=%d canvas_drawing=%d display_tex=%u",
-                        m_frameDirty ? 1 : 0,
-                        m_isDrawing ? 1 : 0,
-                        active_canvas->isDrawing() ? 1 : 0,
-                        active_canvas->getDisplayTextureID());
-                    render_debug_log_gl_errors("Renderer::pointer beginStroke");
+        const PaintEditSessionResult result =
+            m_paintEditSession.handlePointer(event, *active_runtime, context);
+        if (result.stroke_committed) {
+            Composition* composition = find_composition_by_id(
+                m_projectDocument,
+                m_projectDocument.active_composition_id);
+            if (composition) {
+                Layer* layer = find_layer_by_id(
+                    *composition,
+                    m_projectDocument.active_layer_id);
+                if (layer) {
+                    ++layer->render_revision;
                 }
+                ++composition->render_revision;
             }
-            break;
-
-        case ENGINE_POINTER_MOVE:
-            if (event_kind == ENGINE_POINTER_KIND_STYLUS) {
-                m_penPressure = event.pressure > 0.0f ? event.pressure : 1.0f;
-                m_penTilt.x   = event.tilt_x;
-                m_penTilt.y   = event.tilt_y;
-            } else {
-                float target     = event.pressure > 0.0f ? event.pressure : 1.0f;
-                m_smoothPressure = glm::mix(m_smoothPressure, target, 0.3f);
-                m_penPressure    = m_smoothPressure;
-            }
-            if (m_isDrawing && m_penDown) {
-                active_canvas->continueStroke(StrokePoint(
-                    glm::vec2(canvasX, canvasY),
-                    m_penPressure,
-                    m_penTilt,
-                    event.orientation_radians,
-                    event.tilt_radians,
-                    event.input_flags,
-                    now), dt);
-                m_frameDirty = true;
-                render_debug_log_gl_errors("Renderer::pointer continueStroke");
-            } else {
-                active_canvas->updateHoverPosition(glm::vec2(canvasX, canvasY), now);
-            }
-            break;
-
-        case ENGINE_POINTER_UP:
-        case ENGINE_POINTER_CANCEL:
-            m_penDown       = false;
-            m_penPressure   = 1.0f;
-            if (m_isDrawing) {
-                active_canvas->endStroke();
-                Composition* composition = find_composition_by_id(
-                    m_projectDocument,
-                    m_projectDocument.active_composition_id);
-                if (composition) {
-                    Layer* layer = find_layer_by_id(
-                        *composition,
-                        m_projectDocument.active_layer_id);
-                    if (layer) {
-                        ++layer->render_revision;
-                    }
-                    ++composition->render_revision;
-                }
-                invalidateActiveCompositionFrameCache();
-                m_frameDirty = true;
-                m_isDrawing = false;
-                if (render_debug_enabled()) {
-                    ENGINE_LOG(
-                        "[render.debug] Renderer::pointer ended stroke frame_dirty=%d renderer_drawing=%d canvas_drawing=%d display_tex=%u",
-                        m_frameDirty ? 1 : 0,
-                        m_isDrawing ? 1 : 0,
-                        active_canvas->isDrawing() ? 1 : 0,
-                        active_canvas->getDisplayTextureID());
-                    render_debug_log_gl_errors("Renderer::pointer endStroke");
-                    render_debug_log_texture_summary(
-                        "active canvas after endStroke",
-                        active_canvas->getDisplayTextureID(),
-                        active_canvas->getWidth(),
-                        active_canvas->getHeight());
-                }
-            }
-            break;
+            invalidateActiveCompositionFrameCache();
         }
-
+        if (result.frame_dirty) {
+            m_frameDirty = true;
+        }
         return true;
-    }
-
-    void Renderer::setDialogCallback(DialogRequestCallback cb)
-    {
-        m_dialogCallback = std::move(cb);
-    }
-
-    void Renderer::deliverDialogResult(bool isSave, const std::string& path)
-    {
-        std::lock_guard<std::mutex> lock(m_dialogMutex);
-        if (isSave) {
-            m_pendingSavePath = path;
-        } else {
-            m_pendingLoadPath = path;
-        }
     }
 
     bool Renderer::initEngine(const EngineInitParams* params)
     {
         m_viewportWidth  = params->viewport_width;
         m_viewportHeight = params->viewport_height;
-
-
-        //     // Wire renderer dialog requests → Flutter callback.
-        // setDialogCallback(
-        // [this](int requestId, bool isSave) {
-        //     {
-        //         std::lock_guard<std::mutex> lk(m_dialogMapMutex);
-        //         m_pendingDialogs[requestId] = isSave;
-        //     }
-        //     if (core->dialogCb)
-        //         core->dialogCb(core, requestId, isSave ? 1 : 0, core->dialogData);
-        // });
 
         // GL function loading (desktop only — platform already bound the context)
         if (!initializeGLFunctions()) {
@@ -1440,184 +758,9 @@ namespace AnimationAPP
         return true;
     }
 
-    bool Renderer::rebuildRasterLayerRuntimeBindings()
+    bool Renderer::ensureActivePaintLayerRuntime()
     {
-        std::vector<RasterLayerRuntimeState> rebuilt_runtime_states;
-        std::vector<RasterLayerBinding> rebuilt_bindings;
-
-        for (Composition& composition : m_projectDocument.compositions) {
-            for (Layer& layer : composition.layers) {
-                if (!raster_layer_entry_is_valid(composition, layer)) {
-                    if (layer.kind == LayerKind::Raster) {
-                        ENGINE_LOG_ERROR(
-                            "Renderer::rebuildRasterLayerRuntimeBindings - invalid raster layer entry (composition=%u layer=%u)",
-                            composition.id,
-                            layer.id);
-                        return false;
-                    }
-                    if (layer.payload_index != std::numeric_limits<std::uint32_t>::max()) {
-                        ENGINE_LOG_ERROR(
-                            "Renderer::rebuildRasterLayerRuntimeBindings - non-raster layer has payload index (composition=%u layer=%u)",
-                            composition.id,
-                            layer.id);
-                        return false;
-                    }
-                    continue;
-                }
-
-                const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
-
-                std::vector<std::uint32_t> payload_indices;
-                payload_indices.push_back(layer.payload_index);
-                for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                    if (exposure.raster_payload_index >= composition.raster_layers.size()) {
-                        ENGINE_LOG_ERROR(
-                            "Renderer::rebuildRasterLayerRuntimeBindings - exposure payload out of range (composition=%u layer=%u payload=%u)",
-                            composition.id,
-                            layer.id,
-                            exposure.raster_payload_index);
-                        return false;
-                    }
-                    if (std::find(
-                            payload_indices.begin(),
-                            payload_indices.end(),
-                            exposure.raster_payload_index) == payload_indices.end()) {
-                        payload_indices.push_back(exposure.raster_payload_index);
-                    }
-                }
-
-                for (const std::uint32_t payload_index : payload_indices) {
-                    const RasterLayer& raster = composition.raster_layers[payload_index];
-                    if (raster.layer_id != layer.id ||
-                        raster.width == 0u ||
-                        raster.height == 0u) {
-                        ENGINE_LOG_ERROR(
-                            "Renderer::rebuildRasterLayerRuntimeBindings - invalid raster payload binding (composition=%u layer=%u payload=%u)",
-                            composition.id,
-                            layer.id,
-                            payload_index);
-                        return false;
-                    }
-
-                    RasterLayerRuntimeState runtime_state;
-                    runtime_state.width = raster.width;
-                    runtime_state.height = raster.height;
-
-                    const RasterLayerRuntimeState* old_state = find_raster_runtime_state(
-                        m_rasterLayerBindings,
-                        m_rasterLayerRuntimeStates,
-                        composition.id,
-                        layer.id,
-                        payload_index);
-                    if (old_state && old_state->paint_runtime) {
-                        // Preserve already-painted content when binding table is rebuilt.
-                        const std::uint32_t old_index =
-                            static_cast<std::uint32_t>(old_state - m_rasterLayerRuntimeStates.data());
-                        runtime_state.paint_runtime = std::move(m_rasterLayerRuntimeStates[old_index].paint_runtime);
-                    }
-
-                    const std::uint32_t runtime_index =
-                        static_cast<std::uint32_t>(rebuilt_runtime_states.size());
-                    rebuilt_runtime_states.push_back(std::move(runtime_state));
-
-                    RasterLayerBinding binding;
-                    binding.composition_id = composition.id;
-                    binding.layer_id = layer.id;
-                    binding.payload_index = payload_index;
-                    binding.runtime_index = runtime_index;
-                    rebuilt_bindings.push_back(binding);
-                }
-            }
-        }
-
-        m_rasterLayerRuntimeStates = std::move(rebuilt_runtime_states);
-        m_rasterLayerBindings = std::move(rebuilt_bindings);
-        return true;
-    }
-
-    bool Renderer::ensureRasterLayerRuntimeForActiveLayer()
-    {
-        const std::size_t expected_binding_count =
-            count_raster_runtime_entries(m_projectDocument);
-        if ((m_rasterLayerBindings.empty() ||
-             m_rasterLayerBindings.size() != expected_binding_count) &&
-            !rebuildRasterLayerRuntimeBindings()) {
-            return false;
-        }
-
-        RasterLayer* active_raster = find_editable_raster_layer(
-            m_projectDocument,
-            m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id);
-        if (!active_raster) {
-            if (!rebuildRasterLayerRuntimeBindings()) {
-                return false;
-            }
-            active_raster = find_editable_raster_layer(
-                m_projectDocument,
-                m_projectDocument.active_composition_id,
-                m_projectDocument.active_layer_id);
-            if (!active_raster) {
-                ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - active editable raster layer not found");
-                return false;
-            }
-        }
-
-        std::uint32_t active_payload_index = 0u;
-        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
-            ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - active frame exposure payload not found");
-            return false;
-        }
-
-        RasterLayerRuntimeState* active_runtime = find_raster_runtime_state(
-            m_rasterLayerBindings,
-            m_rasterLayerRuntimeStates,
-            m_projectDocument.active_composition_id,
-            m_projectDocument.active_layer_id,
-            active_payload_index);
-        if (!active_runtime) {
-            if (!rebuildRasterLayerRuntimeBindings()) {
-                return false;
-            }
-            active_runtime = find_raster_runtime_state(
-                m_rasterLayerBindings,
-                m_rasterLayerRuntimeStates,
-                m_projectDocument.active_composition_id,
-                m_projectDocument.active_layer_id,
-                active_payload_index);
-            if (!active_runtime) {
-                ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - runtime binding missing after rebuild");
-                return false;
-            }
-        }
-
-        if (active_raster->width > static_cast<std::uint32_t>(std::numeric_limits<int>::max()) ||
-            active_raster->height > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-            ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - layer size too large for canvas");
-            return false;
-        }
-
-        const bool needs_canvas_init =
-            !active_runtime->paint_runtime ||
-            active_runtime->width != active_raster->width ||
-            active_runtime->height != active_raster->height;
-        if (needs_canvas_init) {
-            if (!active_runtime->paint_runtime) {
-                active_runtime->paint_runtime = std::make_unique<PaintLayerRuntime>();
-            } else {
-                active_runtime->paint_runtime->shutdown();
-            }
-            if (!active_runtime->paint_runtime->initialize(
-                    static_cast<int>(active_raster->width),
-                    static_cast<int>(active_raster->height))) {
-                ENGINE_LOG_ERROR("Renderer::ensureRasterLayerRuntimeForActiveLayer - failed to initialize raster canvas");
-                return false;
-            }
-            active_runtime->width = active_raster->width;
-            active_runtime->height = active_raster->height;
-        }
-
-        return active_runtime->paint_runtime && active_runtime->paint_runtime->isValid();
+        return m_rasterLayerRuntimes.ensureActive(m_projectDocument);
     }
 
     bool Renderer::initializeProjectDocumentDefaults()
@@ -1667,13 +810,12 @@ namespace AnimationAPP
             return false;
         }
 
-        m_rasterLayerRuntimeStates.clear();
-        m_rasterLayerBindings.clear();
-        if (!rebuildRasterLayerRuntimeBindings()) {
+        m_rasterLayerRuntimes.clear();
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - failed to build raster runtime bindings");
             return false;
         }
-        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+        if (!ensureActivePaintLayerRuntime()) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active raster runtime initialization failed");
             return false;
         }

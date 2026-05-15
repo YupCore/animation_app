@@ -22,7 +22,7 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 - [x] Phase 00: Baseline Audit And Contracts
 - [x] Phase 01: GL Pass Contracts And State Helpers
 - [x] Phase 02: Paint Layer Runtime And Canvas Removal
-- [ ] Phase 03: Renderer Orchestration And Edit Sessions
+- [x] Phase 03: Renderer Orchestration And Edit Sessions
 - [ ] Phase 04: Composition, Effects, And Cache Pipeline
 - [ ] Phase 05: Project Runtime Payloads And IO Boundaries
 - [ ] Phase 06: Brush Resources And Shader ABI Cleanup
@@ -137,8 +137,37 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 03
 
-- Status: not started.
-- Depends on: Phase 02 paint runtime ownership shape.
+- Status: complete on 2026-05-15.
+- Changed files:
+  - `EngineCore/include/io/project_runtime_payload_io.h`
+  - `EngineCore/include/rendering/paint_edit_session.h`
+  - `EngineCore/include/rendering/raster_layer_runtime.h`
+  - `EngineCore/include/rendering/renderer.h`
+  - `EngineCore/src/io/project_runtime_payload_io.cpp`
+  - `EngineCore/src/rendering/paint_edit_session.cpp`
+  - `EngineCore/src/rendering/raster_layer_runtime.cpp`
+  - `EngineCore/src/rendering/renderer.cpp`
+  - `EngineCore/tests/CMakeLists.txt`
+  - `docs/index.md`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 132/132 tests passed.
+- Phase notes:
+  - Added `RasterLayerRuntimeTable` as the paint payload runtime owner for binding rebuilds, active payload resolution, lookup creation, runtime initialization, shutdown, and context backup/restore.
+  - Added `PaintEditSession` so pointer coordinate conversion, pressure smoothing, pen-down state, and stroke begin/move/end routing are local to edit-session state. `Renderer` now only commits layer/composition revisions and cache invalidation when the session reports a stroke commit.
+  - Moved project save/load/import payload callbacks and PNG fit-to-layer import into `project_runtime_payload_io.*`, leaving `Renderer` as the document owner and rollback coordinator.
+  - Removed the unused dialog callback and pending save/load path from `Renderer`; bridge save/load already call explicit project save/load APIs.
+- Deferred issues:
+  - Project IO still stores one paint payload chunk per raster layer because payload-keyed file chunks are Phase 05 scope.
+  - Readback stays in `Renderer::readPixels` as the current presentation boundary; row repack remains isolated in `ReadbackBuffer`, with deeper GL lifecycle cleanup deferred to Phase 07.
+  - Some names still say raster where they mean paint payload/runtime; keep broader naming migration with Phase 05/06 to avoid churn.
+- Next phase recommendation:
+  - Begin Phase 04 by splitting composition traversal/source evaluation from effect/cache execution. Reuse `RasterLayerRuntimeTable::lookup()` and keep typed pass entrypoints rather than adding `IRenderPass`.
 
 ### Phase 04
 

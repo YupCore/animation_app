@@ -1,12 +1,13 @@
 #pragma once
 
+#include "project/project_document.h"
+#include "rendering/paint_layer_runtime.h"
+
 #include <cstdint>
 #include <memory>
 #include <vector>
 
 namespace AnimationAPP {
-
-class PaintLayerRuntime;
 
 struct RasterLayerRuntimeState {
     std::uint32_t width = 0u;
@@ -19,6 +20,12 @@ struct RasterLayerBinding {
     std::uint32_t layer_id = 0u;
     std::uint32_t payload_index = 0u;
     std::uint32_t runtime_index = 0u;
+};
+
+struct RasterLayerRuntimeKey {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t payload_index = 0u;
 };
 
 struct RasterLayerRuntimeLookup {
@@ -65,5 +72,45 @@ struct RasterLayerRuntimeLookup {
         return nullptr;
     }
 };
+
+class RasterLayerRuntimeTable {
+public:
+    RasterLayerRuntimeTable() = default;
+    RasterLayerRuntimeTable(RasterLayerRuntimeTable&&) noexcept = default;
+    RasterLayerRuntimeTable& operator=(RasterLayerRuntimeTable&&) noexcept = default;
+    RasterLayerRuntimeTable(const RasterLayerRuntimeTable&) = delete;
+    RasterLayerRuntimeTable& operator=(const RasterLayerRuntimeTable&) = delete;
+
+    void clear();
+    void shutdown();
+    void backupAndReleaseGpuResourcesForContextLoss();
+    void recreateGpuResourcesForContextRestore();
+
+    bool rebuild(ProjectDocument& document);
+    bool ensureActive(ProjectDocument& document);
+    bool ensurePayloadRuntime(
+        const RasterLayerRuntimeKey& key,
+        std::uint32_t width,
+        std::uint32_t height);
+
+    PaintLayerRuntime* active(ProjectDocument& document);
+    const PaintLayerRuntime* active(const ProjectDocument& document) const;
+    RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key);
+    const RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key) const;
+
+    RasterLayerRuntimeLookup lookup() const;
+    std::size_t bindingCount() const { return m_bindings.size(); }
+    std::size_t stateCount() const { return m_runtimeStates.size(); }
+
+private:
+    std::vector<RasterLayerRuntimeState> m_runtimeStates;
+    std::vector<RasterLayerBinding> m_bindings;
+};
+
+bool resolve_active_raster_payload_index(
+    const ProjectDocument& document,
+    std::uint32_t* out_payload_index);
+
+std::size_t count_raster_runtime_entries(const ProjectDocument& document);
 
 } // namespace AnimationAPP

@@ -7,6 +7,7 @@
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/paint_edit_session.h"
 #include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
@@ -14,11 +15,7 @@
 #include "rendering/raster_layer_runtime.h"
 
 #include <chrono>
-#include <cstdint>
-#include <functional>
-#include <mutex>
 #include <string>
-#include <vector>
 
 struct ImFont;
 
@@ -27,8 +24,6 @@ namespace AnimationAPP
 
 class Renderer {
 public:
-    using DialogRequestCallback = std::function<void(int requestId, bool isSave)>;
-
     Renderer();
     ~Renderer();
 
@@ -65,11 +60,6 @@ public:
     int applyBrushSettings(const BrushSettings& settings);
     bool loadBrushPreset(const std::string& preset_name);
 
-    // File dialog integration — platform hooks this and shows native/flutter picker.
-    // Callback receives (requestId, isSave). Returns result via deliverDialogResult.
-    void setDialogCallback(DialogRequestCallback cb);
-    void deliverDialogResult(bool isSave, const std::string& path);
-
     inline static ImFont* g_fontIcons = nullptr;
 
     int& getViewportWidth() { return m_viewportWidth; }
@@ -92,8 +82,7 @@ private:
     std::chrono::steady_clock::time_point m_lastFrameTime{};
     bool m_frameTimerStarted = false;
 
-    std::vector<RasterLayerRuntimeState> m_rasterLayerRuntimeStates;
-    std::vector<RasterLayerBinding> m_rasterLayerBindings;
+    RasterLayerRuntimeTable m_rasterLayerRuntimes;
     ProjectDocument m_projectDocument;
     Framebuffer m_renderFBO;
     LayerCompositePass m_layerCompositePass;
@@ -105,28 +94,14 @@ private:
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
 
-    bool  m_isDrawing       = false;
-    float m_penPressure     = 1.0f;
-    float m_smoothPressure  = 1.0f;
-    glm::vec2 m_penTilt     = glm::vec2(0.0f);
-    bool  m_penDown         = false;
+    PaintEditSession m_paintEditSession;
     bool  m_frameDirty      = false;
-
-    // File dialog state
-    DialogRequestCallback m_dialogCallback;
-    std::mutex  m_dialogMutex;
-    std::string m_pendingSavePath;
-    std::string m_pendingLoadPath;
-    int  m_nextDialogRequestId = 0;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
-    bool rebuildRasterLayerRuntimeBindings();
-    bool ensureRasterLayerRuntimeForActiveLayer();
+    bool ensureActivePaintLayerRuntime();
     bool renderActiveCompositionFrame();
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
-    PaintLayerRuntime* findActivePaintLayerRuntime();
-    const PaintLayerRuntime* findActivePaintLayerRuntime() const;
 };
 
 } // namespace AnimationAPP
