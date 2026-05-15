@@ -49,10 +49,6 @@ private:
         const Composition& composition,
         const RasterLayerRuntimeLookup& runtime_lookup,
         Framebuffer& output_target);
-    bool applyLayerEffectStack(
-        const Layer& layer,
-        const Framebuffer& layer_source,
-        Framebuffer& layer_output);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     OnionSkinPass* m_onion_skin_pass = nullptr;

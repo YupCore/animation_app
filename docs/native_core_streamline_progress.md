@@ -23,7 +23,7 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 - [x] Phase 01: GL Pass Contracts And State Helpers
 - [x] Phase 02: Paint Layer Runtime And Canvas Removal
 - [x] Phase 03: Renderer Orchestration And Edit Sessions
-- [ ] Phase 04: Composition, Effects, And Cache Pipeline
+- [x] Phase 04: Composition, Effects, And Cache Pipeline
 - [ ] Phase 05: Project Runtime Payloads And IO Boundaries
 - [ ] Phase 06: Brush Resources And Shader ABI Cleanup
 - [ ] Phase 07: GL Resource Lifecycle And Context Restore
@@ -171,8 +171,35 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 04
 
-- Status: not started.
-- Depends on: Phase 03 runtime/edit-session ownership and Phase 05 payload identity if cache key work broadens.
+- Status: complete on 2026-05-15.
+- Changed files:
+  - `EngineCore/include/rendering/composition_renderer.h`
+  - `EngineCore/include/rendering/frame_cache.h`
+  - `EngineCore/src/rendering/composition_renderer.cpp`
+  - `EngineCore/tests/frame_cache_test.cpp`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"`
+  - Result: configure passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 133/133 tests passed.
+- Phase notes:
+  - Split composition evaluation into two stages: non-GL layer source resolve first, then GL submission for mask hook, effect chain, composite, and onion overlays.
+  - Added `LayerRenderSourceIdentity` + `LayerRenderSourceResult` flow in `composition_renderer.cpp`, including resolved `composition/layer/frame/payload` identity for each source payload.
+  - Moved effect ping-pong execution out of the previous member method into a direct effect-chain executor helper with explicit target ensure/reuse.
+  - Added explicit mask and adjustment traversal hooks as no-op seams (deferred behavior) so render flow reads as source -> mask -> effects -> adjustment -> composite.
+  - Added frame-cache tier vocabulary (`LayerSource`, `PostEffectLayer`, `CompositionPreview`, `CompositionExport`) while keeping storage behavior unchanged at composition-preview tier.
+  - Added a tier-mismatch cache miss test to pin new cache-key semantics.
+- Deferred issues:
+  - Mask and adjustment behavior remain traversal hooks only; no functional passes yet.
+  - Effect chain still supports `kColorMultiply` only and still uses four-float effect params.
+  - Cache storage remains single composition-preview tier; layer/post-effect/export tier storage and targeted invalidation remain future work.
+- Next phase recommendation:
+  - Begin Phase 05 to introduce payload-keyed runtime/IO identity and property-address seams, then revisit cache key expansion once payload identity is durable across save/load.
 
 ### Phase 05
 

@@ -17,6 +17,7 @@ AnimationAPP::FrameCacheKey make_key(
     std::uint64_t layer_stack_revision,
     std::uint64_t onion_skin_revision) {
     AnimationAPP::FrameCacheKey key;
+    key.tier = AnimationAPP::FrameCacheTier::CompositionPreview;
     key.composition_id = composition_id;
     key.frame_index = frame_index;
     key.output_width = 8u;
@@ -81,6 +82,21 @@ TEST_F(FrameCacheGlFixture, FrameIndexMismatchCausesMiss) {
 
     AnimationAPP::FrameCacheKey mismatch = key;
     mismatch.frame_index = 1;
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(mismatch), nullptr);
+}
+
+TEST_F(FrameCacheGlFixture, CacheTierMismatchCausesMiss) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key);
+
+    AnimationAPP::FrameCacheKey mismatch = key;
+    mismatch.tier = AnimationAPP::FrameCacheTier::CompositionExport;
     cache.beginFrameTick();
     EXPECT_EQ(cache.find(mismatch), nullptr);
 }

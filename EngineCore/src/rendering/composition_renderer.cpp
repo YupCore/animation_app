@@ -13,6 +13,28 @@ namespace AnimationAPP {
 
 namespace {
 
+enum class LayerRenderSourceKind : std::uint8_t {
+    kPaintPayload = 0u,
+};
+
+struct LayerRenderSourceIdentity {
+    LayerRenderSourceKind kind = LayerRenderSourceKind::kPaintPayload;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t frame_index = 0;
+    std::uint32_t payload_index = 0u;
+};
+
+struct LayerRenderSourceResult {
+    const Layer* layer = nullptr;
+    const RasterLayerRuntimeState* runtime_state = nullptr;
+    LayerRenderSourceIdentity identity;
+    LayerCompositeState composite_state;
+    const Framebuffer* source_framebuffer = nullptr;
+    std::vector<std::uint32_t> previous_onion_payloads;
+    std::vector<std::uint32_t> next_onion_payloads;
+};
+
 std::uint32_t float_bits(float value) {
     std::uint32_t bits = 0u;
     static_assert(sizeof(bits) == sizeof(value), "float bit cast requires 32-bit float");
@@ -166,6 +188,185 @@ void collect_onion_payloads(
     }
 }
 
+bool resolve_layer_render_source(
+    const Composition& composition,
+    const Layer& layer,
+    const RasterLayerRuntimeLookup& runtime_lookup,
+    LayerRenderSourceResult* out_source) {
+    if (!out_source) {
+        return false;
+    }
+
+    std::uint32_t current_payload_index = 0u;
+    if (!resolve_payload_index_for_frame(
+            composition,
+            layer,
+            composition.active_frame,
+            &current_payload_index)) {
+        return false;
+    }
+
+    LayerCompositeState state;
+    if (!buildLayerCompositeStateForPayload(
+            layer,
+            composition,
+            current_payload_index,
+            &state)) {
+        return false;
+    }
+
+    const RasterLayerRuntimeState* runtime =
+        runtime_lookup.find(composition.id, layer.id, current_payload_index);
+    if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
+        return false;
+    }
+    if (runtime->width != state.source_width || runtime->height != state.source_height) {
+        return false;
+    }
+
+    const Framebuffer* source_framebuffer = runtime->paint_runtime->getDisplayFramebuffer();
+    if (!source_framebuffer || !source_framebuffer->isValid()) {
+        return false;
+    }
+
+    LayerRenderSourceResult result;
+    result.layer = &layer;
+    result.runtime_state = runtime;
+    result.identity.kind = LayerRenderSourceKind::kPaintPayload;
+    result.identity.composition_id = composition.id;
+    result.identity.layer_id = layer.id;
+    result.identity.frame_index = composition.active_frame.frame_index;
+    result.identity.payload_index = current_payload_index;
+    result.composite_state = state;
+    result.source_framebuffer = source_framebuffer;
+    collect_onion_payloads(
+        composition,
+        layer,
+        composition.onion_skin,
+        &result.previous_onion_payloads,
+        &result.next_onion_payloads);
+
+    *out_source = std::move(result);
+    return true;
+}
+
+bool ensure_effect_chain_targets(
+    Framebuffer* effect_output,
+    Framebuffer* effect_scratch,
+    int width,
+    int height) {
+    if (!effect_output || !effect_scratch) {
+        return false;
+    }
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+
+    if (!effect_output->isValid() ||
+        effect_output->getWidth() != width ||
+        effect_output->getHeight() != height) {
+        effect_output->destroy();
+        if (!effect_output->create(
+                "LayerEffectOutput",
+                make_composition_output_desc(width, height))) {
+            return false;
+        }
+    }
+    if (!effect_scratch->isValid() ||
+        effect_scratch->getWidth() != width ||
+        effect_scratch->getHeight() != height) {
+        effect_scratch->destroy();
+        if (!effect_scratch->create(
+                "LayerEffectScratch",
+                make_composition_output_desc(width, height))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool execute_layer_effect_chain(
+    EffectPass* effect_pass,
+    const Layer& layer,
+    const Framebuffer& layer_source,
+    Framebuffer* effect_output,
+    Framebuffer* effect_scratch,
+    const Framebuffer** out_effect_result) {
+    if (!out_effect_result) {
+        return false;
+    }
+    if (!layer_source.isValid()) {
+        return false;
+    }
+    if (!layer.effect_stack.has_enabled_effects()) {
+        *out_effect_result = &layer_source;
+        return true;
+    }
+    if (!effect_pass) {
+        return false;
+    }
+
+    const int width = layer_source.getWidth();
+    const int height = layer_source.getHeight();
+    if (!ensure_effect_chain_targets(effect_output, effect_scratch, width, height)) {
+        return false;
+    }
+
+    const glm::mat4 uv_transform(1.0f);
+    const Framebuffer* current_src = &layer_source;
+    Framebuffer* current_dst = effect_output;
+    bool applied_effect = false;
+
+    for (const Effect& effect : layer.effect_stack.effects) {
+        if (!effect.enabled) {
+            continue;
+        }
+        if (effect.type != EffectType::kColorMultiply) {
+            return false;
+        }
+        if (!effect_pass->applyColorMultiply(
+                *current_src,
+                *current_dst,
+                effect,
+                uv_transform)) {
+            return false;
+        }
+        applied_effect = true;
+        current_src = current_dst;
+        current_dst = (current_dst == effect_output) ? effect_scratch : effect_output;
+    }
+
+    if (!applied_effect) {
+        *out_effect_result = &layer_source;
+        return true;
+    }
+
+    *out_effect_result = current_src;
+    return true;
+}
+
+bool apply_mask_hook(
+    const LayerRenderSourceResult& source,
+    const Framebuffer** in_out_framebuffer) {
+    if (!in_out_framebuffer || !*in_out_framebuffer || !(*in_out_framebuffer)->isValid()) {
+        return false;
+    }
+    (void)source;
+    // Phase 04 seam only. Real mask pass wiring deferred.
+    return true;
+}
+
+bool apply_adjustment_hook(
+    const LayerRenderSourceResult& source,
+    const Framebuffer& source_framebuffer) {
+    if (!source_framebuffer.isValid()) {
+        return false;
+    }
+    (void)source;
+    // Phase 04 seam only. Adjustment layer behavior deferred.
+    return true;
+}
+
 } // namespace
 
 CompositionRenderer::CompositionRenderer(
@@ -265,6 +466,7 @@ bool CompositionRenderer::renderWithCache(
     }
 
     FrameCacheKey key;
+    key.tier = FrameCacheTier::CompositionPreview;
     key.composition_id = composition->id;
     key.frame_index = composition->active_frame.frame_index;
     key.output_width = composition->width;
@@ -336,9 +538,8 @@ bool CompositionRenderer::renderCompositionToTarget(
         output_target,
         glm::vec4(bg[0], bg[1], bg[2], bg[3]));
 
-    std::vector<std::uint32_t> previous_payloads;
-    std::vector<std::uint32_t> next_payloads;
-
+    std::vector<LayerRenderSourceResult> layer_sources;
+    layer_sources.reserve(composition.layers.size());
     for (const Layer& layer : composition.layers) {
         if (!layer.visible || layer.opacity <= 0.0f || layer.kind != LayerKind::Raster) {
             if (render_debug_enabled()) {
@@ -352,89 +553,89 @@ bool CompositionRenderer::renderCompositionToTarget(
             continue;
         }
 
-        std::uint32_t current_payload_index = 0u;
-        if (!resolve_payload_index_for_frame(
-                composition,
-                layer,
-                composition.active_frame,
-                &current_payload_index)) {
+        LayerRenderSourceResult source;
+        if (!resolve_layer_render_source(composition, layer, runtime_lookup, &source)) {
             ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - missing active frame payload for layer %u frame=%lld",
+                "CompositionRenderer::renderComposition - failed to resolve render source for layer %u frame=%lld",
                 layer.id,
                 static_cast<long long>(composition.active_frame.frame_index));
             return false;
         }
-
-        LayerCompositeState state;
-        if (!buildLayerCompositeStateForPayload(
-                layer,
-                composition,
-                current_payload_index,
-                &state)) {
-            ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - failed to build composite state for layer %u",
-                layer.id);
-            return false;
-        }
-
-        const RasterLayerRuntimeState* runtime =
-            runtime_lookup.find(composition.id, layer.id, current_payload_index);
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] CompositionRenderer::render layer=%u payload=%u opacity=%.3f "
-                "runtime=%p runtime_canvas=%p runtime_size=%ux%u state_source=%ux%u",
-                layer.id,
-                current_payload_index,
-                state.opacity,
-                static_cast<const void*>(runtime),
-                runtime && runtime->paint_runtime ? static_cast<const void*>(runtime->paint_runtime.get()) : nullptr,
-                runtime ? runtime->width : 0u,
-                runtime ? runtime->height : 0u,
-                state.source_width,
-                state.source_height);
+                "[render.debug] CompositionRenderer::resolve layer=%u payload=%u frame=%lld runtime=%p runtime_canvas=%p runtime_size=%ux%u source_size=%ux%u",
+                source.identity.layer_id,
+                source.identity.payload_index,
+                static_cast<long long>(source.identity.frame_index),
+                static_cast<const void*>(source.runtime_state),
+                source.runtime_state && source.runtime_state->paint_runtime
+                    ? static_cast<const void*>(source.runtime_state->paint_runtime.get())
+                    : nullptr,
+                source.runtime_state ? source.runtime_state->width : 0u,
+                source.runtime_state ? source.runtime_state->height : 0u,
+                source.composite_state.source_width,
+                source.composite_state.source_height);
         }
-        if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
-            ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - missing raster runtime for composition=%u layer=%u",
-                composition.id,
-                layer.id);
+        layer_sources.push_back(std::move(source));
+    }
+
+    const glm::vec4 previous_tint(
+        composition.onion_skin.previous_tint_rgba[0],
+        composition.onion_skin.previous_tint_rgba[1],
+        composition.onion_skin.previous_tint_rgba[2],
+        composition.onion_skin.previous_tint_rgba[3]);
+    const glm::vec4 next_tint(
+        composition.onion_skin.next_tint_rgba[0],
+        composition.onion_skin.next_tint_rgba[1],
+        composition.onion_skin.next_tint_rgba[2],
+        composition.onion_skin.next_tint_rgba[3]);
+
+    for (const LayerRenderSourceResult& source : layer_sources) {
+        if (!source.layer || !source.source_framebuffer) {
             return false;
         }
 
-        if (runtime->width != state.source_width ||
-            runtime->height != state.source_height) {
+        const Framebuffer* mask_source = source.source_framebuffer;
+        if (!apply_mask_hook(source, &mask_source)) {
             ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - runtime size mismatch for composition=%u layer=%u",
-                composition.id,
-                layer.id);
+                "CompositionRenderer::renderComposition - mask hook failed for layer %u",
+                source.identity.layer_id);
             return false;
         }
 
-        const Framebuffer* layer_source = runtime->paint_runtime->getDisplayFramebuffer();
-        if (!layer_source || !layer_source->isValid()) {
+        const Framebuffer* effect_source = nullptr;
+        if (!execute_layer_effect_chain(
+                m_effect_pass,
+                *source.layer,
+                *mask_source,
+                &m_effect_output,
+                &m_effect_scratch,
+                &effect_source)) {
             ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - missing source framebuffer for composition=%u layer=%u",
-                composition.id,
-                layer.id);
+                "CompositionRenderer::renderComposition - effect chain failed for layer %u",
+                source.identity.layer_id);
+            return false;
+        }
+        if (!effect_source || !effect_source->isValid()) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderComposition - missing effect source for layer %u",
+                source.identity.layer_id);
             return false;
         }
 
-        const Framebuffer* composite_source = layer_source;
-        if (layer.effect_stack.has_enabled_effects()) {
-            if (!applyLayerEffectStack(layer, *layer_source, m_effect_output)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - failed to apply effect stack for layer %u",
-                    layer.id);
-                return false;
-            }
-            composite_source = &m_effect_output;
+        if (!apply_adjustment_hook(source, *effect_source)) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderComposition - adjustment hook failed for layer %u",
+                source.identity.layer_id);
+            return false;
         }
-        const Texture2D* source_texture = composite_source->getColorTexture();
+
+        const Texture2D* source_texture = effect_source->getColorTexture();
         const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
         if (layer_texture == 0u) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - missing source texture for layer %u",
-                layer.id);
+                source.identity.layer_id);
             return false;
         }
         if (render_debug_enabled()) {
@@ -444,38 +645,29 @@ bool CompositionRenderer::renderCompositionToTarget(
                 sizeof(label),
                 "composition=%u layer=%u source",
                 composition.id,
-                layer.id);
+                source.identity.layer_id);
             render_debug_log_texture_summary(
                 label,
                 layer_texture,
-                composite_source->getWidth(),
-                composite_source->getHeight());
+                effect_source->getWidth(),
+                effect_source->getHeight());
         }
         if (!m_layer_composite_pass->compositeRasterLayer(
-                state,
+                source.composite_state,
                 layer_texture,
                 output_target)) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - composite failed for layer %u",
-                layer.id);
+                source.identity.layer_id);
             return false;
         }
 
-        collect_onion_payloads(
-            composition,
-            layer,
-            composition.onion_skin,
-            &previous_payloads,
-            &next_payloads);
-
-        const glm::vec4 previous_tint(
-            composition.onion_skin.previous_tint_rgba[0],
-            composition.onion_skin.previous_tint_rgba[1],
-            composition.onion_skin.previous_tint_rgba[2],
-            composition.onion_skin.previous_tint_rgba[3]);
-        for (const std::uint32_t payload_index : previous_payloads) {
+        for (const std::uint32_t payload_index : source.previous_onion_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(composition.id, layer.id, payload_index);
+                runtime_lookup.find(
+                    source.identity.composition_id,
+                    source.identity.layer_id,
+                    payload_index);
             if (!overlay_runtime || !overlay_runtime->paint_runtime || !overlay_runtime->paint_runtime->isValid()) {
                 continue;
             }
@@ -491,20 +683,18 @@ bool CompositionRenderer::renderCompositionToTarget(
                     composition.onion_skin.previous_opacity)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - previous onion composite failed for layer %u payload=%u",
-                    layer.id,
+                    source.identity.layer_id,
                     payload_index);
                 return false;
             }
         }
 
-        const glm::vec4 next_tint(
-            composition.onion_skin.next_tint_rgba[0],
-            composition.onion_skin.next_tint_rgba[1],
-            composition.onion_skin.next_tint_rgba[2],
-            composition.onion_skin.next_tint_rgba[3]);
-        for (const std::uint32_t payload_index : next_payloads) {
+        for (const std::uint32_t payload_index : source.next_onion_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(composition.id, layer.id, payload_index);
+                runtime_lookup.find(
+                    source.identity.composition_id,
+                    source.identity.layer_id,
+                    payload_index);
             if (!overlay_runtime || !overlay_runtime->paint_runtime || !overlay_runtime->paint_runtime->isValid()) {
                 continue;
             }
@@ -520,7 +710,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     composition.onion_skin.next_opacity)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - next onion composite failed for layer %u payload=%u",
-                    layer.id,
+                    source.identity.layer_id,
                     payload_index);
                 return false;
             }
@@ -533,7 +723,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                 sizeof(label),
                 "composition=%u after-layer=%u output",
                 composition.id,
-                layer.id);
+                source.identity.layer_id);
             const Texture2D* output_texture = output_target.getColorTexture();
             render_debug_log_texture_summary(
                 label,
@@ -544,95 +734,6 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
-    return true;
-}
-
-bool CompositionRenderer::applyLayerEffectStack(
-    const Layer& layer,
-    const Framebuffer& layer_source,
-    Framebuffer& layer_output) {
-    if (!m_effect_pass) {
-        return false;
-    }
-    if (!layer_source.isValid()) {
-        return false;
-    }
-
-    const int width = layer_source.getWidth();
-    const int height = layer_source.getHeight();
-    if (width <= 0 || height <= 0) {
-        return false;
-    }
-    if (!layer_output.isValid() ||
-        layer_output.getWidth() != width ||
-        layer_output.getHeight() != height) {
-        layer_output.destroy();
-        if (!layer_output.create(
-                "LayerEffectOutput", make_composition_output_desc(width, height))) {
-            return false;
-        }
-    }
-    if (!m_effect_scratch.isValid() ||
-        m_effect_scratch.getWidth() != width ||
-        m_effect_scratch.getHeight() != height) {
-        m_effect_scratch.destroy();
-        if (!m_effect_scratch.create(
-                "LayerEffectScratch", make_composition_output_desc(width, height))) {
-            return false;
-        }
-    }
-
-    const glm::mat4 uv_transform(1.0f);
-    const Framebuffer* current_src = &layer_source;
-    Framebuffer* current_dst = &layer_output;
-    std::size_t applied_count = 0u;
-
-    for (const Effect& effect : layer.effect_stack.effects) {
-        if (!effect.enabled) {
-            continue;
-        }
-        if (effect.type != EffectType::kColorMultiply) {
-            return false;
-        }
-        if (!m_effect_pass->applyColorMultiply(
-                *current_src, *current_dst, effect, uv_transform)) {
-            return false;
-        }
-        ++applied_count;
-        current_src = current_dst;
-        current_dst = (current_dst == &layer_output) ? &m_effect_scratch : &layer_output;
-    }
-
-    if (applied_count == 0u) {
-        Effect copy_effect;
-        copy_effect.type = EffectType::kColorMultiply;
-        copy_effect.enabled = true;
-        copy_effect.param0 = 1.0f;
-        copy_effect.param1 = 1.0f;
-        copy_effect.param2 = 1.0f;
-        copy_effect.param3 = 1.0f;
-        return m_effect_pass->applyColorMultiply(
-            layer_source,
-            layer_output,
-            copy_effect,
-            uv_transform);
-    }
-
-    if (current_src != &layer_output) {
-        Effect copy_effect;
-        copy_effect.type = EffectType::kColorMultiply;
-        copy_effect.enabled = true;
-        copy_effect.param0 = 1.0f;
-        copy_effect.param1 = 1.0f;
-        copy_effect.param2 = 1.0f;
-        copy_effect.param3 = 1.0f;
-        return m_effect_pass->applyColorMultiply(
-            *current_src,
-            layer_output,
-            copy_effect,
-            uv_transform);
-    }
-
     return true;
 }
 

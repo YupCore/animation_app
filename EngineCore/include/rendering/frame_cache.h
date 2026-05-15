@@ -7,7 +7,18 @@
 
 namespace AnimationAPP {
 
+// Cache tier naming is Phase 04 render-plan vocabulary. Only
+// CompositionPreview is stored in this phase; the others are reserved for
+// future layer/effect/export cache tiers.
+enum class FrameCacheTier : std::uint8_t {
+    LayerSource = 0u,
+    PostEffectLayer = 1u,
+    CompositionPreview = 2u,
+    CompositionExport = 3u,
+};
+
 struct FrameCacheKey {
+    FrameCacheTier tier = FrameCacheTier::CompositionPreview;
     std::uint32_t composition_id = 0u;
     std::int64_t frame_index = 0;
     std::uint32_t output_width = 0u;
@@ -18,7 +29,8 @@ struct FrameCacheKey {
     std::uint64_t onion_skin_revision = 0u;
 
     bool operator==(const FrameCacheKey& other) const {
-        return composition_id == other.composition_id &&
+        return tier == other.tier &&
+               composition_id == other.composition_id &&
                frame_index == other.frame_index &&
                output_width == other.output_width &&
                output_height == other.output_height &&
