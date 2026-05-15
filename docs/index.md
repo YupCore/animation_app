@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (184): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (194): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (59): repo guidance and generated project index
@@ -35,25 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (184)
-  - `assets/` (49)
-    - `brush_resources/` (37)
-    - `shaders/` (8)
-      - `brush.frag`
-      - `brush.vert`
-      - `composite.frag`
-      - `composite.vert`
-      - `layer_composite.frag`
-      - `onion_skin.frag`
-      - `present.frag`
-      - `smudge_state.frag`
-    - `textures/` (1)
-      - `noise.png`
-    - `e) Marker Dry.xml`
-    - `e)_Marker_Medium_(mypaint).myb`
-    - `e)_Marker_Plain_(mypaint).myb`
-  - `include/` (49)
-    - `rendering/` (23)
+- `EngineCore/` (194)
+  - `include/` (52)
+    - `rendering/` (25)
       - `gl/` (10)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -68,6 +52,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_program_set.h`
       - `canvas.h`
       - `composition_renderer.h`
+      - `effect_pass.h`
+      - `frame_cache.h`
       - `layer_composite_pass.h`
       - `onion_skin_pass.h`
       - `present_pass.h`
@@ -75,9 +61,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `raster_paint_pass.h`
       - `raster_paint_targets.h`
       - `readback_buffer.h`
-      - `render_debug.h`
-      - `render_target_desc.h`
-      - `...` (+0 dirs, +1 files)
+      - `...` (+0 dirs, +3 files)
+    - `project/` (7)
+      - `composition.h`
+      - `effect.h`
+      - `frame_range.h`
+      - `frame_time.h`
+      - `layer.h`
+      - `project_document.h`
+      - `project_settings.h`
     - `brush_engine/` (6)
       - `brush.h`
       - `brush_preset.h`
@@ -85,13 +77,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `parameter_curve.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
-    - `project/` (6)
-      - `composition.h`
-      - `frame_range.h`
-      - `frame_time.h`
-      - `layer.h`
-      - `project_document.h`
-      - `project_settings.h`
     - `utils/` (4)
       - `compression.h`
       - `icon_lib.h`
@@ -111,8 +96,25 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (31)
-    - `rendering/` (18)
+  - `assets/` (50)
+    - `brush_resources/` (37)
+    - `shaders/` (9)
+      - `brush.frag`
+      - `brush.vert`
+      - `composite.frag`
+      - `composite.vert`
+      - `effect_color_multiply.frag`
+      - `layer_composite.frag`
+      - `onion_skin.frag`
+      - `present.frag`
+      - `smudge_state.frag`
+    - `textures/` (1)
+      - `noise.png`
+    - `e) Marker Dry.xml`
+    - `e)_Marker_Medium_(mypaint).myb`
+    - `e)_Marker_Plain_(mypaint).myb`
+  - `src/` (33)
+    - `rendering/` (20)
       - `gl/` (7)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -124,6 +126,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_program_set.cpp`
       - `canvas.cpp`
       - `composition_renderer.cpp`
+      - `effect_pass.cpp`
+      - `frame_cache.cpp`
       - `layer_composite_pass.cpp`
       - `onion_skin_pass.cpp`
       - `present_pass.cpp`
@@ -131,7 +135,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `raster_paint_targets.cpp`
       - `readback_buffer.cpp`
       - `render_debug.cpp`
-      - `renderer.cpp`
+      - `...` (+0 dirs, +1 files)
     - `brush_engine/` (4)
       - `brush_runtime_resources.cpp`
       - `parameter_curve.cpp`
@@ -151,7 +155,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (24)
+  - `tests/` (28)
     - `CMakeLists.txt`
     - `asset_uri_test.cpp`
     - `bridge_serialization_test.cpp`
@@ -159,12 +163,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `brush_stroke_sampler_test.cpp`
     - `composition_renderer_test.cpp`
     - `compression_test.cpp`
+    - `effect_pass_test.cpp`
+    - `effect_stack_test.cpp`
     - `engine_input_batch_test.cpp`
     - `engine_project_create_test.cpp`
     - `engine_project_document_test.cpp`
-    - `engine_status_test.cpp`
-    - `frame_time_test.cpp`
-    - `...` (+0 dirs, +12 files)
+    - `...` (+0 dirs, +16 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`
@@ -405,6 +409,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
+  - `native_refactor_1/` (14)
+    - `native_core_refactor_master_plan.md`
+    - `native_refactor_phase_00_baseline.md`
+    - `native_refactor_phase_01_project_document.md`
+    - `native_refactor_phase_02_brush_runtime_resources.md`
+    - `native_refactor_phase_03_stroke_sampler.md`
+    - `native_refactor_phase_04_raster_paint_pass.md`
+    - `native_refactor_phase_05_raster_layer.md`
+    - `native_refactor_phase_06_composition_renderer.md`
+    - `native_refactor_phase_07_project_creation_io.md`
+    - `native_refactor_phase_08_gl_resources.md`
+    - `native_refactor_phase_09_onion_skin.md`
+    - `native_refactor_phase_10_frame_cache.md`
+    - `...` (+0 dirs, +2 files)
   - `flutter_docking/` (1)
     - `flutter_docking.md`
   - `cpp_flutter_bridge.md`
@@ -412,14 +430,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-  - `native_core_refactor_master_plan.md`
-  - `native_refactor_phase_00_baseline.md`
-  - `native_refactor_phase_01_project_document.md`
-  - `native_refactor_phase_02_brush_runtime_resources.md`
-  - `native_refactor_phase_03_stroke_sampler.md`
-  - `native_refactor_phase_04_raster_paint_pass.md`
-  - `native_refactor_phase_05_raster_layer.md`
-  - `...` (+0 dirs, +7 files)
 - `test/` (29)
   - `features/` (22)
     - `editor_shell/` (6)
