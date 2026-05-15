@@ -1,6 +1,7 @@
 #include "rendering/frame_cache.h"
 
 #include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 
 #include <algorithm>
 #include <limits>
@@ -201,8 +202,8 @@ bool FrameCache::ensureTarget(FrameCacheEntry& entry, int width, int height) {
         return true;
     }
 
-    entry.target.destroy();
-    return entry.target.create(
+    return ensure_framebuffer_target(
+        entry.target,
         "FrameCacheEntry",
         make_composition_output_desc(width, height));
 }

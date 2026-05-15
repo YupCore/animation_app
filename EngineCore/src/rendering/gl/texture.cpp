@@ -275,12 +275,23 @@ void Texture2D::destroy()
 bool Texture2D::recreate()
 {
     const bool keep_data = m_keepData && !m_backupData.empty();
-    std::vector<unsigned char> backup = std::move(m_backupData);
-    return create(
+    const TextureDesc desc = m_desc;
+    const bool keep_data_flag = m_keepData;
+    const std::string name = m_name;
+    std::vector<unsigned char> backup = m_backupData;
+    const bool recreated = create(
         m_name,
         m_desc,
         keep_data ? backup.data() : nullptr,
         m_keepData);
+    if (!recreated) {
+        m_desc = desc;
+        m_keepData = keep_data_flag;
+        m_name = name;
+        m_backupData = std::move(backup);
+        ENGINE_LOG("Texture2D::recreate - Failed to recreate texture [%s]", m_name.c_str());
+    }
+    return recreated;
 }
 
 void Texture2D::setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT)

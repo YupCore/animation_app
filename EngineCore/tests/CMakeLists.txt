@@ -51,6 +51,8 @@ gtest_discover_tests(engine_core_tests)
 
 if(WIN32)
     add_executable(engine_gl_tests
+        animated_brush_tip_loader_test.cpp
+        engine_command_test.cpp
         effect_pass_test.cpp
         frame_cache_test.cpp
         gl_integration_test.cpp

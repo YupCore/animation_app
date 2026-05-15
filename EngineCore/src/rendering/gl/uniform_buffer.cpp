@@ -1,6 +1,8 @@
 #include "rendering/gl/uniform_buffer.h"
 #include "platform/log.h"
 
+#include <utility>
+
 namespace AnimationAPP {
 
 UniformBufferObject::UniformBufferObject(size_t size, GLenum usage)
@@ -14,6 +16,26 @@ UniformBufferObject::~UniformBufferObject()
     destroy();
 }
 
+UniformBufferObject::UniformBufferObject(UniformBufferObject&& other) noexcept
+    : m_rendererID(std::exchange(other.m_rendererID, 0))
+    , m_size(std::exchange(other.m_size, 0))
+    , m_usage(std::exchange(other.m_usage, GL_DYNAMIC_DRAW))
+    , m_name(std::move(other.m_name))
+{
+}
+
+UniformBufferObject& UniformBufferObject::operator=(UniformBufferObject&& other) noexcept
+{
+    if (this != &other) {
+        destroy();
+        m_rendererID = std::exchange(other.m_rendererID, 0);
+        m_size = std::exchange(other.m_size, 0);
+        m_usage = std::exchange(other.m_usage, GL_DYNAMIC_DRAW);
+        m_name = std::move(other.m_name);
+    }
+    return *this;
+}
+
 bool UniformBufferObject::recreate()
 {
     if (m_rendererID != 0) {
@@ -21,6 +43,10 @@ bool UniformBufferObject::recreate()
     }
 
     glGenBuffers(1, &m_rendererID);
+    if (m_rendererID == 0) {
+        ENGINE_LOG("UniformBufferObject::recreate - Failed to generate UBO [%s]", m_name.c_str());
+        return false;
+    }
     glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
     glBufferData(GL_UNIFORM_BUFFER, m_size, nullptr, m_usage);
     glBindBuffer(GL_UNIFORM_BUFFER, 0);

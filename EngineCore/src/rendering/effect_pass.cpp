@@ -109,6 +109,9 @@ bool EffectPass::loadShader() {
   }
 
   m_shader.setName("EffectPassColorMultiply");
+  m_shader.setSourceNames(
+      "assets/shaders/composite.vert",
+      "assets/shaders/effect_color_multiply.frag");
   if (!m_shader.loadFromSource(vertex_source, fragment_source)) {
     ENGINE_LOG_ERROR("EffectPass::loadShader - shader compile/link failed");
     return false;

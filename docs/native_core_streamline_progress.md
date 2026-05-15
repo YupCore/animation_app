@@ -26,8 +26,8 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 - [x] Phase 04: Composition, Effects, And Cache Pipeline
 - [x] Phase 05: Project Runtime Payloads And IO Boundaries
 - [x] Phase 06: Brush Resources And Shader ABI Cleanup
-- [ ] Phase 07: GL Resource Lifecycle And Context Restore
-- [ ] Phase 08: Validation, Tests, And Regression Gates
+- [x] Phase 07: GL Resource Lifecycle And Context Restore
+- [x] Phase 08: Validation, Tests, And Regression Gates
 
 ## Phase Notes
 
@@ -269,10 +269,77 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 07
 
-- Status: not started.
+- Status: complete on 2026-05-16.
+- Changed files:
+  - `EngineCore/include/rendering/gl/mesh.h`
+  - `EngineCore/include/rendering/gl/shader.h`
+  - `EngineCore/include/rendering/gl/uniform_buffer.h`
+  - `EngineCore/include/rendering/render_target_utils.h`
+  - `EngineCore/src/rendering/brush_program_set.cpp`
+  - `EngineCore/src/rendering/composition_renderer.cpp`
+  - `EngineCore/src/rendering/effect_pass.cpp`
+  - `EngineCore/src/rendering/frame_cache.cpp`
+  - `EngineCore/src/rendering/gl/framebuffer.cpp`
+  - `EngineCore/src/rendering/gl/mesh.cpp`
+  - `EngineCore/src/rendering/gl/shader.cpp`
+  - `EngineCore/src/rendering/gl/texture.cpp`
+  - `EngineCore/src/rendering/gl/texture_array.cpp`
+  - `EngineCore/src/rendering/gl/uniform_buffer.cpp`
+  - `EngineCore/src/rendering/layer_composite_pass.cpp`
+  - `EngineCore/src/rendering/onion_skin_pass.cpp`
+  - `EngineCore/src/rendering/present_pass.cpp`
+  - `EngineCore/src/rendering/renderer.cpp`
+  - `EngineCore/tests/gl_resource_lifecycle_test.cpp`
+  - `docs/index.md`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: configure and `engine_core_tests` build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: `engine_gl_tests` build passed; 136/136 tests passed.
+- Phase notes:
+  - Made `Mesh` explicitly non-copyable/movable and backed static vertex/index buffers with CPU bytes so `Mesh::recreate()` restores drawable geometry rather than only layout/capacity.
+  - Made `UniformBufferObject` explicitly non-copyable/movable and added generation failure logging.
+  - Preserved texture and texture-array CPU backup data across failed recreate attempts, and added clearer framebuffer/texture recreate failure logging.
+  - Added shader source labels to `Shader` logs and wired pass/program source names for brush, composite, effect, onion skin, and present shaders.
+  - Added `ensure_framebuffer_target` as a small target-allocation helper for composition output, effect ping-pong targets, and frame-cache entries; no resource manager or render graph added.
+  - Made context restore ordering/logging explicit: paint runtime resources, render passes, composition renderer, then empty frame cache reinitialization.
+  - Added a GL lifecycle regression proving mesh static vertex data still draws after recreate.
+- Deferred issues:
+  - Destructors still assume the caller follows the existing context/thread lifetime contract before object destruction; no cross-platform context abstraction added.
+  - Dynamic instance-buffer contents are not preserved by `Mesh::recreate()`; current paint restore rebuilds meshes and stroke state rather than resuming in-flight instance buffers.
+  - Frame cache still starts empty after context restore; preserving cached pixels across context loss remains intentionally deferred.
+- Next phase recommendation:
+  - Begin Phase 08 with validation hardening: keep the full native test gate, consider adding explicit context-restore renderer smoke coverage if platform hooks expose a stable fake loss/restore sequence, and audit docs/deferred issues before closing the streamline refactor.
 - Depends on: Phase 01 pass contracts and Phase 06 brush resource ownership notes.
 
 ### Phase 08
 
-- Status: not started.
+- Status: complete on 2026-05-16.
+- Changed files:
+  - `EngineCore/tests/CMakeLists.txt`
+  - `EngineCore/tests/animated_brush_tip_loader_test.cpp`
+  - `EngineCore/tests/engine_command_test.cpp`
+  - `EngineCore/tests/engine_project_document_test.cpp`
+  - `EngineCore/tests/renderer_raster_layer_test.cpp`
+  - `docs/index.md`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: configure and `engine_core_tests` build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"`
+  - Result: `engine_gl_tests` build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 144/144 tests passed.
+- Phase notes:
+  - Added CPU brush-tip decode regression coverage for GBR parsing, GIH multi-layer pixel preservation, and GIH layer-dimension rejection.
+  - Added engine command smoke coverage proving brush settings get/set and preset listing work through the active paint runtime command path.
+  - Added project contract coverage for layer kind/property domain numeric stability and revision-field serialization.
+  - Added active-frame paint payload exposure tests proving editable payload resolution follows frame exposures and rejects payloads owned by another layer.
+  - Refreshed `docs/index.md` after adding validation test files.
+- Deferred issues:
+  - ABTT decode coverage still requires a filesystem zip fixture; no fixture was added in this phase.
+  - No new manual UI QA run was performed; this phase closed the native test gate only.
+- Next phase recommendation:
+  - Treat the native streamline refactor as closed. Start future feature work from the current ownership boundaries and keep the 144-test native gate as the regression baseline.
 - Depends on: all implementation phases and their deferred issue notes.

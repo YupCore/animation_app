@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (206): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (209): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (71): repo guidance and generated project index
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (206)
-  - `include/` (58)
-    - `rendering/` (28)
+- `EngineCore/` (209)
+  - `include/` (59)
+    - `rendering/` (29)
       - `gl/` (11)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -62,7 +62,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `present_pass.h`
       - `raster_layer_runtime.h`
       - `raster_paint_pass.h`
-      - `...` (+0 dirs, +5 files)
+      - `...` (+0 dirs, +6 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -163,8 +163,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (28)
+  - `tests/` (30)
     - `CMakeLists.txt`
+    - `animated_brush_tip_loader_test.cpp`
     - `asset_uri_test.cpp`
     - `bridge_serialization_test.cpp`
     - `brush_stamp_packing_test.cpp`
@@ -173,10 +174,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `compression_test.cpp`
     - `effect_pass_test.cpp`
     - `effect_stack_test.cpp`
+    - `engine_command_test.cpp`
     - `engine_input_batch_test.cpp`
-    - `engine_project_create_test.cpp`
-    - `engine_project_document_test.cpp`
-    - `...` (+0 dirs, +16 files)
+    - `...` (+0 dirs, +18 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`

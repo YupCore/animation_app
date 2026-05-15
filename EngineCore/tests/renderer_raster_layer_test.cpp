@@ -126,3 +126,64 @@ TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) 
   EXPECT_EQ(raster->width, 640u);
   EXPECT_EQ(raster->height, 360u);
 }
+
+TEST(RendererRasterLayerTest, ActiveFrameExposureReroutesEditablePayload) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer =
+      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+  ASSERT_NE(layer, nullptr);
+  ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+
+  AnimationAPP::RasterLayer& canonical =
+      composition->raster_layers[layer->payload_index];
+  canonical.exposures.clear();
+  canonical.exposures.push_back({0, layer->payload_index});
+  canonical.exposures.push_back({3, 1u});
+
+  AnimationAPP::RasterLayer held_frame_payload =
+      make_raster_payload(layer->id, 320u, 180u, 1u);
+  held_frame_payload.payload_token = 77u;
+  composition->raster_layers.push_back(held_frame_payload);
+  composition->duration_frames = 8u;
+  composition->active_frame.frame_index = 3;
+
+  AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
+      document,
+      document.active_composition_id,
+      document.active_layer_id);
+  ASSERT_NE(raster, nullptr);
+  EXPECT_EQ(raster->payload_token, 77u);
+  EXPECT_EQ(raster->width, 320u);
+  EXPECT_EQ(raster->height, 180u);
+}
+
+TEST(RendererRasterLayerTest, ExposurePayloadMustBelongToActiveLayer) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer =
+      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+  ASSERT_NE(layer, nullptr);
+  ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+
+  AnimationAPP::RasterLayer& canonical =
+      composition->raster_layers[layer->payload_index];
+  canonical.exposures.clear();
+  canonical.exposures.push_back({2, 1u});
+
+  composition->raster_layers.push_back(make_raster_payload(99u, 320u, 180u, 1u));
+  composition->duration_frames = 8u;
+  composition->active_frame.frame_index = 2;
+
+  EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
+                document,
+                document.active_composition_id,
+                document.active_layer_id),
+            nullptr);
+}

@@ -123,6 +123,11 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     // Create depth renderbuffer if requested
     if (m_hasDepth) {
         glGenRenderbuffers(1, &m_depthRBO);
+        if (m_depthRBO == 0) {
+            ENGINE_LOG("Framebuffer::create - Failed to generate depth renderbuffer [%s]", m_name.c_str());
+            destroy();
+            return false;
+        }
         glBindRenderbuffer(GL_RENDERBUFFER, m_depthRBO);
 
         // Note: You generally don't need float depth unless you are doing specific 
@@ -206,10 +211,19 @@ void Framebuffer::destroy()
 bool Framebuffer::recreate()
 {
     if (m_desc.color.width <= 0 || m_desc.color.height <= 0) {
+        ENGINE_LOG("Framebuffer::recreate - Missing descriptor for %s", m_name.c_str());
         return false;
     }
 
-    return create(m_name, m_desc);
+    const FramebufferDesc desc = m_desc;
+    const std::string name = m_name;
+    const bool recreated = create(m_name, m_desc);
+    if (!recreated) {
+        m_desc = desc;
+        m_name = name;
+        ENGINE_LOG("Framebuffer::recreate - Failed to recreate framebuffer [%s]", m_name.c_str());
+    }
+    return recreated;
 }
 
 bool Framebuffer::checkStatus() const
@@ -237,7 +251,7 @@ bool Framebuffer::checkStatus() const
                 statusStr = "Unsupported format";
                 break;
         }
-        ENGINE_LOG("Framebuffer status error: %s", statusStr);
+        ENGINE_LOG("Framebuffer status error [%s]: %s", m_name.c_str(), statusStr);
         return false;
     }
 

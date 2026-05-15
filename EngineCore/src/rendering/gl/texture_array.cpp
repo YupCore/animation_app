@@ -245,19 +245,46 @@ bool Texture2DArray::recreate() {
         return false;
     }
 
-    int bytesPerPixel = 4;
-    if (m_format == GL_RGB) bytesPerPixel = 3;
-    else if (m_format == GL_RED) bytesPerPixel = 1;
+    const int width = m_width;
+    const int height = m_height;
+    const int layer_count = m_layerCount;
+    const GLenum internal_format = m_internalFormat;
+    const GLenum format = m_format;
+    const GLenum type = m_type;
+    const GLenum min_filter = m_minFilter;
+    const GLenum mag_filter = m_magFilter;
+    const GLenum wrap_s = m_wrapS;
+    const GLenum wrap_t = m_wrapT;
+    const std::string name = m_name;
+    std::vector<uint8_t> backup = m_backupData;
 
-    size_t layerSize = static_cast<size_t>(m_width) * m_height * bytesPerPixel;
-
-    std::vector<const void*> layerPtrs(m_layerCount);
-    for (int i = 0; i < m_layerCount; ++i) {
-        layerPtrs[i] = m_backupData.data() + i * layerSize;
+    const bool recreated = createFromContiguousBuffer(
+        backup.data(),
+        width,
+        height,
+        layer_count,
+        internal_format,
+        format,
+        type);
+    if (recreated) {
+        setParameters(min_filter, mag_filter, wrap_s, wrap_t);
+        return true;
     }
 
-    return create(m_width, m_height, m_layerCount, layerPtrs, 
-                  m_internalFormat, m_format, m_type);
+    m_width = width;
+    m_height = height;
+    m_layerCount = layer_count;
+    m_internalFormat = internal_format;
+    m_format = format;
+    m_type = type;
+    m_minFilter = min_filter;
+    m_magFilter = mag_filter;
+    m_wrapS = wrap_s;
+    m_wrapT = wrap_t;
+    m_name = name;
+    m_backupData = std::move(backup);
+    ENGINE_LOG("Texture2DArray::recreate - Failed to recreate texture array [%s]", m_name.c_str());
+    return false;
 }
 
 std::vector<uint8_t> Texture2DArray::read() const {

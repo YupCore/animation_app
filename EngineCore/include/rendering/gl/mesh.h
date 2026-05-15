@@ -29,6 +29,11 @@ public:
     Mesh();
     ~Mesh();
 
+    Mesh(const Mesh&) = delete;
+    Mesh& operator=(const Mesh&) = delete;
+    Mesh(Mesh&& other) noexcept;
+    Mesh& operator=(Mesh&& other) noexcept;
+
     bool recreate();
     void destroy();
     bool isValid() const { return m_vao != 0; }
@@ -102,6 +107,7 @@ private:
         std::vector<VertexAttribute> layout;
         GLenum usage = GL_STATIC_DRAW;
         size_t size = 0;
+        std::vector<unsigned char> backup_data;
         bool active = false;
     };
 

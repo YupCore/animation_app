@@ -192,6 +192,7 @@ namespace AnimationAPP
         m_renderFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
+        ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
         m_frameCache.shutdown();
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
@@ -209,13 +210,18 @@ namespace AnimationAPP
         ENGINE_LOG("OpenGL Context Restored - Re-initializing");
 
         // Context is already rebound by the platform layer before this call.
-        initializeGLFunctions();
+        if (!initializeGLFunctions()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - GL function reload failed");
+            return;
+        }
         glDisable(GL_DITHER);
         recreateImGuiResources();
         IconLib::ReloadAllIcons();
 
+        ENGINE_LOG("Renderer::onContextRestored - recreating paint runtime targets/resources");
         m_rasterLayerRuntimes.recreateGpuResourcesForContextRestore();
 
+        ENGINE_LOG("Renderer::onContextRestored - recreating render passes");
         if (!m_layerCompositePass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
         }
@@ -231,6 +237,7 @@ namespace AnimationAPP
         if (!m_compositionRenderer.initialize()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - composition renderer initialization failed");
         }
+        ENGINE_LOG("Renderer::onContextRestored - frame cache starts empty after context restore");
         if (!m_frameCache.initialize(m_frameCacheConfig)) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - frame cache initialization failed");
         }

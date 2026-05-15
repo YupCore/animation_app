@@ -140,4 +140,38 @@ TEST(EngineProjectDocumentTest, SerializationRoundTripPreservesPayloadContract) 
   const AnimationAPP::RasterLayer& raster =
       composition->raster_layers[layer->payload_index];
   EXPECT_EQ(raster.layer_id, layer->id);
+  EXPECT_EQ(decoded.compositions[0].render_revision, source.compositions[0].render_revision);
+  EXPECT_EQ(decoded.compositions[0].structure_revision, source.compositions[0].structure_revision);
+  EXPECT_EQ(layer->transform_revision, source.compositions[0].layers[0].transform_revision);
+  EXPECT_EQ(layer->content_revision, source.compositions[0].layers[0].content_revision);
+  EXPECT_EQ(layer->mask_stack_revision, source.compositions[0].layers[0].mask_stack_revision);
+}
+
+TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Raster), 0u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Image), 1u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Video), 2u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Text), 3u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Shape), 4u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Adjustment), 5u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Audio), 6u);
+
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerTransform), 0u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity), 1u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerEffectParameter), 2u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerMaskParameter), 3u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::PaintPayloadContent), 4u);
+
+  AnimationAPP::PropertyAddress address;
+  address.composition_id = 7u;
+  address.layer_id = 11u;
+  address.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
+  address.slot_index = 2u;
+  address.component_index = 3u;
+
+  EXPECT_EQ(address.composition_id, 7u);
+  EXPECT_EQ(address.layer_id, 11u);
+  EXPECT_EQ(address.domain, AnimationAPP::PropertyDomain::LayerEffectParameter);
+  EXPECT_EQ(address.slot_index, 2u);
+  EXPECT_EQ(address.component_index, 3u);
 }

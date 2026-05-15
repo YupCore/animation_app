@@ -93,6 +93,9 @@ bool OnionSkinPass::loadShader() {
     }
 
     m_shader.setName("OnionSkinPass");
+    m_shader.setSourceNames(
+        "assets/shaders/composite.vert",
+        "assets/shaders/onion_skin.frag");
     if (!m_shader.loadFromSource(vertex_source, fragment_source)) {
         ENGINE_LOG_ERROR("OnionSkinPass::loadShader - shader compile/link failed");
         return false;

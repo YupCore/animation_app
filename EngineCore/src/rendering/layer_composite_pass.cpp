@@ -169,6 +169,9 @@ bool LayerCompositePass::loadShader() {
     }
 
     m_shader.setName("LayerCompositePass");
+    m_shader.setSourceNames(
+        "assets/shaders/composite.vert",
+        "assets/shaders/layer_composite.frag");
     if (!m_shader.loadFromSource(vertex_source, fragment_source)) {
         ENGINE_LOG_ERROR("LayerCompositePass::loadShader - shader compile/link failed");
         return false;

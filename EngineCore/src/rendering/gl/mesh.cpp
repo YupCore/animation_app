@@ -1,5 +1,6 @@
 #include "rendering/gl/mesh.h"
 #include <cstring>
+#include <utility>
 #include "platform/log.h"
 
 namespace AnimationAPP {
@@ -14,6 +15,39 @@ Mesh::~Mesh()
     destroy();
 }
 
+Mesh::Mesh(Mesh&& other) noexcept
+    : m_vao(std::exchange(other.m_vao, 0))
+    , m_vbo(std::exchange(other.m_vbo, 0))
+    , m_ebo(std::exchange(other.m_ebo, 0))
+    , m_instanceVbo(std::exchange(other.m_instanceVbo, 0))
+    , m_indexCount(std::exchange(other.m_indexCount, 0))
+    , m_indexType(std::exchange(other.m_indexType, GL_UNSIGNED_INT))
+    , m_name(std::move(other.m_name))
+    , m_vboConfig(std::move(other.m_vboConfig))
+    , m_eboConfig(std::move(other.m_eboConfig))
+    , m_instanceConfig(std::move(other.m_instanceConfig))
+{
+}
+
+Mesh& Mesh::operator=(Mesh&& other) noexcept
+{
+    if (this != &other) {
+        destroy();
+
+        m_vao = std::exchange(other.m_vao, 0);
+        m_vbo = std::exchange(other.m_vbo, 0);
+        m_ebo = std::exchange(other.m_ebo, 0);
+        m_instanceVbo = std::exchange(other.m_instanceVbo, 0);
+        m_indexCount = std::exchange(other.m_indexCount, 0);
+        m_indexType = std::exchange(other.m_indexType, GL_UNSIGNED_INT);
+        m_name = std::move(other.m_name);
+        m_vboConfig = std::move(other.m_vboConfig);
+        m_eboConfig = std::move(other.m_eboConfig);
+        m_instanceConfig = std::move(other.m_instanceConfig);
+    }
+    return *this;
+}
+
 bool Mesh::recreate()
 {
     if (m_vao != 0) {
@@ -22,6 +56,7 @@ bool Mesh::recreate()
 
     glGenVertexArrays(1, &m_vao);
     if (m_vao == 0) {
+        ENGINE_LOG("Mesh::recreate - failed to generate VAO for %s", m_name.c_str());
         return false;
     }
 
@@ -30,18 +65,26 @@ bool Mesh::recreate()
     if (m_vboConfig.active) {
         glGenBuffers(1, &m_vbo);
         if (m_vbo == 0) {
+            ENGINE_LOG("Mesh::recreate - failed to generate VBO for %s", m_name.c_str());
             glBindVertexArray(0);
+            destroy();
             return false;
         }
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-        glBufferData(GL_ARRAY_BUFFER, m_vboConfig.size, nullptr, m_vboConfig.usage);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            m_vboConfig.size,
+            m_vboConfig.backup_data.empty() ? nullptr : m_vboConfig.backup_data.data(),
+            m_vboConfig.usage);
         applyLayout(m_vboConfig.layout);
     }
 
     if (m_instanceConfig.active) {
         glGenBuffers(1, &m_instanceVbo);
         if (m_instanceVbo == 0) {
+            ENGINE_LOG("Mesh::recreate - failed to generate instance VBO for %s", m_name.c_str());
             glBindVertexArray(0);
+            destroy();
             return false;
         }
         glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
@@ -56,14 +99,16 @@ bool Mesh::recreate()
     if (m_eboConfig.active) {
         glGenBuffers(1, &m_ebo);
         if (m_ebo == 0) {
+            ENGINE_LOG("Mesh::recreate - failed to generate EBO for %s", m_name.c_str());
             glBindVertexArray(0);
+            destroy();
             return false;
         }
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
         glBufferData(
             GL_ELEMENT_ARRAY_BUFFER,
             m_eboConfig.size,
-            nullptr,
+            m_eboConfig.backup_data.empty() ? nullptr : m_eboConfig.backup_data.data(),
             m_eboConfig.usage);
     }
 
@@ -130,6 +175,11 @@ void Mesh::setVertexData(const void* data, size_t size, const std::vector<Vertex
     m_vboConfig.layout = layout;
     m_vboConfig.usage = usage;
     m_vboConfig.size = size;
+    m_vboConfig.backup_data.clear();
+    if (data && size > 0) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        m_vboConfig.backup_data.assign(bytes, bytes + size);
+    }
     m_vboConfig.active = true;
 }
 
@@ -156,6 +206,11 @@ void Mesh::setIndexData(const void* data, GLsizei count, GLenum type, GLenum usa
     m_eboConfig.usage = usage;
     m_eboConfig.active = true;
     m_eboConfig.size = bufferSize;
+    m_eboConfig.backup_data.clear();
+    if (data && bufferSize > 0) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        m_eboConfig.backup_data.assign(bytes, bytes + bufferSize);
+    }
 }
 
 void Mesh::setInstanceData(const void* data, size_t size, const std::vector<VertexAttribute>& layout, GLenum usage)
@@ -176,6 +231,7 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     m_instanceConfig.layout = layout;
     m_instanceConfig.usage = usage;
     m_instanceConfig.size = size;
+    m_instanceConfig.backup_data.clear();
     m_instanceConfig.active = true;
 
 }

@@ -19,6 +19,8 @@ Shader::Shader(Shader&& other) noexcept
     , m_vertexSource(std::move(other.m_vertexSource))
     , m_fragmentSource(std::move(other.m_fragmentSource))
     , m_name(std::move(other.m_name))
+    , m_vertexSourceName(std::move(other.m_vertexSourceName))
+    , m_fragmentSourceName(std::move(other.m_fragmentSourceName))
 {
 }
 
@@ -29,6 +31,8 @@ Shader& Shader::operator=(Shader&& other) noexcept {
         m_vertexSource = std::move(other.m_vertexSource);
         m_fragmentSource = std::move(other.m_fragmentSource);
         m_name = std::move(other.m_name);
+        m_vertexSourceName = std::move(other.m_vertexSourceName);
+        m_fragmentSourceName = std::move(other.m_fragmentSourceName);
     }
     return *this;
 }
@@ -65,7 +69,12 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
         glGetProgramiv(m_program, GL_INFO_LOG_LENGTH, &logLength);
         std::vector<char> log(logLength);
         glGetProgramInfoLog(m_program, logLength, nullptr, log.data());
-        ENGINE_LOG_ERROR("Shader '%s' linking failed: %s", m_name.c_str(), log.data());
+        ENGINE_LOG_ERROR(
+            "Shader '%s' linking failed (vertex=%s fragment=%s): %s",
+            m_name.c_str(),
+            m_vertexSourceName.empty() ? "<memory>" : m_vertexSourceName.c_str(),
+            m_fragmentSourceName.empty() ? "<memory>" : m_fragmentSourceName.c_str(),
+            log.data());
         render_debug_log_gl_errors("Shader::loadFromSource link");
         
         glDeleteShader(vertexShader);
@@ -79,7 +88,11 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
     glDeleteShader(vertexShader);
     glDeleteShader(fragmentShader);
     
-    ENGINE_LOG("Shader '%s' compiled and linked successfully", m_name.c_str());
+    ENGINE_LOG(
+        "Shader '%s' compiled and linked successfully (vertex=%s fragment=%s)",
+        m_name.c_str(),
+        m_vertexSourceName.empty() ? "<memory>" : m_vertexSourceName.c_str(),
+        m_fragmentSourceName.empty() ? "<memory>" : m_fragmentSourceName.c_str());
 
     return true;
 }
@@ -103,7 +116,14 @@ GLuint Shader::compileShader(GLenum type, const char* source) {
         glGetShaderInfoLog(shader, logLength, nullptr, log.data());
         
         const char* shaderType = (type == GL_VERTEX_SHADER) ? "Vertex" : "Fragment";
-        ENGINE_LOG_ERROR("%s shader compilation failed for '%s': %s", shaderType, m_name.c_str(), log.data());
+        const std::string& sourceName =
+            (type == GL_VERTEX_SHADER) ? m_vertexSourceName : m_fragmentSourceName;
+        ENGINE_LOG_ERROR(
+            "%s shader compilation failed for '%s' (source=%s): %s",
+            shaderType,
+            m_name.c_str(),
+            sourceName.empty() ? "<memory>" : sourceName.c_str(),
+            log.data());
         render_debug_log_gl_errors("Shader::compileShader");
         
         glDeleteShader(shader);

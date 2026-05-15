@@ -4,6 +4,7 @@
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 
 #include <cstdio>
 #include <cstring>
@@ -273,27 +274,9 @@ bool ensure_effect_chain_targets(
         return false;
     }
 
-    if (!effect_output->isValid() ||
-        effect_output->getWidth() != width ||
-        effect_output->getHeight() != height) {
-        effect_output->destroy();
-        if (!effect_output->create(
-                "LayerEffectOutput",
-                make_composition_output_desc(width, height))) {
-            return false;
-        }
-    }
-    if (!effect_scratch->isValid() ||
-        effect_scratch->getWidth() != width ||
-        effect_scratch->getHeight() != height) {
-        effect_scratch->destroy();
-        if (!effect_scratch->create(
-                "LayerEffectScratch",
-                make_composition_output_desc(width, height))) {
-            return false;
-        }
-    }
-    return true;
+    const FramebufferDesc desc = make_composition_output_desc(width, height);
+    return ensure_framebuffer_target(*effect_output, "LayerEffectOutput", desc) &&
+           ensure_framebuffer_target(*effect_scratch, "LayerEffectScratch", desc);
 }
 
 bool execute_layer_effect_chain(
@@ -419,8 +402,10 @@ bool CompositionRenderer::ensureOutputSize(int width, int height) {
         return true;
     }
 
-    m_output.destroy();
-    return m_output.create("CompositionOutput", make_composition_output_desc(width, height));
+    return ensure_framebuffer_target(
+        m_output,
+        "CompositionOutput",
+        make_composition_output_desc(width, height));
 }
 
 bool CompositionRenderer::renderComposition(

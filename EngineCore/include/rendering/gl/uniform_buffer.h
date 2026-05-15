@@ -21,6 +21,11 @@ public:
     UniformBufferObject(size_t size, GLenum usage = GL_DYNAMIC_DRAW);
     virtual ~UniformBufferObject();
 
+    UniformBufferObject(const UniformBufferObject&) = delete;
+    UniformBufferObject& operator=(const UniformBufferObject&) = delete;
+    UniformBufferObject(UniformBufferObject&& other) noexcept;
+    UniformBufferObject& operator=(UniformBufferObject&& other) noexcept;
+
     virtual bool recreate();
     virtual void destroy();
     bool isValid() const { return m_rendererID != 0; }

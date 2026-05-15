@@ -53,6 +53,10 @@ public:
      * @brief Set a name for this shader (for debugging/logging)
      */
     void setName(const std::string& name) { m_name = name; }
+    void setSourceNames(const std::string& vertexSourceName, const std::string& fragmentSourceName) {
+        m_vertexSourceName = vertexSourceName;
+        m_fragmentSourceName = fragmentSourceName;
+    }
 
     /**
      * @brief Recreate shader program from stored sources
@@ -77,6 +81,8 @@ private:
     std::string m_vertexSource;
     std::string m_fragmentSource;
     std::string m_name;
+    std::string m_vertexSourceName;
+    std::string m_fragmentSourceName;
 
     GLuint compileShader(GLenum type, const char* source);
     GLint getUniformLocation(const char* name);

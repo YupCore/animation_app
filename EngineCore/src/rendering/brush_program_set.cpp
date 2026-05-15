@@ -213,6 +213,9 @@ bool load_brush_shader_variant(
     Shader& shader = brush_shaders[variant_index];
     shader.destroy();
     shader.setName(name);
+    shader.setSourceNames(
+        std::string("assets/shaders/brush.vert+") + name,
+        std::string("assets/shaders/brush.frag+") + name);
     if (!shader.loadFromSource(variant_vertex_source, variant_fragment_source)) {
         return false;
     }
@@ -229,7 +232,13 @@ bool BrushProgramSet::initialize() {
     smudge_state_shader.destroy();
 
     composite_shader.setName("CompositeShader");
+    composite_shader.setSourceNames(
+        "assets/shaders/composite.vert",
+        "assets/shaders/composite.frag");
     smudge_state_shader.setName("SmudgeStateShader");
+    smudge_state_shader.setSourceNames(
+        "assets/shaders/composite.vert",
+        "assets/shaders/smudge_state.frag");
 
     std::string composite_vert_src;
     std::string brush_vert_src;

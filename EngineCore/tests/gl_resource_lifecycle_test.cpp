@@ -8,6 +8,8 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/framebuffer_desc.h"
 #include "rendering/gl/fullscreen_triangle.h"
+#include "rendering/gl/mesh.h"
+#include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/raster_paint_targets.h"
 #include "utils/utilities.h"
@@ -19,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -70,6 +73,11 @@ protected:
 
 std::unique_ptr<AnimationAPP::WglTestContext> GlLifecycleFixture::s_context;
 bool GlLifecycleFixture::s_context_ready = false;
+
+static_assert(!std::is_copy_constructible_v<AnimationAPP::Mesh>);
+static_assert(!std::is_copy_assignable_v<AnimationAPP::Mesh>);
+static_assert(std::is_move_constructible_v<AnimationAPP::Mesh>);
+static_assert(std::is_move_assignable_v<AnimationAPP::Mesh>);
 
 } // namespace
 
@@ -164,6 +172,78 @@ TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
     EXPECT_TRUE(triangle.isValid());
     triangle.shutdown();
     EXPECT_FALSE(triangle.isValid());
+}
+
+TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    const char* vertex_source =
+        "#version 330 core\n"
+        "layout(location = 0) in vec2 aPos;\n"
+        "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+    const char* fragment_source =
+        "#version 330 core\n"
+        "layout(location = 0) out vec4 fragColor;\n"
+        "void main() { fragColor = vec4(0.0, 1.0, 0.0, 1.0); }\n";
+
+    AnimationAPP::Shader shader;
+    shader.setName("MeshLifecycleShader");
+    shader.setSourceNames("mesh_lifecycle.vert", "mesh_lifecycle.frag");
+    ASSERT_TRUE(shader.loadFromSource(vertex_source, fragment_source));
+
+    AnimationAPP::Framebuffer framebuffer;
+    ASSERT_TRUE(framebuffer.create(
+        "MeshLifecycleTarget",
+        8,
+        8,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    const float vertices[] = {
+        -1.0f, -1.0f,
+         3.0f, -1.0f,
+        -1.0f,  3.0f,
+    };
+    std::vector<AnimationAPP::VertexAttribute> layout;
+    layout.push_back(AnimationAPP::VertexAttribute{
+        0u,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        static_cast<GLsizei>(2 * sizeof(float)),
+        nullptr,
+        0u});
+
+    AnimationAPP::Mesh mesh;
+    mesh.setName("MeshLifecycleTriangle");
+    mesh.setVertexData(vertices, sizeof(vertices), layout, GL_STATIC_DRAW);
+
+    auto draw_and_read_center = [&]() {
+        framebuffer.bind(true);
+        glDisable(GL_BLEND);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        shader.use();
+        mesh.draw(GL_TRIANGLES, 3);
+        const std::vector<unsigned char> pixels =
+            framebuffer.getColorTexture()->read(4, 4, 1, 1);
+        return pixels;
+    };
+
+    std::vector<unsigned char> first = draw_and_read_center();
+    ASSERT_EQ(first.size(), 4u);
+    EXPECT_GT(first[1], 200u);
+
+    ASSERT_TRUE(mesh.recreate());
+    std::vector<unsigned char> after_recreate = draw_and_read_center();
+    ASSERT_EQ(after_recreate.size(), 4u);
+    EXPECT_GT(after_recreate[1], 200u);
 }
 
 TEST_F(GlLifecycleFixture, FramebufferMovePreservesDescriptorForRecreate) {
