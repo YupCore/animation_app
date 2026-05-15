@@ -2,7 +2,7 @@
 
 #include "engine_api.h"
 #include "project/project_document.h"
-#include "rendering/canvas.h"
+#include "rendering/paint_layer_runtime.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
@@ -61,6 +61,9 @@ public:
     bool handlePointer(const EnginePointerEvent& event);
 
     void setBrushSettings(const BrushSettings& settings);
+    const BrushSettings* getActiveBrushSettings() const;
+    int applyBrushSettings(const BrushSettings& settings);
+    bool loadBrushPreset(const std::string& preset_name);
 
     // File dialog integration — platform hooks this and shows native/flutter picker.
     // Callback receives (requestId, isSave). Returns result via deliverDialogResult.
@@ -72,7 +75,7 @@ public:
     int& getViewportWidth() { return m_viewportWidth; }
     int& getViewportHeight() { return m_viewportHeight; }
 
-    Canvas* getCanvas();
+    PaintLayerRuntime* getActivePaintLayerRuntime();
     bool createProject(const ProjectSettings& settings);
     bool setActiveFrame(FrameTime frame);
     bool saveProjectToFile(const std::string& path);
@@ -122,8 +125,8 @@ private:
     bool ensureRasterLayerRuntimeForActiveLayer();
     bool renderActiveCompositionFrame();
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
-    Canvas* findActiveCanvas();
-    const Canvas* findActiveCanvas() const;
+    PaintLayerRuntime* findActivePaintLayerRuntime();
+    const PaintLayerRuntime* findActivePaintLayerRuntime() const;
 };
 
 } // namespace AnimationAPP

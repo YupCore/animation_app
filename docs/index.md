@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (196): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (201): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (71): repo guidance and generated project index
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (196)
-  - `include/` (53)
-    - `rendering/` (26)
+- `EngineCore/` (201)
+  - `include/` (56)
+    - `rendering/` (27)
       - `gl/` (11)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -57,12 +57,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `frame_cache.h`
       - `layer_composite_pass.h`
       - `onion_skin_pass.h`
+      - `paint_layer_runtime.h`
       - `present_pass.h`
       - `raster_layer_runtime.h`
       - `raster_paint_pass.h`
       - `raster_paint_targets.h`
-      - `readback_buffer.h`
-      - `...` (+0 dirs, +3 files)
+      - `...` (+0 dirs, +4 files)
+    - `brush_engine/` (7)
+      - `brush.h`
+      - `brush_preset.h`
+      - `brush_preset_store.h`
+      - `brush_runtime_resources.h`
+      - `parameter_curve.h`
+      - `stamp_packing.h`
+      - `stroke_pipeline.h`
     - `project/` (7)
       - `composition.h`
       - `effect.h`
@@ -71,22 +79,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `layer.h`
       - `project_document.h`
       - `project_settings.h`
-    - `brush_engine/` (6)
-      - `brush.h`
-      - `brush_preset.h`
-      - `brush_runtime_resources.h`
-      - `parameter_curve.h`
-      - `stamp_packing.h`
-      - `stroke_pipeline.h`
+    - `io/` (4)
+      - `animated_brush_tip_loader.h`
+      - `paint_layer_runtime_io.h`
+      - `png_io.h`
+      - `project_io.h`
     - `utils/` (4)
       - `compression.h`
       - `icon_lib.h`
       - `utilities.h`
       - `zip_util.h`
-    - `io/` (3)
-      - `animated_brush_tip_loader.h`
-      - `png_io.h`
-      - `project_io.h`
     - `assets/` (2)
       - `asset_resolver.h`
       - `asset_uri.h`
@@ -114,7 +116,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `e) Marker Dry.xml`
     - `e)_Marker_Medium_(mypaint).myb`
     - `e)_Marker_Plain_(mypaint).myb`
-  - `src/` (34)
+  - `src/` (36)
     - `rendering/` (21)
       - `gl/` (8)
         - `framebuffer.cpp`
@@ -126,25 +128,27 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture_array.cpp`
         - `uniform_buffer.cpp`
       - `brush_program_set.cpp`
-      - `canvas.cpp`
       - `composition_renderer.cpp`
       - `effect_pass.cpp`
       - `frame_cache.cpp`
       - `layer_composite_pass.cpp`
       - `onion_skin_pass.cpp`
+      - `paint_layer_runtime.cpp`
       - `present_pass.cpp`
       - `raster_paint_pass.cpp`
       - `raster_paint_targets.cpp`
       - `readback_buffer.cpp`
       - `render_debug.cpp`
       - `...` (+0 dirs, +1 files)
-    - `brush_engine/` (4)
+    - `brush_engine/` (5)
+      - `brush_preset_store.cpp`
       - `brush_runtime_resources.cpp`
       - `parameter_curve.cpp`
       - `stamp_packing.cpp`
       - `stroke_pipeline.cpp`
-    - `io/` (3)
+    - `io/` (4)
       - `animated_brush_tip_loader.cpp`
+      - `paint_layer_runtime_io.cpp`
       - `png_io.cpp`
       - `project_io.cpp`
     - `utils/` (2)

@@ -1,7 +1,6 @@
 #include <cmath>
 #include <utility>
 #include <algorithm>
-#include <fstream>
 #include <limits>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
@@ -10,12 +9,11 @@
 #include <cstring>
 
 #include "platform/log.h"
-#include "io/png_io.h"
-#include "rendering/canvas.h"
+#include "rendering/paint_layer_runtime.h"
 #include "rendering/render_debug.h"
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
-#include "brush_engine/brush_preset.h"
+#include "brush_engine/brush_preset_store.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "brush_engine/stamp_packing.h"
 #include "brush_engine/stroke_pipeline.h"
@@ -67,7 +65,7 @@ namespace AnimationAPP {
             return srgb;
         }
 
-        std::vector<float> readLinearCanvasPixels(const Framebuffer* source, int width, int height)
+        std::vector<float> readLinearPaintLayerPixels(const Framebuffer* source, int width, int height)
         {
             std::vector<float> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
             source->bind(false, GL_READ_FRAMEBUFFER);
@@ -101,7 +99,7 @@ namespace AnimationAPP {
     }
 
     #pragma region Constructors Destructors
-    Canvas::Canvas()
+    PaintLayerRuntime::PaintLayerRuntime()
         : m_isDrawing(false)
         , m_width(0)
         , m_height(0)
@@ -109,7 +107,7 @@ namespace AnimationAPP {
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
     }
 
-    Canvas::Canvas(Canvas&& other) noexcept
+    PaintLayerRuntime::PaintLayerRuntime(PaintLayerRuntime&& other) noexcept
         : m_paintTargets(std::move(other.m_paintTargets))
         , m_brushPrograms(std::move(other.m_brushPrograms))
         , m_brushDrawCache(other.m_brushDrawCache)
@@ -141,7 +139,7 @@ namespace AnimationAPP {
         initializeRasterPaintPassResources();
     }
 
-    Canvas& Canvas::operator=(Canvas&& other) noexcept
+    PaintLayerRuntime& PaintLayerRuntime::operator=(PaintLayerRuntime&& other) noexcept
     {
         if (this != &other) {
             shutdown();
@@ -179,17 +177,17 @@ namespace AnimationAPP {
         return *this;
     }
 
-    Canvas::~Canvas()
+    PaintLayerRuntime::~PaintLayerRuntime()
     {
         shutdown();
     }
 
     #pragma region Initializers
 
-    bool Canvas::initialize(int width, int height)
+    bool PaintLayerRuntime::initialize(int width, int height)
     {
         if (width <= 0 || height <= 0) {
-            ENGINE_LOG("Canvas::initialize - Invalid dimensions: %dx%d", width, height);
+            ENGINE_LOG("PaintLayerRuntime::initialize - Invalid dimensions: %dx%d", width, height);
             return false;
         }
 
@@ -198,12 +196,12 @@ namespace AnimationAPP {
         m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
 
         if (!m_paintTargets.initialize(width, height)) {
-            ENGINE_LOG("Canvas::initialize - Failed to initialize raster paint targets");
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize raster paint targets");
             return false;
         }
 
         if (!m_brushPrograms.initialize()) {
-            ENGINE_LOG("Canvas::initialize - Failed to initialize brush programs");
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize brush programs");
             return false;
         }
 
@@ -216,27 +214,27 @@ namespace AnimationAPP {
 
         clear(1.0f, 1.0f, 1.0f, 1.0f);
 
-        checkGLError("Canvas::initialize - After resource creation");
+        checkGLError("PaintLayerRuntime::initialize - After resource creation");
 
         if (!loadNoiseMap()) {
-            ENGINE_LOG("Canvas initialization FAILED: could not load \"assets/textures/noise.png\"");
+            ENGINE_LOG("PaintLayerRuntime initialization FAILED: could not load \"assets/textures/noise.png\"");
             return false;
         }
 
         if (!initializeRasterPaintPassResources()) {
-            ENGINE_LOG("Canvas::initialize - Failed to initialize raster paint pass");
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize raster paint pass");
             return false;
         }
 
-        ENGINE_LOG("Canvas initialized: %dx%d (Instanced Rendering Enabled)", width, height);
+        ENGINE_LOG("PaintLayerRuntime initialized: %dx%d (Instanced Rendering Enabled)", width, height);
         createDefaultBrushes();
         return true;
     }
 
-    bool Canvas::resize(int width, int height)
+    bool PaintLayerRuntime::resize(int width, int height)
     {
         if (width <= 0 || height <= 0) {
-            ENGINE_LOG("Canvas::resize - Invalid dimensions: %dx%d", width, height);
+            ENGINE_LOG("PaintLayerRuntime::resize - Invalid dimensions: %dx%d", width, height);
             return false;
         }
 
@@ -249,7 +247,7 @@ namespace AnimationAPP {
         }
 
         if (!m_paintTargets.resize(width, height)) {
-            ENGINE_LOG("Canvas::resize - Failed to resize raster paint targets");
+            ENGINE_LOG("PaintLayerRuntime::resize - Failed to resize raster paint targets");
             return false;
         }
         m_width = width;
@@ -271,11 +269,11 @@ namespace AnimationAPP {
         setupBrushBlendState();
         Framebuffer::bindDefault();
 
-        ENGINE_LOG("Canvas resized: %dx%d", width, height);
+        ENGINE_LOG("PaintLayerRuntime resized: %dx%d", width, height);
         return true;
     }
 
-    void Canvas::shutdown()
+    void PaintLayerRuntime::shutdown()
     {
         m_quadMesh.reset();
         m_colorQuadMesh.reset();
@@ -288,7 +286,7 @@ namespace AnimationAPP {
         m_rasterPaintPass.shutdown();
     }
 
-    bool Canvas::loadNoiseMap()
+    bool PaintLayerRuntime::loadNoiseMap()
     {
         std::vector<std::uint8_t> file_data;
         if (!Utilities::LoadFile("assets/textures/noise.png", file_data)) {
@@ -329,7 +327,7 @@ namespace AnimationAPP {
         return true;
     }
 
-    bool Canvas::reloadBrushRuntimeResources()
+    bool PaintLayerRuntime::reloadBrushRuntimeResources()
     {
         BrushRuntimeResources rebuilt;
         if (!load_main_brush_runtime_resources(m_brushSettings, rebuilt)) {
@@ -343,7 +341,7 @@ namespace AnimationAPP {
         return true;
     }
 
-    bool Canvas::initializeRasterPaintPassResources()
+    bool PaintLayerRuntime::initializeRasterPaintPassResources()
     {
         if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
             !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
@@ -364,14 +362,14 @@ namespace AnimationAPP {
             m_softMaskSegmentMesh.get());
     }
 
-    void Canvas::setupBrushBlendState()
+    void PaintLayerRuntime::setupBrushBlendState()
     {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
         glBlendEquation(GL_FUNC_ADD);
     }
 
-    bool Canvas::usesColorScratch() const
+    bool PaintLayerRuntime::usesColorScratch() const
     {
         return m_brushSettings.type == BrushType::Smudge ||
                m_brushSettings.type == BrushType::Blur ||
@@ -379,14 +377,14 @@ namespace AnimationAPP {
                !m_brushSettings.colorMix.isDefault();
     }
 
-    bool Canvas::samplesCanvasColor() const
+    bool PaintLayerRuntime::samplesPaintLayerColor() const
     {
         return m_brushSettings.type == BrushType::Smudge ||
                m_brushSettings.type == BrushType::Blur ||
                !m_brushSettings.colorMix.isDefault();
     }
 
-    bool Canvas::usesSweptSoftMask() const
+    bool PaintLayerRuntime::usesSweptSoftMask() const
     {
         return m_brushSettings.accumulationMode == AccumulationMode::SweptSoftMask &&
                !m_paintTargets.scratch_stores_color &&
@@ -399,7 +397,7 @@ namespace AnimationAPP {
                m_brushSettings.colorMix.isDefault();
     }
 
-    void Canvas::createMesh()
+    void PaintLayerRuntime::createMesh()
     {
         m_quadMesh = std::make_unique<Mesh>();
         m_quadMesh->setName("BrushMesh");
@@ -483,7 +481,7 @@ namespace AnimationAPP {
         m_softMaskSegmentMesh->setInstanceData(nullptr, 0, softSegmentAttribs, GL_STREAM_DRAW);
     }
 
-    void Canvas::createBrushUBO()
+    void PaintLayerRuntime::createBrushUBO()
     {
         m_brushSettingsUBO = std::make_unique<TypedUniformBuffer<BrushSettingsLayout>>();
         m_brushSettingsUBO->setName("BrushSettingsUBO");
@@ -491,7 +489,7 @@ namespace AnimationAPP {
 
     #pragma endregion
 
-    void Canvas::updateUBO()
+    void PaintLayerRuntime::updateUBO()
     {
         BrushSettingsLayout settings{};
         settings.bufferUniformColor = m_brushSettings.color;
@@ -529,7 +527,7 @@ namespace AnimationAPP {
 
     #pragma region Math
 
-    float Canvas::getInputValue(InputSource src, float pressure, float speed, float tiltMag) const
+    float PaintLayerRuntime::getInputValue(InputSource src, float pressure, float speed, float tiltMag) const
     {
         switch (src) {
         case InputSource::Pressure: return pressure;
@@ -541,7 +539,7 @@ namespace AnimationAPP {
         }
     }
 
-    void Canvas::updateHoverPosition(glm::vec2 position, double timestamp)
+    void PaintLayerRuntime::updateHoverPosition(glm::vec2 position, double timestamp)
     {
         // Calculate velocity from hover movement (for pre-stroke direction)
         if (m_lastHoverTime > 0.0) {
@@ -572,7 +570,7 @@ namespace AnimationAPP {
 
 #pragma endregion
 
-    void Canvas::clear(float r, float g, float b, float a)
+    void PaintLayerRuntime::clear(float r, float g, float b, float a)
     {
         glDisable(GL_FRAMEBUFFER_SRGB);
         m_paintTargets.scratch->bind();
@@ -585,7 +583,7 @@ namespace AnimationAPP {
         glDisable(GL_FRAMEBUFFER_SRGB);
     }
 
-    void Canvas::resetStroke()
+    void PaintLayerRuntime::resetStroke()
     {
         reset_stroke_state(m_strokeState, m_width, m_height);
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
@@ -597,18 +595,18 @@ namespace AnimationAPP {
         m_paintTargets.scratch->clear(0, 0, 0, 0);
     }
 
-    void Canvas::beginStroke(const StrokePoint& point)
+    void PaintLayerRuntime::beginStroke(const StrokePoint& point)
     {
         resetStroke();
 
         if (!m_paintTargets.ensureScratchFormat(usesColorScratch())) {
-            ENGINE_LOG("Canvas::beginStroke - Scratch framebuffer format setup failed");
+            ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
         if (m_brushSettings.type == BrushType::Smudge &&
             m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
             if (!m_paintTargets.ensureSmudgeStateTargets()) {
-                ENGINE_LOG("Canvas::beginStroke - Smudge state setup failed");
+                ENGINE_LOG("PaintLayerRuntime::beginStroke - Smudge state setup failed");
                 return;
             }
             m_paintTargets.clearSmudgeStateTargets();
@@ -636,16 +634,16 @@ namespace AnimationAPP {
         }
 
         // Force-fade rerender works only when per-stamp color does not depend on
-        // live canvas sampling.
+        // live PaintLayerRuntime sampling.
         const bool hasColorMixSampling =
             std::abs(m_brushSettings.colorMix.darken.baseValue) > 0.001f ||
             std::abs(m_brushSettings.colorMix.mix.baseValue) > 0.001f ||
             m_brushSettings.colorMix.pressureDarken ||
             m_brushSettings.colorMix.pressureMix;
-        const bool hasLiveCanvasSampling =
+        const bool hasLivePaintLayerSampling =
             m_brushSettings.type == BrushType::Smudge ||
             m_brushSettings.type == BrushType::Blur;
-        const bool allowsFadeRerender = !hasColorMixSampling && !hasLiveCanvasSampling;
+        const bool allowsFadeRerender = !hasColorMixSampling && !hasLivePaintLayerSampling;
 
         // Cache fade-out need for Conditional Single Storage optimization.
         m_strokeState.needsFadeOut = allowsFadeRerender &&
@@ -664,7 +662,7 @@ namespace AnimationAPP {
         }
     }
 
-    void Canvas::continueStroke(const StrokePoint& point, float dt)
+    void PaintLayerRuntime::continueStroke(const StrokePoint& point, float dt)
     {
         if (!m_isDrawing) {
             return;
@@ -745,12 +743,12 @@ namespace AnimationAPP {
         m_strokeState.lastStrokePoint = p;
     }
 
-    void Canvas::update()
+    void PaintLayerRuntime::update()
     {
         if (!m_isDrawing || m_strokeState.currentStroke.empty() || !isValid()) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
-                    "[render.debug] Canvas::update skipped drawing=%d stroke_points=%zu valid=%d",
+                    "[render.debug] PaintLayerRuntime::update skipped drawing=%d stroke_points=%zu valid=%d",
                     m_isDrawing ? 1 : 0,
                     m_strokeState.currentStroke.size(),
                     isValid() ? 1 : 0);
@@ -775,7 +773,7 @@ namespace AnimationAPP {
         if (m_strokeState.lastDrawnIndex >= m_strokeState.currentStroke.size()) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
-                    "[render.debug] Canvas::update skipped no-new-points last_drawn=%zu stroke_points=%zu",
+                    "[render.debug] PaintLayerRuntime::update skipped no-new-points last_drawn=%zu stroke_points=%zu",
                     m_strokeState.lastDrawnIndex,
                     m_strokeState.currentStroke.size());
             }
@@ -918,7 +916,7 @@ namespace AnimationAPP {
             if (!hasPendingStampData) {
                 if (render_debug_enabled()) {
                     ENGINE_LOG(
-                        "[render.debug] Canvas::update skipped no-pending-stamps start=%zu limit=%zu stroke_points=%zu first_deferred=%d finishing=%d",
+                        "[render.debug] PaintLayerRuntime::update skipped no-pending-stamps start=%zu limit=%zu stroke_points=%zu first_deferred=%d finishing=%d",
                         startIndex,
                         limit,
                         m_strokeState.currentStroke.size(),
@@ -1008,7 +1006,7 @@ namespace AnimationAPP {
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Canvas::update stamps instances=%d words=%zu words_per_stamp=%zu stroke_points=%zu "
+                "[render.debug] PaintLayerRuntime::update stamps instances=%d words=%zu words_per_stamp=%zu stroke_points=%zu "
                 "last_drawn=%zu start=%zu limit=%zu dirty=(%.1f,%.1f)-(%.1f,%.1f) scratch_color=%d swept=%d brush='%s'",
                 totalInstances,
                 m_instanceData.size(),
@@ -1035,8 +1033,8 @@ namespace AnimationAPP {
             int scW = std::min(m_width - scX, static_cast<int>(std::ceil(m_strokeState.dirtyMax.x - m_strokeState.dirtyMin.x)));
             int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_strokeState.dirtyMax.y - m_strokeState.dirtyMin.y)));
 
-            if (samplesCanvasColor()) {
-                const bool liveCanvasSamplingBrush =
+            if (samplesPaintLayerColor()) {
+                const bool livePaintLayerSamplingBrush =
                     m_brushSettings.type == BrushType::Smudge ||
                     m_brushSettings.type == BrushType::Blur;
                 for (int i = 0; i < totalInstances; ++i) {
@@ -1073,7 +1071,7 @@ namespace AnimationAPP {
                         1,
                         m_projection,
                         m_brushSettings);
-                    if (liveCanvasSamplingBrush) {
+                    if (livePaintLayerSamplingBrush) {
                         m_rasterPaintPass.compositeScratchOverLive(
                             stampScX,
                             stampScY,
@@ -1111,13 +1109,13 @@ namespace AnimationAPP {
             }
 
             Framebuffer::bindDefault();
-            render_debug_log_gl_errors("Canvas::update paint/composite");
+            render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
         }
 
         m_strokeState.lastDrawnIndex = limit + 1;
     }
 
-    void Canvas::endStroke()
+    void PaintLayerRuntime::endStroke()
     {
         if (!m_isDrawing) return;
 
@@ -1234,7 +1232,7 @@ namespace AnimationAPP {
                         m_brushSettings);
                 }
 
-                // Full canvas composite (no scissor)
+                // Full PaintLayerRuntime composite (no scissor)
                 m_rasterPaintPass.compositeToCanvas(0, 0, 0, 0, m_brushSettings);
             }
         }
@@ -1255,30 +1253,30 @@ namespace AnimationAPP {
 #endif
     }
 
-    void Canvas::onResourcesRecreated()
+    void PaintLayerRuntime::onResourcesRecreated()
     {
-        ENGINE_LOG("Canvas::onResourcesRecreated - Restoring canvas state after context loss...");
+        ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring PaintLayerRuntime state after context loss...");
 
         if (!m_paintTargets.recreate(m_width, m_height)) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to recreate raster paint targets");
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate raster paint targets");
             return;
         }
         if (!m_brushPrograms.recreate()) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to recreate brush program set");
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate brush program set");
             return;
         }
         createMesh();
         createBrushUBO();
         if (!loadNoiseMap()) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to reload noise map");
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload noise map");
             return;
         }
         if (!reloadBrushRuntimeResources()) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to reload brush runtime resources");
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload brush runtime resources");
             return;
         }
         if (!initializeRasterPaintPassResources()) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Failed to rewire raster paint pass resources");
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to rewire raster paint pass resources");
             return;
         }
 
@@ -1286,9 +1284,9 @@ namespace AnimationAPP {
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();
 
-        // Restore canvas content from backup
+        // Restore PaintLayerRuntime content from backup
         if (m_backupValid && !m_backupPixels.empty()) {
-            ENGINE_LOG("Canvas::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
             
             if (m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()) {
                 m_paintTargets.clean_source->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
@@ -1298,16 +1296,16 @@ namespace AnimationAPP {
             
             GLenum error = glGetError();
             if (error != GL_NO_ERROR) {
-                ENGINE_LOG("Canvas::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
                 clear(1.0f, 1.0f, 1.0f, 1.0f);
             } else {
-                ENGINE_LOG("Canvas::onResourcesRecreated - Content restored successfully");
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
             }
         } else {
             if (!m_backupPixels.empty()) {
-                ENGINE_LOG("Canvas::onResourcesRecreated - Backup exists but marked invalid, clearing canvas");
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Backup exists but marked invalid, clearing PaintLayerRuntime");
             } else {
-                ENGINE_LOG("Canvas::onResourcesRecreated - No backup available, clearing canvas");
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - No backup available, clearing PaintLayerRuntime");
             }
             clear(1.0f, 1.0f, 1.0f, 1.0f);
         }
@@ -1315,10 +1313,10 @@ namespace AnimationAPP {
         // Reset GL State for brush rendering
         setupBrushBlendState();
 
-        ENGINE_LOG("Canvas restoration complete");
+        ENGINE_LOG("PaintLayerRuntime restoration complete");
     }
 
-    void Canvas::releaseGpuResourcesForContextLoss()
+    void PaintLayerRuntime::releaseGpuResourcesForContextLoss()
     {
         m_rasterPaintPass.shutdown();
         m_paintTargets.shutdown();
@@ -1333,47 +1331,7 @@ namespace AnimationAPP {
         m_brushDrawCache.invalidate();
     }
 
-    bool Canvas::saveToFile(const std::string& filename)
-    {
-        if (filename.empty()) {
-            return false;
-        }
-        ImageRgba8 image;
-        image.width = m_width;
-        image.height = m_height;
-        if (!exportSrgbRgba8(&image.pixels)) {
-            ENGINE_LOG("Canvas::saveToFile - Failed to export RGBA8 pixels");
-            return false;
-        }
-        if (!write_png_rgba8(filename.c_str(), image)) {
-            ENGINE_LOG("Failed to write image to %s", filename.c_str());
-            return false;
-        }
-
-        ENGINE_LOG("Saved canvas to %s", filename.c_str());
-        return true;
-    }
-
-    bool Canvas::loadFromFile(const std::string& filename)
-    {
-        ImageRgba8 image;
-        if (!read_png_rgba8(filename.c_str(), &image)) {
-            ENGINE_LOG("Failed to load image from %s", filename.c_str());
-            return false;
-        }
-        if (!importSrgbRgba8(
-                image.pixels.data(),
-                image.width,
-                image.height,
-                /*pixels_top_to_bottom=*/true)) {
-            ENGINE_LOG("Failed to upload image to canvas from %s", filename.c_str());
-            return false;
-        }
-        ENGINE_LOG("Loaded canvas from %s", filename.c_str());
-        return true;
-    }
-
-    bool Canvas::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const
+    bool PaintLayerRuntime::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const
     {
         if (!out_pixels) {
             return false;
@@ -1387,7 +1345,7 @@ namespace AnimationAPP {
         }
 
         std::vector<float> linear_pixels =
-            readLinearCanvasPixels(m_paintTargets.clean_source, m_width, m_height);
+            readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
         if (linear_pixels.empty()) {
             return false;
         }
@@ -1400,7 +1358,7 @@ namespace AnimationAPP {
         return true;
     }
 
-    bool Canvas::importSrgbRgba8(
+    bool PaintLayerRuntime::importSrgbRgba8(
         const std::uint8_t* pixels,
         int width,
         int height,
@@ -1436,89 +1394,7 @@ namespace AnimationAPP {
         return true;
     }
 
-    bool Canvas::saveBrushPreset(const std::string& filename)
-    {
-        std::string brushDir = Utilities::getPrefDir("brushes/");
-        if (brushDir.empty()) return false;
-
-        std::string finalPath = brushDir + filename + BRUSH_FILE_EXT;
-        
-        // Check if file already exists
-        if (fs::exists(finalPath)) return false;
-
-        // Serialize to compact binary format
-        std::vector<uint8_t> data = BrushPreset::serialize(m_brushSettings);
-        if (data.empty()) {
-            ENGINE_LOG("Failed to serialize brush preset: %s", filename.c_str());
-            return false;
-        }
-
-        // Write binary data to file
-        std::ofstream outFile(finalPath, std::ios::binary);
-        if (!outFile.is_open()) {
-            ENGINE_LOG("Failed to create brush preset file: %s", finalPath.c_str());
-            return false;
-        }
-        outFile.write(reinterpret_cast<const char*>(data.data()),
-                      static_cast<std::streamsize>(data.size()));
-        bool writeOk = outFile.good();
-        outFile.close();
-
-        if (!writeOk) {
-            ENGINE_LOG("Failed to write brush preset: %s", filename.c_str());
-            fs::remove(finalPath);
-            return false;
-        }
-
-        ENGINE_LOG("Saved brush preset: %s (%zu bytes)", filename.c_str(), data.size());
-        return true;
-    }
-
-    bool Canvas::loadBrushPreset(const std::string& filename)
-    {
-        std::string brushDir = Utilities::getPrefDir("brushes/");
-        if (brushDir.empty()) return false;
-
-        std::string finalPath = brushDir + filename + BRUSH_FILE_EXT;
-
-        // Read binary file
-        std::vector<uint8_t> data;
-        if (!Utilities::LoadFile(finalPath.c_str(), data)) {
-            ENGINE_LOG("Failed to read brush preset: %s", finalPath.c_str());
-            return false;
-        }
-
-        // Deserialize from compact binary format
-        auto brush = BrushPreset::deserialize(data);
-        if (!brush) {
-            ENGINE_LOG("Failed to deserialize brush preset: %s", filename.c_str());
-            return false;
-        }
-
-        BrushSettings nextSettings = *brush;
-        nextSettings.color = m_brushSettings.color;
-        applyBrushSettings(nextSettings);
-        ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), data.size());
-        return true;
-    }
-
-    int Canvas::loadBrushPreset(const char* data, size_t size)
-    {
-        // Deserialize from compact binary format
-        auto brush = BrushPreset::deserialize(std::vector<uint8_t>(data, data + size));
-        if (!brush) {
-            ENGINE_LOG("Failed to deserialize brush preset");
-            return 1;
-        }
-
-        BrushSettings nextSettings = *brush;
-        nextSettings.color = m_brushSettings.color;
-        applyBrushSettings(nextSettings);
-        ENGINE_LOG("Loaded brush preset: %s (%zu bytes)", m_brushSettings.name.c_str(), size);
-        return 0;
-    }
-
-    int Canvas::applyBrushSettings(const BrushSettings& settings)
+    int PaintLayerRuntime::applyBrushSettings(const BrushSettings& settings)
     {
         const std::string previousBrushTipUri = m_brushSettings.brushTipURI;
         const std::string previousMaskUri = m_brushSettings.maskURI;
@@ -1569,7 +1445,7 @@ namespace AnimationAPP {
         return 0;
     }
 
-    void Canvas::createDefaultBrushes() {
+    void PaintLayerRuntime::createDefaultBrushes() {
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Ink";
@@ -1580,14 +1456,14 @@ namespace AnimationAPP {
         m_brushSettings.hardness.baseValue = 0.9f;
         m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
 		m_brushSettings.sizeFade = FadeSettings(0.15f, 0.15f, 3.0f, true); // Size fade over 3x brush size
-        saveBrushPreset("Ink");
+        save_brush_preset_to_preferences("Ink", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Hard Round";
         m_brushSettings.size = ParameterSettings(15.0f, InputSource::Constant);
         m_brushSettings.opacity = ParameterSettings(1.0f, InputSource::Constant);
         m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
-        saveBrushPreset("HardRound");
+        save_brush_preset_to_preferences("HardRound", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Soft Round";
@@ -1596,7 +1472,7 @@ namespace AnimationAPP {
         m_brushSettings.hardness.baseValue = 0.f;
         m_brushSettings.spacing.baseValue = 0.01f;             // Smoother strokes
         m_brushSettings.accumulationMode = AccumulationMode::SweptSoftMask;
-        saveBrushPreset("SoftRound");
+        save_brush_preset_to_preferences("SoftRound", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Stipple Ink";
@@ -1609,7 +1485,7 @@ namespace AnimationAPP {
         m_brushSettings.rotationMode = RotationMode::StrokeDirection; // Orient along stroke
         m_brushSettings.spacing.baseValue = 2.0f;              // Gaps between dashes
         // Note: size jitter removed - use Random input source if needed
-        saveBrushPreset("StippleInk");
+        save_brush_preset_to_preferences("StippleInk", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Airbrush";
@@ -1620,7 +1496,7 @@ namespace AnimationAPP {
         m_brushSettings.hardness.baseValue = 0.0f;
         m_brushSettings.spacing.baseValue = 0.15f;
         m_brushSettings.accumulationMode = AccumulationMode::SmoothAdditive;
-        saveBrushPreset("Airbrush");
+        save_brush_preset_to_preferences("Airbrush", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Pencil";
@@ -1660,7 +1536,7 @@ namespace AnimationAPP {
         m_brushSettings.density = 0.78f;
         m_brushSettings.randomness = 0.35f;
         m_brushSettings.accumulationMode = AccumulationMode::Normal;
-        saveBrushPreset("Pencil");
+        save_brush_preset_to_preferences("Pencil", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Calligraphy";
@@ -1670,7 +1546,7 @@ namespace AnimationAPP {
         m_brushSettings.rotationMode = RotationMode::Fixed;
         m_brushSettings.hardness.baseValue = 0.95f;
         m_brushSettings.spacing.baseValue = 0.05f;
-        saveBrushPreset("Calligraphy");
+        save_brush_preset_to_preferences("Calligraphy", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Roller";
@@ -1686,7 +1562,7 @@ namespace AnimationAPP {
         m_brushSettings.hardness.baseValue = 0.6f;
         m_brushSettings.spacing.baseValue = 0.01f;             // Tight for solid coverage
         m_brushSettings.accumulationMode = AccumulationMode::SmoothAdditive;
-        saveBrushPreset("Roller");
+        save_brush_preset_to_preferences("Roller", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Clouds";
@@ -1705,7 +1581,7 @@ namespace AnimationAPP {
         m_brushSettings.scatter.axisY = true;
         m_brushSettings.spacing.baseValue = 0.12f;                  // Denser
         m_brushSettings.accumulationMode = AccumulationMode::SmoothAdditive;
-        saveBrushPreset("Clouds");
+        save_brush_preset_to_preferences("Clouds", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Simple Marker";
@@ -1722,7 +1598,7 @@ namespace AnimationAPP {
         m_brushSettings.spacing = ParameterSettings(0.0f, InputSource::Constant);
         m_brushSettings.dabsPerActualRadius = 7.5f;
         m_brushSettings.precision.autoSmoothing = true;
-        saveBrushPreset("Simple Marker");
+        save_brush_preset_to_preferences("Simple Marker", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Medium Marker";
@@ -1755,7 +1631,7 @@ namespace AnimationAPP {
         m_brushSettings.smudge.colorBlend = ParameterSettings(1.0f, InputSource::Constant);
         m_brushSettings.precision.autoSmoothing = true;
         m_brushSettings.precision.antiAliasing = 0.0f;
-        saveBrushPreset("Medium Marker");
+        save_brush_preset_to_preferences("Medium Marker", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Dry Marker";
@@ -1787,7 +1663,7 @@ namespace AnimationAPP {
         m_brushSettings.precision.antiAliasing = 0.0f;
         m_brushSettings.density = 0.8f;
         m_brushSettings.randomness = 0.0f;
-        saveBrushPreset("Dry Marker");
+        save_brush_preset_to_preferences("Dry Marker", m_brushSettings);
 
         m_brushSettings = BrushSettings();
         m_brushSettings.name = "Smudge";
@@ -1805,31 +1681,31 @@ namespace AnimationAPP {
         m_brushSettings.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
         m_brushSettings.colorMix.mix = ParameterSettings(0.35f, InputSource::Pressure);
         m_brushSettings.colorMix.darken = ParameterSettings(0.12f, InputSource::Pressure);
-        saveBrushPreset("Smudge");
+        save_brush_preset_to_preferences("Smudge", m_brushSettings);
 
-        loadBrushPreset("HardRound");
+        BrushSettings hard_round; if (load_brush_preset_from_preferences("HardRound", m_brushSettings, &hard_round)) { applyBrushSettings(hard_round); }
     }
 
-    void Canvas::backup()
+    void PaintLayerRuntime::backup()
     {
         if (!m_paintTargets.clean_source || !m_paintTargets.clean_source->isValid()) {
-            ENGINE_LOG("Canvas::backup - No valid source to backup from");
+            ENGINE_LOG("PaintLayerRuntime::backup - No valid source to backup from");
             return;
         }
 
         const Texture2D* texture = m_paintTargets.clean_source->getColorTexture();
         if (!texture || !texture->isValid()) {
-            ENGINE_LOG("Canvas::backup - No valid canvas texture to read");
+            ENGINE_LOG("PaintLayerRuntime::backup - No valid PaintLayerRuntime texture to read");
             return;
         }
 
-        m_backupPixels = readLinearCanvasPixels(m_paintTargets.clean_source, m_width, m_height);
+        m_backupPixels = readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
         if (m_backupPixels.empty()) {
-            ENGINE_LOG("Canvas::backup - Texture readback failed, backup may be invalid");
+            ENGINE_LOG("PaintLayerRuntime::backup - Texture readback failed, backup may be invalid");
             return;
         }
 
         m_backupValid = true;
-        ENGINE_LOG("Canvas backed up to RAM (%zu floats)", m_backupPixels.size());
+        ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
     }
 } // namespace AnimationAPP

@@ -1,7 +1,7 @@
 #include "rendering/composition_renderer.h"
 
 #include "platform/log.h"
-#include "rendering/canvas.h"
+#include "rendering/paint_layer_runtime.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 
@@ -387,13 +387,13 @@ bool CompositionRenderer::renderCompositionToTarget(
                 current_payload_index,
                 state.opacity,
                 static_cast<const void*>(runtime),
-                runtime && runtime->canvas ? static_cast<const void*>(runtime->canvas.get()) : nullptr,
+                runtime && runtime->paint_runtime ? static_cast<const void*>(runtime->paint_runtime.get()) : nullptr,
                 runtime ? runtime->width : 0u,
                 runtime ? runtime->height : 0u,
                 state.source_width,
                 state.source_height);
         }
-        if (!runtime || !runtime->canvas || !runtime->canvas->isValid()) {
+        if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - missing raster runtime for composition=%u layer=%u",
                 composition.id,
@@ -410,7 +410,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             return false;
         }
 
-        const Framebuffer* layer_source = runtime->canvas->getDisplayFramebuffer();
+        const Framebuffer* layer_source = runtime->paint_runtime->getDisplayFramebuffer();
         if (!layer_source || !layer_source->isValid()) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - missing source framebuffer for composition=%u layer=%u",
@@ -476,11 +476,11 @@ bool CompositionRenderer::renderCompositionToTarget(
         for (const std::uint32_t payload_index : previous_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
                 runtime_lookup.find(composition.id, layer.id, payload_index);
-            if (!overlay_runtime || !overlay_runtime->canvas || !overlay_runtime->canvas->isValid()) {
+            if (!overlay_runtime || !overlay_runtime->paint_runtime || !overlay_runtime->paint_runtime->isValid()) {
                 continue;
             }
             const Framebuffer* overlay_source =
-                overlay_runtime->canvas->getDisplayFramebuffer();
+                overlay_runtime->paint_runtime->getDisplayFramebuffer();
             if (!overlay_source || !overlay_source->isValid()) {
                 continue;
             }
@@ -505,11 +505,11 @@ bool CompositionRenderer::renderCompositionToTarget(
         for (const std::uint32_t payload_index : next_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
                 runtime_lookup.find(composition.id, layer.id, payload_index);
-            if (!overlay_runtime || !overlay_runtime->canvas || !overlay_runtime->canvas->isValid()) {
+            if (!overlay_runtime || !overlay_runtime->paint_runtime || !overlay_runtime->paint_runtime->isValid()) {
                 continue;
             }
             const Framebuffer* overlay_source =
-                overlay_runtime->canvas->getDisplayFramebuffer();
+                overlay_runtime->paint_runtime->getDisplayFramebuffer();
             if (!overlay_source || !overlay_source->isValid()) {
                 continue;
             }

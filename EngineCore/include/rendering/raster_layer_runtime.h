@@ -6,12 +6,12 @@
 
 namespace AnimationAPP {
 
-class Canvas;
+class PaintLayerRuntime;
 
 struct RasterLayerRuntimeState {
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
-    std::unique_ptr<Canvas> canvas;
+    std::unique_ptr<PaintLayerRuntime> paint_runtime;
 };
 
 struct RasterLayerBinding {

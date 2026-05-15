@@ -1,0 +1,227 @@
+#pragma once
+
+#include "rendering/gl/mesh.h"
+#include "rendering/gl/typed_uniform_buffer.h"
+#include "brush_engine/brush.h"
+#include "brush_engine/brush_runtime_resources.h"
+#include "brush_engine/stroke_pipeline.h"
+#include "rendering/brush_program_set.h"
+#include "rendering/raster_paint_pass.h"
+#include "rendering/raster_paint_targets.h"
+#include <cassert>
+#include <cstdint>
+#include <glm.hpp>
+#include <vector>
+#include <memory>
+
+namespace AnimationAPP {
+
+/**
+ * @brief PaintLayerRuntime for 2D painting operations
+ * Manages a paintable surface with brush tools
+ */
+class PaintLayerRuntime {
+public:
+    PaintLayerRuntime();
+    ~PaintLayerRuntime();
+
+    // Move semantics
+    PaintLayerRuntime(PaintLayerRuntime&& other) noexcept;
+    PaintLayerRuntime& operator=(PaintLayerRuntime&& other) noexcept;
+
+    // Delete copy to prevent accidental resource duplication
+    PaintLayerRuntime(const PaintLayerRuntime&) = delete;
+    PaintLayerRuntime& operator=(const PaintLayerRuntime&) = delete;
+
+    /**
+     * @brief Initialize PaintLayerRuntime with specified dimensions
+     * @param width PaintLayerRuntime width in pixels
+     * @param height PaintLayerRuntime height in pixels
+     * @return true if initialization successful
+     */
+    bool initialize(int width, int height);
+
+    /**
+     * @brief Resize GPU PaintLayerRuntime surfaces to match the viewport backing size.
+     * Existing content is scaled into the new clean surface.
+     */
+    bool resize(int width, int height);
+
+    /**
+     * @brief Shutdown and free resources
+     */
+    void shutdown();
+
+    /**
+     * @brief Clear PaintLayerRuntime to specified color
+     */
+    void clear(float r = 1.0f, float g = 1.0f, float b = 1.0f, float a = 1.0f);
+
+	// Resets all buffers and stroke data, call in @endStroke after finishing a stroke
+    void resetStroke();
+
+    /**
+     * @brief Begin a new brush stroke
+     * @param point Starting point in PaintLayerRuntime space
+     */
+    void beginStroke(const StrokePoint& point);
+
+    /**
+     * @brief Update hover position for pre-stroke velocity tracking
+     * Call this when pen/mouse is moving but not drawing
+     * @param position Current position in PaintLayerRuntime space
+     * @param timestamp Current time
+     */
+    void updateHoverPosition(glm::vec2 position, double timestamp);
+
+    /**
+     * @brief Continue current brush stroke
+     * @param point Next point in PaintLayerRuntime space
+     * @param dt Delta time in seconds
+     */
+    void continueStroke(const StrokePoint& point, float dt);
+
+    /**
+     * @brief End current brush stroke
+     */
+    void endStroke();
+
+    /**
+     * @brief Process pending stroke points and render
+     * Should be called once per frame
+     */
+    void update();
+
+    /**
+     * @brief Recreates PaintLayerRuntime GPU resources after the platform restores a GL context.
+     */
+    void onResourcesRecreated();
+    void releaseGpuResourcesForContextLoss();
+
+    // Export current clean PaintLayerRuntime content as RGBA8 pixels in top-to-bottom row order.
+    bool exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const;
+
+    // Import RGBA8 pixels into the clean PaintLayerRuntime surface.
+    bool importSrgbRgba8(
+        const std::uint8_t* pixels,
+        int width,
+        int height,
+        bool pixels_top_to_bottom);
+    
+    int applyBrushSettings(const BrushSettings& settings);
+
+    // Context backup (Android)
+    void backup();
+
+    // Get texture for display
+    GLuint getDisplayTextureID() const {
+        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
+        if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) return 0;
+        const Framebuffer* displayFBO =
+            m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
+        const Texture2D* texture = displayFBO->getColorTexture();
+        assert(texture && texture->isValid());
+        return texture && texture->isValid() ? texture->getID() : 0;
+    }
+    const Framebuffer* getDisplayFramebuffer() const {
+        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
+        if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) {
+            return nullptr;
+        }
+        const Framebuffer* displayFBO =
+            m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
+        if (!displayFBO || !displayFBO->isValid()) {
+            return nullptr;
+        }
+        return displayFBO;
+    }
+
+    int getWidth() const { return m_width; }
+    int getHeight() const { return m_height; }
+    BrushSettings& getBrushSettings() { return m_brushSettings; }
+    const BrushSettings& getBrushSettings() const { return m_brushSettings; }
+    glm::vec2 getLastPointPos() const {
+        if (!m_strokeState.currentStroke.empty()) {
+            return m_strokeState.currentStroke.back().position;
+        }
+        return glm::vec2(0.0f);
+	}
+	bool isValid() const {
+        return m_paintTargets.scratch && m_paintTargets.scratch->isValid() &&
+               m_paintTargets.buffer_a && m_paintTargets.buffer_a->isValid() &&
+               m_paintTargets.buffer_b && m_paintTargets.buffer_b->isValid();
+    }
+    bool isDrawing() const { return m_isDrawing; }
+    bool needsContinuousRendering() const {
+        return m_isDrawing &&
+               (m_brushSettings.airbrush.enabled || m_brushSettings.dabsPerSecond > 0.0f);
+    }
+
+private:
+    RasterPaintTargets m_paintTargets;
+    BrushProgramSet m_brushPrograms;
+    BrushDrawCache m_brushDrawCache;
+    RasterPaintPass m_rasterPaintPass;
+
+    std::unique_ptr<TypedUniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
+
+    std::unique_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
+
+    BrushSettings m_brushSettings;
+    BrushRuntimeResources m_brushRuntimeResources;
+
+    std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
+    bool m_backupValid = false;          // Whether backup contains valid data
+    BrushStrokeState m_strokeState;
+
+    // Pre-stroke velocity tracking for accurate first stamp direction
+    glm::vec2 m_preStrokeVelocity = glm::vec2(0.0f);   // Velocity before stroke started
+    glm::vec2 m_lastHoverPos = glm::vec2(0.0f);        // Last position while hovering (not drawing)
+    double m_lastHoverTime = 0.0;                       // Timestamp of last hover position
+    bool m_hasPreStrokeVelocity = false;               // Whether we have valid pre-stroke velocity
+
+    bool m_isDrawing;
+    
+    int m_width;
+    int m_height;
+    glm::mat4 m_projection = glm::mat4(1.0f);
+
+    /**
+     * @brief Initialize shaders for rendering
+     */
+    bool initializeRasterPaintPassResources();
+    bool loadNoiseMap();
+    bool reloadBrushRuntimeResources();
+    void createDefaultBrushes();
+
+    /**
+     * @brief Setup OpenGL blend state for brush accumulation
+     */
+    void setupBrushBlendState();
+
+    /**
+     * @brief Create or recreate the instanced rendering Mesh
+     */
+    void createMesh();
+
+    /**
+     * @brief Create or recreate the brush settings UBO
+     */
+    void createBrushUBO();
+
+    // Instanced rendering resources
+    std::unique_ptr<Mesh> m_quadMesh;
+    std::unique_ptr<Mesh> m_colorQuadMesh;
+    std::unique_ptr<Mesh> m_softMaskSegmentMesh;
+    std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
+    
+    void updateUBO();
+
+    // Refactored helpers
+    float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
+    bool usesColorScratch() const;
+    bool samplesPaintLayerColor() const;
+    bool usesSweptSoftMask() const;
+};
+
+} // namespace AnimationAPP

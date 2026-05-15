@@ -21,7 +21,7 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 - [x] Phase 00: Baseline Audit And Contracts
 - [x] Phase 01: GL Pass Contracts And State Helpers
-- [ ] Phase 02: Paint Layer Runtime And Canvas Removal
+- [x] Phase 02: Paint Layer Runtime And Canvas Removal
 - [ ] Phase 03: Renderer Orchestration And Edit Sessions
 - [ ] Phase 04: Composition, Effects, And Cache Pipeline
 - [ ] Phase 05: Project Runtime Payloads And IO Boundaries
@@ -96,8 +96,44 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 02
 
-- Status: not started.
-- Depends on: Phase 00 `Canvas` responsibility table and Phase 01 GL state contracts.
+- Status: complete on 2026-05-15.
+- Changed files:
+  - `EngineCore/include/brush_engine/brush_preset_store.h`
+  - `EngineCore/include/io/paint_layer_runtime_io.h`
+  - `EngineCore/include/rendering/canvas.h`
+  - `EngineCore/include/rendering/paint_layer_runtime.h`
+  - `EngineCore/include/rendering/raster_layer_runtime.h`
+  - `EngineCore/include/rendering/renderer.h`
+  - `EngineCore/src/brush_engine/brush_preset_store.cpp`
+  - `EngineCore/src/engine_api.cpp`
+  - `EngineCore/src/io/paint_layer_runtime_io.cpp`
+  - `EngineCore/src/rendering/canvas.cpp`
+  - `EngineCore/src/rendering/composition_renderer.cpp`
+  - `EngineCore/src/rendering/paint_layer_runtime.cpp`
+  - `EngineCore/src/rendering/renderer.cpp`
+  - `EngineCore/tests/CMakeLists.txt`
+  - `EngineCore/tests/gl_integration_test.cpp`
+  - `docs/index.md`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"`
+  - Result: build passed after restoring the constants include required by paint stamp layout.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 132/132 tests passed.
+- Phase notes:
+  - Replaced the production paint destination type with `PaintLayerRuntime`; `rendering/canvas.h` is now only a temporary compatibility alias for older tests/includes.
+  - Runtime binding state now stores `paint_runtime`, and `Renderer` / `CompositionRenderer` resolve paint payloads through that name.
+  - Moved PNG import/export wrappers into `io/paint_layer_runtime_io.*`; the hot paint runtime now exposes only pixel import/export primitives.
+  - Moved brush preset persistence/list/decode into `brush_engine/brush_preset_store.*`.
+  - `engine_api.cpp` no longer fetches an active `Canvas` before command dispatch; brush settings and preset commands go through renderer-facing brush methods.
+- Deferred issues:
+  - The compatibility `Canvas` alias remains so direct GL tests and older includes can migrate incrementally.
+  - Some shader/pass method and test names still use "canvas" where they refer to shader ABI or historical test labels; avoid renaming those until Phase 06 shader ABI cleanup.
+  - Stroke session, brush program resources, and context backup still live inside `PaintLayerRuntime`; Phase 03 can now extract edit-session orchestration without the old Canvas API shape.
+- Next phase recommendation:
+  - Begin Phase 03 by shrinking `Renderer`: move pointer edit session state and project save/load/import runtime callbacks behind small direct owners or helpers, preserving the new `PaintLayerRuntime` boundary.
 
 ### Phase 03
 

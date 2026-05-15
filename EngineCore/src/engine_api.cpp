@@ -1,13 +1,11 @@
 #include "engine_api.h"
+#include "brush_engine/brush_preset_store.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
-#include "core/constants.h"
 
-#include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <string>
 #include <cstdint>
 #include <chrono>
@@ -19,8 +17,6 @@
 #include <serializer.h>
 
 namespace {
-
-namespace fs = std::filesystem;
 
 static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size drifted");
 static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
@@ -268,13 +264,6 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
     EngineResponse response{};
     response.statusCode = -1;
 
-    auto* canvas = renderer->getCanvas();
-    if (!canvas) {
-        response.statusCode = -2;
-        SetLastError("engine_post_command: renderer canvas is unavailable");
-        return response;
-    }
-
     auto set_payload = [&](const auto& value,
                            const char* context_message) -> bool {
         std::string error;
@@ -294,8 +283,13 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
 
     switch (type) {
         case ENGINE_COMMAND_BRUSH_SETTINGS_GET: {
-            const auto& settings = canvas->getBrushSettings();
-            if (!set_payload(settings, "engine_post_command: failed to encode brush settings")) {
+            const AnimationAPP::BrushSettings* settings = renderer->getActiveBrushSettings();
+            if (!settings) {
+                response.statusCode = -2;
+                SetLastError("engine_post_command: active brush settings are unavailable");
+                return response;
+            }
+            if (!set_payload(*settings, "engine_post_command: failed to encode brush settings")) {
                 return response;
             }
             response.statusCode = 0;
@@ -318,24 +312,15 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 return response;
             }
 
-            response.statusCode = canvas->applyBrushSettings(settings);
+            response.statusCode = renderer->applyBrushSettings(settings);
             if (response.statusCode != 0) {
                 SetLastError("engine_post_command: failed to apply brush settings");
             }
             return response;
         }
         case ENGINE_COMMAND_BRUSH_PRESET_LIST: {
-            std::vector<std::string> preset_names;
-            const std::string brush_dir = AnimationAPP::Utilities::getPrefDir("brushes/");
-            if (!brush_dir.empty() && fs::exists(brush_dir)) {
-                for (const auto& entry : fs::directory_iterator(brush_dir)) {
-                    if (entry.path().extension() == AnimationAPP::BRUSH_FILE_EXT) {
-                        preset_names.push_back(entry.path().stem().generic_string());
-                    }
-                }
-            }
-
-            std::sort(preset_names.begin(), preset_names.end());
+            std::vector<std::string> preset_names =
+                AnimationAPP::list_brush_presets_in_preferences();
             if (!set_payload(preset_names, "engine_post_command: failed to encode brush preset list")) {
                 return response;
             }
@@ -363,13 +348,19 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 SetLastError("engine_post_command: brush preset name is empty");
                 return response;
             }
-            if (!canvas->loadBrushPreset(preset_name)) {
+            if (!renderer->loadBrushPreset(preset_name)) {
                 response.statusCode = 3;
                 SetLastError("engine_post_command: failed to load brush preset");
                 return response;
             }
 
-            if (!set_payload(canvas->getBrushSettings(), "engine_post_command: failed to encode loaded brush settings")) {
+            const AnimationAPP::BrushSettings* settings = renderer->getActiveBrushSettings();
+            if (!settings) {
+                response.statusCode = -2;
+                SetLastError("engine_post_command: active brush settings are unavailable after preset load");
+                return response;
+            }
+            if (!set_payload(*settings, "engine_post_command: failed to encode loaded brush settings")) {
                 return response;
             }
             response.statusCode = 0;

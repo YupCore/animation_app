@@ -80,14 +80,16 @@ if(WIN32)
         ../src/brush_engine/stamp_packing.cpp
         ../src/brush_engine/stroke_pipeline.cpp
         ../src/brush_engine/brush_runtime_resources.cpp
+        ../src/brush_engine/brush_preset_store.cpp
         ../src/assets/asset_resolver.cpp
         ../src/io/animated_brush_tip_loader.cpp
+        ../src/io/paint_layer_runtime_io.cpp
         ../src/io/png_io.cpp
         ../src/io/project_io.cpp
         ../src/rendering/raster_paint_targets.cpp
         ../src/rendering/raster_paint_pass.cpp
         ../src/rendering/brush_program_set.cpp
-        ../src/rendering/canvas.cpp
+        ../src/rendering/paint_layer_runtime.cpp
         ../src/utils/icon_lib.cpp
         ../src/utils/zip_util.cpp
         ../src/third_party/stb_impl.cpp
