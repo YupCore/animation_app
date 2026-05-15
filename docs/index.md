@@ -13,7 +13,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `EngineCore/` (194): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (59): repo guidance and generated project index
+- `docs/` (69): repo guidance and generated project index
 - `test/` (29): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -380,7 +380,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (59)
+- `docs/` (69)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -409,7 +409,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `native_refactor_1/` (14)
+  - `native_refactor_1_OLD_ALREADY_FINISHED/` (14)
     - `native_core_refactor_master_plan.md`
     - `native_refactor_phase_00_baseline.md`
     - `native_refactor_phase_01_project_document.md`
@@ -423,6 +423,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `native_refactor_phase_09_onion_skin.md`
     - `native_refactor_phase_10_frame_cache.md`
     - `...` (+0 dirs, +2 files)
+  - `native_core_streamline_subplans/` (9)
+    - `phase_00_baseline_audit_and_contracts.md`
+    - `phase_01_gl_pass_contracts_and_state_helpers.md`
+    - `phase_02_paint_layer_runtime_and_canvas_removal.md`
+    - `phase_03_renderer_orchestration_and_edit_sessions.md`
+    - `phase_04_composition_effects_and_cache_pipeline.md`
+    - `phase_05_project_runtime_payloads_and_io_boundaries.md`
+    - `phase_06_brush_resources_and_shader_abi_cleanup.md`
+    - `phase_07_gl_resource_lifecycle_and_context_restore.md`
+    - `phase_08_validation_tests_and_regression_gates.md`
   - `flutter_docking/` (1)
     - `flutter_docking.md`
   - `cpp_flutter_bridge.md`
@@ -430,6 +440,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
+  - `native_core_streamline_refactor_master_plan.md`
 - `test/` (29)
   - `features/` (22)
     - `editor_shell/` (6)
