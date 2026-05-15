@@ -15,18 +15,19 @@ namespace {
 struct SourceContext {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    AnimationAPP::ImageRgba8 image;
+    std::vector<std::pair<std::uint32_t, AnimationAPP::ImageRgba8>> payload_images;
     int calls = 0;
 };
 
 struct SinkContext {
-    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>> payloads;
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>> payloads;
 };
 
 bool read_single_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
+    std::uint32_t payload_index,
     AnimationAPP::ImageRgba8* out_image) {
     auto* context = static_cast<SourceContext*>(user_context);
     if (!context || !out_image) {
@@ -36,21 +37,43 @@ bool read_single_layer(
         context->layer_id != layer_id) {
         return false;
     }
-    *out_image = context->image;
-    ++context->calls;
-    return true;
+    for (const auto& payload_image : context->payload_images) {
+        if (payload_image.first == payload_index) {
+            *out_image = payload_image.second;
+            ++context->calls;
+            return true;
+        }
+    }
+    return false;
+}
+
+const AnimationAPP::ImageRgba8* find_payload_image(
+    const SinkContext& sink,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t payload_index) {
+    for (const auto& payload : sink.payloads) {
+        if (std::get<0>(payload) != composition_id ||
+            std::get<1>(payload) != layer_id ||
+            std::get<2>(payload) != payload_index) {
+            continue;
+        }
+        return &std::get<3>(payload);
+    }
+    return nullptr;
 }
 
 bool write_collect_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
+    std::uint32_t payload_index,
     const AnimationAPP::ImageRgba8& image) {
     auto* context = static_cast<SinkContext*>(user_context);
     if (!context) {
         return false;
     }
-    context->payloads.push_back({composition_id, layer_id, image});
+    context->payloads.push_back({composition_id, layer_id, payload_index, image});
     return true;
 }
 
@@ -138,7 +161,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    source_context.image = make_test_image(8, 6);
+    source_context.payload_images.push_back({layer->payload_index, make_test_image(8, 6)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
@@ -171,9 +194,95 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     const auto& restored = sink_context.payloads[0];
     EXPECT_EQ(std::get<0>(restored), source_context.composition_id);
     EXPECT_EQ(std::get<1>(restored), source_context.layer_id);
-    EXPECT_EQ(std::get<2>(restored).width, source_context.image.width);
-    EXPECT_EQ(std::get<2>(restored).height, source_context.image.height);
-    EXPECT_EQ(std::get<2>(restored).pixels, source_context.image.pixels);
+    EXPECT_EQ(std::get<2>(restored), layer->payload_index);
+    EXPECT_EQ(
+        std::get<3>(restored).width,
+        source_context.payload_images[0].second.width);
+    EXPECT_EQ(
+        std::get<3>(restored).height,
+        source_context.payload_images[0].second.height);
+    EXPECT_EQ(
+        std::get<3>(restored).pixels,
+        source_context.payload_images[0].second.pixels);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document, source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition, source_document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+
+    AnimationAPP::RasterLayer canonical = composition->raster_layers[layer->payload_index];
+    canonical.width = 8u;
+    canonical.height = 6u;
+    canonical.exposures.clear();
+    canonical.exposures.push_back({0, layer->payload_index});
+    canonical.exposures.push_back({1, 1u});
+    canonical.exposures.push_back({2, 1u});
+    composition->raster_layers[layer->payload_index] = canonical;
+
+    AnimationAPP::RasterLayer exposure_payload;
+    exposure_payload.layer_id = layer->id;
+    exposure_payload.width = 8u;
+    exposure_payload.height = 6u;
+    exposure_payload.payload_token = 1u;
+    composition->raster_layers.push_back(exposure_payload);
+
+    composition->width = 8u;
+    composition->height = 6u;
+    composition->duration_frames = 3u;
+    layer->frame_range.start_frame = 0;
+    layer->frame_range.end_frame_exclusive = 3;
+    source_document.settings.width = 8u;
+    source_document.settings.height = 6u;
+    source_document.settings.duration_frames = 3u;
+
+    SourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    const AnimationAPP::ImageRgba8 payload0 = make_test_image(8, 6);
+    AnimationAPP::ImageRgba8 payload1 = payload0;
+    for (std::size_t i = 0; i + 3u < payload1.pixels.size(); i += 4u) {
+        payload1.pixels[i + 0u] = static_cast<std::uint8_t>(255u - payload1.pixels[i + 0u]);
+        payload1.pixels[i + 1u] = static_cast<std::uint8_t>(255u - payload1.pixels[i + 1u]);
+    }
+    source_context.payload_images.push_back({0u, payload0});
+    source_context.payload_images.push_back({1u, payload1});
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_rgba8 = read_single_layer;
+
+    const std::filesystem::path file_path = unique_test_path("project_multi_payload_roundtrip");
+    ASSERT_TRUE(
+        AnimationAPP::save_project(source_document, source, file_path.string().c_str()));
+    EXPECT_EQ(source_context.calls, 2);
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    ASSERT_TRUE(
+        AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
+
+    ASSERT_EQ(sink_context.payloads.size(), 2u);
+    const AnimationAPP::ImageRgba8* restored_payload0 = find_payload_image(
+        sink_context, composition->id, layer->id, 0u);
+    const AnimationAPP::ImageRgba8* restored_payload1 = find_payload_image(
+        sink_context, composition->id, layer->id, 1u);
+    ASSERT_NE(restored_payload0, nullptr);
+    ASSERT_NE(restored_payload1, nullptr);
+    EXPECT_EQ(restored_payload0->pixels, payload0.pixels);
+    EXPECT_EQ(restored_payload1->pixels, payload1.pixels);
 
     std::error_code ec;
     std::filesystem::remove(file_path, ec);
@@ -222,7 +331,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    source_context.image = make_test_image(4, 4);
+    source_context.payload_images.push_back({layer->payload_index, make_test_image(4, 4)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;

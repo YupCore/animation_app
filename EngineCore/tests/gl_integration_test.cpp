@@ -2687,6 +2687,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     const auto read_layer = [](void* user_context,
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
+                               std::uint32_t payload_index,
                                AnimationAPP::ImageRgba8* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
@@ -2696,7 +2697,9 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
             return false;
         }
         for (const AnimationAPP::RasterLayerBinding& binding : *context->bindings) {
-            if (binding.composition_id != composition_id || binding.layer_id != layer_id) {
+            if (binding.composition_id != composition_id ||
+                binding.layer_id != layer_id ||
+                binding.payload_index != payload_index) {
                 continue;
             }
             if (binding.runtime_index >= context->runtime_states->size()) {
@@ -2728,18 +2731,19 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
         project_path.string().c_str()));
 
     AnimationAPP::ProjectDocument loaded_document;
-    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>
         loaded_payloads;
 
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
+                                std::uint32_t payload_index,
                                 const AnimationAPP::ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
         }
-        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
-        payloads->push_back({composition_id, layer_id, image});
+        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
+        payloads->push_back({composition_id, layer_id, payload_index, image});
         return true;
     };
 
@@ -2756,7 +2760,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     ASSERT_EQ(loaded_payloads.size(), 1u);
 
     auto restored_canvas = std::make_unique<AnimationAPP::Canvas>();
-    const AnimationAPP::ImageRgba8& restored_image = std::get<2>(loaded_payloads[0]);
+    const AnimationAPP::ImageRgba8& restored_image = std::get<3>(loaded_payloads[0]);
     ASSERT_TRUE(restored_canvas->importSrgbRgba8(
         restored_image.pixels.data(),
         restored_image.width,

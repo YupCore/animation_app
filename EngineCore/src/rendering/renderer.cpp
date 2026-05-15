@@ -464,11 +464,15 @@ namespace AnimationAPP
         composition.active_frame.frame_index = 0;
         composition.onion_skin.enabled = false;
         composition.render_revision = 1u;
+        composition.structure_revision = 1u;
         for (Layer& layer : composition.layers) {
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
             layer.render_revision = 1u;
+            layer.transform_revision = 1u;
+            layer.content_revision = 1u;
+            layer.mask_stack_revision = 1u;
             layer.frame_range.start_frame = 0;
             layer.frame_range.end_frame_exclusive =
                 static_cast<std::int64_t>(settings.duration_frames);
@@ -687,6 +691,7 @@ namespace AnimationAPP
                     m_projectDocument.active_layer_id);
                 if (layer) {
                     ++layer->render_revision;
+                    ++layer->content_revision;
                 }
                 ++composition->render_revision;
             }

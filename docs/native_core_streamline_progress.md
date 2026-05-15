@@ -24,7 +24,7 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 - [x] Phase 02: Paint Layer Runtime And Canvas Removal
 - [x] Phase 03: Renderer Orchestration And Edit Sessions
 - [x] Phase 04: Composition, Effects, And Cache Pipeline
-- [ ] Phase 05: Project Runtime Payloads And IO Boundaries
+- [x] Phase 05: Project Runtime Payloads And IO Boundaries
 - [ ] Phase 06: Brush Resources And Shader ABI Cleanup
 - [ ] Phase 07: GL Resource Lifecycle And Context Restore
 - [ ] Phase 08: Validation, Tests, And Regression Gates
@@ -203,7 +203,37 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 05
 
-- Status: not started.
+- Status: complete on 2026-05-15.
+- Changed files:
+  - `EngineCore/include/io/project_io.h`
+  - `EngineCore/include/io/project_runtime_payload_io.h`
+  - `EngineCore/include/project/composition.h`
+  - `EngineCore/include/project/layer.h`
+  - `EngineCore/src/io/project_io.cpp`
+  - `EngineCore/src/io/project_runtime_payload_io.cpp`
+  - `EngineCore/src/project/project_document.cpp`
+  - `EngineCore/src/rendering/composition_renderer.cpp`
+  - `EngineCore/src/rendering/renderer.cpp`
+  - `EngineCore/tests/gl_integration_test.cpp`
+  - `EngineCore/tests/image_import_test.cpp`
+  - `EngineCore/tests/project_io_test.cpp`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 134/134 tests passed.
+- Phase notes:
+  - Project IO raster callbacks and chunk headers are now payload-keyed (`composition_id/layer_id/payload_index`), and file version bumped to `2`.
+  - Save/load now round-trips every unique exposed payload per raster layer (canonical payload plus non-canonical exposure payloads), with strict duplicate/chunk-dimension validation.
+  - Runtime payload save/load/import helper paths now use explicit payload identity and import payloads into the matching runtime binding rather than canonical-only layer identity.
+  - Added forward-ready `LayerKind` variants and native property-address conventions, plus scoped revision fields (`composition.structure_revision`, layer `transform/content/mask` revisions).
+  - Composition render/cache layer-stack revision hashing now includes structure/content-specific revisions and payload token identity.
+- Deferred issues:
+  - Property-address conventions are data-contract scaffolding only; no keyframe/undo mutation routing implemented yet.
+  - Effect IDs and mask runtime ownership remain future work with Phase 06+ feature phases.
+- Next phase recommendation:
+  - Begin Phase 06 by separating brush CPU asset decode from context-bound GPU upload, then clean brush shader ABI/material uniform routing without widening renderer ownership.
 - Depends on: Phase 00 payload identity audit.
 
 ### Phase 06

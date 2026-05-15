@@ -44,7 +44,7 @@ std::filesystem::path unique_path(const char* stem, const char* ext) {
 
 struct LoadedProjectData {
     AnimationAPP::ProjectDocument document;
-    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>
         payloads;
 };
 
@@ -60,12 +60,13 @@ bool load_project_with_payloads(
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
+                                std::uint32_t payload_index,
                                 const AnimationAPP::ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
         }
-        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
-        payloads->push_back({composition_id, layer_id, image});
+        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
+        payloads->push_back({composition_id, layer_id, payload_index, image});
         return true;
     };
 
@@ -181,8 +182,8 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
 
     ASSERT_EQ(before_data.payloads.size(), 1u);
     ASSERT_EQ(after_data.payloads.size(), 1u);
-    const AnimationAPP::ImageRgba8& before_pixels = std::get<2>(before_data.payloads[0]);
-    const AnimationAPP::ImageRgba8& after_pixels = std::get<2>(after_data.payloads[0]);
+    const AnimationAPP::ImageRgba8& before_pixels = std::get<3>(before_data.payloads[0]);
+    const AnimationAPP::ImageRgba8& after_pixels = std::get<3>(after_data.payloads[0]);
     EXPECT_EQ(after_pixels.width, 8);
     EXPECT_EQ(after_pixels.height, 8);
     EXPECT_NE(after_pixels.pixels, before_pixels.pixels);
@@ -230,7 +231,7 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     ASSERT_TRUE(load_project_with_payloads(after_project, &after_data));
     ASSERT_EQ(before_data.payloads.size(), 1u);
     ASSERT_EQ(after_data.payloads.size(), 1u);
-    EXPECT_EQ(std::get<2>(before_data.payloads[0]).pixels, std::get<2>(after_data.payloads[0]).pixels);
+    EXPECT_EQ(std::get<3>(before_data.payloads[0]).pixels, std::get<3>(after_data.payloads[0]).pixels);
 
     const AnimationAPP::Composition* before_comp =
         AnimationAPP::find_composition_by_id(

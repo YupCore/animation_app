@@ -49,6 +49,7 @@ std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
 std::uint64_t build_layer_stack_revision(const Composition& composition) {
     std::uint64_t hash = 1469598103934665603ull;
     hash = hash_combine(hash, static_cast<std::uint64_t>(composition.layers.size()));
+    hash = hash_combine(hash, composition.structure_revision);
     for (const Layer& layer : composition.layers) {
         hash = hash_combine(hash, layer.id);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.kind));
@@ -65,6 +66,9 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.end_frame_exclusive));
         hash = hash_combine(hash, layer.payload_index);
         hash = hash_combine(hash, layer.render_revision);
+        hash = hash_combine(hash, layer.transform_revision);
+        hash = hash_combine(hash, layer.content_revision);
+        hash = hash_combine(hash, layer.mask_stack_revision);
         hash = hash_combine(hash, layer.effect_stack.revision);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.effect_stack.effects.size()));
         for (const Effect& effect : layer.effect_stack.effects) {
@@ -75,6 +79,13 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
             hash = hash_combine(hash, float_bits(effect.param2));
             hash = hash_combine(hash, float_bits(effect.param3));
         }
+    }
+    hash = hash_combine(hash, static_cast<std::uint64_t>(composition.raster_layers.size()));
+    for (const RasterLayer& raster : composition.raster_layers) {
+        hash = hash_combine(hash, raster.layer_id);
+        hash = hash_combine(hash, raster.width);
+        hash = hash_combine(hash, raster.height);
+        hash = hash_combine(hash, raster.payload_token);
     }
     return hash;
 }
