@@ -617,6 +617,40 @@ EngineStatus engine_load_project(void* handle, const char* path) {
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags) {
+    if (!handle) {
+        SetLastError("engine_import_image: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!path || !*path) {
+        SetLastError("engine_import_image: empty path");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    constexpr uint32_t kSupportedFlags = ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS;
+    if ((flags & ~kSupportedFlags) != 0u) {
+        SetLastError("engine_import_image: unsupported flags");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_import_image: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    const bool fit_to_layer_bounds =
+        (flags & ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS) != 0u;
+    if (!renderer->importImageToActiveRasterLayer(path, fit_to_layer_bounds)) {
+        SetLastError(
+            std::string("engine_import_image: failed to import image '") + path + "'");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 void engine_set_log_callback(void (*callback)(int level, const char* msg)) {
     AnimationAPP::setLogCallback(callback);
 }

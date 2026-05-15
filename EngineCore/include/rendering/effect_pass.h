@@ -1,0 +1,34 @@
+#pragma once
+
+#include "project/effect.h"
+#include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
+#include "rendering/gl/shader.h"
+
+#include <glm.hpp>
+
+namespace AnimationAPP {
+
+class EffectPass {
+public:
+  [[nodiscard]] bool initialize();
+  void shutdown();
+  [[nodiscard]] bool recreate();
+
+  [[nodiscard]] bool applyColorMultiply(
+      const Framebuffer& src,
+      Framebuffer& dst,
+      const Effect& effect,
+      const glm::mat4& uv_transform);
+
+private:
+  [[nodiscard]] bool loadShader();
+
+  Shader m_shader;
+  FullscreenTriangle m_fullscreen_triangle;
+  GLint m_u_source_texture = -1;
+  GLint m_u_multiply = -1;
+  GLint m_u_uv_transform = -1;
+};
+
+}  // namespace AnimationAPP

@@ -2,17 +2,21 @@
 
 #include "wgl_test_context.h"
 
+#include "engine_api.h"
+#include "io/png_io.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/canvas.h"
+#include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "io/project_io.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
+#include "rendering/renderer.h"
 #include "utils/utilities.h"
 #include "brush_engine/brush.h"
 #include "core/constants.h"
@@ -21,6 +25,7 @@
 
 #include <array>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -65,6 +70,13 @@ std::string shaderAssetsBasePath() {
         path.push_back('/');
     }
     return path;
+}
+
+std::filesystem::path uniquePath(const char* stem, const char* ext) {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return std::filesystem::temp_directory_path() /
+           (std::string(stem) + "_" + std::to_string(stamp) + ext);
 }
 
 std::string staticBrushFragmentSource(
@@ -3204,6 +3216,271 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ubo);
+}
+
+TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::ProjectSettings settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 48u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    AnimationAPP::ImageRgba8 image;
+    image.width = kSize;
+    image.height = kSize;
+    image.pixels.resize(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const std::size_t index = static_cast<std::size_t>((y * kSize + x) * 4);
+            image.pixels[index + 0u] = 0u;
+            image.pixels[index + 1u] = 255u;
+            image.pixels[index + 2u] = 0u;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+
+    const std::filesystem::path import_png =
+        uniquePath("phase11_import_then_paint", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image, import_png.string().c_str()));
+    ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
+
+    auto render_center_pixel = [&]() {
+        renderer.render();
+        std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        renderer.readPixels(pixels.data(), 0);
+        const std::size_t index =
+            static_cast<std::size_t>(((kSize / 2) * kSize + (kSize / 2)) * 4);
+        return std::array<unsigned char, 4>{
+            pixels[index + 0u],
+            pixels[index + 1u],
+            pixels[index + 2u],
+            pixels[index + 3u],
+        };
+    };
+
+    const std::array<unsigned char, 4> imported_center = render_center_pixel();
+    EXPECT_LT(imported_center[0], 8u);
+    EXPECT_GT(imported_center[1], 240u);
+    EXPECT_LT(imported_center[2], 8u);
+    EXPECT_GT(imported_center[3], 240u);
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Import Paint Regression Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(20.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    renderer.setBrushSettings(brush);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = static_cast<float>(kSize / 2 - 12);
+    pointer.y = static_cast<float>(kSize / 2);
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = static_cast<float>(kSize / 2 + 12);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    const std::array<unsigned char, 4> painted_center = render_center_pixel();
+    EXPECT_LT(painted_center[1], imported_center[1] - 40u);
+    EXPECT_GT(painted_center[3], 200u);
+
+    std::error_code ec;
+    std::filesystem::remove(import_png, ec);
+}
+
+TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+
+    composition->width = 4u;
+    composition->height = 4u;
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    raster.width = 4u;
+    raster.height = 4u;
+
+    std::vector<std::uint8_t> red_pixels(4u * 4u * 4u, 0u);
+    for (std::size_t i = 0; i < red_pixels.size(); i += 4u) {
+        red_pixels[i + 0u] = 255u;
+        red_pixels[i + 3u] = 255u;
+    }
+
+    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(canvas->initialize(4, 4));
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        red_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::RasterLayerRuntimeState runtime;
+    runtime.width = 4u;
+    runtime.height = 4u;
+    runtime.canvas = std::move(canvas);
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+    runtime_states.push_back(std::move(runtime));
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back(AnimationAPP::RasterLayerBinding{
+        composition->id, layer->id, layer->payload_index, 0u});
+
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.enabled = true;
+    effect.param0 = 0.5f;
+    effect.param1 = 1.0f;
+    effect.param2 = 1.0f;
+    effect.param3 = 1.0f;
+    layer->effect_stack.add(effect);
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(
+        &composite_pass, &onion_skin_pass, &effect_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+    ASSERT_TRUE(composition_renderer.renderComposition(
+        document, composition->id, lookup));
+
+    const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
+    ASSERT_NE(output, nullptr);
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(output->getColorTexture()->getID(), 2, 2);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_NEAR(pixel[0], 128, 4);
+    EXPECT_LT(pixel[1], 8u);
+    EXPECT_LT(pixel[2], 8u);
+}
+
+TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+
+    composition->width = 4u;
+    composition->height = 4u;
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    raster.width = 4u;
+    raster.height = 4u;
+
+    std::vector<std::uint8_t> white_pixels(4u * 4u * 4u, 255u);
+    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(canvas->initialize(4, 4));
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        white_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::RasterLayerRuntimeState runtime;
+    runtime.width = 4u;
+    runtime.height = 4u;
+    runtime.canvas = std::move(canvas);
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+    runtime_states.push_back(std::move(runtime));
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back(AnimationAPP::RasterLayerBinding{
+        composition->id, layer->id, layer->payload_index, 0u});
+
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.enabled = true;
+    effect.param0 = 1.0f;
+    effect.param1 = 1.0f;
+    effect.param2 = 1.0f;
+    effect.param3 = 1.0f;
+    const std::size_t effect_index = layer->effect_stack.add(effect);
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(
+        &composite_pass, &onion_skin_pass, &effect_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(AnimationAPP::FrameCacheConfig{2u, 4u}));
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = composition->id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    const std::vector<unsigned char> before_pixel =
+        readTexturePixel(first_output->getColorTexture()->getID(), 2, 2);
+    ASSERT_EQ(before_pixel.size(), 4u);
+
+    ASSERT_TRUE(layer->effect_stack.set_params(effect_index, 0.25f, 0.25f, 0.25f, 1.0f));
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    const std::vector<unsigned char> after_pixel =
+        readTexturePixel(second_output->getColorTexture()->getID(), 2, 2);
+    ASSERT_EQ(after_pixel.size(), 4u);
+
+    EXPECT_LT(after_pixel[0], before_pixel[0]);
+    EXPECT_LT(after_pixel[1], before_pixel[1]);
+    EXPECT_LT(after_pixel[2], before_pixel[2]);
 }
 
 #endif

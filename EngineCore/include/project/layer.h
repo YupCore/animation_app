@@ -1,5 +1,6 @@
 #pragma once
 
+#include "project/effect.h"
 #include "project/frame_range.h"
 
 #include <array>
@@ -47,6 +48,7 @@ struct Layer {
   std::uint32_t payload_index =
       (std::numeric_limits<std::uint32_t>::max)();
   std::uint64_t render_revision = 0u;
+  EffectStack effect_stack;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
@@ -61,7 +63,8 @@ struct Layer {
         self.transform,
         self.frame_range,
         self.payload_index,
-        self.render_revision);
+        self.render_revision,
+        self.effect_stack);
 
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.kind = static_cast<LayerKind>(kind);

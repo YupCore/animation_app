@@ -1,4 +1,5 @@
 #include "rendering/renderer.h"
+#include "io/png_io.h"
 #include "io/project_io.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
@@ -114,6 +115,60 @@ namespace AnimationAPP
         return true;
     }
 
+    bool scale_rgba8_nearest(
+        const ImageRgba8& source,
+        int dst_width,
+        int dst_height,
+        ImageRgba8* out_image) {
+        if (!out_image) {
+            return false;
+        }
+        if (source.width <= 0 ||
+            source.height <= 0 ||
+            dst_width <= 0 ||
+            dst_height <= 0) {
+            return false;
+        }
+
+        const std::size_t source_width = static_cast<std::size_t>(source.width);
+        const std::size_t source_height = static_cast<std::size_t>(source.height);
+        const std::size_t dst_width_size = static_cast<std::size_t>(dst_width);
+        const std::size_t dst_height_size = static_cast<std::size_t>(dst_height);
+        if (source.pixels.size() != source_width * source_height * 4u) {
+            return false;
+        }
+        if (dst_width_size >
+                (std::numeric_limits<std::size_t>::max)() / 4u ||
+            dst_height_size >
+                (std::numeric_limits<std::size_t>::max)() /
+                    (dst_width_size * 4u)) {
+            return false;
+        }
+
+        ImageRgba8 scaled;
+        scaled.width = dst_width;
+        scaled.height = dst_height;
+        scaled.pixels.resize(dst_width_size * dst_height_size * 4u);
+
+        for (int y = 0; y < dst_height; ++y) {
+            const int src_y = (y * source.height) / dst_height;
+            for (int x = 0; x < dst_width; ++x) {
+                const int src_x = (x * source.width) / dst_width;
+                const std::size_t dst_index =
+                    static_cast<std::size_t>((y * dst_width + x) * 4);
+                const std::size_t src_index =
+                    static_cast<std::size_t>((src_y * source.width + src_x) * 4);
+                scaled.pixels[dst_index + 0u] = source.pixels[src_index + 0u];
+                scaled.pixels[dst_index + 1u] = source.pixels[src_index + 1u];
+                scaled.pixels[dst_index + 2u] = source.pixels[src_index + 2u];
+                scaled.pixels[dst_index + 3u] = source.pixels[src_index + 3u];
+            }
+        }
+
+        *out_image = std::move(scaled);
+        return true;
+    }
+
     std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
         std::size_t count = 0u;
         for (const Composition& composition : document.compositions) {
@@ -150,7 +205,8 @@ namespace AnimationAPP
     } // namespace
 
     Renderer::Renderer()
-        : m_compositionRenderer(&m_layerCompositePass, &m_onionSkinPass) {}
+        : m_compositionRenderer(
+              &m_layerCompositePass, &m_onionSkinPass, &m_effectPass) {}
 
     Renderer::~Renderer()
     {
@@ -192,6 +248,7 @@ namespace AnimationAPP
 
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
+        m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
@@ -351,6 +408,7 @@ namespace AnimationAPP
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
+        m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
@@ -383,6 +441,9 @@ namespace AnimationAPP
         }
         if (!m_onionSkinPass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - onion skin pass recreation failed");
+        }
+        if (!m_effectPass.recreate()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - effect pass recreation failed");
         }
         if (!m_presentPass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - present pass recreation failed");
@@ -981,6 +1042,93 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::importImageToActiveRasterLayer(
+        const char* path,
+        bool fit_to_layer_bounds)
+    {
+        if (!path || !*path) {
+            return false;
+        }
+        if (!ensureRasterLayerRuntimeForActiveLayer()) {
+            return false;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition) {
+            return false;
+        }
+        Layer* layer = find_layer_by_id(*composition, m_projectDocument.active_layer_id);
+        if (!layer || layer->kind != LayerKind::Raster) {
+            return false;
+        }
+        if (layer->payload_index >= composition->raster_layers.size()) {
+            return false;
+        }
+
+        const RasterLayer& raster = composition->raster_layers[layer->payload_index];
+        if (raster.layer_id != layer->id || raster.width == 0u || raster.height == 0u) {
+            return false;
+        }
+
+        std::uint32_t active_payload_index = 0u;
+        if (!resolve_active_payload_index(m_projectDocument, &active_payload_index)) {
+            return false;
+        }
+
+        RasterLayerRuntimeState* runtime = find_raster_runtime_state(
+            m_rasterLayerBindings,
+            m_rasterLayerRuntimeStates,
+            composition->id,
+            layer->id,
+            active_payload_index);
+        if (!runtime || !runtime->canvas || !runtime->canvas->isValid()) {
+            return false;
+        }
+
+        ImageRgba8 decoded;
+        if (!read_png_rgba8(decoded, path)) {
+            return false;
+        }
+
+        ImageRgba8 import_image = std::move(decoded);
+        const bool dimension_mismatch =
+            import_image.width != static_cast<int>(runtime->width) ||
+            import_image.height != static_cast<int>(runtime->height);
+        if (dimension_mismatch) {
+            if (!fit_to_layer_bounds) {
+                return false;
+            }
+            ImageRgba8 fitted;
+            if (!scale_rgba8_nearest(
+                    import_image,
+                    static_cast<int>(runtime->width),
+                    static_cast<int>(runtime->height),
+                    &fitted)) {
+                return false;
+            }
+            import_image = std::move(fitted);
+        }
+
+        if (!runtime->canvas->importSrgbRgba8(
+                import_image.pixels.data(),
+                import_image.width,
+                import_image.height,
+                /*pixels_top_to_bottom=*/true)) {
+            return false;
+        }
+
+        if (active_payload_index < composition->raster_layers.size()) {
+            ++composition->raster_layers[active_payload_index].payload_token;
+        }
+        ++layer->render_revision;
+        ++composition->render_revision;
+        invalidateActiveCompositionFrameCache();
+        m_frameDirty = true;
+        return true;
+    }
+
     bool Renderer::saveActiveRasterLayerToFile(const std::string& path)
     {
         return saveProjectToFile(path);
@@ -1220,6 +1368,10 @@ namespace AnimationAPP
         }
         if (!m_onionSkinPass.initialize()) {
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize onion skin pass");
+            return false;
+        }
+        if (!m_effectPass.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize effect pass");
             return false;
         }
         if (!m_presentPass.initialize()) {

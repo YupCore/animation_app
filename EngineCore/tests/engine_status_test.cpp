@@ -47,3 +47,7 @@ TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
     EXPECT_EQ(params.struct_size, sizeof(EngineProjectCreateParams));
     EXPECT_EQ(params.version, ENGINE_PROJECT_CREATE_PARAMS_VERSION_1);
 }
+
+TEST(EngineStatusTest, ImportImageFlagConstantsStayStableForBridge) {
+    EXPECT_EQ(ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS, 1u);
+}

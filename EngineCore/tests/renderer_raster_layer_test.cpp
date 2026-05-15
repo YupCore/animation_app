@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <limits>
 
 namespace {
 
@@ -73,6 +74,26 @@ TEST(RendererRasterLayerTest, HiddenRasterLayerIsNotEditable) {
   ASSERT_NE(active_layer, nullptr);
 
   active_layer->visible = false;
+  EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
+                document,
+                document.active_composition_id,
+                document.active_layer_id),
+            nullptr);
+}
+
+TEST(RendererRasterLayerTest, NonRasterActiveLayerIsNotEditable) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* active_layer =
+      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+  ASSERT_NE(active_layer, nullptr);
+
+  active_layer->kind = static_cast<AnimationAPP::LayerKind>(255u);
+  active_layer->payload_index = (std::numeric_limits<std::uint32_t>::max)();
+
   EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
                 document,
                 document.active_composition_id,

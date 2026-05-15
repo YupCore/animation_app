@@ -110,6 +110,7 @@ typedef struct {
 } EngineInitParams;
 
 #define ENGINE_PROJECT_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS (1u << 0)
 
 typedef struct {
     uint32_t struct_size;
@@ -260,6 +261,7 @@ EngineStatus engine_load(void* handle, const char* path);
 EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params);
 EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
+EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 

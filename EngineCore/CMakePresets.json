@@ -184,7 +184,7 @@
       },
       "filter": {
         "include": {
-          "name": "WglOpenGLFixture\\..*"
+          "name": "(WglOpenGLFixture|WglEffectFixture|WglRendererFixture)\\..*"
         }
       }
     }

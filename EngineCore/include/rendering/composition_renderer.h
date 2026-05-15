@@ -1,6 +1,7 @@
 #pragma once
 
 #include "project/project_document.h"
+#include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_composite_pass.h"
@@ -25,7 +26,8 @@ class CompositionRenderer {
 public:
     CompositionRenderer(
         LayerCompositePass* layer_composite_pass,
-        OnionSkinPass* onion_skin_pass);
+        OnionSkinPass* onion_skin_pass,
+        EffectPass* effect_pass = nullptr);
 
     bool initialize();
     void shutdown();
@@ -47,10 +49,17 @@ private:
         const Composition& composition,
         const RasterLayerRuntimeLookup& runtime_lookup,
         Framebuffer& output_target);
+    bool applyLayerEffectStack(
+        const Layer& layer,
+        const Framebuffer& layer_source,
+        Framebuffer& layer_output);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     OnionSkinPass* m_onion_skin_pass = nullptr;
+    EffectPass* m_effect_pass = nullptr;
     Framebuffer m_output;
+    Framebuffer m_effect_output;
+    Framebuffer m_effect_scratch;
     const Framebuffer* m_current_output = nullptr;
 };
 

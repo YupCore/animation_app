@@ -43,6 +43,16 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.end_frame_exclusive));
         hash = hash_combine(hash, layer.payload_index);
         hash = hash_combine(hash, layer.render_revision);
+        hash = hash_combine(hash, layer.effect_stack.revision);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(layer.effect_stack.effects.size()));
+        for (const Effect& effect : layer.effect_stack.effects) {
+            hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
+            hash = hash_combine(hash, effect.enabled ? 1u : 0u);
+            hash = hash_combine(hash, float_bits(effect.param0));
+            hash = hash_combine(hash, float_bits(effect.param1));
+            hash = hash_combine(hash, float_bits(effect.param2));
+            hash = hash_combine(hash, float_bits(effect.param3));
+        }
     }
     return hash;
 }
@@ -160,9 +170,11 @@ void collect_onion_payloads(
 
 CompositionRenderer::CompositionRenderer(
     LayerCompositePass* layer_composite_pass,
-    OnionSkinPass* onion_skin_pass)
+    OnionSkinPass* onion_skin_pass,
+    EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
-      m_onion_skin_pass(onion_skin_pass) {}
+      m_onion_skin_pass(onion_skin_pass),
+      m_effect_pass(effect_pass) {}
 
 bool CompositionRenderer::initialize() {
     if (!m_layer_composite_pass) {
@@ -179,6 +191,8 @@ bool CompositionRenderer::initialize() {
 
 void CompositionRenderer::shutdown() {
     m_output.destroy();
+    m_effect_output.destroy();
+    m_effect_scratch.destroy();
     m_current_output = nullptr;
 }
 
@@ -396,7 +410,33 @@ bool CompositionRenderer::renderCompositionToTarget(
             return false;
         }
 
-        const GLuint layer_texture = runtime->canvas->getDisplayTextureID();
+        const Framebuffer* layer_source = runtime->canvas->getDisplayFramebuffer();
+        if (!layer_source || !layer_source->isValid()) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderComposition - missing source framebuffer for composition=%u layer=%u",
+                composition.id,
+                layer.id);
+            return false;
+        }
+
+        const Framebuffer* composite_source = layer_source;
+        if (layer.effect_stack.has_enabled_effects()) {
+            if (!applyLayerEffectStack(layer, *layer_source, m_effect_output)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - failed to apply effect stack for layer %u",
+                    layer.id);
+                return false;
+            }
+            composite_source = &m_effect_output;
+        }
+        const Texture2D* source_texture = composite_source->getColorTexture();
+        const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
+        if (layer_texture == 0u) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderComposition - missing source texture for layer %u",
+                layer.id);
+            return false;
+        }
         if (render_debug_enabled()) {
             char label[128];
             std::snprintf(
@@ -408,8 +448,8 @@ bool CompositionRenderer::renderCompositionToTarget(
             render_debug_log_texture_summary(
                 label,
                 layer_texture,
-                static_cast<int>(state.source_width),
-                static_cast<int>(state.source_height));
+                composite_source->getWidth(),
+                composite_source->getHeight());
         }
         if (!m_layer_composite_pass->compositeRasterLayer(
                 state,
@@ -504,6 +544,95 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
+    return true;
+}
+
+bool CompositionRenderer::applyLayerEffectStack(
+    const Layer& layer,
+    const Framebuffer& layer_source,
+    Framebuffer& layer_output) {
+    if (!m_effect_pass) {
+        return false;
+    }
+    if (!layer_source.isValid()) {
+        return false;
+    }
+
+    const int width = layer_source.getWidth();
+    const int height = layer_source.getHeight();
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    if (!layer_output.isValid() ||
+        layer_output.getWidth() != width ||
+        layer_output.getHeight() != height) {
+        layer_output.destroy();
+        if (!layer_output.create(
+                "LayerEffectOutput", make_composition_output_desc(width, height))) {
+            return false;
+        }
+    }
+    if (!m_effect_scratch.isValid() ||
+        m_effect_scratch.getWidth() != width ||
+        m_effect_scratch.getHeight() != height) {
+        m_effect_scratch.destroy();
+        if (!m_effect_scratch.create(
+                "LayerEffectScratch", make_composition_output_desc(width, height))) {
+            return false;
+        }
+    }
+
+    const glm::mat4 uv_transform(1.0f);
+    const Framebuffer* current_src = &layer_source;
+    Framebuffer* current_dst = &layer_output;
+    std::size_t applied_count = 0u;
+
+    for (const Effect& effect : layer.effect_stack.effects) {
+        if (!effect.enabled) {
+            continue;
+        }
+        if (effect.type != EffectType::kColorMultiply) {
+            return false;
+        }
+        if (!m_effect_pass->applyColorMultiply(
+                *current_src, *current_dst, effect, uv_transform)) {
+            return false;
+        }
+        ++applied_count;
+        current_src = current_dst;
+        current_dst = (current_dst == &layer_output) ? &m_effect_scratch : &layer_output;
+    }
+
+    if (applied_count == 0u) {
+        Effect copy_effect;
+        copy_effect.type = EffectType::kColorMultiply;
+        copy_effect.enabled = true;
+        copy_effect.param0 = 1.0f;
+        copy_effect.param1 = 1.0f;
+        copy_effect.param2 = 1.0f;
+        copy_effect.param3 = 1.0f;
+        return m_effect_pass->applyColorMultiply(
+            layer_source,
+            layer_output,
+            copy_effect,
+            uv_transform);
+    }
+
+    if (current_src != &layer_output) {
+        Effect copy_effect;
+        copy_effect.type = EffectType::kColorMultiply;
+        copy_effect.enabled = true;
+        copy_effect.param0 = 1.0f;
+        copy_effect.param1 = 1.0f;
+        copy_effect.param2 = 1.0f;
+        copy_effect.param3 = 1.0f;
+        return m_effect_pass->applyColorMultiply(
+            *current_src,
+            layer_output,
+            copy_effect,
+            uv_transform);
+    }
+
     return true;
 }
 

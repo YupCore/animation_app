@@ -529,3 +529,127 @@ Verification commands + results:
 - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build D:\source\animation_app\EngineCore\out\build\x64-debug-tests"` → transient `LNK1168` lock on `engine_core_tests.exe`, rerun `ctest` after lock cleared
 - `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` → pass (`119/119`)
 - `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"` → pass (`31/31`)
+
+## Phase 11 Effect Stack And Import Readiness
+
+- Date: 2026-05-15
+- Scope: add first real composition effect path (`kColorMultiply`) and strict PNG import into the active editable raster layer, with frame-cache invalidation wiring.
+- ABI impact: expanded C ABI with `engine_import_image(...)` and `ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS`.
+
+### Added Native Types And Modules
+
+Added:
+- `EngineCore/include/project/effect.h`
+  - `EffectType`
+  - `Effect`
+  - `EffectStack` (ordered effect list + revision counter)
+- `EngineCore/include/rendering/effect_pass.h`
+- `EngineCore/src/rendering/effect_pass.cpp`
+- `EngineCore/assets/shaders/effect_color_multiply.frag`
+- `EngineCore/tests/effect_pass_test.cpp`
+- `EngineCore/tests/image_import_test.cpp`
+
+Updated:
+- `EngineCore/include/project/layer.h` (layer now persists `effect_stack`)
+- `EngineCore/include/rendering/composition_renderer.h`
+- `EngineCore/src/rendering/composition_renderer.cpp`
+- `EngineCore/include/rendering/renderer.h`
+- `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/include/io/png_io.h`
+- `EngineCore/src/io/png_io.cpp`
+- `EngineCore/include/engine_api.h`
+- `EngineCore/src/engine_api.cpp`
+- `EngineCore/tests/gl_integration_test.cpp`
+- `EngineCore/tests/engine_status_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+- `EngineCore/CMakePresets.json`
+
+### Runtime Wiring And Behavior
+
+- Layer effect state is durable project data (`Layer::effect_stack`) with revision increments on stack edits.
+- `EffectPass` owns shader compile/recreate and fullscreen color-multiply execution (`src -> dst`).
+- `CompositionRenderer` applies enabled layer effects in stack order via ping-pong effect targets before layer compositing.
+- Frame-cache layer stack revision key now includes effect stack revision and effect payload bits.
+- `Renderer::importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds)`:
+  - validates active composition/layer/runtime state and raster ownership invariants
+  - decodes PNG into `ImageRgba8`
+  - enforces dimension match unless `fit_to_layer_bounds=true`, then nearest-neighbor scales to active raster bounds
+  - uploads into active raster canvas, bumps raster/layer/composition revisions, invalidates active composition cache
+- Added C ABI `engine_import_image(void* handle, const char* path, uint32_t flags)` with explicit flag validation and status/error plumbing.
+
+### Phase 11 Tests
+
+Added:
+- `EngineCore/tests/effect_pass_test.cpp`
+  - `ColorMultiplyMatchesExpectedOutput`
+  - `DisabledEffectIsNoOp`
+  - `TwoEffectSequenceIsDeterministic`
+- `EngineCore/tests/image_import_test.cpp`
+  - `ImportImageUpdatesActiveRasterAndRevisions`
+  - `InvalidImportPathLeavesProjectUnchanged`
+
+Updated:
+- `EngineCore/tests/gl_integration_test.cpp`
+  - `LayerEffectColorMultiplyVisibleInComposedOutput`
+  - `EffectEditInvalidatesFrameCacheRenderKey`
+
+### Phase 11 Commands + Results
+
+1. Build (GL tests target)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build out\build\x64-debug-tests --target engine_gl_tests"`
+- Result: pass
+
+2. Tests (full)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- Result: pass (`132/132`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"`
+- Result: pass (`40/40`)
+
+### Verification Pass Fix
+
+- Issue found: new `WglRendererFixture` import tests failed to load shader assets because fixture setup did not initialize utility base paths.
+- Fix: initialize shader asset root in fixture setup:
+  - `EngineCore/tests/image_import_test.cpp`
+  - `AnimationAPP::Utilities::setBasePaths(shaderAssetsBasePath(), "")`
+
+### Phase 11 Verification Pass (Post-Implementation)
+
+- Date: 2026-05-15
+- Purpose: explicit implementation-gap/regression sweep against `docs/native_refactor_phase_11_effects_import_readiness.md`.
+
+Findings and fixes applied:
+
+- Added missing phase-plan coverage for import->paint workflow in GL integration tests.
+  - Added `WglOpenGLFixture.ImportThenPaintWorkflowKeepsRasterEditable`.
+  - updated: `EngineCore/tests/gl_integration_test.cpp`
+
+- Added explicit C ABI failure-contract coverage for image import.
+  - Added `WglRendererFixture.EngineImportImageReportsExplicitFailureStatus` covering:
+    - unsupported flags -> `ENGINE_STATUS_INVALID_ARGUMENT`
+    - missing file path -> `ENGINE_STATUS_ENGINE_FAILURE`
+  - updated: `EngineCore/tests/image_import_test.cpp`
+
+- Added direct `EffectStack` mutation invariants coverage (revision and enabled-state behavior).
+  - Added `EffectStackTest.RevisionIncrementsOnMutations`
+  - Added `EffectStackTest.HasEnabledEffectsTracksEnabledState`
+  - added: `EngineCore/tests/effect_stack_test.cpp`
+
+- Added explicit non-raster editability guard coverage to close phase intent around non-raster import eligibility boundaries.
+  - Added `RendererRasterLayerTest.NonRasterActiveLayerIsNotEditable`
+  - updated: `EngineCore/tests/renderer_raster_layer_test.cpp`
+
+- Linked C ABI implementation into GL test target for the new API-level import status coverage.
+  - updated: `EngineCore/tests/CMakeLists.txt`
+
+Verification commands + results:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests"` -> pass
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` -> pass (`132/132`)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests --output-on-failure"` -> pass (`40/40`)
+
+### Phase 11 Exit Check
+
+- At least one real native layer effect is applied in composition rendering: yes
+- Imported PNG content becomes editable active raster content: yes
+- Effect/import changes invalidate frame-cache render keys: yes
+- Core + GL test presets pass on Windows/MSVC: yes

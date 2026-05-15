@@ -6,6 +6,7 @@ add_executable(engine_core_tests
     composition_renderer_test.cpp
     compression_test.cpp
     engine_input_batch_test.cpp
+    effect_stack_test.cpp
     engine_project_create_test.cpp
     engine_project_document_test.cpp
     engine_status_test.cpp
@@ -50,11 +51,14 @@ gtest_discover_tests(engine_core_tests)
 
 if(WIN32)
     add_executable(engine_gl_tests
+        effect_pass_test.cpp
         frame_cache_test.cpp
         gl_integration_test.cpp
         gl_resource_lifecycle_test.cpp
+        image_import_test.cpp
         wgl_test_context.cpp
-        gl_error_stub.cpp
+        ../src/engine_api.cpp
+        ../src/rendering/renderer.cpp
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
         ../src/rendering/gl/shader.cpp
@@ -63,6 +67,7 @@ if(WIN32)
         ../src/rendering/gl/uniform_buffer.cpp
         ../src/rendering/gl/texture_array.cpp
         ../src/rendering/composition_renderer.cpp
+        ../src/rendering/effect_pass.cpp
         ../src/rendering/frame_cache.cpp
         ../src/rendering/layer_composite_pass.cpp
         ../src/rendering/onion_skin_pass.cpp
@@ -82,8 +87,14 @@ if(WIN32)
         ../src/rendering/raster_paint_pass.cpp
         ../src/rendering/brush_program_set.cpp
         ../src/rendering/canvas.cpp
+        ../src/utils/icon_lib.cpp
         ../src/utils/zip_util.cpp
         ../src/third_party/stb_impl.cpp
+        ../vendor/imgui/imgui.cpp
+        ../vendor/imgui/imgui_draw.cpp
+        ../vendor/imgui/imgui_tables.cpp
+        ../vendor/imgui/imgui_widgets.cpp
+        ../vendor/imgui/backends/imgui_impl_opengl3.cpp
     )
 
     target_include_directories(engine_gl_tests
