@@ -1,6 +1,7 @@
 #include "rendering/effect_pass.h"
 
 #include "platform/log.h"
+#include "rendering/gl/pass_state.h"
 #include "utils/utilities.h"
 
 #include <gtc/type_ptr.hpp>
@@ -76,10 +77,7 @@ bool EffectPass::applyColorMultiply(
   }
 
   dst.bind(true);
-  glDisable(GL_BLEND);
-  glDisable(GL_SCISSOR_TEST);
-  glDisable(GL_DEPTH_TEST);
-  glDisable(GL_FRAMEBUFFER_SRGB);
+  gl_pass::setOverwriteState(false);
 
   m_shader.use();
   glUniform1i(m_u_source_texture, 0);
@@ -95,8 +93,7 @@ bool EffectPass::applyColorMultiply(
                                  : glm::vec4(1.0f);
   glUniform4fv(m_u_multiply, 1, glm::value_ptr(multiply));
 
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, src_texture->getID());
+  gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, src_texture->getID());
   m_fullscreen_triangle.draw();
   return glGetError() == GL_NO_ERROR;
 }

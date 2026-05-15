@@ -12,6 +12,9 @@ public:
     bool recreate();
     void shutdown();
 
+    // Contract: encodes composition_output color texture to output_target using
+    // overwrite drawing. Sets target viewport, disables blend/scissor/depth/cull
+    // and framebuffer sRGB. Readback owns later GL_READ_FRAMEBUFFER state.
     bool presentToOutput(
         const Framebuffer& composition_output,
         Framebuffer& output_target);

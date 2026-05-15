@@ -516,6 +516,10 @@ namespace AnimationAPP
 
         const int rowBytes = (stride > 0) ? stride : w * 4;
 
+        // Presentation/readback boundary contract: read display-oriented RGBA8
+        // rows from the output FBO, use packed GL rows, then repack only when
+        // the caller stride is wider than width * 4. No render pass relies on
+        // this GL_READ_FRAMEBUFFER or pack-alignment state after return.
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO.getID());
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
 

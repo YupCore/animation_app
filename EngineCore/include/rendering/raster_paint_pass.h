@@ -46,31 +46,49 @@ public:
     void shutdown();
     void resetDrawCache();
 
+    // Contract: brush stamp draw into current scratch target. Sets framebuffer
+    // sRGB off and additive coverage/color blending before drawing; brush, mask,
+    // canvas, and smudge samplers use the fixed units in gl/pass_state.h.
     void renderBrushInstances(
         const uint32_t* words,
         std::size_t word_count,
         int instance_count,
         const glm::mat4& projection,
         const BrushSettings& settings);
+
+    // Contract: soft mask segment draw into scratch target with framebuffer sRGB
+    // off and GL_MAX additive blend. Restores normal brush additive state after.
     void renderSoftMaskSegments(
         const uint32_t* words,
         std::size_t word_count,
         int instance_count,
         const glm::mat4& projection,
         const BrushSettings& settings);
+
+    // Contract: overwrites work destination from clean source plus scratch using
+    // framebuffer sRGB and optional top-left scissor rect.
     void compositeToCanvas(
         int sc_x,
         int sc_y,
         int sc_w,
         int sc_h,
         const BrushSettings& settings);
+
+    // Contract: composites scratch color over live destination with premultiplied
+    // alpha-over blend, framebuffer sRGB, and optional top-left scissor rect.
     void compositeScratchOverLive(
         int sc_x,
         int sc_y,
         int sc_w,
         int sc_h,
         const BrushSettings& settings);
+
+    // Contract: clears transparent scratch pixels in full target or optional
+    // top-left scissor rect.
     void clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h);
+
+    // Contract: overwrites smudge state write target from canvas/smudge source
+    // textures, then restores normal brush additive state and swaps ping-pong.
     void updateMyPaintSmudgeBucket(
         const uint32_t* instance_words,
         const BrushSettings& settings);

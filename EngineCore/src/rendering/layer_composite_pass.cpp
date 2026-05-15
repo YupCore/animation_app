@@ -1,6 +1,7 @@
 #include "rendering/layer_composite_pass.h"
 
 #include "platform/log.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -65,9 +66,7 @@ void LayerCompositePass::beginCompositionTarget(
             background_rgba.b,
             background_rgba.a);
     }
-    glDisable(GL_BLEND);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_FRAMEBUFFER_SRGB);
+    gl_pass::setOverwriteState(false);
     glClearColor(
         background_rgba.r,
         background_rgba.g,
@@ -136,13 +135,8 @@ bool LayerCompositePass::compositeRasterLayer(
             state.composition_to_layer[1][2],
             state.composition_to_layer[2][2]);
     }
-    glEnable(GL_BLEND);
-    glBlendFuncSeparate(
-        GL_SRC_ALPHA,
-        GL_ONE_MINUS_SRC_ALPHA,
-        GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+    gl_pass::setOverwriteState(false);
+    gl_pass::setAlphaOverBlendState();
 
     m_shader.use();
     glUniform1i(m_uLayerTexture, 0);
@@ -157,8 +151,7 @@ bool LayerCompositePass::compositeRasterLayer(
         static_cast<float>(state.source_height));
     glUniform1f(m_uOpacity, state.opacity);
 
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, source_texture_id);
+    gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
 
     m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayer draw");

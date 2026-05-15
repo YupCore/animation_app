@@ -24,9 +24,15 @@ public:
     bool recreate();
     void shutdown();
 
+    // Contract: binds target for draw, sets viewport, clears to background,
+    // disables blend/scissor/depth/cull and framebuffer sRGB.
     void beginCompositionTarget(
         Framebuffer& target,
         const glm::vec4& background_rgba);
+
+    // Contract: alpha-composites source texture unit 0 into target using
+    // straight-alpha over. target must be valid and source size/texture nonzero.
+    // Returns false for invalid resources or missing source state.
     bool compositeRasterLayer(
         const LayerCompositeState& state,
         GLuint source_texture_id,

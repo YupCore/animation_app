@@ -1,6 +1,7 @@
 #include "rendering/present_pass.h"
 
 #include "platform/log.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -89,20 +90,16 @@ bool PresentPass::presentToOutput(
             output_target.getHeight(),
             status);
     }
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_FRAMEBUFFER_SRGB);
+    gl_pass::setOverwriteState(false);
 
     m_shader.use();
     glUniform1i(m_uCanvas, 0);
 
-    glActiveTexture(GL_TEXTURE0);
-    source_texture->bind(0);
+    gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
 
     m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("PresentPass::presentToOutput draw");
 
-    glEnable(GL_BLEND);
     return true;
 }
 

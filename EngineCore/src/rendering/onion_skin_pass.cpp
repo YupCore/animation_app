@@ -1,6 +1,7 @@
 #include "rendering/onion_skin_pass.h"
 
 #include "platform/log.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -68,15 +69,8 @@ bool OnionSkinPass::compositeTinted(
     }
 
     target.bind(true);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    glEnable(GL_BLEND);
-    glBlendFuncSeparate(
-        GL_SRC_ALPHA,
-        GL_ONE_MINUS_SRC_ALPHA,
-        GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+    gl_pass::setOverwriteState(false);
+    gl_pass::setAlphaOverBlendState();
 
     m_shader.use();
     glUniform1i(m_uSourceTexture, 0);
@@ -118,4 +112,3 @@ bool OnionSkinPass::loadShader() {
 }
 
 } // namespace AnimationAPP
-

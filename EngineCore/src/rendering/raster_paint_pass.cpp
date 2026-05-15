@@ -1,6 +1,7 @@
 #include "rendering/raster_paint_pass.h"
 
 #include "platform/log.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>
@@ -135,6 +136,9 @@ void RasterPaintPass::renderBrushInstances(
     }
 
     glDisable(GL_FRAMEBUFFER_SRGB);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST);
     if (render_debug_enabled()) {
         const GLboolean blend_enabled = glIsEnabled(GL_BLEND);
         GLint blend_src_rgb = 0;
@@ -170,15 +174,15 @@ void RasterPaintPass::renderBrushInstances(
     }
     setupBrushBlendState();
     if (sample_canvas && m_targets->work_dest && m_targets->work_dest->getColorTexture()) {
-        m_targets->work_dest->getColorTexture()->bind(6);
+        m_targets->work_dest->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
     }
 
     if (settings.type == BrushType::Smudge &&
         settings.smudge.mode == SmudgeMode::MyPaintClassic &&
         m_targets->ensureSmudgeStateTargets() && m_targets->smudge_state_read &&
         m_targets->smudge_state_read->getColorTexture()) {
-        glActiveTexture(GL_TEXTURE7);
-        m_targets->smudge_state_read->getColorTexture()->bind(7);
+        m_targets->smudge_state_read->getColorTexture()->bind(
+            gl_pass::kSmudgeStateTextureUnit);
     }
 
     const bool use_texture_array =
@@ -190,7 +194,7 @@ void RasterPaintPass::renderBrushInstances(
 
     if (use_texture_array) {
         auto* tex_array = m_brush_runtime_resources->brushTextureArray.get();
-        tex_array->bind(1);
+        tex_array->bind(gl_pass::kScratchTextureUnit);
         const int layer_count = tex_array->getLayerCount();
         if (shader_changed || m_draw_cache->cached_layer_count != layer_count) {
             glUniform1i(uniforms->u_layer_count, layer_count);
@@ -207,7 +211,7 @@ void RasterPaintPass::renderBrushInstances(
     } else if (use_texture) {
         Texture2D* tex = m_brush_runtime_resources->brushTexture.get();
         if (tex) {
-            tex->bind(0);
+            tex->bind(gl_pass::kBrushTextureUnit);
             if (shader_changed || m_draw_cache->cached_use_texture != 1) {
                 glUniform1i(uniforms->u_use_texture, 1);
                 m_draw_cache->cached_use_texture = 1;
@@ -254,7 +258,7 @@ void RasterPaintPass::renderBrushInstances(
 
         if (use_mask_texture_array) {
             auto* mask_tex_array = m_brush_runtime_resources->maskTextureArray.get();
-            mask_tex_array->bind(3);
+            mask_tex_array->bind(gl_pass::kMaskTextureArrayUnit);
             const int mask_layer_count = mask_tex_array->getLayerCount();
             if (shader_changed ||
                 m_draw_cache->cached_mask_layer_count != mask_layer_count) {
@@ -273,7 +277,7 @@ void RasterPaintPass::renderBrushInstances(
         } else if (use_mask_texture) {
             Texture2D* mask_tex = m_brush_runtime_resources->maskTexture.get();
             if (mask_tex) {
-                mask_tex->bind(2);
+                mask_tex->bind(gl_pass::kMaskTextureUnit);
                 if (shader_changed || m_draw_cache->cached_mask_use_texture != 1) {
                     glUniform1i(uniforms->u_mask_use_texture, 1);
                     m_draw_cache->cached_mask_use_texture = 1;
@@ -375,9 +379,10 @@ void RasterPaintPass::renderSoftMaskSegments(
     }
 
     glDisable(GL_FRAMEBUFFER_SRGB);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glBlendEquation(GL_MAX);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST);
+    gl_pass::setMaxBlendState();
 
     if (m_soft_mask_segment_mesh) {
         m_soft_mask_segment_mesh->updateInstanceData(
@@ -405,12 +410,15 @@ void RasterPaintPass::compositeToCanvas(
     }
 
     m_targets->work_dest->bind();
-    glDisable(GL_BLEND);
-    glEnable(GL_FRAMEBUFFER_SRGB);
+    gl_pass::setOverwriteState(true);
 
     if (sc_w > 0 && sc_h > 0) {
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(sc_x, m_targets->height - sc_y - sc_h, sc_w, sc_h);
+        gl_pass::enableTopLeftScissor(
+            m_targets->height,
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h);
     }
 
     m_brush_settings_ubo->bindBase(0);
@@ -421,23 +429,19 @@ void RasterPaintPass::compositeToCanvas(
         m_targets->scratch_stores_color ? 1 : 0);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
 
-    glActiveTexture(GL_TEXTURE0);
-    m_targets->clean_source->getColorTexture()->bind(0);
-    glActiveTexture(GL_TEXTURE1);
-    m_targets->scratch->getColorTexture()->bind(1);
-    glActiveTexture(GL_TEXTURE2);
+    m_targets->clean_source->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
+    m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
     if (m_noise_map && m_noise_map->isValid()) {
-        m_noise_map->bind(2);
+        m_noise_map->bind(gl_pass::kNoiseTextureUnit);
     }
 
     m_fullscreen_triangle.draw();
 
     if (sc_w > 0 && sc_h > 0) {
-        glDisable(GL_SCISSOR_TEST);
+        gl_pass::disableScissor();
     }
 
     glBindVertexArray(0);
-    glEnable(GL_BLEND);
     glDisable(GL_FRAMEBUFFER_SRGB);
 }
 
@@ -454,18 +458,19 @@ void RasterPaintPass::compositeScratchOverLive(
     }
 
     m_targets->work_dest->bind();
-    glEnable(GL_BLEND);
     glEnable(GL_FRAMEBUFFER_SRGB);
-    glBlendFuncSeparate(
-        GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA,
-        GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA);
-    glBlendEquation(GL_FUNC_ADD);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST);
+    gl_pass::setPremultipliedAlphaOverBlendState();
 
     if (sc_w > 0 && sc_h > 0) {
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(sc_x, m_targets->height - sc_y - sc_h, sc_w, sc_h);
+        gl_pass::enableTopLeftScissor(
+            m_targets->height,
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h);
     }
 
     m_brush_settings_ubo->bindBase(0);
@@ -473,13 +478,12 @@ void RasterPaintPass::compositeScratchOverLive(
     glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
 
-    glActiveTexture(GL_TEXTURE1);
-    m_targets->scratch->getColorTexture()->bind(1);
+    m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
 
     if (sc_w > 0 && sc_h > 0) {
-        glDisable(GL_SCISSOR_TEST);
+        gl_pass::disableScissor();
     }
 
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
@@ -494,16 +498,21 @@ void RasterPaintPass::clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
     }
 
     m_targets->scratch->bind(false);
+    gl_pass::setOverwriteState(false);
     if (sc_w > 0 && sc_h > 0) {
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(sc_x, m_targets->height - sc_y - sc_h, sc_w, sc_h);
+        gl_pass::enableTopLeftScissor(
+            m_targets->height,
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h);
     }
 
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
     if (sc_w > 0 && sc_h > 0) {
-        glDisable(GL_SCISSOR_TEST);
+        gl_pass::disableScissor();
     }
 }
 
@@ -542,7 +551,7 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
         255);
 
     m_targets->smudge_state_write->bind();
-    glDisable(GL_BLEND);
+    gl_pass::setOverwriteState(false);
 
     m_programs->smudge_state_shader.use();
     const SmudgeStateUniformLocations& smudge_uniforms =
@@ -558,10 +567,9 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
     glUniform1f(smudge_uniforms.u_smudge_transparency, smudge_transparency);
     glUniform1i(smudge_uniforms.u_bucket_index, smudge_bucket);
 
-    glActiveTexture(GL_TEXTURE6);
-    m_targets->work_dest->getColorTexture()->bind(6);
-    glActiveTexture(GL_TEXTURE7);
-    m_targets->smudge_state_read->getColorTexture()->bind(7);
+    m_targets->work_dest->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
+    m_targets->smudge_state_read->getColorTexture()->bind(
+        gl_pass::kSmudgeStateTextureUnit);
 
     m_fullscreen_triangle.draw();
 
@@ -576,9 +584,7 @@ bool RasterPaintPass::hasRequiredState() const {
 }
 
 void RasterPaintPass::setupBrushBlendState() {
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glBlendEquation(GL_FUNC_ADD);
+    gl_pass::setAdditiveBlendState();
 }
 
 } // namespace AnimationAPP

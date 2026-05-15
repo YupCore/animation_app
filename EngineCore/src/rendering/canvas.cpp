@@ -1216,10 +1216,6 @@ namespace AnimationAPP {
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
-                // Ensure proper state for re-rendering from scratch
-                setupBrushBlendState();
-                glDisable(GL_SCISSOR_TEST);
-
                 if (sweptSoftMask) {
                     updateUBO();
                     m_rasterPaintPass.renderSoftMaskSegments(

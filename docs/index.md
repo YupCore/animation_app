@@ -10,10 +10,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (194): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (196): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (70): repo guidance and generated project index
+- `docs/` (71): repo guidance and generated project index
 - `test/` (29): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -35,14 +35,15 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (194)
-  - `include/` (52)
-    - `rendering/` (25)
-      - `gl/` (10)
+- `EngineCore/` (196)
+  - `include/` (53)
+    - `rendering/` (26)
+      - `gl/` (11)
         - `framebuffer.h`
         - `framebuffer_desc.h`
         - `fullscreen_triangle.h`
         - `mesh.h`
+        - `pass_state.h`
         - `shader.h`
         - `texture.h`
         - `texture_array.h`
@@ -113,12 +114,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `e) Marker Dry.xml`
     - `e)_Marker_Medium_(mypaint).myb`
     - `e)_Marker_Plain_(mypaint).myb`
-  - `src/` (33)
-    - `rendering/` (20)
-      - `gl/` (7)
+  - `src/` (34)
+    - `rendering/` (21)
+      - `gl/` (8)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
         - `mesh.cpp`
+        - `pass_state.cpp`
         - `shader.cpp`
         - `texture.cpp`
         - `texture_array.cpp`
@@ -380,7 +382,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (70)
+- `docs/` (71)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -440,6 +442,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
+  - `native_core_streamline_audit.md`
   - `native_core_streamline_progress.md`
   - `native_core_streamline_refactor_master_plan.md`
 - `test/` (29)

@@ -15,6 +15,10 @@ public:
   void shutdown();
   [[nodiscard]] bool recreate();
 
+  // Contract: reads src color texture on unit 0 and writes dst with overwrite
+  // blending disabled, scissor/depth/cull disabled, and framebuffer sRGB off.
+  // src and dst must be distinct, same-sized FBOs. Returns false on invalid
+  // resources, unsupported effect type, size mismatch, or GL draw error.
   [[nodiscard]] bool applyColorMultiply(
       const Framebuffer& src,
       Framebuffer& dst,

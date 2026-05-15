@@ -20,7 +20,7 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 ## Status
 
 - [x] Phase 00: Baseline Audit And Contracts
-- [ ] Phase 01: GL Pass Contracts And State Helpers
+- [x] Phase 01: GL Pass Contracts And State Helpers
 - [ ] Phase 02: Paint Layer Runtime And Canvas Removal
 - [ ] Phase 03: Renderer Orchestration And Edit Sessions
 - [ ] Phase 04: Composition, Effects, And Cache Pipeline
@@ -57,8 +57,42 @@ Do not treat unchecked items as permission to skip the phase. Update this file a
 
 ### Phase 01
 
-- Status: not started.
-- Depends on: Phase 00 audit pass state contracts.
+- Status: complete on 2026-05-15.
+- Changed files:
+  - `EngineCore/include/rendering/gl/pass_state.h`
+  - `EngineCore/src/rendering/gl/pass_state.cpp`
+  - `EngineCore/include/rendering/effect_pass.h`
+  - `EngineCore/include/rendering/layer_composite_pass.h`
+  - `EngineCore/include/rendering/onion_skin_pass.h`
+  - `EngineCore/include/rendering/present_pass.h`
+  - `EngineCore/include/rendering/raster_paint_pass.h`
+  - `EngineCore/include/rendering/readback_buffer.h`
+  - `EngineCore/src/rendering/effect_pass.cpp`
+  - `EngineCore/src/rendering/layer_composite_pass.cpp`
+  - `EngineCore/src/rendering/onion_skin_pass.cpp`
+  - `EngineCore/src/rendering/present_pass.cpp`
+  - `EngineCore/src/rendering/raster_paint_pass.cpp`
+  - `EngineCore/src/rendering/renderer.cpp`
+  - `EngineCore/src/rendering/canvas.cpp`
+  - `EngineCore/tests/CMakeLists.txt`
+  - `docs/index.md`
+  - `docs/native_core_streamline_progress.md`
+- Tests run:
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+  - Result: build passed.
+  - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+  - Result: 132/132 tests passed.
+- Phase notes:
+  - Added a tiny `gl_pass` helper module for overwrite, alpha-over, premultiplied alpha-over, additive, max-blend, fixed sampler units, and top-left scissor setup.
+  - Routed effect, layer composite, onion skin, present, and raster paint pass state setup through explicit helpers where it removed repeated state code.
+  - Documented typed pass/readback contracts in headers and kept pass entrypoints direct; no `IRenderPass`, render graph, global state cache, or pass manager added.
+  - Removed `PresentPass` legacy blend re-enable after present; later passes now set their own blend contract.
+- Deferred issues:
+  - `Canvas` still owns temporary paint resource orchestration and has its own compatibility blend helper; Phase 02 should remove the destination abstraction rather than expand Phase 01 helpers around it.
+  - Brush sampler uniform branch ladders remain in `RasterPaintPass`; Phase 06 should clean shader ABI/material state near brush resources.
+  - `Renderer::readPixels` remains the current raw readback boundary; Phase 07 can tighten failure logging/state restore further when GL lifecycle is audited.
+- Next phase recommendation:
+  - Begin Phase 02 with paint layer runtime ownership and Canvas removal seams. Reuse `gl_pass` state contracts instead of adding a generic pass interface.
 
 ### Phase 02
 
