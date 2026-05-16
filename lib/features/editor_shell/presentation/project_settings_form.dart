@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const _customPresetId = 'custom';
+const _quickFpsValues = [24, 30, 60];
 
 const _compositionPresets =
     <
@@ -147,19 +148,18 @@ class ProjectSettingsForm extends StatefulWidget {
 }
 
 class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
-  late final ScrollController _scrollController;
   late final TextEditingController _widthController;
   late final TextEditingController _heightController;
   late final TextEditingController _fpsController;
   late final TextEditingController _durationController;
   late ColorDerivative _backgroundColor;
   late String _selectedPresetId;
+  bool _advancedSelected = false;
   String? _draftError;
 
   @override
   void initState() {
     super.initState();
-    _scrollController = ScrollController();
     _widthController = TextEditingController();
     _heightController = TextEditingController();
     _fpsController = TextEditingController();
@@ -178,7 +178,6 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
 
   @override
   void dispose() {
-    _scrollController.dispose();
     _widthController.dispose();
     _heightController.dispose();
     _fpsController.dispose();
@@ -190,118 +189,93 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final errorMessage = _draftError ?? widget.errorMessage;
-    final draftSettings = _readDraftSettings(showError: false);
 
     return Column(
       key: const ValueKey('project-settings-form'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppDims.panelPadMd,
       children: [
-        Flexible(
-          child: Scrollbar(
-            controller: _scrollController,
-            thumbVisibility: true,
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.only(
-                right: AppDims.panelPadMd,
-                bottom: AppDims.panelPadMd,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppDims.panelPadMd,
-                children: [
-                  if (widget.showPresets)
-                    _PresetSelect(
-                      selectedPresetId: _selectedPresetId,
-                      onChanged: _applyPreset,
-                    ),
-                  _SummaryStrip(settings: draftSettings),
-                  _SectionSurface(
-                    title: 'Format',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppDims.gapMd,
-                      children: [
-                        _ProjectNumberField(
-                          key: const ValueKey('project-width-field'),
-                          label: 'Width',
-                          suffix: 'px',
-                          controller: _widthController,
-                          onEdited: _markCustom,
-                        ),
-                        _ProjectNumberField(
-                          key: const ValueKey('project-height-field'),
-                          label: 'Height',
-                          suffix: 'px',
-                          controller: _heightController,
-                          onEdited: _markCustom,
-                        ),
-                        _ProjectNumberField(
-                          key: const ValueKey('project-fps-field'),
-                          label: 'Frame rate',
-                          suffix: 'fps',
-                          controller: _fpsController,
-                          onEdited: _markCustom,
-                        ),
-                        _ProjectNumberField(
-                          key: const ValueKey('project-duration-field'),
-                          label: 'Duration',
-                          suffix: 'H:MM:SS:FF',
-                          suffixWidth: 74,
-                          controller: _durationController,
-                          keyboardType: TextInputType.datetime,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9:]'),
-                            ),
-                          ],
-                          onEdited: _markCustom,
-                        ),
-                      ],
-                    ),
-                  ),
-                  _SectionSurface(
-                    title: 'Background',
-                    child: _ProjectBackgroundPicker(
-                      color: _backgroundColor,
-                      onChanging: _setBackgroundColor,
-                      onChanged: _setBackgroundColor,
-                    ),
-                  ),
-                ],
-              ),
+        if (widget.showPresets)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: _PresetSelect(
+              selectedPresetId: _selectedPresetId,
+              onChanged: _applyPreset,
             ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          child: Row(
+            children: [
+              _ProjectTabButton(
+                label: 'Basic',
+                selected: !_advancedSelected,
+                onPressed: () => setState(() => _advancedSelected = false),
+              ),
+              _ProjectTabButton(
+                label: 'Advanced',
+                selected: _advancedSelected,
+                onPressed: () => setState(() => _advancedSelected = true),
+              ),
+            ],
           ),
         ),
+        Divider(color: colors.border, height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: _advancedSelected
+              ? _AdvancedProjectSettingsTab(
+                  backgroundColor: _backgroundColor,
+                  onBackgroundChanging: _setBackgroundColor,
+                  onBackgroundChanged: _setBackgroundColor,
+                )
+              : _BasicProjectSettingsTab(
+                  widthController: _widthController,
+                  heightController: _heightController,
+                  fpsController: _fpsController,
+                  durationController: _durationController,
+                  backgroundColor: _backgroundColor,
+                  onEdited: _markCustom,
+                  onFpsSelected: _setQuickFps,
+                  onBackgroundChanging: _setBackgroundColor,
+                  onBackgroundChanged: _setBackgroundColor,
+                ),
+        ),
         if (errorMessage != null)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.destructive.withValues(alpha: 0.12),
-              border: Border.all(
-                color: colors.destructive.withValues(alpha: 0.42),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.destructive.withValues(alpha: 0.12),
+                border: Border.all(
+                  color: colors.destructive.withValues(alpha: 0.42),
+                ),
+                borderRadius: BorderRadius.circular(AppDims.radius),
               ),
-              borderRadius: BorderRadius.circular(AppDims.radius),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppDims.gapMd),
-              child: Text(
-                errorMessage,
-                style: TextStyle(color: colors.destructive),
-              ).small(),
+              child: Padding(
+                padding: const EdgeInsets.all(AppDims.gapMd),
+                child: Text(
+                  errorMessage,
+                  style: TextStyle(color: colors.destructive),
+                ).small(),
+              ),
             ),
           ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Button.primary(
-              key: const ValueKey('project-settings-submit'),
-              enabled: widget.enabled && !widget.busy,
-              onPressed: _submit,
-              child: Text(widget.submitLabel),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: _ProjectActions(
+              submitLabel: widget.submitLabel,
+              cancelLabel: widget.cancelLabel,
+              enabled: widget.enabled,
+              busy: widget.busy,
+              onSubmit: _submit,
+              onCancel: widget.onCancel,
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -344,6 +318,14 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     setState(() {
       _backgroundColor = color;
       _selectedPresetId = _customPresetId;
+    });
+  }
+
+  void _setQuickFps(int fps) {
+    setState(() {
+      _fpsController.text = fps.toString();
+      _selectedPresetId = _customPresetId;
+      _draftError = null;
     });
   }
 
@@ -406,15 +388,12 @@ class _PresetSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SectionSurface(
-      title: 'Preset',
+    return _ProjectFieldRow(
+      label: 'Preset',
       child: Select<String>(
         filled: true,
         value: selectedPresetId,
-        itemBuilder: (context, value) => _PresetLabel(
-          label: _presetLabel(value),
-          description: _presetDescription(value),
-        ),
+        itemBuilder: (context, value) => Text(_presetLabel(value)).xSmall,
         onChanged: (value) {
           if (value != null) {
             onChanged(value);
@@ -462,117 +441,387 @@ class _PresetLabel extends StatelessWidget {
   }
 }
 
-class _SummaryStrip extends StatelessWidget {
-  const _SummaryStrip({required this.settings});
+class _ProjectFieldRow extends StatelessWidget {
+  const _ProjectFieldRow({required this.label, required this.child, super.key});
 
-  final EngineProjectSettings? settings;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    final textColor = colors.mutedForeground;
-    final current = settings;
-    final summary = current == null
-        ? 'Invalid draft'
-        : '${current.width} x ${current.height}  |  '
-              '${_formatFps(current)}  |  '
-              '${_formatDuration(current)}';
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.editorControlSurface.withValues(alpha: 0.72),
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(AppDims.radius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDims.panelPadMd,
-          vertical: AppDims.gapSm,
-        ),
-        child: Text(summary, style: TextStyle(color: textColor)).small(),
-      ),
-    );
-  }
-}
-
-class _SectionSurface extends StatelessWidget {
-  const _SectionSurface({required this.title, required this.child});
-
-  final String title;
+  final String label;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 120,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: ColorScheme.of(context).mutedForeground,
+              fontSize: 12,
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
+}
+
+class _ProjectTextInput extends StatelessWidget {
+  const _ProjectTextInput({
+    required this.controller,
+    required this.onEdited,
+    this.suffix,
+    this.inputFormatters,
+    this.keyboardType = TextInputType.text,
+    this.monospace = false,
+  });
+
+  final TextEditingController controller;
+  final VoidCallback onEdited;
+  final String? suffix;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextInputType keyboardType;
+  final bool monospace;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.card.withValues(alpha: 0.55),
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(AppDims.radius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppDims.panelPadMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppDims.gapSm,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: colors.mutedForeground,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
+    final suffix = this.suffix;
+    return SizedBox(
+      height: 28,
+      child: Stack(
+        alignment: Alignment.centerRight,
+        children: [
+          TextField(
+            controller: controller,
+            filled: true,
+            border: Border.all(color: colors.editorControlBorder),
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            padding: EdgeInsets.fromLTRB(8, 5, suffix == null ? 8 : 34, 5),
+            inputFormatters: inputFormatters,
+            keyboardType: keyboardType,
+            style: TextStyle(
+              color: colors.foreground,
+              fontSize: 12,
+              fontFamily: monospace ? 'monospace' : null,
+            ),
+            onChanged: (_) => onEdited(),
+          ),
+          if (suffix != null)
+            Positioned(
+              right: 8,
+              child: IgnorePointer(
+                child: Text(
+                  suffix,
+                  style: TextStyle(
+                    color: colors.mutedForeground.withValues(alpha: 0.68),
+                    fontSize: 11,
+                  ),
+                ),
               ),
             ),
-            child,
-          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ProjectTabButton extends StatelessWidget {
+  const _ProjectTabButton({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onPressed,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? colors.primary : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? colors.foreground : colors.mutedForeground,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
       ),
     );
   }
 }
 
-class _ProjectNumberField extends StatelessWidget {
-  const _ProjectNumberField({
-    required this.label,
-    required this.suffix,
-    required this.controller,
+class _BasicProjectSettingsTab extends StatelessWidget {
+  const _BasicProjectSettingsTab({
+    required this.widthController,
+    required this.heightController,
+    required this.fpsController,
+    required this.durationController,
+    required this.backgroundColor,
     required this.onEdited,
-    this.inputFormatters,
-    this.keyboardType = TextInputType.number,
-    this.suffixWidth = 48,
-    super.key,
+    required this.onFpsSelected,
+    required this.onBackgroundChanging,
+    required this.onBackgroundChanged,
   });
 
-  final String label;
-  final String suffix;
-  final TextEditingController controller;
+  final TextEditingController widthController;
+  final TextEditingController heightController;
+  final TextEditingController fpsController;
+  final TextEditingController durationController;
+  final ColorDerivative backgroundColor;
   final VoidCallback onEdited;
-  final List<TextInputFormatter>? inputFormatters;
-  final TextInputType keyboardType;
-  final double suffixWidth;
+  final ValueChanged<int> onFpsSelected;
+  final ValueChanged<ColorDerivative> onBackgroundChanging;
+  final ValueChanged<ColorDerivative> onBackgroundChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final parsedFps = int.tryParse(fpsController.text.trim());
+    return Column(
+      key: const ValueKey('project-basic-settings-tab'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 9,
+      children: [
+        _ProjectFieldRow(
+          key: const ValueKey('project-width-field'),
+          label: 'Width',
+          child: _ProjectTextInput(
+            controller: widthController,
+            suffix: 'px',
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onEdited: onEdited,
+          ),
+        ),
+        _ProjectFieldRow(
+          key: const ValueKey('project-height-field'),
+          label: 'Height',
+          child: _ProjectTextInput(
+            controller: heightController,
+            suffix: 'px',
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onEdited: onEdited,
+          ),
+        ),
+        _ProjectFieldRow(
+          key: const ValueKey('project-fps-field'),
+          label: 'Frame Rate',
+          child: Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: _ProjectTextInput(
+                  controller: fpsController,
+                  suffix: 'fps',
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onEdited: onEdited,
+                ),
+              ),
+              _ProjectQuickFpsButtons(
+                currentFps: parsedFps,
+                onSelected: onFpsSelected,
+              ),
+            ],
+          ),
+        ),
+        _ProjectFieldRow(
+          key: const ValueKey('project-duration-field'),
+          label: 'Duration',
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: _ProjectTextInput(
+                  controller: durationController,
+                  monospace: true,
+                  keyboardType: TextInputType.datetime,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
+                  ],
+                  onEdited: onEdited,
+                ),
+              ),
+              Text(
+                'H:MM:SS:FF',
+                style: TextStyle(
+                  color: ColorScheme.of(
+                    context,
+                  ).mutedForeground.withValues(alpha: 0.58),
+                  fontSize: 10,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+          ),
+        ),
+        _ProjectFieldRow(
+          label: 'Background Color',
+          child: _ProjectBackgroundPicker(
+            color: backgroundColor,
+            onChanging: onBackgroundChanging,
+            onChanged: onBackgroundChanged,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProjectQuickFpsButtons extends StatelessWidget {
+  const _ProjectQuickFpsButtons({
+    required this.currentFps,
+    required this.onSelected,
+  });
+
+  final int? currentFps;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        for (final fps in _quickFpsValues)
+          _QuickFpsButton(
+            fps: fps,
+            selected: currentFps == fps,
+            onPressed: () => onSelected(fps),
+          ),
+      ],
+    );
+  }
+}
+
+class _QuickFpsButton extends StatelessWidget {
+  const _QuickFpsButton({
+    required this.fps,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final int fps;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onPressed,
+      child: Container(
+        height: 24,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.primary.withValues(alpha: 0.24)
+              : colors.editorControlSurface,
+          border: Border.all(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.72)
+                : colors.editorControlBorder,
+          ),
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        ),
+        child: Text(
+          fps.toString(),
+          style: TextStyle(
+            color: selected ? colors.primary : colors.mutedForeground,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            height: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdvancedProjectSettingsTab extends StatelessWidget {
+  const _AdvancedProjectSettingsTab({
+    required this.backgroundColor,
+    required this.onBackgroundChanging,
+    required this.onBackgroundChanged,
+  });
+
+  final ColorDerivative backgroundColor;
+  final ValueChanged<ColorDerivative> onBackgroundChanging;
+  final ValueChanged<ColorDerivative> onBackgroundChanged;
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      key: const ValueKey('project-advanced-settings-tab'),
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
+      spacing: 9,
       children: [
-        Text(label).xSmall.muted,
-        Row(
-          spacing: AppDims.gapSm,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                inputFormatters:
-                    inputFormatters ?? [FilteringTextInputFormatter.digitsOnly],
-                keyboardType: keyboardType,
-                onChanged: (_) => onEdited(),
-              ),
-            ),
-            SizedBox(width: suffixWidth, child: Text(suffix).xSmall.muted),
-          ],
+        _ProjectFieldRow(
+          label: 'Background Color',
+          child: _ProjectBackgroundPicker(
+            color: backgroundColor,
+            onChanging: onBackgroundChanging,
+            onChanged: onBackgroundChanged,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProjectActions extends StatelessWidget {
+  const _ProjectActions({
+    required this.submitLabel,
+    required this.cancelLabel,
+    required this.enabled,
+    required this.busy,
+    required this.onSubmit,
+    required this.onCancel,
+  });
+
+  final String submitLabel;
+  final String cancelLabel;
+  final bool enabled;
+  final bool busy;
+  final VoidCallback onSubmit;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 8,
+      children: [
+        Button.primary(
+          key: const ValueKey('project-settings-submit'),
+          enabled: enabled && !busy,
+          onPressed: onSubmit,
+          child: Text(submitLabel).xSmall,
+        ),
+        Button.outline(
+          key: const ValueKey('project-settings-cancel'),
+          enabled: !busy,
+          onPressed: onCancel,
+          child: Text(cancelLabel).xSmall,
         ),
       ],
     );
@@ -672,28 +921,26 @@ class _ColorPreview extends StatelessWidget {
     return Row(
       key: const ValueKey('project-background-color-control'),
       mainAxisSize: MainAxisSize.min,
-      spacing: AppDims.gapMd,
+      spacing: 7,
       children: [
-        Text('Background Color:').xSmall.muted,
         AppTooltip(
           message: 'Background color',
           child: GestureDetector(
             onTap: () => onTap(context),
             child: Container(
               key: const ValueKey('project-background-color-swatch'),
-              width: 40,
+              width: 64,
               height: 22,
               decoration: BoxDecoration(
                 color: color.toColor(),
-                border: Border.all(
-                  color: colors.foreground.withValues(alpha: 0.38),
-                ),
+                border: Border.all(color: colors.editorControlBorderStrong),
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
               ),
             ),
           ),
         ),
         SizedBox.square(
-          dimension: 22,
+          dimension: 24,
           child: Button(
             onPressed: () => onTap(context),
             style: ButtonStyle(
@@ -703,14 +950,18 @@ class _ColorPreview extends StatelessWidget {
               density: ButtonDensity.icon,
             ),
             child: m.Icon(
-              m.Icons.colorize,
-              size: 14,
+              m.Icons.color_lens_outlined,
+              size: 15,
               color: colors.mutedForeground,
             ),
           ),
         ),
         Flexible(
-          child: Text(colorLabel, overflow: TextOverflow.ellipsis).xSmall.muted,
+          child: Text(
+            colorLabel,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: colors.foreground, fontSize: 12),
+          ),
         ),
       ],
     );
@@ -753,26 +1004,6 @@ String _presetLabel(String presetId) {
     }
   }
   return 'Custom';
-}
-
-String _presetDescription(String presetId) {
-  if (presetId == _customPresetId) {
-    return 'Use the values below';
-  }
-  for (final preset in _compositionPresets) {
-    if (preset.id == presetId) {
-      return preset.description;
-    }
-  }
-  return 'Use the values below';
-}
-
-String _formatFps(EngineProjectSettings settings) {
-  return '${settings.framesPerSecond.toStringAsFixed(0)} fps';
-}
-
-String _formatDuration(EngineProjectSettings settings) {
-  return _formatDurationTimecode(settings);
 }
 
 String _formatDurationTimecode(EngineProjectSettings settings) {

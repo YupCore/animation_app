@@ -10,9 +10,11 @@ class FloatingEditorWindow extends StatefulWidget {
     required this.title,
     required this.child,
     required this.onClose,
+    this.titleIcon,
     this.preferredSize = const Size(560, 640),
     this.minSize = const Size(360, 360),
     this.margin = const EdgeInsets.all(24),
+    this.shrinkWrapHeight = false,
     this.surfaceKey,
     this.titleBarKey,
     super.key,
@@ -21,9 +23,11 @@ class FloatingEditorWindow extends StatefulWidget {
   final String title;
   final Widget child;
   final VoidCallback onClose;
+  final Widget? titleIcon;
   final Size preferredSize;
   final Size minSize;
   final EdgeInsets margin;
+  final bool shrinkWrapHeight;
   final Key? surfaceKey;
   final Key? titleBarKey;
 
@@ -35,6 +39,7 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
   static const double _titleBarHeight = 30;
 
   Offset? _offset;
+  Size? _measuredSize;
 
   @override
   Widget build(BuildContext context) {
@@ -54,23 +59,28 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
               left: offset.dx,
               top: offset.dy,
               width: windowSize.width,
-              height: windowSize.height,
-              child: _WindowSurface(
-                key: widget.surfaceKey,
-                titleBarKey: widget.titleBarKey,
-                title: widget.title,
-                titleBarHeight: _titleBarHeight,
-                onClose: widget.onClose,
-                onDrag: (delta) {
-                  setState(() {
-                    _offset = _clampOffset(
-                      (_offset ?? offset) + delta,
-                      overlaySize,
-                      windowSize,
-                    );
-                  });
-                },
-                child: widget.child,
+              height: widget.shrinkWrapHeight ? null : windowSize.height,
+              child: _MeasuredSize(
+                onChanged: _onWindowSizeChanged,
+                child: _WindowSurface(
+                  key: widget.surfaceKey,
+                  titleBarKey: widget.titleBarKey,
+                  title: widget.title,
+                  titleIcon: widget.titleIcon,
+                  titleBarHeight: _titleBarHeight,
+                  expand: !widget.shrinkWrapHeight,
+                  onClose: widget.onClose,
+                  onDrag: (delta) {
+                    setState(() {
+                      _offset = _clampOffset(
+                        (_offset ?? offset) + delta,
+                        overlaySize,
+                        windowSize,
+                      );
+                    });
+                  },
+                  child: widget.child,
+                ),
               ),
             ),
           ],
@@ -90,13 +100,14 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
       widget.minSize.height,
       overlaySize.height - verticalMargin,
     );
+    final height = widget.shrinkWrapHeight
+        ? (_measuredSize?.height ?? widget.minSize.height)
+        : widget.preferredSize.height;
     return Size(
       widget.preferredSize.width
           .clamp(widget.minSize.width, maxWidth)
           .toDouble(),
-      widget.preferredSize.height
-          .clamp(widget.minSize.height, maxHeight)
-          .toDouble(),
+      height.clamp(widget.minSize.height, maxHeight).toDouble(),
     );
   }
 
@@ -123,12 +134,23 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
       offset.dy.clamp(minTop, maxTop).toDouble(),
     );
   }
+
+  void _onWindowSizeChanged(Size size) {
+    if (_measuredSize == size) {
+      return;
+    }
+    setState(() {
+      _measuredSize = size;
+    });
+  }
 }
 
 class _WindowSurface extends StatelessWidget {
   const _WindowSurface({
     required this.title,
+    required this.titleIcon,
     required this.titleBarHeight,
+    required this.expand,
     required this.onClose,
     required this.onDrag,
     required this.child,
@@ -137,8 +159,10 @@ class _WindowSurface extends StatelessWidget {
   });
 
   final String title;
+  final Widget? titleIcon;
   final Key? titleBarKey;
   final double titleBarHeight;
+  final bool expand;
   final VoidCallback onClose;
   final ValueChanged<Offset> onDrag;
   final Widget child;
@@ -159,6 +183,7 @@ class _WindowSurface extends StatelessWidget {
         ],
       ),
       child: Column(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Listener(
@@ -171,6 +196,10 @@ class _WindowSurface extends StatelessWidget {
               padding: const EdgeInsets.only(left: AppDims.panelPadMd),
               child: Row(
                 children: [
+                  if (titleIcon != null) ...[
+                    SizedBox.square(dimension: 18, child: titleIcon),
+                    const SizedBox(width: AppDims.gapMd),
+                  ],
                   Expanded(
                     child: Text(
                       title,
@@ -204,9 +233,39 @@ class _WindowSurface extends StatelessWidget {
               ),
             ),
           ),
-          Expanded(child: child),
+          if (expand) Expanded(child: child) else child,
         ],
       ),
     );
+  }
+}
+
+class _MeasuredSize extends StatefulWidget {
+  const _MeasuredSize({required this.child, required this.onChanged});
+
+  final Widget child;
+  final ValueChanged<Size> onChanged;
+
+  @override
+  State<_MeasuredSize> createState() => _MeasuredSizeState();
+}
+
+class _MeasuredSizeState extends State<_MeasuredSize> {
+  Size? _lastSize;
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final size = context.size;
+      if (size == null || size == _lastSize) {
+        return;
+      }
+      _lastSize = size;
+      widget.onChanged(size);
+    });
+    return widget.child;
   }
 }

@@ -3,10 +3,11 @@ import 'package:animation_app/features/editor_shell/domain/project_startup_state
 import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
-import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/floating_editor_window.dart';
+import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' show ColorScheme;
 
 const _defaultCreateSettings = EngineProjectSettings(
   width: 1920,
@@ -54,8 +55,17 @@ class ProjectWindowHost extends ConsumerWidget {
           ProjectWindowKind.create => 'New Project',
           ProjectWindowKind.settings => 'Project Settings',
         },
-        preferredSize: const Size(560, 520),
-        minSize: const Size(360, 420),
+        titleIcon: Builder(
+          builder: (context) => m.Icon(
+            m.Icons.movie_creation_outlined,
+            size: 16,
+            color: ColorScheme.of(context).mutedForeground,
+          ),
+        ),
+        preferredSize: const Size(440, 0),
+        minSize: const Size(360, 0),
+        margin: EdgeInsets.zero,
+        shrinkWrapHeight: true,
         surfaceKey: const ValueKey('project-floating-window-surface'),
         titleBarKey: const ValueKey('project-floating-window-titlebar'),
         onClose: () {
@@ -63,39 +73,36 @@ class ProjectWindowHost extends ConsumerWidget {
               .read(projectStartupControllerProvider.notifier)
               .closeProjectWindow();
         },
-        child: Padding(
-          padding: const EdgeInsets.all(AppDims.panelPadLg),
-          child: ProjectSettingsForm(
-            initialSettings: initialSettings,
-            submitLabel: switch (activeWindow) {
-              ProjectWindowKind.create => 'Create',
-              ProjectWindowKind.settings => 'Apply',
-            },
-            showPresets: true,
-            busy: startupState.busy,
-            enabled: engineInitialized,
-            errorMessage: startupState.errorMessage,
-            onCancel: () {
-              ref
-                  .read(projectStartupControllerProvider.notifier)
-                  .closeProjectWindow();
-            },
-            onSubmit: (settings) async {
-              try {
-                final controller = ref.read(
-                  projectStartupControllerProvider.notifier,
-                );
-                switch (activeWindow) {
-                  case ProjectWindowKind.create:
-                    await controller.createProject(settings);
-                  case ProjectWindowKind.settings:
-                    await controller.updateProjectSettings(settings);
-                }
-              } catch (_) {
-                // Controller owns the visible error state.
+        child: ProjectSettingsForm(
+          initialSettings: initialSettings,
+          submitLabel: switch (activeWindow) {
+            ProjectWindowKind.create => 'Create Project',
+            ProjectWindowKind.settings => 'Apply Settings',
+          },
+          showPresets: true,
+          busy: startupState.busy,
+          enabled: engineInitialized,
+          errorMessage: startupState.errorMessage,
+          onCancel: () {
+            ref
+                .read(projectStartupControllerProvider.notifier)
+                .closeProjectWindow();
+          },
+          onSubmit: (settings) async {
+            try {
+              final controller = ref.read(
+                projectStartupControllerProvider.notifier,
+              );
+              switch (activeWindow) {
+                case ProjectWindowKind.create:
+                  await controller.createProject(settings);
+                case ProjectWindowKind.settings:
+                  await controller.updateProjectSettings(settings);
               }
-            },
-          ),
+            } catch (_) {
+              // Controller owns the visible error state.
+            }
+          },
         ),
       ),
     );

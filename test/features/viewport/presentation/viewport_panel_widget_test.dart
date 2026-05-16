@@ -66,7 +66,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('New Project'), findsWidgets);
-    expect(find.text('Create'), findsOneWidget);
+    expect(find.text('Create Project'), findsOneWidget);
   });
 
   testWidgets('project window can be dragged as floating window', (
