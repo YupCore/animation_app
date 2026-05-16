@@ -45,6 +45,8 @@ class TopMenuController {
     }
 
     switch (action) {
+      case TopMenuActionId.newProject:
+        _ref.read(projectStartupControllerProvider.notifier).openCreateWindow();
       case TopMenuActionId.openProject:
         await _loadWithDialog();
       case TopMenuActionId.saveProject:
@@ -52,7 +54,9 @@ class TopMenuController {
       case TopMenuActionId.saveProjectAs:
         await _saveAsWithDialog();
       case TopMenuActionId.projectSettings:
-        return;
+        _ref
+            .read(projectStartupControllerProvider.notifier)
+            .openSettingsWindow();
       case TopMenuActionId.toggleToolsPanel:
         _ref
             .read(editorDockControllerProvider.notifier)

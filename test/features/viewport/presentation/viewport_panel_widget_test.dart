@@ -33,4 +33,53 @@ void main() {
 
     expect(listener.behavior, HitTestBehavior.opaque);
   });
+
+  testWidgets(
+    'no-project viewport shows startup actions without overlay card',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(tester, projectReady: false, initialized: true);
+
+      expect(
+        find.byKey(const ValueKey('viewport-empty-project-actions')),
+        findsOneWidget,
+      );
+      expect(find.text('Open Project'), findsOneWidget);
+      expect(find.text('New Project'), findsOneWidget);
+      expect(find.text('New Project from footage'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('project-startup-overlay')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('new project viewport action opens floating project window', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(tester, projectReady: false, initialized: true);
+
+    await tester.tap(find.byKey(const ValueKey('viewport-new-project')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('project-floating-window')),
+      findsOneWidget,
+    );
+    expect(find.text('New Project'), findsWidgets);
+    expect(find.text('Create'), findsOneWidget);
+  });
+
+  testWidgets('disabled footage action does not open project window', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(tester, projectReady: false, initialized: true);
+
+    await tester.tap(
+      find.byKey(const ValueKey('viewport-new-project-from-footage')),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('project-floating-window')), findsNothing);
+  });
 }

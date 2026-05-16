@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -246,21 +248,167 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               child: ClipRect(
                 child: Stack(
                   children: [
-                    Positioned(
-                      left: metrics.canvasRect.left,
-                      top: metrics.canvasRect.top,
-                      width: metrics.canvasRect.width,
-                      height: metrics.canvasRect.height,
-                      child: textureId != -1
-                          ? Texture(textureId: textureId)
-                          : const SizedBox.expand(),
-                    ),
+                    if (projectReady)
+                      Positioned(
+                        left: metrics.canvasRect.left,
+                        top: metrics.canvasRect.top,
+                        width: metrics.canvasRect.width,
+                        height: metrics.canvasRect.height,
+                        child: textureId != -1
+                            ? Texture(textureId: textureId)
+                            : const SizedBox.expand(),
+                      )
+                    else
+                      _ViewportEmptyProjectActions(
+                        engineInitialized: engineInitialized,
+                        busy: ref.watch(
+                          projectStartupControllerProvider.select(
+                            (state) => state.busy,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _ViewportEmptyProjectActions extends ConsumerWidget {
+  const _ViewportEmptyProjectActions({
+    required this.engineInitialized,
+    required this.busy,
+  });
+
+  final bool engineInitialized;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final enabled = engineInitialized && !busy;
+    return Positioned.fill(
+      key: const ValueKey('viewport-empty-project-actions'),
+      child: ColoredBox(
+        color: Color.lerp(colors.viewport, colors.primary, 0.08)!,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 660),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppDims.panelPadLg,
+              runSpacing: AppDims.panelPadLg,
+              children: [
+                _ViewportProjectActionTile(
+                  key: const ValueKey('viewport-open-project'),
+                  icon: Icons.folder_open,
+                  label: 'Open Project',
+                  enabled: enabled,
+                  onPressed: () {
+                    unawaited(
+                      ref
+                          .read(projectStartupControllerProvider.notifier)
+                          .openProjectWithDialog(),
+                    );
+                  },
+                ),
+                _ViewportProjectActionTile(
+                  key: const ValueKey('viewport-new-project'),
+                  icon: Icons.add_box_outlined,
+                  label: 'New Project',
+                  enabled: enabled,
+                  onPressed: () {
+                    ref
+                        .read(projectStartupControllerProvider.notifier)
+                        .openCreateWindow();
+                  },
+                ),
+                const _ViewportProjectActionTile(
+                  key: ValueKey('viewport-new-project-from-footage'),
+                  icon: Icons.movie_filter_outlined,
+                  label: 'New Project from footage',
+                  enabled: false,
+                  onPressed: null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ViewportProjectActionTile extends StatelessWidget {
+  const _ViewportProjectActionTile({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    required this.onPressed,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final background = enabled
+        ? Color.lerp(
+            colors.editorControlSurfaceRaised,
+            colors.foreground,
+            0.04,
+          )!
+        : colors.editorControlSurface.withValues(alpha: 0.44);
+    final border = enabled
+        ? colors.editorControlBorderStrong.withValues(alpha: 0.82)
+        : colors.editorControlBorder.withValues(alpha: 0.38);
+    final foreground = enabled
+        ? colors.foreground
+        : colors.mutedForeground.withValues(alpha: 0.62);
+    return GestureDetector(
+      onTap: enabled ? onPressed : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          border: Border.all(color: border),
+          borderRadius: BorderRadius.circular(AppDims.radius),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: colors.background.withValues(alpha: 0.22),
+                    blurRadius: 14,
+                    offset: const Offset(0, 7),
+                  ),
+                ]
+              : null,
+        ),
+        child: SizedBox(
+          width: 172,
+          height: 88,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: AppDims.gapSm,
+            children: [
+              Icon(icon, size: 23, color: foreground),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppDims.gapMd),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: foreground),
+                ).small(),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

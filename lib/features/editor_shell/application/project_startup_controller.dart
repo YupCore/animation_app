@@ -12,6 +12,27 @@ class ProjectStartupController extends _$ProjectStartupController {
   @override
   ProjectStartupState build() => const ProjectStartupState();
 
+  void openCreateWindow() {
+    state = state.copyWith(
+      activeWindow: () => ProjectWindowKind.create,
+      errorMessage: () => null,
+    );
+  }
+
+  void openSettingsWindow() {
+    state = state.copyWith(
+      activeWindow: () => ProjectWindowKind.settings,
+      errorMessage: () => null,
+    );
+  }
+
+  void closeProjectWindow() {
+    if (state.busy) {
+      return;
+    }
+    state = state.copyWith(activeWindow: () => null, errorMessage: () => null);
+  }
+
   void clearError() {
     if (state.errorMessage == null) {
       return;
@@ -23,7 +44,7 @@ class ProjectStartupController extends _$ProjectStartupController {
     if (state.busy) {
       return;
     }
-    state = const ProjectStartupState(busy: true);
+    state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref.read(engineServiceProvider.notifier).createProject(settings);
       final appliedSettings =
@@ -31,9 +52,13 @@ class ProjectStartupController extends _$ProjectStartupController {
       ref
           .read(viewportPanelControllerProvider.notifier)
           .applyProjectSettings(appliedSettings);
-      state = const ProjectStartupState();
+      state = state.copyWith(
+        busy: false,
+        activeWindow: () => null,
+        errorMessage: () => null,
+      );
     } catch (error) {
-      state = ProjectStartupState(errorMessage: error.toString());
+      state = state.copyWith(busy: false, errorMessage: () => error.toString());
       rethrow;
     }
   }
@@ -42,7 +67,7 @@ class ProjectStartupController extends _$ProjectStartupController {
     if (state.busy) {
       return;
     }
-    state = const ProjectStartupState(busy: true);
+    state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -52,9 +77,13 @@ class ProjectStartupController extends _$ProjectStartupController {
       ref
           .read(viewportPanelControllerProvider.notifier)
           .applyProjectSettings(appliedSettings);
-      state = const ProjectStartupState();
+      state = state.copyWith(
+        busy: false,
+        activeWindow: () => null,
+        errorMessage: () => null,
+      );
     } catch (error) {
-      state = ProjectStartupState(errorMessage: error.toString());
+      state = state.copyWith(busy: false, errorMessage: () => error.toString());
       rethrow;
     }
   }
@@ -70,7 +99,7 @@ class ProjectStartupController extends _$ProjectStartupController {
       return;
     }
 
-    state = const ProjectStartupState(busy: true);
+    state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref.read(engineServiceProvider.notifier).load(path);
       final settings = ref.read(engineServiceProvider).projectSettings;
@@ -79,9 +108,13 @@ class ProjectStartupController extends _$ProjectStartupController {
             .read(viewportPanelControllerProvider.notifier)
             .applyProjectSettings(settings);
       }
-      state = const ProjectStartupState();
+      state = state.copyWith(
+        busy: false,
+        activeWindow: () => null,
+        errorMessage: () => null,
+      );
     } catch (error) {
-      state = ProjectStartupState(errorMessage: error.toString());
+      state = state.copyWith(busy: false, errorMessage: () => error.toString());
       rethrow;
     }
   }

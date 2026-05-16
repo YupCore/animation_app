@@ -1,7 +1,9 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
+import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -112,6 +114,40 @@ void main() {
     expect(engine.loadedPaths, <String>['D:/projects/open.animproj']);
   });
 
+  test('new project action opens create project window', () async {
+    final engine = _FakeEngineService(initialized: true, projectReady: true);
+    final container = ProviderContainer(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.newProject);
+
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      ProjectWindowKind.create,
+    );
+  });
+
+  test('project settings action opens settings project window', () async {
+    final engine = _FakeEngineService(initialized: true, projectReady: true);
+    final container = ProviderContainer(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.projectSettings);
+
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      ProjectWindowKind.settings,
+    );
+  });
+
   test('cancelled pickers do not call engine', () async {
     final engine = _FakeEngineService(initialized: true, projectReady: true);
     final dialogs = _FakeProjectFileDialogClient(
@@ -152,6 +188,7 @@ void main() {
 
       final controller = container.read(topMenuControllerProvider);
       expect(controller.isActionEnabled(TopMenuActionId.openProject), isFalse);
+      expect(controller.isActionEnabled(TopMenuActionId.newProject), isFalse);
       expect(controller.isActionEnabled(TopMenuActionId.saveProject), isFalse);
       expect(
         controller.isActionEnabled(TopMenuActionId.saveProjectAs),
@@ -163,6 +200,7 @@ void main() {
       );
 
       await controller.run(TopMenuActionId.openProject);
+      await controller.run(TopMenuActionId.newProject);
       await controller.run(TopMenuActionId.saveProject);
       await controller.run(TopMenuActionId.saveProjectAs);
       await controller.run(TopMenuActionId.projectSettings);

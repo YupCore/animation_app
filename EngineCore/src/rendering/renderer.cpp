@@ -62,6 +62,9 @@ namespace AnimationAPP
 
     bool Renderer::render()
     {
+        if (!m_hasActiveProject) {
+            return false;
+        }
         if (!ensureActivePaintLayerRuntime()) {
             ENGINE_LOG_ERROR("Renderer::render - active raster runtime unavailable");
             return false;
@@ -120,6 +123,11 @@ namespace AnimationAPP
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
         return true;
+    }
+
+    bool Renderer::hasActiveProject() const
+    {
+        return m_hasActiveProject;
     }
 
     void Renderer::recreateImGuiResources()
@@ -337,6 +345,9 @@ namespace AnimationAPP
 
     bool Renderer::needsContinuousRendering() const
     {
+        if (!m_hasActiveProject) {
+            return false;
+        }
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         if (!active_canvas) {
             return false;
@@ -507,6 +518,7 @@ namespace AnimationAPP
         m_rasterLayerRuntimes = std::move(runtimes);
         m_paintEditSession.reset();
         m_frameDirty = true;
+        m_hasActiveProject = true;
         m_frameCache.invalidateAll();
         return true;
     }
@@ -786,6 +798,7 @@ namespace AnimationAPP
 
         m_frameCache.invalidateAll();
         m_frameDirty = true;
+        m_hasActiveProject = true;
         return true;
     }
 
@@ -857,6 +870,9 @@ namespace AnimationAPP
 
     bool Renderer::handlePointer(const EnginePointerEvent& event)
     {
+        if (!m_hasActiveProject) {
+            return false;
+        }
         if (!routePointerToActiveRasterLayer(event)) {
             ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to active raster layer");
             return false;

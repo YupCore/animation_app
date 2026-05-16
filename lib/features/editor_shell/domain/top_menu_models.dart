@@ -22,6 +22,7 @@ class TopMenuItem {
 }
 
 enum TopMenuActionId {
+  newProject,
   openProject,
   saveProject,
   saveProjectAs,
@@ -41,6 +42,7 @@ bool isTopMenuActionEnabled(
   required bool projectReady,
 }) {
   switch (action) {
+    case TopMenuActionId.newProject:
     case TopMenuActionId.openProject:
       return engineInitialized;
     case TopMenuActionId.saveProject:
@@ -66,6 +68,15 @@ List<TopMenuGroup> buildTopMenuGroups({
     TopMenuGroup(
       label: 'File',
       items: [
+        TopMenuItem(
+          action: TopMenuActionId.newProject,
+          label: 'New Project...',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.newProject,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+          ),
+        ),
         TopMenuItem(
           action: TopMenuActionId.openProject,
           label: 'Open...',

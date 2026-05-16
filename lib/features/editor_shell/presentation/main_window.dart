@@ -2,9 +2,8 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_scale.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_shell.dart';
-import 'package:animation_app/features/editor_shell/presentation/project_startup_overlay.dart';
+import 'package:animation_app/features/editor_shell/presentation/project_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
-import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -14,9 +13,6 @@ class MainWindow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
-    final projectReady = ref.watch(
-      engineServiceProvider.select((state) => state.projectReady),
-    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -28,7 +24,7 @@ class MainWindow extends ConsumerWidget {
               child: Stack(
                 children: [
                   const DockedEditorShell(),
-                  if (!projectReady) const ProjectStartupOverlay(),
+                  const ProjectWindowHost(),
                 ],
               ),
             ),

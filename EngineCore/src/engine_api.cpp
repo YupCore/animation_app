@@ -466,6 +466,10 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.width = renderer->getViewportWidth();
     info.height = renderer->getViewportHeight();
 
+    if (!renderer->hasActiveProject()) {
+        return info;
+    }
+
     const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(

@@ -6,9 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
-Override readyEngineServiceOverride({bool projectReady = true}) {
+Override readyEngineServiceOverride({
+  bool projectReady = true,
+  bool initialized = false,
+}) {
   return engineServiceProvider.overrideWith(
-    () => _HarnessEngineService(projectReady: projectReady),
+    () => _HarnessEngineService(
+      projectReady: projectReady,
+      initialized: initialized,
+    ),
   );
 }
 
@@ -16,10 +22,16 @@ Future<void> pumpAnimationApp(
   WidgetTester tester, {
   ProviderContainer? container,
   bool projectReady = true,
+  bool initialized = false,
 }) async {
   final Widget root = container == null
       ? ProviderScope(
-          overrides: [readyEngineServiceOverride(projectReady: projectReady)],
+          overrides: [
+            readyEngineServiceOverride(
+              projectReady: projectReady,
+              initialized: initialized,
+            ),
+          ],
           child: const AnimationApp(),
         )
       : UncontrolledProviderScope(
@@ -32,14 +44,18 @@ Future<void> pumpAnimationApp(
 }
 
 class _HarnessEngineService extends EngineService {
-  _HarnessEngineService({required this.projectReady});
+  _HarnessEngineService({
+    required this.projectReady,
+    required this.initialized,
+  });
 
   final bool projectReady;
+  final bool initialized;
 
   @override
   EngineState build() => EngineState(
-    initialized: false,
-    textureId: -1,
+    initialized: initialized,
+    textureId: initialized ? 1 : -1,
     projectSettings: projectReady
         ? const EngineProjectSettings.defaults()
         : null,

@@ -143,6 +143,7 @@ class ProjectSettingsForm extends StatefulWidget {
 }
 
 class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
+  late final ScrollController _scrollController;
   late final TextEditingController _widthController;
   late final TextEditingController _heightController;
   late final TextEditingController _fpsController;
@@ -154,6 +155,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
   @override
   void initState() {
     super.initState();
+    _scrollController = ScrollController();
     _widthController = TextEditingController();
     _heightController = TextEditingController();
     _fpsController = TextEditingController();
@@ -172,6 +174,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _widthController.dispose();
     _heightController.dispose();
     _fpsController.dispose();
@@ -191,55 +194,81 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDims.panelPadMd,
       children: [
-        if (widget.showPresets)
-          _PresetSelect(
-            selectedPresetId: _selectedPresetId,
-            onChanged: _applyPreset,
-          ),
-        _SummaryStrip(settings: draftSettings),
-        _SectionSurface(
-          title: 'Format',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppDims.gapMd,
-            children: [
-              _ProjectNumberField(
-                key: const ValueKey('project-width-field'),
-                label: 'Width',
-                suffix: 'px',
-                controller: _widthController,
-                onEdited: _markCustom,
+        Flexible(
+          child: Scrollbar(
+            controller: _scrollController,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.only(
+                right: AppDims.panelPadMd,
+                bottom: AppDims.panelPadMd,
               ),
-              _ProjectNumberField(
-                key: const ValueKey('project-height-field'),
-                label: 'Height',
-                suffix: 'px',
-                controller: _heightController,
-                onEdited: _markCustom,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppDims.panelPadMd,
+                children: [
+                  if (widget.showPresets)
+                    _PresetSelect(
+                      selectedPresetId: _selectedPresetId,
+                      onChanged: _applyPreset,
+                    ),
+                  _SummaryStrip(settings: draftSettings),
+                  _SectionSurface(
+                    title: 'Format',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppDims.gapMd,
+                      children: [
+                        _ProjectNumberField(
+                          key: const ValueKey('project-width-field'),
+                          label: 'Width',
+                          suffix: 'px',
+                          controller: _widthController,
+                          onEdited: _markCustom,
+                        ),
+                        _ProjectNumberField(
+                          key: const ValueKey('project-height-field'),
+                          label: 'Height',
+                          suffix: 'px',
+                          controller: _heightController,
+                          onEdited: _markCustom,
+                        ),
+                        _ProjectNumberField(
+                          key: const ValueKey('project-fps-field'),
+                          label: 'Frame rate',
+                          suffix: 'fps',
+                          controller: _fpsController,
+                          onEdited: _markCustom,
+                        ),
+                        _ProjectNumberField(
+                          key: const ValueKey('project-duration-field'),
+                          label: 'Duration',
+                          suffix: 'H:MM:SS:FF',
+                          suffixWidth: 74,
+                          controller: _durationController,
+                          keyboardType: TextInputType.datetime,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9:]'),
+                            ),
+                          ],
+                          onEdited: _markCustom,
+                        ),
+                      ],
+                    ),
+                  ),
+                  _SectionSurface(
+                    title: 'Background',
+                    child: _ProjectBackgroundPicker(
+                      color: _backgroundColor,
+                      onChanging: _setBackgroundColor,
+                      onChanged: _setBackgroundColor,
+                    ),
+                  ),
+                ],
               ),
-              _ProjectNumberField(
-                key: const ValueKey('project-fps-field'),
-                label: 'Frame rate',
-                suffix: 'fps',
-                controller: _fpsController,
-                onEdited: _markCustom,
-              ),
-              _ProjectNumberField(
-                key: const ValueKey('project-duration-field'),
-                label: 'Duration',
-                suffix: 'frames',
-                controller: _durationController,
-                onEdited: _markCustom,
-              ),
-            ],
-          ),
-        ),
-        _SectionSurface(
-          title: 'Background',
-          child: _ProjectBackgroundPicker(
-            color: _backgroundColor,
-            onChanging: _setBackgroundColor,
-            onChanged: _setBackgroundColor,
+            ),
           ),
         ),
         if (errorMessage != null)
@@ -284,7 +313,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     _widthController.text = settings.width.toString();
     _heightController.text = settings.height.toString();
     _fpsController.text = settings.fpsNumerator.toString();
-    _durationController.text = settings.durationFrames.toString();
+    _durationController.text = _formatDurationTimecode(settings);
     _backgroundColor = _colorFromSettings(settings);
     _selectedPresetId = _presetForSettings(settings) ?? _customPresetId;
   }
@@ -299,7 +328,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
       _widthController.text = settings.width.toString();
       _heightController.text = settings.height.toString();
       _fpsController.text = settings.fpsNumerator.toString();
-      _durationController.text = settings.durationFrames.toString();
+      _durationController.text = _formatDurationTimecode(settings);
       _backgroundColor = _colorFromSettings(settings);
       _selectedPresetId = presetId;
       _draftError = null;
@@ -332,11 +361,20 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     final width = _readPositiveInt(_widthController.text);
     final height = _readPositiveInt(_heightController.text);
     final fps = _readPositiveInt(_fpsController.text);
-    final duration = _readPositiveInt(_durationController.text);
-    if (width == null || height == null || fps == null || duration == null) {
+    if (width == null || height == null || fps == null) {
       if (showError) {
         setState(() {
           _draftError = 'Use positive whole numbers for format settings.';
+        });
+      }
+      return null;
+    }
+    final duration = _parseDurationTimecode(_durationController.text, fps);
+    if (duration == null) {
+      if (showError) {
+        setState(() {
+          _draftError =
+              'Use duration as H:MM:SS:FF with frames below the frame rate.';
         });
       }
       return null;
@@ -502,6 +540,9 @@ class _ProjectNumberField extends StatelessWidget {
     required this.suffix,
     required this.controller,
     required this.onEdited,
+    this.inputFormatters,
+    this.keyboardType = TextInputType.number,
+    this.suffixWidth = 48,
     super.key,
   });
 
@@ -509,6 +550,9 @@ class _ProjectNumberField extends StatelessWidget {
   final String suffix;
   final TextEditingController controller;
   final VoidCallback onEdited;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextInputType keyboardType;
+  final double suffixWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -523,12 +567,13 @@ class _ProjectNumberField extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                keyboardType: TextInputType.number,
+                inputFormatters:
+                    inputFormatters ?? [FilteringTextInputFormatter.digitsOnly],
+                keyboardType: keyboardType,
                 onChanged: (_) => onEdited(),
               ),
             ),
-            SizedBox(width: 48, child: Text(suffix).xSmall.muted),
+            SizedBox(width: suffixWidth, child: Text(suffix).xSmall.muted),
           ],
         ),
       ],
@@ -549,20 +594,37 @@ class _ProjectBackgroundPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppDims.panelPadMd,
-      children: [
-        _ColorPreview(color: color),
-        Align(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final picker = Align(
           alignment: Alignment.centerLeft,
           child: ColorPickerPanel(
             value: color,
             onChanging: onChanging,
             onChanged: onChanged,
           ),
-        ),
-      ],
+        );
+        if (constraints.maxWidth >= 560) {
+          return Row(
+            key: const ValueKey('project-background-picker-horizontal'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppDims.panelPadLg,
+            children: [
+              _ColorPreview(color: color),
+              Expanded(child: picker),
+            ],
+          );
+        }
+        return Column(
+          key: const ValueKey('project-background-picker-vertical'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppDims.panelPadMd,
+          children: [
+            _ColorPreview(color: color),
+            picker,
+          ],
+        );
+      },
     );
   }
 }
@@ -688,8 +750,51 @@ String _formatFps(EngineProjectSettings settings) {
 }
 
 String _formatDuration(EngineProjectSettings settings) {
-  final seconds = settings.durationFrames / settings.framesPerSecond;
-  return '${settings.durationFrames} frames, ${seconds.toStringAsFixed(1)} sec';
+  return _formatDurationTimecode(settings);
+}
+
+String _formatDurationTimecode(EngineProjectSettings settings) {
+  final fps = settings.framesPerSecond.round().clamp(1, 999);
+  final totalFrames = settings.durationFrames;
+  final totalSeconds = totalFrames ~/ fps;
+  final frame = totalFrames % fps;
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds ~/ 60) % 60;
+  final seconds = totalSeconds % 60;
+
+  String twoDigits(int value) => value.toString().padLeft(2, '0');
+  return '$hours:${twoDigits(minutes)}:${twoDigits(seconds)}:'
+      '${twoDigits(frame)}';
+}
+
+int? _parseDurationTimecode(String raw, int fps) {
+  if (fps <= 0) {
+    return null;
+  }
+  final parts = raw.trim().split(':');
+  if (parts.length != 4) {
+    return null;
+  }
+  final hours = int.tryParse(parts[0]);
+  final minutes = int.tryParse(parts[1]);
+  final seconds = int.tryParse(parts[2]);
+  final frame = int.tryParse(parts[3]);
+  if (hours == null ||
+      minutes == null ||
+      seconds == null ||
+      frame == null ||
+      hours < 0 ||
+      minutes < 0 ||
+      minutes > 59 ||
+      seconds < 0 ||
+      seconds > 59 ||
+      frame < 0 ||
+      frame >= fps) {
+    return null;
+  }
+
+  final totalFrames = ((hours * 3600) + (minutes * 60) + seconds) * fps + frame;
+  return totalFrames > 0 ? totalFrames : null;
 }
 
 ColorDerivative _colorFromSettings(EngineProjectSettings settings) {

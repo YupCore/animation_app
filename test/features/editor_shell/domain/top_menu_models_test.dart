@@ -44,6 +44,7 @@ void main() {
       }
     }
 
+    expect(actionStates[TopMenuActionId.newProject], isFalse);
     expect(actionStates[TopMenuActionId.openProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
@@ -74,6 +75,7 @@ void main() {
       }
     }
 
+    expect(actionStates[TopMenuActionId.newProject], isTrue);
     expect(actionStates[TopMenuActionId.openProject], isTrue);
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);

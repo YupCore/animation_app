@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -7,6 +8,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('project window state allows one active create or settings window', () {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      projectStartupControllerProvider.notifier,
+    );
+
+    controller.openCreateWindow();
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      ProjectWindowKind.create,
+    );
+
+    controller.openSettingsWindow();
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      ProjectWindowKind.settings,
+    );
+
+    controller.closeProjectWindow();
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      isNull,
+    );
+  });
+
   test(
     'createProject updates engine and viewport after native success',
     () async {

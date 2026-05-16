@@ -59,4 +59,126 @@ void main() {
     expect(submitted, isNotNull);
     expect(submitted!.backgroundA, closeTo(128 / 255.0, 0.001));
   });
+
+  testWidgets('project settings form submits timecode as frames', (
+    tester,
+  ) async {
+    EngineProjectSettings? submitted;
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 720,
+            height: 620,
+            child: ProjectSettingsForm(
+              initialSettings: const EngineProjectSettings(
+                width: 1920,
+                height: 1080,
+                fpsNumerator: 24,
+                fpsDenominator: 1,
+                durationFrames: 240,
+                backgroundR: 0.0,
+                backgroundG: 0.0,
+                backgroundB: 0.0,
+                backgroundA: 1.0,
+              ),
+              submitLabel: 'Create',
+              onCancel: () {},
+              onSubmit: (settings) async {
+                submitted = settings;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final durationInput = find.descendant(
+      of: find.byKey(const ValueKey('project-duration-field')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(durationInput, '0:00:10:12');
+    await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isNotNull);
+    expect(submitted!.durationFrames, 252);
+  });
+
+  testWidgets('project settings form rejects invalid timecode frame', (
+    tester,
+  ) async {
+    EngineProjectSettings? submitted;
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 720,
+            height: 620,
+            child: ProjectSettingsForm(
+              initialSettings: const EngineProjectSettings(
+                width: 1920,
+                height: 1080,
+                fpsNumerator: 24,
+                fpsDenominator: 1,
+                durationFrames: 240,
+                backgroundR: 0.0,
+                backgroundG: 0.0,
+                backgroundB: 0.0,
+                backgroundA: 1.0,
+              ),
+              submitLabel: 'Create',
+              onCancel: () {},
+              onSubmit: (settings) async {
+                submitted = settings;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final durationInput = find.descendant(
+      of: find.byKey(const ValueKey('project-duration-field')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(durationInput, '0:00:10:24');
+    await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isNull);
+    expect(find.textContaining('frames below the frame rate'), findsOneWidget);
+  });
+
+  testWidgets('background picker row lays out horizontally at desktop width', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 720,
+            height: 620,
+            child: ProjectSettingsForm(
+              initialSettings: const EngineProjectSettings.defaults(),
+              submitLabel: 'Apply',
+              onCancel: () {},
+              onSubmit: (_) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('project-background-picker-horizontal')),
+      findsOneWidget,
+    );
+    expect(find.byType(ColorPickerPanel), findsOneWidget);
+  });
 }

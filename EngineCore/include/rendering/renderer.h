@@ -31,6 +31,7 @@ public:
     void shutdown();
 
     bool render();
+    bool hasActiveProject() const;
 
     void setClearColor(float r, float g, float b, float a);
     void clear();
@@ -98,6 +99,7 @@ private:
 
     PaintEditSession m_paintEditSession;
     bool  m_frameDirty      = false;
+    bool m_hasActiveProject = false;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();

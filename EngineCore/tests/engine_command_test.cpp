@@ -208,6 +208,31 @@ TEST_F(EngineCommandFixture, BrushSettingsCommandsUseActivePaintRuntime) {
     EXPECT_FLOAT_EQ(decoded.color.w, 1.0f);
 }
 
+TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {
+    create_engine();
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EngineFrameInfo initial =
+        engine_render_frame(m_handle, 0u, pixels.data(), 0);
+    EXPECT_EQ(initial.width, 32);
+    EXPECT_EQ(initial.height, 32);
+    EXPECT_EQ(initial.rendered, 0);
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineFrameInfo after_create =
+        engine_render_frame(m_handle, 0u, pixels.data(), 0);
+    EXPECT_EQ(after_create.width, 32);
+    EXPECT_EQ(after_create.height, 32);
+    EXPECT_EQ(after_create.rendered, 1);
+}
+
 TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesCurrentDocument) {
     create_engine();
 

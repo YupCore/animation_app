@@ -2,11 +2,8 @@ import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
-import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
-import 'package:animation_app/features/editor_shell/presentation/project_settings_dialog.dart';
-import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
@@ -134,23 +131,6 @@ class TopPanel extends ConsumerWidget {
       trailing: trailing,
       onPressed: item.enabled && action != null
           ? (ctx) {
-              if (action == TopMenuActionId.projectSettings) {
-                final settings = ref
-                    .read(engineServiceProvider)
-                    .projectSettings;
-                if (settings == null) {
-                  return;
-                }
-                ref
-                    .read(projectStartupControllerProvider.notifier)
-                    .clearError();
-                showDialog<void>(
-                  context: context,
-                  builder: (context) =>
-                      ProjectSettingsDialog(initialSettings: settings),
-                );
-                return;
-              }
               unawaited(actions.run(action));
             }
           : null,
