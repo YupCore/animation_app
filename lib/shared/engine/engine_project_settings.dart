@@ -19,10 +19,10 @@ class EngineProjectSettings {
       fpsNumerator = 60,
       fpsDenominator = 1,
       durationFrames = 600,
-      backgroundR = 0.0,
-      backgroundG = 0.0,
-      backgroundB = 0.0,
-      backgroundA = 0.0;
+      backgroundR = 1.0,
+      backgroundG = 1.0,
+      backgroundB = 1.0,
+      backgroundA = 1.0;
 
   final int width;
   final int height;

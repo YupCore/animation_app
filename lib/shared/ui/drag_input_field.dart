@@ -16,6 +16,11 @@ class DragInputField extends StatefulWidget {
     this.keyboardType,
     this.inputFormatters,
     this.fieldKey,
+    this.filled,
+    this.border,
+    this.borderRadius,
+    this.padding,
+    this.style,
     super.key,
   });
 
@@ -30,6 +35,11 @@ class DragInputField extends StatefulWidget {
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
   final Key? fieldKey;
+  final bool? filled;
+  final Border? border;
+  final BorderRadius? borderRadius;
+  final EdgeInsetsGeometry? padding;
+  final TextStyle? style;
 
   @override
   State<DragInputField> createState() => _DragInputFieldState();
@@ -69,6 +79,11 @@ class _DragInputFieldState extends State<DragInputField> {
         child: TextField(
           key: widget.fieldKey,
           controller: widget.controller,
+          filled: widget.filled,
+          border: widget.border,
+          borderRadius: widget.borderRadius,
+          padding: widget.padding,
+          style: widget.style,
           keyboardType:
               widget.keyboardType ??
               (widget.wholeNumbers

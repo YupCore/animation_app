@@ -17,7 +17,7 @@ struct ProjectSettings {
   std::uint32_t fps_num = 60u;
   std::uint32_t fps_den = 1u;
   std::uint32_t duration_frames = 600u;
-  std::array<float, 4> bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+  std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {

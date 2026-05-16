@@ -13,6 +13,14 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  test('project settings defaults use opaque white background', () {
+    expect(
+      const EngineProjectSettings.defaults()
+          .toMethodChannelPayload()['backgroundRgba'],
+      <double>[1.0, 1.0, 1.0, 1.0],
+    );
+  });
+
   setUp(() {
     messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
       if (call.method == 'getApplicationDocumentsPath' ||

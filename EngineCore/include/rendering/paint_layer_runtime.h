@@ -55,7 +55,7 @@ public:
     /**
      * @brief Clear PaintLayerRuntime to specified color
      */
-    void clear(float r = 1.0f, float g = 1.0f, float b = 1.0f, float a = 1.0f);
+    void clear(float r = 0.0f, float g = 0.0f, float b = 0.0f, float a = 0.0f);
 
 	// Resets all buffers and stroke data, call in @endStroke after finishing a stroke
     void resetStroke();

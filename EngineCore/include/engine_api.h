@@ -132,10 +132,10 @@ static inline EngineProjectCreateParams engine_project_create_params_defaults_v1
     params.fps_numerator = 60u;
     params.fps_denominator = 1u;
     params.duration_frames = 600u;
-    params.background_rgba[0] = 0.0f;
-    params.background_rgba[1] = 0.0f;
-    params.background_rgba[2] = 0.0f;
-    params.background_rgba[3] = 0.0f;
+    params.background_rgba[0] = 1.0f;
+    params.background_rgba[1] = 1.0f;
+    params.background_rgba[2] = 1.0f;
+    params.background_rgba[3] = 1.0f;
     return params;
 }
 

@@ -105,8 +105,8 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
     }
 
     resized_targets.scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
-    resized_targets.buffer_a->clear(1.0f, 1.0f, 1.0f, 1.0f);
-    resized_targets.buffer_b->clear(1.0f, 1.0f, 1.0f, 1.0f);
+    resized_targets.buffer_a->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    resized_targets.buffer_b->clear(0.0f, 0.0f, 0.0f, 0.0f);
 
     if (old_display && old_display->isValid()) {
         old_display->bind(false, GL_READ_FRAMEBUFFER);

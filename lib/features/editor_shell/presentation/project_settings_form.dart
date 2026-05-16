@@ -7,6 +7,7 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
+import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -33,9 +34,9 @@ const _compositionPresets =
           fpsNumerator: 24,
           fpsDenominator: 1,
           durationFrames: 240,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
           backgroundA: 1.0,
         ),
       ),
@@ -49,9 +50,9 @@ const _compositionPresets =
           fpsNumerator: 30,
           fpsDenominator: 1,
           durationFrames: 300,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
           backgroundA: 1.0,
         ),
       ),
@@ -65,9 +66,9 @@ const _compositionPresets =
           fpsNumerator: 60,
           fpsDenominator: 1,
           durationFrames: 600,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
           backgroundA: 1.0,
         ),
       ),
@@ -81,9 +82,9 @@ const _compositionPresets =
           fpsNumerator: 30,
           fpsDenominator: 1,
           durationFrames: 300,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
           backgroundA: 1.0,
         ),
       ),
@@ -97,9 +98,9 @@ const _compositionPresets =
           fpsNumerator: 24,
           fpsDenominator: 1,
           durationFrames: 240,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
           backgroundA: 1.0,
         ),
       ),
@@ -113,9 +114,9 @@ const _compositionPresets =
           fpsNumerator: 30,
           fpsDenominator: 1,
           durationFrames: 300,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
           backgroundA: 1.0,
         ),
       ),
@@ -474,6 +475,7 @@ class _ProjectTextInput extends StatelessWidget {
     this.inputFormatters,
     this.keyboardType = TextInputType.text,
     this.monospace = false,
+    this.draggable = false,
   });
 
   final TextEditingController controller;
@@ -482,31 +484,52 @@ class _ProjectTextInput extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextInputType keyboardType;
   final bool monospace;
+  final bool draggable;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final suffix = this.suffix;
+    final textStyle = TextStyle(
+      color: colors.foreground,
+      fontSize: 12,
+      fontFamily: monospace ? 'monospace' : null,
+    );
+    final padding = EdgeInsets.fromLTRB(8, 5, suffix == null ? 8 : 34, 5);
+    final border = Border.all(color: colors.editorControlBorder);
+    final borderRadius = BorderRadius.circular(AppDims.radiusSm);
+    final field = draggable
+        ? DragInputField(
+            controller: controller,
+            onChanged: (_) => onEdited(),
+            min: 1,
+            step: 1,
+            wholeNumbers: true,
+            filled: true,
+            border: border,
+            borderRadius: borderRadius,
+            padding: padding,
+            inputFormatters: inputFormatters,
+            keyboardType: keyboardType,
+            style: textStyle,
+          )
+        : TextField(
+            controller: controller,
+            filled: true,
+            border: border,
+            borderRadius: borderRadius,
+            padding: padding,
+            inputFormatters: inputFormatters,
+            keyboardType: keyboardType,
+            style: textStyle,
+            onChanged: (_) => onEdited(),
+          );
     return SizedBox(
       height: 28,
       child: Stack(
         alignment: Alignment.centerRight,
         children: [
-          TextField(
-            controller: controller,
-            filled: true,
-            border: Border.all(color: colors.editorControlBorder),
-            borderRadius: BorderRadius.circular(AppDims.radiusSm),
-            padding: EdgeInsets.fromLTRB(8, 5, suffix == null ? 8 : 34, 5),
-            inputFormatters: inputFormatters,
-            keyboardType: keyboardType,
-            style: TextStyle(
-              color: colors.foreground,
-              fontSize: 12,
-              fontFamily: monospace ? 'monospace' : null,
-            ),
-            onChanged: (_) => onEdited(),
-          ),
+          field,
           if (suffix != null)
             Positioned(
               right: 8,
@@ -606,6 +629,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             onEdited: onEdited,
+            draggable: true,
           ),
         ),
         _ProjectFieldRow(
@@ -617,6 +641,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             onEdited: onEdited,
+            draggable: true,
           ),
         ),
         _ProjectFieldRow(
@@ -632,6 +657,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   onEdited: onEdited,
+                  draggable: true,
                 ),
               ),
               _ProjectQuickFpsButtons(
@@ -834,7 +860,11 @@ class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
 
   @override
   void dispose() {
-    unawaited(_pickerOverlayKey.currentState?.close(true) ?? Future.value());
+    final completer = _pickerCompleter;
+    if (completer != null && !completer.isCompleted) {
+      unawaited(_pickerOverlayKey.currentState?.close(true) ?? Future.value());
+    }
+    _pickerCompleter = null;
     super.dispose();
   }
 
@@ -863,9 +893,12 @@ class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
       },
     );
 
+    final completer = _pickerCompleter!;
     unawaited(
-      _pickerCompleter!.animationFuture.then((_) {
-        _pickerCompleter = null;
+      completer.animationFuture.then((_) {
+        if (identical(_pickerCompleter, completer)) {
+          _pickerCompleter = null;
+        }
       }),
     );
   }

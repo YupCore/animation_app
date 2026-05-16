@@ -212,7 +212,7 @@ namespace AnimationAPP {
         createMesh();
         createBrushUBO();
 
-        clear(1.0f, 1.0f, 1.0f, 1.0f);
+        clear();
 
         checkGLError("PaintLayerRuntime::initialize - After resource creation");
 
@@ -1436,7 +1436,7 @@ namespace AnimationAPP {
             GLenum error = glGetError();
             if (error != GL_NO_ERROR) {
                 ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
-                clear(1.0f, 1.0f, 1.0f, 1.0f);
+                clear();
             } else {
                 ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
             }
@@ -1446,7 +1446,7 @@ namespace AnimationAPP {
             } else {
                 ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - No backup available, clearing PaintLayerRuntime");
             }
-            clear(1.0f, 1.0f, 1.0f, 1.0f);
+            clear();
         }
 
         // Reset GL State for brush rendering

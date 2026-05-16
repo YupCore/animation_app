@@ -1615,6 +1615,54 @@ TEST_F(WglOpenGLFixture, PresentShaderEncodesLinearCanvasToSrgb) {
     glDeleteVertexArrays(1, &vao);
 }
 
+TEST_F(WglOpenGLFixture, PresentPassShowsCheckerBehindTransparentOutput) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::PresentPass presentPass;
+    ASSERT_TRUE(presentPass.initialize());
+
+    AnimationAPP::Framebuffer transparentSource;
+    ASSERT_TRUE(transparentSource.create(
+        "present_transparent_source",
+        32,
+        16,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    transparentSource.clear(0.0f, 0.0f, 0.0f, 0.0f);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "present_checker_output",
+        32,
+        16,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    ASSERT_TRUE(presentPass.presentToOutput(transparentSource, output));
+    const std::vector<unsigned char> left =
+        readTexturePixel(output.getColorTexture()->getID(), 4, 4);
+    const std::vector<unsigned char> right =
+        readTexturePixel(output.getColorTexture()->getID(), 20, 4);
+
+    ASSERT_EQ(left.size(), 4u);
+    ASSERT_EQ(right.size(), 4u);
+    EXPECT_EQ(left[3], 255u);
+    EXPECT_EQ(right[3], 255u);
+    EXPECT_NE(left[0], right[0]);
+    EXPECT_NE(left[1], right[1]);
+    EXPECT_NE(left[2], right[2]);
+}
+
 TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -2523,7 +2571,11 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
         for (int y = yBegin; y < yEnd; ++y) {
             for (int x = 0; x < kSize; ++x) {
                 const std::vector<unsigned char> pixel = readTexturePixel(textureId, x, y);
-                if (pixel.size() == 4u && pixel[0] < 96u && pixel[1] < 96u && pixel[2] < 96u) {
+                if (pixel.size() == 4u &&
+                    pixel[3] > 96u &&
+                    pixel[0] < 96u &&
+                    pixel[1] < 96u &&
+                    pixel[2] < 96u) {
                     ++count;
                 }
             }
@@ -3324,6 +3376,45 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
 
     std::error_code ec;
     std::filesystem::remove(import_png, ec);
+}
+
+TEST_F(WglOpenGLFixture, NewProjectBackgroundShowsThroughBlankRasterLayer) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::ProjectSettings settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 48u;
+    settings.bg_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+    ASSERT_TRUE(renderer.render());
+
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    renderer.readPixels(pixels.data(), 0);
+    const std::size_t index =
+        static_cast<std::size_t>(((kSize / 2) * kSize + (kSize / 2)) * 4);
+
+    EXPECT_GT(pixels[index + 0u], 240u);
+    EXPECT_LT(pixels[index + 1u], 16u);
+    EXPECT_LT(pixels[index + 2u], 16u);
+    EXPECT_EQ(pixels[index + 3u], 255u);
 }
 
 TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {

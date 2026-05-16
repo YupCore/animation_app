@@ -13,4 +13,8 @@ TEST(EngineProjectCreateTest, DefaultsProvideVersionedStructContract) {
     EXPECT_GT(params.fps_numerator, 0u);
     EXPECT_GT(params.fps_denominator, 0u);
     EXPECT_GT(params.duration_frames, 0u);
+    EXPECT_FLOAT_EQ(params.background_rgba[0], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[1], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[2], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[3], 1.0f);
 }
