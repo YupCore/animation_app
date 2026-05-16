@@ -107,7 +107,7 @@ public:
         int width,
         int height,
         bool pixels_top_to_bottom);
-    
+
     int applyBrushSettings(const BrushSettings& settings);
 
     // Context backup (Android)

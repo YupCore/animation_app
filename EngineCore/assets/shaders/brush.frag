@@ -224,12 +224,25 @@ vec4 sampleCanvasLinearPremul(vec2 uv) {
     if (c.a <= 1e-5) {
         return vec4(0.0);
     }
-    vec3 straight = clamp(c.rgb / c.a, 0.0, 1.0);
+    vec3 straight = clamp(c.rgb, 0.0, 1.0);
 #if BRUSH_CANVAS_LINEAR
     return vec4(straight * c.a, c.a);
 #else
     return vec4(srgbToLinear(straight) * c.a, c.a);
 #endif
+}
+
+float localBlurDelta(vec2 texelSize, vec3 canvasColor, float canvasAlpha) {
+    vec2 fragUv = gl_FragCoord.xy * texelSize;
+    vec4 center = vec4(canvasColor * canvasAlpha, canvasAlpha);
+    vec4 left = sampleCanvasLinearPremul(fragUv + vec2(-texelSize.x, 0.0));
+    vec4 right = sampleCanvasLinearPremul(fragUv + vec2(texelSize.x, 0.0));
+    vec4 up = sampleCanvasLinearPremul(fragUv + vec2(0.0, texelSize.y));
+    vec4 down = sampleCanvasLinearPremul(fragUv + vec2(0.0, -texelSize.y));
+    vec4 localMin = min(min(left, right), min(up, down));
+    vec4 localMax = max(max(left, right), max(up, down));
+    vec4 localSpan = max(abs(center - localMin), abs(localMax - center));
+    return max(max(localSpan.r, localSpan.g), max(localSpan.b, localSpan.a));
 }
 
 vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
@@ -437,13 +450,14 @@ vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
             canvasColor);
         #endif
 
-    float smudgeStrength = clamp(pickup * colorRate, 0.0, 1.0);
+    float smudgeStrength = pickup;
         #if BRUSH_SMUDGE_MODE == 2
         smudgeStrength *= 0.9;
         #endif
     bool transparentSmudge = vPaintColor.a <= 0.001;
     vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
-    return vec4(mix(smudgeBase, sampled, smudgeStrength), 1.0);
+    vec3 smudged = mix(canvasColor, sampled, smudgeStrength);
+    return vec4(mix(smudged, smudgeBase, colorRate * brushAlpha), 1.0);
     #endif
 #else
     if (uSmudgeMode == 3) {
@@ -499,13 +513,14 @@ vec4 applySmudgeMode(vec3 paintColor, vec3 canvasColor, float coverage) {
             canvasColor);
     }
 
-    float smudgeStrength = clamp(pickup * colorRate, 0.0, 1.0);
+    float smudgeStrength = pickup;
     if (uSmudgeMode == 2) {
         smudgeStrength *= 0.9;
     }
     bool transparentSmudge = vPaintColor.a <= 0.001;
     vec3 smudgeBase = transparentSmudge ? canvasColor : paintColor;
-    return vec4(mix(smudgeBase, sampled, smudgeStrength), 1.0);
+    vec3 smudged = mix(canvasColor, sampled, smudgeStrength);
+    return vec4(mix(smudged, smudgeBase, colorRate * brushAlpha), 1.0);
 #endif
 }
 
@@ -519,7 +534,8 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
     if (max(colorDelta, abs(blurred.a - canvasAlpha)) <= 1e-5) {
         return vec4(canvasColor, 0.0);
     }
-    return vec4(mix(canvasColor, blurred.rgb, strength), blurred.a);
+    float edgeMask = smoothstep(0.002, 0.08, localBlurDelta(uCanvasTexelSize, canvasColor, canvasAlpha));
+    return vec4(mix(canvasColor, blurred.rgb, strength), blurred.a * edgeMask);
 }
 
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {

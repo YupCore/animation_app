@@ -398,7 +398,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         pickup: ParameterSettings(baseValue: 0.9),
         length: ParameterSettings(baseValue: 0.45),
         radius: ParameterSettings(baseValue: 0.5),
-        colorBlend: ParameterSettings(baseValue: 1.0),
+        colorBlend: ParameterSettings(baseValue: 0.0),
       ),
       airbrush: const AirbrushSettings(),
       precision: const PrecisionSettings(antiAliasing: 1.0),

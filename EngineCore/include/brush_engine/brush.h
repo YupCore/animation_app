@@ -372,7 +372,7 @@ struct SmudgeSettings {
       : pickup(0.0f, InputSource::Constant),
         length(0.35f, InputSource::Constant),
         radius(0.45f, InputSource::Constant),
-        colorBlend(1.0f, InputSource::Constant),
+        colorBlend(0.0f, InputSource::Constant),
         transparency(0.0f, InputSource::Constant),
         bucket(0.0f, InputSource::Constant) {}
 
@@ -381,7 +381,7 @@ struct SmudgeSettings {
            std::abs(pickup.baseValue) < 0.001f &&
            std::abs(length.baseValue - 0.35f) < 0.001f &&
            std::abs(radius.baseValue - 0.45f) < 0.001f &&
-           std::abs(colorBlend.baseValue - 1.0f) < 0.001f &&
+           std::abs(colorBlend.baseValue) < 0.001f &&
            std::abs(transparency.baseValue) < 0.001f &&
            std::abs(bucket.baseValue) < 0.001f;
   }

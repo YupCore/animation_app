@@ -325,7 +325,7 @@ class SmudgeSettings {
     this.pickup = const ParameterSettings(baseValue: 0.0),
     this.length = const ParameterSettings(baseValue: 0.35),
     this.radius = const ParameterSettings(baseValue: 0.45),
-    this.colorBlend = const ParameterSettings(baseValue: 1.0),
+    this.colorBlend = const ParameterSettings(baseValue: 0.0),
     this.transparency = const ParameterSettings(baseValue: 0.0),
     this.bucket = const ParameterSettings(baseValue: 0.0),
   });
@@ -402,7 +402,7 @@ class SmudgeSettings {
       pickup: readParameter(map, SmudgeKeys.pickup, fallbackValue: 0.0),
       length: readParameter(map, SmudgeKeys.length, fallbackValue: 0.35),
       radius: readParameter(map, SmudgeKeys.radius, fallbackValue: 0.45),
-      colorBlend: readParameter(map, SmudgeKeys.colorBlend, fallbackValue: 1.0),
+      colorBlend: readParameter(map, SmudgeKeys.colorBlend, fallbackValue: 0.0),
       transparency: readParameter(
         map,
         SmudgeKeys.transparency,

@@ -19,7 +19,7 @@ vec4 sampleCanvasStraight(vec2 uv) {
     if (c.a <= 1e-5) {
         return vec4(0.0);
     }
-    return vec4(c.rgb / c.a, c.a);
+    return c;
 }
 
 vec2 canvasUvFromPoint(vec2 point) {

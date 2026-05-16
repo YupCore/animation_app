@@ -1131,6 +1131,15 @@ TEST_F(WglOpenGLFixture, MyPaintSmudgeStateUpdatesLengthBucketAndTransparency) {
     EXPECT_LT(bucket7[1], 32u);
     EXPECT_LT(bucket7[3], 16u);
 
+    renderBucket(emptyPreviousTex, lowAlphaCanvasTex, 0.0f, 0.0f);
+    bucket7 = outFbo.getColorTexture()->read(7, 0, 1, 1);
+    ASSERT_EQ(bucket7.size(), 4u);
+    EXPECT_GT(bucket7[1], 48u);
+    EXPECT_LT(bucket7[1], 96u)
+        << "Straight-alpha canvas samples must not be divided by alpha";
+    EXPECT_GT(bucket7[3], 48u);
+    EXPECT_LT(bucket7[3], 96u);
+
     std::vector<float> topRedBottomGreen(8u * 8u * 4u, 0.0f);
     for (int y = 0; y < 8; ++y) {
         for (int x = 0; x < 8; ++x) {
@@ -1416,6 +1425,38 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     EXPECT_LT(pixels[chosenIndex + 2], 16u)
         << "APP Blender should not inject luma into blue on a green source";
 
+    const std::vector<uint32_t> opaqueNoColorBlend = makePackedStamp(
+        glm::vec2(4.0f, 4.0f),
+        7.0f,
+        glm::vec4(0.0f, 0.0f, 0.0f, 1.0f),
+        0.0f,
+        0.0f,
+        1.0f,
+        0.3f,
+        0.4f,
+        0.0f,
+        glm::vec2(1.0f, 0.0f));
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(
+        GL_ARRAY_BUFFER,
+        opaqueNoColorBlend.size() * sizeof(uint32_t),
+        opaqueNoColorBlend.data(),
+        GL_STREAM_DRAW);
+    pixels = renderMode(0);
+    ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
+    chosenIndex = -1;
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        if (pixels[i + 3] > 0u) {
+            chosenIndex = static_cast<int>(i);
+            break;
+        }
+    }
+    ASSERT_GE(chosenIndex, 0);
+    EXPECT_GT(pixels[chosenIndex + 1], 180u)
+        << "Smudge colorBlend=0 should not inject opaque black brush color";
+    EXPECT_LT(pixels[chosenIndex + 0], 32u);
+    EXPECT_LT(pixels[chosenIndex + 2], 32u);
+
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ubo);
@@ -1500,7 +1541,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     brushShader.setInt("uMaskLayerCount", 0);
     brushShader.setInt("uMaskCompositeOp", 0);
 
-    auto renderCenter = [&](AnimationAPP::Texture2D& canvasTex) {
+    auto renderPixel = [&](AnimationAPP::Texture2D& canvasTex, int x, int y) {
         scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
         scratchFbo.bind();
         glViewport(0, 0, 8, 8);
@@ -1509,9 +1550,12 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
         canvasTex.bind(6);
         glBindVertexArray(vao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
-        const std::vector<unsigned char> pixels = scratchFbo.getColorTexture()->read(4, 4, 1, 1);
+        const std::vector<unsigned char> pixels = scratchFbo.getColorTexture()->read(x, y, 1, 1);
         EXPECT_EQ(pixels.size(), 4u);
         return pixels;
+    };
+    auto renderCenter = [&](AnimationAPP::Texture2D& canvasTex) {
+        return renderPixel(canvasTex, 4, 4);
     };
 
     std::vector<float> redGreen(8u * 8u * 4u, 0.0f);
@@ -1531,6 +1575,11 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     EXPECT_GT(edgePixel[1], 80u);
     EXPECT_LT(edgePixel[2], 32u);
     EXPECT_GT(edgePixel[3], 0u);
+
+    const std::vector<unsigned char> flatGreenInsideBrush = renderPixel(redGreenTex, 6, 4);
+    ASSERT_EQ(flatGreenInsideBrush.size(), 4u);
+    EXPECT_EQ(flatGreenInsideBrush[3], 0u)
+        << "Blur should filter local borders, not stamp a blurred blob across flat color";
 
     std::vector<float> green(8u * 8u * 4u, 0.0f);
     for (std::size_t i = 0; i < green.size(); i += 4) {
@@ -2933,13 +2982,13 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     const std::vector<uint32_t> instance = makePackedStamp(
         glm::vec2(4.0f, 4.0f),
         7.0f,
-        glm::vec4(0.0f, 1.0f, 0.0f, 1.0f),
+        glm::vec4(0.0f, 0.0f, 0.0f, 0.0f),
         0.0f,
         0.0f,
         1.0f,
         0.7f,
         0.5f,
-        1.0f,
+        0.0f,
         glm::vec2(1.0f, 0.0f));
 
     GLuint vao = 0;

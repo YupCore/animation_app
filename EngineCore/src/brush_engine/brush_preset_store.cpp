@@ -207,7 +207,8 @@ void ensure_default_brush_presets_in_preferences() {
         settings.smudge.mode = SmudgeMode::Smear;
         settings.smudge.length = ParameterSettings(0.5f, InputSource::Constant);
         settings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
-        settings.smudge.colorBlend = ParameterSettings(1.0f, InputSource::Constant);
+        settings.smudge.colorBlend = ParameterSettings(0.0f, InputSource::Constant);
+        settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
         settings.precision.autoSmoothing = true;
         settings.precision.antiAliasing = 0.0f;
         save_brush_preset_to_preferences("Medium Marker", settings);
@@ -257,9 +258,8 @@ void ensure_default_brush_presets_in_preferences() {
         settings.smudge.mode = SmudgeMode::Blender;
         settings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
         settings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
-        settings.smudge.colorBlend = ParameterSettings(0.9f, InputSource::Constant);
-        settings.colorMix.mix = ParameterSettings(0.35f, InputSource::Pressure);
-        settings.colorMix.darken = ParameterSettings(0.12f, InputSource::Pressure);
+        settings.smudge.colorBlend = ParameterSettings(0.0f, InputSource::Constant);
+        settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
         save_brush_preset_to_preferences("Smudge", settings);
     });
 }
