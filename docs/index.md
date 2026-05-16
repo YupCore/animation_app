@@ -12,9 +12,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (209): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (104): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (80): repo guidance and generated project index
-- `test/` (29): Flutter widget and controller tests
+- `test/` (31): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -280,8 +280,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (98)
-  - `features/` (67)
+- `lib/` (104)
+  - `features/` (69)
     - `right_panel/` (33)
       - `presentation/` (28)
         - `brush_sections/` (13)
@@ -301,35 +301,37 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `application/` (2)
         - `right_panel_brush_controller.dart`
         - `right_panel_controller.dart`
-    - `editor_shell/` (12)
-      - `application/` (5)
-        - `editor_color_coordinator.dart`
-        - `editor_dock_controller.dart`
-        - `editor_tool_coordinator.dart`
-        - `project_file_dialog_client.dart`
-        - `top_menu_controller.dart`
-      - `presentation/` (5)
+    - `editor_shell/` (17)
+      - `presentation/` (8)
         - `docked_editor_layout.dart`
         - `docked_editor_shell.dart`
         - `docked_editor_theme.dart`
         - `main_window.dart`
+        - `project_settings_dialog.dart`
+        - `project_settings_form.dart`
+        - `project_startup_overlay.dart`
         - `top_panel.dart`
-      - `domain/` (2)
+      - `application/` (6)
+        - `editor_color_coordinator.dart`
+        - `editor_dock_controller.dart`
+        - `editor_tool_coordinator.dart`
+        - `project_file_dialog_client.dart`
+        - `project_startup_controller.dart`
+        - `top_menu_controller.dart`
+      - `domain/` (3)
         - `editor_dock_models.dart`
+        - `project_startup_state.dart`
         - `top_menu_models.dart`
-    - `toolbar/` (11)
-      - `presentation/` (6)
-        - `color_picker_panel.dart`
-        - `color_text_inputs.dart`
-        - `editor_color_adapter.dart`
-        - `eye_dropper_button.dart`
-        - `toolbar.dart`
-        - `toolbar_sections.dart`
+    - `toolbar/` (8)
       - `domain/` (4)
         - `color_state.dart`
         - `editor_color.dart`
         - `toolbar_models.dart`
         - `toolbar_state.dart`
+      - `presentation/` (3)
+        - `editor_color_adapter.dart`
+        - `toolbar.dart`
+        - `toolbar_sections.dart`
       - `application/` (1)
         - `toolbar_controller.dart`
     - `timeline/` (6)
@@ -351,8 +353,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (29)
-    - `engine/` (16)
+  - `shared/` (33)
+    - `engine/` (17)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -370,8 +372,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_settings.dart`
       - `brush_settings_service.dart`
       - `engine_input.dart`
+      - `engine_project_settings.dart`
       - `engine_service.dart`
-    - `ui/` (7)
+    - `ui/` (10)
+      - `color_picker/` (3)
+        - `color_picker_panel.dart`
+        - `color_text_inputs.dart`
+        - `eye_dropper_button.dart`
       - `app_icon_button.dart`
       - `app_tooltip.dart`
       - `editor_icon_slot.dart`
@@ -461,16 +468,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `native_core_streamline_audit.md`
   - `native_core_streamline_progress.md`
   - `native_core_streamline_refactor_master_plan.md`
-- `test/` (29)
-  - `features/` (22)
-    - `editor_shell/` (6)
-      - `application/` (3)
+- `test/` (31)
+  - `features/` (24)
+    - `editor_shell/` (8)
+      - `application/` (4)
         - `editor_color_coordinator_test.dart`
         - `editor_tool_coordinator_test.dart`
+        - `project_startup_controller_test.dart`
         - `top_menu_controller_test.dart`
-      - `presentation/` (2)
+      - `presentation/` (3)
         - `docked_editor_shell_widget_test.dart`
         - `editor_rebuild_churn_test.dart`
+        - `project_settings_form_test.dart`
       - `domain/` (1)
         - `top_menu_models_test.dart`
     - `right_panel/` (6)
