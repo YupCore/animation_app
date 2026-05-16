@@ -13,7 +13,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `EngineCore/` (209): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (98): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (71): repo guidance and generated project index
+- `docs/` (80): repo guidance and generated project index
 - `test/` (29): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -388,7 +388,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (71)
+- `docs/` (80)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -441,10 +441,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `phase_06_brush_resources_and_shader_abi_cleanup.md`
     - `phase_07_gl_resource_lifecycle_and_context_restore.md`
     - `phase_08_validation_tests_and_regression_gates.md`
+  - `feature_implementation_subplans/` (8)
+    - `01_project_startup_and_settings.md`
+    - `02_timeline_layers_and_onion_skin.md`
+    - `03_raster_image_sequence_and_media_panel.md`
+    - `04_gaussian_blur_effect_stack_and_fx_ui.md`
+    - `05_tiered_frame_cache.md`
+    - `06_brush_tip_preview_and_tip_cache.md`
+    - `07_simple_tools.md`
+    - `08_keyframe_editor.md`
   - `flutter_docking/` (1)
     - `flutter_docking.md`
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
+  - `feature_implementation_master_plan.md`
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
