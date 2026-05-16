@@ -42,7 +42,7 @@ final class RightPanelBrushControllerProvider
 }
 
 String _$rightPanelBrushControllerHash() =>
-    r'bd7570c0695d6fe422e66f1f8071ba7b4d91c772';
+    r'8121ff60ec5066866241ea14e1fcd4007581f9d6';
 
 abstract class _$RightPanelBrushController
     extends $Notifier<RightPanelBrushState> {

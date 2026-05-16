@@ -7,12 +7,12 @@ import 'package:animation_app/features/editor_shell/application/editor_color_coo
 import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
-import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/presentation/editor_color_adapter.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar_sections.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 
 class Toolbar extends ConsumerStatefulWidget {
   const Toolbar({super.key, this.width});

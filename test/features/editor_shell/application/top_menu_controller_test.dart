@@ -3,6 +3,7 @@ import 'package:animation_app/features/editor_shell/application/project_file_dia
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +50,7 @@ void main() {
   test('save uses existing project path without save-as dialog', () async {
     final engine = _FakeEngineService(
       initialized: true,
+      projectReady: true,
       currentFilePath: 'D:/projects/existing.animproj',
     );
     final dialogs = _FakeProjectFileDialogClient();
@@ -69,7 +71,7 @@ void main() {
   });
 
   test('save-as uses picked path and calls engine save', () async {
-    final engine = _FakeEngineService(initialized: true);
+    final engine = _FakeEngineService(initialized: true, projectReady: true);
     final dialogs = _FakeProjectFileDialogClient(
       savePath: 'D:/projects/new.animproj',
     );
@@ -111,7 +113,7 @@ void main() {
   });
 
   test('cancelled pickers do not call engine', () async {
-    final engine = _FakeEngineService(initialized: true);
+    final engine = _FakeEngineService(initialized: true, projectReady: true);
     final dialogs = _FakeProjectFileDialogClient(
       savePath: null,
       openPath: null,
@@ -155,10 +157,15 @@ void main() {
         controller.isActionEnabled(TopMenuActionId.saveProjectAs),
         isFalse,
       );
+      expect(
+        controller.isActionEnabled(TopMenuActionId.projectSettings),
+        isFalse,
+      );
 
       await controller.run(TopMenuActionId.openProject);
       await controller.run(TopMenuActionId.saveProject);
       await controller.run(TopMenuActionId.saveProjectAs);
+      await controller.run(TopMenuActionId.projectSettings);
 
       expect(dialogs.openPickCalls, 0);
       expect(dialogs.savePickCalls, 0);
@@ -169,25 +176,30 @@ void main() {
 
   test('top menu model enabled flags match controller policy', () {
     for (final initialized in <bool>[false, true]) {
-      final engine = _FakeEngineService(initialized: initialized);
-      final container = ProviderContainer(
-        overrides: [engineServiceProvider.overrideWith(() => engine)],
-      );
-      addTearDown(container.dispose);
+      for (final projectReady in <bool>[false, true]) {
+        final engine = _FakeEngineService(
+          initialized: initialized,
+          projectReady: projectReady,
+        );
+        final container = ProviderContainer(
+          overrides: [engineServiceProvider.overrideWith(() => engine)],
+        );
+        addTearDown(container.dispose);
 
-      final controller = container.read(topMenuControllerProvider);
-      final groups = container.read(topMenuGroupsProvider);
-      for (final group in groups) {
-        for (final item in group.items) {
-          if (item.divider || item.action == null) {
-            continue;
+        final controller = container.read(topMenuControllerProvider);
+        final groups = container.read(topMenuGroupsProvider);
+        for (final group in groups) {
+          for (final item in group.items) {
+            if (item.divider || item.action == null) {
+              continue;
+            }
+            expect(
+              item.enabled,
+              controller.isActionEnabled(item.action!),
+              reason:
+                  'Action ${item.action} mismatch for initialized=$initialized projectReady=$projectReady',
+            );
           }
-          expect(
-            item.enabled,
-            controller.isActionEnabled(item.action!),
-            reason:
-                'Action ${item.action} mismatch for initialized=$initialized',
-          );
         }
       }
     }
@@ -216,9 +228,14 @@ class _FakeProjectFileDialogClient implements ProjectFileDialogClient {
 }
 
 class _FakeEngineService extends EngineService {
-  _FakeEngineService({required this.initialized, this.currentFilePath});
+  _FakeEngineService({
+    required this.initialized,
+    this.projectReady = false,
+    this.currentFilePath,
+  });
 
   final bool initialized;
+  final bool projectReady;
   final String? currentFilePath;
   final List<String> savedPaths = <String>[];
   final List<String> loadedPaths = <String>[];
@@ -228,6 +245,9 @@ class _FakeEngineService extends EngineService {
     initialized: initialized,
     textureId: initialized ? 1 : -1,
     currentFilePath: currentFilePath,
+    projectSettings: projectReady
+        ? const EngineProjectSettings.defaults()
+        : null,
   );
 
   @override

@@ -497,25 +497,226 @@ namespace AnimationAPP
             raster.exposures.push_back({0, layer.payload_index});
         }
 
+        RasterLayerRuntimeTable runtimes;
+        if (!runtimes.rebuild(document) ||
+            !runtimes.ensureActive(document)) {
+            return false;
+        }
+
+        m_projectDocument = std::move(document);
+        m_rasterLayerRuntimes = std::move(runtimes);
+        m_paintEditSession.reset();
+        m_frameDirty = true;
+        m_frameCache.invalidateAll();
+        return true;
+    }
+
+    const ProjectSettings& Renderer::projectSettings() const
+    {
+        return m_projectDocument.settings;
+    }
+
+    bool Renderer::updateProjectSettings(const ProjectSettings& settings)
+    {
+        if (settings.width == 0u ||
+            settings.height == 0u ||
+            settings.fps_num == 0u ||
+            settings.fps_den == 0u ||
+            settings.duration_frames == 0u) {
+            return false;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        const bool size_changed =
+            composition->width != settings.width ||
+            composition->height != settings.height;
+        const bool duration_changed =
+            composition->duration_frames != settings.duration_frames;
+        const bool background_changed =
+            m_projectDocument.settings.bg_rgba != settings.bg_rgba;
+        const bool fps_changed =
+            m_projectDocument.settings.fps_num != settings.fps_num ||
+            m_projectDocument.settings.fps_den != settings.fps_den;
+        if (!size_changed &&
+            !duration_changed &&
+            !background_changed &&
+            !fps_changed) {
+            return true;
+        }
+
         ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        RasterLayerRuntimeTable updated_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_frame_dirty = m_frameDirty;
 
-        m_projectDocument = std::move(document);
-        m_rasterLayerRuntimes.clear();
-        m_paintEditSession.reset();
-        m_frameDirty = true;
-
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !ensureActivePaintLayerRuntime()) {
+        m_projectDocument.settings = settings;
+        composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition) {
             m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_rasterLayerRuntimes = std::move(updated_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_frameDirty = previous_frame_dirty;
             return false;
         }
+
+        composition->width = settings.width;
+        composition->height = settings.height;
+        composition->duration_frames = settings.duration_frames;
+        if (composition->active_frame.frame_index < 0 ||
+            composition->active_frame.frame_index >=
+                static_cast<std::int64_t>(settings.duration_frames)) {
+            composition->active_frame.frame_index =
+                static_cast<std::int64_t>(settings.duration_frames - 1u);
+        }
+
+        const std::int64_t end_frame =
+            static_cast<std::int64_t>(settings.duration_frames);
+        for (Layer& layer : composition->layers) {
+            if (duration_changed) {
+                if (layer.frame_range.start_frame >= end_frame) {
+                    layer.frame_range.start_frame = end_frame - 1;
+                }
+                if (layer.frame_range.end_frame_exclusive > end_frame ||
+                    layer.frame_range.end_frame_exclusive <=
+                        layer.frame_range.start_frame) {
+                    layer.frame_range.end_frame_exclusive = end_frame;
+                }
+            }
+            if (layer.kind != LayerKind::Raster) {
+                continue;
+            }
+            if (size_changed) {
+                ++layer.content_revision;
+            }
+            if (size_changed || duration_changed || background_changed) {
+                ++layer.render_revision;
+            }
+            if (duration_changed) {
+                ++layer.transform_revision;
+            }
+        }
+
+        if (size_changed) {
+            for (RasterLayer& raster : composition->raster_layers) {
+                raster.width = settings.width;
+                raster.height = settings.height;
+            }
+        }
+        if (duration_changed) {
+            for (Layer& layer : composition->layers) {
+                if (layer.kind != LayerKind::Raster ||
+                    layer.payload_index >= composition->raster_layers.size()) {
+                    continue;
+                }
+                RasterLayer& canonical =
+                    composition->raster_layers[layer.payload_index];
+                std::size_t write_index = 0u;
+                for (std::size_t read_index = 0u;
+                     read_index < canonical.exposures.size();
+                     ++read_index) {
+                    if (canonical.exposures[read_index].frame_index >= 0 &&
+                        canonical.exposures[read_index].frame_index < end_frame) {
+                        canonical.exposures[write_index++] =
+                            canonical.exposures[read_index];
+                    }
+                }
+                canonical.exposures.resize(write_index);
+                if (canonical.exposures.empty()) {
+                    canonical.exposures.push_back({0, layer.payload_index});
+                }
+            }
+        }
+
+        if (size_changed || duration_changed || background_changed) {
+            ++composition->render_revision;
+        }
+        if (size_changed || duration_changed) {
+            ++composition->structure_revision;
+        }
+
+        const auto rollback = [&]() {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(updated_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+        };
+
+        if (size_changed || duration_changed) {
+            if (!updated_runtimes.rebuild(m_projectDocument)) {
+                rollback();
+                return false;
+            }
+
+            composition = find_composition_by_id(
+                m_projectDocument,
+                m_projectDocument.active_composition_id);
+            if (!composition) {
+                rollback();
+                return false;
+            }
+            for (const Layer& layer : composition->layers) {
+                if (layer.kind != LayerKind::Raster ||
+                    layer.payload_index >= composition->raster_layers.size()) {
+                    continue;
+                }
+                const RasterLayer& canonical =
+                    composition->raster_layers[layer.payload_index];
+                const RasterLayerRuntimeKey canonical_key{
+                    composition->id,
+                    layer.id,
+                    layer.payload_index,
+                };
+                if (!updated_runtimes.ensurePayloadRuntime(
+                        canonical_key,
+                        canonical.width,
+                        canonical.height)) {
+                    rollback();
+                    return false;
+                }
+                for (const RasterLayer::RasterFrameExposure& exposure :
+                     canonical.exposures) {
+                    if (exposure.raster_payload_index >=
+                        composition->raster_layers.size()) {
+                        rollback();
+                        return false;
+                    }
+                    const RasterLayer& raster =
+                        composition->raster_layers[exposure.raster_payload_index];
+                    const RasterLayerRuntimeKey exposure_key{
+                        composition->id,
+                        layer.id,
+                        exposure.raster_payload_index,
+                    };
+                    if (!updated_runtimes.ensurePayloadRuntime(
+                            exposure_key,
+                            raster.width,
+                            raster.height)) {
+                        rollback();
+                        return false;
+                    }
+                }
+            }
+
+            if (!updated_runtimes.ensureActive(m_projectDocument)) {
+                rollback();
+                return false;
+            }
+            m_rasterLayerRuntimes = std::move(updated_runtimes);
+        } else {
+            m_rasterLayerRuntimes = std::move(updated_runtimes);
+        }
+
+        m_paintEditSession.reset();
         m_frameCache.invalidateAll();
+        m_frameDirty = true;
         return true;
     }
 

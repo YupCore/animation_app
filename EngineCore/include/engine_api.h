@@ -259,6 +259,8 @@ void         engine_post_key(void* handle, const EngineKeyEvent* event);
 EngineStatus engine_save(void* handle, const char* path);
 EngineStatus engine_load(void* handle, const char* path);
 EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params);
+EngineStatus engine_get_project_settings(void* handle, EngineProjectCreateParams* out_params);
+EngineStatus engine_update_project_settings(void* handle, const EngineProjectCreateParams* params);
 EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
 EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);

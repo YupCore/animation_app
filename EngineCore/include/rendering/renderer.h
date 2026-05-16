@@ -67,6 +67,8 @@ public:
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool createProject(const ProjectSettings& settings);
+    const ProjectSettings& projectSettings() const;
+    bool updateProjectSettings(const ProjectSettings& settings);
     bool setActiveFrame(FrameTime frame);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);

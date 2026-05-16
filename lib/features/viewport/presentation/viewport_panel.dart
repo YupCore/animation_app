@@ -101,6 +101,12 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     final textureId = ref.watch(
       engineServiceProvider.select((engineState) => engineState.textureId),
     );
+    final engineInitialized = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.initialized),
+    );
+    final projectReady = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.projectReady),
+    );
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
@@ -117,7 +123,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         _inputSession.handleToolSelectionChange(
           previous: previous,
           next: next,
-          engineInitialized: ref.read(engineServiceProvider).initialized,
+          engineInitialized:
+              ref.read(engineServiceProvider).initialized &&
+              ref.read(engineServiceProvider).projectReady,
           postPointer: ref
               .read(engineServiceProvider.notifier)
               .postPointerUnawaited,
@@ -134,16 +142,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             constraints.maxWidth,
             constraints.maxHeight,
           );
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            unawaited(
-              _ensureEngineSize(
-                activeComposition.width,
-                activeComposition.height,
-              ),
-            );
-          });
-
           final metrics = computeViewportDisplayMetrics(
             viewportSize: viewportSize,
             compositionSize: compositionSize,
@@ -151,6 +149,18 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             manualScale: viewportState.transform.manualScale,
             pan: viewportState.transform.pan,
           );
+          final outputWidth = metrics.canvasRect.width
+              .round()
+              .clamp(1, 32768)
+              .toInt();
+          final outputHeight = metrics.canvasRect.height
+              .round()
+              .clamp(1, 32768)
+              .toInt();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            unawaited(_ensureEngineSize(outputWidth, outputHeight));
+          });
 
           return Listener(
             behavior: HitTestBehavior.opaque,
@@ -175,9 +185,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 event,
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
-                  engineInitialized: ref
-                      .read(engineServiceProvider)
-                      .initialized,
+                  engineInitialized: engineInitialized && projectReady,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -191,9 +199,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 event,
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
-                  engineInitialized: ref
-                      .read(engineServiceProvider)
-                      .initialized,
+                  engineInitialized: engineInitialized && projectReady,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -212,9 +218,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 event,
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
-                  engineInitialized: ref
-                      .read(engineServiceProvider)
-                      .initialized,
+                  engineInitialized: engineInitialized && projectReady,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -228,9 +232,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 event,
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
-                  engineInitialized: ref
-                      .read(engineServiceProvider)
-                      .initialized,
+                  engineInitialized: engineInitialized && projectReady,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),

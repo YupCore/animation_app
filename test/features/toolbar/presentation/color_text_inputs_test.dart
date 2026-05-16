@@ -1,5 +1,5 @@
-import 'package:animation_app/features/toolbar/presentation/color_picker_panel.dart';
-import 'package:animation_app/features/toolbar/presentation/color_text_inputs.dart';
+import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
+import 'package:animation_app/shared/ui/color_picker/color_text_inputs.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 

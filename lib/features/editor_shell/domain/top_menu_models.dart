@@ -25,6 +25,7 @@ enum TopMenuActionId {
   openProject,
   saveProject,
   saveProjectAs,
+  projectSettings,
   toggleToolsPanel,
   toggleViewportPanel,
   toggleTimelinePanel,
@@ -37,12 +38,15 @@ enum TopMenuActionId {
 bool isTopMenuActionEnabled(
   TopMenuActionId action, {
   required bool engineInitialized,
+  required bool projectReady,
 }) {
   switch (action) {
     case TopMenuActionId.openProject:
+      return engineInitialized;
     case TopMenuActionId.saveProject:
     case TopMenuActionId.saveProjectAs:
-      return engineInitialized;
+    case TopMenuActionId.projectSettings:
+      return engineInitialized && projectReady;
     case TopMenuActionId.toggleToolsPanel:
     case TopMenuActionId.toggleViewportPanel:
     case TopMenuActionId.toggleTimelinePanel:
@@ -54,7 +58,10 @@ bool isTopMenuActionEnabled(
   }
 }
 
-List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
+List<TopMenuGroup> buildTopMenuGroups({
+  required bool engineInitialized,
+  required bool projectReady,
+}) {
   return [
     TopMenuGroup(
       label: 'File',
@@ -65,6 +72,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.openProject,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         const TopMenuItem(divider: true),
@@ -75,6 +83,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.saveProject,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(
@@ -84,6 +93,17 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.saveProjectAs,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
+          ),
+        ),
+        const TopMenuItem(divider: true),
+        TopMenuItem(
+          action: TopMenuActionId.projectSettings,
+          label: 'Project Settings...',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.projectSettings,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
       ],
@@ -97,6 +117,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleToolsPanel,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(
@@ -105,6 +126,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleViewportPanel,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(
@@ -113,6 +135,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleTimelinePanel,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(
@@ -121,6 +144,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.togglePropertiesPanel,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(
@@ -129,6 +153,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleMediaPanel,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(
@@ -137,6 +162,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleEffectsPanel,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
         TopMenuItem(divider: true),
@@ -146,6 +172,7 @@ List<TopMenuGroup> buildTopMenuGroups({required bool engineInitialized}) {
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.resetLayout,
             engineInitialized: engineInitialized,
+            projectReady: projectReady,
           ),
         ),
       ],

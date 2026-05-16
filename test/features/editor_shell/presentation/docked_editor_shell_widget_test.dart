@@ -20,7 +20,9 @@ import '../../../test_helpers/app_harness.dart';
 
 void main() {
   test('reset layout increments revision even when all panels visible', () {
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride()],
+    );
     addTearDown(container.dispose);
 
     final controller = container.read(editorDockControllerProvider.notifier);
@@ -93,7 +95,9 @@ void main() {
   });
 
   testWidgets('docked editor shell hides panels when toggled', (tester) async {
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride()],
+    );
     addTearDown(container.dispose);
 
     await pumpAnimationApp(tester, container: container);
@@ -164,7 +168,9 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride()],
+    );
     addTearDown(container.dispose);
 
     await pumpAnimationApp(tester, container: container);

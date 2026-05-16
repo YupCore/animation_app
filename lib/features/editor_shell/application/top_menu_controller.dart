@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -12,7 +13,13 @@ final topMenuGroupsProvider = Provider<List<TopMenuGroup>>((ref) {
   final engineInitialized = ref.watch(
     engineServiceProvider.select((state) => state.initialized),
   );
-  return buildTopMenuGroups(engineInitialized: engineInitialized);
+  final projectReady = ref.watch(
+    engineServiceProvider.select((state) => state.projectReady),
+  );
+  return buildTopMenuGroups(
+    engineInitialized: engineInitialized,
+    projectReady: projectReady,
+  );
 });
 
 @Riverpod(keepAlive: true)
@@ -24,8 +31,12 @@ class TopMenuController {
   final Ref _ref;
 
   bool isActionEnabled(TopMenuActionId action) {
-    final engineInitialized = _ref.read(engineServiceProvider).initialized;
-    return isTopMenuActionEnabled(action, engineInitialized: engineInitialized);
+    final engineState = _ref.read(engineServiceProvider);
+    return isTopMenuActionEnabled(
+      action,
+      engineInitialized: engineState.initialized,
+      projectReady: engineState.projectReady,
+    );
   }
 
   Future<void> run(TopMenuActionId action) async {
@@ -40,6 +51,8 @@ class TopMenuController {
         await _saveWithDialog();
       case TopMenuActionId.saveProjectAs:
         await _saveAsWithDialog();
+      case TopMenuActionId.projectSettings:
+        return;
       case TopMenuActionId.toggleToolsPanel:
         _ref
             .read(editorDockControllerProvider.notifier)
@@ -93,12 +106,8 @@ class TopMenuController {
   }
 
   Future<void> _loadWithDialog() async {
-    final path = await _ref
-        .read(projectFileDialogClientProvider)
-        .pickOpenProjectPath();
-    if (path == null) {
-      return;
-    }
-    await _ref.read(engineServiceProvider.notifier).load(path);
+    await _ref
+        .read(projectStartupControllerProvider.notifier)
+        .openProjectWithDialog();
   }
 }

@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'bridge_transport_metrics.dart';
 import 'engine_input.dart';
+import 'engine_project_settings.dart';
 
 part 'engine_service.g.dart';
 
@@ -58,28 +59,37 @@ class EngineState {
   final bool initialized;
   final int textureId;
   final String? currentFilePath;
+  final EngineProjectSettings? projectSettings;
 
   const EngineState({
     required this.initialized,
     required this.textureId,
     this.currentFilePath,
+    this.projectSettings,
   });
 
   const EngineState.initial()
     : initialized = false,
       textureId = -1,
-      currentFilePath = null;
+      currentFilePath = null,
+      projectSettings = null;
+
+  bool get projectReady => projectSettings != null;
 
   EngineState copyWith({
     bool? initialized,
     int? textureId,
     String? Function()? currentFilePath,
+    EngineProjectSettings? Function()? projectSettings,
   }) => EngineState(
     initialized: initialized ?? this.initialized,
     textureId: textureId ?? this.textureId,
     currentFilePath: currentFilePath != null
         ? currentFilePath()
         : this.currentFilePath,
+    projectSettings: projectSettings != null
+        ? projectSettings()
+        : this.projectSettings,
   );
 }
 
@@ -127,16 +137,62 @@ class EngineService extends _$EngineService {
 
   Future<void> save(String path) async {
     if (!state.initialized) return;
-    final status = await _lifecycle.invokeMethod<int>('save', {'path': path});
+    final result = await _lifecycle.invokeMethod<Object>('save', {
+      'path': path,
+    });
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
     _throwIfEngineStatusFailed('save', status);
     state = state.copyWith(currentFilePath: () => path);
   }
 
   Future<void> load(String path) async {
     if (!state.initialized) return;
-    final status = await _lifecycle.invokeMethod<int>('load', {'path': path});
+    final result = await _lifecycle.invokeMethod<Object>('load', {
+      'path': path,
+    });
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
     _throwIfEngineStatusFailed('load', status);
-    state = state.copyWith(currentFilePath: () => path);
+    final settings = EngineProjectSettings.tryReadFromLifecycleResult(result);
+    state = state.copyWith(
+      currentFilePath: () => path,
+      projectSettings: settings == null ? null : () => settings,
+    );
+  }
+
+  Future<void> createProject(EngineProjectSettings settings) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    final result = await _lifecycle.invokeMethod<Object>(
+      'createProject',
+      settings.toMethodChannelPayload(),
+    );
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    _throwIfEngineStatusFailed('createProject', status);
+    final returnedSettings =
+        EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
+    state = state.copyWith(
+      currentFilePath: () => null,
+      projectSettings: () => returnedSettings,
+    );
+  }
+
+  Future<void> updateProjectSettings(EngineProjectSettings settings) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final result = await _lifecycle.invokeMethod<Object>(
+      'updateProjectSettings',
+      settings.toMethodChannelPayload(),
+    );
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    _throwIfEngineStatusFailed('updateProjectSettings', status);
+    final returnedSettings =
+        EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
+    state = state.copyWith(projectSettings: () => returnedSettings);
   }
 
   /// Best-effort high-frequency pointer dispatch.

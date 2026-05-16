@@ -208,6 +208,120 @@ TEST_F(EngineCommandFixture, BrushSettingsCommandsUseActivePaintRuntime) {
     EXPECT_FLOAT_EQ(decoded.color.w, 1.0f);
 }
 
+TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesCurrentDocument) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 96u;
+    create_params.height = 64u;
+    create_params.fps_numerator = 24u;
+    create_params.duration_frames = 48u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectCreateParams update_params =
+        engine_project_create_params_defaults_v1();
+    update_params.width = 80u;
+    update_params.height = 50u;
+    update_params.fps_numerator = 30u;
+    update_params.duration_frames = 20u;
+    update_params.background_rgba[0] = 0.2f;
+    update_params.background_rgba[1] = 0.3f;
+    update_params.background_rgba[2] = 0.4f;
+    update_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(
+        engine_update_project_settings(m_handle, &update_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectCreateParams snapshot =
+        engine_project_create_params_defaults_v1();
+    ASSERT_EQ(engine_get_project_settings(m_handle, &snapshot), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.width, 80u);
+    EXPECT_EQ(snapshot.height, 50u);
+    EXPECT_EQ(snapshot.fps_numerator, 30u);
+    EXPECT_EQ(snapshot.fps_denominator, 1u);
+    EXPECT_EQ(snapshot.duration_frames, 20u);
+    EXPECT_FLOAT_EQ(snapshot.background_rgba[0], 0.2f);
+    EXPECT_FLOAT_EQ(snapshot.background_rgba[1], 0.3f);
+    EXPECT_FLOAT_EQ(snapshot.background_rgba[2], 0.4f);
+    EXPECT_FLOAT_EQ(snapshot.background_rgba[3], 1.0f);
+}
+
+TEST_F(EngineCommandFixture, ProjectSettingsSizeUpdatePreservesActivePaintRuntime) {
+    create_engine();
+
+    EngineResponse initial = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_GET,
+        nullptr,
+        0u);
+    ASSERT_EQ(initial.statusCode, 0) << (engine_last_error() ? engine_last_error() : "");
+
+    AnimationAPP::BrushSettings settings;
+    std::string error;
+    ASSERT_TRUE(decode_payload(
+        initial.payload,
+        initial.payload_size,
+        &settings,
+        &error)) << error;
+    settings.name = "Runtime Preserve Brush";
+
+    std::vector<std::uint8_t> payload;
+    ASSERT_TRUE(encode_payload(settings, &payload, &error)) << error;
+    EngineResponse set_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_SET,
+        payload.data(),
+        payload.size());
+    ASSERT_EQ(set_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectCreateParams update_params =
+        engine_project_create_params_defaults_v1();
+    update_params.width = 1280u;
+    update_params.height = 720u;
+    update_params.fps_numerator = 24u;
+    ASSERT_EQ(
+        engine_update_project_settings(m_handle, &update_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineResponse after_update = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_GET,
+        nullptr,
+        0u);
+    ASSERT_EQ(after_update.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    AnimationAPP::BrushSettings decoded;
+    ASSERT_TRUE(decode_payload(
+        after_update.payload,
+        after_update.payload_size,
+        &decoded,
+        &error)) << error;
+    EXPECT_EQ(decoded.name, "Runtime Preserve Brush");
+}
+
+TEST_F(EngineCommandFixture, ProjectSettingsUpdateRejectsInvalidDuration) {
+    create_engine();
+
+    EngineProjectCreateParams update_params =
+        engine_project_create_params_defaults_v1();
+    update_params.duration_frames = 0u;
+
+    EXPECT_EQ(
+        engine_update_project_settings(m_handle, &update_params),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+    ASSERT_NE(engine_last_error(), nullptr);
+    EXPECT_NE(
+        std::string(engine_last_error()).find("duration_frames"),
+        std::string::npos);
+}
+
 TEST_F(EngineCommandFixture, BrushPresetListDoesNotNeedCommandPayload) {
     create_engine();
 

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'viewport_panel_controller.g.dart';
@@ -51,6 +52,28 @@ class ViewportPanelController extends _$ViewportPanelController {
     state = state.copyWith(
       compositions: nextCompositions,
       activeCompositionId: nextId,
+    );
+  }
+
+  void applyProjectSettings(EngineProjectSettings settings) {
+    final active = state.activeComposition;
+    if (active.width == settings.width &&
+        active.height == settings.height &&
+        state.compositions.length == 1 &&
+        state.activeCompositionId == active.id) {
+      return;
+    }
+    state = state.copyWith(
+      compositions: [
+        ViewportComposition(
+          id: active.id,
+          title: active.title,
+          width: settings.width,
+          height: settings.height,
+        ),
+      ],
+      activeCompositionId: active.id,
+      transform: ViewportTransformState.initial(),
     );
   }
 

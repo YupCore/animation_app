@@ -1,11 +1,11 @@
+import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
-import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
-import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -22,15 +22,15 @@ void main() {
   }
 
   Future<ProviderContainer> pumpAndSelectBrush(WidgetTester tester) async {
-    final container = ProviderContainer.test();
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride()],
+    );
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    final toolButtons = find.descendant(
-      of: find.byType(Toolbar),
-      matching: find.byType(AppIconButton),
-    );
-    await tester.tap(toolButtons.at(3)); // brush
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
     await tester.pumpAndSettle();
     return container;
   }

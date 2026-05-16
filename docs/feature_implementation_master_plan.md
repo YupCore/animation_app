@@ -58,7 +58,7 @@ Status values:
 
 | Track | Status | Depends On | Must Hand Off |
 |---|---|---|---|
-| 01 Project Startup And Settings | Not started | Current engine init/save/load path | Active project state, composition settings, frame range, file path, and document-vs-viewport resize contract |
+| 01 Project Startup And Settings | Complete | Current engine init/save/load path | Active project state, composition settings, frame range via duration, file path, create/load/update settings sync, and document-vs-viewport resize contract |
 | 02 Timeline Layers And Onion Skin | Not started | Track 01 active project state | Timeline summary, selected layer id, active frame, exposure model, layer revision rules |
 | 03 Raster Image Sequence And Media Panel | Not started | Track 02 selected real layers | Media asset identity, raster source layer metadata, media summary, source revision rules |
 | 04 Gaussian Blur Effect Stack And FX UI | Not started | Track 02 selected real layers | Stable effect identity decision, effect param summary, effect revision/property-address rules |

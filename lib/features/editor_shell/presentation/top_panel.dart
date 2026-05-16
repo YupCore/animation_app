@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/features/editor_shell/presentation/project_settings_dialog.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
@@ -63,7 +68,13 @@ class TopPanel extends ConsumerWidget {
                     border: false,
                     children: [
                       for (final group in menuGroups)
-                        _buildMenuGroup(group, actions, dockState),
+                        _buildMenuGroup(
+                          context,
+                          ref,
+                          group,
+                          actions,
+                          dockState,
+                        ),
                     ],
                   ),
                 ),
@@ -76,6 +87,8 @@ class TopPanel extends ConsumerWidget {
   }
 
   MenuButton _buildMenuGroup(
+    BuildContext context,
+    WidgetRef ref,
     TopMenuGroup group,
     TopMenuController actions,
     EditorDockState dockState,
@@ -83,13 +96,15 @@ class TopPanel extends ConsumerWidget {
     return MenuButton(
       subMenu: [
         for (final item in group.items)
-          _buildMenuItem(item, actions, dockState),
+          _buildMenuItem(context, ref, item, actions, dockState),
       ],
       child: _TopMenuText(group.label, scale: scale),
     );
   }
 
   MenuItem _buildMenuItem(
+    BuildContext context,
+    WidgetRef ref,
     TopMenuItem item,
     TopMenuController actions,
     EditorDockState dockState,
@@ -118,7 +133,26 @@ class TopPanel extends ConsumerWidget {
     return MenuButton(
       trailing: trailing,
       onPressed: item.enabled && action != null
-          ? (ctx) => actions.run(action)
+          ? (ctx) {
+              if (action == TopMenuActionId.projectSettings) {
+                final settings = ref
+                    .read(engineServiceProvider)
+                    .projectSettings;
+                if (settings == null) {
+                  return;
+                }
+                ref
+                    .read(projectStartupControllerProvider.notifier)
+                    .clearError();
+                showDialog<void>(
+                  context: context,
+                  builder: (context) =>
+                      ProjectSettingsDialog(initialSettings: settings),
+                );
+                return;
+              }
+              unawaited(actions.run(action));
+            }
           : null,
       child: Text(item.label ?? ''),
     );

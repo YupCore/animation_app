@@ -145,39 +145,42 @@ EngineStatus DecodeInputBatchV2(
 
 EngineStatus ValidateProjectCreateParams(
     const EngineProjectCreateParams* params,
-    AnimationAPP::ProjectSettings* out_settings) {
+    AnimationAPP::ProjectSettings* out_settings,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_create_project";
     if (!params) {
-        SetLastError("engine_create_project: null params");
+        SetLastError(prefix + ": null params");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->struct_size < sizeof(EngineProjectCreateParams)) {
-        SetLastError("engine_create_project: unsupported params struct_size");
+        SetLastError(prefix + ": unsupported params struct_size");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->version != ENGINE_PROJECT_CREATE_PARAMS_VERSION_1) {
-        SetLastError("engine_create_project: unsupported params version");
+        SetLastError(prefix + ": unsupported params version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
     if (params->width == 0u || params->height == 0u) {
-        SetLastError("engine_create_project: width and height must be > 0");
+        SetLastError(prefix + ": width and height must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->fps_numerator == 0u || params->fps_denominator == 0u) {
-        SetLastError("engine_create_project: fps numerator/denominator must be > 0");
+        SetLastError(prefix + ": fps numerator/denominator must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->duration_frames == 0u) {
-        SetLastError("engine_create_project: duration_frames must be > 0");
+        SetLastError(prefix + ": duration_frames must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     for (int i = 0; i < 4; ++i) {
         if (!std::isfinite(params->background_rgba[i])) {
-            SetLastError("engine_create_project: background color components must be finite");
+            SetLastError(prefix + ": background color components must be finite");
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
     }
     if (!out_settings) {
-        SetLastError("engine_create_project: output settings are missing");
+        SetLastError(prefix + ": output settings are missing");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
@@ -193,6 +196,22 @@ EngineStatus ValidateProjectCreateParams(
         params->background_rgba[3],
     };
     return ENGINE_STATUS_OK;
+}
+
+void WriteProjectSettingsSnapshot(
+    const AnimationAPP::ProjectSettings& settings,
+    EngineProjectCreateParams* out_params) {
+    EngineProjectCreateParams snapshot = engine_project_create_params_defaults_v1();
+    snapshot.width = settings.width;
+    snapshot.height = settings.height;
+    snapshot.fps_numerator = settings.fps_num;
+    snapshot.fps_denominator = settings.fps_den;
+    snapshot.duration_frames = settings.duration_frames;
+    snapshot.background_rgba[0] = settings.bg_rgba[0];
+    snapshot.background_rgba[1] = settings.bg_rgba[1];
+    snapshot.background_rgba[2] = settings.bg_rgba[2];
+    snapshot.background_rgba[3] = settings.bg_rgba[3];
+    *out_params = snapshot;
 }
 
 template <typename TValue>
@@ -550,7 +569,10 @@ EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams
     }
 
     AnimationAPP::ProjectSettings settings;
-    const EngineStatus validation_status = ValidateProjectCreateParams(params, &settings);
+    const EngineStatus validation_status = ValidateProjectCreateParams(
+        params,
+        &settings,
+        "engine_create_project");
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -560,6 +582,55 @@ EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_project_settings(void* handle, EngineProjectCreateParams* out_params) {
+    if (!handle) {
+        SetLastError("engine_get_project_settings: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_params) {
+        SetLastError("engine_get_project_settings: null output params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_params->struct_size < sizeof(EngineProjectCreateParams)) {
+        SetLastError("engine_get_project_settings: unsupported output struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_get_project_settings: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    WriteProjectSettingsSnapshot(renderer->projectSettings(), out_params);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_update_project_settings(void* handle, const EngineProjectCreateParams* params) {
+    if (!handle) {
+        SetLastError("engine_update_project_settings: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    AnimationAPP::ProjectSettings settings;
+    const EngineStatus validation_status = ValidateProjectCreateParams(
+        params,
+        &settings,
+        "engine_update_project_settings");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->updateProjectSettings(settings)) {
+        SetLastError("engine_update_project_settings: renderer failed to update project settings");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

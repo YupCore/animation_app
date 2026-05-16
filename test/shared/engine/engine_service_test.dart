@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -245,5 +246,244 @@ void main() {
       service.resizeOutput(100, 100),
       throwsA(isA<PlatformException>()),
     );
+  });
+
+  test(
+    'createProject sends typed payload and stores returned settings',
+    () async {
+      Map<dynamic, dynamic>? createPayload;
+      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            createPayload = call.arguments as Map<dynamic, dynamic>;
+            return <String, Object>{
+              'statusCode': 0,
+              'settings': <String, Object>{
+                'width': 1280,
+                'height': 720,
+                'fpsNumerator': 24,
+                'fpsDenominator': 1,
+                'durationFrames': 240,
+                'backgroundRgba': <double>[0.1, 0.2, 0.3, 1.0],
+              },
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(
+        const EngineProjectSettings(
+          width: 1280,
+          height: 720,
+          fpsNumerator: 24,
+          fpsDenominator: 1,
+          durationFrames: 240,
+          backgroundR: 0.1,
+          backgroundG: 0.2,
+          backgroundB: 0.3,
+          backgroundA: 1.0,
+        ),
+      );
+
+      expect(createPayload?['width'], 1280);
+      expect(createPayload?['height'], 720);
+      expect(createPayload?['backgroundRgba'], <double>[0.1, 0.2, 0.3, 1.0]);
+      final state = container.read(engineServiceProvider);
+      expect(state.projectReady, isTrue);
+      expect(state.currentFilePath, isNull);
+      expect(state.projectSettings?.width, 1280);
+      expect(state.projectSettings?.height, 720);
+      expect(state.projectSettings?.fpsNumerator, 24);
+    },
+  );
+
+  test('createProject failure does not update active project state', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          throw PlatformException(
+            code: 'CREATE_PROJECT_FAILED',
+            message: 'width and height must be > 0',
+          );
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await expectLater(
+      service.createProject(const EngineProjectSettings.defaults()),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(container.read(engineServiceProvider).projectReady, isFalse);
+  });
+
+  test(
+    'updateProjectSettings sends payload and stores returned settings',
+    () async {
+      final calls = <String>[];
+      Map<dynamic, dynamic>? updatePayload;
+      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'settings': const EngineProjectSettings.defaults()
+                  .toMethodChannelPayload(),
+            };
+          case 'updateProjectSettings':
+            updatePayload = call.arguments as Map<dynamic, dynamic>;
+            return <String, Object>{
+              'statusCode': 0,
+              'settings': <String, Object>{
+                'width': 1440,
+                'height': 900,
+                'fpsNumerator': 30,
+                'fpsDenominator': 1,
+                'durationFrames': 360,
+                'backgroundRgba': <double>[0.2, 0.3, 0.4, 1.0],
+              },
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineProjectSettings.defaults());
+      await service.updateProjectSettings(
+        const EngineProjectSettings(
+          width: 1440,
+          height: 900,
+          fpsNumerator: 30,
+          fpsDenominator: 1,
+          durationFrames: 360,
+          backgroundR: 0.2,
+          backgroundG: 0.3,
+          backgroundB: 0.4,
+          backgroundA: 1.0,
+        ),
+      );
+
+      expect(
+        calls,
+        containsAllInOrder(<String>[
+          'init',
+          'createProject',
+          'updateProjectSettings',
+        ]),
+      );
+      expect(updatePayload?['width'], 1440);
+      expect(updatePayload?['height'], 900);
+      final state = container.read(engineServiceProvider);
+      expect(state.projectSettings?.width, 1440);
+      expect(state.projectSettings?.height, 900);
+      expect(state.projectSettings?.durationFrames, 360);
+    },
+  );
+
+  test('updateProjectSettings failure preserves previous settings', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+          };
+        case 'updateProjectSettings':
+          throw PlatformException(
+            code: 'UPDATE_PROJECT_SETTINGS_FAILED',
+            message: 'native update failed',
+          );
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+    await expectLater(
+      service.updateProjectSettings(
+        const EngineProjectSettings(
+          width: 1440,
+          height: 900,
+          fpsNumerator: 30,
+          fpsDenominator: 1,
+          durationFrames: 360,
+          backgroundR: 0.2,
+          backgroundG: 0.3,
+          backgroundB: 0.4,
+          backgroundA: 1.0,
+        ),
+      ),
+      throwsA(isA<PlatformException>()),
+    );
+
+    final settings = container.read(engineServiceProvider).projectSettings;
+    expect(settings, const EngineProjectSettings.defaults());
+  });
+
+  test('load stores returned project settings after native success', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'load':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': <String, Object>{
+              'width': 2048,
+              'height': 1024,
+              'fpsNumerator': 30,
+              'fpsDenominator': 1,
+              'durationFrames': 300,
+              'backgroundRgba': <double>[0.0, 0.0, 0.0, 0.0],
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.load(r'D:\tmp\loaded.animproj');
+
+    final state = container.read(engineServiceProvider);
+    expect(state.currentFilePath, r'D:\tmp\loaded.animproj');
+    expect(state.projectSettings?.width, 2048);
+    expect(state.projectSettings?.height, 1024);
+    expect(state.projectSettings?.durationFrames, 300);
   });
 }

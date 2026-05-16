@@ -2,13 +2,17 @@ import 'dart:ui';
 
 import 'package:animation_app/app.dart';
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../../test_helpers/app_harness.dart';
 
 void main() {
   Future<ProviderContainer> pumpEditor(WidgetTester tester) async {
@@ -17,7 +21,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final container = ProviderContainer.test();
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride()],
+    );
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -29,12 +35,13 @@ void main() {
     return container;
   }
 
-  Future<void> selectBrushTool(WidgetTester tester) async {
-    final toolButtons = find.descendant(
-      of: find.byType(Toolbar),
-      matching: find.byType(AppIconButton),
-    );
-    await tester.tap(toolButtons.at(3));
+  Future<void> selectBrushTool(
+    WidgetTester tester,
+    ProviderContainer container,
+  ) async {
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
     await tester.pumpAndSettle();
   }
 
@@ -90,8 +97,8 @@ void main() {
   testWidgets('toolbar hover does not rebuild properties panel', (
     tester,
   ) async {
-    await pumpEditor(tester);
-    await selectBrushTool(tester);
+    final container = await pumpEditor(tester);
+    await selectBrushTool(tester, container);
 
     final toolButtons = find.descendant(
       of: find.byType(Toolbar),
@@ -114,8 +121,8 @@ void main() {
   testWidgets('color picker drag keeps editor chrome out of provider churn', (
     tester,
   ) async {
-    await pumpEditor(tester);
-    await selectBrushTool(tester);
+    final container = await pumpEditor(tester);
+    await selectBrushTool(tester, container);
     await tester.ensureVisible(
       find.byKey(const Key('toolbar-primary-color-swatch')),
     );
@@ -148,7 +155,7 @@ void main() {
     tester,
   ) async {
     final container = await pumpEditor(tester);
-    await selectBrushTool(tester);
+    await selectBrushTool(tester, container);
     await scrollToColorSection(tester);
 
     final logs = await captureRebuildLogs(tester, () async {
