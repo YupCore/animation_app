@@ -188,7 +188,7 @@ void main() {
       find.byKey(const ValueKey('project-background-color-swatch')),
       findsOneWidget,
     );
-    expect(find.text('Black'), findsOneWidget);
+    expect(find.text('Black'), findsNothing);
     expect(find.byType(ColorPickerPanel), findsNothing);
 
     await tester.tap(

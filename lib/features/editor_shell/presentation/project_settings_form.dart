@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
-import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const _customPresetId = 'custom';
@@ -224,11 +226,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           child: _advancedSelected
-              ? _AdvancedProjectSettingsTab(
-                  backgroundColor: _backgroundColor,
-                  onBackgroundChanging: _setBackgroundColor,
-                  onBackgroundChanged: _setBackgroundColor,
-                )
+              ? const _AdvancedProjectSettingsTab()
               : _BasicProjectSettingsTab(
                   widthController: _widthController,
                   heightController: _heightController,
@@ -759,32 +757,13 @@ class _QuickFpsButton extends StatelessWidget {
 }
 
 class _AdvancedProjectSettingsTab extends StatelessWidget {
-  const _AdvancedProjectSettingsTab({
-    required this.backgroundColor,
-    required this.onBackgroundChanging,
-    required this.onBackgroundChanged,
-  });
-
-  final ColorDerivative backgroundColor;
-  final ValueChanged<ColorDerivative> onBackgroundChanging;
-  final ValueChanged<ColorDerivative> onBackgroundChanged;
+  const _AdvancedProjectSettingsTab();
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      key: const ValueKey('project-advanced-settings-tab'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 9,
-      children: [
-        _ProjectFieldRow(
-          label: 'Background Color',
-          child: _ProjectBackgroundPicker(
-            color: backgroundColor,
-            onChanging: onBackgroundChanging,
-            onChanged: onBackgroundChanged,
-          ),
-        ),
-      ],
+    return const SizedBox(
+      key: ValueKey('project-advanced-settings-tab'),
+      height: 28,
     );
   }
 }
@@ -909,14 +888,6 @@ class _ColorPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final colorLabel =
-        color.red.round() == 0 &&
-            color.green.round() == 0 &&
-            color.blue.round() == 0
-        ? 'Black'
-        : '#${color.red.round().toRadixString(16).padLeft(2, '0')}'
-              '${color.green.round().toRadixString(16).padLeft(2, '0')}'
-              '${color.blue.round().toRadixString(16).padLeft(2, '0')}';
 
     return Row(
       key: const ValueKey('project-background-color-control'),
@@ -932,40 +903,81 @@ class _ColorPreview extends StatelessWidget {
               width: 64,
               height: 22,
               decoration: BoxDecoration(
-                color: color.toColor(),
                 border: Border.all(color: colors.editorControlBorderStrong),
                 borderRadius: BorderRadius.circular(AppDims.radiusSm),
               ),
-            ),
-          ),
-        ),
-        SizedBox.square(
-          dimension: 24,
-          child: Button(
-            onPressed: () => onTap(context),
-            style: ButtonStyle(
-              variance: ButtonVariance.ghost.copyWith(
-                padding: (context, states, padding) => EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const CustomPaint(painter: _TransparencyGridPainter()),
+                  ColoredBox(color: color.toColor()),
+                ],
               ),
-              density: ButtonDensity.icon,
-            ),
-            child: m.Icon(
-              m.Icons.color_lens_outlined,
-              size: 15,
-              color: colors.mutedForeground,
             ),
           ),
         ),
-        Flexible(
-          child: Text(
-            colorLabel,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: colors.foreground, fontSize: 12),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.background,
+            shape: BoxShape.rectangle,
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: Button(
+              onPressed: () => onTap(context),
+              style: ButtonStyle(
+                variance: ButtonVariance.ghost.copyWith(
+                  padding: (context, states, padding) => EdgeInsets.zero,
+                ),
+                density: ButtonDensity.icon,
+              ),
+              child: Center(
+                child: SvgPicture.asset(
+                  CustomIcon.colorPicker,
+                  width: 18,
+                  height: 18,
+                  fit: BoxFit.contain,
+                  colorFilter: ui.ColorFilter.mode(
+                    colors.mutedForeground,
+                    ui.BlendMode.srcIn,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ],
     );
   }
+}
+
+class _TransparencyGridPainter extends CustomPainter {
+  const _TransparencyGridPainter();
+
+  static const double _cellSize = 5;
+
+  @override
+  void paint(ui.Canvas canvas, ui.Size size) {
+    final light = ui.Paint()..color = const ui.Color(0xffd8dbe4);
+    final dark = ui.Paint()..color = const ui.Color(0xff7b8190);
+
+    canvas.drawRect(ui.Offset.zero & size, light);
+    for (double y = 0; y < size.height; y += _cellSize) {
+      for (double x = 0; x < size.width; x += _cellSize) {
+        final xi = (x / _cellSize).floor();
+        final yi = (y / _cellSize).floor();
+        if ((xi + yi).isEven) {
+          canvas.drawRect(ui.Rect.fromLTWH(x, y, _cellSize, _cellSize), dark);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TransparencyGridPainter oldDelegate) => false;
 }
 
 int? _readPositiveInt(String raw) {
