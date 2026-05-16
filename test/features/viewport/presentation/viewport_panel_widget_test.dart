@@ -69,6 +69,33 @@ void main() {
     expect(find.text('Create'), findsOneWidget);
   });
 
+  testWidgets('project window can be dragged as floating window', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await pumpAnimationApp(tester, projectReady: false, initialized: true);
+
+    await tester.tap(find.byKey(const ValueKey('viewport-new-project')));
+    await tester.pumpAndSettle();
+
+    final surface = find.byKey(
+      const ValueKey('project-floating-window-surface'),
+    );
+    final surfaceBefore = tester.getTopLeft(surface);
+    final titleBar = find.byKey(
+      const ValueKey('project-floating-window-titlebar'),
+    );
+
+    await tester.drag(titleBar, const Offset(-30, -20));
+    await tester.pump();
+
+    final surfaceAfter = tester.getTopLeft(surface);
+    expect(surfaceAfter.dx, lessThan(surfaceBefore.dx));
+    expect(surfaceAfter.dy, lessThan(surfaceBefore.dy));
+  });
+
   testWidgets('disabled footage action does not open project window', (
     WidgetTester tester,
   ) async {

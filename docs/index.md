@@ -12,9 +12,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (209): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (104): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (103): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (80): repo guidance and generated project index
-- `test/` (31): Flutter widget and controller tests
+- `test/` (32): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -280,8 +280,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (104)
-  - `features/` (69)
+- `lib/` (103)
+  - `features/` (68)
     - `right_panel/` (33)
       - `presentation/` (28)
         - `brush_sections/` (13)
@@ -301,15 +301,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `application/` (2)
         - `right_panel_brush_controller.dart`
         - `right_panel_controller.dart`
-    - `editor_shell/` (17)
-      - `presentation/` (8)
+    - `editor_shell/` (16)
+      - `presentation/` (7)
         - `docked_editor_layout.dart`
         - `docked_editor_shell.dart`
         - `docked_editor_theme.dart`
         - `main_window.dart`
-        - `project_settings_dialog.dart`
         - `project_settings_form.dart`
-        - `project_startup_overlay.dart`
+        - `project_window.dart`
         - `top_panel.dart`
       - `application/` (6)
         - `editor_color_coordinator.dart`
@@ -468,12 +467,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `native_core_streamline_audit.md`
   - `native_core_streamline_progress.md`
   - `native_core_streamline_refactor_master_plan.md`
-- `test/` (31)
-  - `features/` (24)
-    - `editor_shell/` (8)
-      - `application/` (4)
+- `test/` (32)
+  - `features/` (25)
+    - `editor_shell/` (9)
+      - `application/` (5)
         - `editor_color_coordinator_test.dart`
         - `editor_tool_coordinator_test.dart`
+        - `project_file_dialog_client_test.dart`
         - `project_startup_controller_test.dart`
         - `top_menu_controller_test.dart`
       - `presentation/` (3)

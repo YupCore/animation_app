@@ -41,6 +41,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(ColorPickerPanel), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('project-background-color-swatch')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
     expect(find.byType(ColorPickerPanel), findsOneWidget);
     expect(find.text('HD 1080p / 60 fps'), findsWidgets);
 
@@ -154,9 +161,7 @@ void main() {
     expect(find.textContaining('frames below the frame rate'), findsOneWidget);
   });
 
-  testWidgets('background picker row lays out horizontally at desktop width', (
-    tester,
-  ) async {
+  testWidgets('background picker opens from compact swatch', (tester) async {
     await tester.pumpWidget(
       ShadcnApp(
         home: Center(
@@ -176,9 +181,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.byKey(const ValueKey('project-background-picker-horizontal')),
+      find.byKey(const ValueKey('project-background-color-control')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('project-background-color-swatch')),
+      findsOneWidget,
+    );
+    expect(find.text('Black'), findsOneWidget);
+    expect(find.byType(ColorPickerPanel), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('project-background-color-swatch')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
     expect(find.byType(ColorPickerPanel), findsOneWidget);
   });
 }

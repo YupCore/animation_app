@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -290,13 +294,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
           ),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
-          spacing: AppDims.gapMd,
           children: [
-            Button.ghost(
-              enabled: !widget.busy,
-              onPressed: widget.onCancel,
-              child: Text(widget.cancelLabel),
-            ),
             Button.primary(
               key: const ValueKey('project-settings-submit'),
               enabled: widget.enabled && !widget.busy,
@@ -581,7 +579,7 @@ class _ProjectNumberField extends StatelessWidget {
   }
 }
 
-class _ProjectBackgroundPicker extends StatelessWidget {
+class _ProjectBackgroundPicker extends StatefulWidget {
   const _ProjectBackgroundPicker({
     required this.color,
     required this.onChanging,
@@ -593,105 +591,129 @@ class _ProjectBackgroundPicker extends StatelessWidget {
   final ValueChanged<ColorDerivative> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final picker = Align(
-          alignment: Alignment.centerLeft,
-          child: ColorPickerPanel(
-            value: color,
-            onChanging: onChanging,
-            onChanged: onChanged,
-          ),
-        );
-        if (constraints.maxWidth >= 560) {
-          return Row(
-            key: const ValueKey('project-background-picker-horizontal'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppDims.panelPadLg,
-            children: [
-              _ColorPreview(color: color),
-              Expanded(child: picker),
-            ],
-          );
-        }
-        return Column(
-          key: const ValueKey('project-background-picker-vertical'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppDims.panelPadMd,
-          children: [
-            _ColorPreview(color: color),
-            picker,
-          ],
+  State<_ProjectBackgroundPicker> createState() =>
+      _ProjectBackgroundPickerState();
+}
+
+class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
+  static const String _regionGroupId = 'project-background-picker';
+
+  final GlobalKey<OverlayHandlerStateMixin> _pickerOverlayKey =
+      GlobalKey<OverlayHandlerStateMixin>(
+        debugLabel: 'project-background-picker',
+      );
+  OverlayCompleter<void>? _pickerCompleter;
+
+  @override
+  void dispose() {
+    unawaited(_pickerOverlayKey.currentState?.close(true) ?? Future.value());
+    super.dispose();
+  }
+
+  void _openColorPicker(BuildContext context) {
+    if (_pickerCompleter != null && !_pickerCompleter!.isCompleted) {
+      _pickerOverlayKey.currentState?.anchorContext = context;
+      return;
+    }
+
+    _pickerCompleter = showPopover(
+      context: context,
+      alignment: Alignment.topLeft,
+      anchorAlignment: Alignment.bottomLeft,
+      key: _pickerOverlayKey,
+      widthConstraint: PopoverConstraint.intrinsic,
+      heightConstraint: PopoverConstraint.flexible,
+      modal: false,
+      regionGroupId: _regionGroupId,
+      handler: OverlayHandler.popover,
+      builder: (context) {
+        return ColorPickerPanel(
+          value: widget.color,
+          onChanging: widget.onChanging,
+          onChanged: widget.onChanged,
         );
       },
+    );
+
+    unawaited(
+      _pickerCompleter!.animationFuture.then((_) {
+        _pickerCompleter = null;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TapRegion(
+      groupId: _regionGroupId,
+      child: _ColorPreview(color: widget.color, onTap: _openColorPicker),
     );
   }
 }
 
 class _ColorPreview extends StatelessWidget {
-  const _ColorPreview({required this.color});
+  const _ColorPreview({required this.color, required this.onTap});
 
   final ColorDerivative color;
+  final void Function(BuildContext context) onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final rgba =
-        'RGBA ${color.red.round()}, ${color.green.round()}, '
-        '${color.blue.round()}, ${(color.opacity * 100).round()}%';
-    return SizedBox(
-      width: 142,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppDims.gapSm,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppDims.radius),
-            child: DecoratedBox(
+    final colorLabel =
+        color.red.round() == 0 &&
+            color.green.round() == 0 &&
+            color.blue.round() == 0
+        ? 'Black'
+        : '#${color.red.round().toRadixString(16).padLeft(2, '0')}'
+              '${color.green.round().toRadixString(16).padLeft(2, '0')}'
+              '${color.blue.round().toRadixString(16).padLeft(2, '0')}';
+
+    return Row(
+      key: const ValueKey('project-background-color-control'),
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppDims.gapMd,
+      children: [
+        Text('Background Color:').xSmall.muted,
+        AppTooltip(
+          message: 'Background color',
+          child: GestureDetector(
+            onTap: () => onTap(context),
+            child: Container(
+              key: const ValueKey('project-background-color-swatch'),
+              width: 40,
+              height: 22,
               decoration: BoxDecoration(
-                border: Border.all(color: colors.border),
-              ),
-              child: SizedBox(
-                height: 86,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CustomPaint(painter: _AlphaGridPainter(colors.border)),
-                    ColoredBox(color: color.toColor()),
-                  ],
+                color: color.toColor(),
+                border: Border.all(
+                  color: colors.foreground.withValues(alpha: 0.38),
                 ),
               ),
             ),
           ),
-          Text(rgba).xSmall.muted,
-        ],
-      ),
+        ),
+        SizedBox.square(
+          dimension: 22,
+          child: Button(
+            onPressed: () => onTap(context),
+            style: ButtonStyle(
+              variance: ButtonVariance.ghost.copyWith(
+                padding: (context, states, padding) => EdgeInsets.zero,
+              ),
+              density: ButtonDensity.icon,
+            ),
+            child: m.Icon(
+              m.Icons.colorize,
+              size: 14,
+              color: colors.mutedForeground,
+            ),
+          ),
+        ),
+        Flexible(
+          child: Text(colorLabel, overflow: TextOverflow.ellipsis).xSmall.muted,
+        ),
+      ],
     );
-  }
-}
-
-class _AlphaGridPainter extends CustomPainter {
-  const _AlphaGridPainter(this.lineColor);
-
-  final Color lineColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const cell = 10.0;
-    final dark = Paint()..color = lineColor.withValues(alpha: 0.35);
-    final light = Paint()..color = lineColor.withValues(alpha: 0.12);
-    for (double y = 0; y < size.height; y += cell) {
-      for (double x = 0; x < size.width; x += cell) {
-        final odd = ((x / cell).floor() + (y / cell).floor()).isOdd;
-        canvas.drawRect(Rect.fromLTWH(x, y, cell, cell), odd ? dark : light);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _AlphaGridPainter oldDelegate) {
-    return oldDelegate.lineColor != lineColor;
   }
 }
 
