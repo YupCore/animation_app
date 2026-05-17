@@ -45,6 +45,11 @@ public:
         GLuint source_texture_id,
         const Framebuffer& destination,
         Framebuffer& target);
+    bool compositeRasterLayerOverColor(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& destination_color,
+        Framebuffer& target);
 
 private:
     bool loadShader();
@@ -56,6 +61,7 @@ private:
     GLint m_uLayerSize = -1;
     GLint m_uOpacity = -1;
     GLint m_uUseDestination = -1;
+    GLint m_uDestinationColor = -1;
     FullscreenTriangle m_fullscreen_triangle;
 };
 

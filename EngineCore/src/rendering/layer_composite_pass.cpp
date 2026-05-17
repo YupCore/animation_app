@@ -35,6 +35,17 @@ bool LayerCompositePass::recreate() {
         m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
         m_uOpacity = glGetUniformLocation(m_shader.getProgram(), "uOpacity");
         m_uUseDestination = glGetUniformLocation(m_shader.getProgram(), "uUseDestination");
+        m_uDestinationColor = glGetUniformLocation(m_shader.getProgram(), "uDestinationColor");
+        if (m_uLayerTexture < 0 ||
+            m_uDestinationTexture < 0 ||
+            m_uCompositionToLayer < 0 ||
+            m_uLayerSize < 0 ||
+            m_uOpacity < 0 ||
+            m_uUseDestination < 0 ||
+            m_uDestinationColor < 0) {
+            ENGINE_LOG_ERROR("LayerCompositePass::recreate - required uniform missing");
+            return false;
+        }
         return true;
     }
 
@@ -49,6 +60,7 @@ void LayerCompositePass::shutdown() {
     m_uLayerSize = -1;
     m_uOpacity = -1;
     m_uUseDestination = -1;
+    m_uDestinationColor = -1;
 
     m_fullscreen_triangle.shutdown();
 }
@@ -155,6 +167,7 @@ bool LayerCompositePass::compositeRasterLayer(
         static_cast<float>(state.source_width),
         static_cast<float>(state.source_height));
     glUniform1f(m_uOpacity, state.opacity);
+    glUniform4f(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
 
     gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
 
@@ -207,6 +220,50 @@ bool LayerCompositePass::compositeRasterLayerStraight(
     return true;
 }
 
+bool LayerCompositePass::compositeRasterLayerOverColor(
+    const LayerCompositeState& state,
+    GLuint source_texture_id,
+    const glm::vec4& destination_color,
+    Framebuffer& target) {
+    if (!m_shader.isValid() || !m_fullscreen_triangle.isValid() ||
+        !target.isValid()) {
+        return false;
+    }
+    if (state.source_width == 0u || state.source_height == 0u || source_texture_id == 0) {
+        return false;
+    }
+
+    target.bind(true);
+    gl_pass::setOverwriteState(false);
+
+    m_shader.use();
+    glUniform1i(m_uLayerTexture, 0);
+    glUniform1i(m_uDestinationTexture, 1);
+    glUniform1i(m_uUseDestination, 0);
+    glUniformMatrix3fv(
+        m_uCompositionToLayer,
+        1,
+        GL_FALSE,
+        glm::value_ptr(state.composition_to_layer));
+    glUniform2f(
+        m_uLayerSize,
+        static_cast<float>(state.source_width),
+        static_cast<float>(state.source_height));
+    glUniform1f(m_uOpacity, state.opacity);
+    glUniform4f(
+        m_uDestinationColor,
+        destination_color.r,
+        destination_color.g,
+        destination_color.b,
+        destination_color.a);
+
+    gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
+
+    m_fullscreen_triangle.draw();
+    render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayerOverColor draw");
+    return true;
+}
+
 bool LayerCompositePass::loadShader() {
     std::string vertex_source;
     std::string fragment_source;
@@ -231,12 +288,14 @@ bool LayerCompositePass::loadShader() {
     m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
     m_uOpacity = glGetUniformLocation(m_shader.getProgram(), "uOpacity");
     m_uUseDestination = glGetUniformLocation(m_shader.getProgram(), "uUseDestination");
+    m_uDestinationColor = glGetUniformLocation(m_shader.getProgram(), "uDestinationColor");
     if (m_uLayerTexture < 0 ||
         m_uDestinationTexture < 0 ||
         m_uCompositionToLayer < 0 ||
         m_uLayerSize < 0 ||
         m_uOpacity < 0 ||
-        m_uUseDestination < 0) {
+        m_uUseDestination < 0 ||
+        m_uDestinationColor < 0) {
         ENGINE_LOG_ERROR("LayerCompositePass::loadShader - required uniform missing");
         return false;
     }
@@ -245,6 +304,7 @@ bool LayerCompositePass::loadShader() {
     glUniform1i(m_uLayerTexture, 0);
     glUniform1i(m_uDestinationTexture, 1);
     glUniform1i(m_uUseDestination, 0);
+    glUniform4f(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
     return true;
 }
 

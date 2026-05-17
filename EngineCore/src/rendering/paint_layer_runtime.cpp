@@ -739,7 +739,10 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
-        if (samplesPaintLayerColor() && !m_paintTargets.ensureLiveSamplingTargets()) {
+        const bool livePaintLayerSamplingBrush =
+            m_brushSettings.type == BrushType::Smudge ||
+            m_brushSettings.type == BrushType::Blur;
+        if (livePaintLayerSamplingBrush && !m_paintTargets.ensureLiveSamplingTargets()) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Live sampling framebuffer setup failed");
             return;
         }
@@ -753,6 +756,9 @@ namespace AnimationAPP {
         glBlitFramebuffer(0, 0, m_width, m_height,
             0, 0, m_width, m_height,
             GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (livePaintLayerSamplingBrush) {
+            m_paintTargets.copyWorkRectToLive(0, 0, m_width, m_height);
+        }
         Framebuffer::bindDefault();
 
         m_strokeState.filteredPos = point.position;
@@ -1219,13 +1225,7 @@ namespace AnimationAPP {
                         continue;
                     }
 
-                    if (livePaintLayerSamplingBrush) {
-                        m_rasterPaintPass.clearFilterScratchRect(
-                            stampScX,
-                            stampScY,
-                            stampScW,
-                            stampScH);
-                    } else {
+                    if (!livePaintLayerSamplingBrush) {
                         m_rasterPaintPass.clearScratchRect(
                             stampScX,
                             stampScY,
@@ -1248,6 +1248,11 @@ namespace AnimationAPP {
                             m_height);
                         // composeCanvasSampleRect binds canvas_sample as a framebuffer; source-driven
                         // tools write their explicit result/mask into the filter scratch.
+                        m_rasterPaintPass.clearFilterScratchRect(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
                         m_paintTargets.filter_scratch_storage.bind();
                     }
                     updateUBO();
@@ -1266,6 +1271,10 @@ namespace AnimationAPP {
                         m_height);
                     if (livePaintLayerSamplingBrush) {
                         m_rasterPaintPass.applyFilterScratchToLive(
+                            scX,
+                            scY,
+                            scW,
+                            scH,
                             stampScX,
                             stampScY,
                             stampScW,

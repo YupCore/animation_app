@@ -9,6 +9,7 @@ uniform mat3 uCompositionToLayer;
 uniform vec2 uLayerSize;
 uniform float uOpacity;
 uniform bool uUseDestination;
+uniform vec4 uDestinationColor;
 
 vec4 alphaOverStraight(vec3 srcRgb, float srcAlpha, vec4 dst) {
     float outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha);
@@ -24,7 +25,7 @@ vec4 alphaOverStraight(vec3 srcRgb, float srcAlpha, vec4 dst) {
 void main() {
     vec4 destination = uUseDestination
         ? texture(uDestinationTexture, fragmentUv)
-        : vec4(0.0);
+        : uDestinationColor;
     vec2 composition_pixel = gl_FragCoord.xy - vec2(0.5);
     vec3 layer_pixel = uCompositionToLayer * vec3(composition_pixel, 1.0);
 
@@ -39,7 +40,5 @@ void main() {
     vec2 uv = (layer_pixel.xy + vec2(0.5)) / uLayerSize;
     vec4 source = texture(uLayerTexture, uv);
     source.a = clamp(source.a * uOpacity, 0.0, 1.0);
-    FragColor = uUseDestination
-        ? alphaOverStraight(source.rgb, source.a, destination)
-        : source;
+    FragColor = alphaOverStraight(source.rgb, source.a, destination);
 }

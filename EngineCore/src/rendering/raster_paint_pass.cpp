@@ -252,8 +252,12 @@ void RasterPaintPass::renderBrushInstances(
     } else {
         setupBrushBlendState();
     }
+    const bool source_driven_filter =
+        settings.type == BrushType::Smudge || settings.type == BrushType::Blur;
     Framebuffer* canvas_sample_source =
-        m_targets->canvas_sample ? m_targets->canvas_sample : m_targets->work_dest;
+        source_driven_filter && m_targets->canvas_sample
+            ? m_targets->canvas_sample
+            : m_targets->work_dest;
     if (sample_canvas && canvas_sample_source && canvas_sample_source->getColorTexture()) {
         canvas_sample_source->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
     }
@@ -475,18 +479,22 @@ void RasterPaintPass::compositeToCanvas(
 }
 
 void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
-    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->live_next ||
+    if (!hasRequiredState() || !m_targets->canvas_sample ||
+        !m_targets->filter_scratch_storage.isValid() ||
         !m_targets->work_dest ||
         !m_programs->source_over_shader.isValid()) {
         return;
     }
     render_debug_push_gl_group("RasterPaintPass::composeCanvasSample");
 
-    m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
+    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    glViewport(0, 0, m_targets->width, m_targets->height);
     gl_pass::setOverwriteState(false);
     if (underlay && underlay->isValid()) {
         underlay->bind(false, GL_READ_FRAMEBUFFER);
-        m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
+        glDrawBuffer(GL_COLOR_ATTACHMENT0);
         glBlitFramebuffer(
             0,
             0,
@@ -499,8 +507,8 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
             GL_COLOR_BUFFER_BIT,
             GL_NEAREST);
     } else {
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
+        const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glClearBufferfv(GL_COLOR, 0, transparent);
     }
 
     m_targets->canvas_sample->bind(true);
@@ -508,7 +516,10 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
     gl_pass::setOverwriteState(false);
 
     m_programs->source_over_shader.use();
-    m_targets->live_next->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
+    if (const Texture2D* underlay_texture =
+            m_targets->filter_scratch_storage.getColor0Texture()) {
+        underlay_texture->bind(gl_pass::kSourceTextureUnit);
+    }
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
@@ -528,7 +539,8 @@ void RasterPaintPass::composeCanvasSampleRect(
     if (sc_w <= 0 || sc_h <= 0) {
         return;
     }
-    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->live_next ||
+    if (!hasRequiredState() || !m_targets->canvas_sample ||
+        !m_targets->filter_scratch_storage.isValid() ||
         !m_targets->work_dest ||
         !m_programs->source_over_shader.isValid()) {
         return;
@@ -560,11 +572,14 @@ void RasterPaintPass::composeCanvasSampleRect(
     const int gl_y0 = m_targets->height - (sc_y + sc_h);
     const int gl_y1 = m_targets->height - sc_y;
 
-    m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
+    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    glViewport(0, 0, m_targets->width, m_targets->height);
     gl_pass::setOverwriteState(false);
     if (underlay && underlay->isValid()) {
         underlay->bind(false, GL_READ_FRAMEBUFFER);
-        m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
+        glDrawBuffer(GL_COLOR_ATTACHMENT0);
         glBlitFramebuffer(
             sc_x,
             gl_y0,
@@ -577,14 +592,16 @@ void RasterPaintPass::composeCanvasSampleRect(
             GL_COLOR_BUFFER_BIT,
             GL_NEAREST);
     } else {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
+        glDrawBuffer(GL_COLOR_ATTACHMENT0);
         gl_pass::enableTopLeftScissor(
             m_targets->height,
             sc_x,
             sc_y,
             sc_w,
             sc_h);
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
+        const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glClearBufferfv(GL_COLOR, 0, transparent);
         gl_pass::disableScissor();
     }
 
@@ -599,7 +616,10 @@ void RasterPaintPass::composeCanvasSampleRect(
         sc_h);
 
     m_programs->source_over_shader.use();
-    m_targets->live_next->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
+    if (const Texture2D* underlay_texture =
+            m_targets->filter_scratch_storage.getColor0Texture()) {
+        underlay_texture->bind(gl_pass::kSourceTextureUnit);
+    }
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
@@ -612,6 +632,10 @@ void RasterPaintPass::composeCanvasSampleRect(
 }
 
 void RasterPaintPass::applyFilterScratchToLive(
+    int copy_x,
+    int copy_y,
+    int copy_w,
+    int copy_h,
     int sc_x,
     int sc_y,
     int sc_w,
@@ -642,19 +666,7 @@ void RasterPaintPass::applyFilterScratchToLive(
     }
 
     gl_pass::setOverwriteState(false);
-    m_targets->work_dest->bind(false, GL_READ_FRAMEBUFFER);
-    m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        0,
-        0,
-        m_targets->width,
-        m_targets->height,
-        0,
-        0,
-        m_targets->width,
-        m_targets->height,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
+    m_targets->copyWorkRectToLive(copy_x, copy_y, copy_w, copy_h);
 
     m_targets->live_next->bind();
     gl_pass::setOverwriteState(false);

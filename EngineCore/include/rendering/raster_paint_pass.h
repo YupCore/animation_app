@@ -84,9 +84,13 @@ public:
         int sc_w,
         int sc_h);
 
-    // Contract: overwrites live_next from current work destination plus explicit
-    // filter result/mask, then leaves normal brush state active.
+    // Contract: copies the preserved work rect into live_next, then applies the
+    // explicit filter result/mask only inside the apply rect.
     void applyFilterScratchToLive(
+        int copy_x,
+        int copy_y,
+        int copy_w,
+        int copy_h,
         int sc_x,
         int sc_y,
         int sc_w,

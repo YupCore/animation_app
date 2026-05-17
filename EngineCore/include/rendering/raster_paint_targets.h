@@ -2,8 +2,16 @@
 
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/two_attachment_framebuffer.h"
+#include <cstdint>
 
 namespace AnimationAPP {
+
+enum class RasterPaintTargetSlot : std::uint8_t {
+    None = 0u,
+    BufferA = 1u,
+    BufferB = 2u,
+    LiveNext = 3u,
+};
 
 struct RasterPaintTargets {
     Framebuffer coverage_scratch_storage;
@@ -40,11 +48,19 @@ struct RasterPaintTargets {
 
     bool selectScratchFormat(bool stores_color);
     bool ensureLiveSamplingTargets();
+    void copyWorkRectToLive(int x, int y, int w, int h);
     void swapCanvasPingPong();
     void swapWorkAndLiveNext();
 
 private:
-    void relinkPointersFrom(RasterPaintTargets&& other);
+    Framebuffer* target(RasterPaintTargetSlot slot);
+    const Framebuffer* target(RasterPaintTargetSlot slot) const;
+    void syncPointers();
+    void moveFrom(RasterPaintTargets&& other);
+
+    RasterPaintTargetSlot clean_source_slot = RasterPaintTargetSlot::None;
+    RasterPaintTargetSlot work_dest_slot = RasterPaintTargetSlot::None;
+    RasterPaintTargetSlot live_next_slot = RasterPaintTargetSlot::None;
 };
 
 } // namespace AnimationAPP

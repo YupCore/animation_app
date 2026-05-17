@@ -433,10 +433,11 @@ bool CompositionRenderer::renderComposition(
             runtime_lookup,
             m_output,
             composition->layers.size(),
-            true)) {
+            true,
+            false,
+            &m_current_output)) {
         return false;
     }
-    m_current_output = &m_output;
     return true;
 }
 
@@ -499,11 +500,12 @@ bool CompositionRenderer::renderWithCache(
             *request.runtime_lookup,
             *write_target,
             composition->layers.size(),
-            true)) {
+            true,
+            true,
+            &m_current_output)) {
         return false;
     }
     cache->markFilled(key);
-    m_current_output = write_target;
     return true;
 }
 
@@ -526,7 +528,9 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         runtime_lookup,
         output_target,
         std::min(layer_end_exclusive, composition->layers.size()),
-        false);
+        false,
+        true,
+        nullptr);
 }
 
 bool CompositionRenderer::renderCompositionToTarget(
@@ -535,7 +539,9 @@ bool CompositionRenderer::renderCompositionToTarget(
     const RasterLayerRuntimeLookup& runtime_lookup,
     Framebuffer& output_target,
     std::size_t layer_end_exclusive,
-    bool include_onion_skin) {
+    bool include_onion_skin,
+    bool preserve_output_target,
+    const Framebuffer** out_final_output) {
     if (!m_layer_composite_pass || !m_onion_skin_pass) {
         return false;
     }
@@ -571,11 +577,10 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
     Framebuffer* current_target = &output_target;
     Framebuffer* next_target = &m_composite_scratch;
+    bool has_composited_layer = false;
 
-    std::vector<LayerRenderSourceResult> layer_sources;
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
-    layer_sources.reserve(layer_count);
     for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
         if (!layer.visible || layer.opacity <= 0.0f || layer.kind != LayerKind::Raster) {
@@ -613,21 +618,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                 source.composite_state.source_width,
                 source.composite_state.source_height);
         }
-        layer_sources.push_back(std::move(source));
-    }
 
-    const glm::vec4 previous_tint(
-        composition.onion_skin.previous_tint_rgba[0],
-        composition.onion_skin.previous_tint_rgba[1],
-        composition.onion_skin.previous_tint_rgba[2],
-        composition.onion_skin.previous_tint_rgba[3]);
-    const glm::vec4 next_tint(
-        composition.onion_skin.next_tint_rgba[0],
-        composition.onion_skin.next_tint_rgba[1],
-        composition.onion_skin.next_tint_rgba[2],
-        composition.onion_skin.next_tint_rgba[3]);
-
-    for (const LayerRenderSourceResult& source : layer_sources) {
         if (!source.layer || !source.source_framebuffer) {
             return false;
         }
@@ -689,21 +680,48 @@ bool CompositionRenderer::renderCompositionToTarget(
                 effect_source->getWidth(),
                 effect_source->getHeight());
         }
-        if (!m_layer_composite_pass->compositeRasterLayerStraight(
-                source.composite_state,
-                layer_texture,
-                *current_target,
-                *next_target)) {
-            ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - composite failed for layer %u",
-                source.identity.layer_id);
-            return false;
+        if (!has_composited_layer) {
+            if (!m_layer_composite_pass->compositeRasterLayerOverColor(
+                    source.composite_state,
+                    layer_texture,
+                    glm::vec4(bg[0], bg[1], bg[2], bg[3]),
+                    *current_target)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - first layer composite failed for layer %u",
+                    source.identity.layer_id);
+                return false;
+            }
+            has_composited_layer = true;
+        } else {
+            if (!m_layer_composite_pass->compositeRasterLayerStraight(
+                    source.composite_state,
+                    layer_texture,
+                    *current_target,
+                    *next_target)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - composite failed for layer %u",
+                    source.identity.layer_id);
+                return false;
+            }
+            std::swap(current_target, next_target);
         }
-        std::swap(current_target, next_target);
 
         if (!include_onion_skin) {
             continue;
         }
+
+        // Future work: onion skin stays local to this layer pass so source
+        // streaming does not block a dedicated onion prepass/cache later.
+        const glm::vec4 previous_tint(
+            composition.onion_skin.previous_tint_rgba[0],
+            composition.onion_skin.previous_tint_rgba[1],
+            composition.onion_skin.previous_tint_rgba[2],
+            composition.onion_skin.previous_tint_rgba[3]);
+        const glm::vec4 next_tint(
+            composition.onion_skin.next_tint_rgba[0],
+            composition.onion_skin.next_tint_rgba[1],
+            composition.onion_skin.next_tint_rgba[2],
+            composition.onion_skin.next_tint_rgba[3]);
 
         for (const std::uint32_t payload_index : source.previous_onion_payloads) {
             const RasterLayerRuntimeState* overlay_runtime =
@@ -776,7 +794,7 @@ bool CompositionRenderer::renderCompositionToTarget(
         }
     }
 
-    if (current_target != &output_target) {
+    if (preserve_output_target && current_target != &output_target) {
         gl_pass::setOverwriteState(false);
         current_target->bind(false, GL_READ_FRAMEBUFFER);
         output_target.bind(false, GL_DRAW_FRAMEBUFFER);
@@ -791,6 +809,11 @@ bool CompositionRenderer::renderCompositionToTarget(
             output_target.getHeight(),
             GL_COLOR_BUFFER_BIT,
             GL_NEAREST);
+        current_target = &output_target;
+    }
+
+    if (out_final_output) {
+        *out_final_output = current_target;
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");

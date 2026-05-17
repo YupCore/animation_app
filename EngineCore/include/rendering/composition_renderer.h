@@ -57,7 +57,9 @@ private:
         const RasterLayerRuntimeLookup& runtime_lookup,
         Framebuffer& output_target,
         std::size_t layer_end_exclusive,
-        bool include_onion_skin);
+        bool include_onion_skin,
+        bool preserve_output_target,
+        const Framebuffer** out_final_output);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     OnionSkinPass* m_onion_skin_pass = nullptr;
