@@ -48,11 +48,11 @@ bool UniformBufferObject::recreate()
         ENGINE_LOG("UniformBufferObject::recreate - Failed to generate UBO [%s]", m_name.c_str());
         return false;
     }
+    glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
+    glBufferData(GL_UNIFORM_BUFFER, m_size, nullptr, m_usage);
     if (!m_name.empty()) {
         render_debug_label_gl_object(GL_BUFFER, m_rendererID, m_name.c_str());
     }
-    glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
-    glBufferData(GL_UNIFORM_BUFFER, m_size, nullptr, m_usage);
     glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
     return m_rendererID != 0;

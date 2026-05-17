@@ -147,7 +147,6 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
         ENGINE_LOG("Texture2D::create - Failed to generate texture");
         return false;
     }
-    render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
 
     glBindTexture(GL_TEXTURE_2D, m_textureID);
 
@@ -164,6 +163,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
         glTexImage2D(GL_TEXTURE_2D, 0, m_desc.internal_format, m_desc.width, m_desc.height,
                      0, m_desc.format, m_desc.type, data);
     }
+    render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
 
     checkGLError("Texture2D::create");
 

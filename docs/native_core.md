@@ -270,6 +270,13 @@ canvas-source composition, scratch rendering, and writeback. Use it for Blur/Smu
 sampling bugs and alpha issues, then turn it off; it performs debug readbacks and is
 not an interactive-path feature.
 
+Set `ANIMATIONAPP_RENDER_DEBUG_LOG_FILE=1` to mirror native engine logs into
+`debug-YYYYMMDD-HHMMSS.log` in the process working directory.
+
+Set `ANIMATIONAPP_RENDER_DEBUG_GL_VERBOSE=1` to include low-value GL driver
+notifications that are normally filtered, such as optional sampler unit 0 warnings
+and buffer residency hints.
+
 ## Color, Alpha, And Sampling Contract
 
 Paint-layer textures and composition targets store straight linear RGBA unless a file

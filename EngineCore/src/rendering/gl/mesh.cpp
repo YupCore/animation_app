@@ -74,16 +74,16 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
-        if (!m_name.empty()) {
-            const std::string label = m_name + ".vbo";
-            render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
-        }
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
         glBufferData(
             GL_ARRAY_BUFFER,
             m_vboConfig.size,
             m_vboConfig.backup_data.empty() ? nullptr : m_vboConfig.backup_data.data(),
             m_vboConfig.usage);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".vbo";
+            render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
+        }
         applyLayout(m_vboConfig.layout);
     }
 
@@ -95,16 +95,16 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
-        if (!m_name.empty()) {
-            const std::string label = m_name + ".instances";
-            render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
-        }
         glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
         glBufferData(
             GL_ARRAY_BUFFER,
             m_instanceConfig.size,
             nullptr,
             m_instanceConfig.usage);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".instances";
+            render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
+        }
         applyLayout(m_instanceConfig.layout);
     }
 
@@ -116,16 +116,16 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
-        if (!m_name.empty()) {
-            const std::string label = m_name + ".ebo";
-            render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
-        }
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
         glBufferData(
             GL_ELEMENT_ARRAY_BUFFER,
             m_eboConfig.size,
             m_eboConfig.backup_data.empty() ? nullptr : m_eboConfig.backup_data.data(),
             m_eboConfig.usage);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".ebo";
+            render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
+        }
     }
 
     glBindVertexArray(0);
@@ -199,15 +199,15 @@ void Mesh::setVertexData(const void* data, size_t size, const std::vector<Vertex
 
     if (m_vbo == 0) {
         glGenBuffers(1, &m_vbo);
-        if (!m_name.empty()) {
-            const std::string label = m_name + ".vbo";
-            render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
-        }
     }
 
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
     glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+    if (!m_name.empty()) {
+        const std::string label = m_name + ".vbo";
+        render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
+    }
 
     applyLayout(layout);
     
@@ -231,10 +231,6 @@ void Mesh::setIndexData(const void* data, GLsizei count, GLenum type, GLenum usa
 
     if (m_ebo == 0) {
         glGenBuffers(1, &m_ebo);
-        if (!m_name.empty()) {
-            const std::string label = m_name + ".ebo";
-            render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
-        }
     }
 
     m_indexCount = count;
@@ -247,6 +243,10 @@ void Mesh::setIndexData(const void* data, GLsizei count, GLenum type, GLenum usa
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, bufferSize, data, usage);
+    if (!m_name.empty()) {
+        const std::string label = m_name + ".ebo";
+        render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
+    }
 
     glBindVertexArray(0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -267,15 +267,15 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
 
     if (m_instanceVbo == 0) {
         glGenBuffers(1, &m_instanceVbo);
-        if (!m_name.empty()) {
-            const std::string label = m_name + ".instances";
-            render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
-        }
     }
 
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
     glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+    if (!m_name.empty()) {
+        const std::string label = m_name + ".instances";
+        render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
+    }
 
     applyLayout(layout);
 

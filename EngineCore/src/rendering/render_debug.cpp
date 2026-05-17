@@ -100,6 +100,19 @@ const char* debug_severity_name(GLenum severity) {
     }
 }
 
+bool debug_message_is_noise(GLenum type, GLuint id, GLenum severity) {
+    if (severity != GL_DEBUG_SEVERITY_LOW &&
+        severity != GL_DEBUG_SEVERITY_NOTIFICATION) {
+        return false;
+    }
+    if (type != GL_DEBUG_TYPE_OTHER && type != GL_DEBUG_TYPE_PERFORMANCE) {
+        return false;
+    }
+
+    // NVIDIA emits these for optional sampler units and buffer residency hints.
+    return id == 131204u || id == 131185u;
+}
+
 GLsizei bounded_debug_string_length(const char* text, GLint max_length) {
     if (!text) {
         return 0;
@@ -122,16 +135,41 @@ void APIENTRY gl_debug_message_callback(
     const GLchar* message,
     const void* userParam) {
     (void)userParam;
+    if (!render_debug_gl_verbose_enabled() &&
+        debug_message_is_noise(type, id, severity)) {
+        return;
+    }
     const int message_length =
         length > 0 ? static_cast<int>(length) : static_cast<int>(std::strlen(message ? message : ""));
-    ENGINE_LOG_ERROR(
-        "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
-        debug_source_name(source),
-        debug_type_name(type),
-        debug_severity_name(severity),
-        id,
-        message_length,
-        message ? message : "");
+    if (severity == GL_DEBUG_SEVERITY_HIGH) {
+        ENGINE_LOG_ERROR(
+            "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
+            debug_source_name(source),
+            debug_type_name(type),
+            debug_severity_name(severity),
+            id,
+            message_length,
+            message ? message : "");
+    } else if (severity == GL_DEBUG_SEVERITY_MEDIUM ||
+               severity == GL_DEBUG_SEVERITY_LOW) {
+        ENGINE_LOG_WARN(
+            "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
+            debug_source_name(source),
+            debug_type_name(type),
+            debug_severity_name(severity),
+            id,
+            message_length,
+            message ? message : "");
+    } else {
+        ENGINE_LOG(
+            "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
+            debug_source_name(source),
+            debug_type_name(type),
+            debug_severity_name(severity),
+            id,
+            message_length,
+            message ? message : "");
+    }
 }
 #endif
 
@@ -146,6 +184,13 @@ bool render_debug_texture_summary_enabled() {
     static const bool enabled =
         render_debug_enabled() &&
         env_truthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG_TEXTURES"));
+    return enabled;
+}
+
+bool render_debug_gl_verbose_enabled() {
+    static const bool enabled =
+        render_debug_enabled() &&
+        env_truthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG_GL_VERBOSE"));
     return enabled;
 }
 

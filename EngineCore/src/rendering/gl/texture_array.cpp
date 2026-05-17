@@ -111,9 +111,6 @@ bool Texture2DArray::create(int width, int height, int layers,
         ENGINE_LOG("Texture2DArray::create - Failed to generate texture");
         return false;
     }
-    if (!m_name.empty()) {
-        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
-    }
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_textureID);
 
@@ -145,6 +142,9 @@ bool Texture2DArray::create(int width, int height, int layers,
                 std::memcpy(m_backupData.data() + i * layerSize, layerData[i], layerSize);
             }
         }
+    }
+    if (!m_name.empty()) {
+        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
     }
     // Default parameters
     setParameters(m_minFilter, m_magFilter, m_wrapS, m_wrapT);
@@ -232,9 +232,6 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
         ENGINE_LOG("Texture2DArray::createFromContiguousBuffer - Failed to generate texture");
         return false;
     }
-    if (!m_name.empty()) {
-        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
-    }
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_textureID);
 
@@ -244,6 +241,9 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
         glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, m_internalFormat,
                      m_width, m_height, m_layerCount,
                      0, m_format, m_type, data);
+    }
+    if (!m_name.empty()) {
+        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
     }
 
     // Backup for context loss recovery

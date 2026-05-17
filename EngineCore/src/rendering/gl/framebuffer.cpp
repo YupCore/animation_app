@@ -114,9 +114,9 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
         m_colorTexture.destroy();
         return false;
     }
-    render_debug_label_gl_object(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboID);
+    render_debug_label_gl_object(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
 
     // Attach color texture
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -130,9 +130,9 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
             destroy();
             return false;
         }
+        glBindRenderbuffer(GL_RENDERBUFFER, m_depthRBO);
         const std::string depth_name = m_name + "_depth";
         render_debug_label_gl_object(GL_RENDERBUFFER, m_depthRBO, depth_name.c_str());
-        glBindRenderbuffer(GL_RENDERBUFFER, m_depthRBO);
 
         // Note: You generally don't need float depth unless you are doing specific 
         // depth precision work, so GL_DEPTH24_STENCIL8 remains a safe default.
