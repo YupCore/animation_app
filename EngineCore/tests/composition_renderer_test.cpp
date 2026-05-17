@@ -74,6 +74,24 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateAppliesTransformInverse) {
   EXPECT_NEAR(state.composition_to_layer[2][1], -64.0f, 1e-4f);
 }
 
+TEST(CompositionRendererTest, BuildLayerCompositeStateCentersSmallerRasterPayload) {
+  AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
+  composition.width = 64u;
+  composition.height = 32u;
+  AnimationAPP::RasterLayer& raster = composition.raster_layers[0];
+  raster.width = 32u;
+  raster.height = 16u;
+
+  AnimationAPP::LayerCompositeState state;
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
+      composition.layers[0],
+      composition,
+      &state));
+
+  EXPECT_NEAR(state.composition_to_layer[2][0], -16.0f, 1e-4f);
+  EXPECT_NEAR(state.composition_to_layer[2][1], -8.0f, 1e-4f);
+}
+
 TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsSingularTransform) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];

@@ -109,15 +109,23 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     final projectReady = ref.watch(
       engineServiceProvider.select((engineState) => engineState.projectReady),
     );
+    final projectSettings = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.projectSettings),
+    );
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
     final viewportState = ref.watch(viewportPanelControllerProvider);
     final activeComposition = viewportState.activeComposition;
-    final compositionSize = Size(
-      activeComposition.width.toDouble(),
-      activeComposition.height.toDouble(),
-    );
+    final compositionSize = projectSettings != null
+        ? Size(
+            projectSettings.width.toDouble(),
+            projectSettings.height.toDouble(),
+          )
+        : Size(
+            activeComposition.width.toDouble(),
+            activeComposition.height.toDouble(),
+          );
 
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),

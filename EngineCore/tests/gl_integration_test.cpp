@@ -4111,7 +4111,7 @@ TEST_F(WglOpenGLFixture, ProjectResizeInputMissesOutsideActiveRasterLayer) {
     pointer.coordinate_space =
         static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
     pointer.pressure = 1.0f;
-    pointer.x = 40.0f;
+    pointer.x = 56.0f;
     pointer.y = 16.0f;
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
     ASSERT_TRUE(renderer.handlePointer(pointer));
@@ -4137,7 +4137,7 @@ TEST_F(WglOpenGLFixture, ProjectResizeInputMissesOutsideActiveRasterLayer) {
     const std::array<std::uint8_t, 4> missed_edge = pixel_at(28, 16);
     EXPECT_LT(missed_edge[3], 8u);
 
-    pointer.x = 16.0f;
+    pointer.x = 32.0f;
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
     ASSERT_TRUE(renderer.handlePointer(pointer));
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);

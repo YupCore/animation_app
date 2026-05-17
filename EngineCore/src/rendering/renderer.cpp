@@ -956,6 +956,33 @@ namespace AnimationAPP
                 layer_point.y >= 0.0f &&
                 layer_point.x <= max_x &&
                 layer_point.y <= max_y;
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] Renderer::routePointerToActiveRasterLayer phase=%u coord_space=%u "
+                    "project=(%.2f,%.2f) comp_size=%ux%u active_layer=%u runtime_size=%dx%d "
+                    "mapped_layer=(%.2f,%.2f) inside=%d comp_to_layer=[%.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f]",
+                    static_cast<unsigned>(event.phase),
+                    static_cast<unsigned>(event.coordinate_space),
+                    event.x,
+                    event.y,
+                    composition->width,
+                    composition->height,
+                    m_projectDocument.active_layer_id,
+                    active_runtime->getWidth(),
+                    active_runtime->getHeight(),
+                    layer_point.x,
+                    layer_point.y,
+                    inside_active_layer ? 1 : 0,
+                    composite_state.composition_to_layer[0][0],
+                    composite_state.composition_to_layer[1][0],
+                    composite_state.composition_to_layer[2][0],
+                    composite_state.composition_to_layer[0][1],
+                    composite_state.composition_to_layer[1][1],
+                    composite_state.composition_to_layer[2][1],
+                    composite_state.composition_to_layer[0][2],
+                    composite_state.composition_to_layer[1][2],
+                    composite_state.composition_to_layer[2][2]);
+            }
             if (!inside_active_layer) {
                 if (event_phase == ENGINE_POINTER_DOWN ||
                     !m_paintEditSession.isDrawing()) {

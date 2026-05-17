@@ -97,6 +97,12 @@ inline bool buildLayerCompositeStateForPayload(
     translation_to_position[2][0] = layer.transform.position[0];
     translation_to_position[2][1] = layer.transform.position[1];
 
+    glm::mat3 translation_to_center(1.0f);
+    translation_to_center[2][0] =
+        (static_cast<float>(composition.width) - static_cast<float>(raster.width)) * 0.5f;
+    translation_to_center[2][1] =
+        (static_cast<float>(composition.height) - static_cast<float>(raster.height)) * 0.5f;
+
     glm::mat3 translation_to_anchor(1.0f);
     translation_to_anchor[2][0] = layer.transform.anchor[0];
     translation_to_anchor[2][1] = layer.transform.anchor[1];
@@ -118,6 +124,7 @@ inline bool buildLayerCompositeStateForPayload(
     translation_from_anchor[2][1] = -layer.transform.anchor[1];
 
     const glm::mat3 layer_to_composition =
+        translation_to_center *
         translation_to_position *
         translation_to_anchor *
         rotation *
