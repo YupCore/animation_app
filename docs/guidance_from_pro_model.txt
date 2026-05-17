@@ -1,0 +1,429 @@
+## Verdict
+
+Yes, there **are real conditions where blur/smudge can pull “invisible” white or other hidden RGB from transparent pixels**. The biggest risk is not premultiplied alpha itself. The real problem is that the shaders mix **straight-alpha storage**, **premultiplied sampling**, **manual filtering**, **hardware texture filtering**, and **linear/sRGB conversion** inconsistently.
+
+Also, your current composite path is structurally wrong for blur/smudge if you expect the brush to **fade opaque paint into transparency**. `composite.frag` uses normal alpha-over, which cannot reduce destination alpha. If a green pixel is already alpha 1, painting a blurred source with alpha 0.3 over it still leaves output alpha at 1. That means a blur brush cannot truly blur a layer edge into transparency through this composite shader alone. `alphaOverStraight()` computes `outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha)`, so alpha only increases or stays effectively opaque when the destination is opaque. 
+
+So: shader cleanup is useful, but the blur/smudge path also needs a different **filter compositing operation** from normal paint.
+
+---
+
+## What the current pipeline seems to assume
+
+Your `composite.frag` outputs **straight alpha**, not premultiplied alpha: it divides by output alpha and returns `vec4(outRgb, outAlpha)`. 
+
+Your `present.frag` also assumes the canvas is **straight linear RGBA**: it applies `linearToSrgb(canvas.rgb)` and then mixes that straight RGB over the checker using `canvas.a`. If the canvas were premultiplied, this would display too dark unless it unpremultiplied first. 
+
+So the clean interpretation is:
+
+```text
+layer/canvas textures: straight alpha, linear RGB
+scratch texture: premultiplied linear RGB + alpha coverage
+present shader: straight linear canvas -> sRGB display
+```
+
+That is a valid design. But several shaders do not consistently follow it.
+
+---
+
+## The main transparent-white leak
+
+This helper is only safe if `uCanvasState` is sampled from exact texel centers or the sampler is `GL_NEAREST`:
+
+```glsl
+vec4 sampleCanvasPremul(vec2 uv) {
+    vec4 c = texture(uCanvasState, uv);
+    return vec4(c.rgb * c.a, c.a);
+}
+```
+
+It multiplies RGB by alpha **after** `texture()` has already sampled the straight-alpha texture. If the texture sampler is `GL_LINEAR`, transparent white can leak:
+
+```text
+texel A = white transparent = (1, 1, 1, 0)
+texel B = green opaque      = (0, 1, 0, 1)
+
+hardware straight-alpha linear sample at 50%:
+c.rgb = (0.5, 1.0, 0.5)
+c.a   = 0.5
+
+then shader premultiplies:
+premul.rgb = (0.25, 0.5, 0.25)
+
+unpremul result:
+rgb = (0.5, 1.0, 0.5)  // polluted pale green
+```
+
+Correct premultiplied filtering would be:
+
+```text
+premul A = (0, 0, 0, 0)
+premul B = (0, 1, 0, 1)
+
+linear sample:
+premul.rgb = (0, 0.5, 0)
+alpha      = 0.5
+
+unpremul:
+rgb = (0, 1, 0)
+```
+
+Your `sampleCanvasPremulLinear()` tries to avoid this by manually bilinear-filtering premultiplied samples. That is the right idea. But `sampleCanvasLinearPremul()` still uses raw `texture()` first and premultiplies afterward. Blur uses this unsafe helper for its whole 25-tap kernel.  
+
+So the answer is: **yes, blur can sample hidden transparent RGB if `uCanvasState` uses linear filtering or if the source contains non-zero RGB in transparent pixels.**
+
+---
+
+## Smudge is less safe than it looks
+
+The normal smudge sample kernels mostly use `sampleCanvasPremulLinear()` through `sampleSmearPremul`, `sampleDullPremul`, and `sampleBlenderPremul`, which is better than the blur path. But mode 3 samples with `sampleCanvasPremul(srcUv)` directly, so it can still suffer the same hardware-filtered straight-alpha leak. Mode 5 uses `uSmudgeState`, which has a bigger problem. 
+
+`smudge_state.frag` currently samples and stores straight RGBA-ish data:
+
+```glsl
+vec4 sampleCanvasStraight(vec2 uv) {
+    vec4 c = texture(uCanvasState, uv);
+    if (c.a <= 1e-5) {
+        return vec4(0.0);
+    }
+    return c;
+}
+```
+
+Then it averages five samples by plain addition and `* 0.2`. That is wrong for semi-transparent pixels. Straight RGB must not be averaged without alpha weighting. A 20% alpha red pixel and a 100% alpha red pixel both contribute the same RGB in this shader. 
+
+Then `applySmudgeMode()` mode 5 treats `bucket.rgb` like an alpha-weighted contribution and divides by `alphaScale`:
+
+```glsl
+vec3 mixed = (smudgeFactor * bucket.rgb + brushFactor * paintColor) / alphaScale;
+```
+
+That only makes sense if `bucket.rgb` is premultiplied. But `smudge_state.frag` does not reliably store premultiplied RGB. 
+
+So mode 5 can produce wrong color around transparency and semi-transparent pixels. It can also amplify colors because it divides straight RGB by alpha.
+
+---
+
+## Another serious issue: blur/smudge cannot fade alpha using normal alpha-over
+
+Your blur shader computes a blurred alpha and writes a premultiplied scratch output:
+
+```glsl
+coverage *= blurResult.a;
+...
+vec3 premul = paintColor * alphaOut;
+FragColor = vec4(premul, alphaOut);
+```
+
+
+
+Then `composite.frag` alpha-overs that scratch over the existing canvas. That is fine for paint strokes, but not for filters. A filter brush should usually **replace/mix the destination pixel toward the filtered pixel**, not alpha-over a new source on top.
+
+For blur/smudge, the operation you actually want is conceptually:
+
+```glsl
+dstPM      = vec4(dst.rgb * dst.a, dst.a);
+filteredPM = blurred_or_smudged_premul_result;
+
+outPM = mix(dstPM, filteredPM, brushMask * strength);
+out   = unpremul(outPM);
+```
+
+Not:
+
+```glsl
+out = alphaOver(filtered, dst);
+```
+
+This is mandatory if you want a green layer edge to blur into transparency. Normal alpha-over cannot lower `dst.a`.
+
+---
+
+## Downward WYSIWYG layer logic
+
+The shader cannot know which layers should be visible. That must be solved by the texture you bind to `uCanvasState`.
+
+For your desired behavior, `uCanvasState` should be a **downward source composite** for the active layer:
+
+```text
+uCanvasState = active layer + all layers below it + real background layers below it
+exclude: all layers above active layer
+exclude: checkerboard / editor preview background
+exclude: UI-only solid background
+```
+
+Then:
+
+```text
+case A:
+red below, green active top layer
+uCanvasState = green + red + transparency
+blur sees green, red, transparency
+
+case B:
+red above, green active lower layer
+uCanvasState = green + layers below only
+blur does not see red
+```
+
+If you include a solid white “composition background” in `uCanvasState`, blur/smudge will correctly sample opaque white. That is not an invisible-white bug; it is the shader doing what the source texture tells it to do. If the white background is only a preview/display background, it must not be in `uCanvasState`.
+
+---
+
+## Color-space inconsistency
+
+This is another likely bug.
+
+The canvas appears to be linear because `present.frag` converts canvas RGB with `linearToSrgb()` for display. 
+
+But `brush.frag` has this macro branch:
+
+```glsl
+#if BRUSH_CANVAS_LINEAR
+    return vec4(c.rgb * c.a, c.a);
+#else
+    vec3 straight = clamp(c.rgb, 0.0, 1.0);
+    return vec4(srgbToLinear(straight) * c.a, c.a);
+#endif
+```
+
+
+
+If your canvas is already linear and `BRUSH_CANVAS_LINEAR` is not defined as `1`, blur will treat linear RGB as sRGB, convert it again, and then later return through `linearToSrgb()` inside `sampleBlurColor()`. That path is wrong for your apparent pipeline. 
+
+Also, the dynamic/non-static brush path does not visibly convert `vPaintColor.rgb` to linear before output, while the static branch does. The vertex shader unpacks paint color as normalized RGBA8, with no conversion there. If CPU packed sRGB bytes, the runtime path stores sRGB-looking values into a canvas that the rest of the pipeline treats as linear.  
+
+Pick one rule:
+
+```text
+Preferred:
+CPU/UI color is sRGB.
+Convert once to linear before brush shader output.
+All render targets store linear RGB.
+present.frag converts linear -> sRGB only at display/export boundary.
+```
+
+Then delete most of the shader-side `BRUSH_CANVAS_LINEAR` branching.
+
+---
+
+## Specific fixes
+
+### 1. Replace canvas sampling with one safe premultiplied sampler
+
+Do not use raw `texture()` on straight-alpha source and then premultiply. Use `texelFetch()` and manually filter premultiplied texels.
+
+Example:
+
+```glsl
+uniform sampler2D uCanvasState;
+uniform ivec2 uCanvasSize;
+
+vec4 fetchCanvasPM(ivec2 p) {
+    p = clamp(p, ivec2(0), uCanvasSize - ivec2(1));
+
+    // canvas storage: straight linear RGBA
+    vec4 c = texelFetch(uCanvasState, p, 0);
+
+    // optional safety for garbage transparent RGB
+    if (c.a <= 1e-6) {
+        return vec4(0.0);
+    }
+
+    return vec4(c.rgb * c.a, c.a);
+}
+
+vec4 sampleCanvasPM(vec2 uv) {
+    vec2 pixel = uv * vec2(uCanvasSize) - vec2(0.5);
+    ivec2 base = ivec2(floor(pixel));
+    vec2 t = fract(pixel);
+
+    vec4 c00 = fetchCanvasPM(base + ivec2(0, 0));
+    vec4 c10 = fetchCanvasPM(base + ivec2(1, 0));
+    vec4 c01 = fetchCanvasPM(base + ivec2(0, 1));
+    vec4 c11 = fetchCanvasPM(base + ivec2(1, 1));
+
+    return mix(mix(c00, c10, t.x), mix(c01, c11, t.x), t.y);
+}
+
+vec4 unpremulPM(vec4 c) {
+    if (c.a <= 1e-6) {
+        return vec4(0.0);
+    }
+    return vec4(c.rgb / c.a, c.a);
+}
+```
+
+Then make blur, smudge, smudge-state, and local delta all use `sampleCanvasPM()`.
+
+Also set texture wrapping to `GL_CLAMP_TO_EDGE`. Otherwise blur/smudge near canvas edges can sample the opposite side if wrap is accidentally `GL_REPEAT`.
+
+---
+
+### 2. Fix blur as a replacement/mix filter, not normal alpha-over
+
+For blur, compute the destination premul and blurred premul:
+
+```glsl
+vec4 dstPM = sampleCanvasPM(fragUv);
+vec4 blurPM = sampleBlurPM(fragUv, radius);
+
+float mask = brushCoverage * strength;
+
+// This can reduce alpha.
+vec4 outPM = mix(dstPM, blurPM, mask);
+```
+
+Then either:
+
+```text
+A. render directly into a temporary active-layer texture, then swap/copy;
+```
+
+or:
+
+```text
+B. write outPM + mask to scratch, then use a special filter-composite shader:
+   output = mix(dstPM, scratchPM, scratchMask)
+```
+
+Do not send this through the existing `alphaOverStraight()` path.
+
+---
+
+### 3. Fix smudge-state to store premultiplied linear data
+
+Change `smudge_state.frag` from straight averaging to premultiplied averaging:
+
+```glsl
+vec4 sampleCanvasPMForState(vec2 uv) {
+    vec4 c = texture(uCanvasState, uv); // better: use safe sampleCanvasPM/texelFetch version
+    if (c.a <= 1e-6) {
+        return vec4(0.0);
+    }
+    return vec4(c.rgb * c.a, c.a);
+}
+```
+
+Then:
+
+```glsl
+vec4 sampled = sampleCanvasPMForState(centerUv);
+sampled += sampleCanvasPMForState(centerUv + vec2(radiusUv.x, 0.0));
+sampled += sampleCanvasPMForState(centerUv - vec2(radiusUv.x, 0.0));
+sampled += sampleCanvasPMForState(centerUv + vec2(0.0, radiusUv.y));
+sampled += sampleCanvasPMForState(centerUv - vec2(0.0, radiusUv.y));
+sampled *= 0.2;
+```
+
+Keep `uSmudgeState.rgb` premultiplied. Then mode 5’s division by alpha starts making sense.
+
+Also, if you want to use negative alpha as an invalid sentinel, `uSmudgeState` must be a signed/float texture such as `RGBA16F` or `RGBA32F`. If it is `RGBA8` or another normalized unsigned format, negative alpha will clamp to 0 and `bucket.a < 0.0` will never work. The shader explicitly writes negative alpha for invalid state and later checks `bucket.a < 0.0`, so the texture format matters.  
+
+Cleaner: use a separate validity channel or sentinel bucket, not negative alpha.
+
+---
+
+### 4. Remove unused smudge functions
+
+These functions appear to be dead code in the uploaded shader:
+
+```glsl
+sampleSmudgeColor
+sampleSmearColor
+sampleDullColor
+sampleBlenderColor
+sampleKritaDullColor
+```
+
+Only the `Premul` variants are used by the actual smudge path. The non-premul `vec3` variants add confusion and duplicate the same kernels. Remove them.
+
+That alone cuts a large chunk of garbage from `brush.frag`.
+
+---
+
+### 5. Split brush shaders by tool
+
+Right now `brush.frag` is trying to be:
+
+```text
+paint brush
+smudge brush
+blur brush
+mask brush
+soft segment shader
+texture brush
+procedural shape brush
+runtime dynamic brush
+compile-time static brush
+```
+
+This is why the alpha logic is hard to reason about.
+
+Split it into at least:
+
+```text
+brush_mask.frag
+paint_brush.frag
+blur_brush.frag
+smudge_brush.frag
+filter_composite.frag
+paint_composite.frag
+```
+
+You can keep shared include-style code for brush coverage/tip sampling. The important part is to separate:
+
+```text
+paint = alpha-over
+blur/smudge = replacement/mix filter
+```
+
+Trying to force both through the same `coverage -> premul scratch -> alphaOverStraight` path is the core design mistake.
+
+---
+
+### 6. Make `BRUSH_CANVAS_LINEAR` disappear
+
+Given your present/composite shaders, canvas should just be linear. Replace this:
+
+```glsl
+#if BRUSH_CANVAS_LINEAR
+    ...
+#else
+    srgbToLinear(...)
+#endif
+```
+
+with:
+
+```glsl
+// canvas is already linear
+return vec4(c.rgb * c.a, c.a);
+```
+
+Then enforce this at the API boundary:
+
+```text
+UI color picker gives sRGB.
+CPU converts to linear before packing brush color,
+or shader converts vPaintColor once before use.
+Canvas/layer/scratch textures store linear RGB.
+present/export converts to sRGB only at the end.
+```
+
+Do not have blur sometimes convert from sRGB and smudge sometimes not. That will create red/green edge shifts and background-dependent weirdness.
+
+---
+
+## Minimal priority order
+
+Do these first:
+
+1. **Create a safe premultiplied canvas sampler using `texelFetch()` and manual bilinear filtering.** Use it for blur, smudge, local delta, and smudge state.
+2. **Change blur/smudge compositing from alpha-over to replacement/mix.** Without this, alpha fading into transparency will never work correctly.
+3. **Fix `smudge_state.frag` to store premultiplied linear data.**
+4. **Guarantee `uCanvasState` is the downward source composite**, excluding layers above the active layer and excluding display-only backgrounds.
+5. **Delete the sRGB/linear ambiguity.** Internal render targets should be linear; display converts once.
+6. **Remove unused non-premul smudge functions and split the shader by tool.**
+
+The premultiply work should not be removed entirely. It should be made consistent and centralized. Premultiplied math is exactly what prevents transparent-white halos; the current problem is that some paths premultiply too late or not at all.
