@@ -12,9 +12,9 @@ const List<BrushPanelSectionDescriptor> brushPanelSections = [
   generalBrushSection,
   tipShapeBrushSection,
   rotationScatterMirrorBrushSection,
+  strokeFadeBrushSection,
   colorDynamicsMixingBrushSection,
   smudgeBrushSection,
-  strokeFadeBrushSection,
   maskingBrushSection,
   precisionAirbrushBrushSection,
 ];

@@ -1,4 +1,5 @@
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_curve_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
@@ -64,6 +65,19 @@ class BrushParameterField extends StatelessWidget {
             onChangeCommitted: onChangeCommitted != null
                 ? (next) => onChangeCommitted!(value.copyWith(minFactor: next))
                 : null,
+          ),
+          BrushCurveField(
+            fieldId: fieldId,
+            value: value.curve,
+            onChanged: (next) => onChanged(value.copyWith(curve: next)),
+            onChangeCommitted: (next) {
+              final updated = value.copyWith(curve: next);
+              if (onChangeCommitted != null) {
+                onChangeCommitted!(updated);
+                return;
+              }
+              onChanged(updated);
+            },
           ),
         ],
       ),

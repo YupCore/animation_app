@@ -7,12 +7,14 @@ class BrushTextField extends StatefulWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.fieldId,
     super.key,
   });
 
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
+  final String? fieldId;
 
   @override
   State<BrushTextField> createState() => _BrushTextFieldState();
@@ -49,6 +51,9 @@ class _BrushTextFieldState extends State<BrushTextField> {
       child: Focus(
         onFocusChange: (focused) => _focused = focused,
         child: DenseBrushTextField(
+          fieldKey: widget.fieldId == null
+              ? null
+              : Key('brush-${widget.fieldId}-input'),
           controller: _controller,
           onChanged: widget.onChanged,
         ),

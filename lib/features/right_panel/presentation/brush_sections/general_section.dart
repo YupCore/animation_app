@@ -1,7 +1,5 @@
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_text_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
@@ -26,17 +24,16 @@ class _GeneralBrushSection extends ConsumerWidget {
         type: s.type,
         blendMode: s.blendMode,
         accumulationMode: s.accumulationMode,
-        textureScale: s.textureScale,
-        smoothing: s.smoothing,
       ),
     );
     return BrushSection(
       key: const Key('brush-section-general'),
-      title: 'General',
+      title: 'Preset & Identity',
       child: Column(
         spacing: AppDims.gapSm,
         children: [
           BrushTextField(
+            fieldId: 'preset-name',
             label: 'Preset Name',
             value: settings.name,
             onChanged: (next) => brushPanelUpdate(
@@ -72,34 +69,6 @@ class _GeneralBrushSection extends ConsumerWidget {
             onChanged: (next) => brushPanelUpdate(
               ref,
               (current) => current.copyWith(accumulationMode: next),
-            ),
-          ),
-          BrushFloatField(
-            fieldId: 'textureScale',
-            label: 'Texture Scale',
-            value: settings.textureScale,
-            spec: BrushControlSpecs.resolve('textureScale'),
-            onChanged: (next) => brushPanelUpdateDebounced(
-              ref,
-              (current) => current.copyWith(textureScale: next),
-            ),
-            onChangeCommitted: (next) => brushPanelUpdate(
-              ref,
-              (current) => current.copyWith(textureScale: next),
-            ),
-          ),
-          BrushFloatField(
-            fieldId: 'smoothing',
-            label: 'Smoothing',
-            value: settings.smoothing,
-            spec: BrushControlSpecs.resolve('smoothing'),
-            onChanged: (next) => brushPanelUpdateDebounced(
-              ref,
-              (current) => current.copyWith(smoothing: next),
-            ),
-            onChangeCommitted: (next) => brushPanelUpdate(
-              ref,
-              (current) => current.copyWith(smoothing: next),
             ),
           ),
         ],

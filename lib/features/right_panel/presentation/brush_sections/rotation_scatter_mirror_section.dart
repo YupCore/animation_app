@@ -36,7 +36,7 @@ Widget _buildRotationScatterMirrorBrushSection(
   );
   return BrushSection(
     key: const Key('brush-section-rotation-scatter-mirror'),
-    title: 'Rotation / Scatter / Mirror',
+    title: 'Stroke Behavior',
     child: Column(
       spacing: AppDims.gapSm,
       children: [

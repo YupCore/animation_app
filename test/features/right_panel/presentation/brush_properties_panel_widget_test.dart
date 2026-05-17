@@ -105,10 +105,13 @@ void main() {
   ) async {
     await pumpAndSelectBrush(tester);
     await scrollToSection(tester, 'tip-shape');
+    expect(find.text('Brush Tip URI'), findsOneWidget);
+    expect(find.text('Mask URI'), findsOneWidget);
     expect(find.text('Dab Shape'), findsOneWidget);
     expect(find.text('Dabs / Basic Radius'), findsOneWidget);
     expect(find.text('Dabs / Actual Radius'), findsOneWidget);
     expect(find.text('Dabs / Second'), findsOneWidget);
+    expect(find.byKey(const Key('brush-size-curve')), findsOneWidget);
   });
 
   testWidgets('rotation section exposes smoothing control', (tester) async {
@@ -195,6 +198,7 @@ void main() {
     expect(find.text('Length'), findsOneWidget);
     expect(find.text('Radius'), findsOneWidget);
     expect(find.text('Color Blend'), findsOneWidget);
+    expect(find.byKey(const Key('brush-smudge.pickup-curve')), findsOneWidget);
 
     final slider = find.byKey(const Key('brush-smudge.pickup.base-slider'));
     expect(slider, findsOneWidget);

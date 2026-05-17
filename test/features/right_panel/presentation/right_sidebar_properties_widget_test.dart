@@ -28,7 +28,7 @@ void main() {
     await tester.tap(toolButtons.at(3)); // brush
     await tester.pumpAndSettle();
 
-    expect(find.text('General'), findsOneWidget);
+    expect(find.text('Preset & Identity'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const Key('brush-section-masking')),
       220,
@@ -42,21 +42,50 @@ void main() {
     await tester.tap(toolButtons.at(15));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('smudge-tool-section-size')), findsOneWidget);
     expect(find.byKey(const Key('smudge-tool-section-smudge')), findsOneWidget);
-    expect(find.text('General'), findsNothing);
+    expect(find.text('Preset & Identity'), findsNothing);
     expect(find.text('Select preset'), findsNothing);
     expect(find.text('Pickup'), findsOneWidget);
-    expect(find.text('Strength'), findsOneWidget);
+    expect(find.text('Color Blend'), findsOneWidget);
+    expect(find.text('Input Source'), findsWidgets);
+    expect(
+      find.byKey(const Key('brush-smudgeTool.pickup-curve')),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('smudgeTool-tool-section-essentials')),
+      220,
+      scrollable: rightPanelScroll,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('smudgeTool-tool-section-essentials')),
+      findsOneWidget,
+    );
 
     await tester.ensureVisible(toolButtons.at(14)); // blur
     await tester.pumpAndSettle();
     await tester.tap(toolButtons.at(14));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('blur-tool-section-size')), findsOneWidget);
     expect(find.byKey(const Key('blur-tool-section-blur')), findsOneWidget);
     expect(find.text('Radius'), findsOneWidget);
+    expect(
+      find.byKey(const Key('brush-blurTool.strength-curve')),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('blurTool-tool-section-essentials')),
+      220,
+      scrollable: rightPanelScroll,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('blurTool-tool-section-essentials')),
+      findsOneWidget,
+    );
+    expect(find.text('Blend Mode'), findsNothing);
+    expect(find.text('Accumulation'), findsNothing);
 
     await tester.ensureVisible(toolButtons.at(5)); // eraser
     await tester.pumpAndSettle();

@@ -1,9 +1,9 @@
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
+import 'package:animation_app/features/right_panel/presentation/source_tool_shared_sections.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +16,7 @@ class SmudgeToolPropertiesPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = brushPanelSelect(
       ref,
-      (s) => (size: s.size, smudge: s.smudge),
+      (s) => (smudge: s.smudge, color: s.color),
     );
 
     BrushSettings updateSmudge(
@@ -32,34 +32,6 @@ class SmudgeToolPropertiesPanel extends ConsumerWidget {
           padding: const EdgeInsets.all(AppDims.gapXl),
           sliver: SliverList(
             delegate: SliverChildListDelegate.fixed([
-              BrushSection(
-                key: const Key('smudge-tool-section-size'),
-                title: 'Size',
-                child: Column(
-                  spacing: AppDims.gapSm,
-                  children: [
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.size.base',
-                      label: 'Size',
-                      value: settings.size.baseValue,
-                      spec: BrushControlSpecs.resolve('size.baseValue'),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => current.copyWith(
-                          size: current.size.copyWith(baseValue: next),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => current.copyWith(
-                          size: current.size.copyWith(baseValue: next),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppDims.gapLg),
               BrushSection(
                 key: const Key('smudge-tool-section-smudge'),
                 title: 'Smudge',
@@ -79,117 +51,105 @@ class SmudgeToolPropertiesPanel extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.pickup.base',
+                    brushParam(
+                      ref,
+                      fieldId: 'smudgeTool.pickup',
                       label: 'Pickup',
-                      value: settings.smudge.pickup.baseValue,
-                      spec: BrushControlSpecs.resolve(
-                        'smudge.pickup.baseValue',
-                      ),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            pickup: smudge.pickup.copyWith(baseValue: next),
-                          ),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            pickup: smudge.pickup.copyWith(baseValue: next),
-                          ),
-                        ),
+                      value: settings.smudge.pickup,
+                      specId: 'smudge.pickup.baseValue',
+                      set: (current, next) => updateSmudge(
+                        current,
+                        (smudge) => smudge.copyWith(pickup: next),
                       ),
                     ),
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.length.base',
+                    brushParam(
+                      ref,
+                      fieldId: 'smudgeTool.length',
                       label: 'Length',
-                      value: settings.smudge.length.baseValue,
-                      spec: BrushControlSpecs.resolve(
-                        'smudge.length.baseValue',
-                      ),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            length: smudge.length.copyWith(baseValue: next),
-                          ),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            length: smudge.length.copyWith(baseValue: next),
-                          ),
-                        ),
+                      value: settings.smudge.length,
+                      specId: 'smudge.length.baseValue',
+                      set: (current, next) => updateSmudge(
+                        current,
+                        (smudge) => smudge.copyWith(length: next),
                       ),
                     ),
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.radius.base',
+                    brushParam(
+                      ref,
+                      fieldId: 'smudgeTool.radius',
                       label: 'Radius',
-                      value: settings.smudge.radius.baseValue,
-                      spec: BrushControlSpecs.resolve(
-                        'smudge.radius.baseValue',
-                      ),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            radius: smudge.radius.copyWith(baseValue: next),
-                          ),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            radius: smudge.radius.copyWith(baseValue: next),
-                          ),
-                        ),
+                      value: settings.smudge.radius,
+                      specId: 'smudge.radius.baseValue',
+                      set: (current, next) => updateSmudge(
+                        current,
+                        (smudge) => smudge.copyWith(radius: next),
                       ),
                     ),
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.colorBlend.base',
-                      label: 'Strength',
-                      value: settings.smudge.colorBlend.baseValue,
-                      spec: BrushControlSpecs.resolve(
-                        'smudge.colorBlend.baseValue',
+                    brushParam(
+                      ref,
+                      fieldId: 'smudgeTool.colorBlend',
+                      label: 'Color Blend',
+                      value: settings.smudge.colorBlend,
+                      specId: 'smudge.colorBlend.baseValue',
+                      set: (current, next) => updateSmudge(
+                        current,
+                        (smudge) => smudge.copyWith(colorBlend: next),
                       ),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            colorBlend: smudge.colorBlend.copyWith(
-                              baseValue: next,
+                    ),
+                    BrushSubsection(
+                      title: 'Color Injection',
+                      child: Column(
+                        spacing: AppDims.gapSm,
+                        children: [
+                          brushFloat(
+                            ref,
+                            fieldId: 'smudgeTool.color-r',
+                            label: 'Red',
+                            value: settings.color.r,
+                            specId: 'color.r',
+                            set: (current, next) => current.copyWith(
+                              color: current.color.copyWith(r: next),
                             ),
                           ),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            colorBlend: smudge.colorBlend.copyWith(
-                              baseValue: next,
+                          brushFloat(
+                            ref,
+                            fieldId: 'smudgeTool.color-g',
+                            label: 'Green',
+                            value: settings.color.g,
+                            specId: 'color.g',
+                            set: (current, next) => current.copyWith(
+                              color: current.color.copyWith(g: next),
                             ),
                           ),
-                        ),
+                          brushFloat(
+                            ref,
+                            fieldId: 'smudgeTool.color-b',
+                            label: 'Blue',
+                            value: settings.color.b,
+                            specId: 'color.b',
+                            set: (current, next) => current.copyWith(
+                              color: current.color.copyWith(b: next),
+                            ),
+                          ),
+                          brushFloat(
+                            ref,
+                            fieldId: 'smudgeTool.color-a',
+                            label: 'Alpha',
+                            value: settings.color.a,
+                            specId: 'color.a',
+                            set: (current, next) => current.copyWith(
+                              color: current.color.copyWith(a: next),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
+              for (final section in sourceToolSharedSections(
+                ref: ref,
+                toolId: 'smudgeTool',
+              )) ...[const SizedBox(height: AppDims.gapLg), section],
             ]),
           ),
         ),
