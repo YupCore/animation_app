@@ -63,6 +63,7 @@ private:
     OnionSkinPass* m_onion_skin_pass = nullptr;
     EffectPass* m_effect_pass = nullptr;
     Framebuffer m_output;
+    Framebuffer m_composite_scratch;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
     const Framebuffer* m_current_output = nullptr;

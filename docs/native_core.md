@@ -329,6 +329,19 @@ engine treated as straight RGBA. Later layer compositing multiplied by alpha aga
 turning source samples into gray/dark ghost trails. The fix was an explicit
 straight-alpha-over writeback.
 
+Concrete failure to remember: fixed-function `GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`
+blending is not straight-alpha compositing when the target will be sampled later as
+straight RGBA. `LayerCompositePass` and `RasterPaintPass::composeCanvasSampleRect()`
+once used fixed blending into straight-RGBA targets. If the destination or project
+background was transparent white, for example `rgb=1, alpha=0`, the RGB blend kept
+that hidden white in low-alpha pixels while alpha became the source coverage. Blur and
+Smudge later sampled that RGB as real color, causing white/pink blur borders and
+smudge strokes that dragged white from nowhere. The fix is shader-computed
+straight-alpha-over from separate source and destination textures, written into a
+different FBO or ping-pong target. Never sample from the texture currently being drawn
+to, and do not use fixed alpha blending for straight-RGBA targets unless the
+destination is known opaque or the storage contract is intentionally premultiplied.
+
 Source-driven tools need an extra invariant: sampling is not the same as committing.
 Blur/Smudge may sample the downward WYSIWYG source:
 
@@ -352,8 +365,11 @@ compile shaders or count emitted stamps. Useful cases:
 - Source-driven scratch with transparent brush color still composites back.
 - Straight RGBA writeback over transparent destination stores white as
   `rgb=1, alpha=0.5`, not `rgb=0.5, alpha=0.5`.
+- Straight layer/source compositing over transparent white keeps red falloff pixels
+  straight red with alpha; it must not store pink or white RGB.
 - Source-only smudge over uniform white/transparent source emits zero coverage.
-- Smudge/blur across an alpha or color edge changes pixels and does not inject black.
+- Smudge/blur across an alpha or color edge changes pixels and does not inject black,
+  green, blue, or hidden transparent-background RGB.
 - Render target ping-pong preserves untouched pixels after each stamp.
 
 ## Canvas And Document State

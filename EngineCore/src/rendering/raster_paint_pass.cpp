@@ -487,17 +487,18 @@ void RasterPaintPass::compositeToCanvas(
 }
 
 void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
-    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->work_dest ||
+    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->live_next ||
+        !m_targets->work_dest ||
         !m_programs->source_over_shader.isValid()) {
         return;
     }
     render_debug_push_gl_group("RasterPaintPass::composeCanvasSample");
 
-    m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
+    m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
     gl_pass::setOverwriteState(false);
     if (underlay && underlay->isValid()) {
         underlay->bind(false, GL_READ_FRAMEBUFFER);
-        m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
+        m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(
             0,
             0,
@@ -516,9 +517,10 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
 
     m_targets->canvas_sample->bind(true);
     glDisable(GL_FRAMEBUFFER_SRGB);
-    gl_pass::setAlphaOverBlendState();
+    gl_pass::setOverwriteState(false);
 
     m_programs->source_over_shader.use();
+    m_targets->live_next->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
@@ -538,7 +540,8 @@ void RasterPaintPass::composeCanvasSampleRect(
     if (sc_w <= 0 || sc_h <= 0) {
         return;
     }
-    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->work_dest ||
+    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->live_next ||
+        !m_targets->work_dest ||
         !m_programs->source_over_shader.isValid()) {
         return;
     }
@@ -569,11 +572,11 @@ void RasterPaintPass::composeCanvasSampleRect(
     const int gl_y0 = m_targets->height - (sc_y + sc_h);
     const int gl_y1 = m_targets->height - sc_y;
 
-    m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
+    m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
     gl_pass::setOverwriteState(false);
     if (underlay && underlay->isValid()) {
         underlay->bind(false, GL_READ_FRAMEBUFFER);
-        m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
+        m_targets->live_next->bind(false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(
             sc_x,
             gl_y0,
@@ -599,7 +602,7 @@ void RasterPaintPass::composeCanvasSampleRect(
 
     m_targets->canvas_sample->bind(true);
     glDisable(GL_FRAMEBUFFER_SRGB);
-    gl_pass::setAlphaOverBlendState();
+    gl_pass::setOverwriteState(false);
     gl_pass::enableTopLeftScissor(
         m_targets->height,
         sc_x,
@@ -608,6 +611,7 @@ void RasterPaintPass::composeCanvasSampleRect(
         sc_h);
 
     m_programs->source_over_shader.use();
+    m_targets->live_next->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();

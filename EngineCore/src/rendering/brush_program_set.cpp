@@ -85,6 +85,7 @@ bool cache_source_over_uniforms(
     *uniforms = SourceOverUniformLocations{};
     const GLuint program = shader.getID();
     uniforms->u_source = glGetUniformLocation(program, "uSource");
+    uniforms->u_destination = glGetUniformLocation(program, "uDestination");
     return true;
 }
 
@@ -397,6 +398,9 @@ bool BrushProgramSet::initialize() {
     source_over_shader.use();
     if (source_over_uniforms.u_source >= 0) {
         glUniform1i(source_over_uniforms.u_source, 1);
+    }
+    if (source_over_uniforms.u_destination >= 0) {
+        glUniform1i(source_over_uniforms.u_destination, 0);
     }
 
     if (!smudge_state_shader.loadFromSource(composite_vert_src, smudge_state_frag_src)) {

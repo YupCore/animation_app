@@ -1,6 +1,7 @@
 #include "rendering/composition_renderer.h"
 
 #include "platform/log.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
@@ -386,6 +387,7 @@ bool CompositionRenderer::initialize() {
 
 void CompositionRenderer::shutdown() {
     m_output.destroy();
+    m_composite_scratch.destroy();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
     m_current_output = nullptr;
@@ -561,6 +563,14 @@ bool CompositionRenderer::renderCompositionToTarget(
     m_layer_composite_pass->beginCompositionTarget(
         output_target,
         glm::vec4(bg[0], bg[1], bg[2], bg[3]));
+    if (!ensure_framebuffer_target(
+            m_composite_scratch,
+            "CompositionStraightScratch",
+            make_linear_canvas_desc(output_target.getWidth(), output_target.getHeight()))) {
+        return false;
+    }
+    Framebuffer* current_target = &output_target;
+    Framebuffer* next_target = &m_composite_scratch;
 
     std::vector<LayerRenderSourceResult> layer_sources;
     const std::size_t layer_count =
@@ -679,15 +689,17 @@ bool CompositionRenderer::renderCompositionToTarget(
                 effect_source->getWidth(),
                 effect_source->getHeight());
         }
-        if (!m_layer_composite_pass->compositeRasterLayer(
+        if (!m_layer_composite_pass->compositeRasterLayerStraight(
                 source.composite_state,
                 layer_texture,
-                output_target)) {
+                *current_target,
+                *next_target)) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - composite failed for layer %u",
                 source.identity.layer_id);
             return false;
         }
+        std::swap(current_target, next_target);
 
         if (!include_onion_skin) {
             continue;
@@ -709,7 +721,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             }
             if (!m_onion_skin_pass->compositeTinted(
                     *overlay_source,
-                    output_target,
+                    *current_target,
                     previous_tint,
                     composition.onion_skin.previous_opacity)) {
                 ENGINE_LOG_ERROR(
@@ -736,7 +748,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             }
             if (!m_onion_skin_pass->compositeTinted(
                     *overlay_source,
-                    output_target,
+                    *current_target,
                     next_tint,
                     composition.onion_skin.next_opacity)) {
                 ENGINE_LOG_ERROR(
@@ -755,13 +767,30 @@ bool CompositionRenderer::renderCompositionToTarget(
                 "composition=%u after-layer=%u output",
                 composition.id,
                 source.identity.layer_id);
-            const Texture2D* output_texture = output_target.getColorTexture();
+            const Texture2D* output_texture = current_target->getColorTexture();
             render_debug_log_texture_summary(
                 label,
                 output_texture ? output_texture->getID() : 0u,
-                output_target.getWidth(),
-                output_target.getHeight());
+                current_target->getWidth(),
+                current_target->getHeight());
         }
+    }
+
+    if (current_target != &output_target) {
+        gl_pass::setOverwriteState(false);
+        current_target->bind(false, GL_READ_FRAMEBUFFER);
+        output_target.bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(
+            0,
+            0,
+            current_target->getWidth(),
+            current_target->getHeight(),
+            0,
+            0,
+            output_target.getWidth(),
+            output_target.getHeight(),
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");

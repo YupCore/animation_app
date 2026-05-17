@@ -2064,6 +2064,46 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
     EXPECT_GT(pixel[3], 247u);
 }
 
+TEST_F(WglOpenGLFixture, LayerCompositeStraightKeepsTransparentBackgroundRgbOutOfResult) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    AnimationAPP::Framebuffer destination;
+    ASSERT_TRUE(destination.create("layer_straight_destination", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    destination.clear(1.0f, 1.0f, 1.0f, 0.0f);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create("layer_straight_output", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    output.clear(0.0f, 0.0f, 0.0f, 0.0f);
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create("layer_straight_red_half", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    source.clear(1.0f, 0.0f, 0.0f, 0.5f);
+
+    AnimationAPP::LayerCompositeState state;
+    state.source_width = 4u;
+    state.source_height = 4u;
+    state.opacity = 1.0f;
+    state.composition_to_layer = glm::mat3(1.0f);
+
+    ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+        state,
+        source.getColorTexture()->getID(),
+        destination,
+        output));
+
+    const std::vector<unsigned char> pixel = output.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[0], 240u);
+    EXPECT_LT(pixel[1], 16u);
+    EXPECT_LT(pixel[2], 16u);
+    EXPECT_NEAR(static_cast<int>(pixel[3]), 128, 8);
+}
+
 TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -3137,6 +3177,173 @@ TEST_F(WglOpenGLFixture, BlurStrokeWritesSourceDrivenScratchBackToActiveLayer) {
 
     EXPECT_GT(readAlpha(36, 32), 0u)
         << "Source-driven blur must render its stamp into scratch before compositing to live pixels";
+}
+
+TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+
+    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 20; x < 32; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4u;
+            pixels[index + 0u] = 255u;
+            pixels[index + 3u] = 128u;
+        }
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        pixels.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::Framebuffer underlay;
+    ASSERT_TRUE(underlay.create(
+        "blur_transparent_white_underlay",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    underlay.clear(1.0f, 1.0f, 1.0f, 0.0f);
+    canvas->setCanvasSampleUnderlay(&underlay);
+
+    AnimationAPP::BrushSettings blur;
+    blur.name = "Transparent White Underlay Blur";
+    blur.type = AnimationAPP::BrushType::Blur;
+    blur.blendMode = AnimationAPP::BlendMode::Normal;
+    blur.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    blur.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.spacing = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.rotationMode = AnimationAPP::RotationMode::Fixed;
+    blur.color = glm::vec4(0.0f);
+    blur.blur.strength = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.blur.radius = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(blur), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(32.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->update();
+    canvas->endStroke();
+
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(canvas->getDisplayTextureID(), 32, 32);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[3], 12u);
+    EXPECT_GT(pixel[0], pixel[1] + 48u);
+    EXPECT_GT(pixel[0], pixel[2] + 48u);
+}
+
+TEST_F(WglOpenGLFixture, SmudgeStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+
+    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 20; x < 32; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4u;
+            pixels[index + 0u] = 255u;
+            pixels[index + 3u] = 128u;
+        }
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        pixels.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::Framebuffer underlay;
+    ASSERT_TRUE(underlay.create(
+        "smudge_transparent_white_underlay",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    underlay.clear(1.0f, 1.0f, 1.0f, 0.0f);
+    canvas->setCanvasSampleUnderlay(&underlay);
+
+    AnimationAPP::BrushSettings smudge;
+    smudge.name = "Transparent White Underlay Smudge";
+    smudge.type = AnimationAPP::BrushType::Smudge;
+    smudge.blendMode = AnimationAPP::BlendMode::Normal;
+    smudge.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    smudge.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    smudge.rotationMode = AnimationAPP::RotationMode::Fixed;
+    smudge.color = glm::vec4(0.0f);
+    smudge.smudge.mode = AnimationAPP::SmudgeMode::Smear;
+    smudge.smudge.pickup = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.length = AnimationAPP::ParameterSettings(0.8f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.radius = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(smudge), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(28.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(32.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(38.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.032),
+        0.016f);
+    canvas->update();
+    canvas->endStroke();
+
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(canvas->getDisplayTextureID(), 34, 32);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[3], 4u);
+    EXPECT_GT(pixel[0], pixel[1] + 32u);
+    EXPECT_GT(pixel[0], pixel[2] + 32u);
 }
 
 TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAndRasterPixels) {

@@ -30,12 +30,20 @@ public:
         Framebuffer& target,
         const glm::vec4& background_rgba);
 
-    // Contract: alpha-composites source texture unit 0 into target using
-    // straight-alpha over. target must be valid and source size/texture nonzero.
+    // Contract: draws source texture unit 0 into target using fixed-function
+    // alpha-over. Kept for legacy direct-pass tests and opaque composition paths.
     // Returns false for invalid resources or missing source state.
     bool compositeRasterLayer(
         const LayerCompositeState& state,
         GLuint source_texture_id,
+        Framebuffer& target);
+
+    // Contract: reads destination, computes straight-alpha over in shader, and
+    // overwrites target. destination and target must be different framebuffers.
+    bool compositeRasterLayerStraight(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const Framebuffer& destination,
         Framebuffer& target);
 
 private:
@@ -43,9 +51,11 @@ private:
 
     Shader m_shader;
     GLint m_uLayerTexture = -1;
+    GLint m_uDestinationTexture = -1;
     GLint m_uCompositionToLayer = -1;
     GLint m_uLayerSize = -1;
     GLint m_uOpacity = -1;
+    GLint m_uUseDestination = -1;
     FullscreenTriangle m_fullscreen_triangle;
 };
 

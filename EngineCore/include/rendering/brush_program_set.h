@@ -51,6 +51,7 @@ struct FilterApplyUniformLocations {
 
 struct SourceOverUniformLocations {
     GLint u_source = -1;
+    GLint u_destination = -1;
 };
 
 struct SmudgeStateUniformLocations {
