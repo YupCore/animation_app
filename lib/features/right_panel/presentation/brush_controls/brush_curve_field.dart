@@ -8,6 +8,10 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const double _curveHeight = 96;
 const double _pointHitRadius = 12;
+const double _pointRadius = 4;
+const double _activePointRadius = 5.5;
+const double _pointStrokeWidth = 2;
+const double _plotInset = _activePointRadius + _pointStrokeWidth + 1;
 
 class BrushCurveField extends StatefulWidget {
   const BrushCurveField({
@@ -115,6 +119,7 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
                     activeIndex: _activeIndex,
                     colors: colors,
                   ),
+                  child: const SizedBox.expand(),
                 ),
               );
             },
@@ -169,22 +174,24 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
   }
 
   CurvePoint _pointFromOffset(Offset offset, Size size) {
-    final width = math.max(1.0, size.width);
-    final height = math.max(1.0, size.height);
+    final plot = _curvePlotRect(size);
     return CurvePoint(
-      x: (offset.dx / width).clamp(0.0, 1.0).toDouble(),
-      y: (1.0 - offset.dy / height).clamp(0.0, 1.0).toDouble(),
+      x: ((offset.dx - plot.left) / plot.width).clamp(0.0, 1.0).toDouble(),
+      y: (1.0 - (offset.dy - plot.top) / plot.height)
+          .clamp(0.0, 1.0)
+          .toDouble(),
     );
   }
 
   int? _nearestPointIndex(Offset offset, Size size) {
     final points = _points;
+    final plot = _curvePlotRect(size);
     var nearestDistance = double.infinity;
     int? nearest;
     for (var i = 0; i < points.length; i++) {
       final pointOffset = Offset(
-        points[i].x * size.width,
-        (1.0 - points[i].y) * size.height,
+        plot.left + points[i].x * plot.width,
+        plot.top + (1.0 - points[i].y) * plot.height,
       );
       final distance = (pointOffset - offset).distance;
       if (distance < nearestDistance) {
@@ -222,6 +229,11 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
     }
     return true;
   }
+}
+
+Rect _curvePlotRect(Size size) {
+  final inset = math.min(_plotInset, math.min(size.width, size.height) / 2);
+  return (Offset.zero & size).deflate(inset);
 }
 
 List<CurvePoint> _normalizeCurvePoints(List<CurvePoint> points) {
@@ -283,6 +295,7 @@ class _CurvePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final plot = _curvePlotRect(size);
     final bg = Paint()
       ..color = colors.editorControlSurface
       ..style = PaintingStyle.fill;
@@ -302,26 +315,32 @@ class _CurvePainter extends CustomPainter {
     final pointFill = Paint()
       ..color = colors.panel
       ..style = PaintingStyle.fill;
+    final activePointFill = Paint()
+      ..color = const Color(0xFFFFFFFF)
+      ..style = PaintingStyle.fill;
     final pointStroke = Paint()
       ..color = colors.primary
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+      ..strokeWidth = _pointStrokeWidth;
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, const Radius.circular(AppDims.radiusSm)),
       bg,
     );
     for (var i = 1; i < 4; i++) {
-      final x = size.width * i / 4;
-      final y = size.height * i / 4;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+      final x = plot.left + plot.width * i / 4;
+      final y = plot.top + plot.height * i / 4;
+      canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), grid);
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
     }
 
     final path = Path();
     final offsets = [
       for (final point in points)
-        Offset(point.x * size.width, (1.0 - point.y) * size.height),
+        Offset(
+          plot.left + point.x * plot.width,
+          plot.top + (1.0 - point.y) * plot.height,
+        ),
     ];
     for (var i = 0; i < offsets.length; i++) {
       if (i == 0) {
@@ -333,8 +352,13 @@ class _CurvePainter extends CustomPainter {
     canvas.drawPath(path, curve);
 
     for (var i = 0; i < offsets.length; i++) {
-      final radius = i == activeIndex ? 5.5 : 4.0;
-      canvas.drawCircle(offsets[i], radius, pointFill);
+      final isActive = i == activeIndex;
+      final radius = isActive ? _activePointRadius : _pointRadius;
+      canvas.drawCircle(
+        offsets[i],
+        radius,
+        isActive ? activePointFill : pointFill,
+      );
       canvas.drawCircle(offsets[i], radius, pointStroke);
     }
     canvas.drawRRect(
