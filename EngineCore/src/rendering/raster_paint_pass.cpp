@@ -450,6 +450,7 @@ void RasterPaintPass::compositeToCanvas(
         m_targets->scratch_stores_color ? 1 : 0);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
     glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
 
     m_targets->clean_source->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
     m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
@@ -502,6 +503,7 @@ void RasterPaintPass::compositeScratchOverLive(
     glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
     glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
 
     m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
@@ -512,6 +514,7 @@ void RasterPaintPass::compositeScratchOverLive(
     }
 
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
@@ -553,11 +556,13 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
     glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
     glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
 
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
@@ -645,12 +650,14 @@ void RasterPaintPass::composeCanvasSampleRect(
     glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
     glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
 
     gl_pass::disableScissor();
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
@@ -721,6 +728,9 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
         m_targets->scratch_stores_color ? 1 : 0);
     glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
     glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 1);
+    glUniform1i(
+        m_programs->compositeUniforms().u_scratch_stores_filter_result,
+        settings.type == BrushType::Smudge || settings.type == BrushType::Blur ? 1 : 0);
 
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
     m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);

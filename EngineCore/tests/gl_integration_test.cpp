@@ -1211,6 +1211,85 @@ TEST_F(WglOpenGLFixture, CompositeShaderStoresStraightColorOverTransparentDestin
     glDeleteBuffers(1, &ubo);
 }
 
+TEST_F(WglOpenGLFixture, CompositeShaderFilterResultCanReduceDestinationAlpha) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
+    const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "composite.frag");
+    ASSERT_FALSE(compositeVert.empty());
+    ASSERT_FALSE(compositeFrag.empty());
+
+    AnimationAPP::Shader compositeShader;
+    compositeShader.setName("composite_filter_result_alpha");
+    ASSERT_TRUE(compositeShader.loadFromSource(compositeVert, compositeFrag));
+
+    AnimationAPP::BrushSettingsLayout uboData{};
+    uboData.bufferUniformColor = glm::vec4(0.0f);
+    uboData.bufferUniformStrokeOpacity = 1.0f;
+    uboData.bufferUniformSharpness = 1.0f;
+    uboData.bufferUniformHardness = 1.0f;
+    uboData.bufferUniformMode = 0;
+    uboData.bufferUniformAccumulationMode = 0;
+    uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
+    uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
+
+    GLuint ubo = 0;
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(uboData), &uboData, GL_STATIC_DRAW);
+    const GLuint blockIndex = glGetUniformBlockIndex(compositeShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(blockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(compositeShader.getID(), blockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+
+    const std::array<unsigned char, 4> opaqueGreen = {0, 255, 0, 255};
+    const std::array<float, 4> filterResultQuarterAlpha = {0.0f, 0.0f, 0.0f, -0.250001f};
+    const std::array<unsigned char, 4> noiseWhite = {255, 255, 255, 255};
+
+    AnimationAPP::Texture2D canvasTex;
+    ASSERT_TRUE(canvasTex.create("filter_result_canvas_green", 1, 1, opaqueGreen.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+    AnimationAPP::Texture2D scratchTex;
+    ASSERT_TRUE(scratchTex.create("filter_result_scratch", 1, 1, filterResultQuarterAlpha.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
+    AnimationAPP::Texture2D noiseTex;
+    ASSERT_TRUE(noiseTex.create("filter_result_noise", 1, 1, noiseWhite.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+
+    AnimationAPP::Framebuffer outFbo;
+    ASSERT_TRUE(outFbo.create("filter_result_out", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    GLuint vao = 0;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+
+    outFbo.bind();
+    glViewport(0, 0, 1, 1);
+    glDisable(GL_BLEND);
+
+    compositeShader.use();
+    compositeShader.setInt("uCanvas", 0);
+    compositeShader.setInt("uScratch", 1);
+    compositeShader.setInt("uNoiseMap", 2);
+    compositeShader.setInt("uScratchStoresColor", 1);
+    compositeShader.setInt("uOutputScratchOnly", 0);
+    compositeShader.setInt("uScratchAlphaIsStrokeAlpha", 1);
+    compositeShader.setInt("uScratchStoresFilterResult", 1);
+    canvasTex.bind(0);
+    scratchTex.bind(1);
+    noiseTex.bind(2);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    const std::vector<unsigned char> pixel = outFbo.getColorTexture()->read(0, 0, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[1], 16u);
+    EXPECT_NEAR(static_cast<int>(pixel[3]), 64, 8)
+        << "Filter result replacement must be able to reduce opaque destination alpha";
+
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &ubo);
+}
+
 TEST_F(WglOpenGLFixture, MyPaintSmudgeStateUpdatesLengthBucketAndTransparency) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -1305,9 +1384,9 @@ TEST_F(WglOpenGLFixture, MyPaintSmudgeStateUpdatesLengthBucketAndTransparency) {
     renderBucket(emptyPreviousTex, lowAlphaCanvasTex, 0.0f, 0.0f);
     bucket7 = outFbo.getColorTexture()->read(7, 0, 1, 1);
     ASSERT_EQ(bucket7.size(), 4u);
-    EXPECT_GT(bucket7[1], 48u);
-    EXPECT_LT(bucket7[1], 96u)
-        << "Straight-alpha canvas samples must not be divided by alpha";
+    EXPECT_GT(bucket7[1], 8u);
+    EXPECT_LT(bucket7[1], 32u)
+        << "Smudge state stores premultiplied source color";
     EXPECT_GT(bucket7[3], 48u);
     EXPECT_LT(bucket7[3], 96u);
 
@@ -1413,7 +1492,7 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
         1.0f,
         0.3f,
         0.4f,
-        1.0f,
+        0.2f,
         glm::vec2(1.0f, 0.0f));
 
     GLuint vao = 0;
@@ -1450,12 +1529,14 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
     ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
     int chosenIndex = -1;
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
-        if (pixels[i + 3] > 0u) {
+        if (static_cast<int>(pixels[i]) + static_cast<int>(pixels[i + 1]) +
+                static_cast<int>(pixels[i + 2]) >
+            0) {
             chosenIndex = static_cast<int>(i);
             break;
         }
     }
-    ASSERT_GE(chosenIndex, 0) << "Brush stamp produced no coverage in scratch buffer";
+    ASSERT_GE(chosenIndex, 0) << "Brush stamp produced no filter result in scratch buffer";
     EXPECT_GT(pixels[chosenIndex + 2], pixels[chosenIndex + 0])
         << "Expected sampled smudge/mix path to shift red paint toward blue canvas";
 
@@ -1571,12 +1652,14 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
     int chosenIndex = -1;
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
-        if (pixels[i + 3] > 0u) {
+        if (static_cast<int>(pixels[i]) + static_cast<int>(pixels[i + 1]) +
+                static_cast<int>(pixels[i + 2]) >
+            0) {
             chosenIndex = static_cast<int>(i);
             break;
         }
     }
-    ASSERT_GE(chosenIndex, 0) << "Transparent smudge stamp produced no coverage";
+    ASSERT_GE(chosenIndex, 0) << "Transparent smudge stamp produced no filter result";
     EXPECT_GT(pixels[chosenIndex + 1], 180u)
         << "Expected transparent smudge to use canvas color, not black paint";
     EXPECT_LT(pixels[chosenIndex + 0], 32u);
@@ -1586,12 +1669,14 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
     chosenIndex = -1;
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
-        if (pixels[i + 3] > 0u) {
+        if (static_cast<int>(pixels[i]) + static_cast<int>(pixels[i + 1]) +
+                static_cast<int>(pixels[i + 2]) >
+            0) {
             chosenIndex = static_cast<int>(i);
             break;
         }
     }
-    ASSERT_GE(chosenIndex, 0) << "APP Blender transparent smudge stamp produced no coverage";
+    ASSERT_GE(chosenIndex, 0) << "APP Blender transparent smudge stamp produced no filter result";
     EXPECT_GT(pixels[chosenIndex + 1], 180u)
         << "Expected APP Blender to preserve green source chroma";
     EXPECT_LT(pixels[chosenIndex + 0], 16u)
@@ -1620,7 +1705,9 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     ASSERT_EQ(pixels.size(), 8u * 8u * 4u);
     chosenIndex = -1;
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
-        if (pixels[i + 3] > 0u) {
+        if (static_cast<int>(pixels[i]) + static_cast<int>(pixels[i + 1]) +
+                static_cast<int>(pixels[i + 2]) >
+            0) {
             chosenIndex = static_cast<int>(i);
             break;
         }
@@ -1748,7 +1835,8 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     EXPECT_GT(edgePixel[0], 48u);
     EXPECT_GT(edgePixel[1], 80u);
     EXPECT_LT(edgePixel[2], 32u);
-    EXPECT_GT(edgePixel[3], 0u);
+    EXPECT_EQ(edgePixel[3], 0u)
+        << "Filter brush scratch encodes valid replacement alpha as negative float";
 
     const std::vector<unsigned char> flatGreenInsideBrush = renderPixel(redGreenTex, 6, 4);
     ASSERT_EQ(flatGreenInsideBrush.size(), 4u);
@@ -3615,9 +3703,10 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     for (int mode : {3, 4, 5}) {
         const std::vector<unsigned char> pixel = renderModePixel(mode);
         ASSERT_EQ(pixel.size(), 4u);
-        EXPECT_GT(pixel[3], 80u) << "mode " << mode;
         EXPECT_GT(static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) + static_cast<int>(pixel[2]), 80)
             << "mode " << mode << " rendered transparent black brush color instead of source color";
+        EXPECT_EQ(pixel[3], 0u)
+            << "mode " << mode << " should leave replacement alpha encoded negative in float scratch";
     }
 
     smudgeState[7u * 4u + 3u] = -1.0f;

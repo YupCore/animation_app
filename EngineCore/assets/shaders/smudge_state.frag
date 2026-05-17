@@ -13,12 +13,24 @@ uniform float uSmudgeRadius;
 uniform float uSmudgeTransparency;
 uniform int uBucketIndex;
 
-vec4 sampleCanvasStraight(vec2 uv) {
-    vec4 c = texture(uCanvasState, uv);
+vec4 fetchCanvasPremul(ivec2 pixel) {
+    ivec2 canvasSize = textureSize(uCanvasState, 0);
+    ivec2 p = clamp(pixel, ivec2(0), canvasSize - ivec2(1));
+    vec4 c = texelFetch(uCanvasState, p, 0);
     if (c.a <= 1e-5) {
         return vec4(0.0);
     }
-    return c;
+    return vec4(c.rgb * c.a, c.a);
+}
+
+vec4 sampleCanvasPremul(vec2 uv) {
+    ivec2 canvasSize = textureSize(uCanvasState, 0);
+    vec2 pixel = uv * vec2(canvasSize) - vec2(0.5);
+    ivec2 base = ivec2(floor(pixel));
+    vec2 t = fract(pixel);
+    vec4 row0 = mix(fetchCanvasPremul(base), fetchCanvasPremul(base + ivec2(1, 0)), t.x);
+    vec4 row1 = mix(fetchCanvasPremul(base + ivec2(0, 1)), fetchCanvasPremul(base + ivec2(1, 1)), t.x);
+    return mix(row0, row1, t.y);
 }
 
 vec2 canvasUvFromPoint(vec2 point) {
@@ -38,11 +50,11 @@ void main() {
     float radiusPx = max(0.0, uSmudgeRadius) * uStampSize * 0.5;
     vec2 radiusUv = radiusPx * uCanvasTexelSize;
 
-    vec4 sampled = sampleCanvasStraight(centerUv);
-    sampled += sampleCanvasStraight(centerUv + vec2(radiusUv.x, 0.0));
-    sampled += sampleCanvasStraight(centerUv - vec2(radiusUv.x, 0.0));
-    sampled += sampleCanvasStraight(centerUv + vec2(0.0, radiusUv.y));
-    sampled += sampleCanvasStraight(centerUv - vec2(0.0, radiusUv.y));
+    vec4 sampled = sampleCanvasPremul(centerUv);
+    sampled += sampleCanvasPremul(centerUv + vec2(radiusUv.x, 0.0));
+    sampled += sampleCanvasPremul(centerUv - vec2(radiusUv.x, 0.0));
+    sampled += sampleCanvasPremul(centerUv + vec2(0.0, radiusUv.y));
+    sampled += sampleCanvasPremul(centerUv - vec2(0.0, radiusUv.y));
     sampled *= 0.2;
 
     if ((uSmudgeTransparency > 0.0 && sampled.a < uSmudgeTransparency) ||

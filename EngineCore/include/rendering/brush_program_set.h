@@ -43,6 +43,7 @@ struct CompositeUniformLocations {
     GLint u_scratch_stores_color = -1;
     GLint u_output_scratch_only = -1;
     GLint u_scratch_alpha_is_stroke_alpha = -1;
+    GLint u_scratch_stores_filter_result = -1;
 };
 
 struct SmudgeStateUniformLocations {

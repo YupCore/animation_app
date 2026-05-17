@@ -24,6 +24,7 @@ uniform sampler2D uNoiseMap;
 uniform bool uScratchStoresColor;
 uniform bool uOutputScratchOnly;
 uniform bool uScratchAlphaIsStrokeAlpha;
+uniform bool uScratchStoresFilterResult;
 
 // Blend Modes:
 // 0:Normal,       1:Dissolve,     2:Darken,       3:Multiply,     4:ColorBurn,
@@ -118,6 +119,17 @@ void main() {
     }
 
     vec4 D = texture(uCanvas, fragmentUv);
+    if (uScratchStoresFilterResult) {
+        if (scratch.a < 0.0) {
+            FragColor = vec4(
+                clamp(scratch.rgb, 0.0, 1.0),
+                clamp(-scratch.a - 1e-6, 0.0, 1.0));
+        } else {
+            FragColor = D;
+        }
+        return;
+    }
+
     float coverage = uScratchStoresColor ? scratch.a : scratch.r;
 
     if (coverage <= 0.0) {

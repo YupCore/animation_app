@@ -172,11 +172,6 @@ float softSegmentCoverage() {
     return clamp(coverage * opacityFlow.x * opacityFlow.y, 0.0, 1.0);
 }
 
-vec4 sampleCanvasPremul(vec2 uv) {
-    vec4 c = texture(uCanvasState, uv);
-    return vec4(c.rgb * c.a, c.a);
-}
-
 vec2 canvasUvFromPoint(vec2 point) {
     return vec2(point.x * uCanvasTexelSize.x, 1.0 - point.y * uCanvasTexelSize.y);
 }
@@ -185,17 +180,28 @@ vec2 canvasVectorFromStroke(vec2 vector) {
     return vec2(vector.x, -vector.y);
 }
 
+vec4 fetchCanvasPremul(ivec2 pixel) {
+    ivec2 canvasSize = textureSize(uCanvasState, 0);
+    ivec2 p = clamp(pixel, ivec2(0), canvasSize - ivec2(1));
+    vec4 c = texelFetch(uCanvasState, p, 0);
+    if (c.a <= 1e-6) {
+        return vec4(0.0);
+    }
+    return vec4(c.rgb * c.a, c.a);
+}
+
 vec4 sampleCanvasPremulLinear(vec2 uv) {
-    vec2 pixel = uv / uCanvasTexelSize - vec2(0.5);
-    vec2 base = floor(pixel);
+    ivec2 canvasSize = textureSize(uCanvasState, 0);
+    vec2 pixel = uv * vec2(canvasSize) - vec2(0.5);
+    ivec2 base = ivec2(floor(pixel));
     vec2 t = fract(pixel);
-    vec2 uv00 = (base + vec2(0.5, 0.5)) * uCanvasTexelSize;
-    vec2 uv10 = (base + vec2(1.5, 0.5)) * uCanvasTexelSize;
-    vec2 uv01 = (base + vec2(0.5, 1.5)) * uCanvasTexelSize;
-    vec2 uv11 = (base + vec2(1.5, 1.5)) * uCanvasTexelSize;
-    vec4 row0 = mix(sampleCanvasPremul(uv00), sampleCanvasPremul(uv10), t.x);
-    vec4 row1 = mix(sampleCanvasPremul(uv01), sampleCanvasPremul(uv11), t.x);
+    vec4 row0 = mix(fetchCanvasPremul(base), fetchCanvasPremul(base + ivec2(1, 0)), t.x);
+    vec4 row1 = mix(fetchCanvasPremul(base + ivec2(0, 1)), fetchCanvasPremul(base + ivec2(1, 1)), t.x);
     return mix(row0, row1, t.y);
+}
+
+vec4 sampleCanvasPremul(vec2 uv) {
+    return sampleCanvasPremulLinear(uv);
 }
 
 vec3 unpremulOr(vec4 c, vec3 fallback) {
@@ -218,16 +224,7 @@ vec3 linearToSrgb(vec3 c) {
 }
 
 vec4 sampleCanvasLinearPremul(vec2 uv) {
-    vec4 c = texture(uCanvasState, uv);
-    if (c.a <= 1e-5) {
-        return vec4(0.0);
-    }
-#if BRUSH_CANVAS_LINEAR
-    return vec4(c.rgb * c.a, c.a);
-#else
-    vec3 straight = clamp(c.rgb, 0.0, 1.0);
-    return vec4(srgbToLinear(straight) * c.a, c.a);
-#endif
+    return sampleCanvasPremulLinear(uv);
 }
 
 float localBlurDelta(vec2 texelSize, vec3 canvasColor, float canvasAlpha) {
@@ -283,11 +280,21 @@ vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
     if (blurred.a <= 1e-5) {
         return vec4(fallback, 0.0);
     }
-#if BRUSH_CANVAS_LINEAR
     return vec4(clamp(blurred.rgb / blurred.a, 0.0, 1.0), blurred.a);
-#else
-    return vec4(linearToSrgb(blurred.rgb / blurred.a), blurred.a);
-#endif
+}
+
+vec4 encodeFilterResult(vec4 resultPremul) {
+    float outAlpha = clamp(resultPremul.a, 0.0, 1.0);
+    vec3 outRgb = outAlpha <= 1e-6
+        ? vec3(0.0)
+        : clamp(resultPremul.rgb / outAlpha, 0.0, 1.0);
+    return vec4(outRgb, -(outAlpha + 1e-6));
+}
+
+vec4 filterMixPremul(vec4 dstPremul, vec4 filteredStraight, float mask) {
+    float t = clamp(mask * bufferUniformStrokeOpacity, 0.0, 1.0);
+    vec4 filteredPremul = vec4(filteredStraight.rgb * filteredStraight.a, filteredStraight.a);
+    return mix(dstPremul, filteredPremul, t);
 }
 
 vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
@@ -641,17 +648,15 @@ vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage) {
 }
 
 vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
-    float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
     vec4 blurred = sampleBlurColor(uCanvasTexelSize, radiusFactor, canvasColor);
     float colorDelta = max(
         max(abs(blurred.r - canvasColor.r), abs(blurred.g - canvasColor.g)),
         abs(blurred.b - canvasColor.b));
     if (max(colorDelta, abs(blurred.a - canvasAlpha)) <= 1e-5) {
-        return vec4(canvasColor, 0.0);
+        return vec4(canvasColor, canvasAlpha);
     }
-    float edgeMask = smoothstep(0.002, 0.08, localBlurDelta(uCanvasTexelSize, canvasColor, canvasAlpha));
-    return vec4(mix(canvasColor, blurred.rgb, strength), blurred.a * edgeMask);
+    return blurred;
 }
 
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
@@ -797,13 +802,22 @@ void main()
         smudgeLocalDelta <= 0.002) {
         coverage = 0.0;
     } else {
-        paintColor = smudgeResult.rgb;
-        coverage *= smudgeResult.a;
+        FragColor = encodeFilterResult(filterMixPremul(canvasPremul, smudgeResult, coverage));
+        return;
     }
             #elif BRUSH_TOOL == 2
+    float blurStrength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     vec4 blurResult = applyBlurTool(canvasColor, canvasPremul.a);
-    paintColor = blurResult.rgb;
-    coverage *= blurResult.a;
+    float blurMask = coverage * blurStrength * smoothstep(
+        0.002,
+        0.08,
+        localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a));
+    if (blurMask <= 0.0) {
+        coverage = 0.0;
+    } else {
+        FragColor = encodeFilterResult(filterMixPremul(canvasPremul, blurResult, blurMask));
+        return;
+    }
             #endif
             #if BRUSH_TOOL != 2
     paintColor = applyDarkenMix(
@@ -834,13 +848,22 @@ void main()
                 smudgeLocalDelta <= 0.002) {
                 coverage = 0.0;
             } else {
-                paintColor = smudgeResult.rgb;
-                coverage *= smudgeResult.a;
+                FragColor = encodeFilterResult(filterMixPremul(canvasPremul, smudgeResult, coverage));
+                return;
             }
         } else if (uBrushType == 3) {
+            float blurStrength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
             vec4 blurResult = applyBlurTool(canvasColor, canvasPremul.a);
-            paintColor = blurResult.rgb;
-            coverage *= blurResult.a;
+            float blurMask = coverage * blurStrength * smoothstep(
+                0.002,
+                0.08,
+                localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a));
+            if (blurMask <= 0.0) {
+                coverage = 0.0;
+            } else {
+                FragColor = encodeFilterResult(filterMixPremul(canvasPremul, blurResult, blurMask));
+                return;
+            }
         }
 
         if (uBrushType != 3) {
