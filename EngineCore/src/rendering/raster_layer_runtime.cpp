@@ -252,14 +252,16 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                     return false;
                 }
 
-                RasterLayerRuntimeState runtime_state;
-                runtime_state.width = raster.width;
-                runtime_state.height = raster.height;
-
                 const RasterLayerRuntimeKey key{composition.id, layer.id, payload_index};
+                RasterLayerRuntimeState runtime_state;
                 RasterLayerRuntimeState* old_state = find(key);
                 if (old_state && old_state->paint_runtime) {
+                    runtime_state.width = old_state->width;
+                    runtime_state.height = old_state->height;
                     runtime_state.paint_runtime = std::move(old_state->paint_runtime);
+                } else {
+                    runtime_state.width = raster.width;
+                    runtime_state.height = raster.height;
                 }
 
                 const std::uint32_t runtime_index =

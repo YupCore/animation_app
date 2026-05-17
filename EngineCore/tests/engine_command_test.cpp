@@ -4,6 +4,7 @@
 
 #include "brush_engine/brush.h"
 #include "engine_api.h"
+#include "rendering/renderer.h"
 
 #include <gtest/gtest.h>
 #include <serializer.h>
@@ -323,6 +324,51 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesCurrentDocument) {
     EXPECT_FLOAT_EQ(snapshot.background_rgba[1], 0.3f);
     EXPECT_FLOAT_EQ(snapshot.background_rgba[2], 0.4f);
     EXPECT_FLOAT_EQ(snapshot.background_rgba[3], 1.0f);
+}
+
+TEST_F(EngineCommandFixture, ProjectResolutionChangeLeavesRasterPayloadSizeUntouched) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 96u;
+    create_params.height = 64u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(m_handle);
+    AnimationAPP::PaintLayerRuntime* runtime =
+        renderer->getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    EXPECT_EQ(runtime->getWidth(), 96);
+    EXPECT_EQ(runtime->getHeight(), 64);
+
+    EngineProjectCreateParams update_params =
+        engine_project_create_params_defaults_v1();
+    update_params.width = 80u;
+    update_params.height = 50u;
+    update_params.duration_frames = 12u;
+    ASSERT_EQ(
+        engine_update_project_settings(m_handle, &update_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectCreateParams snapshot =
+        engine_project_create_params_defaults_v1();
+    ASSERT_EQ(engine_get_project_settings(m_handle, &snapshot), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.width, 80u);
+    EXPECT_EQ(snapshot.height, 50u);
+
+    runtime = renderer->getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    EXPECT_EQ(runtime->getWidth(), 96);
+    EXPECT_EQ(runtime->getHeight(), 64);
+
+    const std::string save_path = m_docs_path + "/project_resolution_change.animapp";
+    EXPECT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
 }
 
 TEST_F(EngineCommandFixture, ProjectSettingsSizeUpdatePreservesActivePaintRuntime) {

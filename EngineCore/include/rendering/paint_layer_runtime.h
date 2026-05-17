@@ -47,8 +47,11 @@ public:
     bool initialize(int width, int height);
 
     /**
-     * @brief Resize GPU PaintLayerRuntime surfaces to match the viewport backing size.
-     * Existing content is scaled into the new clean surface.
+     * @brief Resize this raster payload's GPU surfaces.
+     *
+     * Project resolution changes must not call this: they only change the root
+     * composition's visible area. Future explicit artwork scaling should be
+     * wired as resampleContent() with alpha-correct filtering instead.
      */
     bool resize(int width, int height);
 

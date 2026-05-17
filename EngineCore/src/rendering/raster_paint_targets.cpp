@@ -51,14 +51,31 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
     height = target_height;
 
     scratch_stores_color = false;
-    if (!scratch_storage.create(
-            "ScratchFBO",
+    if (!coverage_scratch_storage.create(
+            "CoverageScratchFBO",
             make_scratch_desc(width, height, /*stores_color=*/false))) {
-        ENGINE_LOG("RasterPaintTargets::initialize - Failed to create scratch framebuffer");
+        ENGINE_LOG("RasterPaintTargets::initialize - Failed to create coverage scratch framebuffer");
         scratch = nullptr;
         return false;
     }
-    scratch = &scratch_storage;
+    coverage_scratch = &coverage_scratch_storage;
+    if (!color_scratch_storage.create(
+            "ColorScratchFBO",
+            make_scratch_desc(width, height, /*stores_color=*/true))) {
+        ENGINE_LOG("RasterPaintTargets::initialize - Failed to create color scratch framebuffer");
+        scratch = nullptr;
+        return false;
+    }
+    color_scratch = &color_scratch_storage;
+    if (!filter_scratch_storage.create(
+            "FilterScratchFBO",
+            make_filter_result_texture_desc(width, height),
+            make_mask_texture_desc(width, height))) {
+        ENGINE_LOG("RasterPaintTargets::initialize - Failed to create filter scratch framebuffer");
+        scratch = nullptr;
+        return false;
+    }
+    scratch = coverage_scratch;
 
     if (!create_canvas_buffer("Ping", buffer_a_storage, &buffer_a, width, height)) {
         ENGINE_LOG("RasterPaintTargets::initialize - Failed to create ping framebuffer");
@@ -107,7 +124,9 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
         return false;
     }
 
-    resized_targets.scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    resized_targets.coverage_scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    resized_targets.color_scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    resized_targets.filter_scratch_storage.clear(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     resized_targets.buffer_a->clear(0.0f, 0.0f, 0.0f, 0.0f);
     resized_targets.buffer_b->clear(0.0f, 0.0f, 0.0f, 0.0f);
 
@@ -124,7 +143,7 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
             target_width,
             target_height,
             GL_COLOR_BUFFER_BIT,
-            GL_LINEAR);
+            GL_NEAREST);
         Framebuffer::bindDefault();
     }
 
@@ -138,14 +157,18 @@ bool RasterPaintTargets::recreate(int target_width, int target_height) {
 }
 
 void RasterPaintTargets::shutdown() {
-    scratch_storage.destroy();
+    coverage_scratch_storage.destroy();
+    color_scratch_storage.destroy();
     buffer_a_storage.destroy();
     buffer_b_storage.destroy();
     canvas_sample_storage.destroy();
     live_next_storage.destroy();
+    filter_scratch_storage.destroy();
     smudge_state_a_storage.destroy();
     smudge_state_b_storage.destroy();
     scratch = nullptr;
+    coverage_scratch = nullptr;
+    color_scratch = nullptr;
     buffer_a = nullptr;
     buffer_b = nullptr;
     canvas_sample = nullptr;
@@ -161,31 +184,12 @@ void RasterPaintTargets::shutdown() {
     scratch_stores_color = false;
 }
 
-bool RasterPaintTargets::ensureScratchFormat(bool stores_color) {
-    if (scratch && scratch->isValid() && scratch_stores_color == stores_color) {
-        return true;
-    }
-
-    if (render_debug_enabled()) {
-        ENGINE_LOG(
-            "[render.debug] RasterPaintTargets::ensureScratchFormat recreate old_color=%d new_color=%d size=%dx%d old_fbo=%u old_tex=%u",
-            scratch_stores_color ? 1 : 0,
-            stores_color ? 1 : 0,
-            width,
-            height,
-            scratch ? scratch->getID() : 0,
-            scratch && scratch->getColorTexture() ? scratch->getColorTexture()->getID() : 0);
-    }
-
-    if (!scratch_storage.create(
-            "ScratchFBO",
-            make_scratch_desc(width, height, stores_color))) {
-        ENGINE_LOG("RasterPaintTargets::ensureScratchFormat - Failed to create scratch framebuffer");
-        scratch = nullptr;
+bool RasterPaintTargets::selectScratchFormat(bool stores_color) {
+    Framebuffer* selected = stores_color ? color_scratch : coverage_scratch;
+    if (!selected || !selected->isValid()) {
         return false;
     }
-
-    scratch = &scratch_storage;
+    scratch = selected;
     scratch_stores_color = stores_color;
     scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
     return true;
@@ -197,9 +201,10 @@ bool RasterPaintTargets::ensureSmudgeStateTargets() {
         return true;
     }
 
-    const FramebufferDesc desc = make_smudge_state_desc();
-    if (!smudge_state_a_storage.create("SmudgeStateA", desc) ||
-        !smudge_state_b_storage.create("SmudgeStateB", desc)) {
+    const TextureDesc color_desc = make_filter_result_texture_desc(256, 1);
+    const TextureDesc valid_desc = make_mask_texture_desc(256, 1);
+    if (!smudge_state_a_storage.create("SmudgeStateA", color_desc, valid_desc) ||
+        !smudge_state_b_storage.create("SmudgeStateB", color_desc, valid_desc)) {
         ENGINE_LOG(
             "RasterPaintTargets::ensureSmudgeStateTargets - Failed to create smudge state targets");
         smudge_state_a_storage.destroy();
@@ -219,11 +224,11 @@ bool RasterPaintTargets::ensureSmudgeStateTargets() {
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] RasterPaintTargets::ensureSmudgeStateTargets read_tex=%u write_tex=%u",
-            smudge_state_read && smudge_state_read->getColorTexture()
-                ? smudge_state_read->getColorTexture()->getID()
+            smudge_state_read && smudge_state_read->getColor0Texture()
+                ? smudge_state_read->getColor0Texture()->getID()
                 : 0,
-            smudge_state_write && smudge_state_write->getColorTexture()
-                ? smudge_state_write->getColorTexture()->getID()
+            smudge_state_write && smudge_state_write->getColor0Texture()
+                ? smudge_state_write->getColor0Texture()->getID()
                 : 0);
     }
     return true;
@@ -274,10 +279,10 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
 
 void RasterPaintTargets::clearSmudgeStateTargets() {
     if (smudge_state_a && smudge_state_a->isValid()) {
-        smudge_state_a->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        smudge_state_a->clear(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     }
     if (smudge_state_b && smudge_state_b->isValid()) {
-        smudge_state_b->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        smudge_state_b->clear(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     }
     smudge_state_read = smudge_state_a;
     smudge_state_write = smudge_state_b;
@@ -297,6 +302,9 @@ void RasterPaintTargets::swapSmudgePingPong() {
 
 void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     const bool other_has_scratch = other.scratch != nullptr;
+    const bool other_has_coverage_scratch = other.coverage_scratch != nullptr;
+    const bool other_has_color_scratch = other.color_scratch != nullptr;
+    const bool scratch_was_color = other.scratch == &other.color_scratch_storage;
     const bool other_has_buffer_a = other.buffer_a != nullptr;
     const bool other_has_buffer_b = other.buffer_b != nullptr;
     const bool other_has_canvas_sample = other.canvas_sample != nullptr;
@@ -316,11 +324,13 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     const bool smudge_write_was_a =
         other.smudge_state_write == &other.smudge_state_a_storage;
 
-    scratch_storage = std::move(other.scratch_storage);
+    coverage_scratch_storage = std::move(other.coverage_scratch_storage);
+    color_scratch_storage = std::move(other.color_scratch_storage);
     buffer_a_storage = std::move(other.buffer_a_storage);
     buffer_b_storage = std::move(other.buffer_b_storage);
     canvas_sample_storage = std::move(other.canvas_sample_storage);
     live_next_storage = std::move(other.live_next_storage);
+    filter_scratch_storage = std::move(other.filter_scratch_storage);
     smudge_state_a_storage = std::move(other.smudge_state_a_storage);
     smudge_state_b_storage = std::move(other.smudge_state_b_storage);
 
@@ -328,7 +338,12 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     height = other.height;
     scratch_stores_color = other.scratch_stores_color;
 
-    scratch = other_has_scratch ? &scratch_storage : nullptr;
+    coverage_scratch = other_has_coverage_scratch ? &coverage_scratch_storage : nullptr;
+    color_scratch = other_has_color_scratch ? &color_scratch_storage : nullptr;
+    scratch = nullptr;
+    if (other_has_scratch) {
+        scratch = scratch_was_color ? color_scratch : coverage_scratch;
+    }
     buffer_a = other_has_buffer_a ? &buffer_a_storage : nullptr;
     buffer_b = other_has_buffer_b ? &buffer_b_storage : nullptr;
     canvas_sample = other_has_canvas_sample ? &canvas_sample_storage : nullptr;
@@ -380,6 +395,8 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     }
 
     other.scratch = nullptr;
+    other.coverage_scratch = nullptr;
+    other.color_scratch = nullptr;
     other.buffer_a = nullptr;
     other.buffer_b = nullptr;
     other.canvas_sample = nullptr;

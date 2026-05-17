@@ -1,9 +1,11 @@
 #version 330
 
 in vec2 fragmentUv;
-out vec4 FragColor;
+layout(location = 0) out vec4 SmudgeColor;
+layout(location = 1) out float SmudgeValid;
 
 uniform sampler2D uPreviousSmudgeState;
+uniform sampler2D uPreviousSmudgeStateValid;
 uniform sampler2D uCanvasState;
 uniform vec2 uCanvasTexelSize;
 uniform vec2 uStampCenter;
@@ -40,9 +42,11 @@ vec2 canvasUvFromPoint(vec2 point) {
 void main() {
     vec2 bucketUv = vec2((floor(gl_FragCoord.x) + 0.5) / 256.0, 0.5);
     vec4 previous = texture(uPreviousSmudgeState, bucketUv);
-    float previousAlpha = abs(previous.a);
+    float previousValid = texture(uPreviousSmudgeStateValid, bucketUv).r;
+    float previousAlpha = previous.a;
     if (int(floor(gl_FragCoord.x)) != uBucketIndex) {
-        FragColor = previous;
+        SmudgeColor = previous;
+        SmudgeValid = previousValid;
         return;
     }
 
@@ -59,14 +63,16 @@ void main() {
 
     if ((uSmudgeTransparency > 0.0 && sampled.a < uSmudgeTransparency) ||
         (uSmudgeTransparency < 0.0 && sampled.a > -uSmudgeTransparency)) {
-        FragColor = vec4(previous.rgb, -max(previousAlpha, 0.0001));
+        SmudgeColor = previous;
+        SmudgeValid = 0.0;
         return;
     }
 
     float retention = clamp(uSmudgeLength, 0.0, 1.0);
-    if (previousAlpha <= 0.0001) {
+    if (previousValid < 0.5 || previousAlpha <= 0.0001) {
         retention = 0.0;
     }
-    FragColor = vec4(mix(sampled.rgb, previous.rgb, retention),
-                     clamp(mix(sampled.a, previousAlpha, retention), 0.0, 1.0));
+    SmudgeColor = vec4(mix(sampled.rgb, previous.rgb, retention),
+                       clamp(mix(sampled.a, previousAlpha, retention), 0.0, 1.0));
+    SmudgeValid = sampled.a > 0.0001 || previousValid >= 0.5 ? 1.0 : 0.0;
 }

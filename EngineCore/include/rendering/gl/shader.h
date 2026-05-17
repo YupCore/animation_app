@@ -86,6 +86,9 @@ private:
 
     GLuint compileShader(GLenum type, const char* source);
     GLint getUniformLocation(const char* name);
+    [[nodiscard]] std::string expandIncludes(
+        const std::string& source,
+        const std::string& sourceName) const;
 };
 
 } // namespace AnimationAPP

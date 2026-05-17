@@ -13,6 +13,8 @@
 #include "utils/icon_lib.h"
 #include "generated/fonts.h"
 #include "generated/images.h"
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -626,10 +628,7 @@ namespace AnimationAPP
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
-            if (size_changed) {
-                ++layer.content_revision;
-            }
-            if (size_changed || duration_changed || background_changed) {
+            if (duration_changed || background_changed) {
                 ++layer.render_revision;
             }
             if (duration_changed) {
@@ -637,12 +636,6 @@ namespace AnimationAPP
             }
         }
 
-        if (size_changed) {
-            for (RasterLayer& raster : composition->raster_layers) {
-                raster.width = settings.width;
-                raster.height = settings.height;
-            }
-        }
         if (duration_changed) {
             for (Layer& layer : composition->layers) {
                 if (layer.kind != LayerKind::Raster ||
@@ -682,7 +675,7 @@ namespace AnimationAPP
             m_frameDirty = previous_frame_dirty;
         };
 
-        if (size_changed || duration_changed) {
+        if (duration_changed) {
             if (!updated_runtimes.rebuild(m_projectDocument)) {
                 rollback();
                 return false;
@@ -913,6 +906,69 @@ namespace AnimationAPP
         }
 
         const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
+        EnginePointerEvent mapped_event = event;
+        if (event.coordinate_space == ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) {
+            // Flutter sends composition/project pixels. The active paint runtime
+            // consumes active raster-layer pixels.
+            const Composition* composition = find_composition_by_id(
+                m_projectDocument,
+                m_projectDocument.active_composition_id);
+            if (!composition) {
+                return false;
+            }
+
+            const Layer* layer = find_layer_by_id(
+                *composition,
+                m_projectDocument.active_layer_id);
+            if (!layer || layer->kind != LayerKind::Raster) {
+                return false;
+            }
+
+            std::uint32_t active_payload_index = 0u;
+            if (!resolve_active_raster_payload_index(
+                    m_projectDocument,
+                    &active_payload_index)) {
+                return false;
+            }
+
+            LayerCompositeState composite_state;
+            if (!buildLayerCompositeStateForPayload(
+                    *layer,
+                    *composition,
+                    active_payload_index,
+                    &composite_state)) {
+                return false;
+            }
+
+            const glm::vec3 layer_point =
+                composite_state.composition_to_layer *
+                glm::vec3(event.x, event.y, 1.0f);
+            if (!std::isfinite(layer_point.x) || !std::isfinite(layer_point.y)) {
+                return false;
+            }
+
+            const float max_x =
+                static_cast<float>(active_runtime->getWidth() - 1);
+            const float max_y =
+                static_cast<float>(active_runtime->getHeight() - 1);
+            const bool inside_active_layer =
+                layer_point.x >= 0.0f &&
+                layer_point.y >= 0.0f &&
+                layer_point.x <= max_x &&
+                layer_point.y <= max_y;
+            if (!inside_active_layer) {
+                if (event_phase == ENGINE_POINTER_DOWN ||
+                    !m_paintEditSession.isDrawing()) {
+                    return true;
+                }
+                mapped_event.x = std::clamp(layer_point.x, 0.0f, max_x);
+                mapped_event.y = std::clamp(layer_point.y, 0.0f, max_y);
+            } else {
+                mapped_event.x = layer_point.x;
+                mapped_event.y = layer_point.y;
+            }
+        }
+
         if (event_phase == ENGINE_POINTER_DOWN &&
             !prepareActiveLayerBrushUnderlay(*active_runtime)) {
             ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to prepare brush underlay");
@@ -933,7 +989,7 @@ namespace AnimationAPP
         context.now_seconds = Time::getTicksSec();
 
         const PaintEditSessionResult result =
-            m_paintEditSession.handlePointer(event, *active_runtime, context);
+            m_paintEditSession.handlePointer(mapped_event, *active_runtime, context);
         if (event_phase == ENGINE_POINTER_UP ||
             event_phase == ENGINE_POINTER_CANCEL ||
             result.stroke_committed) {

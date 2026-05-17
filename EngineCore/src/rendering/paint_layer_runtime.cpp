@@ -350,7 +350,9 @@ namespace AnimationAPP {
         if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
             !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
             !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
-            !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid()) {
+            !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid() ||
+            !m_brushPrograms.filter_apply_shader.isValid() ||
+            !m_brushPrograms.source_over_shader.isValid()) {
             return false;
         }
 
@@ -712,9 +714,13 @@ namespace AnimationAPP {
     void PaintLayerRuntime::clear(float r, float g, float b, float a)
     {
         glDisable(GL_FRAMEBUFFER_SRGB);
-        m_paintTargets.scratch->bind();
-        m_paintTargets.scratch->clear(0, 0, 0, 0);
-        glEnable(GL_FRAMEBUFFER_SRGB);
+        if (m_paintTargets.coverage_scratch) {
+            m_paintTargets.coverage_scratch->clear(0, 0, 0, 0);
+        }
+        if (m_paintTargets.color_scratch) {
+            m_paintTargets.color_scratch->clear(0, 0, 0, 0);
+        }
+        m_paintTargets.filter_scratch_storage.clear(0, 0, 0, 0, 0);
         m_paintTargets.buffer_a->bind();
         m_paintTargets.buffer_a->clear(r, g, b, a);
         m_paintTargets.buffer_b->bind();
@@ -738,7 +744,7 @@ namespace AnimationAPP {
     {
         resetStroke();
 
-        if (!m_paintTargets.ensureScratchFormat(usesColorScratch())) {
+        if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
@@ -1231,7 +1237,19 @@ namespace AnimationAPP {
                         continue;
                     }
 
-                    m_rasterPaintPass.clearScratchRect(stampScX, stampScY, stampScW, stampScH);
+                    if (livePaintLayerSamplingBrush) {
+                        m_rasterPaintPass.clearFilterScratchRect(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
+                    } else {
+                        m_rasterPaintPass.clearScratchRect(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
+                    }
                     if (livePaintLayerSamplingBrush) {
                         m_rasterPaintPass.composeCanvasSampleRect(
                             m_canvasSampleUnderlay,
@@ -1246,14 +1264,14 @@ namespace AnimationAPP {
                                 : 0,
                             m_width,
                             m_height);
-                        // composeCanvasSampleRect binds canvas_sample as a framebuffer; the stamp itself
-                        // must still render into scratch so it can be composited into work_dest.
-                        m_paintTargets.scratch->bind();
+                        // composeCanvasSampleRect binds canvas_sample as a framebuffer; source-driven
+                        // tools write their explicit result/mask into the filter scratch.
+                        m_paintTargets.filter_scratch_storage.bind();
                     }
                     if (m_brushSettings.type == BrushType::Smudge &&
                         m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
                         m_rasterPaintPass.updateMyPaintSmudgeBucket(stampData, m_brushSettings);
-                        m_paintTargets.scratch->bind();
+                        m_paintTargets.filter_scratch_storage.bind();
                     }
                     updateUBO();
                     m_rasterPaintPass.renderBrushInstances(
@@ -1270,7 +1288,7 @@ namespace AnimationAPP {
                         m_width,
                         m_height);
                     if (livePaintLayerSamplingBrush) {
-                        m_rasterPaintPass.compositeScratchOverLiveStraight(
+                        m_rasterPaintPass.applyFilterScratchToLive(
                             stampScX,
                             stampScY,
                             stampScW,

@@ -1,5 +1,9 @@
 #include "rendering/gl/shader.h"
 #include "rendering/render_debug.h"
+#include "utils/utilities.h"
+
+#include <filesystem>
+#include <sstream>
 #include <vector>
 #include <utility>
 
@@ -38,15 +42,14 @@ Shader& Shader::operator=(Shader&& other) noexcept {
 }
 
 bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource) {
-    // Store sources for potential recreation
-    m_vertexSource = vertexSource;
-    m_fragmentSource = fragmentSource;
+    m_vertexSource = expandIncludes(vertexSource ? vertexSource : "", m_vertexSourceName);
+    m_fragmentSource = expandIncludes(fragmentSource ? fragmentSource : "", m_fragmentSourceName);
 
     // Compile shaders
-    GLuint vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource);
+    GLuint vertexShader = compileShader(GL_VERTEX_SHADER, m_vertexSource.c_str());
     if (vertexShader == 0) return false;
     
-    GLuint fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
+    GLuint fragmentShader = compileShader(GL_FRAGMENT_SHADER, m_fragmentSource.c_str());
     if (fragmentShader == 0) {
         glDeleteShader(vertexShader);
         return false;
@@ -100,6 +103,71 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
 
 bool Shader::loadFromSource(const std::string& vertexSource, const std::string& fragmentSource) {
     return loadFromSource(vertexSource.c_str(), fragmentSource.c_str());
+}
+
+std::string Shader::expandIncludes(
+    const std::string& source,
+    const std::string& sourceName) const {
+    std::filesystem::path source_path(sourceName);
+    std::string source_name_for_line = sourceName;
+    const std::size_t variant_suffix = source_name_for_line.find('+');
+    if (variant_suffix != std::string::npos) {
+        source_name_for_line = source_name_for_line.substr(0, variant_suffix);
+        source_path = std::filesystem::path(source_name_for_line);
+    }
+    const std::filesystem::path base_dir =
+        source_path.has_parent_path() ? source_path.parent_path() : std::filesystem::path{};
+
+    std::istringstream input(source);
+    std::ostringstream output;
+    std::string line;
+    int line_number = 1;
+    while (std::getline(input, line)) {
+        const std::size_t include_pos = line.find("#include");
+        if (include_pos == std::string::npos) {
+            output << line << '\n';
+            ++line_number;
+            continue;
+        }
+
+        const std::size_t first_quote = line.find('"', include_pos);
+        const std::size_t second_quote =
+            first_quote == std::string::npos ? std::string::npos : line.find('"', first_quote + 1u);
+        if (first_quote == std::string::npos || second_quote == std::string::npos) {
+            output << line << '\n';
+            ++line_number;
+            continue;
+        }
+
+        const std::string include_name =
+            line.substr(first_quote + 1u, second_quote - first_quote - 1u);
+        std::filesystem::path include_path = base_dir / include_name;
+        std::string include_source;
+        const std::string include_path_string = include_path.generic_string();
+        bool loaded_include =
+            Utilities::LoadString(include_path_string.c_str(), include_source);
+        if (!loaded_include && base_dir.empty()) {
+            include_path = std::filesystem::path("assets/shaders") / include_name;
+            loaded_include =
+                Utilities::LoadString(include_path.generic_string().c_str(), include_source);
+        }
+        if (!loaded_include) {
+            ENGINE_LOG_ERROR(
+                "Shader '%s' include '%s' not found from source '%s'",
+                m_name.c_str(),
+                include_path.generic_string().c_str(),
+                sourceName.empty() ? "<memory>" : sourceName.c_str());
+            output << line << '\n';
+            ++line_number;
+            continue;
+        }
+
+        output << "#line 1\n";
+        output << expandIncludes(include_source, include_path.generic_string());
+        output << "#line " << (line_number + 1) << '\n';
+        ++line_number;
+    }
+    return output.str();
 }
 
 GLuint Shader::compileShader(GLenum type, const char* source) {

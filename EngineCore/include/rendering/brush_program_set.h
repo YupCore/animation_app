@@ -41,13 +41,21 @@ struct CompositeUniformLocations {
     GLint u_scratch = -1;
     GLint u_noise_map = -1;
     GLint u_scratch_stores_color = -1;
-    GLint u_output_scratch_only = -1;
-    GLint u_scratch_alpha_is_stroke_alpha = -1;
-    GLint u_scratch_stores_filter_result = -1;
+};
+
+struct FilterApplyUniformLocations {
+    GLint u_canvas = -1;
+    GLint u_filter_result = -1;
+    GLint u_filter_mask = -1;
+};
+
+struct SourceOverUniformLocations {
+    GLint u_source = -1;
 };
 
 struct SmudgeStateUniformLocations {
     GLint u_previous_smudge_state = -1;
+    GLint u_previous_smudge_state_valid = -1;
     GLint u_canvas_state = -1;
     GLint u_canvas_texel_size = -1;
     GLint u_stamp_center = -1;
@@ -72,6 +80,10 @@ struct BrushProgramSet {
     std::array<BrushShaderUniformLocations, kBrushShaderVariantCount> brush_uniforms;
     Shader composite_shader;
     CompositeUniformLocations composite_uniforms;
+    Shader filter_apply_shader;
+    FilterApplyUniformLocations filter_apply_uniforms;
+    Shader source_over_shader;
+    SourceOverUniformLocations source_over_uniforms;
     Shader smudge_state_shader;
     SmudgeStateUniformLocations smudge_state_uniforms;
 
@@ -83,6 +95,8 @@ struct BrushProgramSet {
         bool scratch_stores_color) const;
     BrushProgramSelection softMaskSegmentProgram() const;
     const CompositeUniformLocations& compositeUniforms() const;
+    const FilterApplyUniformLocations& filterApplyUniforms() const;
+    const SourceOverUniformLocations& sourceOverUniforms() const;
     const SmudgeStateUniformLocations& smudgeStateUniforms() const;
     void bindBrushShaderStaticUniforms(Shader& shader);
 

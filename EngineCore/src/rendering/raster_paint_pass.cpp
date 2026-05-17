@@ -82,6 +82,16 @@ GLuint texture_id(const Framebuffer* framebuffer) {
     return texture ? texture->getID() : 0;
 }
 
+GLuint texture_id(const TwoAttachmentFramebuffer* framebuffer, int attachment = 0) {
+    const Texture2D* texture = nullptr;
+    if (framebuffer) {
+        texture = attachment == 0
+            ? framebuffer->getColor0Texture()
+            : framebuffer->getColor1Texture();
+    }
+    return texture ? texture->getID() : 0;
+}
+
 } // namespace
 
 void BrushDrawCache::invalidate() {
@@ -202,7 +212,9 @@ void RasterPaintPass::renderBrushInstances(
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_SCISSOR_TEST);
-    if (render_debug_enabled()) {
+    const bool writes_filter_result =
+        settings.type == BrushType::Smudge || settings.type == BrushType::Blur;
+    if (!writes_filter_result && render_debug_enabled()) {
         const GLboolean blend_enabled = glIsEnabled(GL_BLEND);
         GLint blend_src_rgb = 0;
         GLint blend_dst_rgb = 0;
@@ -235,7 +247,11 @@ void RasterPaintPass::renderBrushInstances(
                 blend_equation_alpha);
         }
     }
-    setupBrushBlendState();
+    if (writes_filter_result) {
+        gl_pass::setOverwriteState(false);
+    } else {
+        setupBrushBlendState();
+    }
     Framebuffer* canvas_sample_source =
         m_targets->canvas_sample ? m_targets->canvas_sample : m_targets->work_dest;
     if (sample_canvas && canvas_sample_source && canvas_sample_source->getColorTexture()) {
@@ -245,9 +261,12 @@ void RasterPaintPass::renderBrushInstances(
     if (settings.type == BrushType::Smudge &&
         settings.smudge.mode == SmudgeMode::MyPaintClassic &&
         m_targets->ensureSmudgeStateTargets() && m_targets->smudge_state_read &&
-        m_targets->smudge_state_read->getColorTexture()) {
-        m_targets->smudge_state_read->getColorTexture()->bind(
+        m_targets->smudge_state_read->getColor0Texture() &&
+        m_targets->smudge_state_read->getColor1Texture()) {
+        m_targets->smudge_state_read->getColor0Texture()->bind(
             gl_pass::kSmudgeStateTextureUnit);
+        m_targets->smudge_state_read->getColor1Texture()->bind(
+            gl_pass::kSmudgeStateValidTextureUnit);
     }
 
     const BrushMaterialState material_state =
@@ -352,6 +371,7 @@ void RasterPaintPass::renderBrushInstances(
         mesh->updateInstanceData(words, word_count * sizeof(uint32_t));
         mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instance_count);
     }
+    setupBrushBlendState();
     render_debug_pop_gl_group();
 }
 
@@ -431,7 +451,7 @@ void RasterPaintPass::compositeToCanvas(
     render_debug_push_gl_group("RasterPaintPass::compositeToCanvas");
 
     m_targets->work_dest->bind();
-    gl_pass::setOverwriteState(true);
+    gl_pass::setOverwriteState(false);
 
     if (sc_w > 0 && sc_h > 0) {
         gl_pass::enableTopLeftScissor(
@@ -448,9 +468,6 @@ void RasterPaintPass::compositeToCanvas(
     glUniform1i(
         m_programs->compositeUniforms().u_scratch_stores_color,
         m_targets->scratch_stores_color ? 1 : 0);
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
 
     m_targets->clean_source->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
     m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
@@ -469,61 +486,9 @@ void RasterPaintPass::compositeToCanvas(
     render_debug_pop_gl_group();
 }
 
-void RasterPaintPass::compositeScratchOverLive(
-    int sc_x,
-    int sc_y,
-    int sc_w,
-    int sc_h,
-    const BrushSettings& settings) {
-    (void)settings;
-    if (!hasRequiredState() || !m_targets->work_dest || !m_targets->scratch ||
-        !m_programs->composite_shader.isValid()) {
-        return;
-    }
-    render_debug_push_gl_group("RasterPaintPass::compositeScratchOverLive");
-
-    m_targets->work_dest->bind();
-    glEnable(GL_FRAMEBUFFER_SRGB);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_SCISSOR_TEST);
-    gl_pass::setPremultipliedAlphaOverBlendState();
-
-    if (sc_w > 0 && sc_h > 0) {
-        gl_pass::enableTopLeftScissor(
-            m_targets->height,
-            sc_x,
-            sc_y,
-            sc_w,
-            sc_h);
-    }
-
-    m_brush_settings_ubo->bindBase(0);
-    m_programs->composite_shader.use();
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
-
-    m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
-
-    m_fullscreen_triangle.draw();
-
-    if (sc_w > 0 && sc_h > 0) {
-        gl_pass::disableScissor();
-    }
-
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
-    glBindVertexArray(0);
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    setupBrushBlendState();
-    render_debug_pop_gl_group();
-}
-
 void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
     if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->work_dest ||
-        !m_programs->composite_shader.isValid()) {
+        !m_programs->source_over_shader.isValid()) {
         return;
     }
     render_debug_push_gl_group("RasterPaintPass::composeCanvasSample");
@@ -550,19 +515,14 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
     }
 
     m_targets->canvas_sample->bind(true);
+    glDisable(GL_FRAMEBUFFER_SRGB);
     gl_pass::setAlphaOverBlendState();
 
-    m_programs->composite_shader.use();
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
+    m_programs->source_over_shader.use();
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
 
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
@@ -579,7 +539,7 @@ void RasterPaintPass::composeCanvasSampleRect(
         return;
     }
     if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->work_dest ||
-        !m_programs->composite_shader.isValid()) {
+        !m_programs->source_over_shader.isValid()) {
         return;
     }
     sc_x = std::clamp(sc_x, 0, m_targets->width);
@@ -638,6 +598,7 @@ void RasterPaintPass::composeCanvasSampleRect(
     }
 
     m_targets->canvas_sample->bind(true);
+    glDisable(GL_FRAMEBUFFER_SRGB);
     gl_pass::setAlphaOverBlendState();
     gl_pass::enableTopLeftScissor(
         m_targets->height,
@@ -646,25 +607,19 @@ void RasterPaintPass::composeCanvasSampleRect(
         sc_w,
         sc_h);
 
-    m_programs->composite_shader.use();
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
+    m_programs->source_over_shader.use();
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
 
     m_fullscreen_triangle.draw();
 
     gl_pass::disableScissor();
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_filter_result, 0);
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
     render_debug_pop_gl_group();
 }
 
-void RasterPaintPass::compositeScratchOverLiveStraight(
+void RasterPaintPass::applyFilterScratchToLive(
     int sc_x,
     int sc_y,
     int sc_w,
@@ -672,13 +627,14 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
     const BrushSettings& settings) {
     (void)settings;
     if (!hasRequiredState() || !m_targets->work_dest || !m_targets->live_next ||
-        !m_targets->scratch || !m_programs->composite_shader.isValid()) {
+        !m_targets->filter_scratch_storage.isValid() ||
+        !m_programs->filter_apply_shader.isValid()) {
         return;
     }
-    render_debug_push_gl_group("RasterPaintPass::compositeScratchOverLiveStraight");
+    render_debug_push_gl_group("RasterPaintPass::applyFilterScratchToLive");
     if (render_debug_enabled()) {
         ENGINE_LOG(
-            "[render.debug] RasterPaintPass::compositeScratchOverLiveStraight rect=(%d,%d %dx%d) "
+            "[render.debug] RasterPaintPass::applyFilterScratchToLive rect=(%d,%d %dx%d) "
             "work_dest_fbo=%u work_dest_tex=%u live_next_fbo=%u live_next_tex=%u scratch_fbo=%u scratch_tex=%u scratch_color=%d",
             sc_x,
             sc_y,
@@ -688,8 +644,8 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
             texture_id(m_targets->work_dest),
             m_targets->live_next ? m_targets->live_next->getID() : 0,
             texture_id(m_targets->live_next),
-            m_targets->scratch ? m_targets->scratch->getID() : 0,
-            texture_id(m_targets->scratch),
+            m_targets->filter_scratch_storage.getID(),
+            texture_id(&m_targets->filter_scratch_storage, 0),
             m_targets->scratch_stores_color ? 1 : 0);
     }
 
@@ -709,7 +665,7 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
         GL_NEAREST);
 
     m_targets->live_next->bind();
-    gl_pass::setOverwriteState(true);
+    gl_pass::setOverwriteState(false);
 
     if (sc_w > 0 && sc_h > 0) {
         gl_pass::enableTopLeftScissor(
@@ -720,22 +676,14 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
             sc_h);
     }
 
-    m_brush_settings_ubo->bindBase(0);
-
-    m_programs->composite_shader.use();
-    glUniform1i(
-        m_programs->compositeUniforms().u_scratch_stores_color,
-        m_targets->scratch_stores_color ? 1 : 0);
-    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
-    glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 1);
-    glUniform1i(
-        m_programs->compositeUniforms().u_scratch_stores_filter_result,
-        settings.type == BrushType::Smudge || settings.type == BrushType::Blur ? 1 : 0);
+    m_programs->filter_apply_shader.use();
 
     m_targets->work_dest->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
-    m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
-    if (m_noise_map && m_noise_map->isValid()) {
-        m_noise_map->bind(gl_pass::kNoiseTextureUnit);
+    if (const Texture2D* result = m_targets->filter_scratch_storage.getColor0Texture()) {
+        result->bind(gl_pass::kScratchTextureUnit);
+    }
+    if (const Texture2D* mask = m_targets->filter_scratch_storage.getColor1Texture()) {
+        mask->bind(gl_pass::kNoiseTextureUnit);
     }
 
     m_fullscreen_triangle.draw();
@@ -769,6 +717,34 @@ void RasterPaintPass::clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
 
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+
+    if (sc_w > 0 && sc_h > 0) {
+        gl_pass::disableScissor();
+    }
+    render_debug_pop_gl_group();
+}
+
+void RasterPaintPass::clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
+    if (!m_targets || !m_targets->filter_scratch_storage.isValid()) {
+        return;
+    }
+    render_debug_push_gl_group("RasterPaintPass::clearFilterScratchRect");
+
+    m_targets->filter_scratch_storage.bind();
+    gl_pass::setOverwriteState(false);
+    if (sc_w > 0 && sc_h > 0) {
+        gl_pass::enableTopLeftScissor(
+            m_targets->height,
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h);
+    }
+
+    const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const GLfloat invalid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    glClearBufferfv(GL_COLOR, 0, transparent);
+    glClearBufferfv(GL_COLOR, 1, invalid);
 
     if (sc_w > 0 && sc_h > 0) {
         gl_pass::disableScissor();
@@ -846,8 +822,10 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
     Framebuffer* canvas_sample_source =
         m_targets->canvas_sample ? m_targets->canvas_sample : m_targets->work_dest;
     canvas_sample_source->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
-    m_targets->smudge_state_read->getColorTexture()->bind(
+    m_targets->smudge_state_read->getColor0Texture()->bind(
         gl_pass::kSmudgeStateTextureUnit);
+    m_targets->smudge_state_read->getColor1Texture()->bind(
+        gl_pass::kSmudgeStateValidTextureUnit);
 
     m_fullscreen_triangle.draw();
 

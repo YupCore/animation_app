@@ -66,17 +66,8 @@ public:
         const BrushSettings& settings);
 
     // Contract: overwrites work destination from clean source plus scratch using
-    // framebuffer sRGB and optional top-left scissor rect.
+    // straight linear RGBA and optional top-left scissor rect.
     void compositeToCanvas(
-        int sc_x,
-        int sc_y,
-        int sc_w,
-        int sc_h,
-        const BrushSettings& settings);
-
-    // Contract: composites scratch color over live destination with premultiplied
-    // alpha-over blend, framebuffer sRGB, and optional top-left scissor rect.
-    void compositeScratchOverLive(
         int sc_x,
         int sc_y,
         int sc_w,
@@ -93,9 +84,9 @@ public:
         int sc_w,
         int sc_h);
 
-    // Contract: overwrites live_next from current work destination plus scratch
-    // using straight linear RGBA output, then leaves normal brush state active.
-    void compositeScratchOverLiveStraight(
+    // Contract: overwrites live_next from current work destination plus explicit
+    // filter result/mask, then leaves normal brush state active.
+    void applyFilterScratchToLive(
         int sc_x,
         int sc_y,
         int sc_w,
@@ -105,6 +96,7 @@ public:
     // Contract: clears transparent scratch pixels in full target or optional
     // top-left scissor rect.
     void clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h);
+    void clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int sc_h);
 
     // Contract: overwrites smudge state write target from canvas/smudge source
     // textures, then restores normal brush additive state and swaps ping-pong.

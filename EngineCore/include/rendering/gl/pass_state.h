@@ -12,6 +12,7 @@ inline constexpr GLuint kMaskTextureUnit = 2u;
 inline constexpr GLuint kMaskTextureArrayUnit = 3u;
 inline constexpr GLuint kCanvasStateTextureUnit = 6u;
 inline constexpr GLuint kSmudgeStateTextureUnit = 7u;
+inline constexpr GLuint kSmudgeStateValidTextureUnit = 8u;
 
 void setOverwriteState(bool framebuffer_srgb);
 void setAlphaOverBlendState();

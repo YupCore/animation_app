@@ -69,17 +69,24 @@ inline FramebufferDesc make_scratch_desc(int width, int height, bool stores_colo
     return desc;
 }
 
-inline FramebufferDesc make_smudge_state_desc() {
-    FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_texture_desc(
-        256,
-        1,
+inline TextureDesc make_filter_result_texture_desc(int width, int height) {
+    return make_texture_desc(
+        width,
+        height,
         GL_RGBA16F,
         GL_RGBA,
         GL_FLOAT,
         GL_NEAREST);
-    return desc;
+}
+
+inline TextureDesc make_mask_texture_desc(int width, int height) {
+    return make_texture_desc(
+        width,
+        height,
+        GL_R16F,
+        GL_RED,
+        GL_FLOAT,
+        GL_NEAREST);
 }
 
 } // namespace AnimationAPP
