@@ -38,7 +38,7 @@ public:
     void destroy();
     bool isValid() const { return m_vao != 0; }
 
-    void setName(const std::string& name) { m_name = name; }
+    void setName(const std::string& name);
 
     /**
      * @brief Bind the VAO

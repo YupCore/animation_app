@@ -155,4 +155,56 @@ void main() {
 
     expect(smoothed, const Offset(200, 150));
   });
+
+  test('native presentation size follows fit scale below 100 percent', () {
+    final size = computeNativePresentationSize(
+      compositionSize: compositionSize,
+      displayScale: 0.5,
+    );
+
+    expect(size.width, 960);
+    expect(size.height, 540);
+  });
+
+  test(
+    'native presentation size caps zoomed-in output at composition size',
+    () {
+      final size = computeNativePresentationSize(
+        compositionSize: compositionSize,
+        displayScale: 8.0,
+      );
+
+      expect(size.width, 1920);
+      expect(size.height, 1080);
+    },
+  );
+
+  test('native presentation size ignores pan-only changes', () {
+    final fitMetrics = computeViewportDisplayMetrics(
+      viewportSize: const Size(960, 540),
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.fit,
+      manualScale: 1.0,
+      pan: Offset.zero,
+    );
+    final panMetrics = computeViewportDisplayMetrics(
+      viewportSize: const Size(960, 540),
+      compositionSize: compositionSize,
+      zoomMode: ViewportZoomMode.manual,
+      manualScale: fitMetrics.displayScale,
+      pan: const Offset(240, 120),
+    );
+
+    final fitSize = computeNativePresentationSize(
+      compositionSize: compositionSize,
+      displayScale: fitMetrics.displayScale,
+    );
+    final panSize = computeNativePresentationSize(
+      compositionSize: compositionSize,
+      displayScale: panMetrics.displayScale,
+    );
+
+    expect(panSize.width, fitSize.width);
+    expect(panSize.height, fitSize.height);
+  });
 }

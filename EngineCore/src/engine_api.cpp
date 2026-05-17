@@ -24,6 +24,16 @@ static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted
 std::mutex g_last_error_mutex;
 std::string g_last_error;
 thread_local std::vector<std::uint8_t> g_command_response_scratch;
+constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
+
+bool IsPresentationSizeAllowed(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    const auto pixels =
+        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
+    return pixels <= kMaxPresentationPixels;
+}
 
 void SetLastError(const std::string& message) {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
@@ -401,6 +411,10 @@ void* engine_create(const EngineInitParams* params) {
         SetLastError("engine_create: null init params");
         return nullptr;
     }
+    if (!IsPresentationSizeAllowed(params->viewport_width, params->viewport_height)) {
+        SetLastError("engine_create: presentation size exceeds 67M pixel budget");
+        return nullptr;
+    }
 
     if (params->log_callback)
         AnimationAPP::setLogCallback(params->log_callback);
@@ -435,6 +449,11 @@ EngineStatus engine_resize(void* handle, int width, int height) {
     }
     if (width <= 0 || height <= 0) {
         SetLastError("engine_resize: width and height must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!IsPresentationSizeAllowed(width, height)) {
+        SetLastError(
+            "engine_resize: presentation size exceeds 67M pixel budget");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
@@ -481,7 +500,12 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
     if (!shouldRender) return info;
 
-    if (!renderer->render()) {
+    const AnimationAPP::RenderFrameResult render_result =
+        renderer->renderFrame(frame_id == 0);
+    if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
+        return info;
+    }
+    if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
         SetLastError("engine_render_frame: renderer failed to render frame");
         return info;
     }

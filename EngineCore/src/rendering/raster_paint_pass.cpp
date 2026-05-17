@@ -76,6 +76,12 @@ void set_cached_uniform_i(GLint location, int value, int* cached_value, bool for
     }
 }
 
+GLuint texture_id(const Framebuffer* framebuffer) {
+    const Texture2D* texture =
+        framebuffer ? framebuffer->getColorTexture() : nullptr;
+    return texture ? texture->getID() : 0;
+}
+
 } // namespace
 
 void BrushDrawCache::invalidate() {
@@ -162,6 +168,7 @@ void RasterPaintPass::renderBrushInstances(
         ENGINE_LOG("RasterPaintPass::renderBrushInstances - Missing brush shader variant");
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::renderBrushInstances");
 
     const bool shader_changed = brush_shader != m_draw_cache->last_brush_draw_shader;
     if (shader_changed) {
@@ -256,6 +263,54 @@ void RasterPaintPass::renderBrushInstances(
         material_state.mask_texture->bind(gl_pass::kMaskTextureUnit);
     }
 
+    if (render_debug_enabled()) {
+        GLint draw_fbo = 0;
+        GLint viewport[4] = {0, 0, 0, 0};
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        float stamp_x = 0.0f;
+        float stamp_y = 0.0f;
+        float stamp_size = 0.0f;
+        if (words && word_count >= 3) {
+            std::memcpy(&stamp_x, words, sizeof(float));
+            std::memcpy(&stamp_y, words + 1, sizeof(float));
+            std::memcpy(&stamp_size, words + 2, sizeof(float));
+        }
+        const GLuint scratch_tex = texture_id(m_targets->scratch);
+        const GLuint canvas_tex = texture_id(canvas_sample_source);
+        ENGINE_LOG(
+            "[render.debug] RasterPaintPass::renderBrushInstances brush='%s' type=%d smudge_mode=%d "
+            "instances=%d words=%zu shader=%u draw_fbo=%d viewport=(%d,%d %dx%d) "
+            "scratch_fbo=%u scratch_tex=%u scratch_color=%d canvas_source_fbo=%u canvas_source_tex=%u "
+            "work_dest_tex=%u canvas_sample_tex=%u smudge_read_tex=%u stamp=(%.2f,%.2f size=%.2f)",
+            settings.name.c_str(),
+            static_cast<int>(settings.type),
+            static_cast<int>(settings.smudge.mode),
+            instance_count,
+            word_count,
+            brush_shader->getID(),
+            draw_fbo,
+            viewport[0],
+            viewport[1],
+            viewport[2],
+            viewport[3],
+            m_targets->scratch ? m_targets->scratch->getID() : 0,
+            scratch_tex,
+            m_targets->scratch_stores_color ? 1 : 0,
+            canvas_sample_source ? canvas_sample_source->getID() : 0,
+            canvas_tex,
+            texture_id(m_targets->work_dest),
+            texture_id(m_targets->canvas_sample),
+            texture_id(m_targets->smudge_state_read),
+            stamp_x,
+            stamp_y,
+            stamp_size);
+        if (sample_canvas && scratch_tex != 0 && canvas_tex == scratch_tex) {
+            ENGINE_LOG_ERROR(
+                "[render.debug] RasterPaintPass::renderBrushInstances sampling from scratch draw texture");
+        }
+    }
+
     set_cached_uniform_i(uniforms->u_use_texture,
                          material_state.use_texture ? 1 : 0,
                          &m_draw_cache->cached_use_texture,
@@ -297,6 +352,7 @@ void RasterPaintPass::renderBrushInstances(
         mesh->updateInstanceData(words, word_count * sizeof(uint32_t));
         mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instance_count);
     }
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::renderSoftMaskSegments(
@@ -318,6 +374,7 @@ void RasterPaintPass::renderSoftMaskSegments(
         ENGINE_LOG("RasterPaintPass::renderSoftMaskSegments - Missing soft-mask shader variant");
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::renderSoftMaskSegments");
 
     const bool shader_changed = brush_shader != m_draw_cache->last_brush_draw_shader;
     if (shader_changed) {
@@ -357,6 +414,7 @@ void RasterPaintPass::renderSoftMaskSegments(
     }
 
     setupBrushBlendState();
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::compositeToCanvas(
@@ -370,6 +428,7 @@ void RasterPaintPass::compositeToCanvas(
         !m_targets->scratch || !m_programs->composite_shader.isValid()) {
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::compositeToCanvas");
 
     m_targets->work_dest->bind();
     gl_pass::setOverwriteState(true);
@@ -406,6 +465,7 @@ void RasterPaintPass::compositeToCanvas(
 
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::compositeScratchOverLive(
@@ -419,6 +479,7 @@ void RasterPaintPass::compositeScratchOverLive(
         !m_programs->composite_shader.isValid()) {
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::compositeScratchOverLive");
 
     m_targets->work_dest->bind();
     glEnable(GL_FRAMEBUFFER_SRGB);
@@ -454,6 +515,7 @@ void RasterPaintPass::compositeScratchOverLive(
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
@@ -461,6 +523,7 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
         !m_programs->composite_shader.isValid()) {
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::composeCanvasSample");
 
     m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
     gl_pass::setOverwriteState(false);
@@ -498,6 +561,100 @@ void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
+    render_debug_pop_gl_group();
+}
+
+void RasterPaintPass::composeCanvasSampleRect(
+    const Framebuffer* underlay,
+    int sc_x,
+    int sc_y,
+    int sc_w,
+    int sc_h) {
+    if (sc_w <= 0 || sc_h <= 0) {
+        return;
+    }
+    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->work_dest ||
+        !m_programs->composite_shader.isValid()) {
+        return;
+    }
+    sc_x = std::clamp(sc_x, 0, m_targets->width);
+    sc_y = std::clamp(sc_y, 0, m_targets->height);
+    sc_w = std::min(sc_w, m_targets->width - sc_x);
+    sc_h = std::min(sc_h, m_targets->height - sc_y);
+    if (sc_w <= 0 || sc_h <= 0) {
+        return;
+    }
+    render_debug_push_gl_group("RasterPaintPass::composeCanvasSampleRect");
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] RasterPaintPass::composeCanvasSampleRect rect=(%d,%d %dx%d) "
+            "underlay_fbo=%u underlay_tex=%u work_dest_fbo=%u work_dest_tex=%u canvas_sample_fbo=%u canvas_sample_tex=%u",
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h,
+            underlay ? underlay->getID() : 0,
+            texture_id(underlay),
+            m_targets->work_dest ? m_targets->work_dest->getID() : 0,
+            texture_id(m_targets->work_dest),
+            m_targets->canvas_sample ? m_targets->canvas_sample->getID() : 0,
+            texture_id(m_targets->canvas_sample));
+    }
+
+    const int gl_y0 = m_targets->height - (sc_y + sc_h);
+    const int gl_y1 = m_targets->height - sc_y;
+
+    m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
+    gl_pass::setOverwriteState(false);
+    if (underlay && underlay->isValid()) {
+        underlay->bind(false, GL_READ_FRAMEBUFFER);
+        m_targets->canvas_sample->bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(
+            sc_x,
+            gl_y0,
+            sc_x + sc_w,
+            gl_y1,
+            sc_x,
+            gl_y0,
+            sc_x + sc_w,
+            gl_y1,
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+    } else {
+        gl_pass::enableTopLeftScissor(
+            m_targets->height,
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        gl_pass::disableScissor();
+    }
+
+    m_targets->canvas_sample->bind(true);
+    gl_pass::setAlphaOverBlendState();
+    gl_pass::enableTopLeftScissor(
+        m_targets->height,
+        sc_x,
+        sc_y,
+        sc_w,
+        sc_h);
+
+    m_programs->composite_shader.use();
+    glUniform1i(m_programs->compositeUniforms().u_scratch_stores_color, 1);
+    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 1);
+    glUniform1i(m_programs->compositeUniforms().u_scratch_alpha_is_stroke_alpha, 0);
+    m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
+
+    m_fullscreen_triangle.draw();
+
+    gl_pass::disableScissor();
+    glUniform1i(m_programs->compositeUniforms().u_output_scratch_only, 0);
+    glBindVertexArray(0);
+    glDisable(GL_FRAMEBUFFER_SRGB);
+    setupBrushBlendState();
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::compositeScratchOverLiveStraight(
@@ -510,6 +667,23 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
     if (!hasRequiredState() || !m_targets->work_dest || !m_targets->live_next ||
         !m_targets->scratch || !m_programs->composite_shader.isValid()) {
         return;
+    }
+    render_debug_push_gl_group("RasterPaintPass::compositeScratchOverLiveStraight");
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] RasterPaintPass::compositeScratchOverLiveStraight rect=(%d,%d %dx%d) "
+            "work_dest_fbo=%u work_dest_tex=%u live_next_fbo=%u live_next_tex=%u scratch_fbo=%u scratch_tex=%u scratch_color=%d",
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h,
+            m_targets->work_dest ? m_targets->work_dest->getID() : 0,
+            texture_id(m_targets->work_dest),
+            m_targets->live_next ? m_targets->live_next->getID() : 0,
+            texture_id(m_targets->live_next),
+            m_targets->scratch ? m_targets->scratch->getID() : 0,
+            texture_id(m_targets->scratch),
+            m_targets->scratch_stores_color ? 1 : 0);
     }
 
     gl_pass::setOverwriteState(false);
@@ -563,12 +737,14 @@ void RasterPaintPass::compositeScratchOverLiveStraight(
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
     if (!m_targets || !m_targets->scratch || !m_targets->scratch->isValid()) {
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::clearScratchRect");
 
     m_targets->scratch->bind(false);
     gl_pass::setOverwriteState(false);
@@ -587,6 +763,7 @@ void RasterPaintPass::clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
     if (sc_w > 0 && sc_h > 0) {
         gl_pass::disableScissor();
     }
+    render_debug_pop_gl_group();
 }
 
 void RasterPaintPass::updateMyPaintSmudgeBucket(
@@ -599,6 +776,7 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
         !m_targets->smudge_state_read || !m_targets->smudge_state_write) {
         return;
     }
+    render_debug_push_gl_group("RasterPaintPass::updateMyPaintSmudgeBucket");
 
     float stamp_x = 0.0f;
     float stamp_y = 0.0f;
@@ -622,6 +800,21 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
             (static_cast<float>(transparency_bucket & 0xFFFFu) / 65535.0f) * 255.0f)),
         0,
         255);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] RasterPaintPass::updateMyPaintSmudgeBucket stamp=(%.2f,%.2f size=%.2f) "
+            "length=%.3f radius=%.3f transparency=%.3f bucket=%d canvas_source_tex=%u smudge_read_tex=%u smudge_write_tex=%u",
+            stamp_x,
+            stamp_y,
+            stamp_size,
+            smudge_length,
+            smudge_radius,
+            smudge_transparency,
+            smudge_bucket,
+            texture_id(m_targets->canvas_sample ? m_targets->canvas_sample : m_targets->work_dest),
+            texture_id(m_targets->smudge_state_read),
+            texture_id(m_targets->smudge_state_write));
+    }
 
     m_targets->smudge_state_write->bind();
     gl_pass::setOverwriteState(false);
@@ -650,6 +843,7 @@ void RasterPaintPass::updateMyPaintSmudgeBucket(
 
     setupBrushBlendState();
     m_targets->swapSmudgePingPong();
+    render_debug_pop_gl_group();
 }
 
 bool RasterPaintPass::hasRequiredState() const {

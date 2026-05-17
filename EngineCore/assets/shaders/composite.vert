@@ -1,5 +1,4 @@
-#version 300 es
-precision mediump float;
+#version 330
 
 out vec2 fragmentUv;
 

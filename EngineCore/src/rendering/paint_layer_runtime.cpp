@@ -771,6 +771,33 @@ namespace AnimationAPP {
         m_strokeState.currentStroke.push_back(point);
         m_strokeState.lastStrokePoint = point;
         m_isDrawing = true;
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] PaintLayerRuntime::beginStroke brush='%s' type=%d smudge_mode=%d pos=(%.2f,%.2f) "
+                "scratch_color=%d clean_tex=%u work_tex=%u scratch_tex=%u canvas_sample_tex=%u underlay_fbo=%u underlay_tex=%u",
+                m_brushSettings.name.c_str(),
+                static_cast<int>(m_brushSettings.type),
+                static_cast<int>(m_brushSettings.smudge.mode),
+                point.position.x,
+                point.position.y,
+                m_paintTargets.scratch_stores_color ? 1 : 0,
+                m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()
+                    ? m_paintTargets.clean_source->getColorTexture()->getID()
+                    : 0,
+                m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
+                    ? m_paintTargets.work_dest->getColorTexture()->getID()
+                    : 0,
+                m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
+                    ? m_paintTargets.scratch->getColorTexture()->getID()
+                    : 0,
+                m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
+                    ? m_paintTargets.canvas_sample->getColorTexture()->getID()
+                    : 0,
+                m_canvasSampleUnderlay ? m_canvasSampleUnderlay->getID() : 0,
+                m_canvasSampleUnderlay && m_canvasSampleUnderlay->getColorTexture()
+                    ? m_canvasSampleUnderlay->getColorTexture()->getID()
+                    : 0);
+        }
         if (m_brushSettings.dabsPerSecond > 0.0f) {
             m_strokeState.nextTimedDabTime =
                 point.timestamp + (1.0 / static_cast<double>(m_brushSettings.dabsPerSecond));
@@ -886,8 +913,11 @@ namespace AnimationAPP {
         m_strokeState.lastStrokePoint = p;
     }
 
-    void PaintLayerRuntime::update()
+    PaintLayerUpdateResult PaintLayerRuntime::update()
     {
+        PaintLayerUpdateResult result;
+        result.stroke_active = m_isDrawing;
+
         if (!m_isDrawing || m_strokeState.currentStroke.empty() || !isValid()) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
@@ -896,7 +926,7 @@ namespace AnimationAPP {
                     m_strokeState.currentStroke.size(),
                     isValid() ? 1 : 0);
             }
-            return;
+            return result;
         }
 
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
@@ -920,7 +950,7 @@ namespace AnimationAPP {
                     m_strokeState.lastDrawnIndex,
                     m_strokeState.currentStroke.size());
             }
-            return;
+            return result;
         }
 
         m_instanceData.clear();
@@ -1066,7 +1096,7 @@ namespace AnimationAPP {
                         m_strokeState.firstStampDeferred ? 1 : 0,
                         m_strokeState.finishingStroke ? 1 : 0);
                 }
-                return;
+                return result;
             }
             skipSegments = true;
         }
@@ -1203,8 +1233,20 @@ namespace AnimationAPP {
 
                     m_rasterPaintPass.clearScratchRect(stampScX, stampScY, stampScW, stampScH);
                     if (livePaintLayerSamplingBrush) {
-                        m_rasterPaintPass.composeCanvasSample(m_canvasSampleUnderlay);
-                        // composeCanvasSample binds canvas_sample as a framebuffer; the stamp itself
+                        m_rasterPaintPass.composeCanvasSampleRect(
+                            m_canvasSampleUnderlay,
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
+                        render_debug_log_texture_summary(
+                            "canvas_sample after compose",
+                            m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
+                                ? m_paintTargets.canvas_sample->getColorTexture()->getID()
+                                : 0,
+                            m_width,
+                            m_height);
+                        // composeCanvasSampleRect binds canvas_sample as a framebuffer; the stamp itself
                         // must still render into scratch so it can be composited into work_dest.
                         m_paintTargets.scratch->bind();
                     }
@@ -1220,6 +1262,13 @@ namespace AnimationAPP {
                         1,
                         m_projection,
                         m_brushSettings);
+                    render_debug_log_texture_summary(
+                        "scratch after stamp",
+                        m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
+                            ? m_paintTargets.scratch->getColorTexture()->getID()
+                            : 0,
+                        m_width,
+                        m_height);
                     if (livePaintLayerSamplingBrush) {
                         m_rasterPaintPass.compositeScratchOverLiveStraight(
                             stampScX,
@@ -1227,6 +1276,13 @@ namespace AnimationAPP {
                             stampScW,
                             stampScH,
                             m_brushSettings);
+                        render_debug_log_texture_summary(
+                            "live_next after source-driven composite",
+                            m_paintTargets.live_next && m_paintTargets.live_next->getColorTexture()
+                                ? m_paintTargets.live_next->getColorTexture()->getID()
+                                : 0,
+                            m_width,
+                            m_height);
                         m_paintTargets.swapWorkAndLiveNext();
                     } else {
                         m_rasterPaintPass.compositeToCanvas(
@@ -1235,6 +1291,13 @@ namespace AnimationAPP {
                             stampScW,
                             stampScH,
                             m_brushSettings);
+                        render_debug_log_texture_summary(
+                            "work_dest after color-mix composite",
+                            m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
+                                ? m_paintTargets.work_dest->getColorTexture()->getID()
+                                : 0,
+                            m_width,
+                            m_height);
                     }
                 }
             } else {
@@ -1255,14 +1318,30 @@ namespace AnimationAPP {
                         m_projection,
                         m_brushSettings);
                 }
+                render_debug_log_texture_summary(
+                    "scratch after batched stamp",
+                    m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
+                        ? m_paintTargets.scratch->getColorTexture()->getID()
+                        : 0,
+                    m_width,
+                    m_height);
                 m_rasterPaintPass.compositeToCanvas(scX, scY, scW, scH, m_brushSettings);
+                render_debug_log_texture_summary(
+                    "work_dest after batched composite",
+                    m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
+                        ? m_paintTargets.work_dest->getColorTexture()->getID()
+                        : 0,
+                    m_width,
+                    m_height);
             }
 
             Framebuffer::bindDefault();
             render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
+            result.painted = true;
         }
 
         m_strokeState.lastDrawnIndex = limit + 1;
+        return result;
     }
 
     void PaintLayerRuntime::endStroke()

@@ -15,6 +15,36 @@ class ViewportDisplayMetrics {
   final Rect canvasRect;
 }
 
+class NativePresentationSize {
+  const NativePresentationSize({required this.width, required this.height});
+
+  final int width;
+  final int height;
+}
+
+NativePresentationSize computeNativePresentationSize({
+  required Size compositionSize,
+  required double displayScale,
+}) {
+  if (compositionSize.width <= 0 ||
+      compositionSize.height <= 0 ||
+      displayScale <= 0 ||
+      !displayScale.isFinite) {
+    return const NativePresentationSize(width: 1, height: 1);
+  }
+
+  final cappedScale = math.min(displayScale, 1.0);
+  final width = (compositionSize.width * cappedScale)
+      .round()
+      .clamp(1, compositionSize.width.round())
+      .toInt();
+  final height = (compositionSize.height * cappedScale)
+      .round()
+      .clamp(1, compositionSize.height.round())
+      .toInt();
+  return NativePresentationSize(width: width, height: height);
+}
+
 ViewportDisplayMetrics computeViewportDisplayMetrics({
   required Size viewportSize,
   required Size compositionSize,

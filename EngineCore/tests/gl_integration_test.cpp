@@ -3742,7 +3742,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     auto render_center_pixel = [&]() {
-        renderer.render();
+        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
         std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         renderer.readPixels(pixels.data(), 0);
         const std::size_t index =
@@ -3825,7 +3825,7 @@ TEST_F(WglOpenGLFixture, NewProjectBackgroundShowsThroughBlankRasterLayer) {
     settings.duration_frames = 48u;
     settings.bg_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
     ASSERT_TRUE(renderer.createProject(settings));
-    ASSERT_TRUE(renderer.render());
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
 
     std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
     renderer.readPixels(pixels.data(), 0);

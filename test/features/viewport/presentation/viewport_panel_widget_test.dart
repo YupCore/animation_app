@@ -1,5 +1,7 @@
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../../test_helpers/app_harness.dart';
 
@@ -108,5 +110,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('project-floating-window')), findsNothing);
+  });
+
+  testWidgets('zoomed-in viewport does not request oversized native texture', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final resizeCalls = <EngineResizeCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(initialized: true, resizeCalls: resizeCalls),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+    resizeCalls.clear();
+
+    final viewportSize = tester.getSize(find.byType(ViewportPanel));
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .zoomAt(
+          anchor: Offset(viewportSize.width * 0.5, viewportSize.height * 0.5),
+          viewportSize: viewportSize,
+          zoomFactor: 1000.0,
+        );
+    await tester.pump();
+    await tester.pump();
+
+    expect(resizeCalls, isNotEmpty);
+    expect(
+      resizeCalls.any((call) => call.width > 1920 || call.height > 1080),
+      isFalse,
+    );
+    expect(resizeCalls.last.width, 1920);
+    expect(resizeCalls.last.height, 1080);
   });
 }

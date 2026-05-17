@@ -233,6 +233,56 @@ TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {
     EXPECT_EQ(after_create.rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 8.0f;
+    pointer.y = 16.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 24.0f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 1u, pixels.data(), 0).rendered, 1);
+
+    pointer.x = 24.5f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 2u, pixels.data(), 0).rendered, 0);
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 3u, pixels.data(), 0).rendered, 1);
+}
+
+TEST_F(EngineCommandFixture, ResizeRejectsOversizedPresentationBuffer) {
+    create_engine();
+
+    const EngineStatus status = engine_resize(m_handle, 15360, 8640);
+    EXPECT_EQ(status, ENGINE_STATUS_INVALID_ARGUMENT);
+    EXPECT_NE(engine_last_error(), nullptr);
+}
+
 TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesCurrentDocument) {
     create_engine();
 

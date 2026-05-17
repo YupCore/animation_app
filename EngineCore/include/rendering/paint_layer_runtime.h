@@ -16,6 +16,11 @@
 
 namespace AnimationAPP {
 
+struct PaintLayerUpdateResult {
+    bool painted = false;
+    bool stroke_active = false;
+};
+
 /**
  * @brief PaintLayerRuntime for 2D painting operations
  * Manages a paintable surface with brush tools
@@ -90,7 +95,7 @@ public:
      * @brief Process pending stroke points and render
      * Should be called once per frame
      */
-    void update();
+    PaintLayerUpdateResult update();
 
     /**
      * @brief Recreates PaintLayerRuntime GPU resources after the platform restores a GL context.

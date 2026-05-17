@@ -151,17 +151,18 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             manualScale: viewportState.transform.manualScale,
             pan: viewportState.transform.pan,
           );
-          final outputWidth = metrics.canvasRect.width
-              .round()
-              .clamp(1, 32768)
-              .toInt();
-          final outputHeight = metrics.canvasRect.height
-              .round()
-              .clamp(1, 32768)
-              .toInt();
+          final presentationSize = computeNativePresentationSize(
+            compositionSize: compositionSize,
+            displayScale: metrics.displayScale,
+          );
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            unawaited(_ensureEngineSize(outputWidth, outputHeight));
+            unawaited(
+              _ensureEngineSize(
+                presentationSize.width,
+                presentationSize.height,
+              ),
+            );
           });
 
           return Listener(

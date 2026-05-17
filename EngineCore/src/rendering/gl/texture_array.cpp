@@ -1,5 +1,6 @@
 #include "rendering/gl/texture_array.h"
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 #include <algorithm>
 #include <cstring>
 #include <utility>
@@ -109,6 +110,9 @@ bool Texture2DArray::create(int width, int height, int layers,
     if (m_textureID == 0) {
         ENGINE_LOG("Texture2DArray::create - Failed to generate texture");
         return false;
+    }
+    if (!m_name.empty()) {
+        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
     }
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_textureID);
@@ -228,6 +232,9 @@ bool Texture2DArray::createFromContiguousBuffer(const void* data,
         ENGINE_LOG("Texture2DArray::createFromContiguousBuffer - Failed to generate texture");
         return false;
     }
+    if (!m_name.empty()) {
+        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
+    }
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_textureID);
 
@@ -267,6 +274,13 @@ void Texture2DArray::destroy() {
     if (m_textureID) {
         glDeleteTextures(1, &m_textureID);
         m_textureID = 0;
+    }
+}
+
+void Texture2DArray::setName(const std::string& name) {
+    m_name = name;
+    if (m_textureID != 0) {
+        render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
     }
 }
 

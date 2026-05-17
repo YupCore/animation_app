@@ -2,6 +2,7 @@
 #include <cstring>
 #include <utility>
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 
 namespace AnimationAPP {
 
@@ -59,6 +60,9 @@ bool Mesh::recreate()
         ENGINE_LOG("Mesh::recreate - failed to generate VAO for %s", m_name.c_str());
         return false;
     }
+    if (!m_name.empty()) {
+        render_debug_label_gl_object(GL_VERTEX_ARRAY, m_vao, m_name.c_str());
+    }
 
     glBindVertexArray(m_vao);
 
@@ -69,6 +73,10 @@ bool Mesh::recreate()
             glBindVertexArray(0);
             destroy();
             return false;
+        }
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".vbo";
+            render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
         }
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
         glBufferData(
@@ -87,6 +95,10 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".instances";
+            render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
+        }
         glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
         glBufferData(
             GL_ARRAY_BUFFER,
@@ -104,6 +116,10 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".ebo";
+            render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
+        }
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
         glBufferData(
             GL_ELEMENT_ARRAY_BUFFER,
@@ -116,6 +132,26 @@ bool Mesh::recreate()
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     return true;
+}
+
+void Mesh::setName(const std::string& name)
+{
+    m_name = name;
+    if (m_vao != 0) {
+        render_debug_label_gl_object(GL_VERTEX_ARRAY, m_vao, m_name.c_str());
+    }
+    if (m_vbo != 0) {
+        const std::string label = m_name + ".vbo";
+        render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
+    }
+    if (m_instanceVbo != 0) {
+        const std::string label = m_name + ".instances";
+        render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
+    }
+    if (m_ebo != 0) {
+        const std::string label = m_name + ".ebo";
+        render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
+    }
 }
 
 void Mesh::destroy()
@@ -161,7 +197,13 @@ void Mesh::setVertexData(const void* data, size_t size, const std::vector<Vertex
 {
     if (!isValid()) return;
 
-    if (m_vbo == 0) glGenBuffers(1, &m_vbo);
+    if (m_vbo == 0) {
+        glGenBuffers(1, &m_vbo);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".vbo";
+            render_debug_label_gl_object(GL_BUFFER, m_vbo, label.c_str());
+        }
+    }
 
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
@@ -187,7 +229,13 @@ void Mesh::setIndexData(const void* data, GLsizei count, GLenum type, GLenum usa
 {
     if (!isValid()) return;
 
-    if (m_ebo == 0) glGenBuffers(1, &m_ebo);
+    if (m_ebo == 0) {
+        glGenBuffers(1, &m_ebo);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".ebo";
+            render_debug_label_gl_object(GL_BUFFER, m_ebo, label.c_str());
+        }
+    }
 
     m_indexCount = count;
     m_indexType = type;
@@ -217,7 +265,13 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
 {
     if (!isValid()) return;
 
-    if (m_instanceVbo == 0) glGenBuffers(1, &m_instanceVbo);
+    if (m_instanceVbo == 0) {
+        glGenBuffers(1, &m_instanceVbo);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".instances";
+            render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
+        }
+    }
 
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);

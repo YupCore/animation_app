@@ -1,5 +1,6 @@
 #include "rendering/gl/texture.h"
 #include "rendering/renderer.h"
+#include "rendering/render_debug.h"
 #include <utility>
 #include <vector>
 
@@ -146,6 +147,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
         ENGINE_LOG("Texture2D::create - Failed to generate texture");
         return false;
     }
+    render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
 
     glBindTexture(GL_TEXTURE_2D, m_textureID);
 

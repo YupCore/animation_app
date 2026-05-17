@@ -115,7 +115,7 @@ public:
     // Filtering and wrapping
     void setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT);
 
-    void setName(const std::string& name) { m_name = name; }
+    void setName(const std::string& name);
 
 private:
     GLuint m_textureID = 0;

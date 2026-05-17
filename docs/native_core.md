@@ -201,6 +201,9 @@ blend equation, color/depth masks, `GL_FRAMEBUFFER_SRGB`, program, VAO, texture 
 samplers, and UBO bindings. Do not rely on the previous pass leaving "reasonable"
 state behind. If a pass mutates state for its own draw, either restore the state it
 promised to preserve or make the next pass explicitly set its own state before drawing.
+For helper functions that bind an FBO or texture unit, document or make obvious whether
+the helper restores the previous target. If it does not restore it, the caller must bind
+the next draw target explicitly.
 
 Concrete failure to remember: phase 6 composition introduced alpha-over blending for
 layer compositing and presentation. Brush scratch coverage rendering then inherited
@@ -211,6 +214,13 @@ by zero, so strokes generate stamps and report GL OK, but the scratch target rem
 empty and drawing appears to do nothing. Brush scratch rendering must explicitly set
 its additive coverage state (`GL_BLEND` enabled, `GL_ONE, GL_ONE`, `GL_FUNC_ADD`) before
 drawing. This kind of bug will not necessarily produce a GL error.
+
+Concrete failure to remember: source-driven Blur/Smudge first build a composed
+`canvas_sample` read source, then draw a stamp into `scratch`, then composite `scratch`
+back into the active layer. `composeCanvasSample()` necessarily binds `canvas_sample`
+as the draw framebuffer. If the caller does not bind `scratch` again before the stamp
+draw, the brush renders into its own read-source target and the empty scratch gets
+composited back. Logs show stamp counts and GL OK, but the app shows no change.
 
 Prefer:
 
@@ -241,6 +251,91 @@ scissor, viewport, FBO, texture unit, or sRGB state is wrong. Use opt-in debug l
 or capture tooling for `glGet*` state checks; do not leave those queries in normal
 interactive paths.
 
+## Native Render Debugging
+
+Set `ANIMATIONAPP_RENDER_DEBUG=1` before launching the Windows host to enable native
+render diagnostics. On desktop GL this installs a debug output callback through
+`KHR_debug` first and `ARB_debug_output` as the fallback, so the engine can receive
+driver messages without requiring an OpenGL 4.3+ context. The callback is synchronous
+when available, which makes driver errors easier to line up with the GL call stack.
+
+With render debug enabled, EngineCore labels textures, framebuffers, renderbuffers,
+programs, VAOs, and buffers using their existing runtime names. RenderDoc/Nsight and
+driver callback logs should then show targets such as `CanvasSample`, `ScratchFBO`,
+`LiveNext`, `BrushBlur`, and `SmudgeStateShader` instead of only numeric handles.
+
+Set `ANIMATIONAPP_RENDER_DEBUG_TEXTURES=1` in addition to `ANIMATIONAPP_RENDER_DEBUG=1`
+for expensive texture summaries. This samples target textures after brush update,
+canvas-source composition, scratch rendering, and writeback. Use it for Blur/Smudge
+sampling bugs and alpha issues, then turn it off; it performs debug readbacks and is
+not an interactive-path feature.
+
+## Color, Alpha, And Sampling Contract
+
+Paint-layer textures and composition targets store straight linear RGBA unless a file
+or function explicitly says otherwise. Scratch targets may store coverage or
+premultiplied intermediate color, but that must be local to the pass and converted
+before writing back to paint-layer storage.
+
+Keep these rules explicit:
+
+- Stored paint-layer pixels are straight RGBA: `rgb` is color, `a` is coverage.
+- Layer composition samples straight RGBA and uses alpha-over blending.
+- Brush/smudge/blur shaders may premultiply sampled colors locally for kernels,
+  filtering, or accumulation.
+- Composite/writeback shaders must output straight RGBA when writing to canvas,
+  paint-layer, or composition targets.
+- If a shader computes alpha-over manually into a straight target, it must divide by
+  the resulting alpha. `mix(dst.rgb, src.rgb, srcAlpha)` is only valid when
+  `dst.a == 1`; it is wrong for transparent or low-alpha paint layers.
+- RGB values in alpha-zero pixels must not become visible color. Black in transparent
+  pixels is allowed as storage noise only if alpha remains zero and no later path
+  treats that RGB as opaque.
+
+The straight alpha-over formula for shader writeback is:
+
+```glsl
+float outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha);
+vec3 outRgb = outAlpha <= 1e-6
+    ? vec3(0.0)
+    : (srcRgb * srcAlpha + dst.rgb * dst.a * (1.0 - srcAlpha)) / outAlpha;
+```
+
+Concrete failure to remember: Blur/Smudge scratch stores source-driven color in
+premultiplied form. `composite.frag` unpremultiplies that scratch color to `S`, then
+used `vec4(mix(D.rgb, S, strokeAlpha), outAlpha)`. On transparent or low-alpha active
+pixels, that stored a premultiplied-looking RGB value in a texture the rest of the
+engine treated as straight RGBA. Later layer compositing multiplied by alpha again,
+turning source samples into gray/dark ghost trails. The fix was an explicit
+straight-alpha-over writeback.
+
+Source-driven tools need an extra invariant: sampling is not the same as committing.
+Blur/Smudge may sample the downward WYSIWYG source:
+
+```text
+project background + visible layers below active layer + active layer live pixels
+```
+
+but they commit only the active layer's new pixels. Do not bake the underlay,
+background, or upper layers into the active layer just because they were visible in the
+sample source. Uniform source should be a no-op for source-only tools:
+
+- Smudge over uniform opaque white should not stamp white into the active layer.
+- Smudge over uniform transparent pixels should not create black or alpha.
+- Blur over uniform source should emit no coverage.
+- Blur/smudge across a real color or alpha edge should produce pixels derived from that
+  edge, not from the brush color unless the brush mode intentionally injects color.
+
+When fixing Blur/Smudge, add GL regressions that read pixels, not just tests that
+compile shaders or count emitted stamps. Useful cases:
+
+- Source-driven scratch with transparent brush color still composites back.
+- Straight RGBA writeback over transparent destination stores white as
+  `rgb=1, alpha=0.5`, not `rgb=0.5, alpha=0.5`.
+- Source-only smudge over uniform white/transparent source emits zero coverage.
+- Smudge/blur across an alpha or color edge changes pixels and does not inject black.
+- Render target ping-pong preserves untouched pixels after each stamp.
+
 ## Canvas And Document State
 
 Canvas/document state is not viewport state.
@@ -252,7 +347,10 @@ Canvas/document state is not viewport state.
 - GPU render targets are derived runtime resources, not saved project truth.
 - Editor session state is separate from saved project data.
 
-Any code that mixes viewport pixels, document pixels, GL target size, and saved canvas dimensions needs careful names. Ambiguous `width`/`height` variables are how bugs sneak in wearing a cheap hat.
+Any code that mixes viewport pixels, document pixels, GL target size, and saved canvas
+dimensions needs careful names. Use names like `composition_width`, `output_width`,
+`target_width`, and `layer_width` when more than one space is present. Ambiguous
+`width`/`height` values are a real bug risk in this engine.
 
 ## ImGui / ImGuizmo Policy
 

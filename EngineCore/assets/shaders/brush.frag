@@ -1,6 +1,4 @@
-#version 300 es
-precision highp float;
-precision mediump sampler2DArray;
+#version 330
 
 layout(std140) uniform bufferBrushSettings {
     vec4 bufferUniformColor;

@@ -62,19 +62,19 @@ namespace AnimationAPP
         m_presentPass.shutdown();
     }
 
-    bool Renderer::render()
+    RenderFrameResult Renderer::renderFrame(bool force_present)
     {
         if (!m_hasActiveProject) {
-            return false;
+            return RenderFrameResult::kUnchanged;
         }
         if (!ensureActivePaintLayerRuntime()) {
             ENGINE_LOG_ERROR("Renderer::render - active raster runtime unavailable");
-            return false;
+            return RenderFrameResult::kFailed;
         }
         PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         if (!active_canvas || !active_canvas->isValid()) {
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
-            return false;
+            return RenderFrameResult::kFailed;
         }
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -105,7 +105,7 @@ namespace AnimationAPP
         m_frameTimerStarted = true;
 
         // Advance canvas compositing (brush strokes → FBO ping-pong)
-        active_canvas->update();
+        const PaintLayerUpdateResult paint_update = active_canvas->update();
         if (render_debug_enabled()) {
             render_debug_log_gl_errors("Renderer::render after PaintLayerRuntime::update");
             render_debug_log_texture_summary(
@@ -114,17 +114,36 @@ namespace AnimationAPP
                 active_canvas->getWidth(),
                 active_canvas->getHeight());
         }
+
+        const bool should_present =
+            force_present || m_frameDirty || paint_update.painted;
+        if (!should_present) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] Renderer::render skipped present no output change "
+                    "force=%d frame_dirty=%d stroke_input_dirty=%d paint_painted=%d",
+                    force_present ? 1 : 0,
+                    m_frameDirty ? 1 : 0,
+                    m_strokeInputDirty ? 1 : 0,
+                    paint_update.painted ? 1 : 0);
+            }
+            m_strokeInputDirty = false;
+            Framebuffer::bindDefault();
+            return RenderFrameResult::kUnchanged;
+        }
+
         if (!renderActiveCompositionFrame()) {
             ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
             Framebuffer::bindDefault();
-            return false;
+            return RenderFrameResult::kFailed;
         }
         m_frameDirty = false;
+        m_strokeInputDirty = false;
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
-        return true;
+        return RenderFrameResult::kRendered;
     }
 
     bool Renderer::hasActiveProject() const
@@ -226,6 +245,7 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::onContextRestored - GL function reload failed");
             return;
         }
+        render_debug_initialize_gl_debug_output();
         glDisable(GL_DITHER);
         recreateImGuiResources();
         IconLib::ReloadAllIcons();
@@ -356,10 +376,8 @@ namespace AnimationAPP
             return false;
         }
 
-        // Render while a stroke is active. Airbrush and other time-based modes
-        // may still request continuous updates via PaintLayerRuntime::needsContinuousRendering().
         return m_frameDirty ||
-               active_canvas->isDrawing() ||
+               m_strokeInputDirty ||
                active_canvas->needsContinuousRendering();
     }
 
@@ -937,7 +955,10 @@ namespace AnimationAPP
             }
             invalidateActiveCompositionFrameCache();
         }
-        if (result.frame_dirty) {
+        if (result.frame_dirty && !result.stroke_committed) {
+            m_strokeInputDirty = true;
+        }
+        if (result.stroke_committed) {
             m_frameDirty = true;
         }
         return true;
@@ -1028,10 +1049,11 @@ namespace AnimationAPP
         ENGINE_LOG("OpenGL Version: %s", glGetString(GL_VERSION));
         ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
         ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
-        glDisable(GL_DITHER);
         if (render_debug_enabled()) {
             ENGINE_LOG("[render.debug] Renderer render debug enabled via ANIMATIONAPP_RENDER_DEBUG");
         }
+        render_debug_initialize_gl_debug_output();
+        glDisable(GL_DITHER);
 
         if (!m_layerCompositePass.initialize()) {
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");

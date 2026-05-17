@@ -6,7 +6,9 @@
 #include <flutter/standard_method_codec.h>
 
 #include <cassert>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <future>
@@ -32,6 +34,36 @@ typedef HGLRC(WINAPI* PFNWGLCREATECONTEXTATTRIBSARBPROC)(
 // Helpers
 // ---------------------------------------------------------------------------
 namespace {
+
+constexpr uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
+
+struct PresentationSize {
+  int width = 1;
+  int height = 1;
+};
+
+PresentationSize ClampPresentationSize(int width, int height) {
+  width = (std::max)(1, width);
+  height = (std::max)(1, height);
+  const auto pixels = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+  if (pixels <= kMaxPresentationPixels) {
+    return {width, height};
+  }
+
+  const double scale = std::sqrt(
+      static_cast<double>(kMaxPresentationPixels) /
+      static_cast<double>(pixels));
+  const int clamped_width = (std::max)(1, static_cast<int>(std::floor(width * scale)));
+  const int clamped_height = (std::max)(1, static_cast<int>(std::floor(height * scale)));
+  std::fprintf(
+      stderr,
+      "[engine.resize] clamped oversized presentation %dx%d to %dx%d\n",
+      width,
+      height,
+      clamped_width,
+      clamped_height);
+  return {clamped_width, clamped_height};
+}
 
 template <typename T>
 static T GetArg(const flutter::EncodableMap& map, const char* key,
@@ -510,6 +542,11 @@ int64_t EnginePlugin::Init(int width, int height,
     return texture_id_;
   }
 
+  const PresentationSize presentation_size =
+      ClampPresentationSize(width, height);
+  width = presentation_size.width;
+  height = presentation_size.height;
+
   if (!CreateGLContext()) return -1;
 
   buf_width_  = width;
@@ -554,8 +591,10 @@ int64_t EnginePlugin::Init(int width, int height,
 
 void EnginePlugin::Resize(int width, int height) {
   if (!engine_) return;
-  resize_w_.store(width);
-  resize_h_.store(height);
+  const PresentationSize presentation_size =
+      ClampPresentationSize(width, height);
+  resize_w_.store(presentation_size.width);
+  resize_h_.store(presentation_size.height);
   resize_pending_.store(true);
 }
 

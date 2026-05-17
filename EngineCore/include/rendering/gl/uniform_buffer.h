@@ -33,7 +33,7 @@ public:
     /**
      * @brief Set debug name
      */
-    void setName(const std::string& name) { m_name = name; }
+    void setName(const std::string& name);
 
     /**
      * @brief Bind this UBO to a specific binding point

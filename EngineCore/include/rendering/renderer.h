@@ -22,6 +22,12 @@ struct ImFont;
 namespace AnimationAPP
 {
 
+enum class RenderFrameResult {
+    kUnchanged,
+    kRendered,
+    kFailed,
+};
+
 class Renderer {
 public:
     Renderer();
@@ -30,7 +36,7 @@ public:
     bool initEngine(const EngineInitParams* params);
     void shutdown();
 
-    bool render();
+    RenderFrameResult renderFrame(bool force_present = true);
     bool hasActiveProject() const;
 
     void setClearColor(float r, float g, float b, float a);
@@ -100,6 +106,7 @@ private:
 
     PaintEditSession m_paintEditSession;
     bool  m_frameDirty      = false;
+    bool m_strokeInputDirty = false;
     bool m_hasActiveProject = false;
 
     bool initializeGLFunctions();

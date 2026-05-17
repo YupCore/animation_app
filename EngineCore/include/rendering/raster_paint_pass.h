@@ -86,6 +86,12 @@ public:
     // Contract: overwrites canvas_sample from underlay plus current active
     // layer live pixels. The underlay may be null, which means transparent.
     void composeCanvasSample(const Framebuffer* underlay);
+    void composeCanvasSampleRect(
+        const Framebuffer* underlay,
+        int sc_x,
+        int sc_y,
+        int sc_w,
+        int sc_h);
 
     // Contract: overwrites live_next from current work destination plus scratch
     // using straight linear RGBA output, then leaves normal brush state active.

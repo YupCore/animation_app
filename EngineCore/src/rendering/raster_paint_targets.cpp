@@ -1,6 +1,7 @@
 #include "rendering/raster_paint_targets.h"
 
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 
 #include <utility>
@@ -165,6 +166,17 @@ bool RasterPaintTargets::ensureScratchFormat(bool stores_color) {
         return true;
     }
 
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] RasterPaintTargets::ensureScratchFormat recreate old_color=%d new_color=%d size=%dx%d old_fbo=%u old_tex=%u",
+            scratch_stores_color ? 1 : 0,
+            stores_color ? 1 : 0,
+            width,
+            height,
+            scratch ? scratch->getID() : 0,
+            scratch && scratch->getColorTexture() ? scratch->getColorTexture()->getID() : 0);
+    }
+
     if (!scratch_storage.create(
             "ScratchFBO",
             make_scratch_desc(width, height, stores_color))) {
@@ -204,6 +216,16 @@ bool RasterPaintTargets::ensureSmudgeStateTargets() {
     smudge_state_read = smudge_state_a;
     smudge_state_write = smudge_state_b;
     clearSmudgeStateTargets();
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] RasterPaintTargets::ensureSmudgeStateTargets read_tex=%u write_tex=%u",
+            smudge_state_read && smudge_state_read->getColorTexture()
+                ? smudge_state_read->getColorTexture()->getID()
+                : 0,
+            smudge_state_write && smudge_state_write->getColorTexture()
+                ? smudge_state_write->getColorTexture()->getID()
+                : 0);
+    }
     return true;
 }
 
@@ -235,6 +257,18 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
     }
     canvas_sample->clear(0.0f, 0.0f, 0.0f, 0.0f);
     live_next->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] RasterPaintTargets::ensureLiveSamplingTargets canvas_sample_tex=%u live_next_tex=%u size=%dx%d",
+            canvas_sample && canvas_sample->getColorTexture()
+                ? canvas_sample->getColorTexture()->getID()
+                : 0,
+            live_next && live_next->getColorTexture()
+                ? live_next->getColorTexture()->getID()
+                : 0,
+            width,
+            height);
+    }
     return true;
 }
 

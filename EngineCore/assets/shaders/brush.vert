@@ -1,6 +1,4 @@
-#version 300 es
-precision highp float;
-precision highp int;
+#version 330
 
 #ifndef BRUSH_SOFT_SEGMENT
 #define BRUSH_SOFT_SEGMENT 0

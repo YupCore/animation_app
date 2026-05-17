@@ -9,13 +9,27 @@ import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 Override readyEngineServiceOverride({
   bool projectReady = true,
   bool initialized = false,
+  List<EngineResizeCall>? resizeCalls,
 }) {
   return engineServiceProvider.overrideWith(
     () => _HarnessEngineService(
       projectReady: projectReady,
       initialized: initialized,
+      resizeCalls: resizeCalls,
     ),
   );
+}
+
+class EngineResizeCall {
+  const EngineResizeCall({
+    required this.width,
+    required this.height,
+    required this.init,
+  });
+
+  final int width;
+  final int height;
+  final bool init;
 }
 
 Future<void> pumpAnimationApp(
@@ -23,6 +37,7 @@ Future<void> pumpAnimationApp(
   ProviderContainer? container,
   bool projectReady = true,
   bool initialized = false,
+  List<EngineResizeCall>? resizeCalls,
 }) async {
   final Widget root = container == null
       ? ProviderScope(
@@ -30,6 +45,7 @@ Future<void> pumpAnimationApp(
             readyEngineServiceOverride(
               projectReady: projectReady,
               initialized: initialized,
+              resizeCalls: resizeCalls,
             ),
           ],
           child: const AnimationApp(),
@@ -47,10 +63,12 @@ class _HarnessEngineService extends EngineService {
   _HarnessEngineService({
     required this.projectReady,
     required this.initialized,
+    required this.resizeCalls,
   });
 
   final bool projectReady;
   final bool initialized;
+  final List<EngineResizeCall>? resizeCalls;
 
   @override
   EngineState build() => EngineState(
@@ -62,8 +80,17 @@ class _HarnessEngineService extends EngineService {
   );
 
   @override
-  Future<int> init(int width, int height) async => -1;
+  Future<int> init(int width, int height) async {
+    resizeCalls?.add(
+      EngineResizeCall(width: width, height: height, init: true),
+    );
+    return -1;
+  }
 
   @override
-  Future<void> resizeOutput(int width, int height) async {}
+  Future<void> resizeOutput(int width, int height) async {
+    resizeCalls?.add(
+      EngineResizeCall(width: width, height: height, init: false),
+    );
+  }
 }

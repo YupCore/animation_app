@@ -57,6 +57,7 @@ bool Shader::loadFromSource(const char* vertexSource, const char* fragmentSource
         glDeleteProgram(m_program);
     }
     m_program = glCreateProgram();
+    render_debug_label_gl_object(GL_PROGRAM, m_program, m_name.c_str());
     glAttachShader(m_program, vertexShader);
     glAttachShader(m_program, fragmentShader);
     glLinkProgram(m_program);

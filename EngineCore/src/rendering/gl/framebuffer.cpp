@@ -1,5 +1,6 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/renderer.h"
+#include "rendering/render_debug.h"
 
 #include <utility>
 
@@ -113,6 +114,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
         m_colorTexture.destroy();
         return false;
     }
+    render_debug_label_gl_object(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboID);
 
@@ -128,6 +130,8 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
             destroy();
             return false;
         }
+        const std::string depth_name = m_name + "_depth";
+        render_debug_label_gl_object(GL_RENDERBUFFER, m_depthRBO, depth_name.c_str());
         glBindRenderbuffer(GL_RENDERBUFFER, m_depthRBO);
 
         // Note: You generally don't need float depth unless you are doing specific 
