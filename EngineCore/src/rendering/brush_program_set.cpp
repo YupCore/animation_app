@@ -61,6 +61,8 @@ bool cache_composite_uniforms(
         glGetUniformLocation(program, "uScratchStoresColor");
     uniforms->u_output_scratch_only =
         glGetUniformLocation(program, "uOutputScratchOnly");
+    uniforms->u_scratch_alpha_is_stroke_alpha =
+        glGetUniformLocation(program, "uScratchAlphaIsStrokeAlpha");
     return true;
 }
 
@@ -297,6 +299,9 @@ bool BrushProgramSet::initialize() {
     }
     if (composite_uniforms.u_output_scratch_only >= 0) {
         glUniform1i(composite_uniforms.u_output_scratch_only, 0);
+    }
+    if (composite_uniforms.u_scratch_alpha_is_stroke_alpha >= 0) {
+        glUniform1i(composite_uniforms.u_scratch_alpha_is_stroke_alpha, 0);
     }
 
     if (!smudge_state_shader.loadFromSource(composite_vert_src, smudge_state_frag_src)) {

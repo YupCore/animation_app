@@ -24,6 +24,7 @@ uniform sampler2D uScratch;
 uniform sampler2D uNoiseMap;
 uniform bool uScratchStoresColor;
 uniform bool uOutputScratchOnly;
+uniform bool uScratchAlphaIsStrokeAlpha;
 
 // Blend Modes:
 // 0:Normal,       1:Dissolve,     2:Darken,       3:Multiply,     4:ColorBurn,
@@ -34,6 +35,17 @@ uniform bool uOutputScratchOnly;
 // 25:Color,       26:Luminosity
 
 out vec4 FragColor;
+
+vec4 alphaOverStraight(vec3 srcRgb, float srcAlpha, vec4 dst) {
+    float outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha);
+    if (outAlpha <= 1e-6) {
+        return vec4(0.0);
+    }
+    vec3 outRgb = (
+        srcRgb * srcAlpha +
+        dst.rgb * dst.a * (1.0 - srcAlpha)) / outAlpha;
+    return vec4(clamp(outRgb, 0.0, 1.0), outAlpha);
+}
 
 vec3 srgbToLinear(vec3 c) {
     return pow(clamp(c, 0.0, 1.0), vec3(2.2));
@@ -121,14 +133,14 @@ void main() {
         derivedAlpha = clamp(coverage, 0.0, 1.0);
     }
 
-    float strokeAlpha = derivedAlpha * bufferUniformStrokeOpacity * bufferUniformColor.a;
+    float brushAlpha = uScratchAlphaIsStrokeAlpha ? 1.0 : bufferUniformColor.a;
+    float strokeAlpha = derivedAlpha * bufferUniformStrokeOpacity * brushAlpha;
     vec3 S = uScratchStoresColor
         ? ((coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0))
         : srgbToLinear(bufferUniformColor.rgb);
 
     if (bufferUniformMode == 0) {
-        float outAlpha = strokeAlpha + D.a * (1.0 - strokeAlpha);
-        FragColor = vec4(mix(D.rgb, S, strokeAlpha), outAlpha);
+        FragColor = alphaOverStraight(S, strokeAlpha, D);
         return;
     }
 
@@ -279,6 +291,5 @@ void main() {
             break;
     }
 
-    float outAlpha = strokeAlpha + D.a * (1.0 - strokeAlpha);
-    FragColor = vec4(mix(D.rgb, result, strokeAlpha), outAlpha);
+    FragColor = alphaOverStraight(result, strokeAlpha, D);
 }

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 
@@ -40,6 +41,12 @@ public:
     bool renderWithCache(
         FrameCache* cache,
         const CompositionRenderRequest& request);
+    bool renderCompositionPrefixToTarget(
+        const ProjectDocument& document,
+        std::uint32_t composition_id,
+        const RasterLayerRuntimeLookup& runtime_lookup,
+        std::size_t layer_end_exclusive,
+        Framebuffer& output_target);
 
     const Framebuffer* currentOutput() const;
 
@@ -48,7 +55,9 @@ private:
         const ProjectDocument& document,
         const Composition& composition,
         const RasterLayerRuntimeLookup& runtime_lookup,
-        Framebuffer& output_target);
+        Framebuffer& output_target,
+        std::size_t layer_end_exclusive,
+        bool include_onion_skin);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     OnionSkinPass* m_onion_skin_pass = nullptr;

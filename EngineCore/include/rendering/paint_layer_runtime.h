@@ -109,6 +109,8 @@ public:
         bool pixels_top_to_bottom);
 
     int applyBrushSettings(const BrushSettings& settings);
+    void setCanvasSampleUnderlay(const Framebuffer* underlay);
+    void clearCanvasSampleUnderlay();
 
     // Context backup (Android)
     void backup();
@@ -169,6 +171,7 @@ private:
 
     BrushSettings m_brushSettings;
     BrushRuntimeResources m_brushRuntimeResources;
+    const Framebuffer* m_canvasSampleUnderlay = nullptr;
 
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data

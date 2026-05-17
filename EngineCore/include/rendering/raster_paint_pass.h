@@ -83,6 +83,19 @@ public:
         int sc_h,
         const BrushSettings& settings);
 
+    // Contract: overwrites canvas_sample from underlay plus current active
+    // layer live pixels. The underlay may be null, which means transparent.
+    void composeCanvasSample(const Framebuffer* underlay);
+
+    // Contract: overwrites live_next from current work destination plus scratch
+    // using straight linear RGBA output, then leaves normal brush state active.
+    void compositeScratchOverLiveStraight(
+        int sc_x,
+        int sc_y,
+        int sc_w,
+        int sc_h,
+        const BrushSettings& settings);
+
     // Contract: clears transparent scratch pixels in full target or optional
     // top-left scissor rect.
     void clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h);

@@ -70,6 +70,8 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
 
     clean_source = buffer_a;
     work_dest = buffer_b;
+    canvas_sample = nullptr;
+    live_next = nullptr;
     smudge_state_a = nullptr;
     smudge_state_b = nullptr;
     smudge_state_read = nullptr;
@@ -95,7 +97,7 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
         return recreate(target_width, target_height);
     }
 
-    Framebuffer* old_display = work_dest ? work_dest : clean_source;
+    Framebuffer* old_display = clean_source ? clean_source : work_dest;
     const int old_width = width;
     const int old_height = height;
 
@@ -138,11 +140,15 @@ void RasterPaintTargets::shutdown() {
     scratch_storage.destroy();
     buffer_a_storage.destroy();
     buffer_b_storage.destroy();
+    canvas_sample_storage.destroy();
+    live_next_storage.destroy();
     smudge_state_a_storage.destroy();
     smudge_state_b_storage.destroy();
     scratch = nullptr;
     buffer_a = nullptr;
     buffer_b = nullptr;
+    canvas_sample = nullptr;
+    live_next = nullptr;
     smudge_state_a = nullptr;
     smudge_state_b = nullptr;
     clean_source = nullptr;
@@ -201,6 +207,37 @@ bool RasterPaintTargets::ensureSmudgeStateTargets() {
     return true;
 }
 
+bool RasterPaintTargets::ensureLiveSamplingTargets() {
+    if (canvas_sample && canvas_sample->isValid() &&
+        live_next && live_next->isValid()) {
+        return true;
+    }
+
+    if (!create_canvas_buffer(
+            "CanvasSample",
+            canvas_sample_storage,
+            &canvas_sample,
+            width,
+            height)) {
+        ENGINE_LOG("RasterPaintTargets::ensureLiveSamplingTargets - Failed to create canvas sample framebuffer");
+        canvas_sample = nullptr;
+        return false;
+    }
+    if (!create_canvas_buffer(
+            "LiveNext",
+            live_next_storage,
+            &live_next,
+            width,
+            height)) {
+        ENGINE_LOG("RasterPaintTargets::ensureLiveSamplingTargets - Failed to create live next framebuffer");
+        live_next = nullptr;
+        return false;
+    }
+    canvas_sample->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    live_next->clear(0.0f, 0.0f, 0.0f, 0.0f);
+    return true;
+}
+
 void RasterPaintTargets::clearSmudgeStateTargets() {
     if (smudge_state_a && smudge_state_a->isValid()) {
         smudge_state_a->clear(0.0f, 0.0f, 0.0f, 0.0f);
@@ -216,6 +253,10 @@ void RasterPaintTargets::swapCanvasPingPong() {
     std::swap(clean_source, work_dest);
 }
 
+void RasterPaintTargets::swapWorkAndLiveNext() {
+    std::swap(work_dest, live_next);
+}
+
 void RasterPaintTargets::swapSmudgePingPong() {
     std::swap(smudge_state_read, smudge_state_write);
 }
@@ -224,8 +265,16 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     const bool other_has_scratch = other.scratch != nullptr;
     const bool other_has_buffer_a = other.buffer_a != nullptr;
     const bool other_has_buffer_b = other.buffer_b != nullptr;
+    const bool other_has_canvas_sample = other.canvas_sample != nullptr;
+    const bool other_has_live_next = other.live_next != nullptr;
     const bool clean_was_a = other.clean_source == &other.buffer_a_storage;
+    const bool clean_was_b = other.clean_source == &other.buffer_b_storage;
+    const bool clean_was_live_next = other.clean_source == &other.live_next_storage;
     const bool work_was_a = other.work_dest == &other.buffer_a_storage;
+    const bool work_was_b = other.work_dest == &other.buffer_b_storage;
+    const bool work_was_live_next = other.work_dest == &other.live_next_storage;
+    const bool live_next_was_a = other.live_next == &other.buffer_a_storage;
+    const bool live_next_was_b = other.live_next == &other.buffer_b_storage;
     const bool other_has_smudge_a = other.smudge_state_a != nullptr;
     const bool other_has_smudge_b = other.smudge_state_b != nullptr;
     const bool smudge_read_was_a =
@@ -236,6 +285,8 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     scratch_storage = std::move(other.scratch_storage);
     buffer_a_storage = std::move(other.buffer_a_storage);
     buffer_b_storage = std::move(other.buffer_b_storage);
+    canvas_sample_storage = std::move(other.canvas_sample_storage);
+    live_next_storage = std::move(other.live_next_storage);
     smudge_state_a_storage = std::move(other.smudge_state_a_storage);
     smudge_state_b_storage = std::move(other.smudge_state_b_storage);
 
@@ -246,8 +297,35 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     scratch = other_has_scratch ? &scratch_storage : nullptr;
     buffer_a = other_has_buffer_a ? &buffer_a_storage : nullptr;
     buffer_b = other_has_buffer_b ? &buffer_b_storage : nullptr;
-    clean_source = clean_was_a ? buffer_a : buffer_b;
-    work_dest = work_was_a ? buffer_a : buffer_b;
+    canvas_sample = other_has_canvas_sample ? &canvas_sample_storage : nullptr;
+    live_next = nullptr;
+    if (other_has_live_next) {
+        if (live_next_was_a) {
+            live_next = buffer_a;
+        } else if (live_next_was_b) {
+            live_next = buffer_b;
+        } else {
+            live_next = &live_next_storage;
+        }
+    }
+    if (clean_was_a) {
+        clean_source = buffer_a;
+    } else if (clean_was_b) {
+        clean_source = buffer_b;
+    } else if (clean_was_live_next) {
+        clean_source = &live_next_storage;
+    } else {
+        clean_source = nullptr;
+    }
+    if (work_was_a) {
+        work_dest = buffer_a;
+    } else if (work_was_b) {
+        work_dest = buffer_b;
+    } else if (work_was_live_next) {
+        work_dest = &live_next_storage;
+    } else {
+        work_dest = nullptr;
+    }
 
     smudge_state_a = other_has_smudge_a ? &smudge_state_a_storage : nullptr;
     smudge_state_b = other_has_smudge_b ? &smudge_state_b_storage : nullptr;
@@ -270,6 +348,8 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     other.scratch = nullptr;
     other.buffer_a = nullptr;
     other.buffer_b = nullptr;
+    other.canvas_sample = nullptr;
+    other.live_next = nullptr;
     other.clean_source = nullptr;
     other.work_dest = nullptr;
     other.smudge_state_a = nullptr;

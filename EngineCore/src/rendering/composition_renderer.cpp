@@ -429,7 +429,9 @@ bool CompositionRenderer::renderComposition(
             document,
             *composition,
             runtime_lookup,
-            m_output)) {
+            m_output,
+            composition->layers.size(),
+            true)) {
         return false;
     }
     m_current_output = &m_output;
@@ -493,7 +495,9 @@ bool CompositionRenderer::renderWithCache(
             *request.document,
             *composition,
             *request.runtime_lookup,
-            *write_target)) {
+            *write_target,
+            composition->layers.size(),
+            true)) {
         return false;
     }
     cache->markFilled(key);
@@ -501,11 +505,35 @@ bool CompositionRenderer::renderWithCache(
     return true;
 }
 
+bool CompositionRenderer::renderCompositionPrefixToTarget(
+    const ProjectDocument& document,
+    std::uint32_t composition_id,
+    const RasterLayerRuntimeLookup& runtime_lookup,
+    std::size_t layer_end_exclusive,
+    Framebuffer& output_target) {
+    const Composition* composition = find_composition_by_id(document, composition_id);
+    if (!composition) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderCompositionPrefixToTarget - composition %u not found",
+            composition_id);
+        return false;
+    }
+    return renderCompositionToTarget(
+        document,
+        *composition,
+        runtime_lookup,
+        output_target,
+        std::min(layer_end_exclusive, composition->layers.size()),
+        false);
+}
+
 bool CompositionRenderer::renderCompositionToTarget(
     const ProjectDocument& document,
     const Composition& composition,
     const RasterLayerRuntimeLookup& runtime_lookup,
-    Framebuffer& output_target) {
+    Framebuffer& output_target,
+    std::size_t layer_end_exclusive,
+    bool include_onion_skin) {
     if (!m_layer_composite_pass || !m_onion_skin_pass) {
         return false;
     }
@@ -520,7 +548,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             composition.id,
             composition.width,
             composition.height,
-            composition.layers.size(),
+            std::min(layer_end_exclusive, composition.layers.size()),
             composition.raster_layers.size(),
             output_target.getID(),
             output_target.getWidth(),
@@ -535,8 +563,11 @@ bool CompositionRenderer::renderCompositionToTarget(
         glm::vec4(bg[0], bg[1], bg[2], bg[3]));
 
     std::vector<LayerRenderSourceResult> layer_sources;
-    layer_sources.reserve(composition.layers.size());
-    for (const Layer& layer : composition.layers) {
+    const std::size_t layer_count =
+        std::min(layer_end_exclusive, composition.layers.size());
+    layer_sources.reserve(layer_count);
+    for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
+        const Layer& layer = composition.layers[layer_index];
         if (!layer.visible || layer.opacity <= 0.0f || layer.kind != LayerKind::Raster) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
@@ -656,6 +687,10 @@ bool CompositionRenderer::renderCompositionToTarget(
                 "CompositionRenderer::renderComposition - composite failed for layer %u",
                 source.identity.layer_id);
             return false;
+        }
+
+        if (!include_onion_skin) {
+            continue;
         }
 
         for (const std::uint32_t payload_index : source.previous_onion_payloads) {

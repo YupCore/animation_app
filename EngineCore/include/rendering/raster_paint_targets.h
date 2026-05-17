@@ -8,9 +8,13 @@ struct RasterPaintTargets {
     Framebuffer scratch_storage;
     Framebuffer buffer_a_storage;
     Framebuffer buffer_b_storage;
+    Framebuffer canvas_sample_storage;
+    Framebuffer live_next_storage;
     Framebuffer* scratch = nullptr;
     Framebuffer* buffer_a = nullptr;
     Framebuffer* buffer_b = nullptr;
+    Framebuffer* canvas_sample = nullptr;
+    Framebuffer* live_next = nullptr;
     Framebuffer* clean_source = nullptr;
     Framebuffer* work_dest = nullptr;
 
@@ -38,8 +42,10 @@ struct RasterPaintTargets {
 
     bool ensureScratchFormat(bool stores_color);
     bool ensureSmudgeStateTargets();
+    bool ensureLiveSamplingTargets();
     void clearSmudgeStateTargets();
     void swapCanvasPingPong();
+    void swapWorkAndLiveNext();
     void swapSmudgePingPong();
 
 private:

@@ -471,11 +471,10 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     }
 
     const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
-    if (AnimationAPP::render_debug_enabled()) {
+    if (shouldRender && AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
-            "[render.debug] engine_render_frame frame_id=%llu should_render=%d size=%dx%d",
+            "[render.debug] engine_render_frame render frame_id=%llu output=%dx%d",
             static_cast<unsigned long long>(frame_id),
-            shouldRender ? 1 : 0,
             info.width,
             info.height);
     }

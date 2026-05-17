@@ -742,6 +742,10 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
+        if (samplesPaintLayerColor() && !m_paintTargets.ensureLiveSamplingTargets()) {
+            ENGINE_LOG("PaintLayerRuntime::beginStroke - Live sampling framebuffer setup failed");
+            return;
+        }
         if (m_brushSettings.type == BrushType::Smudge &&
             m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
             if (!m_paintTargets.ensureSmudgeStateTargets()) {
@@ -1198,6 +1202,12 @@ namespace AnimationAPP {
                     }
 
                     m_rasterPaintPass.clearScratchRect(stampScX, stampScY, stampScW, stampScH);
+                    if (livePaintLayerSamplingBrush) {
+                        m_rasterPaintPass.composeCanvasSample(m_canvasSampleUnderlay);
+                        // composeCanvasSample binds canvas_sample as a framebuffer; the stamp itself
+                        // must still render into scratch so it can be composited into work_dest.
+                        m_paintTargets.scratch->bind();
+                    }
                     if (m_brushSettings.type == BrushType::Smudge &&
                         m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
                         m_rasterPaintPass.updateMyPaintSmudgeBucket(stampData, m_brushSettings);
@@ -1211,12 +1221,13 @@ namespace AnimationAPP {
                         m_projection,
                         m_brushSettings);
                     if (livePaintLayerSamplingBrush) {
-                        m_rasterPaintPass.compositeScratchOverLive(
+                        m_rasterPaintPass.compositeScratchOverLiveStraight(
                             stampScX,
                             stampScY,
                             stampScW,
                             stampScH,
                             m_brushSettings);
+                        m_paintTargets.swapWorkAndLiveNext();
                     } else {
                         m_rasterPaintPass.compositeToCanvas(
                             stampScX,
@@ -1570,6 +1581,16 @@ namespace AnimationAPP {
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
         updateUBO();
         return 0;
+    }
+
+    void PaintLayerRuntime::setCanvasSampleUnderlay(const Framebuffer* underlay)
+    {
+        m_canvasSampleUnderlay = underlay;
+    }
+
+    void PaintLayerRuntime::clearCanvasSampleUnderlay()
+    {
+        m_canvasSampleUnderlay = nullptr;
     }
 
     void PaintLayerRuntime::backup()

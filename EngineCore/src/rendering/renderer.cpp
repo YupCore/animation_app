@@ -4,6 +4,7 @@
 #include "io/project_runtime_payload_io.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 #include "platform/log.h"
 #include "platform/time.h"
 #include <glm.hpp>
@@ -54,6 +55,7 @@ namespace AnimationAPP
 
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
+        m_activeLayerUnderlayFBO.destroy();
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
@@ -76,7 +78,7 @@ namespace AnimationAPP
         }
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Renderer::render begin viewport=%dx%d render_fbo=%u render_valid=%d "
+                "[render.debug] Renderer::render begin output=%dx%d render_fbo=%u render_valid=%d "
                 "active_comp=%u active_layer=%u runtime_bindings=%zu runtime_states=%zu "
                 "renderer_drawing=%d pen_down=%d frame_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
                 m_viewportWidth,
@@ -199,6 +201,7 @@ namespace AnimationAPP
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         m_renderFBO.destroy();
+        m_activeLayerUnderlayFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
         ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
@@ -286,7 +289,7 @@ namespace AnimationAPP
         glViewport(x, y, width, height);
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Renderer::setViewport x=%d y=%d size=%dx%d render_fbo_valid=%d",
+                "[render.debug] Renderer::setViewport output_rect=(%d,%d %dx%d) render_fbo_valid=%d",
                 x,
                 y,
                 width,
@@ -385,7 +388,7 @@ namespace AnimationAPP
 
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Renderer::renderActiveCompositionFrame render_fbo=%u render_size=%dx%d active_comp=%u active_layer=%u",
+                "[render.debug] Renderer::renderActiveCompositionFrame output_fbo=%u output_size=%dx%d active_comp=%u active_layer=%u",
                 m_renderFBO.getID(),
                 m_renderFBO.getWidth(),
                 m_renderFBO.getHeight(),
@@ -891,6 +894,13 @@ namespace AnimationAPP
             return false;
         }
 
+        const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
+        if (event_phase == ENGINE_POINTER_DOWN &&
+            !prepareActiveLayerBrushUnderlay(*active_runtime)) {
+            ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to prepare brush underlay");
+            return false;
+        }
+
         // Approximate dt from last rendered frame. Render thread serialization is
         // owned by the caller; the edit session only owns stroke-local state.
         const float dt = m_frameTimerStarted
@@ -906,6 +916,11 @@ namespace AnimationAPP
 
         const PaintEditSessionResult result =
             m_paintEditSession.handlePointer(event, *active_runtime, context);
+        if (event_phase == ENGINE_POINTER_UP ||
+            event_phase == ENGINE_POINTER_CANCEL ||
+            result.stroke_committed) {
+            active_runtime->clearCanvasSampleUnderlay();
+        }
         if (result.stroke_committed) {
             Composition* composition = find_composition_by_id(
                 m_projectDocument,
@@ -925,6 +940,77 @@ namespace AnimationAPP
         if (result.frame_dirty) {
             m_frameDirty = true;
         }
+        return true;
+    }
+
+    bool Renderer::prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime)
+    {
+        const BrushSettings& brush = active_runtime.getBrushSettings();
+        if (brush.type != BrushType::Smudge && brush.type != BrushType::Blur) {
+            active_runtime.clearCanvasSampleUnderlay();
+            return true;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition || composition->width == 0u || composition->height == 0u) {
+            return false;
+        }
+
+        std::size_t active_layer_index = composition->layers.size();
+        for (std::size_t i = 0; i < composition->layers.size(); ++i) {
+            if (composition->layers[i].id == m_projectDocument.active_layer_id) {
+                active_layer_index = i;
+                break;
+            }
+        }
+        if (active_layer_index == composition->layers.size()) {
+            return false;
+        }
+
+        if (!ensure_framebuffer_target(
+                m_activeLayerUnderlayFBO,
+                "ActiveLayerUnderlay",
+                make_linear_canvas_desc(
+                    static_cast<int>(composition->width),
+                    static_cast<int>(composition->height)))) {
+            return false;
+        }
+
+        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        if (!m_compositionRenderer.renderCompositionPrefixToTarget(
+                m_projectDocument,
+                composition->id,
+                lookup,
+                active_layer_index,
+                m_activeLayerUnderlayFBO)) {
+            return false;
+        }
+
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Renderer::prepareActiveLayerBrushUnderlay brush='%s' comp=%u active_layer=%u active_index=%zu below_layers=%zu composition_size=%ux%u underlay_fbo=%u underlay_size=%dx%d",
+                brush.name.c_str(),
+                composition->id,
+                m_projectDocument.active_layer_id,
+                active_layer_index,
+                active_layer_index,
+                composition->width,
+                composition->height,
+                m_activeLayerUnderlayFBO.getID(),
+                m_activeLayerUnderlayFBO.getWidth(),
+                m_activeLayerUnderlayFBO.getHeight());
+            render_debug_log_texture_summary(
+                "active layer brush underlay",
+                m_activeLayerUnderlayFBO.getColorTexture()
+                    ? m_activeLayerUnderlayFBO.getColorTexture()->getID()
+                    : 0u,
+                m_activeLayerUnderlayFBO.getWidth(),
+                m_activeLayerUnderlayFBO.getHeight());
+        }
+
+        active_runtime.setCanvasSampleUnderlay(&m_activeLayerUnderlayFBO);
         return true;
     }
 

@@ -12,9 +12,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (209): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (103): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (80): repo guidance and generated project index
-- `test/` (32): Flutter widget and controller tests
+- `lib/` (105): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `docs/` (81): repo guidance and generated project index
+- `test/` (33): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -280,7 +280,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (103)
+- `lib/` (105)
   - `features/` (68)
     - `right_panel/` (33)
       - `presentation/` (28)
@@ -352,7 +352,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (33)
+  - `shared/` (35)
     - `engine/` (17)
       - `brush_settings/` (9)
         - `brush_color.dart`
@@ -373,17 +373,19 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_input.dart`
       - `engine_project_settings.dart`
       - `engine_service.dart`
-    - `ui/` (10)
+    - `ui/` (12)
       - `color_picker/` (3)
         - `color_picker_panel.dart`
         - `color_text_inputs.dart`
         - `eye_dropper_button.dart`
       - `app_icon_button.dart`
       - `app_tooltip.dart`
+      - `drag_input_field.dart`
       - `editor_icon_slot.dart`
       - `editor_panel_header.dart`
       - `editor_switch.dart`
       - `editor_tab_button.dart`
+      - `floating_editor_window.dart`
       - `section_label.dart`
     - `theme/` (6)
       - `app_colors.dart`
@@ -394,7 +396,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (80)
+- `docs/` (81)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -458,6 +460,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `08_keyframe_editor.md`
   - `flutter_docking/` (1)
     - `flutter_docking.md`
+  - `blur_smudge_flow.md`
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `feature_implementation_master_plan.md`
@@ -467,7 +470,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `native_core_streamline_audit.md`
   - `native_core_streamline_progress.md`
   - `native_core_streamline_refactor_master_plan.md`
-- `test/` (32)
+- `test/` (33)
   - `features/` (25)
     - `editor_shell/` (9)
       - `application/` (5)
@@ -512,12 +515,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_controller_test.dart`
       - `presentation/` (1)
         - `timeline_panel_widget_test.dart`
-  - `shared/` (4)
+  - `shared/` (5)
     - `engine/` (4)
       - `binary_codec_test.dart`
       - `brush_settings_test.dart`
       - `engine_input_test.dart`
       - `engine_service_test.dart`
+    - `ui/` (1)
+      - `drag_input_field_test.dart`
   - `test_helpers/` (1)
     - `app_harness.dart`
   - `third_party/` (1)

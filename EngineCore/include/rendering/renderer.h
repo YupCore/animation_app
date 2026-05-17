@@ -94,6 +94,7 @@ private:
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
+    Framebuffer m_activeLayerUnderlayFBO;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
 
@@ -106,6 +107,7 @@ private:
     bool ensureActivePaintLayerRuntime();
     bool renderActiveCompositionFrame();
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
+    bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
 };
 
 } // namespace AnimationAPP
