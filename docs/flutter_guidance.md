@@ -108,7 +108,7 @@ Controllers should expose semantic methods:
 void selectTool(ToolId tool);
 void setActiveTab(ViewportTabId tab);
 void setZoom(double zoom);
-void setBrushColor(ColorDerivative color, {bool commit});
+void applyBrushSettings(BrushSettings settings);
 void saveWithDialog();
 ```
 
@@ -381,29 +381,47 @@ Widget/controller
   -> MethodChannel("engine/lifecycle") or MethodChannel("engine/input")
   -> windows/runner/engine_plugin.*
   -> EngineCore/include/engine_api.h
-  -> C++ renderer/canvas/brush code
+  -> C++ renderer/project/composition/brush code
 ```
 
 Current Dart bridge files:
 
 ```text
 lib/shared/engine/
+  binary/binary_reader.dart
+  binary/binary_writer.dart
+  bridge_transport_metrics.dart
+  brush_settings.dart
+  brush_settings_service.dart
   engine_input.dart
+  engine_project_settings.dart
   engine_service.dart
-  engine_texture_controller.dart
+  brush_settings/
 ```
 
-Current method-channel operations include:
+Current lifecycle channel operations include:
 
 - `init`
 - `resize`
 - `dispose`
-- `setBrushColor`
+- `createProject`
+- `updateProjectSettings`
 - `save`
 - `load`
-- `pointer`
+- `engineCommand`
 
-Current state object is `EngineState` with `initialized`, `textureId`, and `currentFilePath`.
+Current input channel operations include:
+
+- `pointerBatch`
+
+Current binary engine commands include:
+
+- `brushSettingsGet`
+- `brushSettingsSet`
+- `brushPresetList`
+- `brushPresetLoad`
+
+Current state object is `EngineState` with `initialized`, `textureId`, `currentFilePath`, and `projectSettings`. `projectReady` is derived from `projectSettings != null`.
 
 Keep this bridge narrow. If adding new native commands, prefer explicit typed methods on `EngineService` and explicit payload fields. Do not pass giant untyped command maps across the app.
 
@@ -418,11 +436,14 @@ Bridge services should be honest about failure:
 
 Current viewport behavior:
 
-- `ViewportPanel` owns layout-size detection because it must initialize/resize the native texture.
+- `ViewportPanel` owns layout-size detection because it must initialize/resize native presentation output.
+- `ViewportPanel` computes display metrics from `ViewportTransform` and `EngineProjectSettings`, then maps Flutter-local coordinates into composition/document pixels before posting input.
 - Flutter captures pointer events with `Listener`.
-- Flutter normalizes pointer kind, local coordinates, pressure, tilt, and button.
-- `engineTextureIdProvider` derives the texture id from `EngineService`.
+- Flutter normalizes pointer kind, pointer id, timestamp, pressure, tilt/orientation, buttons, and coordinates.
+- `ViewportInputSession` owns active stroke pointer, pan pointer, zoomed-out smoothing, space-pan state, and tool-switch stroke cancellation.
+- `engineServiceProvider.select((state) => state.textureId)` provides the texture id directly.
 - `Texture(textureId: textureId)` displays the native frame.
+- Empty project state shows viewport actions for open/new project while native output is initialized but no project settings are loaded.
 
 Flutter owns:
 
@@ -449,20 +470,20 @@ Normalize input before sending it to native.
 
 Preserve when available:
 
-- Pointer id when added.
+- Pointer id.
 - Device kind.
-- Viewport-local position.
+- Canvas/document position after viewport transform mapping.
 - Buttons.
 - Pressure.
-- Tilt.
-- Modifiers when added.
-- Timestamp when added.
-- Phase: down/move/up/cancel/hover when added.
-- Device pixel ratio or viewport transform when added.
+- Tilt and stylus orientation.
+- Modifiers when wired.
+- Timestamp.
+- Phase: down/move/up/cancel.
+- Coordinate space.
 
 High-frequency input such as brush strokes can be batched or coalesced if needed. Do not flood the native boundary with redundant events if it hurts responsiveness.
 
-Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, smoothing, and tool-switch cancellation should move into a small testable input/session object once the widget starts growing.
+Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, smoothing, and tool-switch cancellation belongs in the existing small testable `ViewportInputSession`, not inline in the widget.
 
 ## Timeline and Editor Performance
 

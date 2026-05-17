@@ -10,13 +10,17 @@ Native code should not rot into AI-generated ceremony. A creative engine needs s
 
 - `EngineCore` builds a C++17 shared library target named `AnimationAPP`.
 - `EngineCore/include/engine_api.h` exposes the C ABI used by the Flutter host.
-- `EngineCore/src/engine_api.cpp` owns the opaque `EngineHandle`, queues commands, drains them on render, and calls native systems.
-- `Renderer` renders to an offscreen FBO and exposes `readPixels`.
+- `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes binary input batches, translates ABI calls, and calls native systems.
+- `Renderer` owns the current `ProjectDocument`, raster runtime table, paint edit session, frame cache, composition renderer, present pass, and final offscreen presentation FBO.
 - `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
+- Project state is represented by `ProjectDocument`, `ProjectSettings`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs.
+- Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
+- Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ReadbackBuffer`, and direct GL resource wrappers.
+- Current bridge-visible project commands include create/update settings, save/load, binary brush settings/preset commands, and versioned binary pointer input batches. The C ABI also has `engine_import_image`, but the current Flutter method channel does not expose an import-image method yet.
 - `EngineCore/tests` has core tests and Windows GL integration tests.
 - ImGui is still vendored, built, and may be used by `Renderer` for debug overlays and in-viewport tooling. It is not the production editor UI.
 
-Treat existing brush/canvas, GL wrappers, asset loading, compression, and context-loss work as valuable. Improve boundaries gradually. Do not torch working code just to replace it with cleaner-looking scaffolding.
+Treat existing brush/layer runtime, GL wrappers, asset loading, compression, project IO, and context-loss work as valuable. Improve boundaries gradually. Do not torch working code just to replace it with cleaner-looking scaffolding.
 
 ## Minimum Useful Native Code Rule
 
@@ -111,13 +115,22 @@ This is direction, not a mandate to create empty layers:
 
 ```text
 EngineCore API
-  - C ABI and command queue only.
+  - C ABI validation, status/error reporting, and translation into renderer calls.
 
 Renderer
-  - Frame orchestration, render targets, pass ordering, presentation readback.
+  - Project ownership, frame orchestration, pass ordering, presentation readback.
 
-Canvas
-  - Document raster/layers, canvas render targets, brush compositing destination.
+ProjectDocument / Composition / Layer
+  - Durable project settings, active composition/layer IDs, layer stack, timing, effects, onion skin settings.
+
+RasterLayerRuntimeTable / PaintLayerRuntime
+  - Derived raster GPU resources, frame exposures, paint destinations, payload/runtime binding.
+
+CompositionRenderer
+  - Layer/effect/onion-skin compositing and frame-cache integration.
+
+PaintEditSession
+  - Pointer-to-brush-stroke lifecycle and active layer paint commits.
 
 BrushEngine
   - Stroke state, spacing, dynamics, stamps, brush texture use.
@@ -152,7 +165,7 @@ Avoid putting all of this in `Renderer`:
 - Timeline editing.
 - Native bridge command parsing.
 
-Current `Renderer` still does canvas/FBO/ImGui blit/file-op flushing. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
+Current `Renderer` still owns several real responsibilities: project document state, raster runtime binding, paint edit session routing, pass orchestration, frame-cache invalidation, project IO calls, ImGui resource lifetime, and presentation readback. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
 
 ## OpenGL Context And Thread Contract
 

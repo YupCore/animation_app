@@ -18,6 +18,14 @@ To refresh it manually after repository changes, run:
 python tools/rebuild_project_structure.py
 ```
 
+## Current Wired Slice
+
+The current app is a Flutter editor shell backed by the Windows native texture path. The active Flutter feature areas are editor shell, toolbar, viewport, timeline, and right panel. Shared engine code lives under `lib/shared/engine` and includes `EngineService`, `EngineProjectSettings`, binary payload helpers, pointer input encoding, and brush settings bridge code.
+
+The active native model is no longer just a loose canvas. `EngineCore` has `ProjectDocument`, `ProjectSettings`, `Composition`, `Layer`, raster payload/runtime tables, effect stacks, onion skin settings, `CompositionRenderer`, `FrameCache`, `PaintEditSession`, GL pass helpers, and project/runtime payload IO. Treat these as current architecture, not speculative plan text.
+
+The current bridge operations include project creation/settings, save/load, viewport resize, binary brush settings/preset commands, and binary `pointerBatch` input. Older wording that mentions a direct `setBrushColor` channel method or a `pointer` method is stale.
+
 ## Required Reading Before Large Changes
 
 Read the relevant docs before significant changes:
@@ -147,7 +155,8 @@ Flutter widgets
   -> MethodChannel: engine/lifecycle, engine/input
   -> windows/runner/engine_plugin.*
   -> EngineCore engine_api.h C ABI
-  -> C++ renderer/canvas/brush systems
+  -> Renderer / ProjectDocument / CompositionRenderer / brush systems
+  -> offscreen FBO readback
   -> PixelBufferTexture
   -> Flutter Texture widget
 ```
@@ -170,7 +179,7 @@ Regenerate instead.
 
 AnimationAPP has no production userbase yet. Do not spend time building large legacy importers, format migration layers, or compatibility shims unless the user explicitly asks for them.
 
-Treat project formats, protobuf schemas, generated code, and bridge payloads as actively evolving development contracts. Prefer regenerating data, deleting obsolete formats, and moving schemas toward the intended architecture over preserving old shapes for their own sake.
+Treat project formats, generated code, and bridge payloads as actively evolving development contracts. Prefer regenerating data, deleting obsolete formats, and moving schemas toward the intended architecture over preserving old shapes for their own sake.
 
 When changing formats, keep them versionable and expandable, but do not duplicate structures or copy data between nearly identical models just because names differ. Add separation only where it protects a real boundary such as Flutter UI state, native engine runtime state, disk persistence, platform glue, or hot-path performance.
 

@@ -13,8 +13,11 @@ For native renderer, brush, GL, asset, serialization, or engine architecture wor
 - The Windows host plugin parses method-channel calls in `windows/runner/engine_plugin.*`.
 - The host owns a hidden WGL context, render thread, Flutter texture registration, and presentation buffer lifetimes.
 - `EngineCore/include/engine_api.h` exposes the C ABI.
-- `EngineCore/src/engine_api.cpp` owns the opaque `EngineHandle`, queues commands, drains them on render, and calls native systems.
+- `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes versioned input batches, translates ABI calls, and calls native systems.
 - The current viewport path renders into an offscreen FBO, reads pixels through `engine_render_frame`, and presents a `PixelBufferTexture` to Flutter.
+- Project lifecycle now crosses the bridge through `EngineProjectSettings` / `EngineProjectCreateParams` for `createProject`, `updateProjectSettings`, `save`, and `load`.
+- Brush settings and brush presets use the binary `engineCommand` method and `EngineResponse` payloads, not a direct `setBrushColor` method.
+- Pointer input uses binary `pointerBatch` payloads encoded by `EnginePointerInputBatchV2`; `pointer` is stale wording.
 
 Current production flow:
 
@@ -24,8 +27,8 @@ Flutter widget/controller
   -> MethodChannel("engine/lifecycle") or MethodChannel("engine/input")
   -> windows/runner/engine_plugin.*
   -> EngineCore/include/engine_api.h C ABI
-  -> EngineCore engine_api.cpp command queue
-  -> Renderer / Canvas / BrushEngine
+  -> EngineCore engine_api.cpp validation / ABI translation
+  -> Renderer / ProjectDocument / CompositionRenderer / BrushEngine
   -> offscreen FBO
   -> engine_render_frame readback
   -> Windows PixelBufferTexture
@@ -34,26 +37,26 @@ Flutter widget/controller
 
 Keep this path working while improving it. Do not redesign the whole bridge because one command was annoying.
 
-## Coordinate Spaces (Phase 0 Contract)
+## Coordinate Spaces
 
 Use these names consistently:
 
 - `flutterViewportLocal`: pointer coordinates in Flutter widget-local logical pixels.
-- `canvasDocumentPixels`: document/canvas raster coordinates (current brush input contract).
+- `canvasDocumentPixels`: composition/document raster coordinates (current brush input contract).
 - `engineOutputPixels`: native output/viewport pixel coordinates used for presentation buffers.
 - `devicePixels`: platform window/device pixels after DPI scaling.
 
 Current pointer contract:
 
 - Flutter maps `flutterViewportLocal` into `canvasDocumentPixels` before posting pointer events.
-- Pointer payloads include `coordinateSpace`.
+- Pointer payloads include `coordinateSpace`, pointer id, timestamp, pressure, tilt/orientation fields, buttons, modifiers, and input flags.
 - Native must treat `coordinateSpace=canvasDocumentPixels` as already mapped canvas coords.
 - `engineOutputPixels` is reserved for a future explicit output-space pointer lane.
 
 Resize contract terms:
 
 - `resizeOutput` means viewport/output resize only.
-- `resizeDocument` is a future explicit document raster resize command.
+- Project/composition size changes go through explicit project settings commands, not viewport resize.
 - Do not treat these as synonyms.
 
 ## Minimum Useful Bridge Rule
@@ -104,6 +107,7 @@ Windows host glue owns:
 - Method-channel argument parsing.
 - Hidden WGL context creation/destruction.
 - Render thread ownership.
+- Cross-thread engine task and pointer input queues.
 - Pixel-buffer texture registration.
 - Presentation buffer allocation and lifetime.
 - Copying `AnimationAPP.dll` and engine assets into the app output.
@@ -112,7 +116,7 @@ EngineCore bridge layer owns:
 
 - C ABI entrypoints.
 - Opaque engine handle validation.
-- Native command queueing and synchronization.
+- ABI payload validation and version checks.
 - Translating ABI calls into native engine operations.
 - Native error/status reporting.
 
@@ -147,12 +151,9 @@ int engine_execute(EngineHandle* engine, const char* command_json);
 Better bridge API:
 
 ```cpp
-EngineStatus engine_set_brush_color(
-    EngineHandle* engine,
-    float r,
-    float g,
-    float b,
-    float a);
+EngineStatus engine_create_project(
+    void* engine,
+    const EngineProjectCreateParams* params);
 ```
 
 Use a struct when the payload is naturally grouped or likely to grow:
@@ -160,15 +161,23 @@ Use a struct when the payload is naturally grouped or likely to grow:
 ```cpp
 struct EnginePointerEvent {
     uint32_t size;
-    int32_t phase;
-    int32_t device_kind;
+    uint16_t version;
+    uint16_t phase;
+    uint16_t kind;
+    uint16_t coordinate_space;
+    uint32_t layout_padding0;
     int64_t pointer_id;
+    double timestamp_seconds;
     float x;
     float y;
     float pressure;
     float tilt_x;
     float tilt_y;
+    float orientation_radians;
+    float tilt_radians;
     uint32_t buttons;
+    uint32_t modifiers;
+    uint32_t input_flags;
 };
 ```
 
@@ -189,20 +198,32 @@ Version structs with `size` or `version` before the shape needs painful migratio
 Debug category:
 
 - Use `bridge.transport` for transport metrics and debug logging.
-- Phase 0 metric hooks:
+- Current metric hooks:
   - Dart: pointer events/sec and state-command bytes/sec (`lib/shared/engine/bridge_transport_metrics.dart`)
   - Windows host: input queue depth, readback ms, and buffer copy bytes/frame (`windows/runner/engine_plugin.cpp`)
   - Engine ABI: per-frame readback timing (`EngineCore/src/engine_api.cpp`)
 
-Current method operations include:
+Current lifecycle channel operations include:
 
 - `init`
 - `resize`
 - `dispose`
-- `setBrushColor`
+- `createProject`
+- `updateProjectSettings`
 - `save`
 - `load`
-- `pointer`
+- `engineCommand`
+
+Current input channel operations include:
+
+- `pointerBatch`
+
+Current binary `engineCommand` command types include:
+
+- `brushSettingsGet`
+- `brushSettingsSet`
+- `brushPresetList`
+- `brushPresetLoad`
 
 Adding a method is fine when it represents a real product command. Do not invent a generic command router to avoid adding a clear method name.
 
@@ -213,14 +234,14 @@ Adding a method is fine when it represents a real product command. Do not invent
 Rules:
 
 - Flutter dock panel or app window resize changes renderer viewport and presentation buffers only.
-- Do not call `Canvas::resize` from `engine_resize`, `Renderer::setViewport`, or the Windows plugin resize path.
-- Canvas/document raster size is independent from viewport size.
-- Current default canvas size for early builds is `1920x1080` unless an explicit composition/document resize command is added.
+- Do not resize `ProjectDocument`, `Composition`, `RasterLayer`, or `PaintLayerRuntime` from `engine_resize`, `Renderer::setViewport`, or the Windows plugin resize path.
+- Composition/document raster size is independent from viewport/output size.
+- New projects default through `EngineProjectCreateParams` / `EngineProjectSettings` to `1920x1080`, 60 fps, 600 frames, white background unless Flutter supplies explicit settings.
 - Repeated viewport resize must never re-sample committed stroke pixels into the document raster.
 - During Windows pixel-buffer resize, keep the previous presentation frame valid until a new resized frame is rendered.
 - Do not transiently return `nullptr` to Flutter's texture callback solely because resize is in progress.
 
-If a future composition resize is needed, add an explicit command with document semantics. Do not overload viewport resize.
+If composition resize behavior changes, keep it behind explicit project/document semantics. Do not overload viewport resize.
 
 ## Input Boundary
 
@@ -236,8 +257,9 @@ Preserve when available:
 - Tilt.
 - Modifiers.
 - Timestamp.
-- Phase: down, move, up, cancel, hover.
-- Device pixel ratio or viewport transform.
+- Phase: down, move, up, cancel. Hover is not currently in the binary event enum.
+- Coordinate space. Current production events use `canvasDocumentPixels`.
+- Stylus orientation/tilt flags when Flutter provides stylus input.
 
 Native should receive input data, not Flutter widget concepts. Do not leak `PointerEvent`, `BuildContext`, Riverpod providers, or UI-kit types across this boundary.
 

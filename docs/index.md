@@ -10,10 +10,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (209): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (216): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (105): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (81): repo guidance and generated project index
+- `docs/` (64): repo guidance and generated project index
 - `test/` (33): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -35,10 +35,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (209)
-  - `include/` (59)
-    - `rendering/` (29)
-      - `gl/` (11)
+- `EngineCore/` (216)
+  - `include/` (60)
+    - `rendering/` (30)
+      - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
         - `fullscreen_triangle.h`
@@ -48,6 +48,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture.h`
         - `texture_array.h`
         - `texture_desc.h`
+        - `two_attachment_framebuffer.h`
         - `typed_uniform_buffer.h`
         - `uniform_buffer.h`
       - `brush_program_set.h`
@@ -100,26 +101,27 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `assets/` (50)
+  - `assets/` (55)
     - `brush_resources/` (37)
-    - `shaders/` (9)
+    - `shaders/` (17)
+      - `shader_combiner.bat`
+      - `alpha_common.glsl`
       - `brush.frag`
       - `brush.vert`
-      - `composite.frag`
+      - `brush_color.frag`
+      - `brush_common.glsl`
+      - `brush_coverage.frag`
+      - `brush_filter.frag`
       - `composite.vert`
       - `effect_color_multiply.frag`
+      - `filter_apply.frag`
       - `layer_composite.frag`
-      - `onion_skin.frag`
-      - `present.frag`
-      - `smudge_state.frag`
+      - `...` (+0 dirs, +5 files)
     - `textures/` (1)
       - `noise.png`
-    - `e) Marker Dry.xml`
-    - `e)_Marker_Medium_(mypaint).myb`
-    - `e)_Marker_Plain_(mypaint).myb`
-  - `src/` (39)
-    - `rendering/` (23)
-      - `gl/` (8)
+  - `src/` (40)
+    - `rendering/` (24)
+      - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
         - `mesh.cpp`
@@ -127,6 +129,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `shader.cpp`
         - `texture.cpp`
         - `texture_array.cpp`
+        - `two_attachment_framebuffer.cpp`
         - `uniform_buffer.cpp`
       - `brush_program_set.cpp`
       - `composition_renderer.cpp`
@@ -396,7 +399,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (81)
+- `docs/` (64)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -425,20 +428,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `native_refactor_1_OLD_ALREADY_FINISHED/` (14)
-    - `native_core_refactor_master_plan.md`
-    - `native_refactor_phase_00_baseline.md`
-    - `native_refactor_phase_01_project_document.md`
-    - `native_refactor_phase_02_brush_runtime_resources.md`
-    - `native_refactor_phase_03_stroke_sampler.md`
-    - `native_refactor_phase_04_raster_paint_pass.md`
-    - `native_refactor_phase_05_raster_layer.md`
-    - `native_refactor_phase_06_composition_renderer.md`
-    - `native_refactor_phase_07_project_creation_io.md`
-    - `native_refactor_phase_08_gl_resources.md`
-    - `native_refactor_phase_09_onion_skin.md`
-    - `native_refactor_phase_10_frame_cache.md`
-    - `...` (+0 dirs, +2 files)
   - `native_core_streamline_subplans/` (9)
     - `phase_00_baseline_audit_and_contracts.md`
     - `phase_01_gl_pass_contracts_and_state_helpers.md`
@@ -460,16 +449,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `08_keyframe_editor.md`
   - `flutter_docking/` (1)
     - `flutter_docking.md`
-  - `blur_smudge_flow.md`
+  - `alpha_cleanup_plan.md`
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `feature_implementation_master_plan.md`
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-  - `native_core_streamline_audit.md`
-  - `native_core_streamline_progress.md`
-  - `native_core_streamline_refactor_master_plan.md`
 - `test/` (33)
   - `features/` (25)
     - `editor_shell/` (9)
