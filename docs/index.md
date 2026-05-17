@@ -12,9 +12,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (215): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (105): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (64): repo guidance and generated project index
-- `test/` (33): Flutter widget and controller tests
+- `lib/` (107): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `docs/` (45): repo guidance and generated project index
+- `test/` (34): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -283,20 +283,21 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (105)
-  - `features/` (68)
-    - `right_panel/` (33)
-      - `presentation/` (28)
+- `lib/` (107)
+  - `features/` (70)
+    - `right_panel/` (35)
+      - `presentation/` (30)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
-        - `brush_controls/` (9)
-          - `...` (0 dirs, 9 files)
+        - `brush_controls/` (10)
+          - `...` (0 dirs, 10 files)
         - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
         - `right_fx_panel.dart`
         - `right_media_panel.dart`
         - `right_sidebar.dart`
         - `smudge_tool_properties_panel.dart`
+        - `source_tool_shared_sections.dart`
       - `domain/` (3)
         - `right_panel_brush_state.dart`
         - `right_panel_state.dart`
@@ -399,7 +400,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (64)
+- `docs/` (45)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -428,36 +429,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `native_core_streamline_subplans/` (9)
-    - `phase_00_baseline_audit_and_contracts.md`
-    - `phase_01_gl_pass_contracts_and_state_helpers.md`
-    - `phase_02_paint_layer_runtime_and_canvas_removal.md`
-    - `phase_03_renderer_orchestration_and_edit_sessions.md`
-    - `phase_04_composition_effects_and_cache_pipeline.md`
-    - `phase_05_project_runtime_payloads_and_io_boundaries.md`
-    - `phase_06_brush_resources_and_shader_abi_cleanup.md`
-    - `phase_07_gl_resource_lifecycle_and_context_restore.md`
-    - `phase_08_validation_tests_and_regression_gates.md`
-  - `feature_implementation_subplans/` (8)
-    - `01_project_startup_and_settings.md`
-    - `02_timeline_layers_and_onion_skin.md`
-    - `03_raster_image_sequence_and_media_panel.md`
-    - `04_gaussian_blur_effect_stack_and_fx_ui.md`
-    - `05_tiered_frame_cache.md`
-    - `06_brush_tip_preview_and_tip_cache.md`
-    - `07_simple_tools.md`
-    - `08_keyframe_editor.md`
   - `flutter_docking/` (1)
     - `flutter_docking.md`
-  - `alpha_cleanup_plan.md`
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
-  - `feature_implementation_master_plan.md`
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-- `test/` (33)
-  - `features/` (25)
+- `test/` (34)
+  - `features/` (26)
     - `editor_shell/` (9)
       - `application/` (5)
         - `editor_color_coordinator_test.dart`
@@ -471,10 +451,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `project_settings_form_test.dart`
       - `domain/` (1)
         - `top_menu_models_test.dart`
-    - `right_panel/` (6)
-      - `presentation/` (4)
-        - `brush_controls/` (1)
-          - `...` (0 dirs, 1 files)
+    - `right_panel/` (7)
+      - `presentation/` (5)
+        - `brush_controls/` (2)
+          - `...` (0 dirs, 2 files)
         - `brush_properties_panel_widget_test.dart`
         - `right_sidebar_properties_widget_test.dart`
         - `right_sidebar_widget_test.dart`
