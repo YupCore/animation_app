@@ -62,6 +62,7 @@ void main() {
         baseValue: 48.0,
         source: InputSource.pressure,
         minFactor: 0.25,
+        interpolation: CurveInterpolation.easeInOut,
         curve: [CurvePoint(x: 0.0, y: 0.0), CurvePoint(x: 1.0, y: 1.0)],
       ),
       opacity: ParameterSettings(baseValue: 0.7),
@@ -100,6 +101,7 @@ void main() {
     expect(decoded.size.baseValue, closeTo(source.size.baseValue, 0.0001));
     expect(decoded.size.source, source.size.source);
     expect(decoded.size.minFactor, closeTo(source.size.minFactor, 0.0001));
+    expect(decoded.size.interpolation, source.size.interpolation);
     expect(decoded.size.curve.length, source.size.curve.length);
     expect(decoded.smudge.mode, source.smudge.mode);
     expect(

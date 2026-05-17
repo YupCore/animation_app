@@ -18,7 +18,11 @@ void main() {
       'name': 'Hard Round',
       'type': 0,
       'blend_mode': 3,
-      'size': <String, dynamic>{'baseValue': 42.0, 'source': 1},
+      'size': <String, dynamic>{
+        'baseValue': 42.0,
+        'source': 1,
+        'interpolation': 5,
+      },
       'opacity': 0.75,
       'flow': <String, dynamic>{'baseValue': 0.9, 'source': 0},
       'hardness': 0.8,
@@ -46,6 +50,7 @@ void main() {
     expect(settings.blendMode, BrushBlendMode.multiply);
     expect(settings.size.baseValue, 42.0);
     expect(settings.size.source, InputSource.pressure);
+    expect(settings.size.interpolation, CurveInterpolation.easeInOut);
     expect(settings.opacity.baseValue, 0.75);
     expect(settings.color.r, closeTo(0.2, 0.0001));
     expect(settings.rotationMode, RotationMode.strokeDirection);
@@ -99,12 +104,14 @@ void main() {
       'blend_mode': 999,
       'rotation_mode': -10,
       'accumulation_mode': 200,
+      'size': <String, dynamic>{'interpolation': 999},
       'smudge': <String, dynamic>{'mode': 200},
     });
 
     expect(settings.blendMode, BrushBlendMode.normal);
     expect(settings.rotationMode, RotationMode.fixed);
     expect(settings.accumulationMode, AccumulationMode.normal);
+    expect(settings.size.interpolation, CurveInterpolation.smooth);
     expect(settings.smudge.mode, SmudgeMode.smear);
   });
 

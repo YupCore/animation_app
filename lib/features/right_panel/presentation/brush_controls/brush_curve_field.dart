@@ -17,6 +17,8 @@ class BrushCurveField extends StatefulWidget {
   const BrushCurveField({
     required this.fieldId,
     required this.value,
+    required this.interpolation,
+    required this.onInterpolationChanged,
     required this.onChanged,
     required this.onChangeCommitted,
     super.key,
@@ -24,6 +26,8 @@ class BrushCurveField extends StatefulWidget {
 
   final String fieldId;
   final List<CurvePoint> value;
+  final CurveInterpolation interpolation;
+  final ValueChanged<CurveInterpolation> onInterpolationChanged;
   final ValueChanged<List<CurvePoint>> onChanged;
   final ValueChanged<List<CurvePoint>> onChangeCommitted;
 
@@ -64,6 +68,29 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
                   height: 1,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+            ),
+            SizedBox(
+              width: 126,
+              child: Select<CurveInterpolation>(
+                value: widget.interpolation,
+                itemBuilder: (context, item) => Text(_interpolationName(item)),
+                onChanged: (next) {
+                  if (next != null) {
+                    widget.onInterpolationChanged(next);
+                  }
+                },
+                popup: SelectPopup(
+                  items: SelectItemList(
+                    children: [
+                      for (final item in CurveInterpolation.values)
+                        SelectItemButton(
+                          value: item,
+                          child: Text(_interpolationName(item)),
+                        ),
+                    ],
+                  ),
+                ).call,
               ),
             ),
             AppTooltip(
@@ -116,6 +143,7 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
                 child: CustomPaint(
                   painter: _CurvePainter(
                     points: _points,
+                    interpolation: widget.interpolation,
                     activeIndex: _activeIndex,
                     colors: colors,
                   ),
@@ -127,6 +155,23 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
         ),
       ],
     );
+  }
+
+  String _interpolationName(CurveInterpolation interpolation) {
+    switch (interpolation) {
+      case CurveInterpolation.off:
+        return 'Off';
+      case CurveInterpolation.linear:
+        return 'Linear';
+      case CurveInterpolation.smooth:
+        return 'Smooth';
+      case CurveInterpolation.easeIn:
+        return 'Ease In';
+      case CurveInterpolation.easeOut:
+        return 'Ease Out';
+      case CurveInterpolation.easeInOut:
+        return 'Ease In/Out';
+    }
   }
 
   void _addPoint() {
@@ -284,11 +329,13 @@ List<CurvePoint> _removeCurvePoint(List<CurvePoint> points, int index) {
 class _CurvePainter extends CustomPainter {
   const _CurvePainter({
     required this.points,
+    required this.interpolation,
     required this.activeIndex,
     required this.colors,
   });
 
   final List<CurvePoint> points;
+  final CurveInterpolation interpolation;
   final int? activeIndex;
   final ColorScheme colors;
 
@@ -334,22 +381,8 @@ class _CurvePainter extends CustomPainter {
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
     }
 
-    final path = Path();
-    final offsets = [
-      for (final point in points)
-        Offset(
-          plot.left + point.x * plot.width,
-          plot.top + (1.0 - point.y) * plot.height,
-        ),
-    ];
-    for (var i = 0; i < offsets.length; i++) {
-      if (i == 0) {
-        path.moveTo(offsets[i].dx, offsets[i].dy);
-      } else {
-        path.lineTo(offsets[i].dx, offsets[i].dy);
-      }
-    }
-    canvas.drawPath(path, curve);
+    final offsets = [for (final point in points) _pointOffset(point, plot)];
+    canvas.drawPath(_curvePath(points, interpolation, plot), curve);
 
     for (var i = 0; i < offsets.length; i++) {
       final isActive = i == activeIndex;
@@ -373,7 +406,141 @@ class _CurvePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CurvePainter oldDelegate) {
     return oldDelegate.points != points ||
+        oldDelegate.interpolation != interpolation ||
         oldDelegate.activeIndex != activeIndex ||
         oldDelegate.colors != colors;
+  }
+}
+
+Path _curvePath(
+  List<CurvePoint> points,
+  CurveInterpolation interpolation,
+  Rect plot,
+) {
+  final path = Path();
+  if (points.isEmpty) {
+    return path;
+  }
+
+  final first = _pointOffset(points.first, plot);
+  path.moveTo(first.dx, first.dy);
+  if (points.length == 1) {
+    return path;
+  }
+
+  final slopes = interpolation == CurveInterpolation.smooth
+      ? _monotonicSlopes(points)
+      : const <double>[];
+
+  for (var i = 0; i < points.length - 1; i++) {
+    final start = points[i];
+    final end = points[i + 1];
+    final startOffset = _pointOffset(start, plot);
+    final endOffset = _pointOffset(end, plot);
+    if (interpolation == CurveInterpolation.off) {
+      path.lineTo(endOffset.dx, startOffset.dy);
+      path.lineTo(endOffset.dx, endOffset.dy);
+      continue;
+    }
+
+    const steps = 18;
+    for (var step = 1; step <= steps; step++) {
+      final t = step / steps;
+      final x = start.x + (end.x - start.x) * t;
+      final y = interpolation == CurveInterpolation.smooth
+          ? _hermite(
+              t,
+              start.y,
+              end.y,
+              slopes[i] * (end.x - start.x),
+              slopes[i + 1] * (end.x - start.x),
+            )
+          : start.y + (end.y - start.y) * _shapeCurveT(interpolation, t);
+      final offset = _pointOffset(CurvePoint(x: x, y: y), plot);
+      path.lineTo(offset.dx, offset.dy);
+    }
+  }
+
+  return path;
+}
+
+Offset _pointOffset(CurvePoint point, Rect plot) {
+  return Offset(
+    plot.left + point.x * plot.width,
+    plot.top + (1.0 - point.y) * plot.height,
+  );
+}
+
+List<double> _monotonicSlopes(List<CurvePoint> points) {
+  final slopes = List<double>.filled(points.length, 0.0);
+  if (points.length < 2) {
+    return slopes;
+  }
+
+  final deltas = List<double>.filled(points.length - 1, 0.0);
+  final widths = List<double>.filled(points.length - 1, 0.0);
+  for (var i = 0; i < points.length - 1; i++) {
+    widths[i] = points[i + 1].x - points[i].x;
+    deltas[i] = widths[i] > 0.0001
+        ? (points[i + 1].y - points[i].y) / widths[i]
+        : 0.0;
+  }
+
+  slopes.first = deltas.first;
+  for (var i = 1; i < points.length - 1; i++) {
+    if (deltas[i - 1] * deltas[i] <= 0.0) {
+      slopes[i] = 0.0;
+    } else {
+      slopes[i] =
+          (widths[i - 1] + widths[i]) /
+          (widths[i - 1] / deltas[i - 1] + widths[i] / deltas[i]);
+    }
+  }
+  slopes[points.length - 1] = deltas.last;
+
+  for (var i = 0; i < points.length - 1; i++) {
+    if (deltas[i].abs() < 0.00001) {
+      slopes[i] = 0.0;
+      slopes[i + 1] = 0.0;
+    } else {
+      final alpha = slopes[i] / deltas[i];
+      final beta = slopes[i + 1] / deltas[i];
+      final radiusSquared = alpha * alpha + beta * beta;
+      if (radiusSquared > 9.0) {
+        final tau = 3.0 / math.sqrt(radiusSquared);
+        slopes[i] = tau * alpha * deltas[i];
+        slopes[i + 1] = tau * beta * deltas[i];
+      }
+    }
+  }
+
+  return slopes;
+}
+
+double _hermite(double t, double p0, double p1, double m0, double m1) {
+  final t2 = t * t;
+  final t3 = t2 * t;
+
+  final h00 = 2.0 * t3 - 3.0 * t2 + 1.0;
+  final h10 = t3 - 2.0 * t2 + t;
+  final h01 = -2.0 * t3 + 3.0 * t2;
+  final h11 = t3 - t2;
+
+  return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
+}
+
+double _shapeCurveT(CurveInterpolation interpolation, double t) {
+  switch (interpolation) {
+    case CurveInterpolation.off:
+    case CurveInterpolation.linear:
+      return t;
+    case CurveInterpolation.smooth:
+    case CurveInterpolation.easeInOut:
+      return t * t * (3.0 - 2.0 * t);
+    case CurveInterpolation.easeIn:
+      return t * t;
+    case CurveInterpolation.easeOut:
+      final inverse = 1.0 - t;
+      return 1.0 - inverse * inverse;
   }
 }

@@ -8,6 +8,7 @@ ParameterCurve::ParameterCurve() = default;
 
 ParameterCurve ParameterCurve::linear() {
     ParameterCurve curve;
+    curve.setInterpolation(CurveInterpolation::Linear);
     curve.addPoint(0.0f, 0.0f);
     curve.addPoint(1.0f, 1.0f);
     return curve;
@@ -15,6 +16,7 @@ ParameterCurve ParameterCurve::linear() {
 
 ParameterCurve ParameterCurve::constant(float value) {
     ParameterCurve curve;
+    curve.setInterpolation(CurveInterpolation::Linear);
     curve.addPoint(0.0f, value);
     curve.addPoint(1.0f, value);
     return curve;
@@ -22,6 +24,7 @@ ParameterCurve ParameterCurve::constant(float value) {
 
 ParameterCurve ParameterCurve::power(float exponent) {
     ParameterCurve curve;
+    curve.setInterpolation(CurveInterpolation::Smooth);
     // Approximate power curve with 5 sample points
     for (int i = 0; i <= 4; ++i) {
         float x = static_cast<float>(i) / 4.0f;
@@ -51,6 +54,11 @@ void ParameterCurve::setPoints(const std::vector<CurvePoint>& points) {
     }
     std::sort(m_points.begin(), m_points.end());
     markDirty();
+}
+
+void ParameterCurve::setInterpolation(CurveInterpolation interpolation) {
+    m_interpolation = normalizeInterpolation(
+        static_cast<std::uint32_t>(interpolation));
 }
 
 bool ParameterCurve::isLinear() const {
@@ -141,6 +149,38 @@ float ParameterCurve::hermite(float t, float p0, float p1, float m0, float m1) {
     return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
 }
 
+CurveInterpolation ParameterCurve::normalizeInterpolation(std::uint32_t value) {
+    switch (static_cast<CurveInterpolation>(value)) {
+        case CurveInterpolation::Off:
+        case CurveInterpolation::Linear:
+        case CurveInterpolation::Smooth:
+        case CurveInterpolation::EaseIn:
+        case CurveInterpolation::EaseOut:
+        case CurveInterpolation::EaseInOut:
+            return static_cast<CurveInterpolation>(value);
+    }
+    return CurveInterpolation::Smooth;
+}
+
+float ParameterCurve::applyInterpolation(CurveInterpolation interpolation, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    switch (interpolation) {
+        case CurveInterpolation::Off:
+        case CurveInterpolation::Linear:
+            return t;
+        case CurveInterpolation::Smooth:
+        case CurveInterpolation::EaseInOut:
+            return t * t * (3.0f - 2.0f * t);
+        case CurveInterpolation::EaseIn:
+            return t * t;
+        case CurveInterpolation::EaseOut: {
+            const float inverse = 1.0f - t;
+            return 1.0f - inverse * inverse;
+        }
+    }
+    return t;
+}
+
 float ParameterCurve::evaluate(float input) const {
     input = std::clamp(input, 0.0f, 1.0f);
 
@@ -152,12 +192,12 @@ float ParameterCurve::evaluate(float input) const {
         return m_points[0].y;
     }
 
-    // Fast path for linear curve
-    if (isLinear()) {
+    // Fast path for mode/point combinations that are exactly y=x.
+    if ((m_interpolation == CurveInterpolation::Linear ||
+         m_interpolation == CurveInterpolation::Smooth) &&
+        isLinear()) {
         return input;
     }
-
-    computeSpline();
 
     // Find the segment containing input
     size_t i = 0;
@@ -180,8 +220,18 @@ float ParameterCurve::evaluate(float input) const {
 
     float t = (input - p0.x) / dx;
 
-    // Cubic Hermite interpolation with scaled slopes
-    return hermite(t, p0.y, p1.y, m_slopes[i] * dx, m_slopes[i + 1] * dx);
+    if (m_interpolation == CurveInterpolation::Off) {
+        return t >= 1.0f ? p1.y : p0.y;
+    }
+
+    if (m_interpolation == CurveInterpolation::Smooth) {
+        computeSpline();
+        // Cubic Hermite interpolation with scaled slopes
+        return hermite(t, p0.y, p1.y, m_slopes[i] * dx, m_slopes[i + 1] * dx);
+    }
+
+    const float shaped = applyInterpolation(m_interpolation, t);
+    return p0.y + (p1.y - p0.y) * shaped;
 }
 
 } // namespace AnimationAPP

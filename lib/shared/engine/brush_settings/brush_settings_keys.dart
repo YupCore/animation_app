@@ -4,6 +4,7 @@ class ParameterKeys {
   static const baseValue = 'baseValue';
   static const source = 'source';
   static const minFactor = 'minFactor';
+  static const interpolation = 'interpolation';
   static const curve = 'curve';
   static const x = 'x';
   static const y = 'y';

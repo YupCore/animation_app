@@ -5,6 +5,7 @@
 #include <vector>
 
 using AnimationAPP::CurvePoint;
+using AnimationAPP::CurveInterpolation;
 using AnimationAPP::ParameterCurve;
 
 TEST(ParameterCurveTest, EmptyCurveEvaluatesLinearly) {
@@ -72,4 +73,29 @@ TEST(ParameterCurveTest, MonotonicCurveDoesNotOvershootControlRange) {
         EXPECT_LE(value, 1.0f);
         previous = value;
     }
+}
+
+TEST(ParameterCurveTest, InterpolationModesShapeSegmentEvaluation) {
+    ParameterCurve curve;
+    curve.setPoints({
+        CurvePoint(0.0f, 0.0f),
+        CurvePoint(1.0f, 1.0f),
+    });
+
+    curve.setInterpolation(CurveInterpolation::Off);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.5f), 0.0f);
+    EXPECT_FLOAT_EQ(curve.evaluate(1.0f), 1.0f);
+
+    curve.setInterpolation(CurveInterpolation::Linear);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.5f), 0.5f);
+
+    curve.setInterpolation(CurveInterpolation::EaseIn);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.5f), 0.25f);
+
+    curve.setInterpolation(CurveInterpolation::EaseOut);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.5f), 0.75f);
+
+    curve.setInterpolation(CurveInterpolation::EaseInOut);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.25f), 0.15625f);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.5f), 0.5f);
 }

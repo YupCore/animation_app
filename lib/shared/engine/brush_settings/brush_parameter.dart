@@ -4,6 +4,19 @@ import 'brush_settings_keys.dart';
 import '../binary/binary_reader.dart';
 import '../binary/binary_writer.dart';
 
+enum CurveInterpolation {
+  off(0),
+  linear(1),
+  smooth(2),
+  easeIn(3),
+  easeOut(4),
+  easeInOut(5);
+
+  const CurveInterpolation(this.value);
+
+  final int value;
+}
+
 class CurvePoint {
   const CurvePoint({required this.x, required this.y});
 
@@ -48,24 +61,28 @@ class ParameterSettings {
     required this.baseValue,
     this.source = InputSource.constant,
     this.minFactor = 0.0,
+    this.interpolation = CurveInterpolation.smooth,
     this.curve = const [],
   });
 
   final double baseValue;
   final InputSource source;
   final double minFactor;
+  final CurveInterpolation interpolation;
   final List<CurvePoint> curve;
 
   ParameterSettings copyWith({
     double? baseValue,
     InputSource? source,
     double? minFactor,
+    CurveInterpolation? interpolation,
     List<CurvePoint>? curve,
   }) {
     return ParameterSettings(
       baseValue: baseValue ?? this.baseValue,
       source: source ?? this.source,
       minFactor: minFactor ?? this.minFactor,
+      interpolation: interpolation ?? this.interpolation,
       curve: curve ?? this.curve,
     );
   }
@@ -75,6 +92,7 @@ class ParameterSettings {
       ParameterKeys.baseValue: baseValue,
       ParameterKeys.source: source.value,
       ParameterKeys.minFactor: minFactor,
+      ParameterKeys.interpolation: interpolation.value,
       if (curve.isNotEmpty)
         ParameterKeys.curve: curve.map((it) => it.toList()).toList(),
     };
@@ -84,6 +102,7 @@ class ParameterSettings {
     writer.writeF32(baseValue);
     writer.writeU32(source.value);
     writer.writeF32(minFactor);
+    writer.writeU32(interpolation.value);
     writer.writeList(curve, (point) => point.writeTo(writer));
   }
 
@@ -91,11 +110,13 @@ class ParameterSettings {
     final baseValue = reader.readF32();
     final sourceValue = reader.readU32();
     final minFactor = reader.readF32();
+    final interpolationValue = reader.readU32();
     final curve = reader.readList(() => CurvePoint.readFrom(reader));
     return ParameterSettings(
       baseValue: baseValue,
       source: _inputSourceFromValue(sourceValue),
       minFactor: minFactor,
+      interpolation: _interpolationFromValue(interpolationValue),
       curve: curve,
     );
   }
@@ -119,9 +140,29 @@ class ParameterSettings {
       source:
           _readInputSource(map[ParameterKeys.source]) ?? InputSource.constant,
       minFactor: toDouble(map[ParameterKeys.minFactor]) ?? 0.0,
+      interpolation:
+          _readCurveInterpolation(map[ParameterKeys.interpolation]) ??
+          CurveInterpolation.smooth,
       curve: curve,
     );
   }
+}
+
+CurveInterpolation? _readCurveInterpolation(Object? value) {
+  final parsed = toInt(value);
+  if (parsed == null) {
+    return null;
+  }
+  return _interpolationFromValue(parsed);
+}
+
+CurveInterpolation _interpolationFromValue(int value) {
+  for (final interpolation in CurveInterpolation.values) {
+    if (interpolation.value == value) {
+      return interpolation;
+    }
+  }
+  return CurveInterpolation.smooth;
 }
 
 InputSource? _readInputSource(Object? value) {

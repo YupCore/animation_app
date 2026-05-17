@@ -3,6 +3,8 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <type_traits>
 
 namespace zpp::serializer {
 class access;
@@ -25,6 +27,15 @@ struct CurvePoint {
     static void serialize(Archive& archive, Self& self) {
         archive(self.x, self.y);
     }
+};
+
+enum class CurveInterpolation : std::uint32_t {
+    Off = 0,
+    Linear = 1,
+    Smooth = 2,
+    EaseIn = 3,
+    EaseOut = 4,
+    EaseInOut = 5,
 };
 
 /**
@@ -72,6 +83,9 @@ public:
      */
     const std::vector<CurvePoint>& getPoints() const { return m_points; }
 
+    CurveInterpolation getInterpolation() const { return m_interpolation; }
+    void setInterpolation(CurveInterpolation interpolation);
+
     /**
      * @brief Check if curve has any points
      */
@@ -84,10 +98,17 @@ public:
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
+        std::uint32_t interpolation =
+            static_cast<std::uint32_t>(self.m_interpolation);
+        archive(interpolation);
+        if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+            self.m_interpolation = normalizeInterpolation(interpolation);
+        }
         archive(self.m_points);
     }
 
 private:
+    CurveInterpolation m_interpolation = CurveInterpolation::Smooth;
     std::vector<CurvePoint> m_points;
 
     // Spline coefficients (computed lazily)
@@ -99,6 +120,8 @@ private:
 
     // Monotonic cubic Hermite interpolation between two points
     static float hermite(float t, float p0, float p1, float m0, float m1);
+    static CurveInterpolation normalizeInterpolation(std::uint32_t value);
+    static float applyInterpolation(CurveInterpolation interpolation, float t);
 };
 
 } // namespace AnimationAPP
