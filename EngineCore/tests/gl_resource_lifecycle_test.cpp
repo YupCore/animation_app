@@ -326,7 +326,6 @@ TEST_F(GlLifecycleFixture, RasterTargetsAndProgramsRecreateSmoke) {
 
     AnimationAPP::RasterPaintTargets targets;
     ASSERT_TRUE(targets.initialize(128, 96));
-    ASSERT_TRUE(targets.ensureSmudgeStateTargets());
     ASSERT_TRUE(targets.scratch && targets.scratch->isValid());
     ASSERT_TRUE(targets.clean_source && targets.clean_source->isValid());
     ASSERT_TRUE(targets.work_dest && targets.work_dest->isValid());
@@ -335,7 +334,6 @@ TEST_F(GlLifecycleFixture, RasterTargetsAndProgramsRecreateSmoke) {
     ASSERT_TRUE(programs.initialize());
     ASSERT_TRUE(programs.recreate());
     ASSERT_TRUE(targets.recreate(128, 96));
-    ASSERT_TRUE(targets.ensureSmudgeStateTargets());
 }
 
 TEST_F(GlLifecycleFixture, BrushSettingsRejectInvalidTextureWithoutChangingSettings) {

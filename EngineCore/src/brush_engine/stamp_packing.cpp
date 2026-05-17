@@ -34,8 +34,6 @@ void append_packed_stamp(
     float smudgeColorBlend,
     const glm::vec2& strokeDirection,
     const glm::vec2& previousDabOffset,
-    float smudgeTransparency,
-    float smudgeBucket,
     std::uint16_t seed14)
 {
     const float safeSize = std::max(1.0f, std::abs(size));
@@ -53,7 +51,6 @@ void append_packed_stamp(
     buffer.push_back(Utilities::packUnorms(smudgeRadius, smudgeColorBlend));
     buffer.push_back(Utilities::packSnorm2x16(strokeDirection.x, strokeDirection.y));
     buffer.push_back(Utilities::packSnorm2x16(normalizedPreviousOffset.x, normalizedPreviousOffset.y));
-    buffer.push_back(Utilities::packUnorms((smudgeTransparency + 1.0f) * 0.5f, smudgeBucket / 255.0f));
 }
 
 void append_packed_coverage_stamp(

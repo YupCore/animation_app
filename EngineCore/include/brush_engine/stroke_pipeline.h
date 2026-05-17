@@ -30,8 +30,6 @@ struct BrushStamp {
     float smudgeLength = 0.0f;
     float smudgeRadius = 0.0f;
     float smudgeColorBlend = 1.0f;
-    float smudgeTransparency = 0.0f;
-    float smudgeBucket = 0.0f;
     glm::vec2 previousDabOffset = glm::vec2(0.0f);
     glm::vec2 strokeDirection = glm::vec2(1.0f, 0.0f);
     std::uint16_t seed = 0u;

@@ -90,10 +90,6 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
     work_dest = buffer_b;
     canvas_sample = nullptr;
     live_next = nullptr;
-    smudge_state_a = nullptr;
-    smudge_state_b = nullptr;
-    smudge_state_read = nullptr;
-    smudge_state_write = nullptr;
     return true;
 }
 
@@ -164,8 +160,6 @@ void RasterPaintTargets::shutdown() {
     canvas_sample_storage.destroy();
     live_next_storage.destroy();
     filter_scratch_storage.destroy();
-    smudge_state_a_storage.destroy();
-    smudge_state_b_storage.destroy();
     scratch = nullptr;
     coverage_scratch = nullptr;
     color_scratch = nullptr;
@@ -173,12 +167,8 @@ void RasterPaintTargets::shutdown() {
     buffer_b = nullptr;
     canvas_sample = nullptr;
     live_next = nullptr;
-    smudge_state_a = nullptr;
-    smudge_state_b = nullptr;
     clean_source = nullptr;
     work_dest = nullptr;
-    smudge_state_read = nullptr;
-    smudge_state_write = nullptr;
     width = 0;
     height = 0;
     scratch_stores_color = false;
@@ -192,45 +182,6 @@ bool RasterPaintTargets::selectScratchFormat(bool stores_color) {
     scratch = selected;
     scratch_stores_color = stores_color;
     scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
-    return true;
-}
-
-bool RasterPaintTargets::ensureSmudgeStateTargets() {
-    if (smudge_state_a && smudge_state_a->isValid() && smudge_state_b &&
-        smudge_state_b->isValid()) {
-        return true;
-    }
-
-    const TextureDesc color_desc = make_filter_result_texture_desc(256, 1);
-    const TextureDesc valid_desc = make_mask_texture_desc(256, 1);
-    if (!smudge_state_a_storage.create("SmudgeStateA", color_desc, valid_desc) ||
-        !smudge_state_b_storage.create("SmudgeStateB", color_desc, valid_desc)) {
-        ENGINE_LOG(
-            "RasterPaintTargets::ensureSmudgeStateTargets - Failed to create smudge state targets");
-        smudge_state_a_storage.destroy();
-        smudge_state_b_storage.destroy();
-        smudge_state_a = nullptr;
-        smudge_state_b = nullptr;
-        smudge_state_read = nullptr;
-        smudge_state_write = nullptr;
-        return false;
-    }
-
-    smudge_state_a = &smudge_state_a_storage;
-    smudge_state_b = &smudge_state_b_storage;
-    smudge_state_read = smudge_state_a;
-    smudge_state_write = smudge_state_b;
-    clearSmudgeStateTargets();
-    if (render_debug_enabled()) {
-        ENGINE_LOG(
-            "[render.debug] RasterPaintTargets::ensureSmudgeStateTargets read_tex=%u write_tex=%u",
-            smudge_state_read && smudge_state_read->getColor0Texture()
-                ? smudge_state_read->getColor0Texture()->getID()
-                : 0,
-            smudge_state_write && smudge_state_write->getColor0Texture()
-                ? smudge_state_write->getColor0Texture()->getID()
-                : 0);
-    }
     return true;
 }
 
@@ -277,27 +228,12 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
     return true;
 }
 
-void RasterPaintTargets::clearSmudgeStateTargets() {
-    if (smudge_state_a && smudge_state_a->isValid()) {
-        smudge_state_a->clear(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    }
-    if (smudge_state_b && smudge_state_b->isValid()) {
-        smudge_state_b->clear(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    }
-    smudge_state_read = smudge_state_a;
-    smudge_state_write = smudge_state_b;
-}
-
 void RasterPaintTargets::swapCanvasPingPong() {
     std::swap(clean_source, work_dest);
 }
 
 void RasterPaintTargets::swapWorkAndLiveNext() {
     std::swap(work_dest, live_next);
-}
-
-void RasterPaintTargets::swapSmudgePingPong() {
-    std::swap(smudge_state_read, smudge_state_write);
 }
 
 void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
@@ -317,13 +253,6 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     const bool work_was_live_next = other.work_dest == &other.live_next_storage;
     const bool live_next_was_a = other.live_next == &other.buffer_a_storage;
     const bool live_next_was_b = other.live_next == &other.buffer_b_storage;
-    const bool other_has_smudge_a = other.smudge_state_a != nullptr;
-    const bool other_has_smudge_b = other.smudge_state_b != nullptr;
-    const bool smudge_read_was_a =
-        other.smudge_state_read == &other.smudge_state_a_storage;
-    const bool smudge_write_was_a =
-        other.smudge_state_write == &other.smudge_state_a_storage;
-
     coverage_scratch_storage = std::move(other.coverage_scratch_storage);
     color_scratch_storage = std::move(other.color_scratch_storage);
     buffer_a_storage = std::move(other.buffer_a_storage);
@@ -331,8 +260,6 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     canvas_sample_storage = std::move(other.canvas_sample_storage);
     live_next_storage = std::move(other.live_next_storage);
     filter_scratch_storage = std::move(other.filter_scratch_storage);
-    smudge_state_a_storage = std::move(other.smudge_state_a_storage);
-    smudge_state_b_storage = std::move(other.smudge_state_b_storage);
 
     width = other.width;
     height = other.height;
@@ -376,24 +303,12 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
         work_dest = nullptr;
     }
 
-    smudge_state_a = other_has_smudge_a ? &smudge_state_a_storage : nullptr;
-    smudge_state_b = other_has_smudge_b ? &smudge_state_b_storage : nullptr;
-    smudge_state_read = smudge_read_was_a ? smudge_state_a : smudge_state_b;
-    smudge_state_write = smudge_write_was_a ? smudge_state_a : smudge_state_b;
-
     if (!other.clean_source) {
         clean_source = nullptr;
     }
     if (!other.work_dest) {
         work_dest = nullptr;
     }
-    if (!other.smudge_state_read) {
-        smudge_state_read = nullptr;
-    }
-    if (!other.smudge_state_write) {
-        smudge_state_write = nullptr;
-    }
-
     other.scratch = nullptr;
     other.coverage_scratch = nullptr;
     other.color_scratch = nullptr;
@@ -403,10 +318,6 @@ void RasterPaintTargets::relinkPointersFrom(RasterPaintTargets&& other) {
     other.live_next = nullptr;
     other.clean_source = nullptr;
     other.work_dest = nullptr;
-    other.smudge_state_a = nullptr;
-    other.smudge_state_b = nullptr;
-    other.smudge_state_read = nullptr;
-    other.smudge_state_write = nullptr;
     other.width = 0;
     other.height = 0;
     other.scratch_stores_color = false;

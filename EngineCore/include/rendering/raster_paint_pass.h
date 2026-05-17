@@ -98,12 +98,6 @@ public:
     void clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h);
     void clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int sc_h);
 
-    // Contract: overwrites smudge state write target from canvas/smudge source
-    // textures, then restores normal brush additive state and swaps ping-pong.
-    void updateMyPaintSmudgeBucket(
-        const uint32_t* instance_words,
-        const BrushSettings& settings);
-
 private:
     BrushProgramSet* m_programs = nullptr;
     RasterPaintTargets* m_targets = nullptr;

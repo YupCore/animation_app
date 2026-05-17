@@ -85,11 +85,9 @@ enum class BrushType {
 
 enum class SmudgeMode : int {
   Smear = 0,   // Directional live smear from behind the dab
-  Dull,        // Average under the dab and preserve brush shape
-  Blender,     // Soft short-trail blend for low-contrast smudging
-  KritaSmear,  // Previous-dab source smear with independent color rate
-  KritaDull,   // Weighted average source color with independent color rate
-  MyPaintClassic, // Carried RGB smudge color with bucket state
+  Blender = 2,     // Soft short-trail blend for low-contrast smudging
+  KritaSmear = 3,  // Previous-dab source smear with independent color rate
+  KritaDull = 4,   // Weighted average source color with independent color rate
 };
 
 /**
@@ -365,25 +363,19 @@ struct SmudgeSettings {
   ParameterSettings length;     // Backward sampling distance
   ParameterSettings radius;     // Local sample footprint
   ParameterSettings colorBlend; // Blend sampled color with brush color
-  ParameterSettings transparency; // MyPaint-style alpha pickup gate
-  ParameterSettings bucket;       // MyPaint-style carried color bucket
 
   SmudgeSettings()
       : pickup(0.0f, InputSource::Constant),
         length(0.35f, InputSource::Constant),
         radius(0.45f, InputSource::Constant),
-        colorBlend(0.0f, InputSource::Constant),
-        transparency(0.0f, InputSource::Constant),
-        bucket(0.0f, InputSource::Constant) {}
+        colorBlend(0.0f, InputSource::Constant) {}
 
   bool isDefault() const {
     return mode == SmudgeMode::Smear &&
            std::abs(pickup.baseValue) < 0.001f &&
            std::abs(length.baseValue - 0.35f) < 0.001f &&
            std::abs(radius.baseValue - 0.45f) < 0.001f &&
-           std::abs(colorBlend.baseValue) < 0.001f &&
-           std::abs(transparency.baseValue) < 0.001f &&
-           std::abs(bucket.baseValue) < 0.001f;
+           std::abs(colorBlend.baseValue) < 0.001f;
   }
 
   template <typename Archive, typename Self>
@@ -391,10 +383,19 @@ struct SmudgeSettings {
     std::uint32_t mode = static_cast<std::uint32_t>(self.mode);
     archive(mode);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
-      self.mode = static_cast<SmudgeMode>(mode);
+      switch (static_cast<SmudgeMode>(mode)) {
+        case SmudgeMode::Smear:
+        case SmudgeMode::Blender:
+        case SmudgeMode::KritaSmear:
+        case SmudgeMode::KritaDull:
+          self.mode = static_cast<SmudgeMode>(mode);
+          break;
+        default:
+          self.mode = SmudgeMode::Smear;
+          break;
+      }
     }
-    archive(self.pickup, self.length, self.radius, self.colorBlend,
-            self.transparency, self.bucket);
+    archive(self.pickup, self.length, self.radius, self.colorBlend);
   }
 };
 

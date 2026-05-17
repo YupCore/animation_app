@@ -56,7 +56,6 @@
   - Blur over uniform opaque/transparent source writes no pixels.
   - Blur/smudge across color and alpha edges changes only active-layer pixels.
   - Transparent hidden RGB never appears after blur, smudge, resize, or presentation.
-  - MyPaint smudge valid mask prevents black/invalid bucket injection.
   - Poison blend/sRGB state before each pass; pass setup still produces correct pixels.
 - Run:
   - `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`

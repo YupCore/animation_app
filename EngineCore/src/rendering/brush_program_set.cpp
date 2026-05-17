@@ -89,30 +89,6 @@ bool cache_source_over_uniforms(
     return true;
 }
 
-bool cache_smudge_state_uniforms(
-    const Shader& shader,
-    SmudgeStateUniformLocations* uniforms) {
-    if (!uniforms) {
-        return false;
-    }
-    *uniforms = SmudgeStateUniformLocations{};
-    const GLuint program = shader.getID();
-    uniforms->u_previous_smudge_state =
-        glGetUniformLocation(program, "uPreviousSmudgeState");
-    uniforms->u_previous_smudge_state_valid =
-        glGetUniformLocation(program, "uPreviousSmudgeStateValid");
-    uniforms->u_canvas_state = glGetUniformLocation(program, "uCanvasState");
-    uniforms->u_canvas_texel_size = glGetUniformLocation(program, "uCanvasTexelSize");
-    uniforms->u_stamp_center = glGetUniformLocation(program, "uStampCenter");
-    uniforms->u_stamp_size = glGetUniformLocation(program, "uStampSize");
-    uniforms->u_smudge_length = glGetUniformLocation(program, "uSmudgeLength");
-    uniforms->u_smudge_radius = glGetUniformLocation(program, "uSmudgeRadius");
-    uniforms->u_smudge_transparency =
-        glGetUniformLocation(program, "uSmudgeTransparency");
-    uniforms->u_bucket_index = glGetUniformLocation(program, "uBucketIndex");
-    return true;
-}
-
 bool load_brush_shader_variant(
     std::array<Shader, BrushProgramSet::kBrushShaderVariantCount>& brush_shaders,
     std::array<BrushShaderUniformLocations, BrushProgramSet::kBrushShaderVariantCount>&
@@ -164,16 +140,6 @@ bool load_brush_shader_variant(
         fragment_source = &filter_fragment_source;
         fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
-    case BrushShaderVariant::SmudgeDull:
-        name = "BrushSmudgeDull";
-        output_color = 1;
-        output_filter = 1;
-        samples_canvas = 1;
-        tool = 1;
-        smudge_mode = 1;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
-        break;
     case BrushShaderVariant::SmudgeBlender:
         name = "BrushSmudgeBlender";
         output_color = 1;
@@ -201,16 +167,6 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 4;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
-        break;
-    case BrushShaderVariant::SmudgeMyPaintClassic:
-        name = "BrushSmudgeMyPaintClassic";
-        output_color = 1;
-        output_filter = 1;
-        samples_canvas = 1;
-        tool = 1;
-        smudge_mode = 5;
         fragment_source = &filter_fragment_source;
         fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
@@ -289,7 +245,6 @@ bool BrushProgramSet::initialize() {
     composite_shader.destroy();
     filter_apply_shader.destroy();
     source_over_shader.destroy();
-    smudge_state_shader.destroy();
 
     composite_shader.setName("StrokeCompositeShader");
     composite_shader.setSourceNames(
@@ -303,10 +258,6 @@ bool BrushProgramSet::initialize() {
     source_over_shader.setSourceNames(
         "assets/shaders/composite.vert",
         "assets/shaders/source_over.frag");
-    smudge_state_shader.setName("SmudgeStateShader");
-    smudge_state_shader.setSourceNames(
-        "assets/shaders/composite.vert",
-        "assets/shaders/smudge_state.frag");
 
     std::string composite_vert_src;
     std::string brush_vert_src;
@@ -316,7 +267,6 @@ bool BrushProgramSet::initialize() {
     std::string brush_coverage_frag_src;
     std::string brush_color_frag_src;
     std::string brush_filter_frag_src;
-    std::string smudge_state_frag_src;
 
     if (!Utilities::LoadString("assets/shaders/composite.vert", composite_vert_src) ||
         !Utilities::LoadString("assets/shaders/stroke_composite.frag", composite_frag_src) ||
@@ -325,8 +275,7 @@ bool BrushProgramSet::initialize() {
         !Utilities::LoadString("assets/shaders/brush.vert", brush_vert_src) ||
         !Utilities::LoadString("assets/shaders/brush_coverage.frag", brush_coverage_frag_src) ||
         !Utilities::LoadString("assets/shaders/brush_color.frag", brush_color_frag_src) ||
-        !Utilities::LoadString("assets/shaders/brush_filter.frag", brush_filter_frag_src) ||
-        !Utilities::LoadString("assets/shaders/smudge_state.frag", smudge_state_frag_src)) {
+        !Utilities::LoadString("assets/shaders/brush_filter.frag", brush_filter_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to load shader source files");
         return false;
     }
@@ -403,23 +352,6 @@ bool BrushProgramSet::initialize() {
         glUniform1i(source_over_uniforms.u_destination, 0);
     }
 
-    if (!smudge_state_shader.loadFromSource(composite_vert_src, smudge_state_frag_src)) {
-        ENGINE_LOG("BrushProgramSet::initialize - Failed to compile smudge-state shader");
-        return false;
-    }
-    cache_smudge_state_uniforms(smudge_state_shader, &smudge_state_uniforms);
-
-    smudge_state_shader.use();
-    if (smudge_state_uniforms.u_previous_smudge_state >= 0) {
-        glUniform1i(smudge_state_uniforms.u_previous_smudge_state, 7);
-    }
-    if (smudge_state_uniforms.u_previous_smudge_state_valid >= 0) {
-        glUniform1i(smudge_state_uniforms.u_previous_smudge_state_valid, 8);
-    }
-    if (smudge_state_uniforms.u_canvas_state >= 0) {
-        glUniform1i(smudge_state_uniforms.u_canvas_state, 6);
-    }
-
     return true;
 }
 
@@ -441,8 +373,6 @@ void BrushProgramSet::shutdown() {
     filter_apply_uniforms = FilterApplyUniformLocations{};
     source_over_shader.destroy();
     source_over_uniforms = SourceOverUniformLocations{};
-    smudge_state_shader.destroy();
-    smudge_state_uniforms = SmudgeStateUniformLocations{};
 }
 
 BrushProgramSelection BrushProgramSet::currentBrushProgram(
@@ -493,10 +423,6 @@ const SourceOverUniformLocations& BrushProgramSet::sourceOverUniforms() const {
     return source_over_uniforms;
 }
 
-const SmudgeStateUniformLocations& BrushProgramSet::smudgeStateUniforms() const {
-    return smudge_state_uniforms;
-}
-
 void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
     GLuint block_index = glGetUniformBlockIndex(shader.getID(), "bufferBrushSettings");
     if (block_index != GL_INVALID_INDEX) {
@@ -515,8 +441,6 @@ void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
     set_sampler("uMaskBrushTip", 2);
     set_sampler("uMaskBrushTipArray", 3);
     set_sampler("uCanvasState", 6);
-    set_sampler("uSmudgeState", 7);
-    set_sampler("uSmudgeStateValid", 8);
 }
 
 BrushShaderVariant BrushProgramSet::selectBrushVariant(
@@ -527,16 +451,12 @@ BrushShaderVariant BrushProgramSet::selectBrushVariant(
     }
     if (settings.type == BrushType::Smudge) {
         switch (settings.smudge.mode) {
-        case SmudgeMode::Dull:
-            return BrushShaderVariant::SmudgeDull;
         case SmudgeMode::Blender:
             return BrushShaderVariant::SmudgeBlender;
         case SmudgeMode::KritaSmear:
             return BrushShaderVariant::SmudgeKritaSmear;
         case SmudgeMode::KritaDull:
             return BrushShaderVariant::SmudgeKritaDull;
-        case SmudgeMode::MyPaintClassic:
-            return BrushShaderVariant::SmudgeMyPaintClassic;
         case SmudgeMode::Smear:
         default:
             return BrushShaderVariant::SmudgeSmear;

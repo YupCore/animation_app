@@ -1,7 +1,7 @@
 #pragma once
 
-#include "rendering/gl/two_attachment_framebuffer.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/two_attachment_framebuffer.h"
 
 namespace AnimationAPP {
 
@@ -23,13 +23,6 @@ struct RasterPaintTargets {
     Framebuffer* clean_source = nullptr;
     Framebuffer* work_dest = nullptr;
 
-    TwoAttachmentFramebuffer smudge_state_a_storage;
-    TwoAttachmentFramebuffer smudge_state_b_storage;
-    TwoAttachmentFramebuffer* smudge_state_a = nullptr;
-    TwoAttachmentFramebuffer* smudge_state_b = nullptr;
-    TwoAttachmentFramebuffer* smudge_state_read = nullptr;
-    TwoAttachmentFramebuffer* smudge_state_write = nullptr;
-
     int width = 0;
     int height = 0;
     bool scratch_stores_color = false;
@@ -46,12 +39,9 @@ struct RasterPaintTargets {
     void shutdown();
 
     bool selectScratchFormat(bool stores_color);
-    bool ensureSmudgeStateTargets();
     bool ensureLiveSamplingTargets();
-    void clearSmudgeStateTargets();
     void swapCanvasPingPong();
     void swapWorkAndLiveNext();
-    void swapSmudgePingPong();
 
 private:
     void relinkPointersFrom(RasterPaintTargets&& other);

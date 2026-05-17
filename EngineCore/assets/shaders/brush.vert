@@ -31,7 +31,6 @@ flat out vec2 vSmudgePickupLength;
 flat out vec2 vSmudgeRadiusBlend;
 flat out vec2 vStrokeDirection;
 flat out vec2 vPreviousDabOffset;
-flat out vec2 vSmudgeAlphaBucket;
 flat out float vInstanceSize;
 flat out vec2 vInstanceCenter;
 
@@ -72,7 +71,6 @@ void main()
     vSmudgeRadiusBlend = vec2(0.0);
     vStrokeDirection = vec2(1.0, 0.0);
     vPreviousDabOffset = vec2(0.0);
-    vSmudgeAlphaBucket = vec2(0.0);
     vInstanceSize = max(aSegmentStartSize, aSegmentEndSize);
     vInstanceCenter = (aSegmentStart + aSegmentEnd) * 0.5;
 
@@ -89,7 +87,7 @@ void main()
 #else
 
 // ============================================================================
-// PACKED INSTANCE BUFFER (56 bytes per instance)
+// PACKED INSTANCE BUFFER (52 bytes per instance)
 // ============================================================================
 // Layout:
 //   [0-1]  Position.xy
@@ -104,7 +102,6 @@ void main()
 //   [10]   SmudgeRadiusBlend
 //   [11]   StrokeDirection
 //   [12]   PreviousDabOffset
-//   [13]   SmudgeAlphaBucket
 // ============================================================================
 
 layout(location = 0) in vec2 aInstancePos;
@@ -119,7 +116,6 @@ layout(location = 8) in uint aSmudgePickupLength;// Packed: [pickup:16][length:1
 layout(location = 9) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16] as unorm16
 layout(location = 10) in uint aStrokeDirection;  // Packed snorm16 x/y
 layout(location = 11) in uint aPreviousDabOffset;// Packed snorm16 x/y, normalized by stamp size
-layout(location = 12) in uint aSmudgeAlphaBucket;// Packed: [transparency:16][-1..1][bucket:16] as unorm16
 
 uniform mat4 uProjection;
 uniform bool uScratchStoresColor;
@@ -144,7 +140,6 @@ flat out vec2 vSmudgePickupLength;
 flat out vec2 vSmudgeRadiusBlend;
 flat out vec2 vStrokeDirection;
 flat out vec2 vPreviousDabOffset;
-flat out vec2 vSmudgeAlphaBucket;
 flat out float vInstanceSize;
 flat out vec2 vInstanceCenter;
 
@@ -189,7 +184,6 @@ void main()
     vec2 smudgeRadiusBlend = vec2(0.0);
     vec2 unpackedStrokeDirection = vec2(1.0, 0.0);
     vec2 previousDabOffset = vec2(0.0);
-    vec2 smudgeAlphaBucket = vec2(0.0);
 
     if (uScratchStoresColor) {
         float paintR = float((aPaintColor >> 24u) & 0xFFu) / 255.0;
@@ -220,9 +214,6 @@ void main()
         if (prevOffsetY > 32767) prevOffsetY -= 65536;
         previousDabOffset = vec2(float(prevOffsetX), float(prevOffsetY)) / 32767.0 * aInstanceSize;
 
-        float smudgeTransparency = float((aSmudgeAlphaBucket >> 16u) & 0xFFFFu) / 65535.0 * 2.0 - 1.0;
-        float smudgeBucket = float(aSmudgeAlphaBucket & 0xFFFFu) / 65535.0 * 255.0;
-        smudgeAlphaBucket = vec2(smudgeTransparency, smudgeBucket);
     }
 
     // === Standard vertex processing ===
@@ -263,7 +254,6 @@ void main()
     vSmudgeRadiusBlend = smudgeRadiusBlend;
     vStrokeDirection = unpackedStrokeDirection;
     vPreviousDabOffset = previousDabOffset;
-    vSmudgeAlphaBucket = smudgeAlphaBucket;
     vInstanceSize = aInstanceSize;
     vInstanceCenter = aInstancePos;
 

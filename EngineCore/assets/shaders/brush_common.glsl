@@ -32,7 +32,6 @@ flat in vec2 vSmudgePickupLength;
 flat in vec2 vSmudgeRadiusBlend;
 flat in vec2 vStrokeDirection;
 flat in vec2 vPreviousDabOffset;
-flat in vec2 vSmudgeAlphaBucket;
 flat in float vInstanceSize;
 flat in vec2 vInstanceCenter;
 
@@ -68,8 +67,6 @@ uniform bool uMaskUseTextureArray;
 uniform int uMaskLayerCount;
 uniform int uMaskCompositeOp;
 uniform sampler2D uCanvasState;
-uniform sampler2D uSmudgeState;
-uniform sampler2D uSmudgeStateValid;
 uniform vec2 uCanvasTexelSize;
 
 #ifndef BRUSH_OUTPUT_COLOR
@@ -333,33 +330,6 @@ vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, ve
     return unpremulOr(sum / 15.0, fallback);
 }
 
-vec3 sampleDullColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
-    float lenSq = dot(dir, dir);
-    if (lenSq < 1e-4) {
-        dir = vec2(1.0, 0.0);
-    } else {
-        dir = normalize(dir);
-    }
-
-    vec2 perp = vec2(-dir.y, dir.x);
-    float sampleBackPx = lengthFactor * vInstanceSize * 0.25;
-    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
-    vec2 baseUv = canvasUvFromPoint(vInstanceCenter) - dir * sampleBackPx * texelSize;
-    vec2 radiusUv = sampleRadiusPx * texelSize;
-
-    vec4 sum = sampleCanvasPremulLinear(baseUv);
-    sum += sampleCanvasPremulLinear(baseUv + perp * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv - perp * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv + dir * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv - dir * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv + (perp + dir) * radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(baseUv + (perp - dir) * radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(baseUv + (-perp + dir) * radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(baseUv + (-perp - dir) * radiusUv * 0.7071);
-    return unpremulOr(sum / 9.0, fallback);
-}
-
 vec3 sampleBlenderColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
     vec2 dir = canvasVectorFromStroke(strokeDir);
     float lenSq = dot(dir, dir);
@@ -435,33 +405,6 @@ vec4 sampleSmearPremul(vec2 texelSize, float lengthFactor, float radiusFactor, v
     return sum / 15.0;
 }
 
-vec4 sampleDullPremul(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
-    float lenSq = dot(dir, dir);
-    if (lenSq < 1e-4) {
-        dir = vec2(1.0, 0.0);
-    } else {
-        dir = normalize(dir);
-    }
-
-    vec2 perp = vec2(-dir.y, dir.x);
-    float sampleBackPx = lengthFactor * vInstanceSize * 0.25;
-    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
-    vec2 baseUv = canvasUvFromPoint(vInstanceCenter) - dir * sampleBackPx * texelSize;
-    vec2 radiusUv = sampleRadiusPx * texelSize;
-
-    vec4 sum = sampleCanvasPremulLinear(baseUv);
-    sum += sampleCanvasPremulLinear(baseUv + perp * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv - perp * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv + dir * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv - dir * radiusUv);
-    sum += sampleCanvasPremulLinear(baseUv + (perp + dir) * radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(baseUv + (perp - dir) * radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(baseUv + (-perp + dir) * radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(baseUv + (-perp - dir) * radiusUv * 0.7071);
-    return sum / 9.0;
-}
-
 vec4 sampleBlenderPremul(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
     vec2 dir = canvasVectorFromStroke(strokeDir);
     float lenSq = dot(dir, dir);
@@ -532,32 +475,9 @@ vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage, out boo
         float smudgedAlpha = mix(canvasAlpha, dullPremul.a, clamp(pickup * 0.8, 0.0, 1.0));
         float colorT = colorRate * colorRate * brushAlpha;
         return vec4(mix(smudged, paintColor, colorT), mix(smudgedAlpha, brushAlpha, colorT));
-    #elif BRUSH_SMUDGE_MODE == 5
-        float bucketX = (clamp(round(vSmudgeAlphaBucket.y), 0.0, 255.0) + 0.5) / 256.0;
-        vec4 bucket = texture(uSmudgeState, vec2(bucketX, 0.5));
-        float bucketValid = texture(uSmudgeStateValid, vec2(bucketX, 0.5)).r;
-        if (bucketValid < 0.5) {
-            hasResult = false;
-            return vec4(0.0);
-        }
-        float smudgeFactor = pickup;
-        float brushFactor = (1.0 - smudgeFactor) * brushAlpha;
-        float alphaScale = clamp(brushFactor + smudgeFactor * bucket.a, 0.0, 1.0);
-        if (alphaScale <= 1e-5) {
-            hasResult = false;
-            return vec4(0.0);
-        }
-        vec3 mixed = (smudgeFactor * bucket.rgb + brushFactor * paintColor) / alphaScale;
-        return vec4(clamp(mixed, 0.0, 1.0), alphaScale);
     #else
     vec4 sampledPremul;
-        #if BRUSH_SMUDGE_MODE == 1
-        sampledPremul = sampleDullPremul(
-            uCanvasTexelSize,
-            lengthFactor,
-            radiusFactor,
-            vStrokeDirection);
-        #elif BRUSH_SMUDGE_MODE == 2
+        #if BRUSH_SMUDGE_MODE == 2
         sampledPremul = sampleBlenderPremul(
             uCanvasTexelSize,
             lengthFactor,

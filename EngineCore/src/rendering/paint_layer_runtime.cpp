@@ -413,7 +413,7 @@ namespace AnimationAPP {
         m_softMaskSegmentMesh->setName("SoftMaskSegmentMesh");
         
         // ============================================================================
-        // PACKED INSTANCE BUFFER (56 bytes / 14 uint32_t per instance)
+        // PACKED INSTANCE BUFFER (52 bytes / 13 uint32_t per instance)
         // ============================================================================
         // Layout:
         //   [0-1]  Position.xy         (vec2 as 2 floats)
@@ -428,7 +428,6 @@ namespace AnimationAPP {
         //   [10]   SmudgeRadiusBlend   (radius[16] | colorBlend[16])
         //   [11]   StrokeDirection     (snorm16 x/y)
         //   [12]   PreviousDabOffset   (snorm16 x/y, normalized by stamp size)
-        //   [13]   SmudgeAlphaBucket   (transparency[16] | bucket[16])
         // ============================================================================
 
         constexpr std::size_t coverageStride =
@@ -605,14 +604,6 @@ namespace AnimationAPP {
              GL_FALSE,
              (GLsizei)stride,
              (void*)(packed_stamp::kPreviousDabOffsetWord * sizeof(uint32_t)),
-             1},
-            // SmudgeAlphaBucket (uint unorm16 pair) - loc 12
-            {12,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kSmudgeAlphaBucketWord * sizeof(uint32_t)),
              1}
 			};
         
@@ -751,14 +742,6 @@ namespace AnimationAPP {
         if (samplesPaintLayerColor() && !m_paintTargets.ensureLiveSamplingTargets()) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Live sampling framebuffer setup failed");
             return;
-        }
-        if (m_brushSettings.type == BrushType::Smudge &&
-            m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
-            if (!m_paintTargets.ensureSmudgeStateTargets()) {
-                ENGINE_LOG("PaintLayerRuntime::beginStroke - Smudge state setup failed");
-                return;
-            }
-            m_paintTargets.clearSmudgeStateTargets();
         }
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
@@ -1162,7 +1145,6 @@ namespace AnimationAPP {
                         s.smudgeRadius, s.smudgeColorBlend,
                         s.strokeDirection,
                         s.previousDabOffset,
-                        s.smudgeTransparency, s.smudgeBucket,
                         s.seed);
                 } else {
                     append_packed_coverage_stamp(m_instanceData,
@@ -1266,11 +1248,6 @@ namespace AnimationAPP {
                             m_height);
                         // composeCanvasSampleRect binds canvas_sample as a framebuffer; source-driven
                         // tools write their explicit result/mask into the filter scratch.
-                        m_paintTargets.filter_scratch_storage.bind();
-                    }
-                    if (m_brushSettings.type == BrushType::Smudge &&
-                        m_brushSettings.smudge.mode == SmudgeMode::MyPaintClassic) {
-                        m_rasterPaintPass.updateMyPaintSmudgeBucket(stampData, m_brushSettings);
                         m_paintTargets.filter_scratch_storage.bind();
                     }
                     updateUBO();
@@ -1441,7 +1418,6 @@ namespace AnimationAPP {
                         stamp.smudgeRadius, stamp.smudgeColorBlend,
                         stamp.strokeDirection,
                         stamp.previousDabOffset,
-                        stamp.smudgeTransparency, stamp.smudgeBucket,
                         stamp.seed);
                 } else {
                     append_packed_coverage_stamp(m_instanceData,

@@ -16,17 +16,13 @@ String brushTypeName(BrushType value) {
 String smudgeModeName(SmudgeMode value) {
   switch (value) {
     case SmudgeMode.smear:
-      return 'APP Smear';
-    case SmudgeMode.dull:
-      return 'APP Dull';
+      return 'Smear';
     case SmudgeMode.blender:
-      return 'APP Blender';
+      return 'Blender';
     case SmudgeMode.kritaSmear:
-      return 'Krita Smear';
+      return 'Smear HQ';
     case SmudgeMode.kritaDull:
-      return 'Krita Dull';
-    case SmudgeMode.myPaintClassic:
-      return 'MyPaint Classic';
+      return 'Dull';
   }
 }
 

@@ -258,17 +258,6 @@ void RasterPaintPass::renderBrushInstances(
         canvas_sample_source->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
     }
 
-    if (settings.type == BrushType::Smudge &&
-        settings.smudge.mode == SmudgeMode::MyPaintClassic &&
-        m_targets->ensureSmudgeStateTargets() && m_targets->smudge_state_read &&
-        m_targets->smudge_state_read->getColor0Texture() &&
-        m_targets->smudge_state_read->getColor1Texture()) {
-        m_targets->smudge_state_read->getColor0Texture()->bind(
-            gl_pass::kSmudgeStateTextureUnit);
-        m_targets->smudge_state_read->getColor1Texture()->bind(
-            gl_pass::kSmudgeStateValidTextureUnit);
-    }
-
     const BrushMaterialState material_state =
         resolve_brush_material_state(settings, *m_brush_runtime_resources);
     if (material_state.use_texture_array && material_state.brush_texture_array) {
@@ -301,7 +290,7 @@ void RasterPaintPass::renderBrushInstances(
             "[render.debug] RasterPaintPass::renderBrushInstances brush='%s' type=%d smudge_mode=%d "
             "instances=%d words=%zu shader=%u draw_fbo=%d viewport=(%d,%d %dx%d) "
             "scratch_fbo=%u scratch_tex=%u scratch_color=%d canvas_source_fbo=%u canvas_source_tex=%u "
-            "work_dest_tex=%u canvas_sample_tex=%u smudge_read_tex=%u stamp=(%.2f,%.2f size=%.2f)",
+            "work_dest_tex=%u canvas_sample_tex=%u stamp=(%.2f,%.2f size=%.2f)",
             settings.name.c_str(),
             static_cast<int>(settings.type),
             static_cast<int>(settings.smudge.mode),
@@ -320,7 +309,6 @@ void RasterPaintPass::renderBrushInstances(
             canvas_tex,
             texture_id(m_targets->work_dest),
             texture_id(m_targets->canvas_sample),
-            texture_id(m_targets->smudge_state_read),
             stamp_x,
             stamp_y,
             stamp_size);
@@ -753,88 +741,6 @@ void RasterPaintPass::clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int s
     if (sc_w > 0 && sc_h > 0) {
         gl_pass::disableScissor();
     }
-    render_debug_pop_gl_group();
-}
-
-void RasterPaintPass::updateMyPaintSmudgeBucket(
-    const uint32_t* instance_words,
-    const BrushSettings& settings) {
-    (void)settings;
-    if (!instance_words || !m_targets || !m_programs ||
-        !m_programs->smudge_state_shader.isValid() || !m_targets->work_dest ||
-        !m_targets->ensureSmudgeStateTargets() ||
-        !m_targets->smudge_state_read || !m_targets->smudge_state_write) {
-        return;
-    }
-    render_debug_push_gl_group("RasterPaintPass::updateMyPaintSmudgeBucket");
-
-    float stamp_x = 0.0f;
-    float stamp_y = 0.0f;
-    float stamp_size = 0.0f;
-    std::memcpy(&stamp_x, instance_words, sizeof(float));
-    std::memcpy(&stamp_y, instance_words + 1, sizeof(float));
-    std::memcpy(&stamp_size, instance_words + 2, sizeof(float));
-
-    const uint32_t pickup_length = instance_words[9];
-    const uint32_t radius_blend = instance_words[10];
-    const uint32_t transparency_bucket = instance_words[13];
-    const float smudge_length = static_cast<float>(pickup_length & 0xFFFFu) / 65535.0f;
-    const float smudge_radius =
-        static_cast<float>((radius_blend >> 16u) & 0xFFFFu) / 65535.0f;
-    const float smudge_transparency =
-        (static_cast<float>((transparency_bucket >> 16u) & 0xFFFFu) / 65535.0f) *
-            2.0f -
-        1.0f;
-    const int smudge_bucket = std::clamp(
-        static_cast<int>(std::round(
-            (static_cast<float>(transparency_bucket & 0xFFFFu) / 65535.0f) * 255.0f)),
-        0,
-        255);
-    if (render_debug_enabled()) {
-        ENGINE_LOG(
-            "[render.debug] RasterPaintPass::updateMyPaintSmudgeBucket stamp=(%.2f,%.2f size=%.2f) "
-            "length=%.3f radius=%.3f transparency=%.3f bucket=%d canvas_source_tex=%u smudge_read_tex=%u smudge_write_tex=%u",
-            stamp_x,
-            stamp_y,
-            stamp_size,
-            smudge_length,
-            smudge_radius,
-            smudge_transparency,
-            smudge_bucket,
-            texture_id(m_targets->canvas_sample ? m_targets->canvas_sample : m_targets->work_dest),
-            texture_id(m_targets->smudge_state_read),
-            texture_id(m_targets->smudge_state_write));
-    }
-
-    m_targets->smudge_state_write->bind();
-    gl_pass::setOverwriteState(false);
-
-    m_programs->smudge_state_shader.use();
-    const SmudgeStateUniformLocations& smudge_uniforms =
-        m_programs->smudgeStateUniforms();
-    glUniform2f(
-        smudge_uniforms.u_canvas_texel_size,
-        m_targets->width > 0 ? 1.0f / static_cast<float>(m_targets->width) : 0.0f,
-        m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
-    glUniform2f(smudge_uniforms.u_stamp_center, stamp_x, stamp_y);
-    glUniform1f(smudge_uniforms.u_stamp_size, stamp_size);
-    glUniform1f(smudge_uniforms.u_smudge_length, smudge_length);
-    glUniform1f(smudge_uniforms.u_smudge_radius, smudge_radius);
-    glUniform1f(smudge_uniforms.u_smudge_transparency, smudge_transparency);
-    glUniform1i(smudge_uniforms.u_bucket_index, smudge_bucket);
-
-    Framebuffer* canvas_sample_source =
-        m_targets->canvas_sample ? m_targets->canvas_sample : m_targets->work_dest;
-    canvas_sample_source->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
-    m_targets->smudge_state_read->getColor0Texture()->bind(
-        gl_pass::kSmudgeStateTextureUnit);
-    m_targets->smudge_state_read->getColor1Texture()->bind(
-        gl_pass::kSmudgeStateValidTextureUnit);
-
-    m_fullscreen_triangle.draw();
-
-    setupBrushBlendState();
-    m_targets->swapSmudgePingPong();
     render_debug_pop_gl_group();
 }
 

@@ -187,62 +187,6 @@ class SmudgeToolPropertiesPanel extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.transparency.base',
-                      label: 'Transparency',
-                      value: settings.smudge.transparency.baseValue,
-                      spec: BrushControlSpecs.resolve(
-                        'smudge.transparency.baseValue',
-                      ),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            transparency: smudge.transparency.copyWith(
-                              baseValue: next,
-                            ),
-                          ),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            transparency: smudge.transparency.copyWith(
-                              baseValue: next,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    BrushFloatField(
-                      fieldId: 'smudgeTool.bucket.base',
-                      label: 'Bucket',
-                      value: settings.smudge.bucket.baseValue,
-                      spec: BrushControlSpecs.resolve(
-                        'smudge.bucket.baseValue',
-                      ),
-                      onChanged: (next) => brushPanelUpdateDebounced(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            bucket: smudge.bucket.copyWith(baseValue: next),
-                          ),
-                        ),
-                      ),
-                      onChangeCommitted: (next) => brushPanelUpdate(
-                        ref,
-                        (current) => updateSmudge(
-                          current,
-                          (smudge) => smudge.copyWith(
-                            bucket: smudge.bucket.copyWith(baseValue: next),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

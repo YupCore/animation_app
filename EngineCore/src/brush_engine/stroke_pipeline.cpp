@@ -302,8 +302,6 @@ float emit_brush_stamp(const BrushSettings& settings,
     float smudgeLength = 0.0f;
     float smudgeRadius = 0.0f;
     float smudgeColorBlend = 1.0f;
-    float smudgeTransparency = 0.0f;
-    float smudgeBucket = 0.0f;
     glm::vec2 previousDabOffset(0.0f);
     glm::vec2 strokeDirection(1.0f, 0.0f);
 
@@ -372,19 +370,6 @@ float emit_brush_stamp(const BrushSettings& settings,
                     get_input_value(settings.smudge.colorBlend.source, pressure, speed, tiltMag)),
                 0.0f,
                 1.0f);
-            smudgeTransparency = std::clamp(
-                settings.smudge.transparency.compute(get_input_value(
-                    settings.smudge.transparency.source,
-                    pressure,
-                    speed,
-                    tiltMag)),
-                -1.0f,
-                1.0f);
-            smudgeBucket = std::clamp(
-                settings.smudge.bucket.compute(
-                    get_input_value(settings.smudge.bucket.source, pressure, speed, tiltMag)),
-                0.0f,
-                255.0f);
         }
 
         strokeDirection = glm::vec2(std::cos(strokeAngle), std::sin(strokeAngle));
@@ -671,8 +656,6 @@ float emit_brush_stamp(const BrushSettings& settings,
             smudgeLength,
             smudgeRadius,
             smudgeColorBlend,
-            smudgeTransparency,
-            smudgeBucket,
             previousDabOffset,
             strokeDirection,
             dabSeed,
@@ -714,8 +697,6 @@ float emit_brush_stamp(const BrushSettings& settings,
                 smudgeColorBlend,
                 strokeDirection,
                 previousDabOffset,
-                smudgeTransparency,
-                smudgeBucket,
                 dabSeed);
         } else {
             append_packed_coverage_stamp(

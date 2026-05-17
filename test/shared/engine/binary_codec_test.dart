@@ -66,16 +66,11 @@ void main() {
       ),
       opacity: ParameterSettings(baseValue: 0.7),
       smudge: SmudgeSettings(
-        mode: SmudgeMode.myPaintClassic,
+        mode: SmudgeMode.kritaDull,
         pickup: ParameterSettings(baseValue: 0.8, source: InputSource.pressure),
         length: ParameterSettings(baseValue: 0.4),
         radius: ParameterSettings(baseValue: 0.35),
         colorBlend: ParameterSettings(baseValue: 0.9),
-        transparency: ParameterSettings(
-          baseValue: 0.25,
-          source: InputSource.speed,
-        ),
-        bucket: ParameterSettings(baseValue: 17.0),
       ),
       blur: BlurSettings(
         strength: ParameterSettings(
@@ -122,18 +117,6 @@ void main() {
     expect(
       decoded.smudge.colorBlend.baseValue,
       closeTo(source.smudge.colorBlend.baseValue, 0.0001),
-    );
-    expect(
-      decoded.smudge.transparency.baseValue,
-      closeTo(source.smudge.transparency.baseValue, 0.0001),
-    );
-    expect(
-      decoded.smudge.transparency.source,
-      source.smudge.transparency.source,
-    );
-    expect(
-      decoded.smudge.bucket.baseValue,
-      closeTo(source.smudge.bucket.baseValue, 0.0001),
     );
     expect(
       decoded.blur.strength.baseValue,

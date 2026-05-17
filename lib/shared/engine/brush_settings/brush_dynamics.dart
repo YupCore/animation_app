@@ -326,8 +326,6 @@ class SmudgeSettings {
     this.length = const ParameterSettings(baseValue: 0.35),
     this.radius = const ParameterSettings(baseValue: 0.45),
     this.colorBlend = const ParameterSettings(baseValue: 0.0),
-    this.transparency = const ParameterSettings(baseValue: 0.0),
-    this.bucket = const ParameterSettings(baseValue: 0.0),
   });
 
   final SmudgeMode mode;
@@ -335,8 +333,6 @@ class SmudgeSettings {
   final ParameterSettings length;
   final ParameterSettings radius;
   final ParameterSettings colorBlend;
-  final ParameterSettings transparency;
-  final ParameterSettings bucket;
 
   SmudgeSettings copyWith({
     SmudgeMode? mode,
@@ -344,8 +340,6 @@ class SmudgeSettings {
     ParameterSettings? length,
     ParameterSettings? radius,
     ParameterSettings? colorBlend,
-    ParameterSettings? transparency,
-    ParameterSettings? bucket,
   }) {
     return SmudgeSettings(
       mode: mode ?? this.mode,
@@ -353,8 +347,6 @@ class SmudgeSettings {
       length: length ?? this.length,
       radius: radius ?? this.radius,
       colorBlend: colorBlend ?? this.colorBlend,
-      transparency: transparency ?? this.transparency,
-      bucket: bucket ?? this.bucket,
     );
   }
 
@@ -364,8 +356,6 @@ class SmudgeSettings {
     SmudgeKeys.length: length.toMap(),
     SmudgeKeys.radius: radius.toMap(),
     SmudgeKeys.colorBlend: colorBlend.toMap(),
-    SmudgeKeys.transparency: transparency.toMap(),
-    SmudgeKeys.bucket: bucket.toMap(),
   };
 
   void writeTo(BinaryWriter writer) {
@@ -374,8 +364,6 @@ class SmudgeSettings {
     length.writeTo(writer);
     radius.writeTo(writer);
     colorBlend.writeTo(writer);
-    transparency.writeTo(writer);
-    bucket.writeTo(writer);
   }
 
   factory SmudgeSettings.readFrom(BinaryReader reader) {
@@ -385,8 +373,6 @@ class SmudgeSettings {
       length: ParameterSettings.readFrom(reader),
       radius: ParameterSettings.readFrom(reader),
       colorBlend: ParameterSettings.readFrom(reader),
-      transparency: ParameterSettings.readFrom(reader),
-      bucket: ParameterSettings.readFrom(reader),
     );
   }
 
@@ -403,12 +389,6 @@ class SmudgeSettings {
       length: readParameter(map, SmudgeKeys.length, fallbackValue: 0.35),
       radius: readParameter(map, SmudgeKeys.radius, fallbackValue: 0.45),
       colorBlend: readParameter(map, SmudgeKeys.colorBlend, fallbackValue: 0.0),
-      transparency: readParameter(
-        map,
-        SmudgeKeys.transparency,
-        fallbackValue: 0.0,
-      ),
-      bucket: readParameter(map, SmudgeKeys.bucket, fallbackValue: 0.0),
     );
   }
 }

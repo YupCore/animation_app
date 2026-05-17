@@ -62,8 +62,6 @@ class SmudgeKeys {
   static const length = 'length';
   static const radius = 'radius';
   static const colorBlend = 'colorBlend';
-  static const transparency = 'transparency';
-  static const bucket = 'bucket';
 }
 
 class BlurKeys {

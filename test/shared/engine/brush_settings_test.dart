@@ -32,10 +32,8 @@ void main() {
       'rotation_mode': 2,
       'accumulation_mode': 2,
       'smudge': <String, dynamic>{
-        'mode': 5,
+        'mode': 4,
         'pickup': <String, dynamic>{'baseValue': 0.7, 'source': 1},
-        'transparency': <String, dynamic>{'baseValue': 0.25, 'source': 2},
-        'bucket': <String, dynamic>{'baseValue': 42.0, 'source': 0},
       },
       'blur': <String, dynamic>{
         'strength': <String, dynamic>{'baseValue': 0.75, 'source': 1},
@@ -52,11 +50,8 @@ void main() {
     expect(settings.color.r, closeTo(0.2, 0.0001));
     expect(settings.rotationMode, RotationMode.strokeDirection);
     expect(settings.accumulationMode, AccumulationMode.sweptSoftMask);
-    expect(settings.smudge.mode, SmudgeMode.myPaintClassic);
+    expect(settings.smudge.mode, SmudgeMode.kritaDull);
     expect(settings.smudge.pickup.baseValue, closeTo(0.7, 0.0001));
-    expect(settings.smudge.transparency.baseValue, closeTo(0.25, 0.0001));
-    expect(settings.smudge.transparency.source, InputSource.speed);
-    expect(settings.smudge.bucket.baseValue, closeTo(42.0, 0.0001));
     expect(settings.blur.strength.baseValue, closeTo(0.75, 0.0001));
     expect(settings.blur.strength.source, InputSource.pressure);
     expect(settings.blur.radius.baseValue, closeTo(0.5, 0.0001));

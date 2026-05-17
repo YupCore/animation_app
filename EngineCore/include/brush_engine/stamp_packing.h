@@ -23,8 +23,7 @@ inline constexpr std::size_t kSmudgePickupLengthWord = 9;
 inline constexpr std::size_t kSmudgeRadiusBlendWord = 10;
 inline constexpr std::size_t kStrokeDirectionWord = 11;
 inline constexpr std::size_t kPreviousDabOffsetWord = 12;
-inline constexpr std::size_t kSmudgeAlphaBucketWord = 13;
-inline constexpr std::size_t kColorStampWordCount = 14;
+inline constexpr std::size_t kColorStampWordCount = 13;
 
 // Coverage-only stamp packed word indices.
 inline constexpr std::size_t kCoveragePositionXWord = 0;
@@ -72,8 +71,6 @@ void append_packed_stamp(
     float smudgeColorBlend,
     const glm::vec2& strokeDirection,
     const glm::vec2& previousDabOffset = glm::vec2(0.0f),
-    float smudgeTransparency = 0.0f,
-    float smudgeBucket = 0.0f,
     std::uint16_t seed14 = 0u);
 
 void append_packed_coverage_stamp(

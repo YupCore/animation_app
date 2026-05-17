@@ -12,11 +12,9 @@ enum class BrushShaderVariant : int {
     Color,
     ColorMix,
     SmudgeSmear,
-    SmudgeDull,
     SmudgeBlender,
     SmudgeKritaSmear,
     SmudgeKritaDull,
-    SmudgeMyPaintClassic,
     Blur,
     SoftMaskSegment,
     Count,
@@ -54,19 +52,6 @@ struct SourceOverUniformLocations {
     GLint u_destination = -1;
 };
 
-struct SmudgeStateUniformLocations {
-    GLint u_previous_smudge_state = -1;
-    GLint u_previous_smudge_state_valid = -1;
-    GLint u_canvas_state = -1;
-    GLint u_canvas_texel_size = -1;
-    GLint u_stamp_center = -1;
-    GLint u_stamp_size = -1;
-    GLint u_smudge_length = -1;
-    GLint u_smudge_radius = -1;
-    GLint u_smudge_transparency = -1;
-    GLint u_bucket_index = -1;
-};
-
 struct BrushProgramSelection {
     Shader* shader = nullptr;
     const BrushShaderUniformLocations* uniforms = nullptr;
@@ -85,8 +70,6 @@ struct BrushProgramSet {
     FilterApplyUniformLocations filter_apply_uniforms;
     Shader source_over_shader;
     SourceOverUniformLocations source_over_uniforms;
-    Shader smudge_state_shader;
-    SmudgeStateUniformLocations smudge_state_uniforms;
 
     bool initialize();
     bool recreate();
@@ -98,7 +81,6 @@ struct BrushProgramSet {
     const CompositeUniformLocations& compositeUniforms() const;
     const FilterApplyUniformLocations& filterApplyUniforms() const;
     const SourceOverUniformLocations& sourceOverUniforms() const;
-    const SmudgeStateUniformLocations& smudgeStateUniforms() const;
     void bindBrushShaderStaticUniforms(Shader& shader);
 
 private:
