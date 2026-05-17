@@ -3153,6 +3153,84 @@ TEST_F(WglOpenGLFixture, SmudgeStrokeDoesNotPullRgbFromTransparentWhiteUnderlay)
     EXPECT_GT(pixel[0], pixel[2] + 32u);
 }
 
+TEST_F(WglOpenGLFixture, MediumMarkerStyleSmudgeBrushPaintsColorOnBlankCanvas) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+
+    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    AnimationAPP::BrushSettings marker;
+    marker.name = "Medium Marker Regression";
+    marker.type = AnimationAPP::BrushType::Smudge;
+    marker.blendMode = AnimationAPP::BlendMode::Normal;
+    marker.size = AnimationAPP::ParameterSettings(20.2f, AnimationAPP::InputSource::Constant);
+    marker.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    marker.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    marker.hardness = AnimationAPP::ParameterSettings(0.52f, AnimationAPP::InputSource::Constant);
+    marker.ratio = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Speed);
+    marker.ratio.curve.clear();
+    marker.ratio.curve.addPoint(0.0f, 0.9f);
+    marker.ratio.curve.addPoint(0.45f, 0.7f);
+    marker.ratio.curve.addPoint(1.0f, 0.5f);
+    marker.angle = 1.5708f;
+    marker.rotationMode = AnimationAPP::RotationMode::DrawingAngle;
+    marker.rotationSmoothingSeconds = 0.16f;
+    marker.smoothing = 0.5f;
+    marker.spacing = AnimationAPP::ParameterSettings(0.01f, AnimationAPP::InputSource::Constant);
+    marker.dabsPerBasicRadius = 7.0f;
+    marker.smudge.mode = AnimationAPP::SmudgeMode::Smear;
+    marker.smudge.pickup = AnimationAPP::ParameterSettings(0.9f, AnimationAPP::InputSource::Constant);
+    marker.smudge.length = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+    marker.smudge.radius = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+    marker.smudge.colorBlend =
+        AnimationAPP::ParameterSettings(0.43f, AnimationAPP::InputSource::Pressure);
+    marker.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    marker.precision.autoSmoothing = true;
+    marker.precision.antiAliasing = 0.65f;
+    ASSERT_EQ(canvas->applyBrushSettings(marker), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(18.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(32.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(46.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.032),
+        0.016f);
+    canvas->update();
+    canvas->endStroke();
+
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(canvas->getDisplayTextureID(), 32, 32);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[3], 32u)
+        << "Medium Marker-style smudge brush must deposit paint on blank canvas";
+    EXPECT_GT(pixel[0], pixel[1] + 48u);
+    EXPECT_GT(pixel[0], pixel[2] + 48u);
+}
+
 TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAndRasterPixels) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

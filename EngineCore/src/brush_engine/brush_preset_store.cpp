@@ -191,11 +191,11 @@ void ensure_default_brush_presets_in_preferences() {
         settings.flow.curve.addPoint(0.058642f, 0.604167f);
         settings.flow.curve.addPoint(1.0f, 1.0f);
         settings.hardness = ParameterSettings(0.52f, InputSource::Constant);
-        settings.ratio = ParameterSettings(0.4f, InputSource::Speed);
+        settings.ratio = ParameterSettings(0.5f, InputSource::Speed);
         settings.ratio.curve.clear();
-        settings.ratio.curve.addPoint(0.0f, 1.0f);
-        settings.ratio.curve.addPoint(0.24f, 0.3125f);
-        settings.ratio.curve.addPoint(1.0f, 0.22f);
+        settings.ratio.curve.addPoint(0.0f, 0.9f);
+        settings.ratio.curve.addPoint(0.45f, 0.7f);
+        settings.ratio.curve.addPoint(1.0f, 0.5f);
         settings.angle = 1.5708f;
         settings.rotationMode = RotationMode::DrawingAngle;
         settings.rotationSmoothingSeconds = 0.16f;
@@ -203,14 +203,14 @@ void ensure_default_brush_presets_in_preferences() {
         settings.spacing = ParameterSettings(0.01f, InputSource::Constant);
         settings.dabsPerBasicRadius = 7.0f;
         settings.dabsPerSecond = 0.0f;
-        settings.smudge.pickup = ParameterSettings(0.3f, InputSource::Constant);
+        settings.smudge.pickup = ParameterSettings(0.9f, InputSource::Constant);
         settings.smudge.mode = SmudgeMode::Smear;
         settings.smudge.length = ParameterSettings(0.5f, InputSource::Constant);
         settings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
-        settings.smudge.colorBlend = ParameterSettings(0.0f, InputSource::Constant);
-        settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        settings.smudge.colorBlend = ParameterSettings(0.43f, InputSource::Pressure);
+        settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
         settings.precision.autoSmoothing = true;
-        settings.precision.antiAliasing = 0.0f;
+        settings.precision.antiAliasing = 0.65f;
         save_brush_preset_to_preferences("Medium Marker", settings);
 
         settings = BrushSettings();
