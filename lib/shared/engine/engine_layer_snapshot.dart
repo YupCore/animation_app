@@ -1,0 +1,222 @@
+import 'package:flutter/services.dart';
+
+enum EngineLayerKind {
+  raster(0),
+  composition(7);
+
+  const EngineLayerKind(this.value);
+  final int value;
+
+  static EngineLayerKind fromValue(int value) {
+    for (final kind in EngineLayerKind.values) {
+      if (kind.value == value) {
+        return kind;
+      }
+    }
+    throw const FormatException('unsupported layer kind');
+  }
+}
+
+class EngineLayerSnapshot {
+  const EngineLayerSnapshot({
+    required this.compositionId,
+    required this.id,
+    required this.order,
+    required this.kind,
+    required this.name,
+    required this.visible,
+    required this.locked,
+    required this.fxCount,
+    required this.sourceCompositionId,
+  });
+
+  final int compositionId;
+  final int id;
+  final int order;
+  final EngineLayerKind kind;
+  final String name;
+  final bool visible;
+  final bool locked;
+  final int fxCount;
+  final int sourceCompositionId;
+
+  factory EngineLayerSnapshot.fromMethodChannelMap(Map<dynamic, dynamic> map) {
+    final compositionId = map['compositionId'];
+    final id = map['id'];
+    final order = map['order'];
+    final kind = map['kind'];
+    final name = map['name'];
+    final visible = map['visible'];
+    final locked = map['locked'];
+    final fxCount = map['fxCount'];
+    final sourceCompositionId = map['sourceCompositionId'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('layer compositionId must be > 0');
+    }
+    if (id is! int || id <= 0) {
+      throw const FormatException('layer id must be > 0');
+    }
+    if (order is! int || order < 0) {
+      throw const FormatException('layer order must be >= 0');
+    }
+    if (kind is! int) {
+      throw const FormatException('layer kind must be int');
+    }
+    if (name is! String || name.trim().isEmpty) {
+      throw const FormatException('layer name missing');
+    }
+    if (visible is! bool) {
+      throw const FormatException('layer visible must be bool');
+    }
+    if (locked is! bool) {
+      throw const FormatException('layer locked must be bool');
+    }
+    if (fxCount is! int || fxCount < 0) {
+      throw const FormatException('layer fxCount must be >= 0');
+    }
+    if (sourceCompositionId is! int || sourceCompositionId < 0) {
+      throw const FormatException('layer sourceCompositionId must be >= 0');
+    }
+
+    return EngineLayerSnapshot(
+      compositionId: compositionId,
+      id: id,
+      order: order,
+      kind: EngineLayerKind.fromValue(kind),
+      name: name,
+      visible: visible,
+      locked: locked,
+      fxCount: fxCount,
+      sourceCompositionId: sourceCompositionId,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineLayerSnapshot &&
+        other.compositionId == compositionId &&
+        other.id == id &&
+        other.order == order &&
+        other.kind == kind &&
+        other.name == name &&
+        other.visible == visible &&
+        other.locked == locked &&
+        other.fxCount == fxCount &&
+        other.sourceCompositionId == sourceCompositionId;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    compositionId,
+    id,
+    order,
+    kind,
+    name,
+    visible,
+    locked,
+    fxCount,
+    sourceCompositionId,
+  );
+}
+
+class EngineCompositionLayerList {
+  const EngineCompositionLayerList({
+    required this.compositionId,
+    required this.activeLayerId,
+    required this.layers,
+  });
+
+  final int compositionId;
+  final int activeLayerId;
+  final List<EngineLayerSnapshot> layers;
+
+  factory EngineCompositionLayerList.fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    final compositionId = map['compositionId'];
+    final activeLayerId = map['activeLayerId'];
+    final layerCount = map['layerCount'];
+    final layerList = map['layers'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('composition layer list id must be > 0');
+    }
+    if (activeLayerId is! int || activeLayerId < 0) {
+      throw const FormatException('composition activeLayerId must be >= 0');
+    }
+    if (layerList is! List) {
+      throw const FormatException('composition layer list missing layers');
+    }
+    if (layerCount is! int || layerCount != layerList.length) {
+      throw const FormatException('composition layerCount mismatch');
+    }
+
+    final layers = <EngineLayerSnapshot>[];
+    for (var index = 0; index < layerList.length; index += 1) {
+      final layer = layerList[index];
+      if (layer is! Map<dynamic, dynamic>) {
+        throw const FormatException('invalid layer summary entry');
+      }
+      final snapshot = EngineLayerSnapshot.fromMethodChannelMap(layer);
+      if (snapshot.compositionId != compositionId || snapshot.order != index) {
+        throw const FormatException('layer summary order mismatch');
+      }
+      layers.add(snapshot);
+    }
+    if (activeLayerId != 0 &&
+        !layers.any((layer) => layer.id == activeLayerId)) {
+      throw const FormatException('active layer id missing from layer list');
+    }
+
+    return EngineCompositionLayerList(
+      compositionId: compositionId,
+      activeLayerId: activeLayerId,
+      layers: List.unmodifiable(layers),
+    );
+  }
+
+  static EngineCompositionLayerList readFromLifecycleResult(Object? result) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: 'Composition layers response has unexpected shape.',
+        details: result,
+      );
+    }
+    final layerList = result['compositionLayerList'];
+    if (layerList is! Map) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: 'Composition layers response missing compositionLayerList.',
+        details: result,
+      );
+    }
+    return EngineCompositionLayerList.fromMethodChannelMap(layerList);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineCompositionLayerList &&
+        other.compositionId == compositionId &&
+        other.activeLayerId == activeLayerId &&
+        _listEquals(other.layers, layers);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(compositionId, activeLayerId, Object.hashAll(layers));
+}
+
+bool _listEquals<T>(List<T> left, List<T> right) {
+  if (identical(left, right)) {
+    return true;
+  }
+  if (left.length != right.length) {
+    return false;
+  }
+  for (var index = 0; index < left.length; index += 1) {
+    if (left[index] != right[index]) {
+      return false;
+    }
+  }
+  return true;
+}

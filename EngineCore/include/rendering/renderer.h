@@ -79,6 +79,11 @@ public:
         EngineProjectSnapshot* out_snapshot,
         EngineCompositionSummary* out_compositions,
         std::uint32_t composition_capacity) const;
+    bool getCompositionLayers(
+        std::uint32_t composition_id,
+        EngineCompositionLayerList* out_list,
+        EngineLayerSummary* out_layers,
+        std::uint32_t layer_capacity) const;
     bool updateProjectSettings(const ProjectSettings& settings);
     bool updateCompositionSettings(
         std::uint32_t composition_id,
@@ -98,6 +103,19 @@ public:
         std::uint32_t* out_layer_id);
     bool setActiveComposition(std::uint32_t composition_id);
     bool setActiveLayer(std::uint32_t composition_id, std::uint32_t layer_id);
+    bool renameLayer(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        const std::string& name);
+    bool setLayerVisible(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        bool visible);
+    bool deleteLayer(std::uint32_t composition_id, std::uint32_t layer_id);
+    bool moveLayer(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t before_layer_id);
     bool setActiveFrame(FrameTime frame);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);

@@ -76,6 +76,25 @@ bool rename_composition(
     ProjectDocument& document,
     std::uint32_t composition_id,
     const std::string& name);
+bool rename_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    const std::string& name);
+bool set_layer_visible(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    bool visible);
+bool delete_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id);
+bool move_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t before_layer_id);
 Layer* create_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

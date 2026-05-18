@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace AnimationAPP {
@@ -357,6 +358,150 @@ bool rename_composition(
     return false;
   }
   composition->name = name;
+  return true;
+}
+
+bool rename_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    const std::string& name) {
+  if (!composition_name_valid(name) || layer_id == 0u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  layer->name = name;
+  return true;
+}
+
+bool set_layer_visible(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    bool visible) {
+  if (layer_id == 0u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  if (layer->visible == visible) {
+    return true;
+  }
+  layer->visible = visible;
+  ++layer->render_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+bool delete_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id) {
+  if (layer_id == 0u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+
+  auto layer_it = std::find_if(
+      composition->layers.begin(),
+      composition->layers.end(),
+      [layer_id](const Layer& layer) { return layer.id == layer_id; });
+  if (layer_it == composition->layers.end()) {
+    return false;
+  }
+
+  if (layer_it->kind == LayerKind::Raster) {
+    const std::uint32_t raster_index = layer_it->raster_layer_index;
+    if (raster_index >= composition->raster_layers.size()) {
+      return false;
+    }
+    composition->raster_layers.erase(
+        composition->raster_layers.begin() + raster_index);
+    for (Layer& layer : composition->layers) {
+      if (layer.kind == LayerKind::Raster &&
+          layer.raster_layer_index > raster_index &&
+          layer.raster_layer_index != kInvalidRasterPayloadId) {
+        --layer.raster_layer_index;
+      }
+    }
+  }
+
+  composition->layers.erase(layer_it);
+  if (composition->active_layer_id == layer_id) {
+    composition->active_layer_id = 0u;
+  }
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  return true;
+}
+
+bool move_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t before_layer_id) {
+  if (layer_id == 0u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+
+  std::size_t layer_index = composition->layers.size();
+  std::size_t before_index = composition->layers.size();
+  for (std::size_t index = 0u; index < composition->layers.size(); ++index) {
+    const std::uint32_t current_id = composition->layers[index].id;
+    if (current_id == layer_id) {
+      layer_index = index;
+    }
+    if (before_layer_id != 0u && current_id == before_layer_id) {
+      before_index = index;
+    }
+  }
+  if (layer_index == composition->layers.size()) {
+    return false;
+  }
+  if (before_layer_id != 0u && before_index == composition->layers.size()) {
+    return false;
+  }
+  if (before_layer_id == layer_id ||
+      layer_index == before_index ||
+      layer_index + 1u == before_index) {
+    return true;
+  }
+  if (before_layer_id == 0u && layer_index + 1u == composition->layers.size()) {
+    return true;
+  }
+
+  Layer moving = std::move(composition->layers[layer_index]);
+  composition->layers.erase(composition->layers.begin() + layer_index);
+  if (before_layer_id != 0u && layer_index < before_index) {
+    --before_index;
+  }
+  const std::size_t insert_index =
+      before_layer_id == 0u ? composition->layers.size() : before_index;
+  composition->layers.insert(
+      composition->layers.begin() + insert_index,
+      std::move(moving));
+  ++composition->render_revision;
+  ++composition->structure_revision;
   return true;
 }
 

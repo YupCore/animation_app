@@ -116,7 +116,15 @@ typedef struct {
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
+#define ENGINE_COMPOSITION_LAYER_LIST_VERSION_1 1u
+#define ENGINE_LAYER_SUMMARY_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
+#define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
+
+typedef enum {
+    ENGINE_LAYER_KIND_RASTER = 0,
+    ENGINE_LAYER_KIND_COMPOSITION = 7,
+} EngineLayerKind;
 
 typedef enum {
     ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT = 0,
@@ -264,6 +272,66 @@ static inline EngineCompositionSummary engine_composition_summary_defaults_v1(vo
     summary.background_rgba[1] = 0.0f;
     summary.background_rgba[2] = 0.0f;
     summary.background_rgba[3] = 0.0f;
+    summary.name[0] = '\0';
+    summary.reserved0 = 0u;
+    summary.reserved1 = 0u;
+    summary.reserved2 = 0u;
+    return summary;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_count;
+    uint32_t active_layer_id;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineCompositionLayerList;
+
+static inline EngineCompositionLayerList engine_composition_layer_list_defaults_v1(void) {
+    EngineCompositionLayerList list = {0};
+    list.struct_size = (uint32_t)sizeof(EngineCompositionLayerList);
+    list.version = ENGINE_COMPOSITION_LAYER_LIST_VERSION_1;
+    list.composition_id = 0u;
+    list.layer_count = 0u;
+    list.active_layer_id = 0u;
+    list.reserved0 = 0u;
+    list.reserved1 = 0u;
+    list.reserved2 = 0u;
+    return list;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t order;
+    uint32_t kind;
+    uint32_t visible;
+    uint32_t locked;
+    uint32_t fx_count;
+    uint32_t source_composition_id;
+    char name[ENGINE_LAYER_SUMMARY_NAME_CAPACITY];
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineLayerSummary;
+
+static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
+    EngineLayerSummary summary = {0};
+    summary.struct_size = (uint32_t)sizeof(EngineLayerSummary);
+    summary.version = ENGINE_LAYER_SUMMARY_VERSION_1;
+    summary.composition_id = 0u;
+    summary.layer_id = 0u;
+    summary.order = 0u;
+    summary.kind = 0u;
+    summary.visible = 1u;
+    summary.locked = 0u;
+    summary.fx_count = 0u;
+    summary.source_composition_id = 0u;
     summary.name[0] = '\0';
     summary.reserved0 = 0u;
     summary.reserved1 = 0u;
@@ -429,6 +497,11 @@ EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreatePar
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
+EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
+EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
+EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);
+EngineStatus engine_delete_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
+EngineStatus engine_move_layer(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t before_layer_id);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 

@@ -769,6 +769,158 @@ TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
         << (engine_last_error() ? engine_last_error() : "");
 }
 
+TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(list.composition_id, 1u);
+    EXPECT_EQ(list.layer_count, 0u);
+    EXPECT_EQ(list.active_layer_id, 0u);
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 16u;
+    composition_params.height = 16u;
+    composition_params.duration_frames = 12u;
+    std::uint32_t source_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &source_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(source_composition_id, 0u);
+
+    EngineLayerCreateParams composition_layer_params =
+        engine_layer_create_params_defaults_v1();
+    composition_layer_params.composition_id = 1u;
+    composition_layer_params.source_composition_id = source_composition_id;
+    std::uint32_t composition_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition_layer(
+            m_handle,
+            &composition_layer_params,
+            &composition_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(composition_layer_id, 0u);
+
+    list = engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 2u);
+    EXPECT_EQ(list.active_layer_id, raster_layer_id);
+
+    std::vector<EngineLayerSummary> layers(list.layer_count);
+    for (EngineLayerSummary& layer : layers) {
+        layer = engine_layer_summary_defaults_v1();
+    }
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers.data(),
+            static_cast<std::uint32_t>(layers.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(layers.size(), 2u);
+    EXPECT_EQ(layers[0].layer_id, raster_layer_id);
+    EXPECT_EQ(layers[0].kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_RASTER));
+    EXPECT_EQ(layers[0].visible, 1u);
+    EXPECT_STREQ(layers[0].name, "Raster 1");
+    EXPECT_EQ(layers[1].layer_id, composition_layer_id);
+    EXPECT_EQ(layers[1].kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_COMPOSITION));
+    EXPECT_EQ(layers[1].source_composition_id, source_composition_id);
+
+    ASSERT_EQ(
+        engine_rename_layer(m_handle, 1u, raster_layer_id, "Ink"),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_layer_visible(m_handle, 1u, raster_layer_id, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_move_layer(m_handle, 1u, composition_layer_id, raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    list = engine_composition_layer_list_defaults_v1();
+    for (EngineLayerSummary& layer : layers) {
+        layer = engine_layer_summary_defaults_v1();
+    }
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers.data(),
+            static_cast<std::uint32_t>(layers.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(layers[0].layer_id, composition_layer_id);
+    EXPECT_EQ(layers[0].order, 0u);
+    EXPECT_EQ(layers[1].layer_id, raster_layer_id);
+    EXPECT_EQ(layers[1].order, 1u);
+    EXPECT_STREQ(layers[1].name, "Ink");
+    EXPECT_EQ(layers[1].visible, 0u);
+
+    ASSERT_EQ(
+        engine_delete_layer(m_handle, 1u, raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    list = engine_composition_layer_list_defaults_v1();
+    layers.assign(1u, engine_layer_summary_defaults_v1());
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, layers.data(), 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    EXPECT_EQ(list.active_layer_id, 0u);
+    EXPECT_EQ(layers[0].layer_id, composition_layer_id);
+
+    ASSERT_EQ(
+        engine_delete_layer(m_handle, 1u, composition_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    list = engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(list.layer_count, 0u);
+}
+
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_engine();
 

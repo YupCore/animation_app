@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -694,6 +695,33 @@ void main() {
           return <String, Object>{'statusCode': 0, 'layerId': 4};
         case 'createCompositionLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 5};
+        case 'getCompositionLayers':
+          return <String, Object>{
+            'statusCode': 0,
+            'compositionLayerList': <String, Object>{
+              'compositionId': 2,
+              'activeLayerId': 4,
+              'layerCount': 1,
+              'layers': <Object>[
+                <String, Object>{
+                  'compositionId': 2,
+                  'id': 4,
+                  'order': 0,
+                  'kind': EngineLayerKind.raster.value,
+                  'name': 'Ink',
+                  'visible': true,
+                  'locked': false,
+                  'fxCount': 0,
+                  'sourceCompositionId': 0,
+                },
+              ],
+            },
+          };
+        case 'renameLayer':
+        case 'setLayerVisible':
+        case 'deleteLayer':
+        case 'moveLayer':
+          return 0;
         default:
           return null;
       }
@@ -742,10 +770,33 @@ void main() {
       compositionId: compositionId,
       layerId: rasterLayerId,
     );
+    final layers = await service.getCompositionLayers(compositionId);
+    await service.renameLayer(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      name: 'Ink',
+    );
+    await service.setLayerVisible(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      visible: false,
+    );
+    await service.deleteLayer(
+      compositionId: compositionId,
+      layerId: compositionLayerId,
+    );
+    await service.moveLayer(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      beforeLayerId: 0,
+    );
 
     expect(compositionId, 2);
     expect(rasterLayerId, 4);
     expect(compositionLayerId, 5);
+    expect(layers.compositionId, compositionId);
+    expect(layers.layers.single.kind, EngineLayerKind.raster);
+    expect(layers.layers.single.name, 'Ink');
     expect(
       calls,
       containsAllInOrder(<String>[
@@ -759,6 +810,11 @@ void main() {
         'createCompositionLayer',
         'setActiveComposition',
         'setActiveLayer',
+        'getCompositionLayers',
+        'renameLayer',
+        'setLayerVisible',
+        'deleteLayer',
+        'moveLayer',
       ]),
     );
     expect(payloads['createComposition']?['width'], 320);
@@ -788,6 +844,18 @@ void main() {
     expect(payloads['createCompositionLayer']?['sourceCompositionId'], 2);
     expect(payloads['setActiveLayer']?['compositionId'], 2);
     expect(payloads['setActiveLayer']?['layerId'], 4);
+    expect(payloads['getCompositionLayers']?['compositionId'], 2);
+    expect(payloads['renameLayer']?['compositionId'], 2);
+    expect(payloads['renameLayer']?['layerId'], 4);
+    expect(payloads['renameLayer']?['name'], 'Ink');
+    expect(payloads['setLayerVisible']?['compositionId'], 2);
+    expect(payloads['setLayerVisible']?['layerId'], 4);
+    expect(payloads['setLayerVisible']?['visible'], isFalse);
+    expect(payloads['deleteLayer']?['compositionId'], 2);
+    expect(payloads['deleteLayer']?['layerId'], 5);
+    expect(payloads['moveLayer']?['compositionId'], 2);
+    expect(payloads['moveLayer']?['layerId'], 4);
+    expect(payloads['moveLayer']?['beforeLayerId'], 0);
     expect(
       container
           .read(engineServiceProvider)
@@ -798,6 +866,68 @@ void main() {
       'Comp Two',
     );
   });
+
+  test(
+    'getCompositionLayers parses valid lists and rejects malformed responses',
+    () async {
+      var malformed = false;
+      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'settings': const EngineProjectSettings.defaults()
+                  .toMethodChannelPayload(),
+            };
+          case 'getCompositionLayers':
+            return <String, Object>{
+              'statusCode': 0,
+              'compositionLayerList': <String, Object>{
+                'compositionId': 1,
+                'activeLayerId': 7,
+                'layerCount': malformed ? 2 : 1,
+                'layers': <Object>[
+                  <String, Object>{
+                    'compositionId': 1,
+                    'id': 7,
+                    'order': 0,
+                    'kind': EngineLayerKind.composition.value,
+                    'name': 'Nested Comp',
+                    'visible': true,
+                    'locked': false,
+                    'fxCount': 0,
+                    'sourceCompositionId': 2,
+                  },
+                ],
+              },
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineProjectSettings.defaults());
+      final layers = await service.getCompositionLayers(1);
+
+      expect(layers.compositionId, 1);
+      expect(layers.activeLayerId, 7);
+      expect(layers.layers.single.kind, EngineLayerKind.composition);
+      expect(layers.layers.single.sourceCompositionId, 2);
+
+      malformed = true;
+      await expectLater(
+        service.getCompositionLayers(1),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
 
   test('createComposition rejects invalid native response', () async {
     messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {

@@ -199,6 +199,25 @@ static bool ReadRequiredNonEmptyString(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredBool(const flutter::EncodableMap& map,
+                             const char* key,
+                             const char* context,
+                             bool* out,
+                             std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  const auto* value = std::get_if<bool>(&it->second);
+  if (!value) {
+    *error = std::string(context) + " field must be bool: " + key;
+    return false;
+  }
+  *out = *value;
+  return true;
+}
+
 static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
                                      const char* context,
                                      EngineProjectCreateParams* out_params,
@@ -416,6 +435,52 @@ static flutter::EncodableMap ProjectSnapshotMap(
   };
 }
 
+static flutter::EncodableMap LayerSummaryMap(
+    const EngineLayerSummary& summary) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
+      {flutter::EncodableValue("id"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.layer_id))},
+      {flutter::EncodableValue("order"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.order))},
+      {flutter::EncodableValue("kind"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.kind))},
+      {flutter::EncodableValue("name"),
+       flutter::EncodableValue(BoundedCString(
+           summary.name,
+           ENGINE_LAYER_SUMMARY_NAME_CAPACITY))},
+      {flutter::EncodableValue("visible"),
+       flutter::EncodableValue(summary.visible != 0u)},
+      {flutter::EncodableValue("locked"),
+       flutter::EncodableValue(summary.locked != 0u)},
+      {flutter::EncodableValue("fxCount"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.fx_count))},
+      {flutter::EncodableValue("sourceCompositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_composition_id))},
+  };
+}
+
+static flutter::EncodableMap CompositionLayerListMap(
+    const EngineCompositionLayerList& list,
+    const std::vector<EngineLayerSummary>& layers) {
+  flutter::EncodableList layer_list;
+  layer_list.reserve(layers.size());
+  for (const EngineLayerSummary& layer : layers) {
+    layer_list.push_back(flutter::EncodableValue(LayerSummaryMap(layer)));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(list.composition_id))},
+      {flutter::EncodableValue("activeLayerId"),
+       flutter::EncodableValue(static_cast<int64_t>(list.active_layer_id))},
+      {flutter::EncodableValue("layerCount"),
+       flutter::EncodableValue(static_cast<int64_t>(list.layer_count))},
+      {flutter::EncodableValue("layers"),
+       flutter::EncodableValue(layer_list)},
+  };
+}
+
 static EngineStatus ReadProjectSnapshotFromEngine(
     void* engine,
     EngineProjectSnapshot* out_snapshot,
@@ -446,6 +511,41 @@ static EngineStatus ReadProjectSnapshotFromEngine(
 
   *out_snapshot = snapshot;
   *out_compositions = std::move(compositions);
+  return ENGINE_STATUS_OK;
+}
+
+static EngineStatus ReadCompositionLayersFromEngine(
+    void* engine,
+    uint32_t composition_id,
+    EngineCompositionLayerList* out_list,
+    std::vector<EngineLayerSummary>* out_layers) {
+  if (!engine || !out_list || !out_layers) {
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  EngineCompositionLayerList list =
+      engine_composition_layer_list_defaults_v1();
+  EngineStatus status =
+      engine_get_composition_layers(engine, composition_id, &list, nullptr, 0u);
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  std::vector<EngineLayerSummary> layers(list.layer_count);
+  for (EngineLayerSummary& layer : layers) {
+    layer = engine_layer_summary_defaults_v1();
+  }
+  status = engine_get_composition_layers(
+      engine,
+      composition_id,
+      &list,
+      layers.empty() ? nullptr : layers.data(),
+      static_cast<uint32_t>(layers.size()));
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  *out_list = list;
+  *out_layers = std::move(layers);
   return ENGINE_STATUS_OK;
 }
 
@@ -1568,6 +1668,204 @@ void EnginePlugin::HandleLifecycleCall(
           EngineStatusMessage(status);
       result->Error(
           "SET_ACTIVE_LAYER_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+
+  } else if (name == "getCompositionLayers") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "getCompositionLayers expects a map"); return; }
+    if (!engine_) { result->Error("COMPOSITION_LAYERS_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getCompositionLayers", &composition_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineCompositionLayerList list = engine_composition_layer_list_defaults_v1();
+    std::vector<EngineLayerSummary> layers;
+    try {
+      RunEngineTaskSync([this, composition_id, &status, &list, &layers]() {
+        status = ReadCompositionLayersFromEngine(
+            engine_,
+            composition_id,
+            &list,
+            &layers);
+      });
+    } catch (const std::exception& e) {
+      result->Error("COMPOSITION_LAYERS_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_get_composition_layers failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "COMPOSITION_LAYERS_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("compositionLayerList"),
+         flutter::EncodableValue(CompositionLayerListMap(list, layers))},
+    }));
+
+  } else if (name == "renameLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "renameLayer expects a map"); return; }
+    if (!engine_) { result->Error("RENAME_LAYER_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    std::string layer_name;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "renameLayer", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "renameLayer", &layer_id, &parse_error) ||
+        !ReadRequiredNonEmptyString(*args, "name", "renameLayer", &layer_name, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, &layer_name, &status]() {
+        status = engine_
+            ? engine_rename_layer(engine_, composition_id, layer_id, layer_name.c_str())
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("RENAME_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_rename_layer failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "RENAME_LAYER_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+
+  } else if (name == "setLayerVisible") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerVisible expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_VISIBLE_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    bool visible = false;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerVisible", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "setLayerVisible", &layer_id, &parse_error) ||
+        !ReadRequiredBool(*args, "visible", "setLayerVisible", &visible, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, visible, &status]() {
+        status = engine_
+            ? engine_set_layer_visible(engine_, composition_id, layer_id, visible ? 1u : 0u)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_VISIBLE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_set_layer_visible failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "SET_LAYER_VISIBLE_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+
+  } else if (name == "deleteLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "deleteLayer expects a map"); return; }
+    if (!engine_) { result->Error("DELETE_LAYER_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "deleteLayer", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "deleteLayer", &layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, &status]() {
+        status = engine_
+            ? engine_delete_layer(engine_, composition_id, layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("DELETE_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_delete_layer failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "DELETE_LAYER_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+
+  } else if (name == "moveLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "moveLayer expects a map"); return; }
+    if (!engine_) { result->Error("MOVE_LAYER_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t before_layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "moveLayer", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "moveLayer", &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "beforeLayerId", "moveLayer", &before_layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, before_layer_id, &status]() {
+        status = engine_
+            ? engine_move_layer(engine_, composition_id, layer_id, before_layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("MOVE_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_move_layer failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "MOVE_LAYER_FAILED",
           detail.empty() ? fallback : detail);
       return;
     }

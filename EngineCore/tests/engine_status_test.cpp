@@ -59,3 +59,24 @@ TEST(EngineStatusTest, RasterExposureModeConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_RASTER_EXPOSURE_EXACT_FRAME, 1);
     EXPECT_EQ(ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE, 2);
 }
+
+TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
+    EXPECT_EQ(ENGINE_COMPOSITION_LAYER_LIST_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_LAYER_SUMMARY_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_LAYER_KIND_RASTER, 0);
+    EXPECT_EQ(ENGINE_LAYER_KIND_COMPOSITION, 7);
+
+    const EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    EXPECT_EQ(list.struct_size, sizeof(EngineCompositionLayerList));
+    EXPECT_EQ(list.version, ENGINE_COMPOSITION_LAYER_LIST_VERSION_1);
+    EXPECT_EQ(list.layer_count, 0u);
+    EXPECT_EQ(list.active_layer_id, 0u);
+
+    const EngineLayerSummary summary = engine_layer_summary_defaults_v1();
+    EXPECT_EQ(summary.struct_size, sizeof(EngineLayerSummary));
+    EXPECT_EQ(summary.version, ENGINE_LAYER_SUMMARY_VERSION_1);
+    EXPECT_EQ(summary.visible, 1u);
+    EXPECT_EQ(summary.locked, 0u);
+    EXPECT_EQ(summary.fx_count, 0u);
+}

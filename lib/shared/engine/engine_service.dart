@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'bridge_transport_metrics.dart';
 import 'engine_input.dart';
+import 'engine_layer_snapshot.dart';
 import 'engine_project_snapshot.dart';
 import 'engine_project_settings.dart';
 
@@ -389,6 +390,98 @@ class EngineService extends _$EngineService {
       'layerId': layerId,
     });
     _throwIfEngineStatusFailed('setActiveLayer', status);
+  }
+
+  Future<EngineCompositionLayerList> getCompositionLayers(
+    int compositionId,
+  ) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final result = await _lifecycle.invokeMethod<Object>(
+      'getCompositionLayers',
+      {'compositionId': compositionId},
+    );
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    _throwIfEngineStatusFailed('getCompositionLayers', status);
+    return EngineCompositionLayerList.readFromLifecycleResult(result);
+  }
+
+  Future<void> renameLayer({
+    required int compositionId,
+    required int layerId,
+    required String name,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('renameLayer', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'name': name,
+    });
+    _throwIfEngineStatusFailed('renameLayer', status);
+  }
+
+  Future<void> setLayerVisible({
+    required int compositionId,
+    required int layerId,
+    required bool visible,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('setLayerVisible', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'visible': visible,
+    });
+    _throwIfEngineStatusFailed('setLayerVisible', status);
+  }
+
+  Future<void> deleteLayer({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('deleteLayer', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+    });
+    _throwIfEngineStatusFailed('deleteLayer', status);
+  }
+
+  Future<void> moveLayer({
+    required int compositionId,
+    required int layerId,
+    required int beforeLayerId,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('moveLayer', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'beforeLayerId': beforeLayerId,
+    });
+    _throwIfEngineStatusFailed('moveLayer', status);
   }
 
   /// Best-effort high-frequency pointer dispatch.

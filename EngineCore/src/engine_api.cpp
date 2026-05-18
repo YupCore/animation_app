@@ -23,6 +23,8 @@ static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size d
 static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
 static_assert(sizeof(EngineCompositionCreateParams) == 40, "Composition create params wire size drifted");
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
+static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
+static_assert(sizeof(EngineLayerSummary) == 192, "Layer summary wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -1180,6 +1182,164 @@ EngineStatus engine_set_active_layer(
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_composition_layers(
+    void* handle,
+    uint32_t composition_id,
+    EngineCompositionLayerList* out_list,
+    EngineLayerSummary* out_layers,
+    uint32_t layer_capacity) {
+    if (!handle) {
+        SetLastError("engine_get_composition_layers: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u) {
+        SetLastError("engine_get_composition_layers: invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_list) {
+        SetLastError("engine_get_composition_layers: null output list");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_list->struct_size < sizeof(EngineCompositionLayerList)) {
+        SetLastError("engine_get_composition_layers: unsupported list struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_list->version != ENGINE_COMPOSITION_LAYER_LIST_VERSION_1) {
+        SetLastError("engine_get_composition_layers: unsupported list version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!out_layers && layer_capacity != 0u) {
+        SetLastError("engine_get_composition_layers: layer buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    EngineCompositionLayerList count_list =
+        engine_composition_layer_list_defaults_v1();
+    if (!renderer->getCompositionLayers(
+            composition_id,
+            &count_list,
+            nullptr,
+            0u)) {
+        SetLastError("engine_get_composition_layers: renderer failed to query layers");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (out_layers && layer_capacity < count_list.layer_count) {
+        *out_list = count_list;
+        SetLastError("engine_get_composition_layers: layer buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->getCompositionLayers(
+            composition_id,
+            out_list,
+            out_layers,
+            layer_capacity)) {
+        SetLastError("engine_get_composition_layers: renderer failed to write layers");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_rename_layer(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    const char* name) {
+    if (!handle) {
+        SetLastError("engine_rename_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_rename_layer: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!HasNonWhitespaceText(name)) {
+        SetLastError("engine_rename_layer: name must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->renameLayer(composition_id, layer_id, name)) {
+        SetLastError("engine_rename_layer: renderer failed to rename layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_visible(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint32_t visible) {
+    if (!handle) {
+        SetLastError("engine_set_layer_visible: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_set_layer_visible: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (visible > 1u) {
+        SetLastError("engine_set_layer_visible: visible must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setLayerVisible(composition_id, layer_id, visible != 0u)) {
+        SetLastError("engine_set_layer_visible: renderer failed to set visibility");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_delete_layer(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id) {
+    if (!handle) {
+        SetLastError("engine_delete_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_delete_layer: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->deleteLayer(composition_id, layer_id)) {
+        SetLastError("engine_delete_layer: renderer failed to delete layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_move_layer(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint32_t before_layer_id) {
+    if (!handle) {
+        SetLastError("engine_move_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_move_layer: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->moveLayer(composition_id, layer_id, before_layer_id)) {
+        SetLastError("engine_move_layer: renderer failed to move layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

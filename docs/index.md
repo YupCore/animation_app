@@ -10,10 +10,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (222): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (221): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (108): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (47): repo guidance and generated project index
+- `lib/` (109): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `docs/` (49): repo guidance and generated project index
 - `test/` (34): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (222)
-  - `include/` (64)
-    - `rendering/` (34)
+- `EngineCore/` (221)
+  - `include/` (63)
+    - `rendering/` (33)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -54,7 +54,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_program_set.h`
       - `brush_tip_preview.h`
       - `brush_tip_preview_pass.h`
-      - `canvas.h`
       - `composition_renderer.h`
       - `effect_pass.h`
       - `frame_cache.h`
@@ -63,7 +62,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `onion_skin_pass.h`
       - `paint_edit_session.h`
       - `paint_layer_runtime.h`
-      - `...` (+0 dirs, +10 files)
+      - `present_pass.h`
+      - `...` (+0 dirs, +9 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -283,7 +283,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (108)
+- `lib/` (109)
   - `features/` (70)
     - `right_panel/` (35)
       - `presentation/` (30)
@@ -356,8 +356,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (36)
-    - `engine/` (18)
+  - `shared/` (37)
+    - `engine/` (19)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -375,6 +375,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_settings.dart`
       - `brush_settings_service.dart`
       - `engine_input.dart`
+      - `engine_layer_snapshot.dart`
       - `engine_project_settings.dart`
       - `engine_project_snapshot.dart`
       - `engine_service.dart`
@@ -401,7 +402,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (47)
+- `docs/` (49)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -435,6 +436,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
+  - `flutter_ui_wiring_plan.md`
+  - `flutter_ui_wiring_progress.md`
   - `index.md`
   - `native_composition_viewport_completion_plan.md`
   - `native_composition_viewport_progress.md`
