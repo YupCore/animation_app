@@ -616,10 +616,77 @@ void main() {
                 .toMethodChannelPayload(),
           };
         case 'createComposition':
-          return <String, Object>{'statusCode': 0, 'compositionId': 2};
+          return <String, Object>{
+            'statusCode': 0,
+            'compositionId': 2,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 1,
+              'activeCompositionId': 1,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Composition 2',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
         case 'updateCompositionSettings':
           return 0;
         case 'setDefaultComposition':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 2,
+              'activeCompositionId': 1,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Composition 2',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
+        case 'renameComposition':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 2,
+              'activeCompositionId': 1,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Comp Two',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
         case 'setActiveComposition':
         case 'setActiveLayer':
           return 0;
@@ -658,6 +725,10 @@ void main() {
       ),
     );
     await service.setDefaultComposition(compositionId);
+    await service.renameComposition(
+      compositionId: compositionId,
+      name: 'Comp Two',
+    );
     final rasterLayerId = await service.createRasterLayer(
       compositionId: compositionId,
       exposureMode: EngineRasterExposureMode.exactFrame,
@@ -683,6 +754,7 @@ void main() {
         'createComposition',
         'updateCompositionSettings',
         'setDefaultComposition',
+        'renameComposition',
         'createRasterLayer',
         'createCompositionLayer',
         'setActiveComposition',
@@ -704,6 +776,8 @@ void main() {
       1.0,
     ]);
     expect(payloads['setDefaultComposition']?['compositionId'], 2);
+    expect(payloads['renameComposition']?['compositionId'], 2);
+    expect(payloads['renameComposition']?['name'], 'Comp Two');
     expect(payloads['createRasterLayer']?['compositionId'], 2);
     expect(
       payloads['createRasterLayer']?['exposureMode'],
@@ -714,6 +788,15 @@ void main() {
     expect(payloads['createCompositionLayer']?['sourceCompositionId'], 2);
     expect(payloads['setActiveLayer']?['compositionId'], 2);
     expect(payloads['setActiveLayer']?['layerId'], 4);
+    expect(
+      container
+          .read(engineServiceProvider)
+          .projectSnapshot
+          ?.compositions
+          .last
+          .name,
+      'Comp Two',
+    );
   });
 
   test('createComposition rejects invalid native response', () async {

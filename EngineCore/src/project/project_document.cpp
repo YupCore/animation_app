@@ -1,6 +1,7 @@
 #include "project/project_document.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <limits>
 #include <string>
@@ -19,6 +20,18 @@ bool composition_params_valid(const CompositionCreateParams& params) {
          params.fps_num > 0u &&
          params.fps_den > 0u &&
          params.duration_frames > 0u;
+}
+
+bool composition_name_valid(const std::string& name) {
+  if (name.empty()) {
+    return false;
+  }
+  for (unsigned char ch : name) {
+    if (!std::isspace(ch)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool has_composition_id(
@@ -329,6 +342,21 @@ bool set_default_composition(
     return false;
   }
   document.default_composition_id = composition_id;
+  return true;
+}
+
+bool rename_composition(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    const std::string& name) {
+  if (!composition_name_valid(name)) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  composition->name = name;
   return true;
 }
 

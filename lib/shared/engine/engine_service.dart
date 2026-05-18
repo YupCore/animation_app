@@ -248,6 +248,10 @@ class EngineService extends _$EngineService {
     );
     final status = result?['statusCode'] as int?;
     _throwIfEngineStatusFailed('createComposition', status);
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
+    if (snapshot != null) {
+      state = state.copyWith(projectSnapshot: () => snapshot);
+    }
     final id = result?['compositionId'];
     if (id is! int) {
       throw PlatformException(
@@ -281,10 +285,37 @@ class EngineService extends _$EngineService {
     if (!state.initialized) {
       throw StateError('Engine is not initialized.');
     }
-    final status = await _lifecycle.invokeMethod<int>('setDefaultComposition', {
+    final result = await _lifecycle.invokeMethod<Object>('setDefaultComposition', {
       'compositionId': compositionId,
     });
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
     _throwIfEngineStatusFailed('setDefaultComposition', status);
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
+    if (snapshot != null) {
+      state = state.copyWith(projectSnapshot: () => snapshot);
+    }
+  }
+
+  Future<void> renameComposition({
+    required int compositionId,
+    required String name,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final result = await _lifecycle.invokeMethod<Object>('renameComposition', {
+      'compositionId': compositionId,
+      'name': name,
+    });
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    _throwIfEngineStatusFailed('renameComposition', status);
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
+    if (snapshot != null) {
+      state = state.copyWith(projectSnapshot: () => snapshot);
+    }
   }
 
   Future<int> createRasterLayer({

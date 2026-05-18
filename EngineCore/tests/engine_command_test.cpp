@@ -478,6 +478,89 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
         << (engine_last_error() ? engine_last_error() : "");
 }
 
+TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams detached_params =
+        engine_composition_create_params_defaults_v1();
+    detached_params.width = 16u;
+    detached_params.height = 16u;
+    detached_params.duration_frames = 12u;
+    std::uint32_t detached_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &detached_params,
+            &detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams missing_parent =
+        engine_layer_create_params_defaults_v1();
+    missing_parent.composition_id = 999u;
+    missing_parent.source_composition_id = detached_composition_id;
+    std::uint32_t layer_id = 99u;
+    EXPECT_EQ(
+        engine_create_composition_layer(m_handle, &missing_parent, &layer_id),
+        ENGINE_STATUS_ENGINE_FAILURE);
+    EXPECT_EQ(layer_id, 0u);
+
+    EngineLayerCreateParams missing_source =
+        engine_layer_create_params_defaults_v1();
+    missing_source.composition_id = 1u;
+    missing_source.source_composition_id = 999u;
+    layer_id = 99u;
+    EXPECT_EQ(
+        engine_create_composition_layer(m_handle, &missing_source, &layer_id),
+        ENGINE_STATUS_ENGINE_FAILURE);
+    EXPECT_EQ(layer_id, 0u);
+}
+
+TEST_F(EngineCommandFixture, RenameCompositionUpdatesSnapshot) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        engine_rename_composition(m_handle, 1u, "Root Composite"),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &snapshot, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(snapshot.composition_count, 1u);
+
+    std::vector<EngineCompositionSummary> compositions(snapshot.composition_count);
+    for (EngineCompositionSummary& composition : compositions) {
+        composition = engine_composition_summary_defaults_v1();
+    }
+    ASSERT_EQ(
+        engine_get_project_snapshot(
+            m_handle,
+            &snapshot,
+            compositions.data(),
+            static_cast<std::uint32_t>(compositions.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(compositions.size(), 1u);
+    EXPECT_EQ(std::string(compositions[0].name), "Root Composite");
+}
+
 TEST_F(EngineCommandFixture, ProjectSnapshotReturnsRootComposition) {
     create_engine();
 

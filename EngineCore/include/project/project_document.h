@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace zpp::serializer {
@@ -71,6 +72,10 @@ Composition* create_composition(
 bool set_default_composition(
     ProjectDocument& document,
     std::uint32_t composition_id);
+bool rename_composition(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    const std::string& name);
 Layer* create_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

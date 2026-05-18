@@ -423,6 +423,7 @@ EngineStatus engine_load_project(void* handle, const char* path);
 EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);
 EngineStatus engine_create_composition(void* handle, const EngineCompositionCreateParams* params, uint32_t* out_composition_id);
 EngineStatus engine_update_composition_settings(void* handle, const EngineCompositionSettingsParams* params);
+EngineStatus engine_rename_composition(void* handle, uint32_t composition_id, const char* name);
 EngineStatus engine_set_default_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);

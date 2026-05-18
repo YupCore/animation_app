@@ -6,6 +6,7 @@
 #include "rendering/render_debug.h"
 
 #include <cmath>
+#include <cctype>
 #include <string>
 #include <cstdint>
 #include <chrono>
@@ -35,6 +36,21 @@ bool IsPresentationSizeAllowed(int width, int height) {
     const auto pixels =
         static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
     return pixels <= kMaxPresentationPixels;
+}
+
+bool HasNonWhitespaceText(const char* text) {
+    if (!text) {
+        return false;
+    }
+    for (const unsigned char* cursor =
+             reinterpret_cast<const unsigned char*>(text);
+         *cursor != '\0';
+         ++cursor) {
+        if (!std::isspace(*cursor)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void SetLastError(const std::string& message) {
@@ -999,6 +1015,31 @@ EngineStatus engine_update_composition_settings(
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_rename_composition(
+    void* handle,
+    uint32_t composition_id,
+    const char* name) {
+    if (!handle) {
+        SetLastError("engine_rename_composition: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u) {
+        SetLastError("engine_rename_composition: invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!HasNonWhitespaceText(name)) {
+        SetLastError("engine_rename_composition: name must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->renameComposition(composition_id, name)) {
+        SetLastError("engine_rename_composition: renderer failed to rename composition");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

@@ -176,6 +176,29 @@ static bool ReadRequiredUint32AllowZero(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredNonEmptyString(const flutter::EncodableMap& map,
+                                       const char* key,
+                                       const char* context,
+                                       std::string* out,
+                                       std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  const auto* text = std::get_if<std::string>(&it->second);
+  if (!text) {
+    *error = std::string(context) + " field must be string: " + key;
+    return false;
+  }
+  if (text->find_first_not_of(" \t\r\n") == std::string::npos) {
+    *error = std::string(context) + " field must be non-empty: " + key;
+    return false;
+  }
+  *out = *text;
+  return true;
+}
+
 static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
                                      const char* context,
                                      EngineProjectCreateParams* out_params,
@@ -1214,11 +1237,22 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     uint32_t composition_id = 0u;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, &params, &status, &composition_id]() {
-        status = engine_
-            ? engine_create_composition(engine_, &params, &composition_id)
-            : ENGINE_STATUS_INVALID_HANDLE;
+      RunEngineTaskSync([this, &params, &status, &composition_id, &snapshot, &compositions]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_create_composition(engine_, &params, &composition_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
       });
     } catch (const std::exception& e) {
       result->Error("CREATE_COMPOSITION_FAILED", e.what());
@@ -1239,6 +1273,8 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("compositionId"),
          flutter::EncodableValue(static_cast<int64_t>(composition_id))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
     }));
 
   } else if (name == "updateCompositionSettings") {
@@ -1289,11 +1325,22 @@ void EnginePlugin::HandleLifecycleCall(
     }
 
     EngineStatus status = ENGINE_STATUS_OK;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, composition_id, &status]() {
-        status = engine_
-            ? engine_set_default_composition(engine_, composition_id)
-            : ENGINE_STATUS_INVALID_HANDLE;
+      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_set_default_composition(engine_, composition_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
       });
     } catch (const std::exception& e) {
       result->Error("SET_DEFAULT_COMPOSITION_FAILED", e.what());
@@ -1309,7 +1356,68 @@ void EnginePlugin::HandleLifecycleCall(
           detail.empty() ? fallback : detail);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+    }));
+
+  } else if (name == "renameComposition") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "renameComposition expects a map"); return; }
+    if (!engine_) { result->Error("RENAME_COMPOSITION_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::string composition_name;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "renameComposition", &composition_id, &parse_error) ||
+        !ReadRequiredNonEmptyString(*args, "name", "renameComposition", &composition_name, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    try {
+      RunEngineTaskSync([this, composition_id, &composition_name, &status, &snapshot, &compositions]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_rename_composition(
+            engine_,
+            composition_id,
+            composition_name.c_str());
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
+      });
+    } catch (const std::exception& e) {
+      result->Error("RENAME_COMPOSITION_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_rename_composition failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "RENAME_COMPOSITION_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+    }));
 
   } else if (name == "createRasterLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

@@ -949,6 +949,19 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::renameComposition(
+        std::uint32_t composition_id,
+        const std::string& name)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        return AnimationAPP::rename_composition(
+            m_projectDocument,
+            composition_id,
+            name);
+    }
+
     bool Renderer::createRasterLayer(
         std::uint32_t composition_id,
         RasterExposureMode exposure_mode,
