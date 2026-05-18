@@ -76,7 +76,10 @@ bool resolve_active_raster_payload_id(
         return false;
     }
     const Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
-    if (!layer || layer->kind != LayerKind::Raster) {
+    if (!layer || layer->kind != LayerKind::Raster || !layer->visible) {
+        return false;
+    }
+    if (!layer->frame_range.contains(composition->active_frame)) {
         return false;
     }
     if (layer->raster_layer_index >= composition->raster_layers.size()) {
@@ -302,28 +305,31 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         return true;
     }
 
-    RasterLayer* active_raster = find_editable_raster_layer(
-        document,
-        document.active_composition_id,
+    Layer* active_layer = find_layer_by_id(
+        *active_composition,
         active_composition->active_layer_id);
-    if (!active_raster) {
-        if (!rebuild(document)) {
-            return false;
-        }
-        active_raster = find_editable_raster_layer(
-            document,
-            document.active_composition_id,
-            active_composition->active_layer_id);
-        if (!active_raster) {
-            ENGINE_LOG_ERROR("RasterLayerRuntimeTable::ensureActive - active editable raster layer not found");
-            return false;
-        }
+    if (!active_layer) {
+        return false;
+    }
+    if (active_layer->kind != LayerKind::Raster ||
+        !active_layer->visible ||
+        !active_layer->frame_range.contains(active_composition->active_frame)) {
+        return true;
+    }
+    if (active_layer->raster_layer_index >= active_composition->raster_layers.size()) {
+        return false;
+    }
+    RasterLayer& active_raster =
+        active_composition->raster_layers[active_layer->raster_layer_index];
+    if (active_raster.layer_id != active_layer->id ||
+        active_raster.width == 0u ||
+        active_raster.height == 0u) {
+        return false;
     }
 
     std::uint32_t active_payload_id = 0u;
     if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
-        ENGINE_LOG_ERROR("RasterLayerRuntimeTable::ensureActive - active frame exposure payload not found");
-        return false;
+        return true;
     }
 
     const RasterLayerRuntimeKey key{
@@ -341,7 +347,7 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         }
     }
 
-    return ensurePayloadRuntime(key, active_raster->width, active_raster->height);
+    return ensurePayloadRuntime(key, active_raster.width, active_raster.height);
 }
 
 PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {

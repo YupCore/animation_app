@@ -11,6 +11,7 @@ void main() {
         canForwardEngineViewportPointer(
           type: EnginePointerEventType.down,
           selectedTool: ToolId.cursor,
+          activeLayerAcceptsInput: true,
           forwardedEngineStrokeActive: false,
         ),
         isFalse,
@@ -19,6 +20,7 @@ void main() {
         canForwardEngineViewportPointer(
           type: EnginePointerEventType.down,
           selectedTool: ToolId.brush,
+          activeLayerAcceptsInput: true,
           forwardedEngineStrokeActive: false,
         ),
         isTrue,
@@ -27,6 +29,7 @@ void main() {
         canForwardEngineViewportPointer(
           type: EnginePointerEventType.down,
           selectedTool: ToolId.handMovingRight,
+          activeLayerAcceptsInput: true,
           forwardedEngineStrokeActive: false,
         ),
         isTrue,
@@ -35,6 +38,7 @@ void main() {
         canForwardEngineViewportPointer(
           type: EnginePointerEventType.down,
           selectedTool: ToolId.droplet,
+          activeLayerAcceptsInput: true,
           forwardedEngineStrokeActive: false,
         ),
         isTrue,
@@ -47,6 +51,7 @@ void main() {
       canForwardEngineViewportPointer(
         type: EnginePointerEventType.move,
         selectedTool: ToolId.brush,
+        activeLayerAcceptsInput: true,
         forwardedEngineStrokeActive: false,
       ),
       isFalse,
@@ -55,6 +60,7 @@ void main() {
       canForwardEngineViewportPointer(
         type: EnginePointerEventType.move,
         selectedTool: ToolId.handMovingRight,
+        activeLayerAcceptsInput: true,
         forwardedEngineStrokeActive: true,
       ),
       isTrue,
@@ -63,6 +69,7 @@ void main() {
       canForwardEngineViewportPointer(
         type: EnginePointerEventType.up,
         selectedTool: ToolId.cursor,
+        activeLayerAcceptsInput: false,
         forwardedEngineStrokeActive: true,
       ),
       isTrue,
@@ -71,7 +78,29 @@ void main() {
       canForwardEngineViewportPointer(
         type: EnginePointerEventType.cancel,
         selectedTool: ToolId.cursor,
+        activeLayerAcceptsInput: false,
         forwardedEngineStrokeActive: false,
+      ),
+      isFalse,
+    );
+  });
+
+  test('down and hover-style move require editable active layer', () {
+    expect(
+      canForwardEngineViewportPointer(
+        type: EnginePointerEventType.down,
+        selectedTool: ToolId.brush,
+        activeLayerAcceptsInput: false,
+        forwardedEngineStrokeActive: false,
+      ),
+      isFalse,
+    );
+    expect(
+      canForwardEngineViewportPointer(
+        type: EnginePointerEventType.move,
+        selectedTool: ToolId.brush,
+        activeLayerAcceptsInput: false,
+        forwardedEngineStrokeActive: true,
       ),
       isFalse,
     );

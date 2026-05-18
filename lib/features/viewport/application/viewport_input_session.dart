@@ -14,12 +14,16 @@ class ViewportInputContext {
   const ViewportInputContext({
     required this.selectedTool,
     required this.engineInitialized,
+    required this.activeLayerAcceptsInput,
+    required this.activeCompositionId,
     required this.compositionSize,
     required this.metrics,
   });
 
   final ToolId selectedTool;
   final bool engineInitialized;
+  final bool activeLayerAcceptsInput;
+  final int activeCompositionId;
   final Size compositionSize;
   final ViewportDisplayMetrics metrics;
 }
@@ -32,13 +36,16 @@ bool isEngineBrushTool(ToolId tool) =>
 bool canForwardEngineViewportPointer({
   required EnginePointerEventType type,
   required ToolId selectedTool,
+  required bool activeLayerAcceptsInput,
   required bool forwardedEngineStrokeActive,
 }) {
   switch (type) {
     case EnginePointerEventType.down:
-      return isEngineBrushTool(selectedTool);
+      return isEngineBrushTool(selectedTool) && activeLayerAcceptsInput;
     case EnginePointerEventType.move:
-      return isEngineBrushTool(selectedTool) && forwardedEngineStrokeActive;
+      return isEngineBrushTool(selectedTool) &&
+          activeLayerAcceptsInput &&
+          forwardedEngineStrokeActive;
     case EnginePointerEventType.up:
     case EnginePointerEventType.cancel:
       return forwardedEngineStrokeActive;
@@ -59,6 +66,7 @@ bool shouldCancelForwardedEngineStrokeOnToolSwitch({
 class ViewportInputSession {
   bool _forwardedEngineStrokeActive = false;
   int? _strokePointer;
+  int? _strokeCompositionId;
   int? _panPointer;
   Offset _lastPanPosition = Offset.zero;
   Offset? _smoothedCanvasPoint;
@@ -105,6 +113,39 @@ class ViewportInputSession {
     }
     _forwardedEngineStrokeActive = false;
     _strokePointer = null;
+    _strokeCompositionId = null;
+    _smoothedCanvasPoint = null;
+  }
+
+  void handleInputTargetChange({
+    required int activeCompositionId,
+    required bool activeLayerAcceptsInput,
+    required bool engineInitialized,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (!_forwardedEngineStrokeActive) {
+      return;
+    }
+    final targetChanged =
+        _strokeCompositionId != null &&
+        _strokeCompositionId != activeCompositionId;
+    if (activeLayerAcceptsInput && !targetChanged) {
+      return;
+    }
+
+    if (engineInitialized) {
+      postPointer(
+        const EnginePointerEvent(
+          type: EnginePointerEventType.cancel,
+          kind: EnginePointerKind.mouse,
+          x: 0,
+          y: 0,
+        ),
+      );
+    }
+    _forwardedEngineStrokeActive = false;
+    _strokePointer = null;
+    _strokeCompositionId = null;
     _smoothedCanvasPoint = null;
   }
 
@@ -123,6 +164,7 @@ class ViewportInputSession {
         !canForwardEngineViewportPointer(
           type: EnginePointerEventType.down,
           selectedTool: context.selectedTool,
+          activeLayerAcceptsInput: context.activeLayerAcceptsInput,
           forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
         )) {
       return;
@@ -151,6 +193,7 @@ class ViewportInputSession {
     );
     _forwardedEngineStrokeActive = true;
     _strokePointer = event.pointer;
+    _strokeCompositionId = context.activeCompositionId;
   }
 
   void handlePointerMove(
@@ -170,6 +213,7 @@ class ViewportInputSession {
         !canForwardEngineViewportPointer(
           type: EnginePointerEventType.move,
           selectedTool: context.selectedTool,
+          activeLayerAcceptsInput: context.activeLayerAcceptsInput,
           forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
         )) {
       return;
@@ -213,6 +257,9 @@ class ViewportInputSession {
         !isEngineBrushTool(context.selectedTool)) {
       return;
     }
+    if (!context.activeLayerAcceptsInput) {
+      return;
+    }
 
     final canvasPoint = _mapCanvasPoint(
       event,
@@ -251,6 +298,7 @@ class ViewportInputSession {
           !canForwardEngineViewportPointer(
             type: EnginePointerEventType.up,
             selectedTool: context.selectedTool,
+            activeLayerAcceptsInput: context.activeLayerAcceptsInput,
             forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
           )) {
         return;
@@ -281,6 +329,7 @@ class ViewportInputSession {
     } finally {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;
+      _strokeCompositionId = null;
       _smoothedCanvasPoint = null;
     }
   }
@@ -303,6 +352,7 @@ class ViewportInputSession {
           !canForwardEngineViewportPointer(
             type: EnginePointerEventType.cancel,
             selectedTool: context.selectedTool,
+            activeLayerAcceptsInput: context.activeLayerAcceptsInput,
             forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
           )) {
         return;
@@ -328,6 +378,7 @@ class ViewportInputSession {
     } finally {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;
+      _strokeCompositionId = null;
       _smoothedCanvasPoint = null;
     }
   }

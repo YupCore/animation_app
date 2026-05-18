@@ -1,4 +1,5 @@
 import 'package:animation_app/app.dart';
+import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
@@ -20,6 +21,7 @@ Override readyEngineServiceOverride({
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  List<EnginePointerEvent>? pointerEvents,
   Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
@@ -41,6 +43,7 @@ Override readyEngineServiceOverride({
       renameLayerCalls: renameLayerCalls,
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
+      pointerEvents: pointerEvents,
       layerQueryError: layerQueryError,
       projectSnapshot: projectSnapshot,
       activeCompositionCalls: activeCompositionCalls,
@@ -194,6 +197,7 @@ Future<void> pumpAnimationApp(
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  List<EnginePointerEvent>? pointerEvents,
   Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
@@ -217,6 +221,7 @@ Future<void> pumpAnimationApp(
               renameLayerCalls: renameLayerCalls,
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
+              pointerEvents: pointerEvents,
               layerQueryError: layerQueryError,
               projectSnapshot: projectSnapshot,
               activeCompositionCalls: activeCompositionCalls,
@@ -250,6 +255,7 @@ class _HarnessEngineService extends EngineService {
     required this.renameLayerCalls,
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
+    required this.pointerEvents,
     required this.layerQueryError,
     required EngineProjectSnapshot? projectSnapshot,
     required this.activeCompositionCalls,
@@ -277,6 +283,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineRenameLayerCall>? renameLayerCalls;
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
+  final List<EnginePointerEvent>? pointerEvents;
   final Object? layerQueryError;
   final EngineProjectSnapshot? projectSnapshotOverride;
   final List<EngineSetActiveCompositionCall>? activeCompositionCalls;
@@ -634,6 +641,11 @@ class _HarnessEngineService extends EngineService {
       moving,
     );
     timelineLayers = _normalizeLayerOrders(reordered);
+  }
+
+  @override
+  void postPointerUnawaited(EnginePointerEvent event) {
+    pointerEvents?.add(event);
   }
 }
 

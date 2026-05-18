@@ -388,6 +388,81 @@ TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation)
     EXPECT_EQ(engine_render_frame(m_handle, 2u, pixels.data(), 0).rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, RenderFrameUsesActiveCompositionNotDefaultComposition) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 1u;
+    create_params.background_rgba[0] = 0.0f;
+    create_params.background_rgba[1] = 1.0f;
+    create_params.background_rgba[2] = 0.0f;
+    create_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 32u;
+    composition_params.height = 32u;
+    composition_params.duration_frames = 1u;
+
+    std::uint32_t detached_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(detached_composition_id, 0u);
+
+    EngineCompositionSettingsParams detached_settings =
+        engine_composition_settings_params_defaults_v1();
+    detached_settings.composition_id = detached_composition_id;
+    detached_settings.width = 32u;
+    detached_settings.height = 32u;
+    detached_settings.duration_frames = 1u;
+    detached_settings.background_rgba[0] = 1.0f;
+    detached_settings.background_rgba[1] = 0.0f;
+    detached_settings.background_rgba[2] = 0.0f;
+    detached_settings.background_rgba[3] = 1.0f;
+    ASSERT_EQ(
+        engine_update_composition_settings(m_handle, &detached_settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        engine_set_default_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &snapshot, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.default_composition_id, detached_composition_id);
+    EXPECT_EQ(snapshot.active_composition_id, 1u);
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+    const std::size_t center_index = static_cast<std::size_t>((16 * 32 + 16) * 4);
+    EXPECT_LT(pixels[center_index + 0u], 40u);
+    EXPECT_GT(pixels[center_index + 1u], 200u);
+
+    ASSERT_EQ(
+        engine_set_active_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    std::fill(pixels.begin(), pixels.end(), 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 1u, pixels.data(), 0).rendered, 1);
+    EXPECT_GT(pixels[center_index + 0u], 200u);
+    EXPECT_LT(pixels[center_index + 1u], 40u);
+}
+
 TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
     create_engine();
 
@@ -767,6 +842,144 @@ TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
     ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
+}
+
+TEST_F(EngineCommandFixture, HiddenActiveRasterLayerIgnoresPointerStroke) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    create_params.background_rgba[0] = 1.0f;
+    create_params.background_rgba[1] = 1.0f;
+    create_params.background_rgba[2] = 1.0f;
+    create_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
+    std::vector<std::uint8_t> visible_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, visible_pixels.data(), 0).rendered, 1);
+
+    ASSERT_EQ(
+        engine_set_layer_visible(m_handle, 1u, raster_layer_id, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    std::vector<std::uint8_t> hidden_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 1u, hidden_pixels.data(), 0).rendered, 1);
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 8.0f;
+    pointer.y = 16.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 24.0f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> after_pointer_pixels = hidden_pixels;
+    EXPECT_EQ(engine_render_frame(m_handle, 2u, after_pointer_pixels.data(), 0).rendered, 0);
+    EXPECT_TRUE(std::equal(
+        hidden_pixels.begin(),
+        hidden_pixels.end(),
+        after_pointer_pixels.begin(),
+        after_pointer_pixels.end()));
+
+    ASSERT_EQ(
+        engine_set_layer_visible(m_handle, 1u, raster_layer_id, 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    std::vector<std::uint8_t> after_unhide_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 3u, after_unhide_pixels.data(), 0).rendered, 1);
+    EXPECT_TRUE(std::equal(
+        visible_pixels.begin(),
+        visible_pixels.end(),
+        after_unhide_pixels.begin(),
+        after_unhide_pixels.end()));
+}
+
+TEST_F(EngineCommandFixture, HiddenActiveLayerDoesNotBlockOpeningComposition) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 16u;
+    composition_params.height = 16u;
+    composition_params.duration_frames = 12u;
+    std::uint32_t detached_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = detached_composition_id;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+    ASSERT_EQ(
+        engine_set_layer_visible(
+            m_handle,
+            detached_composition_id,
+            raster_layer_id,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(engine_set_active_composition(m_handle, 1u), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_active_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &snapshot, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.active_composition_id, detached_composition_id);
 }
 
 TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) {

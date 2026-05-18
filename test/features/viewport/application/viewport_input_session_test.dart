@@ -16,10 +16,14 @@ void main() {
       displayScale: 1,
       canvasRect: Rect.fromLTWH(0, 0, 100, 100),
     ),
+    bool activeLayerAcceptsInput = true,
+    int activeCompositionId = 1,
   }) {
     return ViewportInputContext(
       selectedTool: tool,
       engineInitialized: engineInitialized,
+      activeLayerAcceptsInput: activeLayerAcceptsInput,
+      activeCompositionId: activeCompositionId,
       compositionSize: compositionSize,
       metrics: metrics,
     );
@@ -68,6 +72,52 @@ void main() {
       ),
       context: frame,
       panBy: (_) {},
+      postPointer: posted.add,
+    );
+
+    expect(posted, isEmpty);
+  });
+
+  test('hidden active layer rejects down move up and hover', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final hidden = context(
+      tool: ToolId.brush,
+      engineInitialized: true,
+      activeLayerAcceptsInput: false,
+    );
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 9,
+        position: Offset(40, 40),
+        buttons: kPrimaryButton,
+      ),
+      context: hidden,
+      postPointer: posted.add,
+    );
+    session.handlePointerMove(
+      const PointerMoveEvent(
+        pointer: 9,
+        position: Offset(45, 45),
+        buttons: kPrimaryButton,
+      ),
+      context: hidden,
+      panBy: (_) {},
+      postPointer: posted.add,
+    );
+    session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 9,
+        position: Offset(45, 45),
+        buttons: kPrimaryButton,
+      ),
+      context: hidden,
+      postPointer: posted.add,
+    );
+    session.handlePointerHover(
+      const PointerHoverEvent(pointer: 10, position: Offset(40, 40)),
+      context: hidden,
       postPointer: posted.add,
     );
 
@@ -156,6 +206,111 @@ void main() {
         .where((event) => event.type == EnginePointerEventType.cancel)
         .toList();
     expect(cancelEvents, hasLength(1));
+  });
+
+  test(
+    'active layer becoming hidden cancels once and blocks later move up',
+    () {
+      final session = ViewportInputSession();
+      final posted = <EnginePointerEvent>[];
+      final visible = context(tool: ToolId.brush, engineInitialized: true);
+      final hidden = context(
+        tool: ToolId.brush,
+        engineInitialized: true,
+        activeLayerAcceptsInput: false,
+      );
+
+      session.handlePointerDown(
+        const PointerDownEvent(
+          pointer: 3,
+          position: Offset(50, 50),
+          buttons: kPrimaryButton,
+        ),
+        context: visible,
+        postPointer: posted.add,
+      );
+      session.handleInputTargetChange(
+        activeCompositionId: 1,
+        activeLayerAcceptsInput: false,
+        engineInitialized: true,
+        postPointer: posted.add,
+      );
+      session.handleInputTargetChange(
+        activeCompositionId: 1,
+        activeLayerAcceptsInput: false,
+        engineInitialized: true,
+        postPointer: posted.add,
+      );
+      session.handlePointerMove(
+        const PointerMoveEvent(
+          pointer: 3,
+          position: Offset(60, 60),
+          buttons: kPrimaryButton,
+        ),
+        context: hidden,
+        panBy: (_) {},
+        postPointer: posted.add,
+      );
+      session.handlePointerUp(
+        const PointerUpEvent(
+          pointer: 3,
+          position: Offset(60, 60),
+          buttons: kPrimaryButton,
+        ),
+        context: hidden,
+        postPointer: posted.add,
+      );
+
+      expect(posted.map((event) => event.type), [
+        EnginePointerEventType.down,
+        EnginePointerEventType.cancel,
+      ]);
+    },
+  );
+
+  test('composition switch cancels active forwarded stroke', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final firstComp = context(
+      tool: ToolId.brush,
+      engineInitialized: true,
+      activeCompositionId: 1,
+    );
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 4,
+        position: Offset(50, 50),
+        buttons: kPrimaryButton,
+      ),
+      context: firstComp,
+      postPointer: posted.add,
+    );
+    session.handleInputTargetChange(
+      activeCompositionId: 2,
+      activeLayerAcceptsInput: true,
+      engineInitialized: true,
+      postPointer: posted.add,
+    );
+    session.handlePointerMove(
+      const PointerMoveEvent(
+        pointer: 4,
+        position: Offset(60, 60),
+        buttons: kPrimaryButton,
+      ),
+      context: context(
+        tool: ToolId.brush,
+        engineInitialized: true,
+        activeCompositionId: 2,
+      ),
+      panBy: (_) {},
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.cancel,
+    ]);
   });
 
   test('no engine pointer before engine init', () {

@@ -1,8 +1,14 @@
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
+import 'package:animation_app/shared/engine/engine_input.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,6 +185,114 @@ void main() {
     expect(activeLayerCalls, hasLength(1));
     expect(activeLayerCalls.single.layerId, 100);
   });
+
+  testWidgets('visible active raster layer forwards brush stroke', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(pointerEvents: pointerEvents);
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    await _strokeViewport(tester);
+
+    expect(pointerEvents.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.move,
+      EnginePointerEventType.up,
+    ]);
+  });
+
+  testWidgets('hidden active raster layer does not forward brush input', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(
+      pointerEvents: pointerEvents,
+      visible: false,
+    );
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    await _strokeViewport(tester);
+
+    expect(pointerEvents, isEmpty);
+  });
+
+  testWidgets('hiding active layer mid-stroke posts cancel once', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(pointerEvents: pointerEvents);
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+    await gesture.down(tester.getCenter(target));
+    await tester.pump();
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [_layer(id: 10, visible: false)],
+          ),
+        );
+    await tester.pump();
+    await gesture.moveBy(const Offset(8, 0));
+    await gesture.up();
+    await tester.pump();
+
+    expect(pointerEvents.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.cancel,
+    ]);
+  });
+
+  testWidgets('switching composition mid-stroke posts cancel once', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(pointerEvents: pointerEvents);
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+    await gesture.down(tester.getCenter(target));
+    await tester.pump();
+
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .applyProjectSnapshot(_twoCompositionSnapshot(activeCompositionId: 2));
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 2,
+            activeLayerId: 20,
+            layers: [_layer(compositionId: 2, id: 20)],
+          ),
+        );
+    await tester.pump();
+    await gesture.moveBy(const Offset(8, 0));
+    await gesture.up();
+    await tester.pump();
+
+    expect(pointerEvents.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.cancel,
+    ]);
+    expect(
+      find.byKey(const ValueKey('viewport-input-listener-2')),
+      findsOneWidget,
+    );
+  });
 }
 
 Future<void> _pumpMediaAndViewport(
@@ -211,11 +325,91 @@ Future<void> _pumpMediaAndViewport(
   await tester.pumpAndSettle();
 }
 
-EngineProjectSnapshot _twoCompositionSnapshot() {
-  return const EngineProjectSnapshot(
+Future<void> _pumpViewportOnly(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: shadcn.ShadcnApp(
+        theme: shadcn.ThemeData.dark(
+          colorScheme: shadcn.ColorSchemes.darkSlate,
+          platform: TargetPlatform.windows,
+        ),
+        home: const EditorComponentThemes(
+          child: SizedBox(width: 480, height: 320, child: ViewportPanel()),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _strokeViewport(WidgetTester tester) async {
+  final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(gesture.removePointer);
+  final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+  await gesture.down(tester.getCenter(target));
+  await gesture.moveBy(const Offset(8, 0));
+  await gesture.up();
+  await tester.pump();
+}
+
+ProviderContainer _viewportInputContainer({
+  required List<EnginePointerEvent> pointerEvents,
+  bool visible = true,
+}) {
+  final container = ProviderContainer.test(
+    overrides: [
+      readyEngineServiceOverride(
+        initialized: true,
+        pointerEvents: pointerEvents,
+        timelineLayers: [_layer(id: 10, visible: visible)],
+        projectSnapshot: _twoCompositionSnapshot(),
+      ),
+    ],
+  );
+  container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);
+  container
+      .read(viewportPanelControllerProvider.notifier)
+      .applyProjectSnapshot(_twoCompositionSnapshot());
+  container
+      .read(timelinePanelControllerProvider.notifier)
+      .applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 10,
+          layers: [_layer(id: 10, visible: visible)],
+        ),
+      );
+  return container;
+}
+
+EngineLayerSnapshot _layer({
+  required int id,
+  int compositionId = 1,
+  bool visible = true,
+  EngineLayerKind kind = EngineLayerKind.raster,
+}) {
+  return EngineLayerSnapshot(
+    compositionId: compositionId,
+    id: id,
+    order: 0,
+    kind: kind,
+    name: 'Layer $id',
+    visible: visible,
+    locked: false,
+    fxCount: 0,
+    sourceCompositionId: 0,
+  );
+}
+
+EngineProjectSnapshot _twoCompositionSnapshot({int activeCompositionId = 1}) {
+  return EngineProjectSnapshot(
     defaultCompositionId: 1,
-    activeCompositionId: 1,
-    compositions: [
+    activeCompositionId: activeCompositionId,
+    compositions: const [
       EngineCompositionSnapshot(
         id: 1,
         name: 'Root Comp',

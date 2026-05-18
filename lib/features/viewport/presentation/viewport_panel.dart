@@ -6,6 +6,8 @@ import 'package:animation_app/features/toolbar/application/toolbar_controller.da
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -90,6 +92,14 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
     final viewportState = ref.watch(viewportPanelControllerProvider);
+    final activeLayerAcceptsInput = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => _activeLayerAcceptsInputForTimelineState(
+          state,
+          viewportState.activeCompositionId,
+        ),
+      ),
+    );
     final compositionSize = Size(
       viewportState.compositionWidth.toDouble(),
       viewportState.compositionHeight.toDouble(),
@@ -101,6 +111,48 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         _inputSession.handleToolSelectionChange(
           previous: previous,
           next: next,
+          engineInitialized:
+              ref.read(engineServiceProvider).initialized &&
+              ref.read(engineServiceProvider).projectReady,
+          postPointer: ref
+              .read(engineServiceProvider.notifier)
+              .postPointerUnawaited,
+        );
+      },
+    );
+    ref.listen(
+      timelinePanelControllerProvider.select(
+        (state) => _activeLayerAcceptsInputForTimelineState(
+          state,
+          ref.read(viewportPanelControllerProvider).activeCompositionId,
+        ),
+      ),
+      (previous, next) {
+        _inputSession.handleInputTargetChange(
+          activeCompositionId: ref
+              .read(viewportPanelControllerProvider)
+              .activeCompositionId,
+          activeLayerAcceptsInput: next,
+          engineInitialized:
+              ref.read(engineServiceProvider).initialized &&
+              ref.read(engineServiceProvider).projectReady,
+          postPointer: ref
+              .read(engineServiceProvider.notifier)
+              .postPointerUnawaited,
+        );
+      },
+    );
+    ref.listen(
+      viewportPanelControllerProvider.select(
+        (state) => state.activeCompositionId,
+      ),
+      (previous, next) {
+        _inputSession.handleInputTargetChange(
+          activeCompositionId: next,
+          activeLayerAcceptsInput: _activeLayerAcceptsInputForTimelineState(
+            ref.read(timelinePanelControllerProvider),
+            next,
+          ),
           engineInitialized:
               ref.read(engineServiceProvider).initialized &&
               ref.read(engineServiceProvider).projectReady,
@@ -177,6 +229,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
                   engineInitialized: engineInitialized && projectReady,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                  activeCompositionId: viewportState.activeCompositionId,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -191,6 +245,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
                   engineInitialized: engineInitialized && projectReady,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                  activeCompositionId: viewportState.activeCompositionId,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -210,6 +266,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
                   engineInitialized: engineInitialized && projectReady,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                  activeCompositionId: viewportState.activeCompositionId,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -224,6 +282,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
                   engineInitialized: engineInitialized && projectReady,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                  activeCompositionId: viewportState.activeCompositionId,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -238,6 +298,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
                   engineInitialized: engineInitialized && projectReady,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                  activeCompositionId: viewportState.activeCompositionId,
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
@@ -282,6 +344,25 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       ),
     );
   }
+}
+
+bool _activeLayerAcceptsInputForTimelineState(
+  TimelinePanelState state,
+  int activeCompositionId,
+) {
+  if (state.activeCompositionId != activeCompositionId ||
+      state.activeLayerId == 0) {
+    return false;
+  }
+  for (final layer in state.layers) {
+    if (layer.id != state.activeLayerId) {
+      continue;
+    }
+    return layer.visible &&
+        !layer.locked &&
+        layer.kind == EngineLayerKind.raster;
+  }
+  return false;
 }
 
 class _ViewportCompositionDropTarget extends ConsumerStatefulWidget {

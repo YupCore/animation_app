@@ -350,7 +350,7 @@ namespace AnimationAPP
     {
         Composition* composition = find_composition_by_id(
             m_projectDocument,
-            m_projectDocument.default_composition_id);
+            m_projectDocument.active_composition_id);
         if (!composition) {
             m_frameCache.invalidateAll();
             return;
@@ -398,10 +398,10 @@ namespace AnimationAPP
             return false;
         }
 
-        const Composition* default_composition = find_composition_by_id(
+        const Composition* active_composition = find_composition_by_id(
             m_projectDocument,
-            m_projectDocument.default_composition_id);
-        if (!default_composition) {
+            m_projectDocument.active_composition_id);
+        if (!active_composition) {
             return false;
         }
 
@@ -411,13 +411,13 @@ namespace AnimationAPP
                 m_renderFBO.getID(),
                 m_renderFBO.getWidth(),
                 m_renderFBO.getHeight(),
-                m_projectDocument.default_composition_id,
-                default_composition ? default_composition->active_layer_id : 0u);
+                m_projectDocument.active_composition_id,
+                active_composition ? active_composition->active_layer_id : 0u);
         }
 
         m_frameCache.beginFrameTick();
         const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
-        const FrameTime render_frame = default_composition->active_frame;
+        const FrameTime render_frame = active_composition->active_frame;
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         const bool bypass_cache_for_live_edit =
             active_canvas &&
@@ -427,7 +427,7 @@ namespace AnimationAPP
             // Live-edit frames must reflect current stroke evolution; render directly.
             if (!m_compositionRenderer.renderComposition(
                     m_projectDocument,
-                    m_projectDocument.default_composition_id,
+                    m_projectDocument.active_composition_id,
                     render_frame,
                     lookup)) {
                 ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - live composition render failed");
@@ -436,7 +436,7 @@ namespace AnimationAPP
         } else {
             CompositionRenderRequest request;
             request.document = &m_projectDocument;
-            request.composition_id = m_projectDocument.default_composition_id;
+            request.composition_id = m_projectDocument.active_composition_id;
             request.frame = render_frame;
             request.runtime_lookup = &lookup;
             request.quality_tier = 0u;
@@ -1104,9 +1104,10 @@ namespace AnimationAPP
 
         Layer* active_layer = nullptr;
         if (composition->active_layer_id != 0u) {
-            active_layer = find_layer_by_id(*composition, composition->active_layer_id);
-            if (!active_layer || active_layer->kind != LayerKind::Raster) {
-                active_layer = nullptr;
+            Layer* remembered_layer =
+                find_layer_by_id(*composition, composition->active_layer_id);
+            if (remembered_layer && remembered_layer->kind == LayerKind::Raster) {
+                active_layer = remembered_layer;
             }
         }
         if (!active_layer) {
@@ -1122,7 +1123,7 @@ namespace AnimationAPP
         m_projectDocument.active_composition_id = composition_id;
         const std::uint32_t previous_layer_id = composition->active_layer_id;
         composition->active_layer_id = active_layer ? active_layer->id : 0u;
-        if (composition->active_layer_id != 0u && !ensureActivePaintLayerRuntime()) {
+        if (active_layer && active_layer->visible && !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;
@@ -1159,7 +1160,7 @@ namespace AnimationAPP
         m_projectDocument.active_composition_id = composition_id;
         composition->active_layer_id = layer_id;
 
-        if (layer && layer->kind == LayerKind::Raster &&
+        if (layer && layer->kind == LayerKind::Raster && layer->visible &&
             !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
@@ -1203,6 +1204,18 @@ namespace AnimationAPP
                 layer_id,
                 visible)) {
             return false;
+        }
+        if (!visible &&
+            m_projectDocument.active_composition_id == composition_id) {
+            Composition* composition = find_composition_by_id(
+                m_projectDocument,
+                composition_id);
+            if (composition && composition->active_layer_id == layer_id) {
+                m_paintEditSession.reset();
+                m_hasBrushPreviewEvent = false;
+                m_brushPreviewDirty = false;
+                m_viewportOverlay.clearBrushTipPreview();
+            }
         }
         invalidateCompositionAndParents(composition_id);
         requestFrame();
