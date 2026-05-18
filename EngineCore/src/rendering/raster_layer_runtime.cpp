@@ -75,7 +75,7 @@ bool resolve_active_raster_payload_id(
     if (!composition) {
         return false;
     }
-    const Layer* layer = find_layer_by_id(*composition, document.active_layer_id);
+    const Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
     if (!layer || layer->kind != LayerKind::Raster) {
         return false;
     }
@@ -292,10 +292,17 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         return false;
     }
 
+    Composition* active_composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+    if (!active_composition) {
+        return false;
+    }
+
     RasterLayer* active_raster = find_editable_raster_layer(
         document,
         document.active_composition_id,
-        document.active_layer_id);
+        active_composition->active_layer_id);
     if (!active_raster) {
         if (!rebuild(document)) {
             return false;
@@ -303,7 +310,7 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         active_raster = find_editable_raster_layer(
             document,
             document.active_composition_id,
-            document.active_layer_id);
+            active_composition->active_layer_id);
         if (!active_raster) {
             ENGINE_LOG_ERROR("RasterLayerRuntimeTable::ensureActive - active editable raster layer not found");
             return false;
@@ -318,7 +325,7 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
 
     const RasterLayerRuntimeKey key{
         document.active_composition_id,
-        document.active_layer_id,
+        active_composition->active_layer_id,
         active_payload_id,
     };
     if (!find(key)) {
@@ -339,9 +346,15 @@ PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
     if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
         return nullptr;
     }
+    Composition* active_composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+    if (!active_composition) {
+        return nullptr;
+    }
     const RasterLayerRuntimeKey key{
         document.active_composition_id,
-        document.active_layer_id,
+        active_composition->active_layer_id,
         active_payload_id,
     };
     RasterLayerRuntimeState* state = find(key);
@@ -354,9 +367,15 @@ const PaintLayerRuntime* RasterLayerRuntimeTable::active(
     if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
         return nullptr;
     }
+    const Composition* active_composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+    if (!active_composition) {
+        return nullptr;
+    }
     const RasterLayerRuntimeKey key{
         document.active_composition_id,
-        document.active_layer_id,
+        active_composition->active_layer_id,
         active_payload_id,
     };
     const RasterLayerRuntimeState* state = find(key);

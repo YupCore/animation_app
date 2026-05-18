@@ -77,29 +77,14 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   ASSERT_NE(composition, nullptr);
   EXPECT_EQ(composition->width, document.settings.width);
   EXPECT_EQ(composition->height, document.settings.height);
+  EXPECT_EQ(composition->fps_num, document.settings.fps_num);
+  EXPECT_EQ(composition->fps_den, document.settings.fps_den);
+  EXPECT_EQ(composition->bg_rgba, document.settings.bg_rgba);
+  EXPECT_EQ(composition->active_layer_id, 0u);
 
-  ASSERT_EQ(composition->layers.size(), 1u);
-  ASSERT_EQ(composition->raster_layers.size(), 1u);
-
-  AnimationAPP::Layer* layer =
-      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
-  ASSERT_NE(layer, nullptr);
-  EXPECT_EQ(layer->kind, AnimationAPP::LayerKind::Raster);
-  EXPECT_TRUE(layer->visible);
-  EXPECT_FLOAT_EQ(layer->opacity, 1.0f);
-  ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
-
-  const AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
-  EXPECT_EQ(raster.layer_id, layer->id);
-  EXPECT_EQ(raster.width, composition->width);
-  EXPECT_EQ(raster.height, composition->height);
-  EXPECT_FLOAT_EQ(
-      layer->transform.anchor[0],
-      static_cast<float>(raster.width) * 0.5f);
-  EXPECT_FLOAT_EQ(
-      layer->transform.anchor[1],
-      static_cast<float>(raster.height) * 0.5f);
+  EXPECT_TRUE(composition->layers.empty());
+  EXPECT_TRUE(composition->raster_layers.empty());
+  EXPECT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
 }
 
 TEST(EngineProjectDocumentTest, FindHelpersReturnNullForMissingIds) {
@@ -113,7 +98,7 @@ TEST(EngineProjectDocumentTest, FindHelpersReturnNullForMissingIds) {
   EXPECT_EQ(AnimationAPP::find_layer_by_id(*composition, 999999u), nullptr);
 }
 
-TEST(EngineProjectDocumentTest, SerializationRoundTripPreservesPayloadContract) {
+TEST(EngineProjectDocumentTest, EmptyCompositionSerializationRoundTrip) {
   AnimationAPP::ProjectDocument source =
       AnimationAPP::make_default_project_document();
 
@@ -134,25 +119,18 @@ TEST(EngineProjectDocumentTest, SerializationRoundTripPreservesPayloadContract) 
   ASSERT_EQ(decoded.compositions.size(), source.compositions.size());
   EXPECT_EQ(decoded.active_composition_id, source.active_composition_id);
   EXPECT_EQ(decoded.default_composition_id, source.default_composition_id);
-  EXPECT_EQ(decoded.active_layer_id, source.active_layer_id);
 
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       decoded, decoded.active_composition_id);
   ASSERT_NE(composition, nullptr);
-  AnimationAPP::Layer* layer =
-      AnimationAPP::find_layer_by_id(*composition, decoded.active_layer_id);
-  ASSERT_NE(layer, nullptr);
-  ASSERT_EQ(layer->kind, AnimationAPP::LayerKind::Raster);
-  ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
-
-  const AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
-  EXPECT_EQ(raster.layer_id, layer->id);
+  EXPECT_EQ(composition->active_layer_id, 0u);
+  EXPECT_TRUE(composition->layers.empty());
+  EXPECT_TRUE(composition->raster_layers.empty());
+  EXPECT_EQ(composition->fps_num, source.compositions[0].fps_num);
+  EXPECT_EQ(composition->fps_den, source.compositions[0].fps_den);
+  EXPECT_EQ(composition->bg_rgba, source.compositions[0].bg_rgba);
   EXPECT_EQ(decoded.compositions[0].render_revision, source.compositions[0].render_revision);
   EXPECT_EQ(decoded.compositions[0].structure_revision, source.compositions[0].structure_revision);
-  EXPECT_EQ(layer->transform_revision, source.compositions[0].layers[0].transform_revision);
-  EXPECT_EQ(layer->content_revision, source.compositions[0].layers[0].content_revision);
-  EXPECT_EQ(layer->mask_stack_revision, source.compositions[0].layers[0].mask_stack_revision);
 }
 
 TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
@@ -197,7 +175,13 @@ TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet)
       AnimationAPP::create_composition(document, params);
   ASSERT_NE(detached, nullptr);
   EXPECT_NE(detached->id, document.default_composition_id);
+  EXPECT_EQ(detached->active_layer_id, 0u);
+  EXPECT_TRUE(detached->layers.empty());
+  EXPECT_TRUE(detached->raster_layers.empty());
+  EXPECT_EQ(detached->fps_num, params.fps_num);
+  EXPECT_EQ(detached->fps_den, params.fps_den);
   EXPECT_EQ(AnimationAPP::find_default_composition(document)->id, 1u);
+  EXPECT_EQ(document.active_composition_id, 1u);
 
   ASSERT_TRUE(AnimationAPP::set_default_composition(document, detached->id));
   EXPECT_EQ(AnimationAPP::find_default_composition(document)->id, detached->id);
@@ -238,6 +222,11 @@ TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame)
       AnimationAPP::make_default_project_document();
   AnimationAPP::Composition* composition = AnimationAPP::find_default_composition(document);
   ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::RasterExposureMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster = composition->raster_layers[0];
   raster.exposure_mode = AnimationAPP::RasterExposureMode::DuplicateOnCreate;
 
@@ -245,7 +234,7 @@ TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame)
   ASSERT_TRUE(AnimationAPP::ensure_raster_payload_for_edit(
       document,
       composition->id,
-      document.active_layer_id,
+      composition->active_layer_id,
       AnimationAPP::FrameTime{4},
       &payload_id));
   EXPECT_EQ(payload_id, 1u);
@@ -318,6 +307,13 @@ TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {
   AnimationAPP::Composition* composition =
       AnimationAPP::find_default_composition(document);
   ASSERT_NE(composition, nullptr);
+  ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
+
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::RasterExposureMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
   ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
 
   AnimationAPP::RasterLayer orphan;

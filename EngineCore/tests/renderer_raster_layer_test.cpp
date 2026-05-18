@@ -36,19 +36,40 @@ AnimationAPP::RasterLayer make_raster_payload(
 
 }  // namespace
 
-TEST(RendererRasterLayerTest, DefaultProjectResolvesActiveEditableRasterLayer) {
+TEST(RendererRasterLayerTest, DefaultProjectHasNoEditableRasterLayer) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
-
-  AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
-      document,
-      document.active_composition_id,
-      document.active_layer_id);
-  ASSERT_NE(raster, nullptr);
 
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
+  EXPECT_EQ(composition->active_layer_id, 0u);
+
+  EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
+                document,
+                document.active_composition_id,
+                composition->active_layer_id),
+            nullptr);
+}
+
+TEST(RendererRasterLayerTest, CreatedRasterLayerResolvesActiveEditableRasterLayer) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  ASSERT_NE(AnimationAPP::create_raster_layer(
+                document,
+                composition->id,
+                AnimationAPP::RasterExposureMode::HoldUntilNext),
+            nullptr);
+
+  AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
+      document,
+      document.active_composition_id,
+      composition->active_layer_id);
+  ASSERT_NE(raster, nullptr);
+
   EXPECT_EQ(raster->width, composition->width);
   EXPECT_EQ(raster->height, composition->height);
 }
@@ -56,12 +77,15 @@ TEST(RendererRasterLayerTest, DefaultProjectResolvesActiveEditableRasterLayer) {
 TEST(RendererRasterLayerTest, InvalidActiveLayerDoesNotFallbackToAnotherRasterLayer) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
-  document.active_layer_id = 9999u;
+  AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+      document, document.active_composition_id);
+  ASSERT_NE(composition, nullptr);
+  composition->active_layer_id = 9999u;
 
   EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
                 document,
                 document.active_composition_id,
-                document.active_layer_id),
+                composition->active_layer_id),
             nullptr);
 }
 
@@ -71,15 +95,20 @@ TEST(RendererRasterLayerTest, HiddenRasterLayerIsNotEditable) {
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
+  ASSERT_NE(AnimationAPP::create_raster_layer(
+                document,
+                composition->id,
+                AnimationAPP::RasterExposureMode::HoldUntilNext),
+            nullptr);
   AnimationAPP::Layer* active_layer =
-      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+      AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
   ASSERT_NE(active_layer, nullptr);
 
   active_layer->visible = false;
   EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
                 document,
                 document.active_composition_id,
-                document.active_layer_id),
+                composition->active_layer_id),
             nullptr);
 }
 
@@ -89,8 +118,13 @@ TEST(RendererRasterLayerTest, NonRasterActiveLayerIsNotEditable) {
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
+  ASSERT_NE(AnimationAPP::create_raster_layer(
+                document,
+                composition->id,
+                AnimationAPP::RasterExposureMode::HoldUntilNext),
+            nullptr);
   AnimationAPP::Layer* active_layer =
-      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+      AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
   ASSERT_NE(active_layer, nullptr);
 
   active_layer->kind = static_cast<AnimationAPP::LayerKind>(255u);
@@ -99,7 +133,7 @@ TEST(RendererRasterLayerTest, NonRasterActiveLayerIsNotEditable) {
   EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
                 document,
                 document.active_composition_id,
-                document.active_layer_id),
+                composition->active_layer_id),
             nullptr);
 }
 
@@ -109,6 +143,11 @@ TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) 
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
+  ASSERT_NE(AnimationAPP::create_raster_layer(
+                document,
+                composition->id,
+                AnimationAPP::RasterExposureMode::HoldUntilNext),
+            nullptr);
 
   const std::uint32_t second_layer_id = 2u;
   const std::uint32_t second_raster_layer_index =
@@ -118,11 +157,11 @@ TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) 
   composition->raster_layers.push_back(
       make_raster_payload(second_layer_id, 640u, 360u, 0u));
 
-  document.active_layer_id = second_layer_id;
+  composition->active_layer_id = second_layer_id;
   AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
       document,
       document.active_composition_id,
-      document.active_layer_id);
+      composition->active_layer_id);
   ASSERT_NE(raster, nullptr);
   EXPECT_EQ(raster->layer_id, second_layer_id);
   EXPECT_EQ(raster->width, 640u);
@@ -135,8 +174,13 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
+  ASSERT_NE(AnimationAPP::create_raster_layer(
+                document,
+                composition->id,
+                AnimationAPP::RasterExposureMode::HoldUntilNext),
+            nullptr);
   AnimationAPP::Layer* layer =
-      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+      AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
   ASSERT_NE(layer, nullptr);
   ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
@@ -152,7 +196,7 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
   AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
       document,
       document.active_composition_id,
-      document.active_layer_id);
+      composition->active_layer_id);
   ASSERT_NE(raster, nullptr);
   EXPECT_EQ(raster, &canonical);
   EXPECT_EQ(raster->width, composition->width);
@@ -173,8 +217,13 @@ TEST(RendererRasterLayerTest, ExplicitBlankExposureIsNotEditable) {
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
+  ASSERT_NE(AnimationAPP::create_raster_layer(
+                document,
+                composition->id,
+                AnimationAPP::RasterExposureMode::HoldUntilNext),
+            nullptr);
   AnimationAPP::Layer* layer =
-      AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+      AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
   ASSERT_NE(layer, nullptr);
   ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
@@ -189,6 +238,6 @@ TEST(RendererRasterLayerTest, ExplicitBlankExposureIsNotEditable) {
   EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
                 document,
                 document.active_composition_id,
-                document.active_layer_id),
+                composition->active_layer_id),
             nullptr);
 }

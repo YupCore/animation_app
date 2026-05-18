@@ -77,6 +77,15 @@ bool write_collect_layer(
     return true;
 }
 
+bool read_unexpected_layer(
+    void*,
+    std::uint32_t,
+    std::uint32_t,
+    std::uint32_t,
+    AnimationAPP::ImageRgba8*) {
+    return false;
+}
+
 std::filesystem::path unique_test_path(const char* stem) {
     const auto temp_dir = std::filesystem::temp_directory_path();
     const auto unique = std::to_string(
@@ -142,8 +151,13 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
         source_document, source_document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
-        *composition, source_document.active_layer_id);
+        *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
     AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
@@ -189,7 +203,12 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
         loaded_document.settings.duration_frames,
         source_document.settings.duration_frames);
     ASSERT_EQ(loaded_document.active_composition_id, source_document.active_composition_id);
-    ASSERT_EQ(loaded_document.active_layer_id, source_document.active_layer_id);
+    const AnimationAPP::Composition* loaded_composition =
+        AnimationAPP::find_composition_by_id(
+            loaded_document,
+            loaded_document.active_composition_id);
+    ASSERT_NE(loaded_composition, nullptr);
+    ASSERT_EQ(loaded_composition->active_layer_id, composition->active_layer_id);
 
     ASSERT_EQ(sink_context.payloads.size(), 1u);
     const auto& restored = sink_context.payloads[0];
@@ -210,14 +229,67 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     std::filesystem::remove(file_path, ec);
 }
 
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    const AnimationAPP::Composition* source_root =
+        AnimationAPP::find_default_composition(source_document);
+    ASSERT_NE(source_root, nullptr);
+    ASSERT_TRUE(source_root->layers.empty());
+    ASSERT_TRUE(source_root->raster_layers.empty());
+    ASSERT_EQ(source_root->active_layer_id, 0u);
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_rgba8 = read_unexpected_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_empty_root_roundtrip");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    ASSERT_TRUE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+
+    ASSERT_TRUE(sink_context.payloads.empty());
+    ASSERT_EQ(loaded_document.default_composition_id, 1u);
+    ASSERT_EQ(loaded_document.active_composition_id, 1u);
+    const AnimationAPP::Composition* loaded_root =
+        AnimationAPP::find_default_composition(loaded_document);
+    ASSERT_NE(loaded_root, nullptr);
+    EXPECT_TRUE(loaded_root->layers.empty());
+    EXPECT_TRUE(loaded_root->raster_layers.empty());
+    EXPECT_EQ(loaded_root->active_layer_id, 0u);
+    EXPECT_EQ(loaded_root->fps_num, source_root->fps_num);
+    EXPECT_EQ(loaded_root->fps_den, source_root->fps_den);
+    EXPECT_EQ(loaded_root->bg_rgba, source_root->bg_rgba);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
 TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
         source_document, source_document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
-        *composition, source_document.active_layer_id);
+        *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
@@ -288,8 +360,13 @@ TEST(ProjectIoTest, SaveRejectsOrphanRasterLayerMetadata) {
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
         source_document, source_document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
-        *composition, source_document.active_layer_id);
+        *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     AnimationAPP::RasterLayer orphan;
@@ -347,8 +424,13 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
         source_document, source_document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
-        *composition, source_document.active_layer_id);
+        *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
     AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
@@ -396,8 +478,13 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     AnimationAPP::Composition* root = AnimationAPP::find_default_composition(
         source_document);
     ASSERT_NE(root, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  root->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* raster_layer = AnimationAPP::find_layer_by_id(
-        *root, source_document.active_layer_id);
+        *root, root->active_layer_id);
     ASSERT_NE(raster_layer, nullptr);
 
     AnimationAPP::CompositionCreateParams params;
@@ -422,7 +509,7 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     ASSERT_NE(root, nullptr);
     raster_layer = AnimationAPP::find_layer_by_id(
         *root,
-        source_document.active_layer_id);
+        root->active_layer_id);
     ASSERT_NE(raster_layer, nullptr);
 
     SourceContext source_context;

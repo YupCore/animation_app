@@ -42,8 +42,12 @@ struct Composition {
   std::uint32_t id = 0u;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
+  std::uint32_t fps_num = 60u;
+  std::uint32_t fps_den = 1u;
   std::uint32_t duration_frames = 1u;
+  std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
   FrameTime active_frame;
+  std::uint32_t active_layer_id = 0u;
   OnionSkinSettings onion_skin;
   std::uint64_t render_revision = 0u;
   std::uint64_t structure_revision = 0u;
@@ -68,8 +72,12 @@ struct Composition {
         self.id,
         self.width,
         self.height,
+        self.fps_num,
+        self.fps_den,
         self.duration_frames,
+        self.bg_rgba,
         self.active_frame.frame_index,
+        self.active_layer_id,
         self.onion_skin,
         self.render_revision,
         self.structure_revision,

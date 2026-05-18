@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 3u;
+constexpr std::uint32_t kProjectFileVersion = 4u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -79,12 +79,10 @@ bool document_has_valid_active_ids(const ProjectDocument& document) {
         active_composition->active_frame.frame_index >= static_cast<std::int64_t>(active_composition->duration_frames)) {
         return false;
     }
-    for (const Layer& layer : active_composition->layers) {
-        if (layer.id == document.active_layer_id) {
-            return true;
-        }
+    if (active_composition->active_layer_id == 0u) {
+        return true;
     }
-    return false;
+    return find_layer_by_id(*active_composition, active_composition->active_layer_id) != nullptr;
 }
 
 bool find_raster_dimensions(
@@ -147,11 +145,18 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
         if (composition.width == 0u || composition.height == 0u) {
             return false;
         }
+        if (composition.fps_num == 0u || composition.fps_den == 0u) {
+            return false;
+        }
         if (composition.duration_frames == 0u) {
             return false;
         }
         if (composition.active_frame.frame_index < 0 ||
             composition.active_frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
+            return false;
+        }
+        if (composition.active_layer_id != 0u &&
+            !find_layer_by_id(composition, composition.active_layer_id)) {
             return false;
         }
         for (const Layer& layer : composition.layers) {

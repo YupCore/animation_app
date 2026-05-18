@@ -3,6 +3,7 @@
 #include "project/composition.h"
 #include "project/project_settings.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -19,22 +20,23 @@ struct ProjectDocument {
   std::vector<Composition> compositions;
   std::uint32_t default_composition_id = 0u;
   std::uint32_t active_composition_id = 0u;
-  std::uint32_t active_layer_id = 0u;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
     archive(self.settings,
             self.compositions,
             self.default_composition_id,
-            self.active_composition_id,
-            self.active_layer_id);
+            self.active_composition_id);
   }
 };
 
 struct CompositionCreateParams {
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
+  std::uint32_t fps_num = 60u;
+  std::uint32_t fps_den = 1u;
   std::uint32_t duration_frames = 1u;
+  std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
 };
 
 ProjectDocument make_project_document(const ProjectSettings& settings);

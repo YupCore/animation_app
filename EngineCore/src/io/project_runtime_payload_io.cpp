@@ -271,13 +271,20 @@ bool import_png_to_active_paint_payload(
         return false;
     }
 
+    Composition* active_composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+    if (!active_composition) {
+        return false;
+    }
+
     Composition* composition = nullptr;
     Layer* layer = nullptr;
     RasterLayer* raster = nullptr;
     if (!find_raster_payload(
             document,
             document.active_composition_id,
-            document.active_layer_id,
+            active_composition->active_layer_id,
             active_payload_id,
             &composition,
             &layer,

@@ -2522,11 +2522,20 @@ TEST_F(WglOpenGLFixture, CompositionRendererFailsOnMissingVisibleRuntime) {
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
         document.active_composition_id,
-        document.active_layer_id,
+        composition->active_layer_id,
         0u,
         0u,
     });
@@ -2559,9 +2568,14 @@ TEST_F(WglOpenGLFixture, CompositionRendererSkipsInvisibleLayersWithoutRuntime) 
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     layer->visible = false;
 
@@ -2585,9 +2599,14 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     composition->width = kSize;
@@ -2621,7 +2640,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
     runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -2681,7 +2700,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     composition->width = kSize;
@@ -2780,7 +2799,7 @@ TEST_F(WglOpenGLFixture, SameCompositionCanRenderToTwoViewportOutputsAtDifferent
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     composition->width = kSize;
@@ -3294,7 +3313,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     composition->width = kSize;
@@ -3328,7 +3347,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -3353,7 +3372,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
 
     runtime_states[0].paint_runtime = make_canvas(0u, 255u, 0u);
-    cache.invalidateLayer(document.active_composition_id, document.active_layer_id);
+    cache.invalidateLayer(document.active_composition_id, composition->active_layer_id);
 
     cache.beginFrameTick();
     ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
@@ -3381,7 +3400,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     composition->width = kSize;
@@ -3415,7 +3434,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
     runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -3487,7 +3506,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_EQ(layer->raster_layer_index, 0u);
 
@@ -3539,9 +3558,9 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     runtime_states[2].paint_runtime = make_canvas(0u, 0u, 255u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 1u, 1u});
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 2u, 2u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 1u, 1u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 2u, 2u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -3581,7 +3600,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_EQ(layer->raster_layer_index, 0u);
 
@@ -3637,9 +3656,9 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     runtime_states[2].paint_runtime = make_canvas(255u, 255u, 255u); // next frame
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 1u, 1u});
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 2u, 2u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 1u, 1u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 2u, 2u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -3683,7 +3702,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_EQ(layer->raster_layer_index, 0u);
 
@@ -3729,8 +3748,8 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     runtime_states[1].paint_runtime = make_canvas(0u, 255u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 1u, 1u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 1u, 1u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -3778,7 +3797,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_EQ(layer->raster_layer_index, 0u);
 
@@ -3828,8 +3847,8 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     runtime_states[1].paint_runtime = make_canvas(0u, 0u, 0u, 0u);   // transparent current
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 0u, 0u});
-    bindings.push_back({document.active_composition_id, document.active_layer_id, 1u, 1u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
+    bindings.push_back({document.active_composition_id, composition->active_layer_id, 1u, 1u});
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -3941,7 +3960,7 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
         document.active_composition_id,
-        document.active_layer_id,
+        composition->active_layer_id,
         0u,
         0u,
     });
@@ -4398,6 +4417,11 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
             source_document,
             source_document.active_composition_id);
     ASSERT_NE(source_composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  source_composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     source_composition->width = static_cast<std::uint32_t>(kWidth);
     source_composition->height = static_cast<std::uint32_t>(kHeight);
     ASSERT_EQ(source_composition->layers.size(), 1u);
@@ -4437,7 +4461,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     std::vector<AnimationAPP::RasterLayerBinding> source_bindings;
     source_bindings.push_back(AnimationAPP::RasterLayerBinding{
         source_document.active_composition_id,
-        source_document.active_layer_id,
+        source_composition->active_layer_id,
         0u,
         0u,
     });
@@ -4521,6 +4545,11 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     EXPECT_EQ(loaded_document.settings.width, static_cast<std::uint32_t>(kWidth));
     EXPECT_EQ(loaded_document.settings.height, static_cast<std::uint32_t>(kHeight));
     ASSERT_EQ(loaded_payloads.size(), 1u);
+    const AnimationAPP::Composition* loaded_composition =
+        AnimationAPP::find_composition_by_id(
+            loaded_document,
+            loaded_document.active_composition_id);
+    ASSERT_NE(loaded_composition, nullptr);
 
     auto restored_canvas = std::make_unique<AnimationAPP::Canvas>();
     const AnimationAPP::ImageRgba8& restored_image = std::get<3>(loaded_payloads[0]);
@@ -4539,7 +4568,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     std::vector<AnimationAPP::RasterLayerBinding> loaded_bindings;
     loaded_bindings.push_back(AnimationAPP::RasterLayerBinding{
         loaded_document.active_composition_id,
-        loaded_document.active_layer_id,
+        loaded_composition->active_layer_id,
         0u,
         0u,
     });
@@ -5300,7 +5329,7 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
@@ -5375,7 +5404,7 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
-        document.active_layer_id);
+        composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 

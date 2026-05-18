@@ -172,9 +172,9 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     ASSERT_NE(before_comp, nullptr);
     ASSERT_NE(after_comp, nullptr);
     const AnimationAPP::Layer* before_layer =
-        AnimationAPP::find_layer_by_id(*before_comp, before_data.document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*before_comp, before_comp->active_layer_id);
     const AnimationAPP::Layer* after_layer =
-        AnimationAPP::find_layer_by_id(*after_comp, after_data.document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*after_comp, after_comp->active_layer_id);
     ASSERT_NE(before_layer, nullptr);
     ASSERT_NE(after_layer, nullptr);
     EXPECT_GT(after_layer->render_revision, before_layer->render_revision);
@@ -242,9 +242,9 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     ASSERT_NE(before_comp, nullptr);
     ASSERT_NE(after_comp, nullptr);
     const AnimationAPP::Layer* before_layer =
-        AnimationAPP::find_layer_by_id(*before_comp, before_data.document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*before_comp, before_comp->active_layer_id);
     const AnimationAPP::Layer* after_layer =
-        AnimationAPP::find_layer_by_id(*after_comp, after_data.document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*after_comp, after_comp->active_layer_id);
     ASSERT_NE(before_layer, nullptr);
     ASSERT_NE(after_layer, nullptr);
     EXPECT_EQ(after_layer->render_revision, before_layer->render_revision);

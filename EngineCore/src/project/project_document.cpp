@@ -11,12 +11,13 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kRootCompositionId = 1u;
-constexpr std::uint32_t kFirstLayerId = 1u;
 constexpr std::uint32_t kFirstPayloadId = 0u;
 
 bool composition_params_valid(const CompositionCreateParams& params) {
   return params.width > 0u &&
          params.height > 0u &&
+         params.fps_num > 0u &&
+         params.fps_den > 0u &&
          params.duration_frames > 0u;
 }
 
@@ -111,7 +112,10 @@ ProjectDocument make_project_document(const ProjectSettings& settings) {
   CompositionCreateParams params;
   params.width = settings.width;
   params.height = settings.height;
+  params.fps_num = settings.fps_num;
+  params.fps_den = settings.fps_den;
   params.duration_frames = settings.duration_frames;
+  params.bg_rgba = settings.bg_rgba;
   if (!composition_params_valid(params)) {
     return document;
   }
@@ -120,45 +124,18 @@ ProjectDocument make_project_document(const ProjectSettings& settings) {
   composition.id = kRootCompositionId;
   composition.width = params.width;
   composition.height = params.height;
+  composition.fps_num = params.fps_num;
+  composition.fps_den = params.fps_den;
   composition.duration_frames = params.duration_frames;
+  composition.bg_rgba = params.bg_rgba;
   composition.active_frame.frame_index = 0;
+  composition.active_layer_id = 0u;
   composition.render_revision = 1u;
   composition.structure_revision = 1u;
-
-  Layer layer;
-  layer.id = kFirstLayerId;
-  layer.name = "Raster 1";
-  layer.kind = LayerKind::Raster;
-  layer.visible = true;
-  layer.opacity = 1.0f;
-  layer.frame_range.start_frame = 0;
-  layer.frame_range.end_frame_exclusive =
-      static_cast<std::int64_t>(params.duration_frames);
-  layer.raster_layer_index = 0u;
-  layer.source_composition_id = 0u;
-  layer.transform.anchor = {
-      static_cast<float>(composition.width) * 0.5f,
-      static_cast<float>(composition.height) * 0.5f};
-  layer.render_revision = 1u;
-  layer.transform_revision = 1u;
-  layer.content_revision = 1u;
-  layer.mask_stack_revision = 1u;
-
-  RasterLayer raster_layer;
-  raster_layer.layer_id = kFirstLayerId;
-  raster_layer.width = composition.width;
-  raster_layer.height = composition.height;
-  raster_layer.exposure_mode = RasterExposureMode::HoldUntilNext;
-  raster_layer.payload_token = 1u;
-  raster_layer.exposures.push_back({0, kFirstPayloadId});
-
-  composition.layers.push_back(layer);
-  composition.raster_layers.push_back(raster_layer);
 
   document.compositions.push_back(composition);
   document.default_composition_id = kRootCompositionId;
   document.active_composition_id = kRootCompositionId;
-  document.active_layer_id = kFirstLayerId;
   return document;
 }
 
@@ -331,8 +308,12 @@ Composition* create_composition(
   composition.id = next_composition_id(document);
   composition.width = params.width;
   composition.height = params.height;
+  composition.fps_num = params.fps_num;
+  composition.fps_den = params.fps_den;
   composition.duration_frames = params.duration_frames;
+  composition.bg_rgba = params.bg_rgba;
   composition.active_frame.frame_index = 0;
+  composition.active_layer_id = 0u;
   composition.render_revision = 1u;
   composition.structure_revision = 1u;
   document.compositions.push_back(composition);
@@ -385,11 +366,11 @@ Layer* create_raster_layer(
   raster_layer.exposure_mode = exposure_mode;
   raster_layer.payload_token = 1u;
   raster_layer.exposures.push_back(
-      {composition->active_frame.frame_index,
-       next_raster_payload_id(document, composition_id, layer_id)});
+      {composition->active_frame.frame_index, kFirstPayloadId});
 
   composition->layers.push_back(layer);
   composition->raster_layers.push_back(raster_layer);
+  composition->active_layer_id = layer_id;
   ++composition->render_revision;
   ++composition->structure_revision;
   return &composition->layers.back();

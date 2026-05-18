@@ -11,8 +11,13 @@ TEST(OnionSkinTest, FindRasterExposureReturnsExactFrameOnly) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
@@ -38,8 +43,13 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
@@ -53,7 +63,7 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
         AnimationAPP::find_editable_raster_layer(
             document,
             document.active_composition_id,
-            document.active_layer_id);
+            composition->active_layer_id);
     ASSERT_NE(resolved, nullptr);
     EXPECT_EQ(resolved->layer_id, layer->id);
 
@@ -62,7 +72,7 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
         AnimationAPP::find_editable_raster_layer(
             document,
             document.active_composition_id,
-            document.active_layer_id),
+            composition->active_layer_id),
         nullptr);
 }
 
@@ -73,8 +83,13 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+              nullptr);
     AnimationAPP::Layer* layer =
-        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+        AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
     AnimationAPP::RasterLayer& raster =
