@@ -41,6 +41,34 @@ struct LayerRenderSourceResult {
     std::vector<std::uint32_t> next_onion_payloads;
 };
 
+class RecursionStackScope {
+public:
+    RecursionStackScope(
+        std::vector<std::uint32_t>& stack,
+        std::uint32_t composition_id)
+        : m_stack(stack) {
+        if (std::find(m_stack.begin(), m_stack.end(), composition_id) != m_stack.end()) {
+            return;
+        }
+        m_stack.push_back(composition_id);
+        m_pushed = true;
+    }
+
+    ~RecursionStackScope() {
+        if (m_pushed) {
+            m_stack.pop_back();
+        }
+    }
+
+    bool pushed() const {
+        return m_pushed;
+    }
+
+private:
+    std::vector<std::uint32_t>& m_stack;
+    bool m_pushed = false;
+};
+
 std::uint32_t float_bits(float value) {
     std::uint32_t bits = 0u;
     static_assert(sizeof(bits) == sizeof(value), "float bit cast requires 32-bit float");
@@ -52,8 +80,20 @@ std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
     return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
 }
 
-std::uint64_t build_layer_stack_revision(const Composition& composition) {
+std::uint64_t build_layer_stack_revision(
+    const ProjectDocument& document,
+    const Composition& composition,
+    FrameTime frame,
+    std::vector<std::uint32_t>& recursion_stack) {
     std::uint64_t hash = 1469598103934665603ull;
+    if (std::find(
+            recursion_stack.begin(),
+            recursion_stack.end(),
+            composition.id) != recursion_stack.end()) {
+        return hash_combine(hash, 0xffffffffffffffffull);
+    }
+    recursion_stack.push_back(composition.id);
+
     hash = hash_combine(hash, static_cast<std::uint64_t>(composition.layers.size()));
     hash = hash_combine(hash, composition.structure_revision);
     for (const Layer& layer : composition.layers) {
@@ -78,6 +118,22 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
         hash = hash_combine(hash, layer.mask_stack_revision);
         hash = hash_combine(hash, layer.effect_stack.revision);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.effect_stack.effects.size()));
+        if (layer.kind == LayerKind::Composition) {
+            hash = hash_combine(hash, layer.source_composition_id);
+            hash = hash_combine(hash, static_cast<std::uint64_t>(frame.frame_index));
+            const Composition* source =
+                find_composition_by_id(document, layer.source_composition_id);
+            if (source) {
+                hash = hash_combine(hash, source->render_revision);
+                hash = hash_combine(
+                    hash,
+                    build_layer_stack_revision(
+                        document,
+                        *source,
+                        frame,
+                        recursion_stack));
+            }
+        }
         for (const Effect& effect : layer.effect_stack.effects) {
             hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
             hash = hash_combine(hash, effect.enabled ? 1u : 0u);
@@ -100,6 +156,7 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
             hash = hash_combine(hash, exposure.payload_id);
         }
     }
+    recursion_stack.pop_back();
     return hash;
 }
 
@@ -280,6 +337,21 @@ bool ensure_effect_chain_targets(
            ensure_framebuffer_target(*effect_scratch, "LayerEffectScratch", desc);
 }
 
+Framebuffer* ensure_depth_framebuffer(
+    std::vector<Framebuffer>& targets,
+    std::size_t depth,
+    const char* label,
+    const FramebufferDesc& desc) {
+    if (depth >= targets.size()) {
+        targets.resize(depth + 1u);
+    }
+    Framebuffer& target = targets[depth];
+    if (!ensure_framebuffer_target(target, label, desc)) {
+        return nullptr;
+    }
+    return &target;
+}
+
 bool execute_layer_effect_chain(
     EffectPass* effect_pass,
     const Layer& layer,
@@ -449,10 +521,16 @@ bool CompositionRenderer::initialize() {
 
 void CompositionRenderer::shutdown() {
     m_output.destroy();
-    m_composite_scratch.destroy();
+    for (Framebuffer& target : m_composite_scratch_by_depth) {
+        target.destroy();
+    }
+    m_composite_scratch_by_depth.clear();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
-    m_composition_layer_output.destroy();
+    for (Framebuffer& target : m_composition_layer_output_by_depth) {
+        target.destroy();
+    }
+    m_composition_layer_output_by_depth.clear();
     m_current_output = nullptr;
 }
 
@@ -491,6 +569,9 @@ bool CompositionRenderer::renderComposition(
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - failed to ensure output size");
         return false;
     }
+    const std::size_t scratch_depth_count = document.compositions.size() + 1u;
+    m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             document,
@@ -542,7 +623,12 @@ bool CompositionRenderer::renderWithCache(
     key.output_height = composition->height;
     key.quality_tier = request.quality_tier;
     key.composition_revision = composition->render_revision;
-    key.layer_stack_revision = build_layer_stack_revision(*composition);
+    std::vector<std::uint32_t> revision_stack;
+    key.layer_stack_revision = build_layer_stack_revision(
+        *request.document,
+        *composition,
+        request.frame,
+        revision_stack);
     key.onion_skin_revision = build_onion_skin_revision(composition->onion_skin);
 
     Framebuffer* cached = cache->find(key);
@@ -563,6 +649,9 @@ bool CompositionRenderer::renderWithCache(
             *request.runtime_lookup);
     }
 
+    const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
+    m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             *request.document,
@@ -596,6 +685,9 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         return false;
     }
     std::vector<std::uint32_t> recursion_stack;
+    const std::size_t scratch_depth_count = document.compositions.size() + 1u;
+    m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     return renderCompositionToTarget(
         document,
         *composition,
@@ -631,16 +723,14 @@ bool CompositionRenderer::renderCompositionToTarget(
         frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
         return false;
     }
-    if (std::find(
-            recursion_stack.begin(),
-            recursion_stack.end(),
-            composition.id) != recursion_stack.end()) {
+    RecursionStackScope recursion_scope(recursion_stack, composition.id);
+    if (!recursion_scope.pushed()) {
         ENGINE_LOG_ERROR(
             "CompositionRenderer::renderComposition - recursive composition reference at %u",
             composition.id);
         return false;
     }
-    recursion_stack.push_back(composition.id);
+    const std::size_t render_depth = recursion_stack.size() - 1u;
 
     const auto& bg = document.settings.bg_rgba;
     if (render_debug_enabled()) {
@@ -662,14 +752,16 @@ bool CompositionRenderer::renderCompositionToTarget(
     m_layer_composite_pass->beginCompositionTarget(
         output_target,
         glm::vec4(bg[0], bg[1], bg[2], bg[3]));
-    if (!ensure_framebuffer_target(
-            m_composite_scratch,
+    Framebuffer* composite_scratch = ensure_depth_framebuffer(
+            m_composite_scratch_by_depth,
+            render_depth,
             "CompositionStraightScratch",
-            make_linear_canvas_desc(output_target.getWidth(), output_target.getHeight()))) {
+            make_linear_canvas_desc(output_target.getWidth(), output_target.getHeight()));
+    if (!composite_scratch) {
         return false;
     }
     Framebuffer* current_target = &output_target;
-    Framebuffer* next_target = &m_composite_scratch;
+    Framebuffer* next_target = composite_scratch;
     bool has_composited_layer = false;
 
     const std::size_t layer_count =
@@ -704,12 +796,14 @@ bool CompositionRenderer::renderCompositionToTarget(
             if (!layer.frame_range.contains(frame)) {
                 continue;
             }
-            if (!ensure_framebuffer_target(
-                    m_composition_layer_output,
+            Framebuffer* composition_layer_output = ensure_depth_framebuffer(
+                    m_composition_layer_output_by_depth,
+                    recursion_stack.size(),
                     "CompositionLayerOutput",
                     make_composition_output_desc(
                         static_cast<int>(source_composition->width),
-                        static_cast<int>(source_composition->height)))) {
+                        static_cast<int>(source_composition->height)));
+            if (!composition_layer_output) {
                 return false;
             }
             const Framebuffer* child_output = nullptr;
@@ -718,7 +812,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     *source_composition,
                     runtime_lookup,
                     frame,
-                    m_composition_layer_output,
+                    *composition_layer_output,
                     source_composition->layers.size(),
                     false,
                     true,
@@ -1000,7 +1094,6 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
-    recursion_stack.pop_back();
     return true;
 }
 

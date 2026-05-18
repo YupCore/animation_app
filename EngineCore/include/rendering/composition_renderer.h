@@ -70,10 +70,10 @@ private:
     OnionSkinPass* m_onion_skin_pass = nullptr;
     EffectPass* m_effect_pass = nullptr;
     Framebuffer m_output;
-    Framebuffer m_composite_scratch;
+    std::vector<Framebuffer> m_composite_scratch_by_depth;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
-    Framebuffer m_composition_layer_output;
+    std::vector<Framebuffer> m_composition_layer_output_by_depth;
     const Framebuffer* m_current_output = nullptr;
 };
 

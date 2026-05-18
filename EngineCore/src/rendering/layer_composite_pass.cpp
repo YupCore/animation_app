@@ -170,6 +170,7 @@ bool LayerCompositePass::compositeRasterLayer(
     glUniform4f(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
 
     gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
+    gl_pass::bindTexture2D(gl_pass::kScratchTextureUnit, source_texture_id);
 
     m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayer draw");
@@ -258,6 +259,7 @@ bool LayerCompositePass::compositeRasterLayerOverColor(
         destination_color.a);
 
     gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
+    gl_pass::bindTexture2D(gl_pass::kScratchTextureUnit, source_texture_id);
 
     m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayerOverColor draw");
