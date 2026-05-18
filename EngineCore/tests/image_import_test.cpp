@@ -145,6 +145,12 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     settings.duration_frames = 48u;
     settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
     ASSERT_TRUE(renderer.createProject(settings));
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::RasterExposureMode::HoldUntilNext,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
 
     const std::filesystem::path before_project = unique_path("phase11_import_before", ".aapp");
     const std::filesystem::path after_project = unique_path("phase11_import_after", ".aapp");
@@ -214,6 +220,12 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     settings.duration_frames = 48u;
     settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
     ASSERT_TRUE(renderer.createProject(settings));
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::RasterExposureMode::HoldUntilNext,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
 
     const std::filesystem::path before_project = unique_path("phase11_import_fail_before", ".aapp");
     const std::filesystem::path after_project = unique_path("phase11_import_fail_after", ".aapp");

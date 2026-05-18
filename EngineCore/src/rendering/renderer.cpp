@@ -68,12 +68,8 @@ namespace AnimationAPP
         if (!m_hasActiveProject) {
             return RenderFrameResult::kUnchanged;
         }
-        if (!ensureActivePaintLayerRuntime()) {
-            ENGINE_LOG_ERROR("Renderer::render - active raster runtime unavailable");
-            return RenderFrameResult::kFailed;
-        }
         PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
-        if (!active_canvas || !active_canvas->isValid()) {
+        if (active_canvas && !active_canvas->isValid()) {
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
             return RenderFrameResult::kFailed;
         }
@@ -96,10 +92,10 @@ namespace AnimationAPP
                 m_paintEditSession.isDrawing() ? 1 : 0,
                 m_paintEditSession.penDown() ? 1 : 0,
                 m_frameDirty ? 1 : 0,
-                active_canvas->getWidth(),
-                active_canvas->getHeight(),
-                active_canvas->isDrawing() ? 1 : 0,
-                active_canvas->getDisplayTextureID());
+                active_canvas ? active_canvas->getWidth() : 0,
+                active_canvas ? active_canvas->getHeight() : 0,
+                active_canvas && active_canvas->isDrawing() ? 1 : 0,
+                active_canvas ? active_canvas->getDisplayTextureID() : 0u);
             render_debug_log_gl_errors("Renderer::render begin");
         }
 
@@ -109,14 +105,19 @@ namespace AnimationAPP
         m_frameTimerStarted = true;
 
         // Advance canvas compositing (brush strokes → FBO ping-pong)
-        const PaintLayerUpdateResult paint_update = active_canvas->update();
+        PaintLayerUpdateResult paint_update;
+        if (active_canvas) {
+            paint_update = active_canvas->update();
+        }
         if (render_debug_enabled()) {
             render_debug_log_gl_errors("Renderer::render after PaintLayerRuntime::update");
-            render_debug_log_texture_summary(
-                "active canvas after update",
-                active_canvas->getDisplayTextureID(),
-                active_canvas->getWidth(),
-                active_canvas->getHeight());
+            if (active_canvas) {
+                render_debug_log_texture_summary(
+                    "active canvas after update",
+                    active_canvas->getDisplayTextureID(),
+                    active_canvas->getWidth(),
+                    active_canvas->getHeight());
+            }
         }
 
         const bool should_present =
@@ -253,9 +254,6 @@ namespace AnimationAPP
         }
         if (!m_hasActiveProject) {
             return RenderFrameResult::kUnchanged;
-        }
-        if (!ensureActivePaintLayerRuntime()) {
-            return RenderFrameResult::kFailed;
         }
         const bool frame_changed =
             !viewport->has_rendered_frame ||
@@ -519,14 +517,10 @@ namespace AnimationAPP
             return false;
         }
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
-        if (!active_canvas) {
-            return false;
-        }
-
         return m_frameDirty ||
                m_strokeInputDirty ||
                m_brushPreviewDirty ||
-               active_canvas->needsContinuousRendering();
+               (active_canvas && active_canvas->needsContinuousRendering());
     }
 
     void Renderer::requestFrame()
@@ -1109,10 +1103,14 @@ namespace AnimationAPP
             return false;
         }
 
-        Layer* active_layer =
-            find_layer_by_id(*composition, composition->active_layer_id);
-        if (!active_layer || active_layer->kind != LayerKind::Raster) {
-            active_layer = nullptr;
+        Layer* active_layer = nullptr;
+        if (composition->active_layer_id != 0u) {
+            active_layer = find_layer_by_id(*composition, composition->active_layer_id);
+            if (!active_layer || active_layer->kind != LayerKind::Raster) {
+                active_layer = nullptr;
+            }
+        }
+        if (!active_layer) {
             for (Layer& layer : composition->layers) {
                 if (layer.kind == LayerKind::Raster) {
                     active_layer = &layer;
@@ -1120,15 +1118,12 @@ namespace AnimationAPP
                 }
             }
         }
-        if (!active_layer) {
-            return false;
-        }
         const std::uint32_t previous_composition_id =
             m_projectDocument.active_composition_id;
         m_projectDocument.active_composition_id = composition_id;
         const std::uint32_t previous_layer_id = composition->active_layer_id;
-        composition->active_layer_id = active_layer->id;
-        if (!ensureActivePaintLayerRuntime()) {
+        composition->active_layer_id = active_layer ? active_layer->id : 0u;
+        if (composition->active_layer_id != 0u && !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;
@@ -1149,11 +1144,13 @@ namespace AnimationAPP
         Composition* composition = find_composition_by_id(
             m_projectDocument,
             composition_id);
-        Layer* layer = composition
+        Layer* layer = (composition && layer_id != 0u)
             ? find_layer_by_id(*composition, layer_id)
             : nullptr;
-        if (!m_hasActiveProject || !composition || !layer ||
-            layer->kind != LayerKind::Raster) {
+        if (!m_hasActiveProject || !composition) {
+            return false;
+        }
+        if (layer_id != 0u && (!layer || layer->kind != LayerKind::Raster)) {
             return false;
         }
 
@@ -1163,7 +1160,7 @@ namespace AnimationAPP
         m_projectDocument.active_composition_id = composition_id;
         composition->active_layer_id = layer_id;
 
-        if (!ensureActivePaintLayerRuntime()) {
+        if (layer_id != 0u && !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;
@@ -1187,6 +1184,14 @@ namespace AnimationAPP
         }
         if (!composition->set_active_frame(frame)) {
             return false;
+        }
+        if (composition->active_layer_id == 0u) {
+            m_paintEditSession.reset();
+            m_hasBrushPreviewEvent = false;
+            m_brushPreviewDirty = false;
+            m_viewportOverlay.clearBrushTipPreview();
+            requestFrame();
+            return true;
         }
         Layer* active_layer = find_layer_by_id(
             *composition,
@@ -1453,12 +1458,16 @@ namespace AnimationAPP
             m_brushPreviewDirty = false;
             m_viewportOverlay.clearBrushTipPreview();
         }
-        if (!ensureActivePaintLayerRuntime()) {
-            return false;
-        }
 
         PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
-        if (!active_runtime || !active_runtime->isValid()) {
+        if (!active_runtime) {
+            m_paintEditSession.reset();
+            m_hasBrushPreviewEvent = false;
+            m_brushPreviewDirty = false;
+            m_viewportOverlay.clearBrushTipPreview();
+            return true;
+        }
+        if (!active_runtime->isValid()) {
             return false;
         }
 

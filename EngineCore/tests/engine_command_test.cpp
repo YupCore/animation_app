@@ -154,6 +154,27 @@ bool EngineCommandFixture::s_context_ready = false;
 TEST_F(EngineCommandFixture, BrushSettingsCommandsUseActivePaintRuntime) {
     create_engine();
 
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
     EngineResponse initial = engine_post_command(
         m_handle,
         ENGINE_COMMAND_BRUSH_SETTINGS_GET,
@@ -207,6 +228,46 @@ TEST_F(EngineCommandFixture, BrushSettingsCommandsUseActivePaintRuntime) {
     EXPECT_FLOAT_EQ(decoded.color.y, 0.5f);
     EXPECT_FLOAT_EQ(decoded.color.z, 0.75f);
     EXPECT_FLOAT_EQ(decoded.color.w, 1.0f);
+}
+
+TEST_F(EngineCommandFixture, BrushSettingsCommandsReportNoActiveRasterLayer) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineResponse get_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_GET,
+        nullptr,
+        0u);
+    EXPECT_EQ(get_response.statusCode, -2);
+    ASSERT_NE(engine_last_error(), nullptr);
+    EXPECT_NE(
+        std::string(engine_last_error()).find("active brush settings are unavailable"),
+        std::string::npos);
+
+    AnimationAPP::BrushSettings settings;
+    settings.name = "No Runtime Brush";
+    std::vector<std::uint8_t> payload;
+    std::string error;
+    ASSERT_TRUE(encode_payload(settings, &payload, &error)) << error;
+
+    EngineResponse set_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_SET,
+        payload.data(),
+        payload.size());
+    EXPECT_EQ(set_response.statusCode, 1);
+    ASSERT_NE(engine_last_error(), nullptr);
+    EXPECT_NE(
+        std::string(engine_last_error()).find("failed to apply brush settings"),
+        std::string::npos);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {
@@ -441,6 +502,61 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
         << (engine_last_error() ? engine_last_error() : "");
 }
 
+TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 16u;
+    composition_params.height = 16u;
+    composition_params.duration_frames = 12u;
+
+    std::uint32_t empty_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &empty_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(empty_composition_id, 0u);
+
+    ASSERT_EQ(
+        engine_set_active_composition(m_handle, empty_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_active_layer(m_handle, empty_composition_id, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 8.0f;
+    pointer.y = 8.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 9.0f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+}
+
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_engine();
 
@@ -451,6 +567,19 @@ TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_params.duration_frames = 24u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
 
     std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
     ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
@@ -493,6 +622,19 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     create_params.duration_frames = 24u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
 
     std::vector<std::uint8_t> initial_pixels(32u * 32u * 4u, 0u);
     ASSERT_EQ(engine_render_frame(m_handle, 0u, initial_pixels.data(), 0).rendered, 1);
@@ -583,6 +725,19 @@ TEST_F(EngineCommandFixture, ProjectResolutionChangeLeavesRasterPayloadSizeUntou
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
     auto* renderer = static_cast<AnimationAPP::Renderer*>(m_handle);
     AnimationAPP::PaintLayerRuntime* runtime =
         renderer->getActivePaintLayerRuntime();
@@ -619,6 +774,27 @@ TEST_F(EngineCommandFixture, ProjectResolutionChangeLeavesRasterPayloadSizeUntou
 
 TEST_F(EngineCommandFixture, ProjectSettingsSizeUpdatePreservesActivePaintRuntime) {
     create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
 
     EngineResponse initial = engine_post_command(
         m_handle,

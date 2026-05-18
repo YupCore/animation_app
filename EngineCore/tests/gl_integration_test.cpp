@@ -2698,6 +2698,10 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
         composition->active_layer_id);
@@ -2797,6 +2801,10 @@ TEST_F(WglOpenGLFixture, SameCompositionCanRenderToTwoViewportOutputsAtDifferent
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
         composition->active_layer_id);
@@ -2900,13 +2908,13 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
     constexpr int kSize = 8;
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::CompositionCreateParams detached_params;
+    detached_params.width = static_cast<std::uint32_t>(kSize);
+    detached_params.height = static_cast<std::uint32_t>(kSize);
+    detached_params.duration_frames = 6u;
     AnimationAPP::Composition* detached = AnimationAPP::create_composition(
         document,
-        AnimationAPP::CompositionCreateParams{
-            static_cast<std::uint32_t>(kSize),
-            static_cast<std::uint32_t>(kSize),
-            6u,
-        });
+        detached_params);
     ASSERT_NE(detached, nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
         document,
@@ -2990,8 +2998,6 @@ TEST_F(WglOpenGLFixture, CompositionLayerRendersChildPixels) {
     root->height = kSize;
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
-    ASSERT_FALSE(root->layers.empty());
-    root->layers[0].visible = false;
 
     AnimationAPP::Composition* child = AnimationAPP::create_composition(
         document,
@@ -3056,8 +3062,6 @@ TEST_F(WglOpenGLFixture, NestedCompositionLayerRendersGrandchildPixels) {
     root->height = kSize;
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
-    ASSERT_FALSE(root->layers.empty());
-    root->layers[0].visible = false;
 
     AnimationAPP::Composition* child = AnimationAPP::create_composition(
         document,
@@ -3133,8 +3137,6 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     root->height = kRootHeight;
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
-    ASSERT_FALSE(root->layers.empty());
-    root->layers[0].visible = false;
 
     AnimationAPP::Composition* red_comp = AnimationAPP::create_composition(
         document,
@@ -3224,8 +3226,6 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     root->height = kSize;
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
-    ASSERT_FALSE(root->layers.empty());
-    root->layers[0].visible = false;
 
     AnimationAPP::Composition* child = AnimationAPP::create_composition(
         document,
@@ -3311,6 +3311,10 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
         composition->active_layer_id);
@@ -3398,6 +3402,10 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
         composition->active_layer_id);
@@ -3505,6 +3513,10 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     AnimationAPP::Composition* composition =
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
@@ -3599,6 +3611,10 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     AnimationAPP::Composition* composition =
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
@@ -3701,6 +3717,10 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     AnimationAPP::Composition* composition =
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
@@ -3796,6 +3816,10 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     AnimationAPP::Composition* composition =
         AnimationAPP::find_composition_by_id(document, document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
@@ -3946,6 +3970,10 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     ASSERT_NE(composition, nullptr);
     composition->width = kSize;
     composition->height = kSize;
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     ASSERT_EQ(composition->layers.size(), 1u);
     ASSERT_EQ(composition->raster_layers.size(), 1u);
     composition->raster_layers[0].width = kSize;
@@ -5105,6 +5133,12 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     settings.duration_frames = 48u;
     settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
     ASSERT_TRUE(renderer.createProject(settings));
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::RasterExposureMode::HoldUntilNext,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
 
     AnimationAPP::ImageRgba8 image;
     image.width = kSize;
@@ -5183,7 +5217,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     std::filesystem::remove(import_png, ec);
 }
 
-TEST_F(WglOpenGLFixture, NewProjectBackgroundShowsThroughBlankRasterLayer) {
+TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
     }
@@ -5250,6 +5284,12 @@ TEST_F(WglOpenGLFixture, ProjectResizeInputMissesOutsideActiveRasterLayer) {
     settings.duration_frames = 48u;
     settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
     ASSERT_TRUE(renderer.createProject(settings));
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::RasterExposureMode::HoldUntilNext,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
 
     settings.width = kProjectWidth;
     ASSERT_TRUE(renderer.updateProjectSettings(settings));
@@ -5327,6 +5367,10 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
         composition->active_layer_id);
@@ -5402,6 +5446,10 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::RasterExposureMode::HoldUntilNext), nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition,
         composition->active_layer_id);

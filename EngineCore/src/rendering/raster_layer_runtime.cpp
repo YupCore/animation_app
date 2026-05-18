@@ -298,6 +298,9 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
     if (!active_composition) {
         return false;
     }
+    if (active_composition->active_layer_id == 0u) {
+        return true;
+    }
 
     RasterLayer* active_raster = find_editable_raster_layer(
         document,

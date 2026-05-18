@@ -1140,8 +1140,8 @@ EngineStatus engine_set_active_layer(
         SetLastError("engine_set_active_layer: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_set_active_layer: invalid composition or layer id");
+    if (composition_id == 0u) {
+        SetLastError("engine_set_active_layer: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
