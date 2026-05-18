@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace AnimationAPP {
 
@@ -58,7 +59,8 @@ private:
         std::size_t layer_end_exclusive,
         bool include_onion_skin,
         bool preserve_output_target,
-        const Framebuffer** out_final_output);
+        const Framebuffer** out_final_output,
+        std::vector<std::uint32_t>& recursion_stack);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     OnionSkinPass* m_onion_skin_pass = nullptr;
@@ -67,6 +69,7 @@ private:
     Framebuffer m_composite_scratch;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
+    Framebuffer m_composition_layer_output;
     const Framebuffer* m_current_output = nullptr;
 };
 

@@ -19,6 +19,7 @@ TEST(OnionSkinTest, FindRasterExposureReturnsExactFrameOnly) {
     AnimationAPP::RasterLayer& raster =
         composition->raster_layers[layer->payload_index];
     ASSERT_FALSE(raster.exposures.empty());
+    raster.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
 
     const AnimationAPP::RasterLayer::RasterFrameExposure* frame0 =
         AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{0});
@@ -42,17 +43,10 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
     ASSERT_NE(layer, nullptr);
     ASSERT_LT(layer->payload_index, composition->raster_layers.size());
 
-    AnimationAPP::RasterLayer additional;
-    additional.layer_id = layer->id;
-    additional.width = composition->width;
-    additional.height = composition->height;
-    const std::uint32_t additional_index =
-        static_cast<std::uint32_t>(composition->raster_layers.size());
-    composition->raster_layers.push_back(additional);
-
     AnimationAPP::RasterLayer& canonical =
         composition->raster_layers[layer->payload_index];
-    canonical.exposures.push_back({2, additional_index});
+    canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
+    canonical.exposures.push_back({2, 1u});
 
     ASSERT_TRUE(composition->set_active_frame(AnimationAPP::FrameTime{2}));
     AnimationAPP::RasterLayer* resolved =
@@ -72,5 +66,38 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
         nullptr);
 }
 
-} // namespace
+TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
+    AnimationAPP::ProjectDocument document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer =
+        AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
 
+    AnimationAPP::RasterLayer& raster =
+        composition->raster_layers[layer->payload_index];
+    raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
+    raster.exposures.clear();
+    raster.exposures.push_back({0, 7u});
+    raster.exposures.push_back({3, 9u});
+
+    std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+        raster,
+        AnimationAPP::FrameTime{2},
+        raster.exposure_mode,
+        &payload_id));
+    EXPECT_EQ(payload_id, 7u);
+
+    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+        raster,
+        AnimationAPP::FrameTime{3},
+        raster.exposure_mode,
+        &payload_id));
+    EXPECT_EQ(payload_id, 9u);
+}
+
+} // namespace

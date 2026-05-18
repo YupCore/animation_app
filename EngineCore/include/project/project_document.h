@@ -17,6 +17,7 @@ struct ProjectDocument {
 
   ProjectSettings settings;
   std::vector<Composition> compositions;
+  std::uint32_t default_composition_id = 0u;
   std::uint32_t active_composition_id = 0u;
   std::uint32_t active_layer_id = 0u;
 
@@ -24,21 +25,72 @@ struct ProjectDocument {
   static void serialize(Archive& archive, Self& self) {
     archive(self.settings,
             self.compositions,
+            self.default_composition_id,
             self.active_composition_id,
             self.active_layer_id);
   }
 };
 
+struct CompositionCreateParams {
+  std::uint32_t width = 0u;
+  std::uint32_t height = 0u;
+  std::uint32_t duration_frames = 1u;
+};
+
+ProjectDocument make_project_document(const ProjectSettings& settings);
 ProjectDocument make_default_project_document();
 Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id);
 const Composition* find_composition_by_id(
     const ProjectDocument& document,
     std::uint32_t id);
+Composition* find_default_composition(ProjectDocument& document);
+const Composition* find_default_composition(const ProjectDocument& document);
 Layer* find_layer_by_id(Composition& composition, std::uint32_t id);
 const Layer* find_layer_by_id(const Composition& composition, std::uint32_t id);
+RasterLayer* find_raster_layer_by_layer_id(
+    Composition& composition,
+    std::uint32_t layer_id);
+const RasterLayer* find_raster_layer_by_layer_id(
+    const Composition& composition,
+    std::uint32_t layer_id);
 RasterLayer* find_editable_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id);
+std::uint32_t next_composition_id(const ProjectDocument& document);
+std::uint32_t next_layer_id(const Composition& composition);
+std::uint32_t next_raster_payload_id(
+    const ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id);
+Composition* create_composition(
+    ProjectDocument& document,
+    const CompositionCreateParams& params);
+bool set_default_composition(
+    ProjectDocument& document,
+    std::uint32_t composition_id);
+Layer* create_raster_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    RasterExposureMode exposure_mode);
+Layer* create_composition_layer(
+    ProjectDocument& document,
+    std::uint32_t parent_composition_id,
+    std::uint32_t source_composition_id);
+bool composition_reference_would_cycle(
+    const ProjectDocument& document,
+    std::uint32_t parent_composition_id,
+    std::uint32_t source_composition_id);
+bool resolve_raster_payload_for_frame(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    RasterExposureMode exposure_mode,
+    std::uint32_t* out_payload_id);
+bool ensure_raster_payload_for_edit(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame,
+    std::uint32_t* out_payload_id);
 
 }  // namespace AnimationAPP

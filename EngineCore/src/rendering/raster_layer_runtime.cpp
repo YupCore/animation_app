@@ -63,7 +63,7 @@ bool ensure_runtime_dimensions(
 
 } // namespace
 
-bool resolve_active_raster_payload_index(
+bool resolve_active_raster_payload_id(
     const ProjectDocument& document,
     std::uint32_t* out_payload_index) {
     if (!out_payload_index) {
@@ -88,19 +88,18 @@ bool resolve_active_raster_payload_index(
         canonical.height == 0u) {
         return false;
     }
-    const RasterLayer::RasterFrameExposure* exposure =
-        find_raster_exposure(canonical, composition->active_frame);
-    if (!exposure) {
+    std::uint32_t payload_id = kInvalidRasterPayloadId;
+    if (!resolve_raster_payload_for_frame(
+            canonical,
+            composition->active_frame,
+            canonical.exposure_mode,
+            &payload_id)) {
         return false;
     }
-    if (exposure->raster_payload_index >= composition->raster_layers.size()) {
+    if (payload_id == kInvalidRasterPayloadId) {
         return false;
     }
-    const RasterLayer& raster = composition->raster_layers[exposure->raster_payload_index];
-    if (raster.layer_id != layer->id || raster.width == 0u || raster.height == 0u) {
-        return false;
-    }
-    *out_payload_index = exposure->raster_payload_index;
+    *out_payload_index = payload_id;
     return true;
 }
 
@@ -112,14 +111,16 @@ std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
                 continue;
             }
             std::vector<std::uint32_t> payload_indices;
-            payload_indices.push_back(layer.payload_index);
             const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
             for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
+                if (exposure.payload_id == kInvalidRasterPayloadId) {
+                    continue;
+                }
                 if (std::find(
                         payload_indices.begin(),
                         payload_indices.end(),
-                        exposure.raster_payload_index) == payload_indices.end()) {
-                    payload_indices.push_back(exposure.raster_payload_index);
+                        exposure.payload_id) == payload_indices.end()) {
+                    payload_indices.push_back(exposure.payload_id);
                 }
             }
             count += payload_indices.size();
@@ -221,29 +222,22 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
 
             const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
             std::vector<std::uint32_t> payload_indices;
-            payload_indices.push_back(layer.payload_index);
             for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                if (exposure.raster_payload_index >= composition.raster_layers.size()) {
-                    ENGINE_LOG_ERROR(
-                        "RasterLayerRuntimeTable::rebuild - exposure payload out of range (composition=%u layer=%u payload=%u)",
-                        composition.id,
-                        layer.id,
-                        exposure.raster_payload_index);
-                    return false;
+                if (exposure.payload_id == kInvalidRasterPayloadId) {
+                    continue;
                 }
                 if (std::find(
                         payload_indices.begin(),
                         payload_indices.end(),
-                        exposure.raster_payload_index) == payload_indices.end()) {
-                    payload_indices.push_back(exposure.raster_payload_index);
+                        exposure.payload_id) == payload_indices.end()) {
+                    payload_indices.push_back(exposure.payload_id);
                 }
             }
 
             for (const std::uint32_t payload_index : payload_indices) {
-                const RasterLayer& raster = composition.raster_layers[payload_index];
-                if (raster.layer_id != layer.id ||
-                    raster.width == 0u ||
-                    raster.height == 0u) {
+                if (canonical.layer_id != layer.id ||
+                    canonical.width == 0u ||
+                    canonical.height == 0u) {
                     ENGINE_LOG_ERROR(
                         "RasterLayerRuntimeTable::rebuild - invalid raster payload binding (composition=%u layer=%u payload=%u)",
                         composition.id,
@@ -260,8 +254,8 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                     runtime_state.height = old_state->height;
                     runtime_state.paint_runtime = std::move(old_state->paint_runtime);
                 } else {
-                    runtime_state.width = raster.width;
-                    runtime_state.height = raster.height;
+                    runtime_state.width = canonical.width;
+                    runtime_state.height = canonical.height;
                 }
 
                 const std::uint32_t runtime_index =
@@ -317,7 +311,7 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
     }
 
     std::uint32_t active_payload_index = 0u;
-    if (!resolve_active_raster_payload_index(document, &active_payload_index)) {
+    if (!resolve_active_raster_payload_id(document, &active_payload_index)) {
         ENGINE_LOG_ERROR("RasterLayerRuntimeTable::ensureActive - active frame exposure payload not found");
         return false;
     }
@@ -342,7 +336,7 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
 
 PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
     std::uint32_t active_payload_index = 0u;
-    if (!resolve_active_raster_payload_index(document, &active_payload_index)) {
+    if (!resolve_active_raster_payload_id(document, &active_payload_index)) {
         return nullptr;
     }
     const RasterLayerRuntimeKey key{
@@ -357,7 +351,7 @@ PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
 const PaintLayerRuntime* RasterLayerRuntimeTable::active(
     const ProjectDocument& document) const {
     std::uint32_t active_payload_index = 0u;
-    if (!resolve_active_raster_payload_index(document, &active_payload_index)) {
+    if (!resolve_active_raster_payload_id(document, &active_payload_index)) {
         return nullptr;
     }
     const RasterLayerRuntimeKey key{

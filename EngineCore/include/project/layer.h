@@ -24,6 +24,7 @@ enum class LayerKind : std::uint8_t {
   Shape = 4u,
   Adjustment = 5u,
   Audio = 6u,
+  Composition = 7u,
 };
 
 enum class PropertyDomain : std::uint8_t {
@@ -69,6 +70,7 @@ struct Layer {
   FrameRange frame_range;
   std::uint32_t payload_index =
       (std::numeric_limits<std::uint32_t>::max)();
+  std::uint32_t source_composition_id = 0u;
   std::uint64_t render_revision = 0u;
   std::uint64_t transform_revision = 0u;
   std::uint64_t content_revision = 0u;
@@ -88,6 +90,7 @@ struct Layer {
         self.transform,
         self.frame_range,
         self.payload_index,
+        self.source_composition_id,
         self.render_revision,
         self.transform_revision,
         self.content_revision,
@@ -101,6 +104,15 @@ struct Layer {
   }
 };
 
+constexpr std::uint32_t kInvalidRasterPayloadId =
+    (std::numeric_limits<std::uint32_t>::max)();
+
+enum class RasterExposureMode : std::uint8_t {
+  HoldUntilNext = 0u,
+  ExactFrame = 1u,
+  DuplicateOnCreate = 2u,
+};
+
 struct RasterLayer {
   friend zpp::serializer::access;
 
@@ -108,30 +120,36 @@ struct RasterLayer {
     friend zpp::serializer::access;
 
     std::int64_t frame_index = 0;
-    std::uint32_t raster_payload_index =
-        (std::numeric_limits<std::uint32_t>::max)();
+    std::uint32_t payload_id = kInvalidRasterPayloadId;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
-      archive(self.frame_index, self.raster_payload_index);
+      archive(self.frame_index, self.payload_id);
     }
   };
 
   std::uint32_t layer_id = 0u;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
+  RasterExposureMode exposure_mode = RasterExposureMode::HoldUntilNext;
   std::uint32_t payload_token =
       (std::numeric_limits<std::uint32_t>::max)();
   std::vector<RasterFrameExposure> exposures;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
+    std::uint8_t exposure_mode_value =
+        static_cast<std::uint8_t>(self.exposure_mode);
     archive(
         self.layer_id,
         self.width,
         self.height,
+        exposure_mode_value,
         self.payload_token,
         self.exposures);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.exposure_mode = static_cast<RasterExposureMode>(exposure_mode_value);
+    }
   }
 };
 

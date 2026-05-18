@@ -78,11 +78,21 @@ bool find_raster_payload(
     if (!layer || layer->kind != LayerKind::Raster) {
         return false;
     }
-    if (payload_index >= composition->raster_layers.size()) {
+    if (layer->payload_index >= composition->raster_layers.size()) {
         return false;
     }
-    RasterLayer* raster = &composition->raster_layers[payload_index];
+    RasterLayer* raster = &composition->raster_layers[layer->payload_index];
     if (raster->layer_id != layer->id || raster->width == 0u || raster->height == 0u) {
+        return false;
+    }
+    bool payload_found = false;
+    for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
+        if (exposure.payload_id == payload_index) {
+            payload_found = true;
+            break;
+        }
+    }
+    if (!payload_found) {
         return false;
     }
     if (out_composition) {
@@ -257,7 +267,7 @@ bool import_png_to_active_paint_payload(
     }
 
     std::uint32_t active_payload_index = 0u;
-    if (!resolve_active_raster_payload_index(document, &active_payload_index)) {
+    if (!resolve_active_raster_payload_id(document, &active_payload_index)) {
         return false;
     }
 
@@ -316,8 +326,8 @@ bool import_png_to_active_paint_payload(
         return false;
     }
 
-    if (active_payload_index < composition->raster_layers.size()) {
-        ++composition->raster_layers[active_payload_index].payload_token;
+    if (layer->payload_index < composition->raster_layers.size()) {
+        ++composition->raster_layers[layer->payload_index].payload_token;
     }
     ++layer->render_revision;
     ++layer->content_revision;

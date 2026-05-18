@@ -251,6 +251,11 @@ EngineStatus engine_resize(void* handle, int width, int height);
 void         engine_read_pixels(void* handle, void* dst, int stride);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
+EngineStatus engine_create_viewport(void* handle, uint32_t composition_id, int width, int height, uint32_t* out_viewport_id);
+EngineStatus engine_resize_viewport(void* handle, uint32_t viewport_id, int width, int height);
+EngineStatus engine_set_viewport_composition(void* handle, uint32_t viewport_id, uint32_t composition_id);
+EngineFrameInfo engine_render_viewport_frame(void* handle, uint32_t viewport_id, uint64_t frame_id, void* dst, int stride);
+EngineStatus engine_destroy_viewport(void* handle, uint32_t viewport_id);
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);

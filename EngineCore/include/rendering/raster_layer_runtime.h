@@ -107,7 +107,7 @@ private:
     std::vector<RasterLayerBinding> m_bindings;
 };
 
-bool resolve_active_raster_payload_index(
+bool resolve_active_raster_payload_id(
     const ProjectDocument& document,
     std::uint32_t* out_payload_index);
 

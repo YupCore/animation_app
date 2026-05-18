@@ -71,6 +71,7 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   EXPECT_GT(document.settings.duration_frames, 0u);
 
   ASSERT_EQ(document.compositions.size(), 1u);
+  EXPECT_EQ(document.default_composition_id, 1u);
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
@@ -132,6 +133,7 @@ TEST(EngineProjectDocumentTest, SerializationRoundTripPreservesPayloadContract) 
   EXPECT_EQ(decoded.settings.duration_frames, source.settings.duration_frames);
   ASSERT_EQ(decoded.compositions.size(), source.compositions.size());
   EXPECT_EQ(decoded.active_composition_id, source.active_composition_id);
+  EXPECT_EQ(decoded.default_composition_id, source.default_composition_id);
   EXPECT_EQ(decoded.active_layer_id, source.active_layer_id);
 
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -161,6 +163,7 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Shape), 4u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Adjustment), 5u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Audio), 6u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Composition), 7u);
 
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerTransform), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity), 1u);
@@ -180,4 +183,73 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(address.domain, AnimationAPP::PropertyDomain::LayerEffectParameter);
   EXPECT_EQ(address.slot_index, 2u);
   EXPECT_EQ(address.component_index, 3u);
+}
+
+TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+
+  AnimationAPP::CompositionCreateParams params;
+  params.width = 640u;
+  params.height = 360u;
+  params.duration_frames = 24u;
+  AnimationAPP::Composition* detached =
+      AnimationAPP::create_composition(document, params);
+  ASSERT_NE(detached, nullptr);
+  EXPECT_NE(detached->id, document.default_composition_id);
+  EXPECT_EQ(AnimationAPP::find_default_composition(document)->id, 1u);
+
+  ASSERT_TRUE(AnimationAPP::set_default_composition(document, detached->id));
+  EXPECT_EQ(AnimationAPP::find_default_composition(document)->id, detached->id);
+}
+
+TEST(EngineProjectDocumentTest, CompositionLayerRejectsCycles) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::CompositionCreateParams params;
+  params.width = 320u;
+  params.height = 240u;
+  params.duration_frames = 12u;
+  AnimationAPP::Composition* child =
+      AnimationAPP::create_composition(document, params);
+  ASSERT_NE(child, nullptr);
+
+  AnimationAPP::Layer* root_layer = AnimationAPP::create_composition_layer(
+      document,
+      document.default_composition_id,
+      child->id);
+  ASSERT_NE(root_layer, nullptr);
+  EXPECT_EQ(root_layer->kind, AnimationAPP::LayerKind::Composition);
+  EXPECT_EQ(root_layer->source_composition_id, child->id);
+
+  EXPECT_TRUE(AnimationAPP::composition_reference_would_cycle(
+      document,
+      child->id,
+      document.default_composition_id));
+  EXPECT_EQ(AnimationAPP::create_composition_layer(
+                document,
+                child->id,
+                document.default_composition_id),
+            nullptr);
+}
+
+TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::RasterLayer& raster = composition->raster_layers[0];
+  raster.exposure_mode = AnimationAPP::RasterExposureMode::DuplicateOnCreate;
+
+  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
+  ASSERT_TRUE(AnimationAPP::ensure_raster_payload_for_edit(
+      document,
+      composition->id,
+      document.active_layer_id,
+      AnimationAPP::FrameTime{4},
+      &payload_id));
+  EXPECT_EQ(payload_id, 1u);
+  ASSERT_EQ(raster.exposures.size(), 2u);
+  EXPECT_EQ(raster.exposures.back().frame_index, 4);
+  EXPECT_EQ(raster.exposures.back().payload_id, 1u);
 }

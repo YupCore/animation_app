@@ -9,6 +9,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace AnimationAPP {
@@ -17,6 +19,7 @@ namespace {
 
 enum class LayerRenderSourceKind : std::uint8_t {
     kPaintPayload = 0u,
+    kComposition = 1u,
 };
 
 struct LayerRenderSourceIdentity {
@@ -25,6 +28,7 @@ struct LayerRenderSourceIdentity {
     std::uint32_t layer_id = 0u;
     std::int64_t frame_index = 0;
     std::uint32_t payload_index = 0u;
+    std::uint32_t source_composition_id = 0u;
 };
 
 struct LayerRenderSourceResult {
@@ -67,6 +71,7 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.start_frame));
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.end_frame_exclusive));
         hash = hash_combine(hash, layer.payload_index);
+        hash = hash_combine(hash, layer.source_composition_id);
         hash = hash_combine(hash, layer.render_revision);
         hash = hash_combine(hash, layer.transform_revision);
         hash = hash_combine(hash, layer.content_revision);
@@ -87,7 +92,13 @@ std::uint64_t build_layer_stack_revision(const Composition& composition) {
         hash = hash_combine(hash, raster.layer_id);
         hash = hash_combine(hash, raster.width);
         hash = hash_combine(hash, raster.height);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.exposure_mode));
         hash = hash_combine(hash, raster.payload_token);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.exposures.size()));
+        for (const RasterLayer::RasterFrameExposure& exposure : raster.exposures) {
+            hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.frame_index));
+            hash = hash_combine(hash, exposure.payload_id);
+        }
     }
     return hash;
 }
@@ -133,22 +144,19 @@ bool resolve_payload_index_for_frame(
         return false;
     }
 
-    const RasterLayer::RasterFrameExposure* exposure =
-        find_raster_exposure(canonical, frame);
-    if (!exposure) {
+    std::uint32_t payload_id = kInvalidRasterPayloadId;
+    if (!resolve_raster_payload_for_frame(
+            canonical,
+            frame,
+            canonical.exposure_mode,
+            &payload_id)) {
         return false;
     }
-    if (exposure->raster_payload_index >= composition.raster_layers.size()) {
-        return false;
-    }
-
-    const RasterLayer& exposed =
-        composition.raster_layers[exposure->raster_payload_index];
-    if (exposed.layer_id != layer.id || exposed.width == 0u || exposed.height == 0u) {
+    if (payload_id == kInvalidRasterPayloadId) {
         return false;
     }
 
-    *out_payload_index = exposure->raster_payload_index;
+    *out_payload_index = payload_id;
     return true;
 }
 
@@ -223,7 +231,7 @@ bool resolve_layer_render_source(
     if (!buildLayerCompositeStateForPayload(
             layer,
             composition,
-            current_payload_index,
+            layer.payload_index,
             &state)) {
         return false;
     }
@@ -362,6 +370,68 @@ bool apply_adjustment_hook(
     return true;
 }
 
+bool build_composition_layer_composite_state(
+    const Layer& layer,
+    const Composition& parent,
+    const Composition& source,
+    LayerCompositeState* out_state) {
+    if (!out_state || layer.kind != LayerKind::Composition) {
+        return false;
+    }
+    if (source.width == 0u || source.height == 0u) {
+        return false;
+    }
+
+    out_state->layer_id = layer.id;
+    out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
+    out_state->source_width = source.width;
+    out_state->source_height = source.height;
+
+    glm::mat3 translation_to_position(1.0f);
+    translation_to_position[2][0] = layer.transform.position[0];
+    translation_to_position[2][1] = layer.transform.position[1];
+
+    glm::mat3 translation_to_center(1.0f);
+    translation_to_center[2][0] =
+        (static_cast<float>(parent.width) - static_cast<float>(source.width)) * 0.5f;
+    translation_to_center[2][1] =
+        (static_cast<float>(parent.height) - static_cast<float>(source.height)) * 0.5f;
+
+    glm::mat3 translation_to_anchor(1.0f);
+    translation_to_anchor[2][0] = layer.transform.anchor[0];
+    translation_to_anchor[2][1] = layer.transform.anchor[1];
+
+    const float c = std::cos(layer.transform.rotation_radians);
+    const float s = std::sin(layer.transform.rotation_radians);
+    glm::mat3 rotation(1.0f);
+    rotation[0][0] = c;
+    rotation[1][0] = -s;
+    rotation[0][1] = s;
+    rotation[1][1] = c;
+
+    glm::mat3 scale(1.0f);
+    scale[0][0] = layer.transform.scale[0];
+    scale[1][1] = layer.transform.scale[1];
+
+    glm::mat3 translation_from_anchor(1.0f);
+    translation_from_anchor[2][0] = -layer.transform.anchor[0];
+    translation_from_anchor[2][1] = -layer.transform.anchor[1];
+
+    const glm::mat3 layer_to_composition =
+        translation_to_center *
+        translation_to_position *
+        translation_to_anchor *
+        rotation *
+        scale *
+        translation_from_anchor;
+    const float determinant = glm::determinant(layer_to_composition);
+    if (std::abs(determinant) <= std::numeric_limits<float>::epsilon()) {
+        return false;
+    }
+    out_state->composition_to_layer = glm::inverse(layer_to_composition);
+    return true;
+}
+
 } // namespace
 
 CompositionRenderer::CompositionRenderer(
@@ -390,6 +460,7 @@ void CompositionRenderer::shutdown() {
     m_composite_scratch.destroy();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
+    m_composition_layer_output.destroy();
     m_current_output = nullptr;
 }
 
@@ -427,6 +498,7 @@ bool CompositionRenderer::renderComposition(
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - failed to ensure output size");
         return false;
     }
+    std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             document,
             *composition,
@@ -435,7 +507,8 @@ bool CompositionRenderer::renderComposition(
             composition->layers.size(),
             true,
             false,
-            &m_current_output)) {
+            &m_current_output,
+            recursion_stack)) {
         return false;
     }
     return true;
@@ -494,6 +567,7 @@ bool CompositionRenderer::renderWithCache(
             *request.runtime_lookup);
     }
 
+    std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             *request.document,
             *composition,
@@ -502,7 +576,8 @@ bool CompositionRenderer::renderWithCache(
             composition->layers.size(),
             true,
             true,
-            &m_current_output)) {
+            &m_current_output,
+            recursion_stack)) {
         return false;
     }
     cache->markFilled(key);
@@ -522,6 +597,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
             composition_id);
         return false;
     }
+    std::vector<std::uint32_t> recursion_stack;
     return renderCompositionToTarget(
         document,
         *composition,
@@ -530,7 +606,8 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         std::min(layer_end_exclusive, composition->layers.size()),
         false,
         true,
-        nullptr);
+        nullptr,
+        recursion_stack);
 }
 
 bool CompositionRenderer::renderCompositionToTarget(
@@ -541,13 +618,24 @@ bool CompositionRenderer::renderCompositionToTarget(
     std::size_t layer_end_exclusive,
     bool include_onion_skin,
     bool preserve_output_target,
-    const Framebuffer** out_final_output) {
+    const Framebuffer** out_final_output,
+    std::vector<std::uint32_t>& recursion_stack) {
     if (!m_layer_composite_pass || !m_onion_skin_pass) {
         return false;
     }
     if (!output_target.isValid()) {
         return false;
     }
+    if (std::find(
+            recursion_stack.begin(),
+            recursion_stack.end(),
+            composition.id) != recursion_stack.end()) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderComposition - recursive composition reference at %u",
+            composition.id);
+        return false;
+    }
+    recursion_stack.push_back(composition.id);
 
     const auto& bg = document.settings.bg_rgba;
     if (render_debug_enabled()) {
@@ -583,7 +671,10 @@ bool CompositionRenderer::renderCompositionToTarget(
         std::min(layer_end_exclusive, composition.layers.size());
     for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
-        if (!layer.visible || layer.opacity <= 0.0f || layer.kind != LayerKind::Raster) {
+        if (!layer.visible ||
+            layer.opacity <= 0.0f ||
+            (layer.kind != LayerKind::Raster &&
+             layer.kind != LayerKind::Composition)) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
                     "[render.debug] CompositionRenderer::render skip layer=%u visible=%d opacity=%.3f kind=%u",
@@ -591,6 +682,93 @@ bool CompositionRenderer::renderCompositionToTarget(
                     layer.visible ? 1 : 0,
                     layer.opacity,
                     static_cast<unsigned>(layer.kind));
+            }
+            continue;
+        }
+
+        if (layer.kind == LayerKind::Composition) {
+            const Composition* source_composition =
+                find_composition_by_id(document, layer.source_composition_id);
+            if (!source_composition) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - source composition %u not found for layer %u",
+                    layer.source_composition_id,
+                    layer.id);
+                return false;
+            }
+            if (!layer.frame_range.contains(composition.active_frame)) {
+                continue;
+            }
+            if (!ensure_framebuffer_target(
+                    m_composition_layer_output,
+                    "CompositionLayerOutput",
+                    make_composition_output_desc(
+                        static_cast<int>(source_composition->width),
+                        static_cast<int>(source_composition->height)))) {
+                return false;
+            }
+            const Framebuffer* child_output = nullptr;
+            if (!renderCompositionToTarget(
+                    document,
+                    *source_composition,
+                    runtime_lookup,
+                    m_composition_layer_output,
+                    source_composition->layers.size(),
+                    false,
+                    true,
+                    &child_output,
+                    recursion_stack)) {
+                return false;
+            }
+            if (!child_output || !child_output->isValid()) {
+                return false;
+            }
+
+            LayerCompositeState child_state;
+            if (!build_composition_layer_composite_state(
+                    layer,
+                    composition,
+                    *source_composition,
+                    &child_state)) {
+                return false;
+            }
+
+            const Framebuffer* effect_source = nullptr;
+            if (!execute_layer_effect_chain(
+                    m_effect_pass,
+                    layer,
+                    *child_output,
+                    &m_effect_output,
+                    &m_effect_scratch,
+                    &effect_source)) {
+                return false;
+            }
+            if (!effect_source || !effect_source->isValid()) {
+                return false;
+            }
+            const Texture2D* source_texture = effect_source->getColorTexture();
+            const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
+            if (layer_texture == 0u) {
+                return false;
+            }
+            if (!has_composited_layer) {
+                if (!m_layer_composite_pass->compositeRasterLayerOverColor(
+                        child_state,
+                        layer_texture,
+                        glm::vec4(bg[0], bg[1], bg[2], bg[3]),
+                        *current_target)) {
+                    return false;
+                }
+                has_composited_layer = true;
+            } else {
+                if (!m_layer_composite_pass->compositeRasterLayerStraight(
+                        child_state,
+                        layer_texture,
+                        *current_target,
+                        *next_target)) {
+                    return false;
+                }
+                std::swap(current_target, next_target);
             }
             continue;
         }
@@ -817,6 +995,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
+    recursion_stack.pop_back();
     return true;
 }
 

@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 2u;
+constexpr std::uint32_t kProjectFileVersion = 3u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -59,6 +59,9 @@ bool read_u32(
 }
 
 bool document_has_valid_active_ids(const ProjectDocument& document) {
+    if (!find_default_composition(document)) {
+        return false;
+    }
     const Composition* active_composition = nullptr;
     for (const Composition& composition : document.compositions) {
         if (composition.id == document.active_composition_id) {
@@ -99,18 +102,29 @@ bool find_raster_dimensions(
             if (layer.id != layer_id || layer.kind != LayerKind::Raster) {
                 continue;
             }
-            if (payload_index >= composition.raster_layers.size()) {
+            const RasterLayer* raster =
+                find_raster_layer_by_layer_id(composition, layer_id);
+            if (!raster) {
                 return false;
             }
-            const RasterLayer& raster = composition.raster_layers[payload_index];
-            if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+            if (raster->layer_id != layer.id || raster->width == 0u || raster->height == 0u) {
+                return false;
+            }
+            bool payload_found = false;
+            for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
+                if (exposure.payload_id == payload_index) {
+                    payload_found = true;
+                    break;
+                }
+            }
+            if (!payload_found) {
                 return false;
             }
             if (out_width) {
-                *out_width = raster.width;
+                *out_width = raster->width;
             }
             if (out_height) {
-                *out_height = raster.height;
+                *out_height = raster->height;
             }
             return true;
         }
@@ -145,6 +159,12 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
                 layer.frame_range.end_frame_exclusive > static_cast<std::int64_t>(composition.duration_frames)) {
                 return false;
             }
+            if (layer.kind == LayerKind::Composition) {
+                if (!find_composition_by_id(document, layer.source_composition_id)) {
+                    return false;
+                }
+                continue;
+            }
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
@@ -161,14 +181,6 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
             for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
                 if (exposure.frame_index < 0 ||
                     exposure.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
-                    return false;
-                }
-                if (exposure.raster_payload_index >= composition.raster_layers.size()) {
-                    return false;
-                }
-                const RasterLayer& raster =
-                    composition.raster_layers[exposure.raster_payload_index];
-                if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
                     return false;
                 }
             }
@@ -214,26 +226,24 @@ bool collect_raster_payload_refs(
             }
 
             std::vector<std::uint32_t> payload_indices;
-            payload_indices.push_back(layer.payload_index);
             for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                if (exposure.raster_payload_index >= composition.raster_layers.size()) {
-                    return false;
+                if (exposure.payload_id == kInvalidRasterPayloadId) {
+                    continue;
                 }
                 if (std::find(
                         payload_indices.begin(),
                         payload_indices.end(),
-                        exposure.raster_payload_index) == payload_indices.end()) {
-                    payload_indices.push_back(exposure.raster_payload_index);
+                        exposure.payload_id) == payload_indices.end()) {
+                    payload_indices.push_back(exposure.payload_id);
                 }
             }
 
             for (const std::uint32_t payload_index : payload_indices) {
-                const RasterLayer& raster = composition.raster_layers[payload_index];
-                if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+                if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
                     return false;
                 }
                 out_payloads->push_back(
-                    {composition.id, layer.id, payload_index, raster.width, raster.height});
+                    {composition.id, layer.id, payload_index, canonical.width, canonical.height});
             }
         }
     }

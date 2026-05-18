@@ -357,3 +357,83 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     std::error_code ec;
     std::filesystem::remove(file_path, ec);
 }
+
+TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLayer) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* root = AnimationAPP::find_default_composition(
+        source_document);
+    ASSERT_NE(root, nullptr);
+    AnimationAPP::Layer* raster_layer = AnimationAPP::find_layer_by_id(
+        *root, source_document.active_layer_id);
+    ASSERT_NE(raster_layer, nullptr);
+
+    AnimationAPP::CompositionCreateParams params;
+    params.width = 320u;
+    params.height = 180u;
+    params.duration_frames = 48u;
+    AnimationAPP::Composition* detached =
+        AnimationAPP::create_composition(source_document, params);
+    ASSERT_NE(detached, nullptr);
+    const std::uint32_t detached_id = detached->id;
+    root = AnimationAPP::find_default_composition(source_document);
+    ASSERT_NE(root, nullptr);
+    ASSERT_NE(AnimationAPP::create_composition_layer(
+                  source_document,
+                  root->id,
+                  detached_id),
+              nullptr);
+    ASSERT_TRUE(AnimationAPP::set_default_composition(
+        source_document,
+        detached_id));
+    root = AnimationAPP::find_composition_by_id(source_document, 1u);
+    ASSERT_NE(root, nullptr);
+    raster_layer = AnimationAPP::find_layer_by_id(
+        *root,
+        source_document.active_layer_id);
+    ASSERT_NE(raster_layer, nullptr);
+
+    SourceContext source_context;
+    source_context.composition_id = root->id;
+    source_context.layer_id = raster_layer->id;
+    source_context.payload_images.push_back({0u, make_test_image(1920, 1080)});
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_rgba8 = read_single_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_detached_comp_roundtrip");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    ASSERT_TRUE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+
+    EXPECT_EQ(loaded_document.default_composition_id, detached_id);
+    ASSERT_EQ(loaded_document.compositions.size(), 2u);
+    const AnimationAPP::Composition* loaded_root =
+        AnimationAPP::find_composition_by_id(loaded_document, root->id);
+    ASSERT_NE(loaded_root, nullptr);
+    bool found_composition_layer = false;
+    for (const AnimationAPP::Layer& layer : loaded_root->layers) {
+        if (layer.kind == AnimationAPP::LayerKind::Composition &&
+            layer.source_composition_id == detached_id) {
+            found_composition_layer = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(found_composition_layer);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}

@@ -45,6 +45,10 @@ namespace AnimationAPP
 
     void Renderer::shutdown()
     {
+        for (RenderViewport& viewport : m_renderViewports) {
+            viewport.output.destroy();
+        }
+        m_renderViewports.clear();
         m_rasterLayerRuntimes.shutdown();
         m_viewportOverlay.shutdown();
 
@@ -143,6 +147,180 @@ namespace AnimationAPP
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
         return RenderFrameResult::kRendered;
+    }
+
+    RenderViewport* Renderer::findRenderViewport(std::uint32_t viewport_id)
+    {
+        for (RenderViewport& viewport : m_renderViewports) {
+            if (viewport.id == viewport_id) {
+                return &viewport;
+            }
+        }
+        return nullptr;
+    }
+
+    const RenderViewport* Renderer::findRenderViewport(std::uint32_t viewport_id) const
+    {
+        for (const RenderViewport& viewport : m_renderViewports) {
+            if (viewport.id == viewport_id) {
+                return &viewport;
+            }
+        }
+        return nullptr;
+    }
+
+    std::uint32_t Renderer::createRenderViewport(
+        std::uint32_t composition_id,
+        int width,
+        int height)
+    {
+        if (width <= 0 || height <= 0) {
+            return 0u;
+        }
+        if (!find_composition_by_id(m_projectDocument, composition_id)) {
+            return 0u;
+        }
+        RenderViewport viewport;
+        viewport.id = m_nextRenderViewportId++;
+        if (viewport.id == 0u) {
+            viewport.id = m_nextRenderViewportId++;
+        }
+        viewport.composition_id = composition_id;
+        viewport.width = width;
+        viewport.height = height;
+        viewport.dirty = true;
+        if (!viewport.output.create(
+                "RenderViewportOutput",
+                make_output_rgba8_desc(width, height))) {
+            return 0u;
+        }
+        m_renderViewports.push_back(std::move(viewport));
+        return m_renderViewports.back().id;
+    }
+
+    bool Renderer::resizeRenderViewport(
+        std::uint32_t viewport_id,
+        int width,
+        int height)
+    {
+        RenderViewport* viewport = findRenderViewport(viewport_id);
+        if (!viewport || width <= 0 || height <= 0) {
+            return false;
+        }
+        if (viewport->width == width &&
+            viewport->height == height &&
+            viewport->output.isValid()) {
+            return true;
+        }
+        viewport->width = width;
+        viewport->height = height;
+        viewport->readback = ReadbackBuffer{};
+        viewport->dirty = true;
+        viewport->output.destroy();
+        return viewport->output.create(
+            "RenderViewportOutput",
+            make_output_rgba8_desc(width, height));
+    }
+
+    bool Renderer::setRenderViewportComposition(
+        std::uint32_t viewport_id,
+        std::uint32_t composition_id)
+    {
+        RenderViewport* viewport = findRenderViewport(viewport_id);
+        if (!viewport || !find_composition_by_id(m_projectDocument, composition_id)) {
+            return false;
+        }
+        if (viewport->composition_id == composition_id) {
+            return true;
+        }
+        viewport->composition_id = composition_id;
+        viewport->dirty = true;
+        return true;
+    }
+
+    RenderFrameResult Renderer::renderViewportFrame(
+        std::uint32_t viewport_id,
+        bool force_present)
+    {
+        RenderViewport* viewport = findRenderViewport(viewport_id);
+        if (!viewport || !viewport->output.isValid()) {
+            return RenderFrameResult::kFailed;
+        }
+        if (!m_hasActiveProject) {
+            return RenderFrameResult::kUnchanged;
+        }
+        if (!ensureActivePaintLayerRuntime()) {
+            return RenderFrameResult::kFailed;
+        }
+        const bool should_present =
+            force_present || viewport->dirty || m_frameDirty || m_strokeInputDirty;
+        if (!should_present) {
+            return RenderFrameResult::kUnchanged;
+        }
+
+        m_frameCache.beginFrameTick();
+        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        CompositionRenderRequest request;
+        request.document = &m_projectDocument;
+        request.composition_id = viewport->composition_id;
+        request.runtime_lookup = &lookup;
+        request.quality_tier = 0u;
+        if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
+            return RenderFrameResult::kFailed;
+        }
+        const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
+        if (!composition_output) {
+            return RenderFrameResult::kFailed;
+        }
+        if (!m_presentPass.presentToOutput(*composition_output, viewport->output)) {
+            return RenderFrameResult::kFailed;
+        }
+        viewport->dirty = false;
+        Framebuffer::bindDefault();
+        return RenderFrameResult::kRendered;
+    }
+
+    void Renderer::readViewportPixels(
+        std::uint32_t viewport_id,
+        void* dst,
+        int stride)
+    {
+        RenderViewport* viewport = findRenderViewport(viewport_id);
+        if (!viewport) {
+            return;
+        }
+        readFramebufferPixels(viewport->output, viewport->readback, dst, stride);
+    }
+
+    bool Renderer::getRenderViewportSize(
+        std::uint32_t viewport_id,
+        int* out_width,
+        int* out_height) const
+    {
+        const RenderViewport* viewport = findRenderViewport(viewport_id);
+        if (!viewport) {
+            return false;
+        }
+        if (out_width) {
+            *out_width = viewport->width;
+        }
+        if (out_height) {
+            *out_height = viewport->height;
+        }
+        return true;
+    }
+
+    bool Renderer::destroyRenderViewport(std::uint32_t viewport_id)
+    {
+        for (auto it = m_renderViewports.begin(); it != m_renderViewports.end(); ++it) {
+            if (it->id != viewport_id) {
+                continue;
+            }
+            it->output.destroy();
+            m_renderViewports.erase(it);
+            return true;
+        }
+        return false;
     }
 
     bool Renderer::hasActiveProject() const
@@ -275,11 +453,20 @@ namespace AnimationAPP
 
     void Renderer::readPixels(void* dst, int stride)
     {
-        if (!dst || !m_renderFBO.isValid()) return;
+        readFramebufferPixels(m_renderFBO, m_readbackBuffer, dst, stride);
+    }
 
-        const int w = m_viewportWidth;
-        const int h = m_viewportHeight;
-        if (w <= 0 || h <= 0) return;
+    bool Renderer::readFramebufferPixels(
+        Framebuffer& framebuffer,
+        ReadbackBuffer& readback,
+        void* dst,
+        int stride)
+    {
+        if (!dst || !framebuffer.isValid()) return false;
+
+        const int w = framebuffer.getWidth();
+        const int h = framebuffer.getHeight();
+        if (w <= 0 || h <= 0) return false;
 
         const int rowBytes = (stride > 0) ? stride : w * 4;
 
@@ -287,7 +474,7 @@ namespace AnimationAPP
         // rows from the output FBO, use packed GL rows, then repack only when
         // the caller stride is wider than width * 4. No render pass relies on
         // this GL_READ_FRAMEBUFFER or pack-alignment state after return.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO.getID());
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer.getID());
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
         if (rowBytes == w * 4) {
@@ -295,23 +482,24 @@ namespace AnimationAPP
             glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
         } else {
             // Non-packed stride path: one packed readback, then repack rows.
-            if (!m_readbackBuffer.ensure_size(w, h, 4)) {
+            if (!readback.ensure_size(w, h, 4)) {
                 glPixelStorei(GL_PACK_ALIGNMENT, 4);
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-                return;
+                return false;
             }
-            std::uint8_t* scratch = m_readbackBuffer.data();
+            std::uint8_t* scratch = readback.data();
             if (!scratch) {
                 glPixelStorei(GL_PACK_ALIGNMENT, 4);
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-                return;
+                return false;
             }
             glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
-            m_readbackBuffer.copy_to(dst, w, h, 4, rowBytes);
+            readback.copy_to(dst, w, h, 4, rowBytes);
         }
 
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return true;
     }
 
     bool Renderer::needsContinuousRendering() const
@@ -333,13 +521,16 @@ namespace AnimationAPP
     void Renderer::requestFrame()
     {
         m_frameDirty = true;
+        for (RenderViewport& viewport : m_renderViewports) {
+            viewport.dirty = true;
+        }
     }
 
     void Renderer::invalidateActiveCompositionFrameCache()
     {
         Composition* composition = find_composition_by_id(
             m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectDocument.default_composition_id);
         if (!composition) {
             m_frameCache.invalidateAll();
             return;
@@ -359,7 +550,7 @@ namespace AnimationAPP
                 m_renderFBO.getID(),
                 m_renderFBO.getWidth(),
                 m_renderFBO.getHeight(),
-                m_projectDocument.active_composition_id,
+                m_projectDocument.default_composition_id,
                 m_projectDocument.active_layer_id);
         }
 
@@ -374,7 +565,7 @@ namespace AnimationAPP
             // Live-edit frames must reflect current stroke evolution; render directly.
             if (!m_compositionRenderer.renderComposition(
                     m_projectDocument,
-                    m_projectDocument.active_composition_id,
+                    m_projectDocument.default_composition_id,
                     lookup)) {
                 ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - live composition render failed");
                 return false;
@@ -382,7 +573,7 @@ namespace AnimationAPP
         } else {
             CompositionRenderRequest request;
             request.document = &m_projectDocument;
-            request.composition_id = m_projectDocument.active_composition_id;
+            request.composition_id = m_projectDocument.default_composition_id;
             request.runtime_lookup = &lookup;
             request.quality_tier = 0u;
             if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
@@ -463,7 +654,7 @@ namespace AnimationAPP
         }
 
         std::uint32_t active_payload_index = 0u;
-        if (!resolve_active_raster_payload_index(
+        if (!resolve_active_raster_payload_id(
                 m_projectDocument,
                 &active_payload_index)) {
             return false;
@@ -473,7 +664,7 @@ namespace AnimationAPP
         if (!build_layer_to_composition_matrix(
                 *layer,
                 *composition,
-                active_payload_index,
+                layer->payload_index,
                 &layer_to_composition)) {
             return false;
         }
@@ -543,31 +734,17 @@ namespace AnimationAPP
             return false;
         }
 
-        ProjectDocument document = make_default_project_document();
-        document.settings = settings;
+        ProjectDocument document = make_project_document(settings);
         if (document.compositions.empty()) {
             return false;
         }
 
         Composition& composition = document.compositions[0];
-        composition.width = settings.width;
-        composition.height = settings.height;
-        composition.duration_frames = settings.duration_frames;
-        composition.active_frame.frame_index = 0;
         composition.onion_skin.enabled = false;
-        composition.render_revision = 1u;
-        composition.structure_revision = 1u;
         for (Layer& layer : composition.layers) {
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
-            layer.render_revision = 1u;
-            layer.transform_revision = 1u;
-            layer.content_revision = 1u;
-            layer.mask_stack_revision = 1u;
-            layer.frame_range.start_frame = 0;
-            layer.frame_range.end_frame_exclusive =
-                static_cast<std::int64_t>(settings.duration_frames);
             if (layer.payload_index >= composition.raster_layers.size()) {
                 return false;
             }
@@ -575,13 +752,6 @@ namespace AnimationAPP
             if (raster.layer_id != layer.id) {
                 return false;
             }
-            raster.width = settings.width;
-            raster.height = settings.height;
-            layer.transform.anchor = {
-                static_cast<float>(raster.width) * 0.5f,
-                static_cast<float>(raster.height) * 0.5f};
-            raster.exposures.clear();
-            raster.exposures.push_back({0, layer.payload_index});
         }
 
         RasterLayerRuntimeTable runtimes;
@@ -712,7 +882,12 @@ namespace AnimationAPP
                 }
                 canonical.exposures.resize(write_index);
                 if (canonical.exposures.empty()) {
-                    canonical.exposures.push_back({0, layer.payload_index});
+                    canonical.exposures.push_back(
+                        {0,
+                         next_raster_payload_id(
+                             m_projectDocument,
+                             composition->id,
+                             layer.id)});
                 }
             }
         }
@@ -751,36 +926,20 @@ namespace AnimationAPP
                 }
                 const RasterLayer& canonical =
                     composition->raster_layers[layer.payload_index];
-                const RasterLayerRuntimeKey canonical_key{
-                    composition->id,
-                    layer.id,
-                    layer.payload_index,
-                };
-                if (!updated_runtimes.ensurePayloadRuntime(
-                        canonical_key,
-                        canonical.width,
-                        canonical.height)) {
-                    rollback();
-                    return false;
-                }
                 for (const RasterLayer::RasterFrameExposure& exposure :
                      canonical.exposures) {
-                    if (exposure.raster_payload_index >=
-                        composition->raster_layers.size()) {
-                        rollback();
-                        return false;
+                    if (exposure.payload_id == kInvalidRasterPayloadId) {
+                        continue;
                     }
-                    const RasterLayer& raster =
-                        composition->raster_layers[exposure.raster_payload_index];
                     const RasterLayerRuntimeKey exposure_key{
                         composition->id,
                         layer.id,
-                        exposure.raster_payload_index,
+                        exposure.payload_id,
                     };
                     if (!updated_runtimes.ensurePayloadRuntime(
                             exposure_key,
-                            raster.width,
-                            raster.height)) {
+                            canonical.width,
+                            canonical.height)) {
                         rollback();
                         return false;
                     }
@@ -816,8 +975,82 @@ namespace AnimationAPP
         if (!composition->set_active_frame(frame)) {
             return false;
         }
+        Layer* active_layer = find_layer_by_id(
+            *composition,
+            m_projectDocument.active_layer_id);
+        RasterLayer* active_raster = nullptr;
+        std::uint32_t duplicate_source_payload_id = kInvalidRasterPayloadId;
+        bool clone_duplicate_payload = false;
+        if (active_layer &&
+            active_layer->kind == LayerKind::Raster &&
+            active_layer->payload_index < composition->raster_layers.size()) {
+            active_raster = &composition->raster_layers[active_layer->payload_index];
+            const bool has_exact_exposure =
+                find_raster_exposure(*active_raster, frame) != nullptr;
+            if (active_raster->exposure_mode ==
+                    RasterExposureMode::DuplicateOnCreate &&
+                !has_exact_exposure) {
+                clone_duplicate_payload = resolve_raster_payload_for_frame(
+                    *active_raster,
+                    frame,
+                    active_raster->exposure_mode,
+                    &duplicate_source_payload_id) &&
+                    duplicate_source_payload_id != kInvalidRasterPayloadId;
+            }
+        }
+        std::uint32_t edit_payload_id = kInvalidRasterPayloadId;
+        ensure_raster_payload_for_edit(
+            m_projectDocument,
+            m_projectDocument.active_composition_id,
+            m_projectDocument.active_layer_id,
+            frame,
+            &edit_payload_id);
         if (!ensureActivePaintLayerRuntime()) {
             return false;
+        }
+        if (clone_duplicate_payload &&
+            active_raster &&
+            duplicate_source_payload_id != edit_payload_id &&
+            edit_payload_id != kInvalidRasterPayloadId) {
+            const RasterLayerRuntimeKey source_key{
+                m_projectDocument.active_composition_id,
+                m_projectDocument.active_layer_id,
+                duplicate_source_payload_id,
+            };
+            const RasterLayerRuntimeKey target_key{
+                m_projectDocument.active_composition_id,
+                m_projectDocument.active_layer_id,
+                edit_payload_id,
+            };
+            if (!m_rasterLayerRuntimes.ensurePayloadRuntime(
+                    source_key,
+                    active_raster->width,
+                    active_raster->height) ||
+                !m_rasterLayerRuntimes.ensurePayloadRuntime(
+                    target_key,
+                    active_raster->width,
+                    active_raster->height)) {
+                return false;
+            }
+            RasterLayerRuntimeState* source_state =
+                m_rasterLayerRuntimes.find(source_key);
+            RasterLayerRuntimeState* target_state =
+                m_rasterLayerRuntimes.find(target_key);
+            if (!source_state ||
+                !target_state ||
+                !source_state->paint_runtime ||
+                !target_state->paint_runtime) {
+                return false;
+            }
+            std::vector<std::uint8_t> pixels;
+            if (!source_state->paint_runtime->exportSrgbRgba8(&pixels) ||
+                !target_state->paint_runtime->importSrgbRgba8(
+                    pixels.data(),
+                    source_state->paint_runtime->getWidth(),
+                    source_state->paint_runtime->getHeight(),
+                    true)) {
+                return false;
+            }
         }
         m_paintEditSession.reset();
         m_hasBrushPreviewEvent = false;
@@ -1035,7 +1268,7 @@ namespace AnimationAPP
             }
 
             std::uint32_t active_payload_index = 0u;
-            if (!resolve_active_raster_payload_index(
+            if (!resolve_active_raster_payload_id(
                     m_projectDocument,
                     &active_payload_index)) {
                 return false;
@@ -1045,7 +1278,7 @@ namespace AnimationAPP
             if (!buildLayerCompositeStateForPayload(
                     *layer,
                     *composition,
-                    active_payload_index,
+                    layer->payload_index,
                     &composite_state)) {
                 return false;
             }

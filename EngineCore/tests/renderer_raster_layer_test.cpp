@@ -127,7 +127,7 @@ TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) 
   EXPECT_EQ(raster->height, 360u);
 }
 
-TEST(RendererRasterLayerTest, ActiveFrameExposureReroutesEditablePayload) {
+TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -140,14 +140,10 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureReroutesEditablePayload) {
 
   AnimationAPP::RasterLayer& canonical =
       composition->raster_layers[layer->payload_index];
+  canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
   canonical.exposures.clear();
-  canonical.exposures.push_back({0, layer->payload_index});
+  canonical.exposures.push_back({0, 0u});
   canonical.exposures.push_back({3, 1u});
-
-  AnimationAPP::RasterLayer held_frame_payload =
-      make_raster_payload(layer->id, 320u, 180u, 1u);
-  held_frame_payload.payload_token = 77u;
-  composition->raster_layers.push_back(held_frame_payload);
   composition->duration_frames = 8u;
   composition->active_frame.frame_index = 3;
 
@@ -156,12 +152,20 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureReroutesEditablePayload) {
       document.active_composition_id,
       document.active_layer_id);
   ASSERT_NE(raster, nullptr);
-  EXPECT_EQ(raster->payload_token, 77u);
-  EXPECT_EQ(raster->width, 320u);
-  EXPECT_EQ(raster->height, 180u);
+  EXPECT_EQ(raster, &canonical);
+  EXPECT_EQ(raster->width, composition->width);
+  EXPECT_EQ(raster->height, composition->height);
+
+  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+      canonical,
+      composition->active_frame,
+      canonical.exposure_mode,
+      &payload_id));
+  EXPECT_EQ(payload_id, 1u);
 }
 
-TEST(RendererRasterLayerTest, ExposurePayloadMustBelongToActiveLayer) {
+TEST(RendererRasterLayerTest, ExplicitBlankExposureIsNotEditable) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -174,10 +178,9 @@ TEST(RendererRasterLayerTest, ExposurePayloadMustBelongToActiveLayer) {
 
   AnimationAPP::RasterLayer& canonical =
       composition->raster_layers[layer->payload_index];
+  canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
   canonical.exposures.clear();
-  canonical.exposures.push_back({2, 1u});
-
-  composition->raster_layers.push_back(make_raster_payload(99u, 320u, 180u, 1u));
+  canonical.exposures.push_back({2, AnimationAPP::kInvalidRasterPayloadId});
   composition->duration_frames = 8u;
   composition->active_frame.frame_index = 2;
 

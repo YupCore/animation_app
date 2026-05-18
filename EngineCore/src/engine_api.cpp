@@ -529,6 +529,132 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     return info;
 }
 
+EngineStatus engine_create_viewport(
+    void* handle,
+    uint32_t composition_id,
+    int width,
+    int height,
+    uint32_t* out_viewport_id) {
+    if (!handle) {
+        SetLastError("engine_create_viewport: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_viewport_id || composition_id == 0u || width <= 0 || height <= 0) {
+        SetLastError("engine_create_viewport: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!IsPresentationSizeAllowed(width, height)) {
+        SetLastError("engine_create_viewport: presentation size exceeds 67M pixel budget");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    const std::uint32_t viewport_id =
+        renderer->createRenderViewport(composition_id, width, height);
+    if (viewport_id == 0u) {
+        SetLastError("engine_create_viewport: renderer failed to create viewport");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    *out_viewport_id = viewport_id;
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_resize_viewport(
+    void* handle,
+    uint32_t viewport_id,
+    int width,
+    int height) {
+    if (!handle) {
+        SetLastError("engine_resize_viewport: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (viewport_id == 0u || width <= 0 || height <= 0) {
+        SetLastError("engine_resize_viewport: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!IsPresentationSizeAllowed(width, height)) {
+        SetLastError("engine_resize_viewport: presentation size exceeds 67M pixel budget");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->resizeRenderViewport(viewport_id, width, height)) {
+        SetLastError("engine_resize_viewport: renderer failed to resize viewport");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_viewport_composition(
+    void* handle,
+    uint32_t viewport_id,
+    uint32_t composition_id) {
+    if (!handle) {
+        SetLastError("engine_set_viewport_composition: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (viewport_id == 0u || composition_id == 0u) {
+        SetLastError("engine_set_viewport_composition: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setRenderViewportComposition(viewport_id, composition_id)) {
+        SetLastError("engine_set_viewport_composition: renderer failed to set composition");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineFrameInfo engine_render_viewport_frame(
+    void* handle,
+    uint32_t viewport_id,
+    uint64_t frame_id,
+    void* dst,
+    int stride) {
+    EngineFrameInfo info{};
+    if (!handle || viewport_id == 0u || !dst) return info;
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    renderer->getRenderViewportSize(viewport_id, &info.width, &info.height);
+    const AnimationAPP::RenderFrameResult render_result =
+        renderer->renderViewportFrame(viewport_id, frame_id == 0);
+    if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
+        SetLastError("engine_render_viewport_frame: renderer failed to render viewport");
+        return info;
+    }
+    if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
+        return info;
+    }
+    const auto readback_start = std::chrono::steady_clock::now();
+    renderer->readViewportPixels(viewport_id, dst, stride);
+    const auto readback_end = std::chrono::steady_clock::now();
+    info.readback_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            readback_end - readback_start)
+            .count());
+    info.rendered = 1;
+    ClearLastError();
+    return info;
+}
+
+EngineStatus engine_destroy_viewport(void* handle, uint32_t viewport_id) {
+    if (!handle) {
+        SetLastError("engine_destroy_viewport: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (viewport_id == 0u) {
+        SetLastError("engine_destroy_viewport: invalid viewport id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->destroyRenderViewport(viewport_id)) {
+        SetLastError("engine_destroy_viewport: viewport not found");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event) {
     if (!handle) {
         SetLastError("engine_post_movement: null engine handle");
