@@ -6,6 +6,43 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  testWidgets('project settings form submits optional project name', (
+    tester,
+  ) async {
+    String? submittedName;
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 720,
+            height: 620,
+            child: ProjectSettingsForm(
+              initialSettings: const EngineProjectSettings.defaults(),
+              submitLabel: 'Create',
+              showProjectName: true,
+              onCancel: () {},
+              onSubmit: (_, projectName) async {
+                submittedName = projectName;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final nameInput = find.descendant(
+      of: find.byKey(const ValueKey('project-name-field')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(nameInput, 'Demo');
+    await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submittedName, 'Demo');
+  });
+
   testWidgets('project settings form submits picker alpha', (tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -32,7 +69,7 @@ void main() {
               submitLabel: 'Create',
               showPresets: true,
               onCancel: () {},
-              onSubmit: (settings) async {
+              onSubmit: (settings, _) async {
                 submitted = settings;
               },
             ),
@@ -93,7 +130,7 @@ void main() {
               ),
               submitLabel: 'Create',
               onCancel: () {},
-              onSubmit: (settings) async {
+              onSubmit: (settings, _) async {
                 submitted = settings;
               },
             ),
@@ -140,7 +177,7 @@ void main() {
               ),
               submitLabel: 'Create',
               onCancel: () {},
-              onSubmit: (settings) async {
+              onSubmit: (settings, _) async {
                 submitted = settings;
               },
             ),
@@ -191,7 +228,7 @@ void main() {
               ),
               submitLabel: 'Create',
               onCancel: () {},
-              onSubmit: (settings) async {
+              onSubmit: (settings, _) async {
                 submitted = settings;
               },
             ),
@@ -224,7 +261,7 @@ void main() {
               initialSettings: const EngineProjectSettings.defaults(),
               submitLabel: 'Apply',
               onCancel: () {},
-              onSubmit: (_) async {},
+              onSubmit: (_, _) async {},
             ),
           ),
         ),
@@ -265,7 +302,7 @@ void main() {
               initialSettings: const EngineProjectSettings.defaults(),
               submitLabel: 'Apply',
               onCancel: () {},
-              onSubmit: (_) async {},
+              onSubmit: (_, _) async {},
             ),
           ),
         ),

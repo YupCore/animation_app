@@ -1,6 +1,7 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -31,6 +32,27 @@ class MediaPanelController {
     await _ref
         .read(timelinePanelControllerProvider.notifier)
         .refreshActiveCompositionLayers();
+  }
+
+  Future<int?> createComposition() async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (snapshot == null || snapshot.compositions.isEmpty) {
+      return null;
+    }
+    final source = _sourceCompositionForNewComposition(snapshot);
+    final settings = _settingsFromComposition(source);
+    final engine = _ref.read(engineServiceProvider.notifier);
+    final compositionId = await engine.createComposition(
+      width: settings.width,
+      height: settings.height,
+      durationFrames: settings.durationFrames,
+    );
+    await engine.updateCompositionSettings(
+      compositionId: compositionId,
+      settings: settings,
+    );
+    await engine.getProjectSnapshot();
+    return compositionId;
   }
 
   Future<void> renameComposition({
@@ -72,6 +94,38 @@ class MediaPanelController {
         .read(engineServiceProvider.notifier)
         .setDefaultComposition(compositionId);
   }
+}
+
+EngineCompositionSnapshot _sourceCompositionForNewComposition(
+  EngineProjectSnapshot snapshot,
+) {
+  for (final composition in snapshot.compositions) {
+    if (composition.id == snapshot.activeCompositionId) {
+      return composition;
+    }
+  }
+  for (final composition in snapshot.compositions) {
+    if (composition.id == snapshot.defaultCompositionId) {
+      return composition;
+    }
+  }
+  return snapshot.compositions.first;
+}
+
+EngineProjectSettings _settingsFromComposition(
+  EngineCompositionSnapshot composition,
+) {
+  return EngineProjectSettings(
+    width: composition.width,
+    height: composition.height,
+    fpsNumerator: composition.fpsNumerator,
+    fpsDenominator: composition.fpsDenominator,
+    durationFrames: composition.durationFrames,
+    backgroundR: composition.backgroundR,
+    backgroundG: composition.backgroundG,
+    backgroundB: composition.backgroundB,
+    backgroundA: composition.backgroundA,
+  );
 }
 
 bool _canUseComposition(EngineProjectSnapshot? snapshot, int compositionId) {

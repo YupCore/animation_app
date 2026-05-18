@@ -40,19 +40,31 @@ class ProjectStartupController extends _$ProjectStartupController {
     state = state.copyWith(errorMessage: () => null);
   }
 
-  Future<void> createProject(EngineProjectSettings settings) async {
+  Future<void> createProject(
+    EngineProjectSettings settings, {
+    String projectName = '',
+  }) async {
     if (state.busy) {
       return;
     }
     state = state.copyWith(busy: true, errorMessage: () => null);
     try {
-      await ref.read(engineServiceProvider.notifier).createProject(settings);
-      final engineState = ref.read(engineServiceProvider);
-      final snapshot = engineState.projectSnapshot;
+      final engine = ref.read(engineServiceProvider.notifier);
+      await engine.createProject(settings);
+      var snapshot = ref.read(engineServiceProvider).projectSnapshot;
       if (snapshot == null) {
         throw StateError(
           'Engine createProject did not return a project snapshot.',
         );
+      }
+      final trimmedName = projectName.trim();
+      if (trimmedName.isNotEmpty) {
+        await engine.renameComposition(
+          compositionId: snapshot.defaultCompositionId,
+          name: trimmedName,
+        );
+        snapshot = ref.read(engineServiceProvider).projectSnapshot;
+        snapshot ??= await engine.getProjectSnapshot();
       }
       ref
           .read(viewportPanelControllerProvider.notifier)

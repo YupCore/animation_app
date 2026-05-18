@@ -1,6 +1,7 @@
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -124,6 +125,51 @@ void main() {
     expect(calls, hasLength(1));
     expect(calls.single.compositionId, 2);
   });
+
+  testWidgets(
+    'context menu creates new composition without opening or rooting it',
+    (WidgetTester tester) async {
+      final createCalls = <EngineCreateCompositionCall>[];
+      final updateCalls = <EngineUpdateCompositionSettingsCall>[];
+      final activeCalls = <EngineSetActiveCompositionCall>[];
+      final defaultCalls = <EngineSetDefaultCompositionCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: _twoCompositionSnapshot(),
+            createCompositionCalls: createCalls,
+            updateCompositionSettingsCalls: updateCalls,
+            activeCompositionCalls: activeCalls,
+            defaultCompositionCalls: defaultCalls,
+          ),
+        ],
+      );
+      await _pumpMediaPanelWithContainer(tester, container);
+
+      await tester.tap(
+        find.byKey(const ValueKey('media-composition-row-1')),
+        buttons: kSecondaryMouseButton,
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New Composition'));
+      await tester.pumpAndSettle();
+
+      expect(createCalls, hasLength(1));
+      expect(createCalls.single.width, 1920);
+      expect(createCalls.single.height, 1080);
+      expect(updateCalls, hasLength(1));
+      expect(updateCalls.single.compositionId, 3);
+      expect(activeCalls, isEmpty);
+      expect(defaultCalls, isEmpty);
+      expect(find.text('Composition 3'), findsOneWidget);
+
+      final snapshot = container.read(engineServiceProvider).projectSnapshot;
+      expect(snapshot?.defaultCompositionId, 1);
+      expect(snapshot?.activeCompositionId, 1);
+    },
+  );
 }
 
 Future<void> _pumpMediaPanel(
@@ -132,6 +178,8 @@ Future<void> _pumpMediaPanel(
   List<EngineRenameCompositionCall>? renameCompositionCalls,
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
   List<EngineSetDefaultCompositionCall>? defaultCompositionCalls,
+  List<EngineCreateCompositionCall>? createCompositionCalls,
+  List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
 }) async {
   final container = ProviderContainer.test(
     overrides: [
@@ -141,6 +189,8 @@ Future<void> _pumpMediaPanel(
         renameCompositionCalls: renameCompositionCalls,
         activeCompositionCalls: activeCompositionCalls,
         defaultCompositionCalls: defaultCompositionCalls,
+        createCompositionCalls: createCompositionCalls,
+        updateCompositionSettingsCalls: updateCompositionSettingsCalls,
       ),
     ],
   );

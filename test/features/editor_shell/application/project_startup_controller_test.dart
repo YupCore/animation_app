@@ -73,6 +73,31 @@ void main() {
     },
   );
 
+  test('createProject with name renames root composition', () async {
+    final engine = _FakeEngineService(initialized: true);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(projectStartupControllerProvider.notifier)
+        .createProject(
+          const EngineProjectSettings.defaults(),
+          projectName: 'Demo',
+        );
+
+    expect(engine.renamedCompositions, <_RenameCompositionCall>[
+      const _RenameCompositionCall(compositionId: 1, name: 'Demo'),
+    ]);
+    final snapshot = container.read(engineServiceProvider).projectSnapshot;
+    expect(snapshot?.compositions.single.name, 'Demo');
+    expect(
+      container.read(viewportPanelControllerProvider).activeCompositionTitle,
+      'Demo',
+    );
+  });
+
   test('createProject failure leaves viewport unchanged', () async {
     final engine = _FakeEngineService(
       initialized: true,
@@ -247,6 +272,8 @@ class _FakeEngineService extends EngineService {
   final EngineProjectSettings? projectSettings;
   final List<EngineProjectSettings> createdSettings = <EngineProjectSettings>[];
   final List<EngineProjectSettings> updatedSettings = <EngineProjectSettings>[];
+  final List<_RenameCompositionCall> renamedCompositions =
+      <_RenameCompositionCall>[];
   final List<String> loadedPaths = <String>[];
 
   @override
@@ -299,6 +326,45 @@ class _FakeEngineService extends EngineService {
   }
 
   @override
+  Future<void> renameComposition({
+    required int compositionId,
+    required String name,
+  }) async {
+    renamedCompositions.add(
+      _RenameCompositionCall(compositionId: compositionId, name: name),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      return;
+    }
+    state = state.copyWith(
+      projectSnapshot: () => EngineProjectSnapshot(
+        defaultCompositionId: snapshot.defaultCompositionId,
+        activeCompositionId: snapshot.activeCompositionId,
+        compositions: [
+          for (final composition in snapshot.compositions)
+            if (composition.id == compositionId)
+              EngineCompositionSnapshot(
+                id: composition.id,
+                name: name,
+                width: composition.width,
+                height: composition.height,
+                fpsNumerator: composition.fpsNumerator,
+                fpsDenominator: composition.fpsDenominator,
+                durationFrames: composition.durationFrames,
+                backgroundR: composition.backgroundR,
+                backgroundG: composition.backgroundG,
+                backgroundB: composition.backgroundB,
+                backgroundA: composition.backgroundA,
+              )
+            else
+              composition,
+        ],
+      ),
+    );
+  }
+
+  @override
   Future<void> load(String path) async {
     loadedPaths.add(path);
     final settings = loadedSettings;
@@ -328,4 +394,24 @@ class _FakeEngineService extends EngineService {
             ),
     );
   }
+}
+
+class _RenameCompositionCall {
+  const _RenameCompositionCall({
+    required this.compositionId,
+    required this.name,
+  });
+
+  final int compositionId;
+  final String name;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _RenameCompositionCall &&
+        other.compositionId == compositionId &&
+        other.name == name;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, name);
 }

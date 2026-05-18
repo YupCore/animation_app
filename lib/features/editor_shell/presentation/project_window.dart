@@ -75,6 +75,7 @@ class ProjectWindowHost extends ConsumerWidget {
         },
         child: ProjectSettingsForm(
           initialSettings: initialSettings,
+          showProjectName: activeWindow == ProjectWindowKind.create,
           submitLabel: switch (activeWindow) {
             ProjectWindowKind.create => 'Create Project',
             ProjectWindowKind.settings => 'Apply Settings',
@@ -88,14 +89,17 @@ class ProjectWindowHost extends ConsumerWidget {
                 .read(projectStartupControllerProvider.notifier)
                 .closeProjectWindow();
           },
-          onSubmit: (settings) async {
+          onSubmit: (settings, projectName) async {
             try {
               final controller = ref.read(
                 projectStartupControllerProvider.notifier,
               );
               switch (activeWindow) {
                 case ProjectWindowKind.create:
-                  await controller.createProject(settings);
+                  await controller.createProject(
+                    settings,
+                    projectName: projectName,
+                  );
                 case ProjectWindowKind.settings:
                   await controller.updateProjectSettings(settings);
               }

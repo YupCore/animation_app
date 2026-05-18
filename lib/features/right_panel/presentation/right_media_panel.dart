@@ -151,7 +151,14 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
           onPressed: (context) => _startInlineRename(),
           child: const Text('Rename'),
         ),
-        const MenuButton(enabled: false, child: Text('New Composition')),
+        MenuButton(
+          onPressed: (context) {
+            unawaited(
+              ref.read(mediaPanelControllerProvider).createComposition(),
+            );
+          },
+          child: const Text('New Composition'),
+        ),
         MenuButton(
           enabled: !widget.isDefault,
           onPressed: !widget.isDefault

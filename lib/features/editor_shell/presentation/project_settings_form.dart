@@ -128,22 +128,30 @@ class ProjectSettingsForm extends StatefulWidget {
     required this.submitLabel,
     required this.onSubmit,
     required this.onCancel,
+    this.initialProjectName = '',
     this.cancelLabel = 'Cancel',
     this.errorMessage,
     this.busy = false,
     this.enabled = true,
     this.showPresets = false,
+    this.showProjectName = false,
     super.key,
   });
 
   final EngineProjectSettings initialSettings;
+  final String initialProjectName;
   final String submitLabel;
   final String cancelLabel;
   final String? errorMessage;
   final bool busy;
   final bool enabled;
   final bool showPresets;
-  final Future<void> Function(EngineProjectSettings settings) onSubmit;
+  final bool showProjectName;
+  final Future<void> Function(
+    EngineProjectSettings settings,
+    String projectName,
+  )
+  onSubmit;
   final VoidCallback onCancel;
 
   @override
@@ -151,6 +159,7 @@ class ProjectSettingsForm extends StatefulWidget {
 }
 
 class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
+  late final TextEditingController _projectNameController;
   late final TextEditingController _widthController;
   late final TextEditingController _heightController;
   late final TextEditingController _fpsController;
@@ -163,6 +172,9 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
   @override
   void initState() {
     super.initState();
+    _projectNameController = TextEditingController(
+      text: widget.initialProjectName,
+    );
     _widthController = TextEditingController();
     _heightController = TextEditingController();
     _fpsController = TextEditingController();
@@ -173,6 +185,10 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
   @override
   void didUpdateWidget(covariant ProjectSettingsForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialProjectName != widget.initialProjectName &&
+        !widget.showProjectName) {
+      _projectNameController.text = widget.initialProjectName;
+    }
     if (oldWidget.initialSettings != widget.initialSettings) {
       _writeSettings(widget.initialSettings);
       _draftError = null;
@@ -181,6 +197,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
 
   @override
   void dispose() {
+    _projectNameController.dispose();
     _widthController.dispose();
     _heightController.dispose();
     _fpsController.dispose();
@@ -229,11 +246,14 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
           child: _advancedSelected
               ? const _AdvancedProjectSettingsTab()
               : _BasicProjectSettingsTab(
+                  projectNameController: _projectNameController,
                   widthController: _widthController,
                   heightController: _heightController,
                   fpsController: _fpsController,
                   durationController: _durationController,
                   backgroundColor: _backgroundColor,
+                  showProjectName: widget.showProjectName,
+                  onProjectNameEdited: _clearDraftError,
                   onEdited: _markCustom,
                   onFpsSelected: _setQuickFps,
                   onBackgroundChanging: _setBackgroundColor,
@@ -313,6 +333,13 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     setState(() => _selectedPresetId = _customPresetId);
   }
 
+  void _clearDraftError() {
+    if (_draftError == null) {
+      return;
+    }
+    setState(() => _draftError = null);
+  }
+
   void _setBackgroundColor(ColorDerivative color) {
     setState(() {
       _backgroundColor = color;
@@ -333,7 +360,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     if (settings == null) {
       return;
     }
-    await widget.onSubmit(settings);
+    await widget.onSubmit(settings, _projectNameController.text.trim());
   }
 
   EngineProjectSettings? _readDraftSettings({required bool showError}) {
@@ -591,22 +618,28 @@ class _ProjectTabButton extends StatelessWidget {
 
 class _BasicProjectSettingsTab extends StatelessWidget {
   const _BasicProjectSettingsTab({
+    required this.projectNameController,
     required this.widthController,
     required this.heightController,
     required this.fpsController,
     required this.durationController,
     required this.backgroundColor,
+    required this.showProjectName,
+    required this.onProjectNameEdited,
     required this.onEdited,
     required this.onFpsSelected,
     required this.onBackgroundChanging,
     required this.onBackgroundChanged,
   });
 
+  final TextEditingController projectNameController;
   final TextEditingController widthController;
   final TextEditingController heightController;
   final TextEditingController fpsController;
   final TextEditingController durationController;
   final ColorDerivative backgroundColor;
+  final bool showProjectName;
+  final VoidCallback onProjectNameEdited;
   final VoidCallback onEdited;
   final ValueChanged<int> onFpsSelected;
   final ValueChanged<ColorDerivative> onBackgroundChanging;
@@ -620,6 +653,15 @@ class _BasicProjectSettingsTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 9,
       children: [
+        if (showProjectName)
+          _ProjectFieldRow(
+            key: const ValueKey('project-name-field'),
+            label: 'Name',
+            child: _ProjectTextInput(
+              controller: projectNameController,
+              onEdited: onProjectNameEdited,
+            ),
+          ),
         _ProjectFieldRow(
           key: const ValueKey('project-width-field'),
           label: 'Width',
