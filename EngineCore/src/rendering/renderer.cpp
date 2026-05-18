@@ -46,10 +46,6 @@ namespace AnimationAPP
 
     void Renderer::shutdown()
     {
-        for (RenderViewport& viewport : m_renderViewports) {
-            viewport.output.destroy();
-        }
-        m_renderViewports.clear();
         m_rasterLayerRuntimes.shutdown();
         m_viewportOverlay.shutdown();
 
@@ -152,185 +148,6 @@ namespace AnimationAPP
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
         return RenderFrameResult::kRendered;
-    }
-
-    RenderViewport* Renderer::findRenderViewport(std::uint32_t viewport_id)
-    {
-        for (RenderViewport& viewport : m_renderViewports) {
-            if (viewport.id == viewport_id) {
-                return &viewport;
-            }
-        }
-        return nullptr;
-    }
-
-    const RenderViewport* Renderer::findRenderViewport(std::uint32_t viewport_id) const
-    {
-        for (const RenderViewport& viewport : m_renderViewports) {
-            if (viewport.id == viewport_id) {
-                return &viewport;
-            }
-        }
-        return nullptr;
-    }
-
-    std::uint32_t Renderer::createRenderViewport(
-        std::uint32_t composition_id,
-        int width,
-        int height)
-    {
-        if (width <= 0 || height <= 0) {
-            return 0u;
-        }
-        if (!find_composition_by_id(m_projectDocument, composition_id)) {
-            return 0u;
-        }
-        RenderViewport viewport;
-        viewport.id = m_nextRenderViewportId++;
-        if (viewport.id == 0u) {
-            viewport.id = m_nextRenderViewportId++;
-        }
-        viewport.composition_id = composition_id;
-        viewport.width = width;
-        viewport.height = height;
-        viewport.dirty = true;
-        if (!viewport.output.create(
-                "RenderViewportOutput",
-                make_output_rgba8_desc(width, height))) {
-            return 0u;
-        }
-        m_renderViewports.push_back(std::move(viewport));
-        return m_renderViewports.back().id;
-    }
-
-    bool Renderer::resizeRenderViewport(
-        std::uint32_t viewport_id,
-        int width,
-        int height)
-    {
-        RenderViewport* viewport = findRenderViewport(viewport_id);
-        if (!viewport || width <= 0 || height <= 0) {
-            return false;
-        }
-        if (viewport->width == width &&
-            viewport->height == height &&
-            viewport->output.isValid()) {
-            return true;
-        }
-        viewport->width = width;
-        viewport->height = height;
-        viewport->readback = ReadbackBuffer{};
-        viewport->dirty = true;
-        viewport->output.destroy();
-        return viewport->output.create(
-            "RenderViewportOutput",
-            make_output_rgba8_desc(width, height));
-    }
-
-    bool Renderer::setRenderViewportComposition(
-        std::uint32_t viewport_id,
-        std::uint32_t composition_id)
-    {
-        RenderViewport* viewport = findRenderViewport(viewport_id);
-        if (!viewport || !find_composition_by_id(m_projectDocument, composition_id)) {
-            return false;
-        }
-        if (viewport->composition_id == composition_id) {
-            return true;
-        }
-        viewport->composition_id = composition_id;
-        viewport->dirty = true;
-        viewport->has_rendered_frame = false;
-        return true;
-    }
-
-    RenderFrameResult Renderer::renderViewportFrame(
-        std::uint32_t viewport_id,
-        FrameTime timeline_frame,
-        bool force_present)
-    {
-        RenderViewport* viewport = findRenderViewport(viewport_id);
-        if (!viewport || !viewport->output.isValid()) {
-            return RenderFrameResult::kFailed;
-        }
-        if (!m_hasActiveProject) {
-            return RenderFrameResult::kUnchanged;
-        }
-        const bool frame_changed =
-            !viewport->has_rendered_frame ||
-            viewport->last_rendered_frame.frame_index != timeline_frame.frame_index;
-        const bool should_present =
-            force_present || viewport->dirty || frame_changed;
-        if (!should_present) {
-            return RenderFrameResult::kUnchanged;
-        }
-
-        m_frameCache.beginFrameTick();
-        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
-        CompositionRenderRequest request;
-        request.document = &m_projectDocument;
-        request.composition_id = viewport->composition_id;
-        request.frame = timeline_frame;
-        request.runtime_lookup = &lookup;
-        request.quality_tier = 0u;
-        if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
-            return RenderFrameResult::kFailed;
-        }
-        const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
-        if (!composition_output) {
-            return RenderFrameResult::kFailed;
-        }
-        if (!m_presentPass.presentToOutput(*composition_output, viewport->output)) {
-            return RenderFrameResult::kFailed;
-        }
-        viewport->dirty = false;
-        viewport->last_rendered_frame = timeline_frame;
-        viewport->has_rendered_frame = true;
-        Framebuffer::bindDefault();
-        return RenderFrameResult::kRendered;
-    }
-
-    void Renderer::readViewportPixels(
-        std::uint32_t viewport_id,
-        void* dst,
-        int stride)
-    {
-        RenderViewport* viewport = findRenderViewport(viewport_id);
-        if (!viewport) {
-            return;
-        }
-        readFramebufferPixels(viewport->output, viewport->readback, dst, stride);
-    }
-
-    bool Renderer::getRenderViewportSize(
-        std::uint32_t viewport_id,
-        int* out_width,
-        int* out_height) const
-    {
-        const RenderViewport* viewport = findRenderViewport(viewport_id);
-        if (!viewport) {
-            return false;
-        }
-        if (out_width) {
-            *out_width = viewport->width;
-        }
-        if (out_height) {
-            *out_height = viewport->height;
-        }
-        return true;
-    }
-
-    bool Renderer::destroyRenderViewport(std::uint32_t viewport_id)
-    {
-        for (auto it = m_renderViewports.begin(); it != m_renderViewports.end(); ++it) {
-            if (it->id != viewport_id) {
-                continue;
-            }
-            it->output.destroy();
-            m_renderViewports.erase(it);
-            return true;
-        }
-        return false;
     }
 
     bool Renderer::hasActiveProject() const
@@ -527,9 +344,6 @@ namespace AnimationAPP
     void Renderer::requestFrame()
     {
         m_frameDirty = true;
-        for (RenderViewport& viewport : m_renderViewports) {
-            viewport.dirty = true;
-        }
     }
 
     void Renderer::invalidateActiveCompositionFrameCache()
@@ -1745,9 +1559,6 @@ namespace AnimationAPP
         }
         if (result.frame_dirty && !result.stroke_committed) {
             m_strokeInputDirty = true;
-            for (RenderViewport& viewport : m_renderViewports) {
-                viewport.dirty = true;
-            }
         }
         if (result.stroke_committed) {
             requestFrame();

@@ -110,24 +110,6 @@ class EngineState {
   );
 }
 
-class EngineViewportTexture {
-  const EngineViewportTexture({
-    required this.textureId,
-    required this.nativeViewportId,
-    required this.compositionId,
-    required this.requestedFrame,
-    required this.outputWidth,
-    required this.outputHeight,
-  });
-
-  final int textureId;
-  final int nativeViewportId;
-  final int compositionId;
-  final int requestedFrame;
-  final int outputWidth;
-  final int outputHeight;
-}
-
 @Riverpod(keepAlive: true)
 class EngineService extends _$EngineService {
   static const _lifecycle = MethodChannel('engine/lifecycle');
@@ -169,87 +151,6 @@ class EngineService extends _$EngineService {
 
   @Deprecated('Use resizeOutput for viewport/output semantics.')
   Future<void> resize(int width, int height) => resizeOutput(width, height);
-
-  Future<EngineViewportTexture> createViewportTexture({
-    required int width,
-    required int height,
-    required int compositionId,
-    int requestedFrame = 0,
-  }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final result = await _lifecycle
-        .invokeMethod<Map<dynamic, dynamic>>('createViewportTexture', {
-          'width': width,
-          'height': height,
-          'compositionId': compositionId,
-          'timelineFrame': requestedFrame,
-        });
-    final status = result?['statusCode'] as int?;
-    _throwIfEngineStatusFailed('createViewportTexture', status);
-    final textureId = result?['textureId'];
-    final viewportId = result?['viewportId'];
-    if (textureId is! int || viewportId is! int) {
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message:
-            'Engine createViewportTexture response missing textureId or viewportId.',
-      );
-    }
-    return EngineViewportTexture(
-      textureId: textureId,
-      nativeViewportId: viewportId,
-      compositionId: compositionId,
-      requestedFrame: requestedFrame,
-      outputWidth: width,
-      outputHeight: height,
-    );
-  }
-
-  Future<void> resizeViewportTexture({
-    required int textureId,
-    required int width,
-    required int height,
-  }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final status = await _lifecycle.invokeMethod<int>('resizeViewportTexture', {
-      'textureId': textureId,
-      'width': width,
-      'height': height,
-    });
-    _throwIfEngineStatusFailed('resizeViewportTexture', status);
-  }
-
-  Future<void> setViewportComposition({
-    required int nativeViewportId,
-    required int compositionId,
-    int requestedFrame = 0,
-  }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final status = await _lifecycle
-        .invokeMethod<int>('setViewportComposition', {
-          'viewportId': nativeViewportId,
-          'compositionId': compositionId,
-          'timelineFrame': requestedFrame,
-        });
-    _throwIfEngineStatusFailed('setViewportComposition', status);
-  }
-
-  Future<void> destroyViewportTexture(int textureId) async {
-    if (!state.initialized) {
-      return;
-    }
-    final status = await _lifecycle.invokeMethod<int>(
-      'destroyViewportTexture',
-      {'textureId': textureId},
-    );
-    _throwIfEngineStatusFailed('destroyViewportTexture', status);
-  }
 
   Future<void> save(String path) async {
     if (!state.initialized) return;

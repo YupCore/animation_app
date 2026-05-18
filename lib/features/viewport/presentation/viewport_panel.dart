@@ -4,7 +4,6 @@ import 'package:animation_app/features/editor_shell/application/project_startup_
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -25,14 +24,9 @@ class ViewportPanel extends ConsumerStatefulWidget {
 class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
   final ViewportInputSession _inputSession = ViewportInputSession();
-  final Set<String> _viewportTextureSyncing = <String>{};
   int? _selectedNativeCompositionId;
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
+  int? _lastOutputWidth;
+  int? _lastOutputHeight;
 
   Future<void> _ensureEngineInitialized(int width, int height) async {
     if (width <= 0 || height <= 0) {
@@ -48,69 +42,30 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     }
   }
 
-  Future<void> _ensureCompositionViewportTexture({
-    required ViewportComposition composition,
-    required int width,
-    required int height,
-  }) async {
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ensureViewportOutputSize(int width, int height) async {
     if (width <= 0 ||
         height <= 0 ||
         !ref.read(engineServiceProvider).initialized) {
       return;
     }
-    if (!_viewportTextureSyncing.add(composition.id)) {
+    if (_lastOutputWidth == width && _lastOutputHeight == height) {
       return;
     }
-
     try {
-      final service = ref.read(engineServiceProvider.notifier);
-      final controller = ref.read(viewportPanelControllerProvider.notifier);
-      final texture = composition.viewportTexture;
-      if (texture == null) {
-        final created = await service.createViewportTexture(
-          width: width,
-          height: height,
-          compositionId: composition.nativeCompositionId,
-          requestedFrame: composition.requestedFrame,
-        );
-        if (!mounted) {
-          unawaited(service.destroyViewportTexture(created.textureId));
-          return;
-        }
-        controller.setViewportTexture(
-          compositionId: composition.id,
-          texture: created,
-        );
-        return;
-      }
-
-      if (texture.compositionId != composition.nativeCompositionId ||
-          texture.requestedFrame != composition.requestedFrame) {
-        await service.setViewportComposition(
-          nativeViewportId: texture.nativeViewportId,
-          compositionId: composition.nativeCompositionId,
-          requestedFrame: composition.requestedFrame,
-        );
-      }
-      if (texture.outputWidth != width || texture.outputHeight != height) {
-        await service.resizeViewportTexture(
-          textureId: texture.textureId,
-          width: width,
-          height: height,
-        );
-        if (!mounted) {
-          return;
-        }
-        controller.updateViewportOutputSize(
-          compositionId: composition.id,
-          width: width,
-          height: height,
-        );
-      }
+      await ref
+          .read(engineServiceProvider.notifier)
+          .resizeOutput(width, height);
+      _lastOutputWidth = width;
+      _lastOutputHeight = height;
     } catch (_) {
-      // Keep previous texture; layout changes retry on the next frame.
-    } finally {
-      _viewportTextureSyncing.remove(composition.id);
+      _lastOutputWidth = null;
+      _lastOutputHeight = null;
     }
   }
 
@@ -217,22 +172,14 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                 ),
               );
               unawaited(
-                _ensureCompositionViewportTexture(
-                  composition: activeComposition,
-                  width: presentationSize.width,
-                  height: presentationSize.height,
+                _ensureViewportOutputSize(
+                  presentationSize.width,
+                  presentationSize.height,
                 ),
               );
             }
           });
-
-          final compatibilityTextureId =
-              activeComposition.nativeCompositionId == 1
-              ? fallbackTextureId
-              : -1;
-          final textureId =
-              activeComposition.viewportTexture?.textureId ??
-              compatibilityTextureId;
+          final textureId = fallbackTextureId;
 
           return Listener(
             key: ValueKey('viewport-input-listener-${activeComposition.id}'),

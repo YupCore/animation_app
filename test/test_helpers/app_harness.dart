@@ -69,8 +69,6 @@ class _HarnessEngineService extends EngineService {
   final bool projectReady;
   final bool initialized;
   final List<EngineResizeCall>? resizeCalls;
-  int _nextTextureId = 10;
-  int _nextViewportId = 100;
 
   @override
   EngineState build() => EngineState(
@@ -97,43 +95,5 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<EngineViewportTexture> createViewportTexture({
-    required int width,
-    required int height,
-    required int compositionId,
-    int requestedFrame = 0,
-  }) async {
-    return EngineViewportTexture(
-      textureId: _nextTextureId++,
-      nativeViewportId: _nextViewportId++,
-      compositionId: compositionId,
-      requestedFrame: requestedFrame,
-      outputWidth: width,
-      outputHeight: height,
-    );
-  }
-
-  @override
-  Future<void> resizeViewportTexture({
-    required int textureId,
-    required int width,
-    required int height,
-  }) async {
-    resizeCalls?.add(
-      EngineResizeCall(width: width, height: height, init: false),
-    );
-  }
-
-  @override
-  Future<void> setViewportComposition({
-    required int nativeViewportId,
-    required int compositionId,
-    int requestedFrame = 0,
-  }) async {}
-
-  @override
   Future<void> setActiveComposition(int compositionId) async {}
-
-  @override
-  Future<void> destroyViewportTexture(int textureId) async {}
 }

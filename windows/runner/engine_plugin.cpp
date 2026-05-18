@@ -176,52 +176,6 @@ static bool ReadRequiredUint32AllowZero(const flutter::EncodableMap& map,
   return true;
 }
 
-static bool ReadRequiredInt64(const flutter::EncodableMap& map,
-                              const char* key,
-                              const char* context,
-                              int64_t* out,
-                              std::string* error) {
-  const auto it = map.find(flutter::EncodableValue(key));
-  if (it == map.end()) {
-    *error = std::string(context) + " missing field: " + key;
-    return false;
-  }
-
-  if (const auto* value = std::get_if<int32_t>(&it->second)) {
-    *out = static_cast<int64_t>(*value);
-    return true;
-  }
-  if (const auto* value = std::get_if<int64_t>(&it->second)) {
-    *out = *value;
-    return true;
-  }
-
-  *error = std::string(context) + " field must be integer: " + key;
-  return false;
-}
-
-static bool ReadOptionalInt64AllowZero(const flutter::EncodableMap& map,
-                                       const char* key,
-                                       const char* context,
-                                       int64_t default_value,
-                                       int64_t* out,
-                                       std::string* error) {
-  const auto it = map.find(flutter::EncodableValue(key));
-  if (it == map.end()) {
-    *out = default_value;
-    return true;
-  }
-
-  int64_t value = 0;
-  if (!ReadRequiredInt64(map, key, context, &value, error) || value < 0) {
-    *error = std::string(context) + " field must be non-negative integer: " + key;
-    return false;
-  }
-
-  *out = value;
-  return true;
-}
-
 static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
                                      const char* context,
                                      EngineProjectCreateParams* out_params,
@@ -622,46 +576,30 @@ void EnginePlugin::AllocateBuffers(
   record.dirty = true;
 }
 
-EnginePlugin::HostTextureRecord*
-EnginePlugin::FindTextureRecordByTextureIdLocked(int64_t texture_id) {
-  for (HostTextureRecord& record : texture_records_) {
-    if (record.texture_id == texture_id) {
-      return &record;
-    }
-  }
-  return nullptr;
+EnginePlugin::HostTextureRecord* EnginePlugin::GetTextureRecordLocked() {
+  return texture_record_.get();
 }
 
-EnginePlugin::HostTextureRecord*
-EnginePlugin::FindTextureRecordByViewportIdLocked(uint32_t viewport_id) {
-  for (HostTextureRecord& record : texture_records_) {
-    if (record.viewport_id == viewport_id) {
-      return &record;
-    }
-  }
-  return nullptr;
+const EnginePlugin::HostTextureRecord* EnginePlugin::GetTextureRecordLocked() const {
+  return texture_record_.get();
 }
 
 bool EnginePlugin::AllPresentationReadersReleasedLocked() const {
-  for (const HostTextureRecord& record : texture_records_) {
-    if (record.pres_buf_readers > 0) {
-      return false;
-    }
-  }
-  return true;
+  const HostTextureRecord* record = GetTextureRecordLocked();
+  return !record || record->pres_buf_readers == 0;
 }
 
 void EnginePlugin::BeginTextureRecordMutationLocked(
     std::unique_lock<std::mutex>& lock) {
   buffer_cv_.wait(lock, [this] {
-    return (!texture_records_rendering_ && !texture_records_mutating_) ||
+    return (!texture_record_rendering_ && !texture_record_mutating_) ||
            !running_.load();
   });
-  texture_records_mutating_ = true;
+  texture_record_mutating_ = true;
 }
 
 void EnginePlugin::EndTextureRecordMutationLocked() {
-  texture_records_mutating_ = false;
+  texture_record_mutating_ = false;
   buffer_cv_.notify_all();
 }
 
@@ -877,53 +815,32 @@ int64_t EnginePlugin::Init(int width, int height,
     return -1;
   }
 
-  uint32_t default_viewport_id = 0u;
-  EngineStatus status =
-      engine_create_viewport(engine_, 1u, width, height, &default_viewport_id);
-  if (status != ENGINE_STATUS_OK || default_viewport_id == 0u) {
-    const auto detail = ReadEngineLastError();
-    std::fprintf(
-        stderr,
-        "[engine.viewport] create default failed status=%d detail=%s\n",
-        static_cast<int>(status),
-        detail.empty() ? "<none>" : detail.c_str());
-    engine_destroy(engine_);
-    engine_ = nullptr;
-    wglMakeCurrent(nullptr, nullptr);
-    DestroyGLContext();
-    return -1;
-  }
-
   // Release context — render thread will own it from now on.
   wglMakeCurrent(nullptr, nullptr);
 
-  HostTextureRecord record;
-  record.owner = this;
-  record.viewport_id = default_viewport_id;
-  record.composition_id = 1u;
-  record.timeline_frame = 0;
-  AllocateBuffers(record, width, height, /*reset_presentation=*/true);
+  auto record = std::make_unique<HostTextureRecord>();
+  record->owner = this;
+  AllocateBuffers(*record, width, height, /*reset_presentation=*/true);
 
-  record.texture_variant = std::make_unique<flutter::TextureVariant>(
+  record->texture_variant = std::make_unique<flutter::TextureVariant>(
       flutter::PixelBufferTexture(
-          [this, default_viewport_id](
+          [this](
               size_t w,
               size_t h) -> const FlutterDesktopPixelBuffer* {
-            return CopyPixelBufferForViewport(default_viewport_id, w, h);
+            return CopyPixelBuffer(w, h);
           }));
-  record.texture_id =
-      texture_registrar_->RegisterTexture(record.texture_variant.get());
-  if (record.texture_id == -1) {
+  record->texture_id =
+      texture_registrar_->RegisterTexture(record->texture_variant.get());
+  if (record->texture_id == -1) {
     wglMakeCurrent(gl_hdc_, gl_ctx_);
-    engine_destroy_viewport(engine_, default_viewport_id);
     engine_destroy(engine_);
     engine_ = nullptr;
     wglMakeCurrent(nullptr, nullptr);
     DestroyGLContext();
     return -1;
   }
-  default_texture_id_ = record.texture_id;
-  texture_records_.push_back(std::move(record));
+  default_texture_id_ = record->texture_id;
+  texture_record_ = std::move(record);
 
   // Start render thread.
   running_.store(true);
@@ -934,7 +851,47 @@ int64_t EnginePlugin::Init(int width, int height,
 
 void EnginePlugin::Resize(int width, int height) {
   if (!engine_) return;
-  ResizeViewportTexture(default_texture_id_, width, height);
+  ResizeOutputTexture(width, height);
+}
+
+bool EnginePlugin::ResizeOutputTexture(int width, int height) {
+  if (!engine_ || width <= 0 || height <= 0) {
+    return false;
+  }
+
+  const PresentationSize presentation_size =
+      ClampPresentationSize(width, height);
+  width = presentation_size.width;
+  height = presentation_size.height;
+
+  EngineStatus status = ENGINE_STATUS_OK;
+  try {
+    RunEngineTaskSync([this, width, height, &status]() {
+      status = engine_
+          ? engine_resize(engine_, width, height)
+          : ENGINE_STATUS_INVALID_HANDLE;
+    });
+  } catch (...) {
+    return false;
+  }
+  if (status != ENGINE_STATUS_OK) {
+    return false;
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(buffer_mutex_);
+    BeginTextureRecordMutationLocked(lock);
+    buffer_cv_.wait(lock, [this] {
+      return AllPresentationReadersReleasedLocked();
+    });
+    HostTextureRecord* record = GetTextureRecordLocked();
+    if (record) {
+      AllocateBuffers(*record, width, height, /*reset_presentation=*/false);
+    }
+    EndTextureRecordMutationLocked();
+  }
+  task_cv_.notify_one();
+  return true;
 }
 
 void EnginePlugin::Shutdown() {
@@ -958,250 +915,17 @@ void EnginePlugin::Shutdown() {
       return AllPresentationReadersReleasedLocked();
     });
   }
-  for (HostTextureRecord& record : texture_records_) {
-    if (record.texture_id != -1) {
-      texture_registrar_->UnregisterTexture(record.texture_id);
-      record.texture_id = -1;
+  if (texture_record_) {
+    if (texture_record_->texture_id != -1) {
+      texture_registrar_->UnregisterTexture(texture_record_->texture_id);
+      texture_record_->texture_id = -1;
     }
-    record.texture_variant.reset();
+    texture_record_->texture_variant.reset();
+    texture_record_.reset();
   }
-  texture_records_.clear();
   default_texture_id_ = -1;
 
   DestroyGLContext();
-}
-
-int64_t EnginePlugin::CreateViewportTexture(
-    int width,
-    int height,
-    uint32_t composition_id,
-    int64_t timeline_frame,
-    uint32_t* out_viewport_id) {
-  if (!engine_ || composition_id == 0u || width <= 0 || height <= 0) {
-    return -1;
-  }
-
-  const PresentationSize presentation_size =
-      ClampPresentationSize(width, height);
-  width = presentation_size.width;
-  height = presentation_size.height;
-
-  uint32_t viewport_id = 0u;
-  EngineStatus status = ENGINE_STATUS_OK;
-  try {
-    RunEngineTaskSync([this, composition_id, width, height, &viewport_id, &status]() {
-      status = engine_
-          ? engine_create_viewport(
-                engine_,
-                composition_id,
-                width,
-                height,
-                &viewport_id)
-          : ENGINE_STATUS_INVALID_HANDLE;
-    });
-  } catch (...) {
-    return -1;
-  }
-  if (status != ENGINE_STATUS_OK || viewport_id == 0u) {
-    return -1;
-  }
-
-  HostTextureRecord record;
-  record.owner = this;
-  record.viewport_id = viewport_id;
-  record.composition_id = composition_id;
-  record.timeline_frame = timeline_frame;
-  AllocateBuffers(record, width, height, /*reset_presentation=*/true);
-  record.texture_variant = std::make_unique<flutter::TextureVariant>(
-      flutter::PixelBufferTexture(
-          [this, viewport_id](
-              size_t w,
-              size_t h) -> const FlutterDesktopPixelBuffer* {
-            return CopyPixelBufferForViewport(viewport_id, w, h);
-          }));
-  record.texture_id =
-      texture_registrar_->RegisterTexture(record.texture_variant.get());
-  if (record.texture_id == -1) {
-    RunEngineTaskSync([this, viewport_id]() {
-      if (engine_) {
-        engine_destroy_viewport(engine_, viewport_id);
-      }
-    });
-    return -1;
-  }
-
-  const int64_t texture_id = record.texture_id;
-  {
-    std::unique_lock<std::mutex> lock(buffer_mutex_);
-    BeginTextureRecordMutationLocked(lock);
-    buffer_cv_.wait(lock, [this] {
-      return AllPresentationReadersReleasedLocked();
-    });
-    texture_records_.push_back(std::move(record));
-    EndTextureRecordMutationLocked();
-  }
-
-  if (out_viewport_id) {
-    *out_viewport_id = viewport_id;
-  }
-  task_cv_.notify_one();
-  return texture_id;
-}
-
-bool EnginePlugin::ResizeViewportTexture(int64_t texture_id, int width, int height) {
-  if (!engine_ || texture_id == -1 || width <= 0 || height <= 0) {
-    return false;
-  }
-
-  const PresentationSize presentation_size =
-      ClampPresentationSize(width, height);
-  width = presentation_size.width;
-  height = presentation_size.height;
-
-  uint32_t viewport_id = 0u;
-  bool is_default_texture = false;
-  {
-    std::lock_guard<std::mutex> lock(buffer_mutex_);
-    HostTextureRecord* record = FindTextureRecordByTextureIdLocked(texture_id);
-    if (!record || !record->active) {
-      return false;
-    }
-    viewport_id = record->viewport_id;
-    is_default_texture = texture_id == default_texture_id_;
-  }
-
-  EngineStatus status = ENGINE_STATUS_OK;
-  try {
-    RunEngineTaskSync([this, is_default_texture, viewport_id, width, height, &status]() {
-      status = engine_
-          ? engine_resize_viewport(engine_, viewport_id, width, height)
-          : ENGINE_STATUS_INVALID_HANDLE;
-      if (status == ENGINE_STATUS_OK && is_default_texture) {
-        engine_resize(engine_, width, height);
-      }
-    });
-  } catch (...) {
-    return false;
-  }
-  if (status != ENGINE_STATUS_OK) {
-    return false;
-  }
-
-  {
-    std::unique_lock<std::mutex> lock(buffer_mutex_);
-    BeginTextureRecordMutationLocked(lock);
-    buffer_cv_.wait(lock, [this, texture_id] {
-      const HostTextureRecord* record = nullptr;
-      for (const HostTextureRecord& candidate : texture_records_) {
-        if (candidate.texture_id == texture_id) {
-          record = &candidate;
-          break;
-        }
-      }
-      return !record || record->pres_buf_readers == 0;
-    });
-    HostTextureRecord* record = FindTextureRecordByTextureIdLocked(texture_id);
-    if (record && record->active) {
-      AllocateBuffers(*record, width, height, /*reset_presentation=*/false);
-    }
-    EndTextureRecordMutationLocked();
-  }
-  task_cv_.notify_one();
-  return true;
-}
-
-bool EnginePlugin::SetViewportComposition(
-    uint32_t viewport_id,
-    uint32_t composition_id,
-    int64_t timeline_frame) {
-  if (!engine_ || viewport_id == 0u || composition_id == 0u || timeline_frame < 0) {
-    return false;
-  }
-
-  {
-    std::lock_guard<std::mutex> lock(buffer_mutex_);
-    HostTextureRecord* record = FindTextureRecordByViewportIdLocked(viewport_id);
-    if (!record || !record->active) {
-      return false;
-    }
-  }
-
-  EngineStatus status = ENGINE_STATUS_OK;
-  try {
-    RunEngineTaskSync([this, viewport_id, composition_id, &status]() {
-      status = engine_
-          ? engine_set_viewport_composition(engine_, viewport_id, composition_id)
-          : ENGINE_STATUS_INVALID_HANDLE;
-    });
-  } catch (...) {
-    return false;
-  }
-  if (status != ENGINE_STATUS_OK) {
-    return false;
-  }
-
-  {
-    std::lock_guard<std::mutex> lock(buffer_mutex_);
-    HostTextureRecord* record = FindTextureRecordByViewportIdLocked(viewport_id);
-    if (record && record->active) {
-      record->composition_id = composition_id;
-      record->timeline_frame = timeline_frame;
-      record->dirty = true;
-    }
-  }
-  task_cv_.notify_one();
-  return true;
-}
-
-bool EnginePlugin::DestroyViewportTexture(int64_t texture_id) {
-  if (!engine_ || texture_id == -1) {
-    return false;
-  }
-
-  uint32_t viewport_id = 0u;
-  {
-    std::unique_lock<std::mutex> lock(buffer_mutex_);
-    BeginTextureRecordMutationLocked(lock);
-    HostTextureRecord* record = FindTextureRecordByTextureIdLocked(texture_id);
-    if (!record || !record->active) {
-      EndTextureRecordMutationLocked();
-      return false;
-    }
-    record->active = false;
-    viewport_id = record->viewport_id;
-    EndTextureRecordMutationLocked();
-  }
-
-  texture_registrar_->UnregisterTexture(texture_id);
-
-  try {
-    RunEngineTaskSync([this, viewport_id]() {
-      if (engine_) {
-        engine_destroy_viewport(engine_, viewport_id);
-      }
-    });
-  } catch (...) {
-    return false;
-  }
-
-  {
-    std::unique_lock<std::mutex> lock(buffer_mutex_);
-    BeginTextureRecordMutationLocked(lock);
-    buffer_cv_.wait(lock, [this] {
-      return AllPresentationReadersReleasedLocked();
-    });
-    for (auto it = texture_records_.begin(); it != texture_records_.end(); ++it) {
-      if (it->texture_id == texture_id) {
-        if (default_texture_id_ == texture_id) {
-          default_texture_id_ = -1;
-        }
-        texture_records_.erase(it);
-        break;
-      }
-    }
-    EndTextureRecordMutationLocked();
-  }
-  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1219,85 +943,74 @@ void EnginePlugin::RenderLoop() {
     DrainEngineTasks();
     DrainInputEvents();
 
-    std::vector<int64_t> textures_to_mark;
+    int64_t texture_to_mark = -1;
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       buffer_cv_.wait(lock, [this] {
-        return !texture_records_mutating_ || !running_.load();
+        return !texture_record_mutating_ || !running_.load();
       });
       if (!running_.load()) {
         break;
       }
-      texture_records_rendering_ = true;
+      texture_record_rendering_ = true;
 
-      for (HostTextureRecord& record : texture_records_) {
-        if (!record.active || record.viewport_id == 0u ||
-            record.back_buf.empty()) {
-          continue;
-        }
-
-        EngineViewportRenderParams params =
-            engine_viewport_render_params_defaults_v1();
-        params.viewport_id = record.viewport_id;
-        params.timeline_frame = record.timeline_frame;
-        params.render_tick = record.dirty ? 0u : frame_id_;
-
-        EngineFrameInfo frame = engine_render_viewport_frame_v2(
+      HostTextureRecord* record = GetTextureRecordLocked();
+      if (record && record->active && !record->back_buf.empty()) {
+        EngineFrameInfo frame = engine_render_frame(
             engine_,
-            &params,
-            record.back_buf.data(),
+            record->dirty ? 0u : frame_id_,
+            record->back_buf.data(),
             0);
-        if (!frame.rendered) {
-          continue;
+        if (frame.rendered) {
+          readback_time_us_window_.fetch_add(
+              frame.readback_time_us,
+              std::memory_order_relaxed);
+          readback_samples_window_.fetch_add(1, std::memory_order_relaxed);
+
+          buffer_cv_.wait(lock, [record, this] {
+            return record->pres_buf_readers == 0 || !running_.load();
+          });
+          if (!running_.load()) {
+            texture_record_rendering_ = false;
+            lock.unlock();
+            buffer_cv_.notify_all();
+            break;
+          }
+
+          if (record->pres_buf.size() != record->back_buf.size()) {
+            record->pres_buf.resize(record->back_buf.size());
+          }
+
+          const auto copy_start = std::chrono::steady_clock::now();
+          std::memcpy(
+              record->pres_buf.data(),
+              record->back_buf.data(),
+              record->back_buf.size());
+          const auto copy_end = std::chrono::steady_clock::now();
+          buffer_copy_bytes_window_.fetch_add(
+              record->back_buf.size(),
+              std::memory_order_relaxed);
+          buffer_copy_time_us_window_.fetch_add(
+              static_cast<uint64_t>(
+                  std::chrono::duration_cast<std::chrono::microseconds>(
+                      copy_end - copy_start)
+                      .count()),
+              std::memory_order_relaxed);
+          buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
+          record->buf_ready = true;
+          record->dirty = false;
+          texture_to_mark = record->texture_id;
         }
-
-        readback_time_us_window_.fetch_add(
-            frame.readback_time_us,
-            std::memory_order_relaxed);
-        readback_samples_window_.fetch_add(1, std::memory_order_relaxed);
-
-        buffer_cv_.wait(lock, [&record, this] {
-          return record.pres_buf_readers == 0 || !running_.load();
-        });
-        if (!running_.load()) {
-          break;
-        }
-
-        if (record.pres_buf.size() != record.back_buf.size()) {
-          record.pres_buf.resize(record.back_buf.size());
-        }
-
-        const auto copy_start = std::chrono::steady_clock::now();
-        std::memcpy(
-            record.pres_buf.data(),
-            record.back_buf.data(),
-            record.back_buf.size());
-        const auto copy_end = std::chrono::steady_clock::now();
-        buffer_copy_bytes_window_.fetch_add(
-            record.back_buf.size(),
-            std::memory_order_relaxed);
-        buffer_copy_time_us_window_.fetch_add(
-            static_cast<uint64_t>(
-                std::chrono::duration_cast<std::chrono::microseconds>(
-                    copy_end - copy_start)
-                    .count()),
-            std::memory_order_relaxed);
-        buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
-        record.buf_ready = true;
-        record.dirty = false;
-        textures_to_mark.push_back(record.texture_id);
       }
 
-      texture_records_rendering_ = false;
+      texture_record_rendering_ = false;
       lock.unlock();
       buffer_cv_.notify_all();
     }
     ++frame_id_;
 
-    for (int64_t texture_id : textures_to_mark) {
-      if (texture_id != -1) {
-        texture_registrar_->MarkTextureFrameAvailable(texture_id);
-      }
+    if (texture_to_mark != -1) {
+      texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
     }
 
     // Do we really need 60fps throttle?
@@ -1318,22 +1031,15 @@ void EnginePlugin::RenderLoop() {
 // ---------------------------------------------------------------------------
 
 const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBuffer(
-    size_t /*width*/, size_t /*height*/) {
-  return CopyPixelBufferForViewport(1u, 0u, 0u);
-}
-
-const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBufferForViewport(
-    uint32_t viewport_id,
     size_t /*width*/,
     size_t /*height*/) {
   std::lock_guard<std::mutex> lock(buffer_mutex_);
-  if (texture_records_mutating_) {
+  if (texture_record_mutating_) {
     return nullptr;
   }
 
-  HostTextureRecord* record = FindTextureRecordByViewportIdLocked(viewport_id);
-  if (!record || !record->active || !record->buf_ready ||
-      record->pres_buf.empty()) {
+  HostTextureRecord* record = GetTextureRecordLocked();
+  if (!record || !record->active || !record->buf_ready || record->pres_buf.empty()) {
     return nullptr;
   }
 
@@ -1390,115 +1096,11 @@ void EnginePlugin::HandleLifecycleCall(
     if (!engine_) { result->Error("RESIZE_FAILED", "missing engine instance"); return; }
     const int width = GetArg<int>(*args, "width", 0);
     const int height = GetArg<int>(*args, "height", 0);
-    if (!ResizeViewportTexture(default_texture_id_, width, height)) {
+    if (!ResizeOutputTexture(width, height)) {
       const auto detail = ReadEngineLastError();
       result->Error(
           "RESIZE_FAILED",
           detail.empty() ? "resize failed" : detail);
-      return;
-    }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
-
-  } else if (name == "createViewportTexture") {
-    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "createViewportTexture expects a map"); return; }
-    if (!engine_) { result->Error("CREATE_VIEWPORT_TEXTURE_FAILED", "missing engine instance"); return; }
-
-    uint32_t composition_id = 0u;
-    int64_t timeline_frame = 0;
-    std::string parse_error;
-    if (!ReadRequiredUint32(*args, "compositionId", "createViewportTexture", &composition_id, &parse_error) ||
-        !ReadOptionalInt64AllowZero(*args, "timelineFrame", "createViewportTexture", 0, &timeline_frame, &parse_error)) {
-      result->Error("BAD_ARGS", parse_error);
-      return;
-    }
-
-    uint32_t viewport_id = 0u;
-    const int64_t texture_id = CreateViewportTexture(
-        GetArg<int>(*args, "width", 0),
-        GetArg<int>(*args, "height", 0),
-        composition_id,
-        timeline_frame,
-        &viewport_id);
-    if (texture_id == -1 || viewport_id == 0u) {
-      const auto detail = ReadEngineLastError();
-      result->Error(
-          "CREATE_VIEWPORT_TEXTURE_FAILED",
-          detail.empty() ? "create viewport texture failed" : detail);
-      return;
-    }
-    result->Success(flutter::EncodableValue(flutter::EncodableMap{
-        {flutter::EncodableValue("statusCode"),
-         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-        {flutter::EncodableValue("textureId"),
-         flutter::EncodableValue(texture_id)},
-        {flutter::EncodableValue("viewportId"),
-         flutter::EncodableValue(static_cast<int64_t>(viewport_id))},
-    }));
-
-  } else if (name == "resizeViewportTexture") {
-    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "resizeViewportTexture expects a map"); return; }
-    if (!engine_) { result->Error("RESIZE_VIEWPORT_TEXTURE_FAILED", "missing engine instance"); return; }
-
-    int64_t texture_id = -1;
-    std::string parse_error;
-    if (!ReadRequiredInt64(*args, "textureId", "resizeViewportTexture", &texture_id, &parse_error)) {
-      result->Error("BAD_ARGS", parse_error);
-      return;
-    }
-    if (!ResizeViewportTexture(
-            texture_id,
-            GetArg<int>(*args, "width", 0),
-            GetArg<int>(*args, "height", 0))) {
-      const auto detail = ReadEngineLastError();
-      result->Error(
-          "RESIZE_VIEWPORT_TEXTURE_FAILED",
-          detail.empty() ? "resize viewport texture failed" : detail);
-      return;
-    }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
-
-  } else if (name == "setViewportComposition") {
-    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "setViewportComposition expects a map"); return; }
-    if (!engine_) { result->Error("SET_VIEWPORT_COMPOSITION_FAILED", "missing engine instance"); return; }
-
-    uint32_t viewport_id = 0u;
-    uint32_t composition_id = 0u;
-    int64_t timeline_frame = 0;
-    std::string parse_error;
-    if (!ReadRequiredUint32(*args, "viewportId", "setViewportComposition", &viewport_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "compositionId", "setViewportComposition", &composition_id, &parse_error) ||
-        !ReadOptionalInt64AllowZero(*args, "timelineFrame", "setViewportComposition", 0, &timeline_frame, &parse_error)) {
-      result->Error("BAD_ARGS", parse_error);
-      return;
-    }
-    if (!SetViewportComposition(viewport_id, composition_id, timeline_frame)) {
-      const auto detail = ReadEngineLastError();
-      result->Error(
-          "SET_VIEWPORT_COMPOSITION_FAILED",
-          detail.empty() ? "set viewport composition failed" : detail);
-      return;
-    }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
-
-  } else if (name == "destroyViewportTexture") {
-    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "destroyViewportTexture expects a map"); return; }
-    if (!engine_) { result->Error("DESTROY_VIEWPORT_TEXTURE_FAILED", "missing engine instance"); return; }
-
-    int64_t texture_id = -1;
-    std::string parse_error;
-    if (!ReadRequiredInt64(*args, "textureId", "destroyViewportTexture", &texture_id, &parse_error)) {
-      result->Error("BAD_ARGS", parse_error);
-      return;
-    }
-    if (!DestroyViewportTexture(texture_id)) {
-      const auto detail = ReadEngineLastError();
-      result->Error(
-          "DESTROY_VIEWPORT_TEXTURE_FAILED",
-          detail.empty() ? "destroy viewport texture failed" : detail);
       return;
     }
     result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));

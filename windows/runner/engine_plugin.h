@@ -49,18 +49,7 @@ class EnginePlugin : public flutter::Plugin {
                const std::string& assets, const std::string& docs);
   void Resize(int width, int height);
   void Shutdown();
-  int64_t CreateViewportTexture(
-      int width,
-      int height,
-      uint32_t composition_id,
-      int64_t timeline_frame,
-      uint32_t* out_viewport_id);
-  bool ResizeViewportTexture(int64_t texture_id, int width, int height);
-  bool SetViewportComposition(
-      uint32_t viewport_id,
-      uint32_t composition_id,
-      int64_t timeline_frame);
-  bool DestroyViewportTexture(int64_t texture_id);
+  bool ResizeOutputTexture(int width, int height);
 
   // GL context management
   bool CreateGLContext();
@@ -78,10 +67,6 @@ class EnginePlugin : public flutter::Plugin {
 
   // PixelBufferTexture callback — called on Flutter raster thread
   const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
-  const FlutterDesktopPixelBuffer* CopyPixelBufferForViewport(
-      uint32_t viewport_id,
-      size_t width,
-      size_t height);
 
   // Flutter objects
   flutter::TextureRegistrar* texture_registrar_ = nullptr;
@@ -91,9 +76,6 @@ class EnginePlugin : public flutter::Plugin {
     std::unique_ptr<flutter::TextureVariant> texture_variant;
     FlutterDesktopPixelBuffer desktop_pixel_buffer{};
     int64_t texture_id = -1;
-    uint32_t viewport_id = 0u;
-    uint32_t composition_id = 0u;
-    int64_t timeline_frame = 0;
     int width = 0;
     int height = 0;
     std::vector<uint8_t> back_buf;
@@ -109,8 +91,8 @@ class EnginePlugin : public flutter::Plugin {
       int width,
       int height,
       bool reset_presentation);
-  HostTextureRecord* FindTextureRecordByTextureIdLocked(int64_t texture_id);
-  HostTextureRecord* FindTextureRecordByViewportIdLocked(uint32_t viewport_id);
+  HostTextureRecord* GetTextureRecordLocked();
+  const HostTextureRecord* GetTextureRecordLocked() const;
   bool AllPresentationReadersReleasedLocked() const;
   void BeginTextureRecordMutationLocked(std::unique_lock<std::mutex>& lock);
   void EndTextureRecordMutationLocked();
@@ -129,13 +111,13 @@ class EnginePlugin : public flutter::Plugin {
   void* engine_ = nullptr;
 
   int64_t default_texture_id_ = -1;
-  std::vector<HostTextureRecord> texture_records_;
+  std::unique_ptr<HostTextureRecord> texture_record_;
 
   // pres_buf_readers tracks Flutter-held pointers into per-record pres_buf.
   std::mutex           buffer_mutex_;
   std::condition_variable buffer_cv_;
-  bool                 texture_records_rendering_ = false;
-  bool                 texture_records_mutating_ = false;
+  bool                 texture_record_rendering_ = false;
+  bool                 texture_record_mutating_ = false;
 
   // Render-thread command queue.
   std::mutex task_mutex_;

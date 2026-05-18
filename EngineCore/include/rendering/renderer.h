@@ -30,18 +30,6 @@ enum class RenderFrameResult {
     kFailed,
 };
 
-struct RenderViewport {
-    std::uint32_t id = 0u;
-    std::uint32_t composition_id = 0u;
-    int width = 0;
-    int height = 0;
-    Framebuffer output;
-    ReadbackBuffer readback;
-    FrameTime last_rendered_frame;
-    bool dirty = true;
-    bool has_rendered_frame = false;
-};
-
 class Renderer {
 public:
     Renderer();
@@ -51,16 +39,6 @@ public:
     void shutdown();
 
     RenderFrameResult renderFrame(bool force_present = true);
-    std::uint32_t createRenderViewport(std::uint32_t composition_id, int width, int height);
-    bool resizeRenderViewport(std::uint32_t viewport_id, int width, int height);
-    bool setRenderViewportComposition(std::uint32_t viewport_id, std::uint32_t composition_id);
-    RenderFrameResult renderViewportFrame(
-        std::uint32_t viewport_id,
-        FrameTime timeline_frame,
-        bool force_present = true);
-    void readViewportPixels(std::uint32_t viewport_id, void* dst, int stride);
-    bool getRenderViewportSize(std::uint32_t viewport_id, int* out_width, int* out_height) const;
-    bool destroyRenderViewport(std::uint32_t viewport_id);
     bool hasActiveProject() const;
 
     void setClearColor(float r, float g, float b, float a);
@@ -147,8 +125,6 @@ private:
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
     ViewportOverlay m_viewportOverlay;
-    std::vector<RenderViewport> m_renderViewports;
-    std::uint32_t m_nextRenderViewportId = 1u;
 
     PaintEditSession m_paintEditSession;
     bool  m_frameDirty      = false;
@@ -162,8 +138,6 @@ private:
     bool initializeProjectDocumentDefaults();
     bool ensureActivePaintLayerRuntime();
     bool renderActiveCompositionFrame();
-    RenderViewport* findRenderViewport(std::uint32_t viewport_id);
-    const RenderViewport* findRenderViewport(std::uint32_t viewport_id) const;
     bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);

@@ -302,32 +302,6 @@ typedef struct {
     uint64_t readback_time_us; // engine readback duration when rendered == 1
 } EngineFrameInfo;
 
-#define ENGINE_VIEWPORT_RENDER_PARAMS_VERSION_1 1u
-
-typedef struct {
-    uint32_t size;
-    uint32_t version;
-    uint32_t viewport_id;
-    uint32_t reserved0;
-    int64_t timeline_frame;
-    uint64_t render_tick;
-    uint64_t reserved1;
-    uint64_t reserved2;
-} EngineViewportRenderParams;
-
-static inline EngineViewportRenderParams engine_viewport_render_params_defaults_v1(void) {
-    EngineViewportRenderParams params = {0};
-    params.size = (uint32_t)sizeof(EngineViewportRenderParams);
-    params.version = ENGINE_VIEWPORT_RENDER_PARAMS_VERSION_1;
-    params.viewport_id = 0u;
-    params.reserved0 = 0u;
-    params.timeline_frame = 0;
-    params.render_tick = 0u;
-    params.reserved1 = 0u;
-    params.reserved2 = 0u;
-    return params;
-}
-
 typedef enum {
     ENGINE_STATUS_OK = 0,
     ENGINE_STATUS_INVALID_ARGUMENT = 1,
@@ -433,12 +407,6 @@ EngineStatus engine_resize(void* handle, int width, int height);
 void         engine_read_pixels(void* handle, void* dst, int stride);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
-EngineStatus engine_create_viewport(void* handle, uint32_t composition_id, int width, int height, uint32_t* out_viewport_id);
-EngineStatus engine_resize_viewport(void* handle, uint32_t viewport_id, int width, int height);
-EngineStatus engine_set_viewport_composition(void* handle, uint32_t viewport_id, uint32_t composition_id);
-EngineFrameInfo engine_render_viewport_frame(void* handle, uint32_t viewport_id, uint64_t frame_id, void* dst, int stride);
-EngineFrameInfo engine_render_viewport_frame_v2(void* handle, const EngineViewportRenderParams* params, void* dst, int stride);
-EngineStatus engine_destroy_viewport(void* handle, uint32_t viewport_id);
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);
