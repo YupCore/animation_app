@@ -5,6 +5,7 @@ import 'package:animation_app/features/editor_shell/application/top_menu_control
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -286,12 +287,17 @@ class _FakeEngineService extends EngineService {
     projectSettings: projectReady
         ? const EngineProjectSettings.defaults()
         : null,
+    projectSnapshot: projectReady ? _projectSnapshot() : null,
   );
 
   @override
   Future<void> load(String path) async {
     loadedPaths.add(path);
-    state = state.copyWith(currentFilePath: () => path);
+    state = state.copyWith(
+      currentFilePath: () => path,
+      projectSettings: () => const EngineProjectSettings.defaults(),
+      projectSnapshot: () => _projectSnapshot(),
+    );
   }
 
   @override
@@ -299,4 +305,26 @@ class _FakeEngineService extends EngineService {
     savedPaths.add(path);
     state = state.copyWith(currentFilePath: () => path);
   }
+}
+
+EngineProjectSnapshot _projectSnapshot() {
+  return const EngineProjectSnapshot(
+    defaultCompositionId: 1,
+    activeCompositionId: 1,
+    compositions: [
+      EngineCompositionSnapshot(
+        id: 1,
+        name: 'Composition 1',
+        width: 1920,
+        height: 1080,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        durationFrames: 600,
+        backgroundR: 1.0,
+        backgroundG: 1.0,
+        backgroundB: 1.0,
+        backgroundA: 1.0,
+      ),
+    ],
+  );
 }

@@ -1,5 +1,7 @@
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class TimelineArea extends StatelessWidget {
@@ -55,25 +57,11 @@ class TimelineArea extends StatelessWidget {
               ),
             ),
           ),
-          // Track content bars
-          Positioned(
+          const Positioned(
             left: 9,
             top: 50,
             right: 0,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: AppDims.timelineTrackRowHeight,
-                  child: ColoredBox(color: colors.timelineClip),
-                ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: AppDims.timelineTrackRowHeight,
-                  child: ColoredBox(color: colors.timelineClip),
-                ),
-              ],
-            ),
+            child: _TimelineLayerBars(),
           ),
           // Vertical scrollbar
           Positioned(
@@ -85,6 +73,33 @@ class TimelineArea extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TimelineLayerBars extends ConsumerWidget {
+  const _TimelineLayerBars();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final layerCount = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.layers.length),
+    );
+    if (layerCount == 0) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < layerCount; index += 1) ...[
+          SizedBox(
+            height: AppDims.timelineTrackRowHeight,
+            child: ColoredBox(color: colors.timelineClip),
+          ),
+          if (index != layerCount - 1) const SizedBox(height: 4),
+        ],
+      ],
     );
   }
 }

@@ -1,32 +1,43 @@
-import 'package:animation_app/features/timeline/domain/timeline_models.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 
 class TimelinePanelState {
-  final List<TimelineTrack> tracks;
-  final Map<TrackId, BlendModeId> blendModesByTrackId;
+  final int? activeCompositionId;
+  final int activeLayerId;
+  final List<EngineLayerSnapshot> layers;
+  final bool loading;
+  final String? errorMessage;
 
   const TimelinePanelState({
-    required this.tracks,
-    required this.blendModesByTrackId,
+    required this.activeCompositionId,
+    required this.activeLayerId,
+    required this.layers,
+    required this.loading,
+    required this.errorMessage,
   });
 
-  factory TimelinePanelState.initial() {
-    final blendModesByTrackId = <TrackId, BlendModeId>{
-      for (final track in timelineTracks) track.id: BlendModeId.normal,
-    };
-    return TimelinePanelState(
-      tracks: List.unmodifiable(timelineTracks),
-      blendModesByTrackId: Map.unmodifiable(blendModesByTrackId),
-    );
-  }
+  factory TimelinePanelState.initial() => const TimelinePanelState(
+    activeCompositionId: null,
+    activeLayerId: 0,
+    layers: [],
+    loading: false,
+    errorMessage: null,
+  );
 
   TimelinePanelState copyWith({
-    List<TimelineTrack>? tracks,
-    Map<TrackId, BlendModeId>? blendModesByTrackId,
+    int? Function()? activeCompositionId,
+    int? activeLayerId,
+    List<EngineLayerSnapshot>? layers,
+    bool? loading,
+    String? Function()? errorMessage,
   }) {
     return TimelinePanelState(
-      tracks: tracks ?? this.tracks,
-      blendModesByTrackId: blendModesByTrackId ?? this.blendModesByTrackId,
+      activeCompositionId: activeCompositionId != null
+          ? activeCompositionId()
+          : this.activeCompositionId,
+      activeLayerId: activeLayerId ?? this.activeLayerId,
+      layers: layers ?? this.layers,
+      loading: loading ?? this.loading,
+      errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );
   }
 }
-
