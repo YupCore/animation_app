@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -78,24 +79,30 @@ class _TrackRowsColumn extends ConsumerWidget {
       timelinePanelControllerProvider.select((state) => state.layers),
     );
     if (layers.isEmpty) {
-      return const Expanded(child: _TimelineEmptyLayerArea());
+      return const Expanded(
+        child: _TimelineCompositionDropTarget(child: _TimelineEmptyLayerArea()),
+      );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(left: 1, right: 1),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < layers.length; index += 1) ...[
-            _TimelineLayerDropTarget(
-              targetIndex: index,
-              child: _TimelineLayerRow(layer: layers[index]),
-            ),
-            if (index != layers.length - 1)
-              _TimelineLayerDropSlot(targetIndex: index + 1),
-          ],
-          _TimelineLayerDropSlot(targetIndex: layers.length),
-        ],
+    return Expanded(
+      child: _TimelineCompositionDropTarget(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 1, right: 1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < layers.length; index += 1) ...[
+                _TimelineLayerDropTarget(
+                  targetIndex: index,
+                  child: _TimelineLayerRow(layer: layers[index]),
+                ),
+                if (index != layers.length - 1)
+                  _TimelineLayerDropSlot(targetIndex: index + 1),
+              ],
+              _TimelineLayerDropSlot(targetIndex: layers.length),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -138,6 +145,65 @@ class _TimelineEmptyLayerArea extends ConsumerWidget {
         key: ValueKey('timeline-empty-layer-area'),
         width: double.infinity,
       ),
+    );
+  }
+}
+
+class _TimelineCompositionDropTarget extends ConsumerStatefulWidget {
+  const _TimelineCompositionDropTarget({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_TimelineCompositionDropTarget> createState() =>
+      _TimelineCompositionDropTargetState();
+}
+
+class _TimelineCompositionDropTargetState
+    extends ConsumerState<_TimelineCompositionDropTarget> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DragTarget<EngineCompositionSnapshot>(
+      onWillAcceptWithDetails: (details) {
+        final canDrop = ref
+            .read(timelinePanelControllerProvider.notifier)
+            .canCreateCompositionLayerFromMedia(details.data.id);
+        if (canDrop && !_hovered) {
+          setState(() => _hovered = true);
+        }
+        return canDrop;
+      },
+      onLeave: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      onAcceptWithDetails: (details) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .createCompositionLayerFromMedia(details.data.id),
+        );
+      },
+      builder: (context, candidates, rejects) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: _hovered
+                  ? colors.primary.withValues(alpha: 0.8)
+                  : const Color(0x00000000),
+              width: 2,
+            ),
+          ),
+          child: widget.child,
+        );
+      },
     );
   }
 }

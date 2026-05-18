@@ -1,7 +1,9 @@
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -36,6 +38,21 @@ void main() {
     );
     expect(find.text('Composition 1'), findsOneWidget);
     expect(find.byType(Draggable<int>), findsNothing);
+  });
+
+  testWidgets('non-root composition is draggable from media panel', (
+    WidgetTester tester,
+  ) async {
+    await _pumpMediaPanel(tester, snapshot: _twoCompositionSnapshot());
+
+    expect(
+      find.byKey(const ValueKey('media-composition-drag-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('media-composition-drag-2')),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -170,6 +187,40 @@ void main() {
       expect(snapshot?.activeCompositionId, 1);
     },
   );
+
+  testWidgets(
+    'dropping non-root composition into timeline creates composition layer',
+    (WidgetTester tester) async {
+      final createLayerCalls = <EngineCreateCompositionLayerCall>[];
+      final activeLayerCalls = <EngineSetActiveLayerCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: _twoCompositionSnapshot(),
+            createCompositionLayerCalls: createLayerCalls,
+            activeLayerCalls: activeLayerCalls,
+          ),
+        ],
+      );
+      await _pumpMediaAndTimeline(tester, container);
+
+      final source = find.byKey(const ValueKey('media-composition-drag-2'));
+      final target = find.byKey(const ValueKey('timeline-empty-layer-area'));
+      await tester.drag(
+        source,
+        tester.getCenter(target) - tester.getCenter(source),
+      );
+      await tester.pumpAndSettle();
+
+      expect(createLayerCalls, hasLength(1));
+      expect(createLayerCalls.single.compositionId, 1);
+      expect(createLayerCalls.single.sourceCompositionId, 2);
+      expect(activeLayerCalls, hasLength(1));
+      expect(activeLayerCalls.single.layerId, 100);
+      expect(find.text('Composition Layer 100'), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _pumpMediaPanel(
@@ -211,6 +262,39 @@ Future<void> _pumpMediaPanelWithContainer(
         ),
         home: const EditorComponentThemes(
           child: SizedBox(width: 520, height: 420, child: RightMediaPanel()),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpMediaAndTimeline(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: shadcn.ShadcnApp(
+        theme: shadcn.ThemeData.dark(
+          colorScheme: shadcn.ColorSchemes.darkSlate,
+          platform: TargetPlatform.windows,
+        ),
+        home: const EditorComponentThemes(
+          child: SizedBox(
+            width: 760,
+            height: 420,
+            child: Row(
+              children: [
+                SizedBox(width: 360, child: RightMediaPanel()),
+                SizedBox(
+                  width: AppDims.timelineTrackNamesWidth,
+                  child: TrackNamesPanel(),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     ),

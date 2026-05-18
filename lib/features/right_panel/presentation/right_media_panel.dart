@@ -118,7 +118,7 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
 
   @override
   Widget build(BuildContext context) {
-    final row = MouseRegion(
+    final visualRow = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
@@ -134,6 +134,16 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
         child: _buildRow(context),
       ),
     );
+    final row =
+        _compositionIsDraggable(widget.composition, isDefault: widget.isDefault)
+        ? Draggable<EngineCompositionSnapshot>(
+            key: ValueKey('media-composition-drag-${widget.composition.id}'),
+            data: widget.composition,
+            feedback: _CompositionDragFeedback(composition: widget.composition),
+            childWhenDragging: Opacity(opacity: 0.42, child: visualRow),
+            child: visualRow,
+          )
+        : visualRow;
 
     return ContextMenu(
       items: [
@@ -310,6 +320,45 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
   }
 }
 
+class _CompositionDragFeedback extends StatelessWidget {
+  const _CompositionDragFeedback({required this.composition});
+
+  final EngineCompositionSnapshot composition;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return SizedBox(
+      width: 220,
+      height: 42,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.lerp(colors.panel, colors.primary, 0.28)!,
+          border: Border.all(color: colors.primary.withValues(alpha: 0.7)),
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          boxShadow: [
+            BoxShadow(
+              color: colors.background.withValues(alpha: 0.24),
+              blurRadius: 12,
+              offset: const Offset(0, 7),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              composition.name,
+              overflow: TextOverflow.ellipsis,
+            ).small.singleLine.ellipsis.foreground,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CompositionRenameField extends StatelessWidget {
   const _CompositionRenameField({
     required this.compositionId,
@@ -382,4 +431,11 @@ String _formatFps(EngineCompositionSnapshot composition) {
     return '${fps.round()} fps';
   }
   return '${fps.toStringAsFixed(2)} fps';
+}
+
+bool _compositionIsDraggable(
+  EngineCompositionSnapshot composition, {
+  required bool isDefault,
+}) {
+  return !isDefault && composition.id > 0;
 }

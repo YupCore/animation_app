@@ -101,6 +101,62 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
+  bool canCreateCompositionLayerFromMedia(int sourceCompositionId) {
+    final engineState = ref.read(engineServiceProvider);
+    if (!engineState.initialized || !engineState.projectReady) {
+      return false;
+    }
+    final snapshot = engineState.projectSnapshot;
+    if (snapshot == null ||
+        sourceCompositionId <= 0 ||
+        sourceCompositionId == snapshot.defaultCompositionId ||
+        !snapshot.compositions.any(
+          (composition) => composition.id == sourceCompositionId,
+        )) {
+      return false;
+    }
+    final activeCompositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+    return activeCompositionId > 0 &&
+        sourceCompositionId != activeCompositionId;
+  }
+
+  Future<void> createCompositionLayerFromMedia(int sourceCompositionId) async {
+    if (!canCreateCompositionLayerFromMedia(sourceCompositionId)) {
+      return;
+    }
+    final compositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+
+    state = state.copyWith(loading: true, errorMessage: () => null);
+    try {
+      final layerId = await ref
+          .read(engineServiceProvider.notifier)
+          .createCompositionLayer(
+            compositionId: compositionId,
+            sourceCompositionId: sourceCompositionId,
+          );
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveLayer(compositionId: compositionId, layerId: layerId);
+      await refreshActiveCompositionLayers();
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((layer) => layer.id == layerId)) {
+        state = state.copyWith(
+          activeLayerId: layerId,
+          errorMessage: () => null,
+        );
+      }
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => error.toString(),
+      );
+    }
+  }
+
   Future<void> renameLayer({
     required int compositionId,
     required int layerId,

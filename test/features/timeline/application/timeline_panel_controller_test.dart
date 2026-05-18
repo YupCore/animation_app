@@ -1,5 +1,6 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,6 +133,73 @@ void main() {
       expect(state.inlineRenameLayerId, 100);
       expect(state.inlineRenameRequestId, 1);
       expect(state.layers, hasLength(1));
+    },
+  );
+
+  test(
+    'createCompositionLayerFromMedia creates, selects, and refreshes composition layer',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: []);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+
+      await container
+          .read(timelinePanelControllerProvider.notifier)
+          .createCompositionLayerFromMedia(2);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.createCompositionLayerCalls, [const (1, 2)]);
+      expect(fakeEngine.activeLayerCalls, [const (1, 100)]);
+      expect(fakeEngine.layerQueries, [1]);
+      expect(state.activeLayerId, 100);
+      expect(state.layers.single.kind, EngineLayerKind.composition);
+      expect(state.layers.single.sourceCompositionId, 2);
+      expect(state.errorMessage, isNull);
+    },
+  );
+
+  test(
+    'createCompositionLayerFromMedia rejects root and self sources',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: []);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+
+      await controller.createCompositionLayerFromMedia(1);
+      await controller.createCompositionLayerFromMedia(99);
+
+      expect(fakeEngine.createCompositionLayerCalls, isEmpty);
+      expect(fakeEngine.activeLayerCalls, isEmpty);
+      expect(fakeEngine.layerQueries, isEmpty);
+    },
+  );
+
+  test(
+    'createCompositionLayerFromMedia surfaces native failure without success refresh',
+    () async {
+      final fakeEngine = _TimelineEngineService(
+        layers: [],
+        failCreateCompositionLayer: true,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+
+      await container
+          .read(timelinePanelControllerProvider.notifier)
+          .createCompositionLayerFromMedia(2);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.createCompositionLayerCalls, [const (1, 2)]);
+      expect(fakeEngine.activeLayerCalls, isEmpty);
+      expect(fakeEngine.layerQueries, isEmpty);
+      expect(state.errorMessage, contains('cycle rejected'));
+      expect(state.loading, isFalse);
     },
   );
 
@@ -307,12 +375,14 @@ class _TimelineEngineService extends EngineService {
   _TimelineEngineService({
     this.initialized = true,
     this.projectReady = true,
+    this.failCreateCompositionLayer = false,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
        activeLayerId = layers.isEmpty ? 0 : layers.first.id;
 
   final bool initialized;
   final bool projectReady;
+  final bool failCreateCompositionLayer;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
   int nextLayerId = 100;
@@ -321,6 +391,8 @@ class _TimelineEngineService extends EngineService {
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
   final List<int> createRasterLayerCalls = [];
+  final List<(int compositionId, int sourceCompositionId)>
+  createCompositionLayerCalls = [];
   final List<(int compositionId, int layerId, String name)> renameCalls = [];
   final List<(int compositionId, int layerId)> deleteCalls = [];
   final List<(int compositionId, int layerId, int beforeLayerId)> moveCalls =
@@ -333,6 +405,7 @@ class _TimelineEngineService extends EngineService {
     projectSettings: projectReady
         ? const EngineProjectSettings.defaults()
         : null,
+    projectSnapshot: projectReady ? _twoCompositionSnapshot() : null,
   );
 
   @override
@@ -389,6 +462,34 @@ class _TimelineEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
+      ),
+    ];
+    activeLayerId = layerId;
+    return layerId;
+  }
+
+  @override
+  Future<int> createCompositionLayer({
+    required int compositionId,
+    required int sourceCompositionId,
+  }) async {
+    createCompositionLayerCalls.add((compositionId, sourceCompositionId));
+    if (failCreateCompositionLayer) {
+      throw StateError('cycle rejected');
+    }
+    final layerId = nextLayerId++;
+    layers = [
+      ...layers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: layers.length,
+        kind: EngineLayerKind.composition,
+        name: 'Comp Layer $layerId',
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: sourceCompositionId,
       ),
     ];
     activeLayerId = layerId;
@@ -455,4 +556,39 @@ List<EngineLayerSnapshot> _normalizeOrders(List<EngineLayerSnapshot> layers) {
     for (var index = 0; index < layers.length; index += 1)
       _copyLayer(layers[index], order: index),
   ];
+}
+
+EngineProjectSnapshot _twoCompositionSnapshot() {
+  return const EngineProjectSnapshot(
+    defaultCompositionId: 1,
+    activeCompositionId: 1,
+    compositions: [
+      EngineCompositionSnapshot(
+        id: 1,
+        name: 'Root Comp',
+        width: 1920,
+        height: 1080,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        durationFrames: 600,
+        backgroundR: 1.0,
+        backgroundG: 1.0,
+        backgroundB: 1.0,
+        backgroundA: 1.0,
+      ),
+      EngineCompositionSnapshot(
+        id: 2,
+        name: 'Nested Comp',
+        width: 1280,
+        height: 720,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        durationFrames: 240,
+        backgroundR: 0.0,
+        backgroundG: 0.0,
+        backgroundB: 0.0,
+        backgroundA: 1.0,
+      ),
+    ],
+  );
 }

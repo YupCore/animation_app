@@ -1,8 +1,12 @@
+import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 import '../../../test_helpers/app_harness.dart';
 
 void main() {
@@ -142,4 +146,102 @@ void main() {
     expect(resizeCalls.last.width, 1920);
     expect(resizeCalls.last.height, 1080);
   });
+
+  testWidgets('dropping non-root composition into viewport creates layer', (
+    WidgetTester tester,
+  ) async {
+    final createLayerCalls = <EngineCreateCompositionLayerCall>[];
+    final activeLayerCalls = <EngineSetActiveLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          createCompositionLayerCalls: createLayerCalls,
+          activeLayerCalls: activeLayerCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaAndViewport(tester, container);
+
+    final source = find.byKey(const ValueKey('media-composition-drag-2'));
+    final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+    await tester.drag(
+      source,
+      tester.getCenter(target) - tester.getCenter(source),
+    );
+    await tester.pumpAndSettle();
+
+    expect(createLayerCalls, hasLength(1));
+    expect(createLayerCalls.single.compositionId, 1);
+    expect(createLayerCalls.single.sourceCompositionId, 2);
+    expect(activeLayerCalls, hasLength(1));
+    expect(activeLayerCalls.single.layerId, 100);
+  });
+}
+
+Future<void> _pumpMediaAndViewport(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: shadcn.ShadcnApp(
+        theme: shadcn.ThemeData.dark(
+          colorScheme: shadcn.ColorSchemes.darkSlate,
+          platform: TargetPlatform.windows,
+        ),
+        home: const EditorComponentThemes(
+          child: SizedBox(
+            width: 920,
+            height: 420,
+            child: Row(
+              children: [
+                SizedBox(width: 340, child: RightMediaPanel()),
+                Expanded(child: ViewportPanel()),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+EngineProjectSnapshot _twoCompositionSnapshot() {
+  return const EngineProjectSnapshot(
+    defaultCompositionId: 1,
+    activeCompositionId: 1,
+    compositions: [
+      EngineCompositionSnapshot(
+        id: 1,
+        name: 'Root Comp',
+        width: 1920,
+        height: 1080,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        durationFrames: 600,
+        backgroundR: 1.0,
+        backgroundG: 1.0,
+        backgroundB: 1.0,
+        backgroundA: 1.0,
+      ),
+      EngineCompositionSnapshot(
+        id: 2,
+        name: 'Nested Comp',
+        width: 1280,
+        height: 720,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        durationFrames: 240,
+        backgroundR: 0.0,
+        backgroundG: 0.0,
+        backgroundB: 0.0,
+        backgroundA: 1.0,
+      ),
+    ],
+  );
 }

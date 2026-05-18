@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -265,37 +267,115 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                     .postPointerUnawaited,
               );
             },
-            child: ColoredBox(
-              color: colors.viewport,
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    if (projectReady)
-                      Positioned(
-                        left: metrics.canvasRect.left,
-                        top: metrics.canvasRect.top,
-                        width: metrics.canvasRect.width,
-                        height: metrics.canvasRect.height,
-                        child: textureId != -1
-                            ? Texture(textureId: textureId)
-                            : const SizedBox.expand(),
-                      )
-                    else
-                      _ViewportEmptyProjectActions(
-                        engineInitialized: engineInitialized,
-                        busy: ref.watch(
-                          projectStartupControllerProvider.select(
-                            (state) => state.busy,
+            child: _ViewportCompositionDropTarget(
+              enabled: projectReady,
+              child: ColoredBox(
+                color: colors.viewport,
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      if (projectReady)
+                        Positioned(
+                          left: metrics.canvasRect.left,
+                          top: metrics.canvasRect.top,
+                          width: metrics.canvasRect.width,
+                          height: metrics.canvasRect.height,
+                          child: textureId != -1
+                              ? Texture(textureId: textureId)
+                              : const SizedBox.expand(),
+                        )
+                      else
+                        _ViewportEmptyProjectActions(
+                          engineInitialized: engineInitialized,
+                          busy: ref.watch(
+                            projectStartupControllerProvider.select(
+                              (state) => state.busy,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+class _ViewportCompositionDropTarget extends ConsumerStatefulWidget {
+  const _ViewportCompositionDropTarget({
+    required this.enabled,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  ConsumerState<_ViewportCompositionDropTarget> createState() =>
+      _ViewportCompositionDropTargetState();
+}
+
+class _ViewportCompositionDropTargetState
+    extends ConsumerState<_ViewportCompositionDropTarget> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DragTarget<EngineCompositionSnapshot>(
+      onWillAcceptWithDetails: (details) {
+        final canDrop =
+            widget.enabled &&
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .canCreateCompositionLayerFromMedia(details.data.id);
+        if (canDrop && !_hovered) {
+          setState(() => _hovered = true);
+        }
+        return canDrop;
+      },
+      onLeave: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      onAcceptWithDetails: (details) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .createCompositionLayerFromMedia(details.data.id),
+        );
+      },
+      builder: (context, candidates, rejects) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            if (_hovered)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('viewport-composition-drop-indicator'),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: colors.primary.withValues(alpha: 0.88),
+                        width: 2,
+                      ),
+                      color: colors.primary.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

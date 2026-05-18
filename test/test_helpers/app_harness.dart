@@ -16,6 +16,7 @@ Override readyEngineServiceOverride({
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
+  List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
@@ -35,6 +36,7 @@ Override readyEngineServiceOverride({
       activeLayerCalls: activeLayerCalls,
       visibilityCalls: visibilityCalls,
       createRasterLayerCalls: createRasterLayerCalls,
+      createCompositionLayerCalls: createCompositionLayerCalls,
       renameLayerCalls: renameLayerCalls,
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
@@ -86,6 +88,16 @@ class EngineCreateRasterLayerCall {
   const EngineCreateRasterLayerCall({required this.compositionId});
 
   final int compositionId;
+}
+
+class EngineCreateCompositionLayerCall {
+  const EngineCreateCompositionLayerCall({
+    required this.compositionId,
+    required this.sourceCompositionId,
+  });
+
+  final int compositionId;
+  final int sourceCompositionId;
 }
 
 class EngineRenameLayerCall {
@@ -176,6 +188,7 @@ Future<void> pumpAnimationApp(
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
+  List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
@@ -197,6 +210,7 @@ Future<void> pumpAnimationApp(
               activeLayerCalls: activeLayerCalls,
               visibilityCalls: visibilityCalls,
               createRasterLayerCalls: createRasterLayerCalls,
+              createCompositionLayerCalls: createCompositionLayerCalls,
               renameLayerCalls: renameLayerCalls,
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
@@ -228,6 +242,7 @@ class _HarnessEngineService extends EngineService {
     required this.activeLayerCalls,
     required this.visibilityCalls,
     required this.createRasterLayerCalls,
+    required this.createCompositionLayerCalls,
     required this.renameLayerCalls,
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
@@ -253,6 +268,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineCreateRasterLayerCall>? createRasterLayerCalls;
+  final List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls;
   final List<EngineRenameLayerCall>? renameLayerCalls;
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
@@ -497,6 +513,36 @@ class _HarnessEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
+      ),
+    ];
+    activeLayerId = layerId;
+    return layerId;
+  }
+
+  @override
+  Future<int> createCompositionLayer({
+    required int compositionId,
+    required int sourceCompositionId,
+  }) async {
+    createCompositionLayerCalls?.add(
+      EngineCreateCompositionLayerCall(
+        compositionId: compositionId,
+        sourceCompositionId: sourceCompositionId,
+      ),
+    );
+    final layerId = nextLayerId++;
+    timelineLayers = [
+      ...timelineLayers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: timelineLayers.length,
+        kind: EngineLayerKind.composition,
+        name: 'Composition Layer $layerId',
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: sourceCompositionId,
       ),
     ];
     activeLayerId = layerId;
