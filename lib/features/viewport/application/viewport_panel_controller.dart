@@ -29,12 +29,16 @@ class ViewportPanelController extends _$ViewportPanelController {
         orElse: () => activeComposition,
       );
     }
+    final resetTransform =
+        state.activeCompositionId != activeComposition.id ||
+        state.compositionWidth != activeComposition.width ||
+        state.compositionHeight != activeComposition.height;
     state = state.copyWith(
       activeCompositionId: activeComposition.id,
       activeCompositionTitle: activeComposition.name,
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
-      transform: ViewportTransformState.initial(),
+      transform: resetTransform ? ViewportTransformState.initial() : null,
     );
   }
 

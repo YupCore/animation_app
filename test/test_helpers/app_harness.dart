@@ -19,6 +19,10 @@ Override readyEngineServiceOverride({
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  EngineProjectSnapshot? projectSnapshot,
+  List<EngineSetActiveCompositionCall>? activeCompositionCalls,
+  List<EngineRenameCompositionCall>? renameCompositionCalls,
+  List<EngineSetDefaultCompositionCall>? defaultCompositionCalls,
 }) {
   return engineServiceProvider.overrideWith(
     () => _HarnessEngineService(
@@ -32,6 +36,10 @@ Override readyEngineServiceOverride({
       renameLayerCalls: renameLayerCalls,
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
+      projectSnapshot: projectSnapshot,
+      activeCompositionCalls: activeCompositionCalls,
+      renameCompositionCalls: renameCompositionCalls,
+      defaultCompositionCalls: defaultCompositionCalls,
     ),
   );
 }
@@ -110,6 +118,28 @@ class EngineMoveLayerCall {
   final int beforeLayerId;
 }
 
+class EngineSetActiveCompositionCall {
+  const EngineSetActiveCompositionCall({required this.compositionId});
+
+  final int compositionId;
+}
+
+class EngineRenameCompositionCall {
+  const EngineRenameCompositionCall({
+    required this.compositionId,
+    required this.name,
+  });
+
+  final int compositionId;
+  final String name;
+}
+
+class EngineSetDefaultCompositionCall {
+  const EngineSetDefaultCompositionCall({required this.compositionId});
+
+  final int compositionId;
+}
+
 Future<void> pumpAnimationApp(
   WidgetTester tester, {
   ProviderContainer? container,
@@ -123,6 +153,10 @@ Future<void> pumpAnimationApp(
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  EngineProjectSnapshot? projectSnapshot,
+  List<EngineSetActiveCompositionCall>? activeCompositionCalls,
+  List<EngineRenameCompositionCall>? renameCompositionCalls,
+  List<EngineSetDefaultCompositionCall>? defaultCompositionCalls,
 }) async {
   final Widget root = container == null
       ? ProviderScope(
@@ -138,6 +172,10 @@ Future<void> pumpAnimationApp(
               renameLayerCalls: renameLayerCalls,
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
+              projectSnapshot: projectSnapshot,
+              activeCompositionCalls: activeCompositionCalls,
+              renameCompositionCalls: renameCompositionCalls,
+              defaultCompositionCalls: defaultCompositionCalls,
             ),
           ],
           child: const AnimationApp(),
@@ -163,7 +201,12 @@ class _HarnessEngineService extends EngineService {
     required this.renameLayerCalls,
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
+    required EngineProjectSnapshot? projectSnapshot,
+    required this.activeCompositionCalls,
+    required this.renameCompositionCalls,
+    required this.defaultCompositionCalls,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
+       projectSnapshotOverride = projectSnapshot,
        activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id,
        nextLayerId = timelineLayers.isEmpty
            ? 100
@@ -181,6 +224,10 @@ class _HarnessEngineService extends EngineService {
   final List<EngineRenameLayerCall>? renameLayerCalls;
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
+  final EngineProjectSnapshot? projectSnapshotOverride;
+  final List<EngineSetActiveCompositionCall>? activeCompositionCalls;
+  final List<EngineRenameCompositionCall>? renameCompositionCalls;
+  final List<EngineSetDefaultCompositionCall>? defaultCompositionCalls;
   List<EngineLayerSnapshot> timelineLayers;
   int activeLayerId;
   int nextLayerId;
@@ -193,25 +240,7 @@ class _HarnessEngineService extends EngineService {
         ? const EngineProjectSettings.defaults()
         : null,
     projectSnapshot: projectReady
-        ? const EngineProjectSnapshot(
-            defaultCompositionId: 1,
-            activeCompositionId: 1,
-            compositions: [
-              EngineCompositionSnapshot(
-                id: 1,
-                name: 'Composition 1',
-                width: 1920,
-                height: 1080,
-                fpsNumerator: 60,
-                fpsDenominator: 1,
-                durationFrames: 600,
-                backgroundR: 1.0,
-                backgroundG: 1.0,
-                backgroundB: 1.0,
-                backgroundA: 1.0,
-              ),
-            ],
-          )
+        ? projectSnapshotOverride ?? defaultHarnessProjectSnapshot()
         : null,
   );
 
@@ -231,7 +260,69 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> setActiveComposition(int compositionId) async {}
+  Future<void> setActiveComposition(int compositionId) async {
+    activeCompositionCalls?.add(
+      EngineSetActiveCompositionCall(compositionId: compositionId),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      return;
+    }
+    state = state.copyWith(
+      projectSnapshot: () =>
+          _copyProjectSnapshot(snapshot, activeCompositionId: compositionId),
+    );
+  }
+
+  @override
+  Future<EngineProjectSnapshot> getProjectSnapshot() async {
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      throw StateError('No active project.');
+    }
+    return snapshot;
+  }
+
+  @override
+  Future<void> renameComposition({
+    required int compositionId,
+    required String name,
+  }) async {
+    renameCompositionCalls?.add(
+      EngineRenameCompositionCall(compositionId: compositionId, name: name),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      return;
+    }
+    state = state.copyWith(
+      projectSnapshot: () => _copyProjectSnapshot(
+        snapshot,
+        compositions: [
+          for (final composition in snapshot.compositions)
+            if (composition.id == compositionId)
+              _copyComposition(composition, name: name)
+            else
+              composition,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<void> setDefaultComposition(int compositionId) async {
+    defaultCompositionCalls?.add(
+      EngineSetDefaultCompositionCall(compositionId: compositionId),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      return;
+    }
+    state = state.copyWith(
+      projectSnapshot: () =>
+          _copyProjectSnapshot(snapshot, defaultCompositionId: compositionId),
+    );
+  }
 
   @override
   Future<EngineCompositionLayerList> getCompositionLayers(
@@ -399,4 +490,58 @@ List<EngineLayerSnapshot> _normalizeLayerOrders(
     for (var index = 0; index < layers.length; index += 1)
       _copyLayer(layers[index], order: index),
   ];
+}
+
+EngineProjectSnapshot defaultHarnessProjectSnapshot() {
+  return const EngineProjectSnapshot(
+    defaultCompositionId: 1,
+    activeCompositionId: 1,
+    compositions: [
+      EngineCompositionSnapshot(
+        id: 1,
+        name: 'Composition 1',
+        width: 1920,
+        height: 1080,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        durationFrames: 600,
+        backgroundR: 1.0,
+        backgroundG: 1.0,
+        backgroundB: 1.0,
+        backgroundA: 1.0,
+      ),
+    ],
+  );
+}
+
+EngineProjectSnapshot _copyProjectSnapshot(
+  EngineProjectSnapshot snapshot, {
+  int? defaultCompositionId,
+  int? activeCompositionId,
+  List<EngineCompositionSnapshot>? compositions,
+}) {
+  return EngineProjectSnapshot(
+    defaultCompositionId: defaultCompositionId ?? snapshot.defaultCompositionId,
+    activeCompositionId: activeCompositionId ?? snapshot.activeCompositionId,
+    compositions: compositions ?? snapshot.compositions,
+  );
+}
+
+EngineCompositionSnapshot _copyComposition(
+  EngineCompositionSnapshot composition, {
+  String? name,
+}) {
+  return EngineCompositionSnapshot(
+    id: composition.id,
+    name: name ?? composition.name,
+    width: composition.width,
+    height: composition.height,
+    fpsNumerator: composition.fpsNumerator,
+    fpsDenominator: composition.fpsDenominator,
+    durationFrames: composition.durationFrames,
+    backgroundR: composition.backgroundR,
+    backgroundG: composition.backgroundG,
+    backgroundB: composition.backgroundB,
+    backgroundA: composition.backgroundA,
+  );
 }
