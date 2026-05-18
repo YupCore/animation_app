@@ -131,6 +131,67 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
+  Future<void> deleteLayer(EngineLayerSnapshot layer) async {
+    final compositionId = state.activeCompositionId ?? layer.compositionId;
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .deleteLayer(compositionId: compositionId, layerId: layer.id);
+      await refreshActiveCompositionLayers();
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => error.toString(),
+      );
+    }
+  }
+
+  Future<void> moveLayerToIndex({
+    required int layerId,
+    required int targetIndex,
+  }) async {
+    final layers = state.layers;
+    final oldIndex = layers.indexWhere((layer) => layer.id == layerId);
+    if (oldIndex < 0 || layers.length < 2) {
+      return;
+    }
+
+    final boundedTargetIndex = targetIndex.clamp(0, layers.length);
+    if (boundedTargetIndex == oldIndex || boundedTargetIndex == oldIndex + 1) {
+      return;
+    }
+
+    final movingLayer = layers[oldIndex];
+    final remaining = [
+      for (final layer in layers)
+        if (layer.id != layerId) layer,
+    ];
+    final insertionIndex = boundedTargetIndex > oldIndex
+        ? boundedTargetIndex - 1
+        : boundedTargetIndex;
+    final beforeLayerId = insertionIndex >= remaining.length
+        ? 0
+        : remaining[insertionIndex].id;
+    final compositionId =
+        state.activeCompositionId ?? movingLayer.compositionId;
+
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .moveLayer(
+            compositionId: compositionId,
+            layerId: layerId,
+            beforeLayerId: beforeLayerId,
+          );
+      await refreshActiveCompositionLayers();
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => error.toString(),
+      );
+    }
+  }
+
   void consumeInlineRenameRequest({
     required int layerId,
     required int requestId,

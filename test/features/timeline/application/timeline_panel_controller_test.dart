@@ -164,6 +164,88 @@ void main() {
     );
   });
 
+  test('deleteLayer commits native delete and refreshes rows', () async {
+    final layer = _layer(id: 12);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.deleteLayer(layer);
+
+    expect(fakeEngine.deleteCalls, [const (1, 12)]);
+    expect(fakeEngine.layerQueries, [1]);
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.layers, isEmpty);
+    expect(state.activeLayerId, 0);
+  });
+
+  test(
+    'moveLayerToIndex commits one native move using beforeLayerId',
+    () async {
+      final layers = [
+        _layer(id: 10, order: 0),
+        _layer(id: 11, order: 1),
+        _layer(id: 12, order: 2),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: layers);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 10,
+          layers: layers,
+        ),
+      );
+
+      await controller.moveLayerToIndex(layerId: 10, targetIndex: 3);
+
+      expect(fakeEngine.moveCalls, [const (1, 10, 0)]);
+      expect(fakeEngine.layerQueries, [1]);
+      expect(
+        container
+            .read(timelinePanelControllerProvider)
+            .layers
+            .map((layer) => layer.id),
+        [11, 12, 10],
+      );
+    },
+  );
+
+  test('moveLayerToIndex ignores same-position drops', () async {
+    final layers = [_layer(id: 10, order: 0), _layer(id: 11, order: 1)];
+    final fakeEngine = _TimelineEngineService(layers: layers);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 10,
+        layers: layers,
+      ),
+    );
+
+    await controller.moveLayerToIndex(layerId: 10, targetIndex: 1);
+
+    expect(fakeEngine.moveCalls, isEmpty);
+    expect(fakeEngine.layerQueries, isEmpty);
+  });
+
   test('consumeInlineRenameRequest clears matching one-shot request', () async {
     final fakeEngine = _TimelineEngineService(layers: []);
     final container = ProviderContainer.test(
@@ -184,11 +266,15 @@ void main() {
   });
 }
 
-EngineLayerSnapshot _layer({required int id, bool visible = true}) {
+EngineLayerSnapshot _layer({
+  required int id,
+  bool visible = true,
+  int order = 0,
+}) {
   return EngineLayerSnapshot(
     compositionId: 1,
     id: id,
-    order: 0,
+    order: order,
     kind: EngineLayerKind.raster,
     name: 'Paint $id',
     visible: visible,
@@ -198,13 +284,18 @@ EngineLayerSnapshot _layer({required int id, bool visible = true}) {
   );
 }
 
-EngineLayerSnapshot _copyLayer(EngineLayerSnapshot layer, {bool? visible}) {
+EngineLayerSnapshot _copyLayer(
+  EngineLayerSnapshot layer, {
+  bool? visible,
+  String? name,
+  int? order,
+}) {
   return EngineLayerSnapshot(
     compositionId: layer.compositionId,
     id: layer.id,
-    order: layer.order,
+    order: order ?? layer.order,
     kind: layer.kind,
-    name: layer.name,
+    name: name ?? layer.name,
     visible: visible ?? layer.visible,
     locked: layer.locked,
     fxCount: layer.fxCount,
@@ -231,6 +322,9 @@ class _TimelineEngineService extends EngineService {
       [];
   final List<int> createRasterLayerCalls = [];
   final List<(int compositionId, int layerId, String name)> renameCalls = [];
+  final List<(int compositionId, int layerId)> deleteCalls = [];
+  final List<(int compositionId, int layerId, int beforeLayerId)> moveCalls =
+      [];
 
   @override
   EngineState build() => EngineState(
@@ -310,20 +404,55 @@ class _TimelineEngineService extends EngineService {
     renameCalls.add((compositionId, layerId, name));
     layers = [
       for (final layer in layers)
-        if (layer.id == layerId)
-          EngineLayerSnapshot(
-            compositionId: layer.compositionId,
-            id: layer.id,
-            order: layer.order,
-            kind: layer.kind,
-            name: name,
-            visible: layer.visible,
-            locked: layer.locked,
-            fxCount: layer.fxCount,
-            sourceCompositionId: layer.sourceCompositionId,
-          )
-        else
-          layer,
+        if (layer.id == layerId) _copyLayer(layer, name: name) else layer,
     ];
   }
+
+  @override
+  Future<void> deleteLayer({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    deleteCalls.add((compositionId, layerId));
+    layers = _normalizeOrders([
+      for (final layer in layers)
+        if (layer.id != layerId) layer,
+    ]);
+    if (activeLayerId == layerId) {
+      activeLayerId = layers.isEmpty ? 0 : layers.first.id;
+    }
+  }
+
+  @override
+  Future<void> moveLayer({
+    required int compositionId,
+    required int layerId,
+    required int beforeLayerId,
+  }) async {
+    moveCalls.add((compositionId, layerId, beforeLayerId));
+    final movingIndex = layers.indexWhere((layer) => layer.id == layerId);
+    if (movingIndex < 0) {
+      return;
+    }
+    final moving = layers[movingIndex];
+    final reordered = [
+      for (final layer in layers)
+        if (layer.id != layerId) layer,
+    ];
+    final insertionIndex = beforeLayerId == 0
+        ? reordered.length
+        : reordered.indexWhere((layer) => layer.id == beforeLayerId);
+    reordered.insert(
+      insertionIndex < 0 ? reordered.length : insertionIndex,
+      moving,
+    );
+    layers = _normalizeOrders(reordered);
+  }
+}
+
+List<EngineLayerSnapshot> _normalizeOrders(List<EngineLayerSnapshot> layers) {
+  return [
+    for (var index = 0; index < layers.length; index += 1)
+      _copyLayer(layers[index], order: index),
+  ];
 }

@@ -86,13 +86,15 @@ class _TrackRowsColumn extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var index = 0; index < layers.length; index += 1)
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: index == layers.length - 1 ? 0 : 4,
-              ),
+          for (var index = 0; index < layers.length; index += 1) ...[
+            _TimelineLayerDropTarget(
+              targetIndex: index,
               child: _TimelineLayerRow(layer: layers[index]),
             ),
+            if (index != layers.length - 1)
+              _TimelineLayerDropSlot(targetIndex: index + 1),
+          ],
+          _TimelineLayerDropSlot(targetIndex: layers.length),
         ],
       ),
     );
@@ -217,84 +219,158 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
         ? Color.lerp(colors.trackItem, colors.foreground, 0.06)!
         : colors.trackItem;
 
-    return MouseRegion(
+    final row = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        key: ValueKey('timeline-layer-row-${widget.layer.id}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          unawaited(
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .selectLayer(widget.layer),
-          );
-        },
-        child: Container(
-          height: AppDims.timelineTrackRowHeight,
-          color: rowColor,
+      child: Draggable<int>(
+        data: widget.layer.id,
+        axis: Axis.vertical,
+        feedback: _buildDragFeedback(colors),
+        childWhenDragging: Opacity(
+          opacity: 0.35,
+          child: _buildRow(colors, rowColor),
+        ),
+        child: GestureDetector(
+          key: ValueKey('timeline-layer-row-${widget.layer.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .selectLayer(widget.layer),
+            );
+          },
+          child: _buildRow(colors, rowColor),
+        ),
+      ),
+    );
+
+    return ContextMenu(
+      items: [
+        MenuButton(
+          onPressed: (context) => _startInlineRename(),
+          child: const Text('Rename'),
+        ),
+        MenuButton(
+          onPressed: (context) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .deleteLayer(widget.layer),
+            );
+          },
+          child: const Text('Delete'),
+        ),
+      ],
+      child: row,
+    );
+  }
+
+  Widget _buildRow(ColorScheme colors, Color rowColor) {
+    return Container(
+      height: AppDims.timelineTrackRowHeight,
+      color: rowColor,
+      padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
+      child: Row(
+        children: [
+          _TimelineIconButton(
+            key: ValueKey('timeline-layer-visibility-${widget.layer.id}'),
+            width: 21,
+            enabled: true,
+            onTap: () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .toggleLayerVisibility(widget.layer),
+              );
+            },
+            child: SvgPicture.asset(
+              widget.layer.visible
+                  ? CustomIcon.eye
+                  : CustomIcon.eyeHalfObscured,
+              width: 15,
+            ),
+          ),
+          const SizedBox(width: AppDims.gapLg),
+          _TimelineIconButton(
+            width: 23,
+            child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
+          ),
+          const SizedBox(width: AppDims.gapMd),
+          _TimelineIconButton(
+            width: 15,
+            child: SvgPicture.asset(CustomIcon.lock, width: 14),
+          ),
+          const SizedBox(width: AppDims.gapXl),
+          SizedBox(
+            width: 10,
+            child: (Text(
+              '${widget.layer.order + 1}',
+              textAlign: TextAlign.center,
+            ).xSmall.foreground),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: _buildNameCell()),
+          _TimelineIconButton(
+            key: ValueKey('timeline-layer-delete-${widget.layer.id}'),
+            width: 20,
+            enabled: true,
+            onTap: () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .deleteLayer(widget.layer),
+              );
+            },
+            child: Icon(
+              Icons.delete_outline,
+              size: 13,
+              color: colors.mutedForeground,
+            ),
+          ),
+          const SizedBox(width: AppDims.gapSm),
+          _TimelineIconButton(
+            key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
+            width: 23,
+            child: SvgPicture.asset(
+              CustomIcon.fx,
+              width: 14,
+              colorFilter: ColorFilter.mode(
+                colors.mutedForeground.withValues(alpha: 0.5),
+                BlendMode.srcIn,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppDims.gapMd),
+          SizedBox(
+            width: AppDims.timelineBlendModeWidth,
+            child: Text(
+              _layerKindLabel(widget.layer.kind),
+              overflow: TextOverflow.ellipsis,
+            ).xSmall.singleLine.ellipsis.muted,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDragFeedback(ColorScheme colors) {
+    return SizedBox(
+      width: AppDims.timelineTrackNamesWidth - 2,
+      height: AppDims.timelineTrackRowHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.lerp(colors.trackItem, colors.primary, 0.35)!,
+          border: Border.all(color: colors.primary.withValues(alpha: 0.65)),
+        ),
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
-          child: Row(
-            children: [
-              _TimelineIconButton(
-                key: ValueKey('timeline-layer-visibility-${widget.layer.id}'),
-                width: 21,
-                enabled: true,
-                onTap: () {
-                  unawaited(
-                    ref
-                        .read(timelinePanelControllerProvider.notifier)
-                        .toggleLayerVisibility(widget.layer),
-                  );
-                },
-                child: SvgPicture.asset(
-                  widget.layer.visible
-                      ? CustomIcon.eye
-                      : CustomIcon.eyeHalfObscured,
-                  width: 15,
-                ),
-              ),
-              const SizedBox(width: AppDims.gapLg),
-              _TimelineIconButton(
-                width: 23,
-                child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
-              ),
-              const SizedBox(width: AppDims.gapMd),
-              _TimelineIconButton(
-                width: 15,
-                child: SvgPicture.asset(CustomIcon.lock, width: 14),
-              ),
-              const SizedBox(width: AppDims.gapXl),
-              SizedBox(
-                width: 10,
-                child: (Text(
-                  '${widget.layer.order + 1}',
-                  textAlign: TextAlign.center,
-                ).xSmall.foreground),
-              ),
-              const SizedBox(width: 14),
-              Expanded(child: _buildNameCell()),
-              _TimelineIconButton(
-                key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
-                width: 23,
-                child: SvgPicture.asset(
-                  CustomIcon.fx,
-                  width: 14,
-                  colorFilter: ColorFilter.mode(
-                    colors.mutedForeground.withValues(alpha: 0.5),
-                    BlendMode.srcIn,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppDims.gapMd),
-              SizedBox(
-                width: AppDims.timelineBlendModeWidth,
-                child: Text(
-                  _layerKindLabel(widget.layer.kind),
-                  overflow: TextOverflow.ellipsis,
-                ).xSmall.singleLine.ellipsis.muted,
-              ),
-            ],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              widget.layer.name,
+              overflow: TextOverflow.ellipsis,
+            ).xSmall.singleLine.ellipsis.foreground,
           ),
         ),
       ),
@@ -388,6 +464,134 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
   }
 }
 
+class _TimelineLayerDropSlot extends ConsumerStatefulWidget {
+  const _TimelineLayerDropSlot({required this.targetIndex});
+
+  final int targetIndex;
+
+  @override
+  ConsumerState<_TimelineLayerDropSlot> createState() =>
+      _TimelineLayerDropSlotState();
+}
+
+class _TimelineLayerDropSlotState
+    extends ConsumerState<_TimelineLayerDropSlot> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) {
+        final canDrop = _canDropLayerAtIndex(
+          details.data,
+          widget.targetIndex,
+          ref.read(timelinePanelControllerProvider).layers,
+        );
+        if (canDrop && !_hovered) {
+          setState(() => _hovered = true);
+        }
+        return canDrop;
+      },
+      onLeave: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      onAcceptWithDetails: (details) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .moveLayerToIndex(
+                layerId: details.data,
+                targetIndex: widget.targetIndex,
+              ),
+        );
+      },
+      builder: (context, candidates, rejects) {
+        return SizedBox(
+          key: ValueKey('timeline-layer-drop-slot-${widget.targetIndex}'),
+          height: 4,
+          child: ColoredBox(
+            color: _hovered
+                ? colors.primary.withValues(alpha: 0.75)
+                : const Color(0x00000000),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TimelineLayerDropTarget extends ConsumerStatefulWidget {
+  const _TimelineLayerDropTarget({
+    required this.targetIndex,
+    required this.child,
+  });
+
+  final int targetIndex;
+  final Widget child;
+
+  @override
+  ConsumerState<_TimelineLayerDropTarget> createState() =>
+      _TimelineLayerDropTargetState();
+}
+
+class _TimelineLayerDropTargetState
+    extends ConsumerState<_TimelineLayerDropTarget> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) {
+        final canDrop = _canDropLayerAtIndex(
+          details.data,
+          widget.targetIndex,
+          ref.read(timelinePanelControllerProvider).layers,
+        );
+        if (canDrop && !_hovered) {
+          setState(() => _hovered = true);
+        }
+        return canDrop;
+      },
+      onLeave: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      onAcceptWithDetails: (details) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .moveLayerToIndex(
+                layerId: details.data,
+                targetIndex: widget.targetIndex,
+              ),
+        );
+      },
+      builder: (context, candidates, rejects) {
+        if (!_hovered) {
+          return widget.child;
+        }
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: colors.primary, width: 2)),
+          ),
+          child: widget.child,
+        );
+      },
+    );
+  }
+}
+
 class _TimelineIconButton extends StatelessWidget {
   const _TimelineIconButton({
     required this.width,
@@ -413,6 +617,19 @@ class _TimelineIconButton extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _canDropLayerAtIndex(
+  int layerId,
+  int targetIndex,
+  List<EngineLayerSnapshot> layers,
+) {
+  final oldIndex = layers.indexWhere((layer) => layer.id == layerId);
+  if (oldIndex < 0 || layers.length < 2) {
+    return false;
+  }
+  final boundedTargetIndex = targetIndex.clamp(0, layers.length);
+  return boundedTargetIndex != oldIndex && boundedTargetIndex != oldIndex + 1;
 }
 
 String _layerKindLabel(EngineLayerKind kind) {

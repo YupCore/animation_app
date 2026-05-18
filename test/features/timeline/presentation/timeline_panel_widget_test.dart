@@ -187,13 +187,127 @@ void main() {
     expect(renameCalls, isEmpty);
     expect(find.text('Layer 100'), findsOneWidget);
   });
+
+  testWidgets('RMB row Rename opens inline editor for that row only', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21', order: 0),
+        _layer(id: 22, name: 'Paint 22', order: 1),
+      ],
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-row-21')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-input-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-input-22')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('RMB row Delete deletes one native layer', (
+    WidgetTester tester,
+  ) async {
+    final deleteCalls = <EngineDeleteLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      deleteLayerCalls: deleteCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-row-21')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(deleteCalls, hasLength(1));
+    expect(deleteCalls.single.compositionId, 1);
+    expect(deleteCalls.single.layerId, 21);
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
+  });
+
+  testWidgets('row delete button calls same native delete command', (
+    WidgetTester tester,
+  ) async {
+    final deleteCalls = <EngineDeleteLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      deleteLayerCalls: deleteCalls,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-delete-21')));
+    await tester.pumpAndSettle();
+
+    expect(deleteCalls, hasLength(1));
+    expect(deleteCalls.single.layerId, 21);
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
+  });
+
+  testWidgets('drag reorder commits one native move command on drop', (
+    WidgetTester tester,
+  ) async {
+    final moveCalls = <EngineMoveLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21', order: 0),
+        _layer(id: 22, name: 'Paint 22', order: 1),
+      ],
+      moveLayerCalls: moveCalls,
+    );
+
+    final row = find.byKey(const ValueKey('timeline-layer-row-21'));
+    final dropSlot = find.byKey(const ValueKey('timeline-layer-drop-slot-2'));
+    final delta = tester.getCenter(dropSlot) - tester.getCenter(row);
+    await tester.drag(row, delta);
+    await tester.pumpAndSettle();
+
+    expect(moveCalls, hasLength(1));
+    expect(moveCalls.single.compositionId, 1);
+    expect(moveCalls.single.layerId, 21);
+    expect(moveCalls.single.beforeLayerId, 0);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('timeline-layer-row-22'))).dy,
+      lessThan(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('timeline-layer-row-21')))
+            .dy,
+      ),
+    );
+  });
 }
 
-EngineLayerSnapshot _layer({required int id, required String name}) {
+EngineLayerSnapshot _layer({
+  required int id,
+  required String name,
+  int order = 0,
+}) {
   return EngineLayerSnapshot(
     compositionId: 1,
     id: id,
-    order: 0,
+    order: order,
     kind: EngineLayerKind.raster,
     name: name,
     visible: true,

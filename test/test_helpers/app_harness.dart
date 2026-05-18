@@ -17,6 +17,8 @@ Override readyEngineServiceOverride({
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineRenameLayerCall>? renameLayerCalls,
+  List<EngineDeleteLayerCall>? deleteLayerCalls,
+  List<EngineMoveLayerCall>? moveLayerCalls,
 }) {
   return engineServiceProvider.overrideWith(
     () => _HarnessEngineService(
@@ -28,6 +30,8 @@ Override readyEngineServiceOverride({
       visibilityCalls: visibilityCalls,
       createRasterLayerCalls: createRasterLayerCalls,
       renameLayerCalls: renameLayerCalls,
+      deleteLayerCalls: deleteLayerCalls,
+      moveLayerCalls: moveLayerCalls,
     ),
   );
 }
@@ -84,6 +88,28 @@ class EngineRenameLayerCall {
   final String name;
 }
 
+class EngineDeleteLayerCall {
+  const EngineDeleteLayerCall({
+    required this.compositionId,
+    required this.layerId,
+  });
+
+  final int compositionId;
+  final int layerId;
+}
+
+class EngineMoveLayerCall {
+  const EngineMoveLayerCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.beforeLayerId,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int beforeLayerId;
+}
+
 Future<void> pumpAnimationApp(
   WidgetTester tester, {
   ProviderContainer? container,
@@ -95,6 +121,8 @@ Future<void> pumpAnimationApp(
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineRenameLayerCall>? renameLayerCalls,
+  List<EngineDeleteLayerCall>? deleteLayerCalls,
+  List<EngineMoveLayerCall>? moveLayerCalls,
 }) async {
   final Widget root = container == null
       ? ProviderScope(
@@ -108,6 +136,8 @@ Future<void> pumpAnimationApp(
               visibilityCalls: visibilityCalls,
               createRasterLayerCalls: createRasterLayerCalls,
               renameLayerCalls: renameLayerCalls,
+              deleteLayerCalls: deleteLayerCalls,
+              moveLayerCalls: moveLayerCalls,
             ),
           ],
           child: const AnimationApp(),
@@ -131,6 +161,8 @@ class _HarnessEngineService extends EngineService {
     required this.visibilityCalls,
     required this.createRasterLayerCalls,
     required this.renameLayerCalls,
+    required this.deleteLayerCalls,
+    required this.moveLayerCalls,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
        activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id,
        nextLayerId = timelineLayers.isEmpty
@@ -147,6 +179,8 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineCreateRasterLayerCall>? createRasterLayerCalls;
   final List<EngineRenameLayerCall>? renameLayerCalls;
+  final List<EngineDeleteLayerCall>? deleteLayerCalls;
+  final List<EngineMoveLayerCall>? moveLayerCalls;
   List<EngineLayerSnapshot> timelineLayers;
   int activeLayerId;
   int nextLayerId;
@@ -283,34 +317,86 @@ class _HarnessEngineService extends EngineService {
     );
     timelineLayers = [
       for (final layer in timelineLayers)
-        if (layer.id == layerId)
-          EngineLayerSnapshot(
-            compositionId: layer.compositionId,
-            id: layer.id,
-            order: layer.order,
-            kind: layer.kind,
-            name: name,
-            visible: layer.visible,
-            locked: layer.locked,
-            fxCount: layer.fxCount,
-            sourceCompositionId: layer.sourceCompositionId,
-          )
-        else
-          layer,
+        if (layer.id == layerId) _copyLayer(layer, name: name) else layer,
     ];
+  }
+
+  @override
+  Future<void> deleteLayer({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    deleteLayerCalls?.add(
+      EngineDeleteLayerCall(compositionId: compositionId, layerId: layerId),
+    );
+    timelineLayers = _normalizeLayerOrders([
+      for (final layer in timelineLayers)
+        if (layer.id != layerId) layer,
+    ]);
+    if (activeLayerId == layerId) {
+      activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id;
+    }
+  }
+
+  @override
+  Future<void> moveLayer({
+    required int compositionId,
+    required int layerId,
+    required int beforeLayerId,
+  }) async {
+    moveLayerCalls?.add(
+      EngineMoveLayerCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        beforeLayerId: beforeLayerId,
+      ),
+    );
+    final movingIndex = timelineLayers.indexWhere(
+      (layer) => layer.id == layerId,
+    );
+    if (movingIndex < 0) {
+      return;
+    }
+    final moving = timelineLayers[movingIndex];
+    final reordered = [
+      for (final layer in timelineLayers)
+        if (layer.id != layerId) layer,
+    ];
+    final insertionIndex = beforeLayerId == 0
+        ? reordered.length
+        : reordered.indexWhere((layer) => layer.id == beforeLayerId);
+    reordered.insert(
+      insertionIndex < 0 ? reordered.length : insertionIndex,
+      moving,
+    );
+    timelineLayers = _normalizeLayerOrders(reordered);
   }
 }
 
-EngineLayerSnapshot _copyLayer(EngineLayerSnapshot layer, {bool? visible}) {
+EngineLayerSnapshot _copyLayer(
+  EngineLayerSnapshot layer, {
+  bool? visible,
+  String? name,
+  int? order,
+}) {
   return EngineLayerSnapshot(
     compositionId: layer.compositionId,
     id: layer.id,
-    order: layer.order,
+    order: order ?? layer.order,
     kind: layer.kind,
-    name: layer.name,
+    name: name ?? layer.name,
     visible: visible ?? layer.visible,
     locked: layer.locked,
     fxCount: layer.fxCount,
     sourceCompositionId: layer.sourceCompositionId,
   );
+}
+
+List<EngineLayerSnapshot> _normalizeLayerOrders(
+  List<EngineLayerSnapshot> layers,
+) {
+  return [
+    for (var index = 0; index < layers.length; index += 1)
+      _copyLayer(layers[index], order: index),
+  ];
 }
