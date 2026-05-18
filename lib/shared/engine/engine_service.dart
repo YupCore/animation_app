@@ -149,9 +149,6 @@ class EngineService extends _$EngineService {
     _throwIfEngineStatusFailed('resize', status);
   }
 
-  @Deprecated('Use resizeOutput for viewport/output semantics.')
-  Future<void> resize(int width, int height) => resizeOutput(width, height);
-
   Future<void> save(String path) async {
     if (!state.initialized) return;
     final result = await _lifecycle.invokeMethod<Object>('save', {
@@ -285,9 +282,10 @@ class EngineService extends _$EngineService {
     if (!state.initialized) {
       throw StateError('Engine is not initialized.');
     }
-    final result = await _lifecycle.invokeMethod<Object>('setDefaultComposition', {
-      'compositionId': compositionId,
-    });
+    final result = await _lifecycle.invokeMethod<Object>(
+      'setDefaultComposition',
+      {'compositionId': compositionId},
+    );
     final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
     _throwIfEngineStatusFailed('setDefaultComposition', status);
     final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);

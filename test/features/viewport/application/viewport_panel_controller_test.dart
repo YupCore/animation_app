@@ -1,60 +1,12 @@
 import 'dart:ui';
 
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('ViewportPanelController sets active composition by id', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-
-    notifier.addComposition('Composition 2');
-    notifier.setActiveComposition('comp-1');
-
-    expect(
-      container.read(viewportPanelControllerProvider).activeCompositionId,
-      'comp-1',
-    );
-  });
-
-  test('ViewportPanelController ignores unknown composition id', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-    final initial = container.read(viewportPanelControllerProvider);
-
-    notifier.setActiveComposition('unknown-id');
-
-    expect(
-      container.read(viewportPanelControllerProvider).activeCompositionId,
-      initial.activeCompositionId,
-    );
-  });
-
-  test(
-    'ViewportPanelController addComposition appends and selects new one',
-    () {
-      final container = ProviderContainer.test();
-      final notifier = container.read(viewportPanelControllerProvider.notifier);
-
-      notifier.addComposition('Composition 2');
-
-      final state = container.read(viewportPanelControllerProvider);
-      expect(state.compositions.length, 2);
-      expect(state.activeComposition.title, 'Composition 2');
-      expect(state.activeComposition.width, 1920);
-      expect(state.activeComposition.height, 1080);
-      expect(state.activeComposition.nativeCompositionId, 2);
-      expect(
-        state.compositions.last,
-        isA<ViewportComposition>().having((c) => c.id, 'id', 'comp-2'),
-      );
-    },
-  );
-
   test('ViewportPanelController applies native project snapshot', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
@@ -95,13 +47,46 @@ void main() {
     );
 
     final state = container.read(viewportPanelControllerProvider);
-    expect(state.compositions.length, 2);
-    expect(state.activeCompositionId, 'comp-2');
-    expect(state.activeComposition.title, 'Nested Comp');
-    expect(state.activeComposition.nativeCompositionId, 2);
-    expect(state.activeComposition.width, 640);
-    expect(state.activeComposition.height, 360);
+    expect(state.activeCompositionId, 2);
+    expect(state.activeCompositionTitle, 'Nested Comp');
+    expect(state.compositionWidth, 640);
+    expect(state.compositionHeight, 360);
   });
+
+  test(
+    'ViewportPanelController falls back to default snapshot composition',
+    () {
+      final container = ProviderContainer.test();
+      final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+      notifier.applyProjectSnapshot(
+        const EngineProjectSnapshot(
+          defaultCompositionId: 1,
+          activeCompositionId: 99,
+          compositions: [
+            EngineCompositionSnapshot(
+              id: 1,
+              name: 'Composition 1',
+              width: 1280,
+              height: 720,
+              fpsNumerator: 60,
+              fpsDenominator: 1,
+              durationFrames: 600,
+              backgroundR: 1.0,
+              backgroundG: 1.0,
+              backgroundB: 1.0,
+              backgroundA: 1.0,
+            ),
+          ],
+        ),
+      );
+
+      final state = container.read(viewportPanelControllerProvider);
+      expect(state.activeCompositionId, 1);
+      expect(state.compositionWidth, 1280);
+      expect(state.compositionHeight, 720);
+    },
+  );
 
   test('ViewportPanelController resetView restores fit transform', () {
     final container = ProviderContainer.test();

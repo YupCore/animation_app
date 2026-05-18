@@ -2,6 +2,7 @@ import 'package:animation_app/features/editor_shell/application/project_file_dia
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,8 +63,8 @@ void main() {
 
       expect(engine.createdSettings, <EngineProjectSettings>[settings]);
       final viewport = container.read(viewportPanelControllerProvider);
-      expect(viewport.activeComposition.width, 1280);
-      expect(viewport.activeComposition.height, 720);
+      expect(viewport.compositionWidth, 1280);
+      expect(viewport.compositionHeight, 720);
       expect(container.read(projectStartupControllerProvider).busy, isFalse);
       expect(
         container.read(projectStartupControllerProvider).errorMessage,
@@ -90,8 +91,8 @@ void main() {
     );
 
     final viewport = container.read(viewportPanelControllerProvider);
-    expect(viewport.activeComposition.width, 1920);
-    expect(viewport.activeComposition.height, 1080);
+    expect(viewport.compositionWidth, 1920);
+    expect(viewport.compositionHeight, 1080);
     expect(
       container.read(projectStartupControllerProvider).errorMessage,
       contains('native create failed'),
@@ -133,13 +134,13 @@ void main() {
 
       expect(engine.loadedPaths, <String>['D:/projects/open.animproj']);
       final viewport = container.read(viewportPanelControllerProvider);
-      expect(viewport.activeComposition.width, 2048);
-      expect(viewport.activeComposition.height, 1024);
+      expect(viewport.compositionWidth, 2048);
+      expect(viewport.compositionHeight, 1024);
     },
   );
 
   test(
-    'updateProjectSettings updates engine and viewport after native success',
+    'updateProjectSettings updates engine defaults without resizing viewport',
     () async {
       final engine = _FakeEngineService(
         initialized: true,
@@ -168,8 +169,8 @@ void main() {
 
       expect(engine.updatedSettings, <EngineProjectSettings>[settings]);
       final viewport = container.read(viewportPanelControllerProvider);
-      expect(viewport.activeComposition.width, 1440);
-      expect(viewport.activeComposition.height, 900);
+      expect(viewport.compositionWidth, 1920);
+      expect(viewport.compositionHeight, 1080);
       expect(container.read(projectStartupControllerProvider).busy, isFalse);
       expect(
         container.read(projectStartupControllerProvider).errorMessage,
@@ -209,8 +210,8 @@ void main() {
     );
 
     final viewport = container.read(viewportPanelControllerProvider);
-    expect(viewport.activeComposition.width, 1920);
-    expect(viewport.activeComposition.height, 1080);
+    expect(viewport.compositionWidth, 1920);
+    expect(viewport.compositionHeight, 1080);
     expect(
       container.read(projectStartupControllerProvider).errorMessage,
       contains('native update failed'),
@@ -265,6 +266,25 @@ class _FakeEngineService extends EngineService {
     state = state.copyWith(
       currentFilePath: () => null,
       projectSettings: () => settings,
+      projectSnapshot: () => EngineProjectSnapshot(
+        defaultCompositionId: 1,
+        activeCompositionId: 1,
+        compositions: [
+          EngineCompositionSnapshot(
+            id: 1,
+            name: 'Composition 1',
+            width: settings.width,
+            height: settings.height,
+            fpsNumerator: settings.fpsNumerator,
+            fpsDenominator: settings.fpsDenominator,
+            durationFrames: settings.durationFrames,
+            backgroundR: settings.backgroundR,
+            backgroundG: settings.backgroundG,
+            backgroundB: settings.backgroundB,
+            backgroundA: settings.backgroundA,
+          ),
+        ],
+      ),
     );
   }
 
@@ -281,9 +301,31 @@ class _FakeEngineService extends EngineService {
   @override
   Future<void> load(String path) async {
     loadedPaths.add(path);
+    final settings = loadedSettings;
     state = state.copyWith(
       currentFilePath: () => path,
-      projectSettings: () => loadedSettings,
+      projectSettings: () => settings,
+      projectSnapshot: settings == null
+          ? null
+          : () => EngineProjectSnapshot(
+              defaultCompositionId: 1,
+              activeCompositionId: 1,
+              compositions: [
+                EngineCompositionSnapshot(
+                  id: 1,
+                  name: 'Composition 1',
+                  width: settings.width,
+                  height: settings.height,
+                  fpsNumerator: settings.fpsNumerator,
+                  fpsDenominator: settings.fpsDenominator,
+                  durationFrames: settings.durationFrames,
+                  backgroundR: settings.backgroundR,
+                  backgroundG: settings.backgroundG,
+                  backgroundB: settings.backgroundB,
+                  backgroundA: settings.backgroundA,
+                ),
+              ],
+            ),
     );
   }
 }

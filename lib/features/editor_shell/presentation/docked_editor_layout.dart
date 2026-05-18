@@ -14,7 +14,6 @@ import 'package:docking/docking.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' show ColorScheme;
 
 typedef _DockPanelWidgetBuilder = Widget Function();
 typedef _DockPanelTitleBuilder = String Function(String viewportWindowTitle);
@@ -137,32 +136,13 @@ DockingLayout buildDockingLayout(
 }
 
 DockingArea _buildViewportDockArea(ViewportPanelState viewportState) {
-  final viewportItems = [
-    for (final composition in viewportState.compositions)
-      DockingItem(
-        id: _viewportDockItemId(composition.id),
-        name: composition.title,
-        widget: RepaintBoundary(
-          child: ViewportPanel(compositionId: composition.id),
-        ),
-        keepAlive: true,
-      ),
-  ];
-  for (final item in viewportItems) {
-    _bindCompositionTabLeading(item: item);
-  }
-  if (viewportItems.length == 1) {
-    return viewportItems.first;
-  }
-  final tabs = DockingTabs(viewportItems, id: 'composition-viewport-tabs');
-  final selectedIndex = viewportState.compositions.indexWhere(
-    (composition) => composition.id == viewportState.activeCompositionId,
+  return DockingItem(
+    id: 'viewport-active-composition',
+    name: viewportState.activeCompositionTitle,
+    widget: const RepaintBoundary(child: ViewportPanel()),
+    keepAlive: true,
   );
-  tabs.selectedIndex = selectedIndex < 0 ? 0 : selectedIndex;
-  return tabs;
 }
-
-String _viewportDockItemId(String compositionId) => 'viewport-$compositionId';
 
 void _bindTabLeading({required Map<EditorDockPanelId, DockingItem> itemsById}) {
   for (final panel in _dockPanels) {
@@ -237,13 +217,6 @@ void _bindDockTabLeading({
   };
 }
 
-void _bindCompositionTabLeading({required DockingItem? item}) {
-  if (item == null) {
-    return;
-  }
-  item.leading = (context, status) => const _CompositionTabLeading();
-}
-
 bool _isInMultiTabGroup(DockingItem item) {
   final parent = item.parent;
   if (parent is! DockingTabs) {
@@ -308,26 +281,6 @@ class _DockTabLeading extends StatelessWidget {
       alignment: Alignment.topCenter,
       anchorAlignment: Alignment.bottomCenter,
       child: wrappedContent,
-    );
-  }
-}
-
-class _CompositionTabLeading extends StatelessWidget {
-  const _CompositionTabLeading();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const ValueKey('dock-composition-color-chip'),
-      width: 12,
-      height: 12,
-      margin: const EdgeInsets.only(right: AppDims.gapSm),
-      decoration: BoxDecoration(
-        color: const Color(0xff73a7ff),
-        border: Border.all(
-          color: ColorScheme.of(context).foreground.withValues(alpha: 0.65),
-        ),
-      ),
     );
   }
 }

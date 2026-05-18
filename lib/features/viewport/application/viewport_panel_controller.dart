@@ -4,7 +4,6 @@ import 'dart:ui';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'viewport_panel_controller.g.dart';
@@ -19,89 +18,22 @@ class ViewportPanelController extends _$ViewportPanelController {
   @override
   ViewportPanelState build() => ViewportPanelState.initial();
 
-  void setActiveComposition(String compositionId) {
-    if (state.activeCompositionId == compositionId) {
-      return;
-    }
-    if (!state.compositions.any(
-      (composition) => composition.id == compositionId,
-    )) {
-      return;
-    }
-    final next = state.copyWith(activeCompositionId: compositionId);
-    if (identical(next, state)) {
-      return;
-    }
-    state = next;
-  }
-
-  void addComposition(String title) {
-    final trimmedTitle = title.trim();
-    if (trimmedTitle.isEmpty) {
-      return;
-    }
-    final nextIndex = state.compositions.length + 1;
-    final nextId = 'comp-$nextIndex';
-    final nextCompositions = [
-      ...state.compositions,
-      ViewportComposition(
-        id: nextId,
-        title: trimmedTitle,
-        nativeCompositionId: nextIndex,
-        width: 1920,
-        height: 1080,
-      ),
-    ];
-    state = state.copyWith(
-      compositions: nextCompositions,
-      activeCompositionId: nextId,
-    );
-  }
-
-  void applyProjectSettings(EngineProjectSettings settings) {
-    final active = state.activeComposition;
-    if (active.width == settings.width &&
-        active.height == settings.height &&
-        state.compositions.length == 1 &&
-        state.activeCompositionId == active.id) {
-      return;
-    }
-    state = state.copyWith(
-      compositions: [
-        ViewportComposition(
-          id: active.id,
-          title: active.title,
-          nativeCompositionId: active.nativeCompositionId,
-          width: settings.width,
-          height: settings.height,
-        ),
-      ],
-      activeCompositionId: active.id,
-      transform: ViewportTransformState.initial(),
-    );
-  }
-
   void applyProjectSnapshot(EngineProjectSnapshot snapshot) {
-    final nextCompositions = [
-      for (final composition in snapshot.compositions)
-        ViewportComposition(
-          id: 'comp-${composition.id}',
-          title: composition.name,
-          nativeCompositionId: composition.id,
-          width: composition.width,
-          height: composition.height,
-        ),
-    ];
-    if (nextCompositions.isEmpty) {
-      return;
+    var activeComposition = snapshot.compositions.firstWhere(
+      (composition) => composition.id == snapshot.activeCompositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    if (activeComposition.id != snapshot.activeCompositionId) {
+      activeComposition = snapshot.compositions.firstWhere(
+        (composition) => composition.id == snapshot.defaultCompositionId,
+        orElse: () => activeComposition,
+      );
     }
-    final nextActiveId = 'comp-${snapshot.activeCompositionId}';
     state = state.copyWith(
-      compositions: nextCompositions,
-      activeCompositionId:
-          nextCompositions.any((composition) => composition.id == nextActiveId)
-          ? nextActiveId
-          : 'comp-${snapshot.defaultCompositionId}',
+      activeCompositionId: activeComposition.id,
+      activeCompositionTitle: activeComposition.name,
+      compositionWidth: activeComposition.width,
+      compositionHeight: activeComposition.height,
       transform: ViewportTransformState.initial(),
     );
   }
@@ -111,10 +43,9 @@ class ViewportPanelController extends _$ViewportPanelController {
       return;
     }
     final transform = state.transform;
-    final activeComposition = state.activeComposition;
     final compositionSize = Size(
-      activeComposition.width.toDouble(),
-      activeComposition.height.toDouble(),
+      state.compositionWidth.toDouble(),
+      state.compositionHeight.toDouble(),
     );
     final metrics = computeViewportDisplayMetrics(
       viewportSize: viewportSize,
@@ -147,10 +78,9 @@ class ViewportPanelController extends _$ViewportPanelController {
     required Size viewportSize,
     required double zoomFactor,
   }) {
-    final activeComposition = state.activeComposition;
     final compositionSize = Size(
-      activeComposition.width.toDouble(),
-      activeComposition.height.toDouble(),
+      state.compositionWidth.toDouble(),
+      state.compositionHeight.toDouble(),
     );
     final metrics = computeViewportDisplayMetrics(
       viewportSize: viewportSize,

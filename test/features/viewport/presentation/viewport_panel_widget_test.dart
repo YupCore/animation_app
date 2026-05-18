@@ -13,7 +13,7 @@ void main() {
 
     expect(find.byType(ViewportPanel), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('viewport-input-listener-comp-1')),
+      find.byKey(const ValueKey('viewport-input-listener-1')),
       findsOneWidget,
     );
   });
@@ -24,7 +24,7 @@ void main() {
     await pumpAnimationApp(tester);
 
     final listener = tester.widget<Listener>(
-      find.byKey(const ValueKey('viewport-input-listener-comp-1')),
+      find.byKey(const ValueKey('viewport-input-listener-1')),
     );
 
     expect(listener.behavior, HitTestBehavior.opaque);

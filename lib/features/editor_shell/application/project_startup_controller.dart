@@ -49,16 +49,14 @@ class ProjectStartupController extends _$ProjectStartupController {
       await ref.read(engineServiceProvider.notifier).createProject(settings);
       final engineState = ref.read(engineServiceProvider);
       final snapshot = engineState.projectSnapshot;
-      if (snapshot != null) {
-        ref
-            .read(viewportPanelControllerProvider.notifier)
-            .applyProjectSnapshot(snapshot);
-      } else {
-        final appliedSettings = engineState.projectSettings ?? settings;
-        ref
-            .read(viewportPanelControllerProvider.notifier)
-            .applyProjectSettings(appliedSettings);
+      if (snapshot == null) {
+        throw StateError(
+          'Engine createProject did not return a project snapshot.',
+        );
       }
+      ref
+          .read(viewportPanelControllerProvider.notifier)
+          .applyProjectSnapshot(snapshot);
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,
@@ -79,11 +77,6 @@ class ProjectStartupController extends _$ProjectStartupController {
       await ref
           .read(engineServiceProvider.notifier)
           .updateProjectSettings(settings);
-      final appliedSettings =
-          ref.read(engineServiceProvider).projectSettings ?? settings;
-      ref
-          .read(viewportPanelControllerProvider.notifier)
-          .applyProjectSettings(appliedSettings);
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,
@@ -111,18 +104,12 @@ class ProjectStartupController extends _$ProjectStartupController {
       await ref.read(engineServiceProvider.notifier).load(path);
       final engineState = ref.read(engineServiceProvider);
       final snapshot = engineState.projectSnapshot;
-      if (snapshot != null) {
-        ref
-            .read(viewportPanelControllerProvider.notifier)
-            .applyProjectSnapshot(snapshot);
-      } else {
-        final settings = engineState.projectSettings;
-        if (settings != null) {
-          ref
-              .read(viewportPanelControllerProvider.notifier)
-              .applyProjectSettings(settings);
-        }
+      if (snapshot == null) {
+        throw StateError('Engine load did not return a project snapshot.');
       }
+      ref
+          .read(viewportPanelControllerProvider.notifier)
+          .applyProjectSnapshot(snapshot);
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,

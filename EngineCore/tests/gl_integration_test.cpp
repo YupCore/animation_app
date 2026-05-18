@@ -8,7 +8,7 @@
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
-#include "rendering/canvas.h"
+#include "rendering/paint_layer_runtime.h"
 #include "rendering/brush_tip_preview_pass.h"
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
@@ -16,7 +16,6 @@
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
 #include "rendering/paint_edit_session.h"
-#include "rendering/paint_layer_runtime.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
@@ -238,14 +237,14 @@ std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
     return pixel;
 }
 
-std::unique_ptr<AnimationAPP::Canvas> makeSolidCanvas(
+std::unique_ptr<AnimationAPP::PaintLayerRuntime> makeSolidCanvas(
     int width,
     int height,
     std::uint8_t r,
     std::uint8_t g,
     std::uint8_t b,
     std::uint8_t a = 255u) {
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     EXPECT_TRUE(canvas->initialize(width, height));
     std::vector<std::uint8_t> pixels(
         static_cast<std::size_t>(width * height * 4),
@@ -2620,7 +2619,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
     composition->raster_layers[0].exposures.push_back({0, 0u});
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -2724,7 +2723,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
     composition->onion_skin.enabled = false;
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -2789,7 +2788,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
     EXPECT_EQ(composition->active_frame.frame_index, 0);
 }
 
-TEST_F(WglOpenGLFixture, SameCompositionCanRenderToTwoViewportOutputsAtDifferentFrames) {
+TEST_F(WglOpenGLFixture, SameCompositionCanPresentExplicitFramesToSeparateOutputs) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
     }
@@ -2826,7 +2825,7 @@ TEST_F(WglOpenGLFixture, SameCompositionCanRenderToTwoViewportOutputsAtDifferent
     composition->onion_skin.enabled = false;
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -2867,11 +2866,11 @@ TEST_F(WglOpenGLFixture, SameCompositionCanRenderToTwoViewportOutputsAtDifferent
 
     AnimationAPP::Framebuffer viewport0;
     ASSERT_TRUE(viewport0.create(
-        "ExplicitFrameViewport0",
+        "ExplicitFrameOutput0",
         AnimationAPP::make_output_rgba8_desc(kSize, kSize)));
     AnimationAPP::Framebuffer viewport5;
     ASSERT_TRUE(viewport5.create(
-        "ExplicitFrameViewport5",
+        "ExplicitFrameOutput5",
         AnimationAPP::make_output_rgba8_desc(kSize, kSize)));
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -2931,7 +2930,7 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
     detached->onion_skin.enabled = false;
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -3331,7 +3330,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     composition->raster_layers[0].exposures.push_back({0, 0u});
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -3422,7 +3421,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
     composition->raster_layers[0].exposures.push_back({0, 0u});
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -3544,7 +3543,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     composition->onion_skin.next_count = 1u;
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -3646,7 +3645,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     composition->onion_skin.next_tint_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -3743,7 +3742,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     composition->onion_skin.enabled = false;
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kWidth, kHeight));
         std::vector<std::uint8_t> pixels(
             static_cast<std::size_t>(kWidth * kHeight * 4),
@@ -3848,7 +3847,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     composition->onion_skin.previous_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a) {
-        auto canvas = std::make_unique<AnimationAPP::Canvas>();
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
         EXPECT_TRUE(canvas->initialize(kSize, kSize));
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         for (int i = 0; i < kSize * kSize; ++i) {
@@ -3908,7 +3907,7 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
 
     constexpr int kSize = 64;
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
 
     AnimationAPP::BrushSettings brush;
@@ -4049,7 +4048,7 @@ TEST_F(WglOpenGLFixture, BlurStrokePreservesUntouchedLivePixelsAcrossPingPongSwa
 
     constexpr int kSize = 64;
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
 
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
@@ -4124,7 +4123,7 @@ TEST_F(WglOpenGLFixture, BlurStrokeWritesSourceDrivenScratchBackToActiveLayer) {
 
     constexpr int kSize = 64;
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
 
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
@@ -4185,7 +4184,7 @@ TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
 
     constexpr int kSize = 64;
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
 
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
@@ -4258,7 +4257,7 @@ TEST_F(WglOpenGLFixture, SmudgeStrokeDoesNotPullRgbFromTransparentWhiteUnderlay)
 
     constexpr int kSize = 64;
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
 
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
@@ -4352,7 +4351,7 @@ TEST_F(WglOpenGLFixture, MediumMarkerStyleSmudgeBrushPaintsColorOnBlankCanvas) {
 
     constexpr int kSize = 64;
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
 
     AnimationAPP::BrushSettings marker;
@@ -4457,7 +4456,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     source_composition->raster_layers[0].width = static_cast<std::uint32_t>(kWidth);
     source_composition->raster_layers[0].height = static_cast<std::uint32_t>(kHeight);
 
-    auto source_canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto source_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(source_canvas->initialize(kWidth, kHeight));
 
     AnimationAPP::BrushSettings brush;
@@ -4579,7 +4578,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
             loaded_document.active_composition_id);
     ASSERT_NE(loaded_composition, nullptr);
 
-    auto restored_canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto restored_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     const AnimationAPP::ImageRgba8& restored_image = std::get<3>(loaded_payloads[0]);
     ASSERT_TRUE(restored_canvas->importSrgbRgba8(
         restored_image.pixels.data(),
@@ -5389,7 +5388,7 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
         red_pixels[i + 3u] = 255u;
     }
 
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(4, 4));
     ASSERT_TRUE(canvas->importSrgbRgba8(
         red_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
@@ -5463,7 +5462,7 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     raster.height = 4u;
 
     std::vector<std::uint8_t> white_pixels(4u * 4u * 4u, 255u);
-    auto canvas = std::make_unique<AnimationAPP::Canvas>();
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(4, 4));
     ASSERT_TRUE(canvas->importSrgbRgba8(
         white_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));

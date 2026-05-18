@@ -104,7 +104,5 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
 }
 
 String _viewportDockSignature(ViewportPanelState state) {
-  return state.compositions
-      .map((composition) => '${composition.id}:${composition.title}')
-      .join('|');
+  return '${state.activeCompositionId}:${state.activeCompositionTitle}';
 }

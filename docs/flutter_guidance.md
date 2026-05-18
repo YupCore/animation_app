@@ -106,7 +106,7 @@ Controllers should expose semantic methods:
 
 ```dart
 void selectTool(ToolId tool);
-void setActiveTab(ViewportTabId tab);
+void applyProjectSnapshot(EngineProjectSnapshot snapshot);
 void setZoom(double zoom);
 void applyBrushSettings(BrushSettings settings);
 void saveWithDialog();
@@ -238,9 +238,15 @@ class ViewportPanelController extends _$ViewportPanelController {
   @override
   ViewportPanelState build() => ViewportPanelState.initial();
 
-  void setActiveTab(ViewportTabId tab) {
-    if (state.activeTab == tab) return;
-    state = state.copyWith(activeTab: tab);
+  void applyProjectSnapshot(EngineProjectSnapshot snapshot) {
+    final active = snapshot.compositions.firstWhere(
+      (composition) => composition.id == snapshot.activeCompositionId,
+    );
+    state = state.copyWith(
+      activeCompositionId: active.id,
+      compositionWidth: active.width,
+      compositionHeight: active.height,
+    );
   }
 }
 ```

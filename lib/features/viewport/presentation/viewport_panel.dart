@@ -13,9 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class ViewportPanel extends ConsumerStatefulWidget {
-  const ViewportPanel({super.key, this.compositionId});
-
-  final String? compositionId;
+  const ViewportPanel({super.key});
 
   @override
   ConsumerState<ViewportPanel> createState() => _ViewportPanelState();
@@ -106,19 +104,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
     final viewportState = ref.watch(viewportPanelControllerProvider);
-    var activeComposition = viewportState.activeComposition;
-    final requestedCompositionId = widget.compositionId;
-    if (requestedCompositionId != null) {
-      for (final composition in viewportState.compositions) {
-        if (composition.id == requestedCompositionId) {
-          activeComposition = composition;
-          break;
-        }
-      }
-    }
     final compositionSize = Size(
-      activeComposition.width.toDouble(),
-      activeComposition.height.toDouble(),
+      viewportState.compositionWidth.toDouble(),
+      viewportState.compositionHeight.toDouble(),
     );
 
     ref.listen(
@@ -168,7 +156,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             if (projectReady) {
               unawaited(
                 _ensureNativeActiveComposition(
-                  activeComposition.nativeCompositionId,
+                  viewportState.activeCompositionId,
                 ),
               );
               unawaited(
@@ -182,7 +170,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
           final textureId = fallbackTextureId;
 
           return Listener(
-            key: ValueKey('viewport-input-listener-${activeComposition.id}'),
+            key: ValueKey(
+              'viewport-input-listener-${viewportState.activeCompositionId}',
+            ),
             behavior: HitTestBehavior.opaque,
             onPointerSignal: (event) {
               if (event is! PointerScrollEvent) {
@@ -201,9 +191,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             },
             onPointerDown: (event) {
               _focusNode.requestFocus();
-              ref
-                  .read(viewportPanelControllerProvider.notifier)
-                  .setActiveComposition(activeComposition.id);
               _inputSession.handlePointerDown(
                 event,
                 context: ViewportInputContext(

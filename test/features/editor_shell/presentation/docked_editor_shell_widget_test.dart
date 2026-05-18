@@ -11,6 +11,7 @@ import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:docking/docking.dart';
 import 'package:flutter/widgets.dart' show HitTestBehavior, Listener, ValueKey;
@@ -163,7 +164,9 @@ void main() {
     expect(tester.getSize(find.byType(Toolbar)).width, AppDims.toolbarWidth);
   });
 
-  testWidgets('viewport dock tabs show open compositions', (tester) async {
+  testWidgets('viewport dock shows active snapshot composition only', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -174,14 +177,47 @@ void main() {
 
     await pumpAnimationApp(tester, container: container);
 
-    final viewportController = container.read(
-      viewportPanelControllerProvider.notifier,
-    );
-    viewportController.addComposition('Precomp A');
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .applyProjectSnapshot(
+          const EngineProjectSnapshot(
+            defaultCompositionId: 1,
+            activeCompositionId: 2,
+            compositions: [
+              EngineCompositionSnapshot(
+                id: 1,
+                name: 'Composition 1',
+                width: 1920,
+                height: 1080,
+                fpsNumerator: 60,
+                fpsDenominator: 1,
+                durationFrames: 600,
+                backgroundR: 1.0,
+                backgroundG: 1.0,
+                backgroundB: 1.0,
+                backgroundA: 1.0,
+              ),
+              EngineCompositionSnapshot(
+                id: 2,
+                name: 'Precomp A',
+                width: 640,
+                height: 360,
+                fpsNumerator: 24,
+                fpsDenominator: 1,
+                durationFrames: 120,
+                backgroundR: 0.0,
+                backgroundG: 0.0,
+                backgroundB: 0.0,
+                backgroundA: 1.0,
+              ),
+            ],
+          ),
+        );
     await tester.pumpAndSettle();
 
     expect(find.text('Precomp A'), findsOneWidget);
-    expect(find.text('Composition 1'), findsWidgets);
+    expect(find.text('Composition 1'), findsNothing);
+    expect(find.byType(ViewportPanel), findsOneWidget);
   });
 
   testWidgets('right dock tabs show squash labels only for active tab', (

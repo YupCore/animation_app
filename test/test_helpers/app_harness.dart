@@ -1,4 +1,5 @@
 import 'package:animation_app/app.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter/widgets.dart';
@@ -76,6 +77,27 @@ class _HarnessEngineService extends EngineService {
     textureId: initialized ? 1 : -1,
     projectSettings: projectReady
         ? const EngineProjectSettings.defaults()
+        : null,
+    projectSnapshot: projectReady
+        ? const EngineProjectSnapshot(
+            defaultCompositionId: 1,
+            activeCompositionId: 1,
+            compositions: [
+              EngineCompositionSnapshot(
+                id: 1,
+                name: 'Composition 1',
+                width: 1920,
+                height: 1080,
+                fpsNumerator: 60,
+                fpsDenominator: 1,
+                durationFrames: 600,
+                backgroundR: 1.0,
+                backgroundG: 1.0,
+                backgroundB: 1.0,
+                backgroundA: 1.0,
+              ),
+            ],
+          )
         : null,
   );
 

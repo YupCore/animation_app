@@ -4,7 +4,7 @@
 
 #include "brush_engine/brush.h"
 #include "rendering/brush_program_set.h"
-#include "rendering/canvas.h"
+#include "rendering/paint_layer_runtime.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/framebuffer_desc.h"
 #include "rendering/gl/fullscreen_triangle.h"
@@ -341,7 +341,7 @@ TEST_F(GlLifecycleFixture, BrushSettingsRejectInvalidTextureWithoutChangingSetti
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::Canvas canvas;
+    AnimationAPP::PaintLayerRuntime canvas;
     ASSERT_TRUE(canvas.initialize(32, 32));
 
     const AnimationAPP::BrushSettings before = canvas.getBrushSettings();
@@ -356,12 +356,12 @@ TEST_F(GlLifecycleFixture, BrushSettingsRejectInvalidTextureWithoutChangingSetti
     EXPECT_EQ(canvas.getBrushSettings().type, before.type);
 }
 
-TEST_F(GlLifecycleFixture, CanvasDirectContextRestoreKeepsPaintingUsable) {
+TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsable) {
     if (!supports_shaders()) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::Canvas canvas;
+    AnimationAPP::PaintLayerRuntime canvas;
     ASSERT_TRUE(canvas.initialize(64, 64));
 
     AnimationAPP::BrushSettings brush;

@@ -2,22 +2,6 @@ import 'dart:ui';
 
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 
-class ViewportComposition {
-  const ViewportComposition({
-    required this.id,
-    required this.title,
-    required this.nativeCompositionId,
-    required this.width,
-    required this.height,
-  });
-
-  final String id;
-  final String title;
-  final int nativeCompositionId;
-  final int width;
-  final int height;
-}
-
 class ViewportTransformState {
   const ViewportTransformState({
     required this.zoomMode,
@@ -49,27 +33,25 @@ class ViewportTransformState {
 }
 
 class ViewportPanelState {
-  final List<ViewportComposition> compositions;
-  final String activeCompositionId;
+  final int activeCompositionId;
+  final String activeCompositionTitle;
+  final int compositionWidth;
+  final int compositionHeight;
   final ViewportTransformState transform;
 
   const ViewportPanelState({
-    required this.compositions,
     required this.activeCompositionId,
+    required this.activeCompositionTitle,
+    required this.compositionWidth,
+    required this.compositionHeight,
     required this.transform,
   });
 
   factory ViewportPanelState.initial() => const ViewportPanelState(
-    compositions: [
-      ViewportComposition(
-        id: 'comp-1',
-        title: 'Composition 1',
-        nativeCompositionId: 1,
-        width: 1920,
-        height: 1080,
-      ),
-    ],
-    activeCompositionId: 'comp-1',
+    activeCompositionId: 1,
+    activeCompositionTitle: 'Composition 1',
+    compositionWidth: 1920,
+    compositionHeight: 1080,
     transform: ViewportTransformState(
       zoomMode: ViewportZoomMode.fit,
       manualScale: 1.0,
@@ -77,18 +59,19 @@ class ViewportPanelState {
     ),
   );
 
-  ViewportComposition get activeComposition => compositions.firstWhere(
-    (composition) => composition.id == activeCompositionId,
-  );
-
   ViewportPanelState copyWith({
-    List<ViewportComposition>? compositions,
-    String? activeCompositionId,
+    int? activeCompositionId,
+    String? activeCompositionTitle,
+    int? compositionWidth,
+    int? compositionHeight,
     ViewportTransformState? transform,
   }) {
     return ViewportPanelState(
-      compositions: compositions ?? this.compositions,
       activeCompositionId: activeCompositionId ?? this.activeCompositionId,
+      activeCompositionTitle:
+          activeCompositionTitle ?? this.activeCompositionTitle,
+      compositionWidth: compositionWidth ?? this.compositionWidth,
+      compositionHeight: compositionHeight ?? this.compositionHeight,
       transform: transform ?? this.transform,
     );
   }
