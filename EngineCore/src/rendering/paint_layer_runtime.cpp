@@ -340,6 +340,9 @@ namespace AnimationAPP {
         if (!load_mask_brush_runtime_resources(m_brushSettings, rebuilt)) {
             return false;
         }
+        if (!rebuild_brush_tip_outline_resources(m_brushSettings, rebuilt)) {
+            return false;
+        }
         m_brushRuntimeResources = std::move(rebuilt);
         m_strokeState.runtimeResources = &m_brushRuntimeResources;
         return true;
@@ -700,6 +703,14 @@ namespace AnimationAPP {
         return speed / (speed + SPEED_NORMALIZE_FACTOR);
     }
 
+    static bool uses_analytic_ellipse_preview(const BrushSettings& settings) {
+        return settings.dabShape == DabShape::Ellipse &&
+               settings.density >= 0.999f &&
+               settings.randomness <= 0.001f &&
+               settings.hfade >= 0.999f &&
+               settings.vfade >= 0.999f;
+    }
+
     bool PaintLayerRuntime::buildBrushTipPreview(
         const EnginePointerEvent& event,
         const PaintEditSessionContext& context,
@@ -785,17 +796,21 @@ namespace AnimationAPP {
         preview.rotation = shape.rotation;
         preview.layer_index = shape.layerIndex;
 
-        if (m_brushRuntimeResources.brushTextureArray &&
-            m_brushRuntimeResources.brushTextureArray->isValid()) {
-            preview.tip_texture_array = m_brushRuntimeResources.brushTextureArray->getID();
-            preview.tip_width = m_brushRuntimeResources.brushTextureArray->getWidth();
-            preview.tip_height = m_brushRuntimeResources.brushTextureArray->getHeight();
-            preview.tip_layers = m_brushRuntimeResources.brushTextureArray->getLayerCount();
-        } else if (m_brushRuntimeResources.brushTexture &&
-                   m_brushRuntimeResources.brushTexture->isValid()) {
-            preview.tip_texture = m_brushRuntimeResources.brushTexture->getID();
-            preview.tip_width = m_brushRuntimeResources.brushTexture->getWidth();
-            preview.tip_height = m_brushRuntimeResources.brushTexture->getHeight();
+        if (m_brushRuntimeResources.brushTipOutlineTextureArray &&
+            m_brushRuntimeResources.brushTipOutlineTextureArray->isValid()) {
+            preview.outline_texture_array =
+                m_brushRuntimeResources.brushTipOutlineTextureArray->getID();
+            preview.tip_width = m_brushRuntimeResources.brushTipOutlineTextureArray->getWidth();
+            preview.tip_height = m_brushRuntimeResources.brushTipOutlineTextureArray->getHeight();
+            preview.tip_layers =
+                m_brushRuntimeResources.brushTipOutlineTextureArray->getLayerCount();
+        } else if (m_brushRuntimeResources.brushTipOutlineTexture &&
+                   m_brushRuntimeResources.brushTipOutlineTexture->isValid() &&
+                   (!m_brushRuntimeResources.brushTipOutlineFromProcedural ||
+                    !uses_analytic_ellipse_preview(m_brushSettings))) {
+            preview.outline_texture = m_brushRuntimeResources.brushTipOutlineTexture->getID();
+            preview.tip_width = m_brushRuntimeResources.brushTipOutlineTexture->getWidth();
+            preview.tip_height = m_brushRuntimeResources.brushTipOutlineTexture->getHeight();
             preview.tip_layers = 1;
         }
 
@@ -1759,6 +1774,10 @@ namespace AnimationAPP {
                 return 2;
             }
             nextRuntime = std::move(candidate);
+        }
+
+        if (!rebuild_brush_tip_outline_resources(settings, nextRuntime)) {
+            return 2;
         }
 
         m_brushSettings = settings;

@@ -71,9 +71,9 @@ bool BrushTipPreviewPass::render(Framebuffer& output_target, const BrushTipPrevi
         return false;
     }
 
-    const int tip_mode = preview.tip_texture_array != 0u
+    const int tip_mode = preview.outline_texture_array != 0u
         ? 2
-        : (preview.tip_texture != 0u ? 1 : 0);
+        : (preview.outline_texture != 0u ? 1 : 0);
 
     output_target.bind(true, GL_FRAMEBUFFER);
     gl_pass::setOverwriteState(false);
@@ -100,8 +100,8 @@ bool BrushTipPreviewPass::render(Framebuffer& output_target, const BrushTipPrevi
 
     const Texture2D* scratch_texture = m_underlay_scratch.getColorTexture();
     gl_pass::bindTexture2D(0u, scratch_texture ? scratch_texture->getID() : 0u);
-    gl_pass::bindTexture2D(1u, preview.tip_texture);
-    gl_pass::bindTextureArray(2u, preview.tip_texture_array);
+    gl_pass::bindTexture2D(1u, preview.outline_texture);
+    gl_pass::bindTextureArray(2u, preview.outline_texture_array);
 
     m_fullscreen_triangle.draw();
     render_debug_log_gl_errors("BrushTipPreviewPass::render");

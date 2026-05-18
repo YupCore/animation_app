@@ -15,6 +15,8 @@
 #include "io/project_io.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
+#include "rendering/paint_edit_session.h"
+#include "rendering/paint_layer_runtime.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
@@ -1950,20 +1952,20 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
     EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 27, 16)));
 }
 
-TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesRedChannelMask) {
+TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
     if (!supportsFramebuffers() || !supportsShaders()) {
         GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::Texture2D tip;
+    AnimationAPP::Texture2D outline;
     const unsigned char pixels[] = {
-        255u, 255u, 0u, 0u,
-        255u, 255u, 0u, 0u,
-        255u, 255u, 0u, 0u,
-        255u, 255u, 0u, 0u,
+        0u, 255u, 255u, 0u,
+        0u, 0u, 0u, 0u,
+        0u, 0u, 0u, 0u,
+        0u, 0u, 0u, 0u,
     };
-    ASSERT_TRUE(tip.create(
-        "brush_preview_r8_tip",
+    ASSERT_TRUE(outline.create(
+        "brush_preview_r8_outline",
         4,
         4,
         pixels,
@@ -1971,7 +1973,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesRedChannelMask) {
         GL_RED,
         GL_UNSIGNED_BYTE,
         false));
-    tip.setParameters(GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+    outline.setParameters(GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
 
     AnimationAPP::Framebuffer output;
     ASSERT_TRUE(output.create(
@@ -1993,15 +1995,179 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesRedChannelMask) {
     preview.output_position = glm::vec2(16.5f, 16.5f);
     preview.output_size = 16.0f;
     preview.aspect = 1.0f;
-    preview.tip_texture = tip.getID();
+    preview.outline_texture = outline.getID();
     preview.tip_width = 4;
     preview.tip_height = 4;
     preview.tip_layers = 1;
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 12, 16)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 16)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 14, 10)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 22, 16)));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewUsesCachedProceduralRectOutline) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(80, 80));
+
+    AnimationAPP::BrushSettings settings;
+    settings.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    settings.ratio = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+    settings.dabShape = AnimationAPP::DabShape::Rect;
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.precision.antiAliasing = 0.0f;
+    ASSERT_EQ(runtime.applyBrushSettings(settings), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 40.5f;
+    event.y = 40.5f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    ASSERT_NE(preview.outline_texture, 0u);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_rect_output",
+        80,
+        80,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    ASSERT_TRUE(pass.render(output, preview));
+
+    bool has_rect_corner_outline = false;
+    for (int y = 32; y <= 42 && !has_rect_corner_outline; ++y) {
+        for (int x = 24; x <= 34; ++x) {
+            if (isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), x, y))) {
+                has_rect_corner_outline = true;
+                break;
+            }
+        }
+    }
+    EXPECT_TRUE(has_rect_corner_outline);
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(80, 80));
+
+    AnimationAPP::BrushSettings settings;
+    settings.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    settings.ratio = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.dabShape = AnimationAPP::DabShape::Ellipse;
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.precision.antiAliasing = 0.0f;
+    ASSERT_EQ(runtime.applyBrushSettings(settings), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 40.5f;
+    event.y = 40.5f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    EXPECT_EQ(preview.outline_texture, 0u);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_simple_circle_output",
+        80,
+        80,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    ASSERT_TRUE(pass.render(output, preview));
+
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 24)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 56)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 40)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 56, 40)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutline) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    constexpr int kTipSize = 8;
+    AnimationAPP::ImageRgba8 image;
+    image.width = kTipSize;
+    image.height = kTipSize;
+    image.pixels.resize(static_cast<std::size_t>(kTipSize * kTipSize * 4), 255u);
+
+    const std::filesystem::path tip_png =
+        uniquePath("brush_preview_ellipse_image_tip", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image, tip_png.string().c_str()));
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(80, 80));
+
+    AnimationAPP::BrushSettings settings;
+    settings.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    settings.ratio = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.dabShape = AnimationAPP::DabShape::Ellipse;
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.precision.antiAliasing = 0.0f;
+    settings.brushTipURI = tip_png.string();
+    ASSERT_EQ(runtime.applyBrushSettings(settings), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 40.5f;
+    event.y = 40.5f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    ASSERT_NE(preview.outline_texture, 0u);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_ellipse_image_output",
+        80,
+        80,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    ASSERT_TRUE(pass.render(output, preview));
+
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 25, 25)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+
+    std::error_code ignored;
+    std::filesystem::remove(tip_png, ignored);
 }
 
 TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {

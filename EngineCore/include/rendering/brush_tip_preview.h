@@ -14,8 +14,8 @@ struct BrushTipPreview {
     float aspect = 1.0f;
     float rotation = 0.0f;
     float layer_index = 0.0f;
-    GLuint tip_texture = 0u;
-    GLuint tip_texture_array = 0u;
+    GLuint outline_texture = 0u;
+    GLuint outline_texture_array = 0u;
     int tip_width = 0;
     int tip_height = 0;
     int tip_layers = 0;
