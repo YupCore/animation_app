@@ -15,7 +15,7 @@ Use this tracker first before starting a phase, so agents do not re-discover alr
 - Phase 5: Completed
 - Phase 6: Completed
 - Phase 7: Completed
-- Phase 8: Not started
+- Phase 8: Completed
 - Phase 9: Completed
 
 ## Completed: Phase 1 (Make Compositions Empty And Self-Owned)
@@ -375,6 +375,26 @@ Result:
 - Project IO suite: 8/8 passed.
 - Composition renderer unit suite: 6/6 passed.
 - Targeted GL command regression suite: 2/2 passed.
+
+## Completed: Phase 8 (Deferred Flutter UI Wiring Plan)
+
+Status: Completed and tracked in `docs/flutter_ui_wiring_progress.md`.
+
+### Implemented
+
+- Deferred Flutter UI wiring phases 1-9 are marked complete in the dedicated tracker.
+- Timeline, media panel, viewport, top menu, Flutter engine service, Windows host glue, and native layer command wiring are covered by the Flutter UI wiring tracker.
+
+### Evidence Pointers
+
+- `docs/flutter_ui_wiring_plan.md`
+- `docs/flutter_ui_wiring_progress.md`
+- `lib/features/timeline`
+- `lib/features/right_panel/presentation/right_media_panel.dart`
+- `lib/features/viewport`
+- `lib/shared/engine/engine_service.dart`
+- `windows/runner/engine_plugin.cpp`
+- `EngineCore/src/engine_api.cpp`
 
 ## Completed: Phase 9 (Simplification And Deletion Pass)
 

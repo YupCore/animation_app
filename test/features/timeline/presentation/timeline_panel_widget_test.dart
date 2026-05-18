@@ -1,12 +1,16 @@
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 import '../../../test_helpers/app_harness.dart';
+import '../../../test_helpers/rebuild_log.dart';
 
 void main() {
   testWidgets('empty active composition shows no fake layers', (
@@ -296,6 +300,93 @@ void main() {
             .dy,
       ),
     );
+  });
+
+  testWidgets('timeline query errors are visible in the panel', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      layerQueryError: StateError('layer query failed'),
+    );
+
+    expect(find.byKey(const ValueKey('timeline-error-banner')), findsOneWidget);
+    expect(find.textContaining('layer query failed'), findsOneWidget);
+  });
+
+  testWidgets('long row text truncates at narrow timeline widths', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [
+              _layer(
+                id: 21,
+                name:
+                    'Extremely long imported paint layer name that must truncate',
+              ),
+            ],
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: shadcn.ShadcnApp(
+          theme: shadcn.ThemeData.dark(
+            colorScheme: shadcn.ColorSchemes.darkSlate,
+            platform: TargetPlatform.windows,
+          ),
+          home: const EditorComponentThemes(
+            child: SizedBox(width: 180, height: 120, child: TrackNamesPanel()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
+  });
+
+  testWidgets('row hover does not rebuild timeline shell or other panels', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final row = find.byKey(const ValueKey('timeline-layer-row-21'));
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final logs = await captureRebuildLogs(tester, () async {
+      await gesture.addPointer(location: tester.getCenter(row));
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(
+          find.byKey(const ValueKey('timeline-layer-delete-21')),
+        ),
+      );
+    });
+    await gesture.removePointer();
+
+    expectNoRebuilds(logs, [
+      'TimelinePanel',
+      'TrackNamesPanel',
+      'TimelineArea',
+      'TopPanel',
+      'RightMediaPanel',
+    ]);
   });
 }
 

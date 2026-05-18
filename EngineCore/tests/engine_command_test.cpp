@@ -863,6 +863,21 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(layers[1].source_composition_id, source_composition_id);
 
     ASSERT_EQ(
+        engine_set_active_layer(m_handle, 1u, composition_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    list = engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(list.active_layer_id, composition_layer_id);
+    ASSERT_EQ(
+        engine_set_active_layer(m_handle, 1u, raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
         engine_rename_layer(m_handle, 1u, raster_layer_id, "Ink"),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");

@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:animation_app/app.dart';
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
 import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
@@ -13,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../test_helpers/app_harness.dart';
+import '../../../test_helpers/rebuild_log.dart';
 
 void main() {
   Future<ProviderContainer> pumpEditor(WidgetTester tester) async {
@@ -52,46 +55,6 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-  }
-
-  Future<List<String>> captureRebuildLogs(
-    WidgetTester tester,
-    Future<void> Function() action,
-  ) async {
-    final logs = <String>[];
-    final previousDebugPrint = debugPrint;
-    debugPrint = (String? message, {int? wrapWidth}) {
-      if (message != null) {
-        logs.add(message);
-      }
-    };
-    debugPrintRebuildDirtyWidgets = true;
-    try {
-      await action();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-    } finally {
-      debugPrintRebuildDirtyWidgets = false;
-      debugPrint = previousDebugPrint;
-    }
-    return logs;
-  }
-
-  int rebuildCount(List<String> logs, String widgetName) {
-    final pattern = RegExp(
-      '^(?:Rebuilding|Building) ${RegExp.escape(widgetName)}(?:\$|[\\[(])',
-    );
-    return logs.where((line) => pattern.hasMatch(line)).length;
-  }
-
-  void expectNoRebuilds(List<String> logs, List<String> widgetNames) {
-    for (final widgetName in widgetNames) {
-      expect(
-        rebuildCount(logs, widgetName),
-        0,
-        reason: '$widgetName rebuilt from unrelated editor state churn',
-      );
-    }
   }
 
   testWidgets('toolbar hover does not rebuild properties panel', (
@@ -178,5 +141,24 @@ void main() {
     expect(rebuildCount(logs, 'ToolbarColorSection'), 1);
     expect(rebuildCount(logs, 'ToolbarLastUsedGrid'), 1);
     expect(rebuildCount(logs, '_BaseColorControls'), 1);
+  });
+
+  testWidgets('top menu new layer action leaves unrelated chrome clean', (
+    tester,
+  ) async {
+    final container = await pumpEditor(tester);
+
+    final logs = await captureRebuildLogs(tester, () async {
+      await container
+          .read(topMenuControllerProvider)
+          .run(TopMenuActionId.newLayer);
+    });
+
+    expectNoRebuilds(logs, [
+      'TopPanel',
+      'Toolbar',
+      'RightSidebar',
+      'ViewportPanel',
+    ]);
   });
 }

@@ -134,7 +134,7 @@ List<TopMenuGroup> buildTopMenuGroups({
       items: [
         TopMenuItem(
           action: TopMenuActionId.newLayer,
-          label: 'New',
+          label: 'New Layer',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.newLayer,
             engineInitialized: engineInitialized,

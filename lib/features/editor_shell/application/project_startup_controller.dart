@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -69,6 +70,9 @@ class ProjectStartupController extends _$ProjectStartupController {
       ref
           .read(viewportPanelControllerProvider.notifier)
           .applyProjectSnapshot(snapshot);
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,
@@ -122,6 +126,9 @@ class ProjectStartupController extends _$ProjectStartupController {
       ref
           .read(viewportPanelControllerProvider.notifier)
           .applyProjectSnapshot(snapshot);
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,

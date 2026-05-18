@@ -1,6 +1,8 @@
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
@@ -65,6 +67,8 @@ void main() {
       final viewport = container.read(viewportPanelControllerProvider);
       expect(viewport.compositionWidth, 1280);
       expect(viewport.compositionHeight, 720);
+      expect(engine.layerQueries, [1]);
+      expect(container.read(timelinePanelControllerProvider).layers, isEmpty);
       expect(container.read(projectStartupControllerProvider).busy, isFalse);
       expect(
         container.read(projectStartupControllerProvider).errorMessage,
@@ -96,6 +100,7 @@ void main() {
       container.read(viewportPanelControllerProvider).activeCompositionTitle,
       'Demo',
     );
+    expect(engine.layerQueries, [1]);
   });
 
   test('createProject failure leaves viewport unchanged', () async {
@@ -161,6 +166,8 @@ void main() {
       final viewport = container.read(viewportPanelControllerProvider);
       expect(viewport.compositionWidth, 2048);
       expect(viewport.compositionHeight, 1024);
+      expect(engine.layerQueries, [1]);
+      expect(container.read(timelinePanelControllerProvider).layers, isEmpty);
     },
   );
 
@@ -275,6 +282,7 @@ class _FakeEngineService extends EngineService {
   final List<_RenameCompositionCall> renamedCompositions =
       <_RenameCompositionCall>[];
   final List<String> loadedPaths = <String>[];
+  final List<int> layerQueries = <int>[];
 
   @override
   EngineState build() => EngineState(
@@ -392,6 +400,18 @@ class _FakeEngineService extends EngineService {
                 ),
               ],
             ),
+    );
+  }
+
+  @override
+  Future<EngineCompositionLayerList> getCompositionLayers(
+    int compositionId,
+  ) async {
+    layerQueries.add(compositionId);
+    return EngineCompositionLayerList(
+      compositionId: compositionId,
+      activeLayerId: 0,
+      layers: const <EngineLayerSnapshot>[],
     );
   }
 }

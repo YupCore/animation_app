@@ -42,7 +42,7 @@ final class ProjectStartupControllerProvider
 }
 
 String _$projectStartupControllerHash() =>
-    r'f91b931372813d452c771dcd188acbdddd023450';
+    r'b889f49cd6776ef5f4182c8d0bf32812f9f36060';
 
 abstract class _$ProjectStartupController
     extends $Notifier<ProjectStartupState> {

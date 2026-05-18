@@ -1,4 +1,5 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
@@ -176,6 +177,75 @@ void main() {
       expect(fakeEngine.createCompositionLayerCalls, isEmpty);
       expect(fakeEngine.activeLayerCalls, isEmpty);
       expect(fakeEngine.layerQueries, isEmpty);
+    },
+  );
+
+  test(
+    'createCompositionLayerFromMedia protects current default after default changes',
+    () async {
+      const snapshot = EngineProjectSnapshot(
+        defaultCompositionId: 2,
+        activeCompositionId: 2,
+        compositions: [
+          EngineCompositionSnapshot(
+            id: 1,
+            name: 'Original Root',
+            width: 1920,
+            height: 1080,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            durationFrames: 600,
+            backgroundR: 1.0,
+            backgroundG: 1.0,
+            backgroundB: 1.0,
+            backgroundA: 1.0,
+          ),
+          EngineCompositionSnapshot(
+            id: 2,
+            name: 'Current Default',
+            width: 1920,
+            height: 1080,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            durationFrames: 600,
+            backgroundR: 1.0,
+            backgroundG: 1.0,
+            backgroundB: 1.0,
+            backgroundA: 1.0,
+          ),
+          EngineCompositionSnapshot(
+            id: 3,
+            name: 'Nested Comp',
+            width: 1280,
+            height: 720,
+            fpsNumerator: 24,
+            fpsDenominator: 1,
+            durationFrames: 240,
+            backgroundR: 0.0,
+            backgroundG: 0.0,
+            backgroundB: 0.0,
+            backgroundA: 1.0,
+          ),
+        ],
+      );
+      final fakeEngine = _TimelineEngineService(
+        layers: [],
+        projectSnapshot: snapshot,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      container
+          .read(viewportPanelControllerProvider.notifier)
+          .applyProjectSnapshot(snapshot);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+
+      await controller.createCompositionLayerFromMedia(1);
+      await controller.createCompositionLayerFromMedia(2);
+
+      expect(fakeEngine.createCompositionLayerCalls, [const (2, 1)]);
     },
   );
 
@@ -376,6 +446,7 @@ class _TimelineEngineService extends EngineService {
     this.initialized = true,
     this.projectReady = true,
     this.failCreateCompositionLayer = false,
+    this.projectSnapshot,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
        activeLayerId = layers.isEmpty ? 0 : layers.first.id;
@@ -383,6 +454,7 @@ class _TimelineEngineService extends EngineService {
   final bool initialized;
   final bool projectReady;
   final bool failCreateCompositionLayer;
+  final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
   int nextLayerId = 100;
@@ -405,7 +477,9 @@ class _TimelineEngineService extends EngineService {
     projectSettings: projectReady
         ? const EngineProjectSettings.defaults()
         : null,
-    projectSnapshot: projectReady ? _twoCompositionSnapshot() : null,
+    projectSnapshot: projectReady
+        ? projectSnapshot ?? _twoCompositionSnapshot()
+        : null,
   );
 
   @override

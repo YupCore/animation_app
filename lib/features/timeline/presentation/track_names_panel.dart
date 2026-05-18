@@ -40,27 +40,41 @@ class TrackNamesPanel extends StatelessWidget {
             height: AppDims.timelineTrackHeaderHeight,
             color: colors.tracksHeader,
             padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
-            child: Row(
-              children: [
-                SvgPicture.asset(CustomIcon.eye, width: 20),
-                const SizedBox(width: AppDims.gapXl),
-                SvgPicture.asset(CustomIcon.soundSpeaker, width: 19),
-                const SizedBox(width: AppDims.gapXl),
-                SvgPicture.asset(CustomIcon.lock, width: 11),
-                const SizedBox(width: AppDims.gapXl),
-                const Text('#').xSmall.foreground,
-                const SizedBox(width: AppDims.panelPadLg),
-                Expanded(child: const Text('Layers').xSmall.foreground),
-                SizedBox(
-                  width: 23,
-                  child: SvgPicture.asset(CustomIcon.fx, width: 19),
-                ),
-                const SizedBox(width: AppDims.gapMd),
-                SizedBox(
-                  width: AppDims.timelineBlendModeWidth,
-                  child: const Text('Mode').xSmall.textCenter.foreground,
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 250;
+                return Row(
+                  children: [
+                    SvgPicture.asset(CustomIcon.eye, width: 20),
+                    if (!compact) ...[
+                      const SizedBox(width: AppDims.gapXl),
+                      SvgPicture.asset(CustomIcon.soundSpeaker, width: 19),
+                      const SizedBox(width: AppDims.gapXl),
+                      SvgPicture.asset(CustomIcon.lock, width: 11),
+                    ],
+                    const SizedBox(width: AppDims.gapXl),
+                    const Text('#').xSmall.foreground,
+                    const SizedBox(width: AppDims.panelPadLg),
+                    Expanded(
+                      child: const Text(
+                        'Layers',
+                        overflow: TextOverflow.ellipsis,
+                      ).xSmall.singleLine.ellipsis.foreground,
+                    ),
+                    if (!compact) ...[
+                      SizedBox(
+                        width: 23,
+                        child: SvgPicture.asset(CustomIcon.fx, width: 19),
+                      ),
+                      const SizedBox(width: AppDims.gapMd),
+                      SizedBox(
+                        width: AppDims.timelineBlendModeWidth,
+                        child: const Text('Mode').xSmall.textCenter.foreground,
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           const _TrackRowsColumn(),
@@ -337,85 +351,94 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
       height: AppDims.timelineTrackRowHeight,
       color: rowColor,
       padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
-      child: Row(
-        children: [
-          _TimelineIconButton(
-            key: ValueKey('timeline-layer-visibility-${widget.layer.id}'),
-            width: 21,
-            enabled: true,
-            onTap: () {
-              unawaited(
-                ref
-                    .read(timelinePanelControllerProvider.notifier)
-                    .toggleLayerVisibility(widget.layer),
-              );
-            },
-            child: SvgPicture.asset(
-              widget.layer.visible
-                  ? CustomIcon.eye
-                  : CustomIcon.eyeHalfObscured,
-              width: 15,
-            ),
-          ),
-          const SizedBox(width: AppDims.gapLg),
-          _TimelineIconButton(
-            width: 23,
-            child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
-          ),
-          const SizedBox(width: AppDims.gapMd),
-          _TimelineIconButton(
-            width: 15,
-            child: SvgPicture.asset(CustomIcon.lock, width: 14),
-          ),
-          const SizedBox(width: AppDims.gapXl),
-          SizedBox(
-            width: 10,
-            child: (Text(
-              '${widget.layer.order + 1}',
-              textAlign: TextAlign.center,
-            ).xSmall.foreground),
-          ),
-          const SizedBox(width: 14),
-          Expanded(child: _buildNameCell()),
-          _TimelineIconButton(
-            key: ValueKey('timeline-layer-delete-${widget.layer.id}'),
-            width: 20,
-            enabled: true,
-            onTap: () {
-              unawaited(
-                ref
-                    .read(timelinePanelControllerProvider.notifier)
-                    .deleteLayer(widget.layer),
-              );
-            },
-            child: Icon(
-              Icons.delete_outline,
-              size: 13,
-              color: colors.mutedForeground,
-            ),
-          ),
-          const SizedBox(width: AppDims.gapSm),
-          _TimelineIconButton(
-            key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
-            width: 23,
-            child: SvgPicture.asset(
-              CustomIcon.fx,
-              width: 14,
-              colorFilter: ColorFilter.mode(
-                colors.mutedForeground.withValues(alpha: 0.5),
-                BlendMode.srcIn,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 250;
+          return Row(
+            children: [
+              _TimelineIconButton(
+                key: ValueKey('timeline-layer-visibility-${widget.layer.id}'),
+                width: 21,
+                enabled: true,
+                onTap: () {
+                  unawaited(
+                    ref
+                        .read(timelinePanelControllerProvider.notifier)
+                        .toggleLayerVisibility(widget.layer),
+                  );
+                },
+                child: SvgPicture.asset(
+                  widget.layer.visible
+                      ? CustomIcon.eye
+                      : CustomIcon.eyeHalfObscured,
+                  width: 15,
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: AppDims.gapMd),
-          SizedBox(
-            width: AppDims.timelineBlendModeWidth,
-            child: Text(
-              _layerKindLabel(widget.layer.kind),
-              overflow: TextOverflow.ellipsis,
-            ).xSmall.singleLine.ellipsis.muted,
-          ),
-        ],
+              if (!compact) ...[
+                const SizedBox(width: AppDims.gapLg),
+                _TimelineIconButton(
+                  width: 23,
+                  child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
+                ),
+                const SizedBox(width: AppDims.gapMd),
+                _TimelineIconButton(
+                  width: 15,
+                  child: SvgPicture.asset(CustomIcon.lock, width: 14),
+                ),
+              ],
+              const SizedBox(width: AppDims.gapXl),
+              SizedBox(
+                width: 10,
+                child: (Text(
+                  '${widget.layer.order + 1}',
+                  textAlign: TextAlign.center,
+                ).xSmall.foreground),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: _buildNameCell()),
+              _TimelineIconButton(
+                key: ValueKey('timeline-layer-delete-${widget.layer.id}'),
+                width: 20,
+                enabled: true,
+                onTap: () {
+                  unawaited(
+                    ref
+                        .read(timelinePanelControllerProvider.notifier)
+                        .deleteLayer(widget.layer),
+                  );
+                },
+                child: Icon(
+                  Icons.delete_outline,
+                  size: 13,
+                  color: colors.mutedForeground,
+                ),
+              ),
+              if (!compact) ...[
+                const SizedBox(width: AppDims.gapSm),
+                _TimelineIconButton(
+                  key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
+                  width: 23,
+                  child: SvgPicture.asset(
+                    CustomIcon.fx,
+                    width: 14,
+                    colorFilter: ColorFilter.mode(
+                      colors.mutedForeground.withValues(alpha: 0.5),
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDims.gapMd),
+                SizedBox(
+                  width: AppDims.timelineBlendModeWidth,
+                  child: Text(
+                    _layerKindLabel(widget.layer.kind),
+                    overflow: TextOverflow.ellipsis,
+                  ).xSmall.singleLine.ellipsis.muted,
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

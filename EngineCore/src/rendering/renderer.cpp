@@ -1149,7 +1149,7 @@ namespace AnimationAPP
         if (!m_hasActiveProject || !composition) {
             return false;
         }
-        if (layer_id != 0u && (!layer || layer->kind != LayerKind::Raster)) {
+        if (layer_id != 0u && !layer) {
             return false;
         }
 
@@ -1159,7 +1159,8 @@ namespace AnimationAPP
         m_projectDocument.active_composition_id = composition_id;
         composition->active_layer_id = layer_id;
 
-        if (layer_id != 0u && !ensureActivePaintLayerRuntime()) {
+        if (layer && layer->kind == LayerKind::Raster &&
+            !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;

@@ -36,7 +36,7 @@ class RightMediaPanel extends ConsumerWidget {
           ),
           Expanded(
             child: snapshot == null
-                ? Center(child: const Text('No project media').small.muted)
+                ? Center(child: const Text('No open project').small.muted)
                 : _CompositionList(snapshot: snapshot),
           ),
         ],

@@ -14,7 +14,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `third_party/` (124)
 - `lib/` (109): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (49): repo guidance and generated project index
-- `test/` (34): Flutter widget and controller tests
+- `test/` (36): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -285,7 +285,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `LICENSE`
 - `lib/` (109)
   - `features/` (70)
-    - `right_panel/` (35)
+    - `right_panel/` (36)
       - `presentation/` (30)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
@@ -298,13 +298,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `right_sidebar.dart`
         - `smudge_tool_properties_panel.dart`
         - `source_tool_shared_sections.dart`
+      - `application/` (3)
+        - `media_panel_controller.dart`
+        - `right_panel_brush_controller.dart`
+        - `right_panel_controller.dart`
       - `domain/` (3)
         - `right_panel_brush_state.dart`
         - `right_panel_state.dart`
         - `tool_properties_kind.dart`
-      - `application/` (2)
-        - `right_panel_brush_controller.dart`
-        - `right_panel_controller.dart`
     - `editor_shell/` (16)
       - `presentation/` (7)
         - `docked_editor_layout.dart`
@@ -337,16 +338,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_sections.dart`
       - `application/` (1)
         - `toolbar_controller.dart`
-    - `timeline/` (6)
+    - `timeline/` (5)
       - `presentation/` (3)
         - `timeline_area.dart`
         - `timeline_panel.dart`
         - `track_names_panel.dart`
-      - `domain/` (2)
-        - `timeline_models.dart`
-        - `timeline_panel_state.dart`
       - `application/` (1)
         - `timeline_panel_controller.dart`
+      - `domain/` (1)
+        - `timeline_panel_state.dart`
     - `viewport/` (5)
       - `application/` (2)
         - `viewport_input_session.dart`
@@ -442,8 +442,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `native_composition_viewport_completion_plan.md`
   - `native_composition_viewport_progress.md`
   - `native_core.md`
-- `test/` (34)
-  - `features/` (26)
+- `test/` (36)
+  - `features/` (27)
     - `editor_shell/` (9)
       - `application/` (5)
         - `editor_color_coordinator_test.dart`
@@ -457,11 +457,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `project_settings_form_test.dart`
       - `domain/` (1)
         - `top_menu_models_test.dart`
-    - `right_panel/` (7)
-      - `presentation/` (5)
+    - `right_panel/` (8)
+      - `presentation/` (6)
         - `brush_controls/` (2)
           - `...` (0 dirs, 2 files)
         - `brush_properties_panel_widget_test.dart`
+        - `right_media_panel_widget_test.dart`
         - `right_sidebar_properties_widget_test.dart`
         - `right_sidebar_widget_test.dart`
       - `application/` (2)
@@ -495,8 +496,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_service_test.dart`
     - `ui/` (1)
       - `drag_input_field_test.dart`
-  - `test_helpers/` (1)
+  - `test_helpers/` (2)
     - `app_harness.dart`
+    - `rebuild_log.dart`
   - `third_party/` (1)
     - `docking/` (1)
       - `docking_split_builder_test.dart`

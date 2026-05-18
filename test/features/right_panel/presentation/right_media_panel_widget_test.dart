@@ -14,8 +14,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 import '../../../test_helpers/app_harness.dart';
+import '../../../test_helpers/rebuild_log.dart';
 
 void main() {
+  testWidgets('empty media panel uses an honest no-project state', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(initialized: true, projectReady: false),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    expect(find.text('No open project'), findsOneWidget);
+    expect(find.text('No project media'), findsNothing);
+  });
+
   testWidgets('media panel shows root composition from snapshot', (
     WidgetTester tester,
   ) async {
@@ -54,6 +70,55 @@ void main() {
     expect(
       find.byKey(const ValueKey('media-composition-drag-2')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('current default is not draggable after default changes', (
+    WidgetTester tester,
+  ) async {
+    await _pumpMediaPanel(
+      tester,
+      snapshot: const EngineProjectSnapshot(
+        defaultCompositionId: 2,
+        activeCompositionId: 2,
+        compositions: [
+          EngineCompositionSnapshot(
+            id: 1,
+            name: 'Original Root',
+            width: 1920,
+            height: 1080,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            durationFrames: 600,
+            backgroundR: 1.0,
+            backgroundG: 1.0,
+            backgroundB: 1.0,
+            backgroundA: 1.0,
+          ),
+          EngineCompositionSnapshot(
+            id: 2,
+            name: 'Current Default',
+            width: 1280,
+            height: 720,
+            fpsNumerator: 24,
+            fpsDenominator: 1,
+            durationFrames: 240,
+            backgroundR: 0.0,
+            backgroundG: 0.0,
+            backgroundB: 0.0,
+            backgroundA: 1.0,
+          ),
+        ],
+      ),
+    );
+
+    expect(
+      find.byKey(const ValueKey('media-composition-drag-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('media-composition-drag-2')),
+      findsNothing,
     );
   });
 
@@ -282,6 +347,64 @@ void main() {
       expect(find.text('Composition Layer 100'), findsOneWidget);
     },
   );
+
+  testWidgets('media row hover does not rebuild media root or timeline rows', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Root Paint'),
+          ],
+        ),
+      ],
+    );
+    await _pumpMediaAndTimeline(tester, container);
+
+    final row = find.byKey(const ValueKey('media-composition-row-2'));
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final logs = await captureRebuildLogs(tester, () async {
+      await gesture.addPointer(location: tester.getCenter(row));
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(find.byKey(const ValueKey('media-composition-row-1'))),
+      );
+    });
+    await gesture.removePointer();
+
+    expectNoRebuilds(logs, ['RightMediaPanel', 'TrackNamesPanel']);
+  });
+
+  testWidgets('composition drag hover does not shift timeline drop target', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    await _pumpMediaAndTimeline(tester, container);
+
+    final source = find.byKey(const ValueKey('media-composition-drag-2'));
+    final target = find.byKey(const ValueKey('timeline-empty-layer-area'));
+    final before = tester.getRect(target);
+
+    final gesture = await tester.startGesture(tester.getCenter(source));
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(target));
+    await tester.pump();
+
+    expect(tester.getRect(target), before);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
 }
 
 Future<void> _pumpMediaPanel(

@@ -20,6 +20,7 @@ Override readyEngineServiceOverride({
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
   List<EngineRenameCompositionCall>? renameCompositionCalls,
@@ -40,6 +41,7 @@ Override readyEngineServiceOverride({
       renameLayerCalls: renameLayerCalls,
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
+      layerQueryError: layerQueryError,
       projectSnapshot: projectSnapshot,
       activeCompositionCalls: activeCompositionCalls,
       renameCompositionCalls: renameCompositionCalls,
@@ -192,6 +194,7 @@ Future<void> pumpAnimationApp(
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
   List<EngineRenameCompositionCall>? renameCompositionCalls,
@@ -214,6 +217,7 @@ Future<void> pumpAnimationApp(
               renameLayerCalls: renameLayerCalls,
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
+              layerQueryError: layerQueryError,
               projectSnapshot: projectSnapshot,
               activeCompositionCalls: activeCompositionCalls,
               renameCompositionCalls: renameCompositionCalls,
@@ -246,6 +250,7 @@ class _HarnessEngineService extends EngineService {
     required this.renameLayerCalls,
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
+    required this.layerQueryError,
     required EngineProjectSnapshot? projectSnapshot,
     required this.activeCompositionCalls,
     required this.renameCompositionCalls,
@@ -272,6 +277,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineRenameLayerCall>? renameLayerCalls;
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
+  final Object? layerQueryError;
   final EngineProjectSnapshot? projectSnapshotOverride;
   final List<EngineSetActiveCompositionCall>? activeCompositionCalls;
   final List<EngineRenameCompositionCall>? renameCompositionCalls;
@@ -454,6 +460,10 @@ class _HarnessEngineService extends EngineService {
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {
+    final error = layerQueryError;
+    if (error != null) {
+      throw error;
+    }
     final layers = [
       for (final layer in timelineLayers)
         if (layer.compositionId == compositionId) layer,

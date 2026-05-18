@@ -29,6 +29,12 @@ void main() {
           .expand((group) => group.items)
           .where((item) => !item.divider);
       expect(enabledEntries.every((item) => item.enabled), isTrue);
+      expect(
+        enabledEntries
+            .singleWhere((item) => item.action == TopMenuActionId.newLayer)
+            .label,
+        'New Layer',
+      );
     },
   );
 
