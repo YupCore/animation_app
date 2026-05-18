@@ -599,6 +599,83 @@ void main() {
     expect(container.read(engineServiceProvider).projectSnapshot, snapshot);
   });
 
+  test('setActiveComposition stores returned native snapshot', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 1,
+              'activeCompositionId': 1,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Nested Comp',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
+        case 'setActiveComposition':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 1,
+              'activeCompositionId': 2,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Nested Native Truth',
+                  'width': 1280,
+                  'height': 720,
+                  'fpsNumerator': 24,
+                  'fpsDenominator': 1,
+                  'durationFrames': 240,
+                  'backgroundRgba': <double>[0.0, 0.0, 0.0, 1.0],
+                },
+              ],
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+    await service.setActiveComposition(2);
+
+    final snapshot = container.read(engineServiceProvider).projectSnapshot;
+    expect(snapshot?.defaultCompositionId, 1);
+    expect(snapshot?.activeCompositionId, 2);
+    expect(snapshot?.compositions.last.name, 'Nested Native Truth');
+    expect(snapshot?.compositions.last.width, 1280);
+  });
+
   test('composition and layer commands use typed lifecycle payloads', () async {
     final calls = <String>[];
     final payloads = <String, Map<dynamic, dynamic>>{};
@@ -689,6 +766,28 @@ void main() {
             },
           };
         case 'setActiveComposition':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 2,
+              'activeCompositionId': 2,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Comp Two',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
         case 'setActiveLayer':
           return 0;
         case 'createRasterLayer':

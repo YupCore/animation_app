@@ -27,6 +27,7 @@ enum TopMenuActionId {
   saveProject,
   saveProjectAs,
   projectSettings,
+  newComposition,
   newLayer,
   toggleToolsPanel,
   toggleViewportPanel,
@@ -50,6 +51,7 @@ bool isTopMenuActionEnabled(
     case TopMenuActionId.saveProject:
     case TopMenuActionId.saveProjectAs:
     case TopMenuActionId.projectSettings:
+    case TopMenuActionId.newComposition:
       return engineInitialized && projectReady;
     case TopMenuActionId.newLayer:
       return engineInitialized && projectReady && hasActiveComposition;
@@ -122,6 +124,21 @@ List<TopMenuGroup> buildTopMenuGroups({
           label: 'Project Settings...',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.projectSettings,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+          ),
+        ),
+      ],
+    ),
+    TopMenuGroup(
+      label: 'Composition',
+      items: [
+        TopMenuItem(
+          action: TopMenuActionId.newComposition,
+          label: 'New Composition',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.newComposition,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
             hasActiveComposition: hasActiveComposition,

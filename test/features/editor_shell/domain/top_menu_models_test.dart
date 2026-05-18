@@ -13,6 +13,7 @@ void main() {
 
       expect(groups.map((group) => group.label), <String>[
         'File',
+        'Composition',
         'Layer',
         'Windows',
       ]);
@@ -61,6 +62,7 @@ void main() {
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
     expect(actionStates[TopMenuActionId.projectSettings], isFalse);
+    expect(actionStates[TopMenuActionId.newComposition], isFalse);
     expect(actionStates[TopMenuActionId.newLayer], isFalse);
     expect(actionStates[TopMenuActionId.toggleToolsPanel], isTrue);
     expect(actionStates[TopMenuActionId.toggleViewportPanel], isTrue);
@@ -94,7 +96,29 @@ void main() {
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
     expect(actionStates[TopMenuActionId.projectSettings], isFalse);
+    expect(actionStates[TopMenuActionId.newComposition], isFalse);
     expect(actionStates[TopMenuActionId.newLayer], isFalse);
+  });
+
+  test('new composition action requires a ready project', () {
+    final groups = buildTopMenuGroups(
+      engineInitialized: true,
+      projectReady: true,
+      hasActiveComposition: false,
+    );
+    final actionStates = <TopMenuActionId, bool>{};
+
+    for (final group in groups) {
+      for (final item in group.items) {
+        final action = item.action;
+        if (action == null) {
+          continue;
+        }
+        actionStates[action] = item.enabled;
+      }
+    }
+
+    expect(actionStates[TopMenuActionId.newComposition], isTrue);
   });
 
   test('new layer action requires active composition', () {

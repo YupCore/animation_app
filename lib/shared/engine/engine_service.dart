@@ -372,22 +372,15 @@ class EngineService extends _$EngineService {
     if (!state.initialized) {
       throw StateError('Engine is not initialized.');
     }
-    final status = await _lifecycle.invokeMethod<int>('setActiveComposition', {
-      'compositionId': compositionId,
-    });
+    final result = await _lifecycle.invokeMethod<Object>(
+      'setActiveComposition',
+      {'compositionId': compositionId},
+    );
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
     _throwIfEngineStatusFailed('setActiveComposition', status);
-    final snapshot = state.projectSnapshot;
-    if (snapshot != null &&
-        snapshot.compositions.any(
-          (composition) => composition.id == compositionId,
-        )) {
-      state = state.copyWith(
-        projectSnapshot: () => EngineProjectSnapshot(
-          defaultCompositionId: snapshot.defaultCompositionId,
-          activeCompositionId: compositionId,
-          compositions: snapshot.compositions,
-        ),
-      );
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
+    if (snapshot != null) {
+      state = state.copyWith(projectSnapshot: () => snapshot);
     }
   }
 

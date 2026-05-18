@@ -166,6 +166,28 @@ void main() {
     expect(engine.layerQueryCompositionIds, <int>[1]);
   });
 
+  test(
+    'new composition action creates composition without opening or rooting it',
+    () async {
+      final engine = _FakeEngineService(initialized: true, projectReady: true);
+      final container = ProviderContainer(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(topMenuControllerProvider)
+          .run(TopMenuActionId.newComposition);
+
+      expect(engine.createdCompositionSettings, hasLength(1));
+      expect(engine.createdCompositionSettings.single.width, 1920);
+      expect(engine.updatedCompositionIds, <int>[2]);
+      expect(engine.activeCompositionIds, isEmpty);
+      expect(engine.defaultCompositionIds, isEmpty);
+      expect(engine.snapshotQueryCalls, 1);
+    },
+  );
+
   test('cancelled pickers do not call engine', () async {
     final engine = _FakeEngineService(initialized: true, projectReady: true);
     final dialogs = _FakeProjectFileDialogClient(
@@ -216,12 +238,17 @@ void main() {
         controller.isActionEnabled(TopMenuActionId.projectSettings),
         isFalse,
       );
+      expect(
+        controller.isActionEnabled(TopMenuActionId.newComposition),
+        isFalse,
+      );
 
       await controller.run(TopMenuActionId.openProject);
       await controller.run(TopMenuActionId.newProject);
       await controller.run(TopMenuActionId.saveProject);
       await controller.run(TopMenuActionId.saveProjectAs);
       await controller.run(TopMenuActionId.projectSettings);
+      await controller.run(TopMenuActionId.newComposition);
 
       expect(dialogs.openPickCalls, 0);
       expect(dialogs.savePickCalls, 0);
@@ -299,8 +326,16 @@ class _FakeEngineService extends EngineService {
   final List<(int compositionId, int layerId)> activeLayerCalls =
       <(int, int)>[];
   final List<int> layerQueryCompositionIds = <int>[];
+  final List<EngineProjectSettings> createdCompositionSettings =
+      <EngineProjectSettings>[];
+  final List<int> updatedCompositionIds = <int>[];
+  final List<int> activeCompositionIds = <int>[];
+  final List<int> defaultCompositionIds = <int>[];
   int _nextLayerId = 200;
+  int _nextCompositionId = 2;
+  int snapshotQueryCalls = 0;
   List<EngineLayerSnapshot> _layers = <EngineLayerSnapshot>[];
+  EngineProjectSnapshot? _snapshot;
 
   @override
   EngineState build() => EngineState(
@@ -310,7 +345,7 @@ class _FakeEngineService extends EngineService {
     projectSettings: projectReady
         ? const EngineProjectSettings.defaults()
         : null,
-    projectSnapshot: projectReady ? _projectSnapshot() : null,
+    projectSnapshot: projectReady ? (_snapshot ??= _projectSnapshot()) : null,
   );
 
   @override
@@ -327,6 +362,75 @@ class _FakeEngineService extends EngineService {
   Future<void> save(String path) async {
     savedPaths.add(path);
     state = state.copyWith(currentFilePath: () => path);
+  }
+
+  @override
+  Future<int> createComposition({
+    required int width,
+    required int height,
+    required int durationFrames,
+  }) async {
+    createdCompositionSettings.add(
+      EngineProjectSettings(
+        width: width,
+        height: height,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        durationFrames: durationFrames,
+        backgroundR: 1.0,
+        backgroundG: 1.0,
+        backgroundB: 1.0,
+        backgroundA: 1.0,
+      ),
+    );
+    final compositionId = _nextCompositionId++;
+    final snapshot = state.projectSnapshot ?? _projectSnapshot();
+    _snapshot = EngineProjectSnapshot(
+      defaultCompositionId: snapshot.defaultCompositionId,
+      activeCompositionId: snapshot.activeCompositionId,
+      compositions: [
+        ...snapshot.compositions,
+        EngineCompositionSnapshot(
+          id: compositionId,
+          name: 'Composition $compositionId',
+          width: width,
+          height: height,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          durationFrames: durationFrames,
+          backgroundR: 1.0,
+          backgroundG: 1.0,
+          backgroundB: 1.0,
+          backgroundA: 1.0,
+        ),
+      ],
+    );
+    state = state.copyWith(projectSnapshot: () => _snapshot);
+    return compositionId;
+  }
+
+  @override
+  Future<void> updateCompositionSettings({
+    required int compositionId,
+    required EngineProjectSettings settings,
+  }) async {
+    updatedCompositionIds.add(compositionId);
+  }
+
+  @override
+  Future<EngineProjectSnapshot> getProjectSnapshot() async {
+    snapshotQueryCalls++;
+    return state.projectSnapshot ?? _projectSnapshot();
+  }
+
+  @override
+  Future<void> setActiveComposition(int compositionId) async {
+    activeCompositionIds.add(compositionId);
+  }
+
+  @override
+  Future<void> setDefaultComposition(int compositionId) async {
+    defaultCompositionIds.add(compositionId);
   }
 
   @override

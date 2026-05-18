@@ -250,10 +250,61 @@ void main() {
     WidgetTester tester,
   ) async {
     final calls = <EngineSetDefaultCompositionCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          defaultCompositionCalls: calls,
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Root Paint'),
+          ],
+        ),
+      ],
+    );
+    await _pumpMediaAndTimeline(tester, container);
+    await container
+        .read(timelinePanelControllerProvider.notifier)
+        .refreshActiveCompositionLayers();
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-composition-row-2')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set As Render Root'));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.compositionId, 2);
+    final snapshot = container.read(engineServiceProvider).projectSnapshot;
+    expect(snapshot?.defaultCompositionId, 2);
+    expect(snapshot?.activeCompositionId, 1);
+    expect(
+      find.byKey(const ValueKey('media-composition-active-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('media-composition-active-2')),
+      findsNothing,
+    );
+    expect(
+      container.read(timelinePanelControllerProvider).activeCompositionId,
+      1,
+    );
+    expect(find.text('Root Paint'), findsOneWidget);
+  });
+
+  testWidgets('row context menu opens composition settings', (
+    WidgetTester tester,
+  ) async {
+    final updateCalls = <EngineUpdateCompositionSettingsCall>[];
     await _pumpMediaPanel(
       tester,
       snapshot: _twoCompositionSnapshot(),
-      defaultCompositionCalls: calls,
+      updateCompositionSettingsCalls: updateCalls,
     );
 
     await tester.tap(
@@ -262,15 +313,26 @@ void main() {
       warnIfMissed: false,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Set As Root'));
+
+    expect(find.text('New Composition'), findsNothing);
+    await tester.tap(find.text('Composition Settings...'));
     await tester.pumpAndSettle();
 
-    expect(calls, hasLength(1));
-    expect(calls.single.compositionId, 2);
+    expect(
+      find.byKey(const ValueKey('media-composition-settings-2')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
+    await tester.pumpAndSettle();
+
+    expect(updateCalls, hasLength(1));
+    expect(updateCalls.single.compositionId, 2);
+    expect(updateCalls.single.settings.width, 1280);
+    expect(updateCalls.single.settings.durationFrames, 240);
   });
 
   testWidgets(
-    'context menu creates new composition without opening or rooting it',
+    'empty media area context menu creates composition without opening or rooting it',
     (WidgetTester tester) async {
       final createCalls = <EngineCreateCompositionCall>[];
       final updateCalls = <EngineUpdateCompositionSettingsCall>[];
@@ -291,7 +353,7 @@ void main() {
       await _pumpMediaPanelWithContainer(tester, container);
 
       await tester.tap(
-        find.byKey(const ValueKey('media-composition-row-1')),
+        find.byKey(const ValueKey('media-composition-empty-area')),
         buttons: kSecondaryMouseButton,
         warnIfMissed: false,
       );

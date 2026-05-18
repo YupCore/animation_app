@@ -23,9 +23,9 @@ class MediaPanelController {
     await _ref
         .read(engineServiceProvider.notifier)
         .setActiveComposition(compositionId);
-    final nextSnapshot = await _ref
-        .read(engineServiceProvider.notifier)
-        .getProjectSnapshot();
+    final nextSnapshot =
+        _ref.read(engineServiceProvider).projectSnapshot ??
+        await _ref.read(engineServiceProvider.notifier).getProjectSnapshot();
     _ref
         .read(viewportPanelControllerProvider.notifier)
         .applyProjectSnapshot(nextSnapshot);
@@ -40,7 +40,7 @@ class MediaPanelController {
       return null;
     }
     final source = _sourceCompositionForNewComposition(snapshot);
-    final settings = _settingsFromComposition(source);
+    final settings = compositionSettingsFromSnapshot(source);
     final engine = _ref.read(engineServiceProvider.notifier);
     final compositionId = await engine.createComposition(
       width: settings.width,
@@ -53,6 +53,27 @@ class MediaPanelController {
     );
     await engine.getProjectSnapshot();
     return compositionId;
+  }
+
+  Future<void> updateCompositionSettings({
+    required int compositionId,
+    required EngineProjectSettings settings,
+  }) async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (!_canUseComposition(snapshot, compositionId)) {
+      return;
+    }
+    final engine = _ref.read(engineServiceProvider.notifier);
+    await engine.updateCompositionSettings(
+      compositionId: compositionId,
+      settings: settings,
+    );
+    final nextSnapshot = await engine.getProjectSnapshot();
+    if (nextSnapshot.activeCompositionId == compositionId) {
+      _ref
+          .read(viewportPanelControllerProvider.notifier)
+          .applyProjectSnapshot(nextSnapshot);
+    }
   }
 
   Future<void> renameComposition({
@@ -112,7 +133,7 @@ EngineCompositionSnapshot _sourceCompositionForNewComposition(
   return snapshot.compositions.first;
 }
 
-EngineProjectSettings _settingsFromComposition(
+EngineProjectSettings compositionSettingsFromSnapshot(
   EngineCompositionSnapshot composition,
 ) {
   return EngineProjectSettings(

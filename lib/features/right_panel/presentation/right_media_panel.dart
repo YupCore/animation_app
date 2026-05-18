@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -52,18 +53,57 @@ class _CompositionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: AppDims.gapMd),
-      itemCount: snapshot.compositions.length,
-      itemBuilder: (context, index) {
-        final composition = snapshot.compositions[index];
-        return _CompositionRow(
-          key: ValueKey('media-composition-${composition.id}'),
-          composition: composition,
-          isDefault: composition.id == snapshot.defaultCompositionId,
-          isActive: composition.id == snapshot.activeCompositionId,
-        );
-      },
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.only(top: AppDims.gapMd),
+          sliver: SliverList.builder(
+            itemCount: snapshot.compositions.length,
+            itemBuilder: (context, index) {
+              final composition = snapshot.compositions[index];
+              return _CompositionRow(
+                key: ValueKey('media-composition-${composition.id}'),
+                composition: composition,
+                isDefault: composition.id == snapshot.defaultCompositionId,
+                isActive: composition.id == snapshot.activeCompositionId,
+              );
+            },
+          ),
+        ),
+        const SliverFillRemaining(
+          hasScrollBody: false,
+          child: _CompositionEmptyArea(),
+        ),
+      ],
+    );
+  }
+}
+
+class _CompositionEmptyArea extends ConsumerWidget {
+  const _CompositionEmptyArea();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    return ContextMenu(
+      items: [
+        MenuButton(
+          onPressed: (context) {
+            unawaited(
+              ref.read(mediaPanelControllerProvider).createComposition(),
+            );
+          },
+          child: const Text('New Composition'),
+        ),
+      ],
+      child: GestureDetector(
+        key: const ValueKey('media-composition-empty-area'),
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: () {
+          unawaited(ref.read(mediaPanelControllerProvider).createComposition());
+        },
+        child: ColoredBox(color: colors.panel),
+      ),
     );
   }
 }
@@ -162,12 +202,8 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
           child: const Text('Rename'),
         ),
         MenuButton(
-          onPressed: (context) {
-            unawaited(
-              ref.read(mediaPanelControllerProvider).createComposition(),
-            );
-          },
-          child: const Text('New Composition'),
+          onPressed: (context) => _openCompositionSettings(),
+          child: const Text('Composition Settings...'),
         ),
         MenuButton(
           enabled: !widget.isDefault,
@@ -180,7 +216,7 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
                   );
                 }
               : null,
-          child: const Text('Set As Root'),
+          child: const Text('Set As Render Root'),
         ),
       ],
       child: row,
@@ -290,6 +326,24 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
     });
   }
 
+  void _openCompositionSettings() {
+    final composition = widget.composition;
+    unawaited(
+      showPopover<void>(
+        context: context,
+        alignment: Alignment.centerLeft,
+        anchorAlignment: Alignment.centerRight,
+        widthConstraint: PopoverConstraint.intrinsic,
+        heightConstraint: PopoverConstraint.flexible,
+        modal: false,
+        handler: OverlayHandler.popover,
+        builder: (context) {
+          return _CompositionSettingsPopover(composition: composition);
+        },
+      ).future,
+    );
+  }
+
   Future<void> _commitInlineRename() async {
     if (!_editingName || _committingName) {
       return;
@@ -320,6 +374,84 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
     _nameController.text = widget.composition.name;
     _nameFocusNode.unfocus();
     setState(() => _editingName = false);
+  }
+}
+
+class _CompositionSettingsPopover extends ConsumerStatefulWidget {
+  const _CompositionSettingsPopover({required this.composition});
+
+  final EngineCompositionSnapshot composition;
+
+  @override
+  ConsumerState<_CompositionSettingsPopover> createState() =>
+      _CompositionSettingsPopoverState();
+}
+
+class _CompositionSettingsPopoverState
+    extends ConsumerState<_CompositionSettingsPopover> {
+  bool _busy = false;
+  String? _errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return SizedBox(
+      key: ValueKey('media-composition-settings-${widget.composition.id}'),
+      width: 440,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.popover,
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(AppDims.radius),
+          boxShadow: [
+            BoxShadow(
+              color: colors.background.withValues(alpha: 0.24),
+              blurRadius: 18,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: ProjectSettingsForm(
+          initialSettings: compositionSettingsFromSnapshot(widget.composition),
+          submitLabel: 'Apply Settings',
+          cancelLabel: 'Close',
+          showPresets: true,
+          busy: _busy,
+          enabled: true,
+          errorMessage: _errorMessage,
+          onCancel: () {
+            unawaited(closeOverlay(context));
+          },
+          onSubmit: (settings, projectName) async {
+            if (_busy) {
+              return;
+            }
+            setState(() {
+              _busy = true;
+              _errorMessage = null;
+            });
+            try {
+              await ref
+                  .read(mediaPanelControllerProvider)
+                  .updateCompositionSettings(
+                    compositionId: widget.composition.id,
+                    settings: settings,
+                  );
+              if (context.mounted) {
+                await closeOverlay(context);
+              }
+            } catch (error) {
+              if (mounted) {
+                setState(() {
+                  _busy = false;
+                  _errorMessage = error.toString();
+                });
+              }
+            }
+          },
+        ),
+      ),
+    );
   }
 }
 

@@ -1614,11 +1614,22 @@ void EnginePlugin::HandleLifecycleCall(
     }
 
     EngineStatus status = ENGINE_STATUS_OK;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, composition_id, &status]() {
-        status = engine_
-            ? engine_set_active_composition(engine_, composition_id)
-            : ENGINE_STATUS_INVALID_HANDLE;
+      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_set_active_composition(engine_, composition_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
       });
     } catch (const std::exception& e) {
       result->Error("SET_ACTIVE_COMPOSITION_FAILED", e.what());
@@ -1634,7 +1645,12 @@ void EnginePlugin::HandleLifecycleCall(
           detail.empty() ? fallback : detail);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+    }));
 
   } else if (name == "setActiveLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
