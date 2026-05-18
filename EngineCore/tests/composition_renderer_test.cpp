@@ -19,7 +19,7 @@ AnimationAPP::Composition makeCompositionWithOneRasterLayer() {
   layer.kind = AnimationAPP::LayerKind::Raster;
   layer.visible = true;
   layer.opacity = 1.0f;
-  layer.payload_index = 0u;
+  layer.raster_layer_index = 0u;
 
   AnimationAPP::RasterLayer raster;
   raster.layer_id = layer.id;
@@ -49,11 +49,11 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsInvalidPayload) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];
 
-  layer.payload_index = 99u;
+  layer.raster_layer_index = 99u;
   AnimationAPP::LayerCompositeState state;
   EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
 
-  layer.payload_index = 0u;
+  layer.raster_layer_index = 0u;
   composition.raster_layers[0].layer_id = 22u;
   EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
 }

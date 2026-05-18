@@ -87,10 +87,10 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   EXPECT_EQ(layer->kind, AnimationAPP::LayerKind::Raster);
   EXPECT_TRUE(layer->visible);
   EXPECT_FLOAT_EQ(layer->opacity, 1.0f);
-  ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+  ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
   const AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->payload_index];
+      composition->raster_layers[layer->raster_layer_index];
   EXPECT_EQ(raster.layer_id, layer->id);
   EXPECT_EQ(raster.width, composition->width);
   EXPECT_EQ(raster.height, composition->height);
@@ -143,10 +143,10 @@ TEST(EngineProjectDocumentTest, SerializationRoundTripPreservesPayloadContract) 
       AnimationAPP::find_layer_by_id(*composition, decoded.active_layer_id);
   ASSERT_NE(layer, nullptr);
   ASSERT_EQ(layer->kind, AnimationAPP::LayerKind::Raster);
-  ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+  ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
   const AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->payload_index];
+      composition->raster_layers[layer->raster_layer_index];
   EXPECT_EQ(raster.layer_id, layer->id);
   EXPECT_EQ(decoded.compositions[0].render_revision, source.compositions[0].render_revision);
   EXPECT_EQ(decoded.compositions[0].structure_revision, source.compositions[0].structure_revision);

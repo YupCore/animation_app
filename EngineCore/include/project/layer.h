@@ -68,7 +68,7 @@ struct Layer {
   float opacity = 1.0f;
   LayerTransform transform;
   FrameRange frame_range;
-  std::uint32_t payload_index =
+  std::uint32_t raster_layer_index =
       (std::numeric_limits<std::uint32_t>::max)();
   std::uint32_t source_composition_id = 0u;
   std::uint64_t render_revision = 0u;
@@ -89,7 +89,7 @@ struct Layer {
         self.opacity,
         self.transform,
         self.frame_range,
-        self.payload_index,
+        self.raster_layer_index,
         self.source_composition_id,
         self.render_revision,
         self.transform_revision,

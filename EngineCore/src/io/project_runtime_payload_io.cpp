@@ -66,7 +66,7 @@ bool find_raster_payload(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_index,
+    std::uint32_t payload_id,
     Composition** out_composition,
     Layer** out_layer,
     RasterLayer** out_raster) {
@@ -78,16 +78,16 @@ bool find_raster_payload(
     if (!layer || layer->kind != LayerKind::Raster) {
         return false;
     }
-    if (layer->payload_index >= composition->raster_layers.size()) {
+    if (layer->raster_layer_index >= composition->raster_layers.size()) {
         return false;
     }
-    RasterLayer* raster = &composition->raster_layers[layer->payload_index];
+    RasterLayer* raster = &composition->raster_layers[layer->raster_layer_index];
     if (raster->layer_id != layer->id || raster->width == 0u || raster->height == 0u) {
         return false;
     }
     bool payload_found = false;
     for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
-        if (exposure.payload_id == payload_index) {
+        if (exposure.payload_id == payload_id) {
             payload_found = true;
             break;
         }
@@ -123,7 +123,7 @@ bool save_project_runtime_payloads(
     const auto read_layer = [](void* user_context,
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
-                               std::uint32_t payload_index,
+                               std::uint32_t payload_id,
                                ImageRgba8* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
@@ -138,7 +138,7 @@ bool save_project_runtime_payloads(
                 *context->first,
                 composition_id,
                 layer_id,
-                payload_index,
+                payload_id,
                 &composition,
                 &layer,
                 &raster)) {
@@ -148,7 +148,7 @@ bool save_project_runtime_payloads(
         const RasterLayerRuntimeKey key{
             composition->id,
             layer->id,
-            payload_index,
+            payload_id,
         };
         if (!context->second->ensurePayloadRuntime(
                 key,
@@ -185,7 +185,7 @@ bool load_project_runtime_payloads(
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
-                                std::uint32_t payload_index,
+                                std::uint32_t payload_id,
                                 const ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
@@ -194,7 +194,7 @@ bool load_project_runtime_payloads(
         LoadedPaintPayload payload;
         payload.composition_id = composition_id;
         payload.layer_id = layer_id;
-        payload.payload_index = payload_index;
+        payload.payload_id = payload_id;
         payload.image = image;
         payloads->push_back(std::move(payload));
         return true;
@@ -222,7 +222,7 @@ bool import_project_runtime_payloads(
                 document,
                 payload.composition_id,
                 payload.layer_id,
-                payload.payload_index,
+                payload.payload_id,
                 &composition,
                 &layer,
                 &raster)) {
@@ -232,7 +232,7 @@ bool import_project_runtime_payloads(
         const RasterLayerRuntimeKey key{
             composition->id,
             layer->id,
-            payload.payload_index,
+            payload.payload_id,
         };
         if (!runtimes.ensurePayloadRuntime(key, raster->width, raster->height)) {
             return false;
@@ -266,8 +266,8 @@ bool import_png_to_active_paint_payload(
         return false;
     }
 
-    std::uint32_t active_payload_index = 0u;
-    if (!resolve_active_raster_payload_id(document, &active_payload_index)) {
+    std::uint32_t active_payload_id = 0u;
+    if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
         return false;
     }
 
@@ -278,7 +278,7 @@ bool import_png_to_active_paint_payload(
             document,
             document.active_composition_id,
             document.active_layer_id,
-            active_payload_index,
+            active_payload_id,
             &composition,
             &layer,
             &raster)) {
@@ -287,7 +287,7 @@ bool import_png_to_active_paint_payload(
     const RasterLayerRuntimeKey key{
         composition->id,
         layer->id,
-        active_payload_index,
+        active_payload_id,
     };
     RasterLayerRuntimeState* runtime = runtimes.find(key);
     if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
@@ -326,8 +326,8 @@ bool import_png_to_active_paint_payload(
         return false;
     }
 
-    if (layer->payload_index < composition->raster_layers.size()) {
-        ++composition->raster_layers[layer->payload_index].payload_token;
+    if (layer->raster_layer_index < composition->raster_layers.size()) {
+        ++composition->raster_layers[layer->raster_layer_index].payload_token;
     }
     ++layer->render_revision;
     ++layer->content_revision;

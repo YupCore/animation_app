@@ -60,13 +60,13 @@ bool load_project_with_payloads(
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
-                                std::uint32_t payload_index,
+                                std::uint32_t payload_id,
                                 const AnimationAPP::ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
         }
         auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
-        payloads->push_back({composition_id, layer_id, payload_index, image});
+        payloads->push_back({composition_id, layer_id, payload_id, image});
         return true;
     };
 

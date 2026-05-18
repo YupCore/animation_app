@@ -18,14 +18,14 @@ struct RasterLayerRuntimeState {
 struct RasterLayerBinding {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::uint32_t payload_index = 0u;
+    std::uint32_t payload_id = 0u;
     std::uint32_t runtime_index = 0u;
 };
 
 struct RasterLayerRuntimeKey {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::uint32_t payload_index = 0u;
+    std::uint32_t payload_id = 0u;
 };
 
 struct RasterLayerRuntimeLookup {
@@ -54,14 +54,14 @@ struct RasterLayerRuntimeLookup {
     const RasterLayerRuntimeState* find(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        std::uint32_t payload_index) const {
+        std::uint32_t payload_id) const {
         if (!bindings || !runtime_states) {
             return nullptr;
         }
         for (const RasterLayerBinding& binding : *bindings) {
             if (binding.composition_id != composition_id ||
                 binding.layer_id != layer_id ||
-                binding.payload_index != payload_index) {
+                binding.payload_id != payload_id) {
                 continue;
             }
             if (binding.runtime_index >= runtime_states->size()) {
@@ -109,7 +109,7 @@ private:
 
 bool resolve_active_raster_payload_id(
     const ProjectDocument& document,
-    std::uint32_t* out_payload_index);
+    std::uint32_t* out_payload_id);
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document);
 

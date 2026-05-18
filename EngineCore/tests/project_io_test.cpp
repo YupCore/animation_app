@@ -27,7 +27,7 @@ bool read_single_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_index,
+    std::uint32_t payload_id,
     AnimationAPP::ImageRgba8* out_image) {
     auto* context = static_cast<SourceContext*>(user_context);
     if (!context || !out_image) {
@@ -38,7 +38,7 @@ bool read_single_layer(
         return false;
     }
     for (const auto& payload_image : context->payload_images) {
-        if (payload_image.first == payload_index) {
+        if (payload_image.first == payload_id) {
             *out_image = payload_image.second;
             ++context->calls;
             return true;
@@ -51,11 +51,11 @@ const AnimationAPP::ImageRgba8* find_payload_image(
     const SinkContext& sink,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_index) {
+    std::uint32_t payload_id) {
     for (const auto& payload : sink.payloads) {
         if (std::get<0>(payload) != composition_id ||
             std::get<1>(payload) != layer_id ||
-            std::get<2>(payload) != payload_index) {
+            std::get<2>(payload) != payload_id) {
             continue;
         }
         return &std::get<3>(payload);
@@ -67,13 +67,13 @@ bool write_collect_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_index,
+    std::uint32_t payload_id,
     const AnimationAPP::ImageRgba8& image) {
     auto* context = static_cast<SinkContext*>(user_context);
     if (!context) {
         return false;
     }
-    context->payloads.push_back({composition_id, layer_id, payload_index, image});
+    context->payloads.push_back({composition_id, layer_id, payload_id, image});
     return true;
 }
 
@@ -145,8 +145,8 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, source_document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 8u;
     raster.height = 6u;
     composition->width = raster.width;
@@ -161,7 +161,8 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    source_context.payload_images.push_back({layer->payload_index, make_test_image(8, 6)});
+    const std::uint32_t payload_id = raster.exposures.front().payload_id;
+    source_context.payload_images.push_back({payload_id, make_test_image(8, 6)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
@@ -194,7 +195,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     const auto& restored = sink_context.payloads[0];
     EXPECT_EQ(std::get<0>(restored), source_context.composition_id);
     EXPECT_EQ(std::get<1>(restored), source_context.layer_id);
-    EXPECT_EQ(std::get<2>(restored), layer->payload_index);
+    EXPECT_EQ(std::get<2>(restored), payload_id);
     EXPECT_EQ(
         std::get<3>(restored).width,
         source_context.payload_images[0].second.width);
@@ -218,16 +219,16 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, source_document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
-    AnimationAPP::RasterLayer canonical = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.width = 8u;
     canonical.height = 6u;
     canonical.exposures.clear();
-    canonical.exposures.push_back({0, layer->payload_index});
+    canonical.exposures.push_back({0, 0u});
     canonical.exposures.push_back({1, 1u});
     canonical.exposures.push_back({2, 1u});
-    composition->raster_layers[layer->payload_index] = canonical;
+    composition->raster_layers[layer->raster_layer_index] = canonical;
 
     composition->width = 8u;
     composition->height = 6u;
@@ -349,8 +350,8 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, source_document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 4u;
     raster.height = 4u;
     composition->width = raster.width;
@@ -361,7 +362,8 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    source_context.payload_images.push_back({layer->payload_index, make_test_image(4, 4)});
+    source_context.payload_images.push_back(
+        {raster.exposures.front().payload_id, make_test_image(4, 4)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;

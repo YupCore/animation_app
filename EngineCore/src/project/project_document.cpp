@@ -134,7 +134,7 @@ ProjectDocument make_project_document(const ProjectSettings& settings) {
   layer.frame_range.start_frame = 0;
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(params.duration_frames);
-  layer.payload_index = 0u;
+  layer.raster_layer_index = 0u;
   layer.source_composition_id = 0u;
   layer.transform.anchor = {
       static_cast<float>(composition.width) * 0.5f,
@@ -254,11 +254,11 @@ RasterLayer* find_editable_raster_layer(
   if (!layer->frame_range.contains(composition->active_frame)) {
     return nullptr;
   }
-  if (layer->payload_index >= composition->raster_layers.size()) {
+  if (layer->raster_layer_index >= composition->raster_layers.size()) {
     return nullptr;
   }
 
-  RasterLayer& raster = composition->raster_layers[layer->payload_index];
+  RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
   if (raster.layer_id != layer->id || raster.width == 0u || raster.height == 0u) {
     return nullptr;
   }
@@ -368,7 +368,7 @@ Layer* create_raster_layer(
   layer.frame_range.start_frame = 0;
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(composition->duration_frames);
-  layer.payload_index = static_cast<std::uint32_t>(composition->raster_layers.size());
+  layer.raster_layer_index = static_cast<std::uint32_t>(composition->raster_layers.size());
   layer.source_composition_id = 0u;
   layer.transform.anchor = {
       static_cast<float>(composition->width) * 0.5f,
@@ -436,7 +436,7 @@ Layer* create_composition_layer(
   layer.frame_range.start_frame = 0;
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(parent->duration_frames);
-  layer.payload_index = kInvalidRasterPayloadId;
+  layer.raster_layer_index = kInvalidRasterPayloadId;
   layer.source_composition_id = source_composition_id;
   layer.transform.anchor = {
       static_cast<float>(source->width) * 0.5f,
@@ -525,10 +525,10 @@ bool ensure_raster_payload_for_edit(
   if (!layer || layer->kind != LayerKind::Raster) {
     return false;
   }
-  if (layer->payload_index >= composition->raster_layers.size()) {
+  if (layer->raster_layer_index >= composition->raster_layers.size()) {
     return false;
   }
-  RasterLayer& raster = composition->raster_layers[layer->payload_index];
+  RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
   if (raster.layer_id != layer_id || raster.width == 0u || raster.height == 0u) {
     return false;
   }
@@ -583,15 +583,15 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
   for (const Composition& composition : document.compositions) {
     for (const Layer& layer : composition.layers) {
       if (layer.kind != LayerKind::Raster) {
-        if (layer.payload_index != kInvalidRasterPayloadId) {
+        if (layer.raster_layer_index != kInvalidRasterPayloadId) {
           return false;
         }
         continue;
       }
-      if (layer.payload_index >= composition.raster_layers.size()) {
+      if (layer.raster_layer_index >= composition.raster_layers.size()) {
         return false;
       }
-      const RasterLayer& raster = composition.raster_layers[layer.payload_index];
+      const RasterLayer& raster = composition.raster_layers[layer.raster_layer_index];
       if (raster.layer_id != layer.id) {
         return false;
       }
@@ -608,7 +608,7 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
       std::uint32_t references = 0u;
       for (const Layer& layer : composition.layers) {
         if (layer.kind != LayerKind::Raster ||
-            layer.payload_index != raster_index) {
+            layer.raster_layer_index != raster_index) {
           continue;
         }
         if (raster.layer_id != layer.id) {

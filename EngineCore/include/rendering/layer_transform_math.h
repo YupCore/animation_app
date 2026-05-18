@@ -21,7 +21,7 @@ struct LayerRect {
 inline bool build_layer_to_composition_matrix(
     const Layer& layer,
     const Composition& composition,
-    std::uint32_t payload_index,
+    std::uint32_t raster_layer_index,
     glm::mat3* out_matrix) {
   if (!out_matrix) {
     return false;
@@ -29,11 +29,11 @@ inline bool build_layer_to_composition_matrix(
   if (layer.kind != LayerKind::Raster) {
     return false;
   }
-  if (payload_index >= composition.raster_layers.size()) {
+  if (raster_layer_index >= composition.raster_layers.size()) {
     return false;
   }
 
-  const RasterLayer& raster = composition.raster_layers[payload_index];
+  const RasterLayer& raster = composition.raster_layers[raster_layer_index];
   if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
     return false;
   }
@@ -88,12 +88,12 @@ inline bool build_layer_to_composition_matrix(
 inline bool build_layer_rect(
     const Layer& layer,
     const Composition& composition,
-    std::uint32_t payload_index,
+    std::uint32_t raster_layer_index,
     LayerRect* out_rect) {
   if (!out_rect) {
     return false;
   }
-  if (payload_index >= composition.raster_layers.size()) {
+  if (raster_layer_index >= composition.raster_layers.size()) {
     return false;
   }
 
@@ -101,12 +101,12 @@ inline bool build_layer_rect(
   if (!build_layer_to_composition_matrix(
           layer,
           composition,
-          payload_index,
+          raster_layer_index,
           &layer_to_composition)) {
     return false;
   }
 
-  const RasterLayer& raster = composition.raster_layers[payload_index];
+  const RasterLayer& raster = composition.raster_layers[raster_layer_index];
   const float width = static_cast<float>(raster.width);
   const float height = static_cast<float>(raster.height);
 

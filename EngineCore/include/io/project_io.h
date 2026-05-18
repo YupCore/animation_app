@@ -13,7 +13,7 @@ struct ProjectRuntimeRasterSource {
         void* user_context,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        std::uint32_t payload_index,
+        std::uint32_t payload_id,
         ImageRgba8* out_image) = nullptr;
 };
 
@@ -23,7 +23,7 @@ struct ProjectRuntimeRasterSink {
         void* user_context,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        std::uint32_t payload_index,
+        std::uint32_t payload_id,
         const ImageRgba8& image) = nullptr;
 };
 

@@ -14,10 +14,10 @@ TEST(OnionSkinTest, FindRasterExposureReturnsExactFrameOnly) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
     AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->payload_index];
+        composition->raster_layers[layer->raster_layer_index];
     ASSERT_FALSE(raster.exposures.empty());
     raster.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
 
@@ -41,10 +41,10 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
     AnimationAPP::RasterLayer& canonical =
-        composition->raster_layers[layer->payload_index];
+        composition->raster_layers[layer->raster_layer_index];
     canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
     canonical.exposures.push_back({2, 1u});
 
@@ -78,7 +78,7 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
     ASSERT_NE(layer, nullptr);
 
     AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->payload_index];
+        composition->raster_layers[layer->raster_layer_index];
     raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
     raster.exposures.clear();
     raster.exposures.push_back({0, 7u});

@@ -2691,7 +2691,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 6;
 
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = kSize;
     raster.height = kSize;
     raster.layer_id = layer->id;
@@ -2789,7 +2789,7 @@ TEST_F(WglOpenGLFixture, SameCompositionCanRenderToTwoViewportOutputsAtDifferent
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 6;
 
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = kSize;
     raster.height = kSize;
     raster.layer_id = layer->id;
@@ -2897,7 +2897,7 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
     detached = AnimationAPP::find_composition_by_id(document, detached->id);
     ASSERT_NE(detached, nullptr);
 
-    AnimationAPP::RasterLayer& raster = detached->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& raster = detached->raster_layers[layer->raster_layer_index];
     raster.exposures.clear();
     raster.exposures.push_back({0, 0u});
     raster.exposures.push_back({5, 1u});
@@ -2990,8 +2990,8 @@ TEST_F(WglOpenGLFixture, CompositionLayerRendersChildPixels) {
     const std::uint32_t child_layer_id = child_layer->id;
     child = AnimationAPP::find_composition_by_id(document, child_id);
     ASSERT_NE(child, nullptr);
-    child->raster_layers[child_layer->payload_index].exposures.clear();
-    child->raster_layers[child_layer->payload_index].exposures.push_back({0, 0u});
+    child->raster_layers[child_layer->raster_layer_index].exposures.clear();
+    child->raster_layers[child_layer->raster_layer_index].exposures.push_back({0, 0u});
 
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
 
@@ -3065,8 +3065,8 @@ TEST_F(WglOpenGLFixture, NestedCompositionLayerRendersGrandchildPixels) {
     const std::uint32_t grandchild_layer_id = grandchild_layer->id;
     grandchild = AnimationAPP::find_composition_by_id(document, grandchild_id);
     ASSERT_NE(grandchild, nullptr);
-    grandchild->raster_layers[grandchild_layer->payload_index].exposures.clear();
-    grandchild->raster_layers[grandchild_layer->payload_index].exposures.push_back({0, 0u});
+    grandchild->raster_layers[grandchild_layer->raster_layer_index].exposures.clear();
+    grandchild->raster_layers[grandchild_layer->raster_layer_index].exposures.push_back({0, 0u});
 
     ASSERT_NE(AnimationAPP::create_composition_layer(document, child_id, grandchild_id), nullptr);
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
@@ -3130,8 +3130,8 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     const std::uint32_t red_layer_id = red_layer->id;
     red_comp = AnimationAPP::find_composition_by_id(document, red_comp_id);
     ASSERT_NE(red_comp, nullptr);
-    red_comp->raster_layers[red_layer->payload_index].exposures.clear();
-    red_comp->raster_layers[red_layer->payload_index].exposures.push_back({0, 0u});
+    red_comp->raster_layers[red_layer->raster_layer_index].exposures.clear();
+    red_comp->raster_layers[red_layer->raster_layer_index].exposures.push_back({0, 0u});
 
     AnimationAPP::Composition* green_comp = AnimationAPP::create_composition(
         document,
@@ -3146,8 +3146,8 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     const std::uint32_t green_layer_id = green_layer->id;
     green_comp = AnimationAPP::find_composition_by_id(document, green_comp_id);
     ASSERT_NE(green_comp, nullptr);
-    green_comp->raster_layers[green_layer->payload_index].exposures.clear();
-    green_comp->raster_layers[green_layer->payload_index].exposures.push_back({0, 0u});
+    green_comp->raster_layers[green_layer->raster_layer_index].exposures.clear();
+    green_comp->raster_layers[green_layer->raster_layer_index].exposures.push_back({0, 0u});
 
     AnimationAPP::Layer* red_comp_layer =
         AnimationAPP::create_composition_layer(document, root_id, red_comp_id);
@@ -3224,8 +3224,8 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     const std::uint32_t child_layer_id = child_layer->id;
     child = AnimationAPP::find_composition_by_id(document, child_id);
     ASSERT_NE(child, nullptr);
-    child->raster_layers[child_layer->payload_index].exposures.clear();
-    child->raster_layers[child_layer->payload_index].exposures.push_back({0, 0u});
+    child->raster_layers[child_layer->raster_layer_index].exposures.clear();
+    child->raster_layers[child_layer->raster_layer_index].exposures.push_back({0, 0u});
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
 
     AnimationAPP::Layer cycle_layer;
@@ -3236,7 +3236,7 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     cycle_layer.opacity = 1.0f;
     cycle_layer.frame_range.start_frame = 0;
     cycle_layer.frame_range.end_frame_exclusive = 1;
-    cycle_layer.payload_index = AnimationAPP::kInvalidRasterPayloadId;
+    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterPayloadId;
     cycle_layer.source_composition_id = root_id;
     cycle_layer.transform.anchor = {
         static_cast<float>(kSize) * 0.5f,
@@ -3489,7 +3489,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->payload_index, 0u);
+    ASSERT_EQ(layer->raster_layer_index, 0u);
 
     composition->width = kSize;
     composition->height = kSize;
@@ -3502,7 +3502,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     composition->raster_layers[0].height = kSize;
     composition->raster_layers[0].layer_id = layer->id;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 0u});
     canonical.exposures.push_back({1, 1u});
@@ -3583,7 +3583,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->payload_index, 0u);
+    ASSERT_EQ(layer->raster_layer_index, 0u);
 
     composition->width = kSize;
     composition->height = kSize;
@@ -3596,7 +3596,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     composition->raster_layers[0].height = kSize;
     composition->raster_layers[0].layer_id = layer->id;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 0u});
     canonical.exposures.push_back({1, 1u});
@@ -3685,7 +3685,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->payload_index, 0u);
+    ASSERT_EQ(layer->raster_layer_index, 0u);
 
     composition->width = kWidth;
     composition->height = kHeight;
@@ -3697,7 +3697,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     composition->raster_layers[0].height = kHeight;
     composition->raster_layers[0].layer_id = layer->id;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 0u});
     canonical.exposures.push_back({1, 1u});
@@ -3780,7 +3780,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->payload_index, 0u);
+    ASSERT_EQ(layer->raster_layer_index, 0u);
 
     composition->width = kSize;
     composition->height = kSize;
@@ -3793,7 +3793,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     composition->raster_layers[0].height = kSize;
     composition->raster_layers[0].layer_id = layer->id;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 0u});
     canonical.exposures.push_back({1, 1u});
@@ -4450,7 +4450,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     const auto read_layer = [](void* user_context,
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
-                               std::uint32_t payload_index,
+                               std::uint32_t payload_id,
                                AnimationAPP::ImageRgba8* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
@@ -4462,7 +4462,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
         for (const AnimationAPP::RasterLayerBinding& binding : *context->bindings) {
             if (binding.composition_id != composition_id ||
                 binding.layer_id != layer_id ||
-                binding.payload_index != payload_index) {
+                binding.payload_id != payload_id) {
                 continue;
             }
             if (binding.runtime_index >= context->runtime_states->size()) {
@@ -4500,13 +4500,13 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
-                                std::uint32_t payload_index,
+                                std::uint32_t payload_id,
                                 const AnimationAPP::ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
         }
         auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
-        payloads->push_back({composition_id, layer_id, payload_index, image});
+        payloads->push_back({composition_id, layer_id, payload_id, image});
         return true;
     };
 
@@ -5302,11 +5302,11 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
         *composition,
         document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
     composition->width = 4u;
     composition->height = 4u;
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 4u;
     raster.height = 4u;
 
@@ -5330,7 +5330,7 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
     runtime_states.push_back(std::move(runtime));
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
-        composition->id, layer->id, layer->payload_index, 0u});
+        composition->id, layer->id, raster.exposures.front().payload_id, 0u});
 
     AnimationAPP::Effect effect;
     effect.type = AnimationAPP::EffectType::kColorMultiply;
@@ -5377,11 +5377,11 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
         *composition,
         document.active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->payload_index, composition->raster_layers.size());
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
     composition->width = 4u;
     composition->height = 4u;
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->payload_index];
+    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 4u;
     raster.height = 4u;
 
@@ -5400,7 +5400,7 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     runtime_states.push_back(std::move(runtime));
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
-        composition->id, layer->id, layer->payload_index, 0u});
+        composition->id, layer->id, raster.exposures.front().payload_id, 0u});
 
     AnimationAPP::Effect effect;
     effect.type = AnimationAPP::EffectType::kColorMultiply;

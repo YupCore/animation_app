@@ -80,7 +80,7 @@ private:
 inline bool buildLayerCompositeStateForPayload(
     const Layer& layer,
     const Composition& composition,
-    std::uint32_t payload_index,
+    std::uint32_t raster_layer_index,
     LayerCompositeState* out_state) {
     if (!out_state) {
         return false;
@@ -88,11 +88,11 @@ inline bool buildLayerCompositeStateForPayload(
     if (layer.kind != LayerKind::Raster) {
         return false;
     }
-    if (payload_index >= composition.raster_layers.size()) {
+    if (raster_layer_index >= composition.raster_layers.size()) {
         return false;
     }
 
-    const RasterLayer& raster = composition.raster_layers[payload_index];
+    const RasterLayer& raster = composition.raster_layers[raster_layer_index];
     if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
         return false;
     }
@@ -106,7 +106,7 @@ inline bool buildLayerCompositeStateForPayload(
     if (!build_layer_to_composition_matrix(
             layer,
             composition,
-            payload_index,
+            raster_layer_index,
             &layer_to_composition)) {
         return false;
     }
@@ -121,7 +121,7 @@ inline bool buildLayerCompositeState(
     return buildLayerCompositeStateForPayload(
         layer,
         composition,
-        layer.payload_index,
+        layer.raster_layer_index,
         out_state);
 }
 

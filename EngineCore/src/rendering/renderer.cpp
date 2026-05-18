@@ -258,7 +258,7 @@ namespace AnimationAPP
             !viewport->has_rendered_frame ||
             viewport->last_rendered_frame.frame_index != timeline_frame.frame_index;
         const bool should_present =
-            force_present || viewport->dirty || frame_changed || m_frameDirty || m_strokeInputDirty;
+            force_present || viewport->dirty || frame_changed;
         if (!should_present) {
             return RenderFrameResult::kUnchanged;
         }
@@ -670,10 +670,10 @@ namespace AnimationAPP
             return false;
         }
 
-        std::uint32_t active_payload_index = 0u;
+        std::uint32_t active_payload_id = 0u;
         if (!resolve_active_raster_payload_id(
                 m_projectDocument,
-                &active_payload_index)) {
+                &active_payload_id)) {
             return false;
         }
 
@@ -681,7 +681,7 @@ namespace AnimationAPP
         if (!build_layer_to_composition_matrix(
                 *layer,
                 *composition,
-                layer->payload_index,
+                layer->raster_layer_index,
                 &layer_to_composition)) {
             return false;
         }
@@ -762,10 +762,10 @@ namespace AnimationAPP
             if (layer.kind != LayerKind::Raster) {
                 continue;
             }
-            if (layer.payload_index >= composition.raster_layers.size()) {
+            if (layer.raster_layer_index >= composition.raster_layers.size()) {
                 return false;
             }
-            RasterLayer& raster = composition.raster_layers[layer.payload_index];
+            RasterLayer& raster = composition.raster_layers[layer.raster_layer_index];
             if (raster.layer_id != layer.id) {
                 return false;
             }
@@ -783,7 +783,7 @@ namespace AnimationAPP
         m_hasBrushPreviewEvent = false;
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
-        m_frameDirty = true;
+        requestFrame();
         m_hasActiveProject = true;
         m_frameCache.invalidateAll();
         return true;
@@ -882,11 +882,11 @@ namespace AnimationAPP
         if (duration_changed) {
             for (Layer& layer : composition->layers) {
                 if (layer.kind != LayerKind::Raster ||
-                    layer.payload_index >= composition->raster_layers.size()) {
+                    layer.raster_layer_index >= composition->raster_layers.size()) {
                     continue;
                 }
                 RasterLayer& canonical =
-                    composition->raster_layers[layer.payload_index];
+                    composition->raster_layers[layer.raster_layer_index];
                 std::size_t write_index = 0u;
                 for (std::size_t read_index = 0u;
                      read_index < canonical.exposures.size();
@@ -938,11 +938,11 @@ namespace AnimationAPP
             }
             for (const Layer& layer : composition->layers) {
                 if (layer.kind != LayerKind::Raster ||
-                    layer.payload_index >= composition->raster_layers.size()) {
+                    layer.raster_layer_index >= composition->raster_layers.size()) {
                     continue;
                 }
                 const RasterLayer& canonical =
-                    composition->raster_layers[layer.payload_index];
+                    composition->raster_layers[layer.raster_layer_index];
                 for (const RasterLayer::RasterFrameExposure& exposure :
                      canonical.exposures) {
                     if (exposure.payload_id == kInvalidRasterPayloadId) {
@@ -977,7 +977,7 @@ namespace AnimationAPP
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
         m_frameCache.invalidateAll();
-        m_frameDirty = true;
+        requestFrame();
         return true;
     }
 
@@ -1012,7 +1012,7 @@ namespace AnimationAPP
                 composition_id)) {
             return false;
         }
-        m_frameDirty = true;
+        requestFrame();
         m_frameCache.invalidateAll();
         return true;
     }
@@ -1037,10 +1037,10 @@ namespace AnimationAPP
             m_projectDocument,
             composition_id);
         if (!composition ||
-            layer->payload_index >= composition->raster_layers.size()) {
+            layer->raster_layer_index >= composition->raster_layers.size()) {
             return false;
         }
-        RasterLayer& raster = composition->raster_layers[layer->payload_index];
+        RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
         const RasterLayer::RasterFrameExposure* exposure =
             find_raster_exposure(raster, composition->active_frame);
         if (!exposure || exposure->payload_id == kInvalidRasterPayloadId) {
@@ -1061,10 +1061,7 @@ namespace AnimationAPP
 
         *out_layer_id = layer->id;
         m_frameCache.invalidateComposition(composition_id);
-        if (composition_id == m_projectDocument.default_composition_id ||
-            composition_id == m_projectDocument.active_composition_id) {
-            m_frameDirty = true;
-        }
+        requestFrame();
         return true;
     }
 
@@ -1085,10 +1082,7 @@ namespace AnimationAPP
         }
         *out_layer_id = layer->id;
         m_frameCache.invalidateComposition(parent_composition_id);
-        if (parent_composition_id == m_projectDocument.default_composition_id ||
-            parent_composition_id == m_projectDocument.active_composition_id) {
-            m_frameDirty = true;
-        }
+        requestFrame();
         return true;
     }
 
@@ -1133,7 +1127,7 @@ namespace AnimationAPP
         m_hasBrushPreviewEvent = false;
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
-        m_frameDirty = true;
+        requestFrame();
         return true;
     }
 
@@ -1168,7 +1162,7 @@ namespace AnimationAPP
         m_hasBrushPreviewEvent = false;
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
-        m_frameDirty = true;
+        requestFrame();
         return true;
     }
 
@@ -1191,8 +1185,8 @@ namespace AnimationAPP
         bool clone_duplicate_payload = false;
         if (active_layer &&
             active_layer->kind == LayerKind::Raster &&
-            active_layer->payload_index < composition->raster_layers.size()) {
-            active_raster = &composition->raster_layers[active_layer->payload_index];
+            active_layer->raster_layer_index < composition->raster_layers.size()) {
+            active_raster = &composition->raster_layers[active_layer->raster_layer_index];
             const bool has_exact_exposure =
                 find_raster_exposure(*active_raster, frame) != nullptr;
             if (active_raster->exposure_mode ==
@@ -1264,7 +1258,7 @@ namespace AnimationAPP
         m_hasBrushPreviewEvent = false;
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
-        m_frameDirty = true;
+        requestFrame();
         return true;
     }
 
@@ -1317,7 +1311,7 @@ namespace AnimationAPP
         }
 
         m_frameCache.invalidateAll();
-        m_frameDirty = true;
+        requestFrame();
         m_hasActiveProject = true;
         return true;
     }
@@ -1334,7 +1328,7 @@ namespace AnimationAPP
             return false;
         }
         invalidateActiveCompositionFrameCache();
-        m_frameDirty = true;
+        requestFrame();
         return true;
     }
 
@@ -1475,10 +1469,10 @@ namespace AnimationAPP
                 return false;
             }
 
-            std::uint32_t active_payload_index = 0u;
+            std::uint32_t active_payload_id = 0u;
             if (!resolve_active_raster_payload_id(
                     m_projectDocument,
-                    &active_payload_index)) {
+                    &active_payload_id)) {
                 return false;
             }
 
@@ -1486,7 +1480,7 @@ namespace AnimationAPP
             if (!buildLayerCompositeStateForPayload(
                     *layer,
                     *composition,
-                    layer->payload_index,
+                    layer->raster_layer_index,
                     &composite_state)) {
                 return false;
             }
@@ -1606,9 +1600,12 @@ namespace AnimationAPP
         }
         if (result.frame_dirty && !result.stroke_committed) {
             m_strokeInputDirty = true;
+            for (RenderViewport& viewport : m_renderViewports) {
+                viewport.dirty = true;
+            }
         }
         if (result.stroke_committed) {
-            m_frameDirty = true;
+            requestFrame();
         }
         return true;
     }
