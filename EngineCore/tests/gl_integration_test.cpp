@@ -2845,18 +2845,6 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     composition->raster_layers[0].height = kSize;
     composition->raster_layers[0].layer_id = layer->id;
 
-    AnimationAPP::RasterLayer frame1_raster;
-    frame1_raster.layer_id = layer->id;
-    frame1_raster.width = kSize;
-    frame1_raster.height = kSize;
-    composition->raster_layers.push_back(frame1_raster);
-
-    AnimationAPP::RasterLayer frame2_raster;
-    frame2_raster.layer_id = layer->id;
-    frame2_raster.width = kSize;
-    frame2_raster.height = kSize;
-    composition->raster_layers.push_back(frame2_raster);
-
     AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 0u});
@@ -2949,18 +2937,6 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     composition->raster_layers[0].width = kSize;
     composition->raster_layers[0].height = kSize;
     composition->raster_layers[0].layer_id = layer->id;
-
-    AnimationAPP::RasterLayer frame1_raster;
-    frame1_raster.layer_id = layer->id;
-    frame1_raster.width = kSize;
-    frame1_raster.height = kSize;
-    composition->raster_layers.push_back(frame1_raster);
-
-    AnimationAPP::RasterLayer frame2_raster;
-    frame2_raster.layer_id = layer->id;
-    frame2_raster.width = kSize;
-    frame2_raster.height = kSize;
-    composition->raster_layers.push_back(frame2_raster);
 
     AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
     canonical.exposures.clear();
@@ -3062,12 +3038,6 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     composition->raster_layers[0].height = kHeight;
     composition->raster_layers[0].layer_id = layer->id;
 
-    AnimationAPP::RasterLayer frame1;
-    frame1.layer_id = layer->id;
-    frame1.width = kWidth;
-    frame1.height = kHeight;
-    composition->raster_layers.push_back(frame1);
-
     AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 0u});
@@ -3161,12 +3131,6 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     composition->raster_layers[0].width = kSize;
     composition->raster_layers[0].height = kSize;
     composition->raster_layers[0].layer_id = layer->id;
-
-    AnimationAPP::RasterLayer frame1;
-    frame1.layer_id = layer->id;
-    frame1.width = kSize;
-    frame1.height = kSize;
-    composition->raster_layers.push_back(frame1);
 
     AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->payload_index];
     canonical.exposures.clear();

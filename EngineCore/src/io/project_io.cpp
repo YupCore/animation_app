@@ -140,6 +140,9 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
     if (!document_has_valid_active_ids(document)) {
         return false;
     }
+    if (!validate_raster_layer_schema(document)) {
+        return false;
+    }
     for (const Composition& composition : document.compositions) {
         if (composition.width == 0u || composition.height == 0u) {
             return false;

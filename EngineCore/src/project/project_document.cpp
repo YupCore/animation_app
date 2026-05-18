@@ -1,6 +1,7 @@
 #include "project/project_document.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 #include <string>
 #include <vector>
@@ -487,6 +488,24 @@ bool resolve_raster_payload_for_frame(
   return true;
 }
 
+bool resolve_raster_payload_for_onion_skin(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    std::uint32_t* out_payload_id) {
+  if (!out_payload_id) {
+    return false;
+  }
+  *out_payload_id = kInvalidRasterPayloadId;
+
+  const RasterLayer::RasterFrameExposure* exposure =
+      find_raster_exposure(raster_layer, frame);
+  if (!exposure) {
+    return false;
+  }
+  *out_payload_id = exposure->payload_id;
+  return true;
+}
+
 bool ensure_raster_payload_for_edit(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -557,6 +576,66 @@ bool ensure_raster_payload_for_edit(
   ++layer->content_revision;
   ++composition->render_revision;
   *out_payload_id = new_payload_id;
+  return true;
+}
+
+bool validate_raster_layer_schema(const ProjectDocument& document) {
+  for (const Composition& composition : document.compositions) {
+    for (const Layer& layer : composition.layers) {
+      if (layer.kind != LayerKind::Raster) {
+        if (layer.payload_index != kInvalidRasterPayloadId) {
+          return false;
+        }
+        continue;
+      }
+      if (layer.payload_index >= composition.raster_layers.size()) {
+        return false;
+      }
+      const RasterLayer& raster = composition.raster_layers[layer.payload_index];
+      if (raster.layer_id != layer.id) {
+        return false;
+      }
+    }
+
+    for (std::size_t raster_index = 0u;
+         raster_index < composition.raster_layers.size();
+         ++raster_index) {
+      const RasterLayer& raster = composition.raster_layers[raster_index];
+      if (raster.width == 0u || raster.height == 0u) {
+        return false;
+      }
+
+      std::uint32_t references = 0u;
+      for (const Layer& layer : composition.layers) {
+        if (layer.kind != LayerKind::Raster ||
+            layer.payload_index != raster_index) {
+          continue;
+        }
+        if (raster.layer_id != layer.id) {
+          return false;
+        }
+        ++references;
+      }
+      if (references != 1u) {
+        return false;
+      }
+
+      for (std::size_t exposure_index = 0u;
+           exposure_index < raster.exposures.size();
+           ++exposure_index) {
+        const RasterLayer::RasterFrameExposure& exposure =
+            raster.exposures[exposure_index];
+        for (std::size_t other_index = exposure_index + 1u;
+             other_index < raster.exposures.size();
+             ++other_index) {
+          if (raster.exposures[other_index].frame_index ==
+              exposure.frame_index) {
+            return false;
+          }
+        }
+      }
+    }
+  }
   return true;
 }
 

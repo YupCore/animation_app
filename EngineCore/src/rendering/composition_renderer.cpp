@@ -121,45 +121,6 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     return hash;
 }
 
-bool resolve_payload_index_for_frame(
-    const Composition& composition,
-    const Layer& layer,
-    FrameTime frame,
-    std::uint32_t* out_payload_index) {
-    if (!out_payload_index) {
-        return false;
-    }
-    if (layer.kind != LayerKind::Raster) {
-        return false;
-    }
-    if (!layer.frame_range.contains(frame)) {
-        return false;
-    }
-    if (layer.payload_index >= composition.raster_layers.size()) {
-        return false;
-    }
-
-    const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
-    if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
-        return false;
-    }
-
-    std::uint32_t payload_id = kInvalidRasterPayloadId;
-    if (!resolve_raster_payload_for_frame(
-            canonical,
-            frame,
-            canonical.exposure_mode,
-            &payload_id)) {
-        return false;
-    }
-    if (payload_id == kInvalidRasterPayloadId) {
-        return false;
-    }
-
-    *out_payload_index = payload_id;
-    return true;
-}
-
 void collect_onion_payloads(
     const Composition& composition,
     const Layer& layer,
@@ -175,6 +136,16 @@ void collect_onion_payloads(
     if (!settings.enabled) {
         return;
     }
+    if (layer.kind != LayerKind::Raster) {
+        return;
+    }
+    if (layer.payload_index >= composition.raster_layers.size()) {
+        return;
+    }
+    const RasterLayer& raster = composition.raster_layers[layer.payload_index];
+    if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+        return;
+    }
 
     for (std::uint32_t offset = settings.previous_count; offset > 0u; --offset) {
         const std::int64_t frame_index =
@@ -183,11 +154,12 @@ void collect_onion_payloads(
             continue;
         }
         std::uint32_t payload_index = 0u;
-        if (resolve_payload_index_for_frame(
-                composition,
-                layer,
+        if (layer.frame_range.contains(FrameTime{frame_index}) &&
+            resolve_raster_payload_for_onion_skin(
+                raster,
                 FrameTime{frame_index},
-                &payload_index)) {
+                &payload_index) &&
+            payload_index != kInvalidRasterPayloadId) {
             out_previous_payloads->push_back(payload_index);
         }
     }
@@ -199,11 +171,12 @@ void collect_onion_payloads(
             continue;
         }
         std::uint32_t payload_index = 0u;
-        if (resolve_payload_index_for_frame(
-                composition,
-                layer,
+        if (layer.frame_range.contains(FrameTime{frame_index}) &&
+            resolve_raster_payload_for_onion_skin(
+                raster,
                 FrameTime{frame_index},
-                &payload_index)) {
+                &payload_index) &&
+            payload_index != kInvalidRasterPayloadId) {
             out_next_payloads->push_back(payload_index);
         }
     }
@@ -219,12 +192,28 @@ bool resolve_layer_render_source(
     }
 
     std::uint32_t current_payload_index = 0u;
-    if (!resolve_payload_index_for_frame(
-            composition,
-            layer,
-            composition.active_frame,
-            &current_payload_index)) {
+    if (layer.kind != LayerKind::Raster) {
         return false;
+    }
+    if (!layer.frame_range.contains(composition.active_frame)) {
+        *out_source = LayerRenderSourceResult{};
+        return true;
+    }
+    if (layer.payload_index >= composition.raster_layers.size()) {
+        return false;
+    }
+    const RasterLayer& canonical = composition.raster_layers[layer.payload_index];
+    if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
+        return false;
+    }
+    if (!resolve_raster_payload_for_frame(
+            canonical,
+            composition.active_frame,
+            canonical.exposure_mode,
+            &current_payload_index) ||
+        current_payload_index == kInvalidRasterPayloadId) {
+        *out_source = LayerRenderSourceResult{};
+        return true;
     }
 
     LayerCompositeState state;
@@ -781,6 +770,9 @@ bool CompositionRenderer::renderCompositionToTarget(
                 static_cast<long long>(composition.active_frame.frame_index));
             return false;
         }
+        if (!source.layer || !source.source_framebuffer) {
+            continue;
+        }
         if (render_debug_enabled()) {
             ENGINE_LOG(
                 "[render.debug] CompositionRenderer::resolve layer=%u payload=%u frame=%lld runtime=%p runtime_canvas=%p runtime_size=%ux%u source_size=%ux%u",
@@ -795,10 +787,6 @@ bool CompositionRenderer::renderCompositionToTarget(
                 source.runtime_state ? source.runtime_state->height : 0u,
                 source.composite_state.source_width,
                 source.composite_state.source_height);
-        }
-
-        if (!source.layer || !source.source_framebuffer) {
-            return false;
         }
 
         const Framebuffer* mask_source = source.source_framebuffer;

@@ -86,11 +86,16 @@ bool resolve_raster_payload_for_frame(
     FrameTime frame,
     RasterExposureMode exposure_mode,
     std::uint32_t* out_payload_id);
+bool resolve_raster_payload_for_onion_skin(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    std::uint32_t* out_payload_id);
 bool ensure_raster_payload_for_edit(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     FrameTime frame,
     std::uint32_t* out_payload_id);
+bool validate_raster_layer_schema(const ProjectDocument& document);
 
 }  // namespace AnimationAPP

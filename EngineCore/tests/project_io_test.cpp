@@ -229,13 +229,6 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
     canonical.exposures.push_back({2, 1u});
     composition->raster_layers[layer->payload_index] = canonical;
 
-    AnimationAPP::RasterLayer exposure_payload;
-    exposure_payload.layer_id = layer->id;
-    exposure_payload.width = 8u;
-    exposure_payload.height = 6u;
-    exposure_payload.payload_token = 1u;
-    composition->raster_layers.push_back(exposure_payload);
-
     composition->width = 8u;
     composition->height = 6u;
     composition->duration_frames = 3u;
@@ -283,6 +276,43 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
     ASSERT_NE(restored_payload1, nullptr);
     EXPECT_EQ(restored_payload0->pixels, payload0.pixels);
     EXPECT_EQ(restored_payload1->pixels, payload1.pixels);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, SaveRejectsOrphanRasterLayerMetadata) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document, source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition, source_document.active_layer_id);
+    ASSERT_NE(layer, nullptr);
+
+    AnimationAPP::RasterLayer orphan;
+    orphan.layer_id = 999u;
+    orphan.width = composition->width;
+    orphan.height = composition->height;
+    orphan.exposures.push_back({0, 3u});
+    composition->raster_layers.push_back(orphan);
+
+    SourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    source_context.payload_images.push_back({0u, make_test_image(1920, 1080)});
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_rgba8 = read_single_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_orphan_raster_metadata");
+    EXPECT_FALSE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
 
     std::error_code ec;
     std::filesystem::remove(file_path, ec);

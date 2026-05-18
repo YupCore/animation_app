@@ -253,3 +253,79 @@ TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame)
   EXPECT_EQ(raster.exposures.back().frame_index, 4);
   EXPECT_EQ(raster.exposures.back().payload_id, 1u);
 }
+
+TEST(EngineProjectDocumentTest, HoldPlaybackResolvesPreviousExposureForNormalRender) {
+  AnimationAPP::RasterLayer raster;
+  raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
+  raster.exposures.push_back({0, 7u});
+  raster.exposures.push_back({4, 9u});
+
+  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+      raster,
+      AnimationAPP::FrameTime{3},
+      raster.exposure_mode,
+      &payload_id));
+  EXPECT_EQ(payload_id, 7u);
+}
+
+TEST(EngineProjectDocumentTest, OnionSkinRequiresExplicitExposure) {
+  AnimationAPP::RasterLayer raster;
+  raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
+  raster.exposures.push_back({0, 7u});
+  raster.exposures.push_back({4, 9u});
+
+  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
+  EXPECT_FALSE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+      raster,
+      AnimationAPP::FrameTime{3},
+      &payload_id));
+  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+
+  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+      raster,
+      AnimationAPP::FrameTime{4},
+      &payload_id));
+  EXPECT_EQ(payload_id, 9u);
+}
+
+TEST(EngineProjectDocumentTest, ExplicitBlankExposureSkipsNormalAndOnionPayload) {
+  AnimationAPP::RasterLayer raster;
+  raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
+  raster.exposures.push_back({0, 7u});
+  raster.exposures.push_back(
+      {2, AnimationAPP::kInvalidRasterPayloadId});
+
+  std::uint32_t payload_id = 99u;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+      raster,
+      AnimationAPP::FrameTime{2},
+      raster.exposure_mode,
+      &payload_id));
+  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+
+  payload_id = 99u;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+      raster,
+      AnimationAPP::FrameTime{2},
+      &payload_id));
+  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+}
+
+TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
+
+  AnimationAPP::RasterLayer orphan;
+  orphan.layer_id = 999u;
+  orphan.width = composition->width;
+  orphan.height = composition->height;
+  orphan.exposures.push_back({0, 3u});
+  composition->raster_layers.push_back(orphan);
+
+  EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(document));
+}
