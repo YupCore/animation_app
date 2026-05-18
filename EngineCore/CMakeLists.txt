@@ -75,12 +75,14 @@ endif()
 
 # ImGui
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/imgui")
+set(IMGUIZMO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/imguizmo/src")
 set(IMGUI_SOURCES
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
     ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+    ${IMGUIZMO_DIR}/ImGuizmo.cpp
 )
 
 # Only include ImGui demo in Debug builds to save space in Release
@@ -143,7 +145,7 @@ target_include_directories(${PROJECT_NAME}
     PRIVATE
         ${IMGUI_DIR}
         ${IMGUI_DIR}/backends
-        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/imguizmo
+        ${IMGUIZMO_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glm/glm
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glad/include
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb

@@ -1,3 +1,5 @@
+set(IMGUIZMO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imguizmo/src")
+
 add_executable(engine_core_tests
     asset_uri_test.cpp
     bridge_serialization_test.cpp
@@ -104,6 +106,7 @@ if(WIN32)
         ../vendor/imgui/imgui_tables.cpp
         ../vendor/imgui/imgui_widgets.cpp
         ../vendor/imgui/backends/imgui_impl_opengl3.cpp
+        ${IMGUIZMO_DIR}/ImGuizmo.cpp
     )
 
     target_include_directories(engine_gl_tests
@@ -121,7 +124,7 @@ if(WIN32)
             ${CMAKE_BINARY_DIR}/vendor/lpng1653
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
-            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imguizmo
+            ${IMGUIZMO_DIR}
     )
 
     target_link_libraries(engine_gl_tests
