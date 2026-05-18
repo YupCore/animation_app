@@ -22,7 +22,6 @@ struct BrushRuntimeResources {
     std::shared_ptr<Texture2DArray> brushTextureArray;
     std::shared_ptr<Texture2D> brushTipOutlineTexture;
     std::shared_ptr<Texture2DArray> brushTipOutlineTextureArray;
-    bool brushTipOutlineFromProcedural = false;
     LayerSelectionMode layerSelection = LayerSelectionMode::Random;
     int stampCounter = 0;
     std::vector<GIHDimensionInfo> gihDimensions;
@@ -41,7 +40,5 @@ bool load_main_brush_runtime_resources(const BrushSettings& settings,
                                        BrushRuntimeResources& runtime);
 bool load_mask_brush_runtime_resources(const BrushSettings& settings,
                                        BrushRuntimeResources& runtime);
-bool rebuild_brush_tip_outline_resources(const BrushSettings& settings,
-                                         BrushRuntimeResources& runtime);
 
 } // namespace AnimationAPP

@@ -211,6 +211,14 @@ private:
     bool initializeRasterPaintPassResources();
     bool loadNoiseMap();
     bool reloadBrushRuntimeResources();
+    bool rebuildBrushTipOutlineCache(BrushRuntimeResources& runtime,
+                                     const BrushSettings& settings);
+    bool bakeBrushTipCoverageLayer(const BrushRuntimeResources& runtime,
+                                   const BrushSettings& settings,
+                                   int width,
+                                   int height,
+                                   float layer_index,
+                                   std::vector<std::uint8_t>* out_coverage);
     /**
      * @brief Setup OpenGL blend state for brush accumulation
      */

@@ -83,6 +83,41 @@ std::filesystem::path uniquePath(const char* stem, const char* ext) {
            (std::string(stem) + "_" + std::to_string(stamp) + ext);
 }
 
+void append_be32(std::vector<std::uint8_t>* out, std::uint32_t value) {
+    out->push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
+    out->push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
+    out->push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+    out->push_back(static_cast<std::uint8_t>(value & 0xFFu));
+}
+
+std::vector<std::uint8_t> make_test_gbr(
+    std::uint32_t width,
+    std::uint32_t height,
+    const std::vector<std::uint8_t>& pixels) {
+    std::vector<std::uint8_t> bytes;
+    append_be32(&bytes, 28u);
+    append_be32(&bytes, 2u);
+    append_be32(&bytes, width);
+    append_be32(&bytes, height);
+    append_be32(&bytes, 1u);
+    append_be32(&bytes, 1u);
+    append_be32(&bytes, 0u);
+    bytes.insert(bytes.end(), pixels.begin(), pixels.end());
+    return bytes;
+}
+
+std::vector<std::uint8_t> make_test_gih(
+    const std::string& params,
+    const std::vector<std::vector<std::uint8_t>>& layers) {
+    std::vector<std::uint8_t> bytes{'T', 'e', 's', 't', ' ', 'B', 'r', 'u', 's', 'h', '\n'};
+    bytes.insert(bytes.end(), params.begin(), params.end());
+    bytes.push_back('\n');
+    for (const std::vector<std::uint8_t>& layer : layers) {
+        bytes.insert(bytes.end(), layer.begin(), layer.end());
+    }
+    return bytes;
+}
+
 std::string staticBrushFragmentSource(
     const std::string& source,
     int outputColor,
@@ -2110,6 +2145,35 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
     EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
 }
 
+TEST_F(WglOpenGLFixture, BrushTipPreviewDryMarkerStyleEllipseUsesCachedOutline) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(80, 80));
+
+    AnimationAPP::BrushSettings settings;
+    settings.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    settings.ratio = AnimationAPP::ParameterSettings(0.4f, AnimationAPP::InputSource::Constant);
+    settings.dabShape = AnimationAPP::DabShape::Ellipse;
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.precision.antiAliasing = 0.0f;
+    settings.density = 0.45f;
+    settings.randomness = 0.65f;
+    ASSERT_EQ(runtime.applyBrushSettings(settings), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 40.5f;
+    event.y = 40.5f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    EXPECT_NE(preview.outline_texture, 0u);
+    EXPECT_EQ(preview.outline_texture_array, 0u);
+}
+
 TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutline) {
     if (!supportsFramebuffers() || !supportsShaders()) {
         GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
@@ -2168,6 +2232,98 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutl
 
     std::error_code ignored;
     std::filesystem::remove(tip_png, ignored);
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewAnimatedImageBrushUsesCachedOutlineArray) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    constexpr int kTipSize = 8;
+    std::vector<std::uint8_t> full_layer(static_cast<std::size_t>(kTipSize * kTipSize), 255u);
+    std::vector<std::uint8_t> half_layer(static_cast<std::size_t>(kTipSize * kTipSize), 0u);
+    for (int y = 0; y < kTipSize; ++y) {
+        for (int x = 0; x < kTipSize / 2; ++x) {
+            half_layer[static_cast<std::size_t>(y * kTipSize + x)] = 255u;
+        }
+    }
+
+    const std::vector<std::uint8_t> gih = make_test_gih(
+        "2 ncells:2 cellwidth:8 cellheight:8 spacing:0.5 dim:1 rank0:2 sel0:incremental",
+        {make_test_gbr(kTipSize, kTipSize, full_layer),
+         make_test_gbr(kTipSize, kTipSize, half_layer)});
+    const std::filesystem::path tip_gih =
+        uniquePath("brush_preview_animated_image_tip", ".gih");
+    {
+        std::ofstream file(tip_gih, std::ios::binary);
+        ASSERT_TRUE(file.is_open());
+        file.write(
+            reinterpret_cast<const char*>(gih.data()),
+            static_cast<std::streamsize>(gih.size()));
+        ASSERT_TRUE(file.good());
+    }
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(80, 80));
+
+    AnimationAPP::BrushSettings settings;
+    settings.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    settings.ratio = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.dabShape = AnimationAPP::DabShape::Ellipse;
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.precision.antiAliasing = 0.0f;
+    settings.brushTipURI = tip_gih.string();
+    ASSERT_EQ(runtime.applyBrushSettings(settings), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 40.5f;
+    event.y = 40.5f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    ASSERT_NE(preview.outline_texture_array, 0u);
+    EXPECT_EQ(preview.outline_texture, 0u);
+    EXPECT_EQ(preview.tip_layers, 2);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_animated_image_output",
+        80,
+        80,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+
+    auto count_dark_pixels = [&](float layer_index) {
+        output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+        AnimationAPP::BrushTipPreview layer_preview = preview;
+        layer_preview.layer_index = layer_index;
+        EXPECT_TRUE(pass.render(output, layer_preview));
+        int count = 0;
+        for (int y = 20; y < 61; ++y) {
+            for (int x = 20; x < 61; ++x) {
+                if (isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), x, y))) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+
+    const int full_outline_pixels = count_dark_pixels(0.0f);
+    const int half_outline_pixels = count_dark_pixels(1.0f);
+    EXPECT_GT(full_outline_pixels, 0);
+    EXPECT_GT(half_outline_pixels, 0);
+    EXPECT_NE(full_outline_pixels, half_outline_pixels);
+
+    std::error_code ignored;
+    std::filesystem::remove(tip_gih, ignored);
 }
 
 TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {

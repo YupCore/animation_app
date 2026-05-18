@@ -2,6 +2,7 @@
 #include <utility>
 #include <algorithm>
 #include <limits>
+#include <queue>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
 #include <stb_image.h>
@@ -10,6 +11,7 @@
 
 #include "platform/log.h"
 #include "rendering/paint_layer_runtime.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
@@ -78,6 +80,187 @@ namespace AnimationAPP {
                 pixels.clear();
             }
             return pixels;
+        }
+
+        BrushSettingsLayout make_brush_settings_layout(const BrushSettings& brush_settings)
+        {
+            BrushSettingsLayout settings{};
+            settings.bufferUniformColor = brush_settings.color;
+            settings.bufferUniformStrokeOpacity = 1.0f;
+            settings.bufferUniformSharpness = brush_settings.sharpness.baseValue;
+            settings.bufferUniformHardness = brush_settings.hardness.baseValue;
+            settings.bufferUniformMode = static_cast<int>(brush_settings.blendMode);
+            settings.bufferUniformAccumulationMode =
+                static_cast<int>(brush_settings.accumulationMode);
+            settings.bufferUniformSoftness = brush_settings.softness.baseValue;
+            settings.bufferUniformSharpnessThreshold = brush_settings.sharpnessThreshold;
+            settings.bufferUniformDarken = brush_settings.colorMix.darken.baseValue;
+            settings.bufferUniformMix = brush_settings.colorMix.mix.baseValue;
+            settings.bufferUniformAntiAliasing = brush_settings.precision.antiAliasing;
+            settings.bufferUniformHSVShift = glm::vec3(
+                brush_settings.colorDynamics.hue.baseValue,
+                brush_settings.colorDynamics.saturation.baseValue,
+                brush_settings.colorDynamics.value.baseValue);
+            settings.bufferUniformTipShape0 = glm::vec4(
+                brush_settings.hfade,
+                brush_settings.vfade,
+                brush_settings.density,
+                brush_settings.randomness);
+            settings.bufferUniformTipShape1 = glm::vec4(
+                brush_settings.superellipsePower,
+                brush_settings.spikeCount,
+                brush_settings.spikeDepth,
+                static_cast<float>(brush_settings.dabShape));
+            return settings;
+        }
+
+        void coverage_to_outline(
+            const std::uint8_t* coverage,
+            int width,
+            int height,
+            std::vector<std::uint8_t>& outline)
+        {
+            outline.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+            if (!coverage || width <= 0 || height <= 0) {
+                return;
+            }
+
+            const std::size_t pixel_count =
+                static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+            std::vector<std::uint8_t> inside(pixel_count, 0u);
+            std::vector<std::uint8_t> outside(pixel_count, 0u);
+            std::queue<int> pending;
+
+            for (std::size_t i = 0; i < pixel_count; ++i) {
+                inside[i] = coverage[i] > 8u ? 1u : 0u;
+            }
+
+            const auto enqueue_outside = [&](int x, int y) {
+                if (x < 0 || y < 0 || x >= width || y >= height) {
+                    return;
+                }
+                const int index = y * width + x;
+                if (inside[static_cast<std::size_t>(index)] ||
+                    outside[static_cast<std::size_t>(index)]) {
+                    return;
+                }
+                outside[static_cast<std::size_t>(index)] = 1u;
+                pending.push(index);
+            };
+
+            for (int x = 0; x < width; ++x) {
+                enqueue_outside(x, 0);
+                enqueue_outside(x, height - 1);
+            }
+            for (int y = 0; y < height; ++y) {
+                enqueue_outside(0, y);
+                enqueue_outside(width - 1, y);
+            }
+
+            while (!pending.empty()) {
+                const int index = pending.front();
+                pending.pop();
+                const int x = index % width;
+                const int y = index / width;
+                enqueue_outside(x - 1, y);
+                enqueue_outside(x + 1, y);
+                enqueue_outside(x, y - 1);
+                enqueue_outside(x, y + 1);
+            }
+
+            const auto solid_at = [&](int x, int y) -> bool {
+                if (x < 0 || y < 0 || x >= width || y >= height) {
+                    return false;
+                }
+                return outside[static_cast<std::size_t>(y * width + x)] == 0u;
+            };
+
+            for (int y = 0; y < height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    bool has_solid = false;
+                    bool has_empty = false;
+                    for (int oy = -1; oy <= 1; ++oy) {
+                        for (int ox = -1; ox <= 1; ++ox) {
+                            const bool solid = solid_at(x + ox, y + oy);
+                            has_solid = has_solid || solid;
+                            has_empty = has_empty || !solid;
+                        }
+                    }
+                    if (has_solid && has_empty) {
+                        outline[static_cast<std::size_t>(y * width + x)] = 255u;
+                    }
+                }
+            }
+        }
+
+        void clear_brush_tip_outline_cache(BrushRuntimeResources& runtime)
+        {
+            runtime.brushTipOutlineTexture.reset();
+            runtime.brushTipOutlineTextureArray.reset();
+        }
+
+        bool create_outline_texture(
+            const char* name,
+            int width,
+            int height,
+            const std::vector<std::uint8_t>& outline,
+            std::shared_ptr<Texture2D>& out_texture)
+        {
+            auto texture = std::make_shared<Texture2D>();
+            if (!texture->create(
+                    name,
+                    width,
+                    height,
+                    outline.data(),
+                    GL_R8,
+                    GL_RED,
+                    GL_UNSIGNED_BYTE,
+                    true)) {
+                return false;
+            }
+            texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+            out_texture = std::move(texture);
+            return true;
+        }
+
+        bool create_outline_texture_array(
+            const char* name,
+            int width,
+            int height,
+            int layers,
+            const std::vector<std::uint8_t>& outline,
+            std::shared_ptr<Texture2DArray>& out_texture_array)
+        {
+            auto texture_array = std::make_shared<Texture2DArray>();
+            texture_array->setName(name);
+            if (!texture_array->createFromContiguousBuffer(
+                    outline.data(),
+                    width,
+                    height,
+                    layers,
+                    GL_R8,
+                    GL_RED,
+                    GL_UNSIGNED_BYTE)) {
+                return false;
+            }
+            texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+            out_texture_array = std::move(texture_array);
+            return true;
+        }
+
+        bool is_analytic_brush_tip_preview(
+            const BrushSettings& settings,
+            const BrushRuntimeResources& runtime)
+        {
+            return settings.dabShape == DabShape::Ellipse &&
+                   !runtime.brushTexture &&
+                   !runtime.brushTextureArray &&
+                   !runtime.maskTexture &&
+                   !runtime.maskTextureArray &&
+                   settings.density >= 0.999f &&
+                   settings.randomness <= 0.001f &&
+                   settings.hfade >= 0.999f &&
+                   settings.vfade >= 0.999f;
         }
 
         void flip_rows_rgba8(std::vector<std::uint8_t>* pixels, int width, int height)
@@ -340,7 +523,7 @@ namespace AnimationAPP {
         if (!load_mask_brush_runtime_resources(m_brushSettings, rebuilt)) {
             return false;
         }
-        if (!rebuild_brush_tip_outline_resources(m_brushSettings, rebuilt)) {
+        if (!rebuildBrushTipOutlineCache(rebuilt, m_brushSettings)) {
             return false;
         }
         m_brushRuntimeResources = std::move(rebuilt);
@@ -369,6 +552,209 @@ namespace AnimationAPP {
             m_quadMesh.get(),
             m_colorQuadMesh.get(),
             m_softMaskSegmentMesh.get());
+    }
+
+    bool PaintLayerRuntime::bakeBrushTipCoverageLayer(
+        const BrushRuntimeResources& runtime,
+        const BrushSettings& settings,
+        int width,
+        int height,
+        float layer_index,
+        std::vector<std::uint8_t>* out_coverage)
+    {
+        if (!out_coverage || width <= 0 || height <= 0 || !m_brushSettingsUBO ||
+            !m_quadMesh || !m_quadMesh->isValid()) {
+            return false;
+        }
+
+        BrushSettings bake_settings = settings;
+        bake_settings.maskingBrush.enabled = false;
+        bake_settings.colorMix = ColorMixSettings{};
+        bake_settings.type =
+            (runtime.brushTexture || runtime.brushTextureArray)
+                ? BrushType::Texture
+                : BrushType::Standard;
+
+        m_brushSettingsUBO->update(make_brush_settings_layout(bake_settings));
+        m_brushSettingsUBO->bindBase(0);
+
+        Framebuffer coverage_target;
+        if (!coverage_target.create(
+                "BrushTipCoverageBake",
+                width,
+                height,
+                false,
+                GL_R8,
+                GL_RED,
+                GL_UNSIGNED_BYTE,
+                GL_NEAREST,
+                GL_CLAMP_TO_EDGE)) {
+            return false;
+        }
+        coverage_target.bind(true);
+        coverage_target.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        coverage_target.bind(true);
+
+        const BrushProgramSelection program =
+            m_brushPrograms.currentBrushProgram(bake_settings, false);
+        Shader* shader = program.shader;
+        const BrushShaderUniformLocations* uniforms = program.uniforms;
+        if (!shader || !uniforms) {
+            return false;
+        }
+
+        shader->use();
+        const glm::mat4 projection =
+            glm::ortho(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, -1.0f, 1.0f);
+        if (uniforms->u_projection >= 0) {
+            glUniformMatrix4fv(uniforms->u_projection, 1, GL_FALSE, glm::value_ptr(projection));
+        }
+        if (uniforms->u_canvas_texel_size >= 0) {
+            glUniform2f(
+                uniforms->u_canvas_texel_size,
+                width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
+                height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
+        }
+        if (uniforms->u_scratch_stores_color >= 0) {
+            glUniform1i(uniforms->u_scratch_stores_color, 0);
+        }
+
+        const bool use_texture_array =
+            runtime.brushTextureArray && runtime.brushTextureArray->isValid();
+        const bool use_texture =
+            !use_texture_array && runtime.brushTexture && runtime.brushTexture->isValid();
+        if (uniforms->u_use_texture >= 0) {
+            glUniform1i(uniforms->u_use_texture, use_texture ? 1 : 0);
+        }
+        if (uniforms->u_use_texture_array >= 0) {
+            glUniform1i(uniforms->u_use_texture_array, use_texture_array ? 1 : 0);
+        }
+        if (uniforms->u_layer_count >= 0) {
+            glUniform1i(
+                uniforms->u_layer_count,
+                use_texture_array ? runtime.brushTextureArray->getLayerCount() : 0);
+        }
+        if (uniforms->u_masking_enabled >= 0) {
+            glUniform1i(uniforms->u_masking_enabled, 0);
+        }
+        if (uniforms->u_mask_use_texture >= 0) {
+            glUniform1i(uniforms->u_mask_use_texture, 0);
+        }
+        if (uniforms->u_mask_use_texture_array >= 0) {
+            glUniform1i(uniforms->u_mask_use_texture_array, 0);
+        }
+        if (uniforms->u_mask_layer_count >= 0) {
+            glUniform1i(uniforms->u_mask_layer_count, 0);
+        }
+        if (uniforms->u_mask_composite_op >= 0) {
+            glUniform1i(uniforms->u_mask_composite_op, 0);
+        }
+
+        if (use_texture_array) {
+            runtime.brushTextureArray->bind(gl_pass::kScratchTextureUnit);
+        } else if (use_texture) {
+            runtime.brushTexture->bind(gl_pass::kBrushTextureUnit);
+        }
+
+        gl_pass::setOverwriteState(false);
+
+        std::vector<std::uint32_t> stamp;
+        stamp.reserve(packed_stamp::kCoverageStampWordCount);
+        append_packed_coverage_stamp(
+            stamp,
+            glm::vec2(static_cast<float>(width) * 0.5f, static_cast<float>(height) * 0.5f),
+            static_cast<float>(width),
+            0.0f,
+            0.0f,
+            1.0f,
+            1.0f,
+            height > 0 ? static_cast<float>(height) / static_cast<float>(width) : 1.0f,
+            1.0f,
+            layer_index,
+            0.0f,
+            0.0f,
+            0.0f,
+            0u);
+
+        m_quadMesh->updateInstanceData(stamp.data(), stamp.size() * sizeof(std::uint32_t));
+        m_quadMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, 1);
+
+        Texture2D* coverage_texture = coverage_target.getColorTexture();
+        *out_coverage = coverage_texture ? coverage_texture->read() : std::vector<std::uint8_t>{};
+        Framebuffer::bindDefault();
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
+        return !out_coverage->empty();
+    }
+
+    bool PaintLayerRuntime::rebuildBrushTipOutlineCache(
+        BrushRuntimeResources& runtime,
+        const BrushSettings& settings)
+    {
+        clear_brush_tip_outline_cache(runtime);
+        if (is_analytic_brush_tip_preview(settings, runtime)) {
+            return true;
+        }
+
+        int width = 128;
+        int height = 128;
+        int layers = 1;
+        if (runtime.brushTextureArray && runtime.brushTextureArray->isValid()) {
+            width = runtime.brushTextureArray->getWidth();
+            height = runtime.brushTextureArray->getHeight();
+            layers = runtime.brushTextureArray->getLayerCount();
+        } else if (runtime.brushTexture && runtime.brushTexture->isValid()) {
+            width = runtime.brushTexture->getWidth();
+            height = runtime.brushTexture->getHeight();
+        }
+
+        const std::size_t layer_pixels =
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+        if (width <= 0 || height <= 0 || layers <= 0 || layer_pixels == 0u) {
+            return false;
+        }
+
+        if (layers > 1) {
+            std::vector<std::uint8_t> all_outlines(layer_pixels * static_cast<std::size_t>(layers));
+            std::vector<std::uint8_t> coverage;
+            std::vector<std::uint8_t> outline;
+            for (int layer = 0; layer < layers; ++layer) {
+                if (!bakeBrushTipCoverageLayer(
+                        runtime,
+                        settings,
+                        width,
+                        height,
+                        static_cast<float>(layer),
+                        &coverage)) {
+                    return false;
+                }
+                coverage_to_outline(coverage.data(), width, height, outline);
+                std::copy(
+                    outline.begin(),
+                    outline.end(),
+                    all_outlines.begin() + layer_pixels * static_cast<std::size_t>(layer));
+            }
+            return create_outline_texture_array(
+                "BrushTipOutlineArray",
+                width,
+                height,
+                layers,
+                all_outlines,
+                runtime.brushTipOutlineTextureArray);
+        }
+
+        std::vector<std::uint8_t> coverage;
+        if (!bakeBrushTipCoverageLayer(runtime, settings, width, height, 0.0f, &coverage)) {
+            return false;
+        }
+        std::vector<std::uint8_t> outline;
+        coverage_to_outline(coverage.data(), width, height, outline);
+        return create_outline_texture(
+            runtime.brushTexture ? "BrushTipOutline" : "BrushTipProceduralOutline",
+            width,
+            height,
+            outline,
+            runtime.brushTipOutlineTexture);
     }
 
     void PaintLayerRuntime::setupBrushBlendState()
@@ -626,38 +1012,7 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::updateUBO()
     {
-        BrushSettingsLayout settings{};
-        settings.bufferUniformColor = m_brushSettings.color;
-        settings.bufferUniformStrokeOpacity = 1.0f;
-        settings.bufferUniformSharpness = m_brushSettings.sharpness.baseValue;
-        settings.bufferUniformHardness = m_brushSettings.hardness.baseValue;
-        settings.bufferUniformMode = (int)m_brushSettings.blendMode;
-        settings.bufferUniformAccumulationMode = (int)m_brushSettings.accumulationMode;
-
-        // Extended parameters
-        settings.bufferUniformSoftness = m_brushSettings.softness.baseValue;
-        settings.bufferUniformSharpnessThreshold = m_brushSettings.sharpnessThreshold;
-        settings.bufferUniformDarken = m_brushSettings.colorMix.darken.baseValue;
-        settings.bufferUniformMix = m_brushSettings.colorMix.mix.baseValue;
-        settings.bufferUniformAntiAliasing = m_brushSettings.precision.antiAliasing;
-        settings.bufferUniformHSVShift = glm::vec3(
-            m_brushSettings.colorDynamics.hue.baseValue,
-            m_brushSettings.colorDynamics.saturation.baseValue,
-            m_brushSettings.colorDynamics.value.baseValue
-        );
-        settings.bufferUniformTipShape0 = glm::vec4(
-            m_brushSettings.hfade,
-            m_brushSettings.vfade,
-            m_brushSettings.density,
-            m_brushSettings.randomness);
-        settings.bufferUniformTipShape1 = glm::vec4(
-            m_brushSettings.superellipsePower,
-            m_brushSettings.spikeCount,
-            m_brushSettings.spikeDepth,
-            static_cast<float>(m_brushSettings.dabShape));
-
-        // TypedUniformBuffer handles caching and dirty range tracking automatically
-        m_brushSettingsUBO->update(settings);
+        m_brushSettingsUBO->update(make_brush_settings_layout(m_brushSettings));
     }
 
     #pragma region Math
@@ -701,14 +1056,6 @@ namespace AnimationAPP {
 
     static float normalizeSpeed(float speed) {
         return speed / (speed + SPEED_NORMALIZE_FACTOR);
-    }
-
-    static bool uses_analytic_ellipse_preview(const BrushSettings& settings) {
-        return settings.dabShape == DabShape::Ellipse &&
-               settings.density >= 0.999f &&
-               settings.randomness <= 0.001f &&
-               settings.hfade >= 0.999f &&
-               settings.vfade >= 0.999f;
     }
 
     bool PaintLayerRuntime::buildBrushTipPreview(
@@ -805,9 +1152,7 @@ namespace AnimationAPP {
             preview.tip_layers =
                 m_brushRuntimeResources.brushTipOutlineTextureArray->getLayerCount();
         } else if (m_brushRuntimeResources.brushTipOutlineTexture &&
-                   m_brushRuntimeResources.brushTipOutlineTexture->isValid() &&
-                   (!m_brushRuntimeResources.brushTipOutlineFromProcedural ||
-                    !uses_analytic_ellipse_preview(m_brushSettings))) {
+                   m_brushRuntimeResources.brushTipOutlineTexture->isValid()) {
             preview.outline_texture = m_brushRuntimeResources.brushTipOutlineTexture->getID();
             preview.tip_width = m_brushRuntimeResources.brushTipOutlineTexture->getWidth();
             preview.tip_height = m_brushRuntimeResources.brushTipOutlineTexture->getHeight();
@@ -1776,7 +2121,8 @@ namespace AnimationAPP {
             nextRuntime = std::move(candidate);
         }
 
-        if (!rebuild_brush_tip_outline_resources(settings, nextRuntime)) {
+        if (!rebuildBrushTipOutlineCache(nextRuntime, settings)) {
+            updateUBO();
             return 2;
         }
 
