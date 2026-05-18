@@ -272,6 +272,51 @@ static bool ReadRequiredBool(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredFloat(const flutter::EncodableMap& map,
+                              const char* key,
+                              const char* context,
+                              float* out,
+                              std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  double number = 0.0;
+  if (!ReadNumber(it->second, &number) || !std::isfinite(number)) {
+    *error = std::string(context) + " field must be finite number: " + key;
+    return false;
+  }
+  *out = static_cast<float>(number);
+  return true;
+}
+
+static bool ReadRequiredRgba(const flutter::EncodableMap& map,
+                             const char* key,
+                             const char* context,
+                             float out[4],
+                             std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  const auto* rgba = std::get_if<flutter::EncodableList>(&it->second);
+  if (!rgba || rgba->size() != 4u) {
+    *error = std::string(context) + " field must have 4 numbers: " + key;
+    return false;
+  }
+  for (size_t i = 0; i < 4u; ++i) {
+    double component = 0.0;
+    if (!ReadNumber((*rgba)[i], &component) || !std::isfinite(component)) {
+      *error = std::string(context) + " entries must be finite numbers: " + key;
+      return false;
+    }
+    out[i] = static_cast<float>(component);
+  }
+  return true;
+}
+
 static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
                                      const char* context,
                                      EngineProjectCreateParams* out_params,
@@ -391,6 +436,30 @@ static bool ParseLayerCreateParams(
     return false;
   }
 
+  *out_params = params;
+  return true;
+}
+
+static bool ParseOnionSkinSettingsParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineOnionSkinSettingsParams* out_params,
+    std::string* error) {
+  EngineOnionSkinSettingsParams params =
+      engine_onion_skin_settings_defaults_v1();
+  bool enabled = false;
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredBool(map, "enabled", context, &enabled, error) ||
+      !ReadRequiredUint32AllowZero(map, "previousCount", context, &params.previous_count, error) ||
+      !ReadRequiredUint32AllowZero(map, "nextCount", context, &params.next_count, error) ||
+      !ReadRequiredFloat(map, "previousOpacity", context, &params.previous_opacity, error) ||
+      !ReadRequiredFloat(map, "nextOpacity", context, &params.next_opacity, error) ||
+      !ReadRequiredRgba(map, "previousTintRgba", context, params.previous_tint_rgba, error) ||
+      !ReadRequiredRgba(map, "nextTintRgba", context, params.next_tint_rgba, error) ||
+      !ReadRequiredUint32AllowZero(map, "sampling", context, &params.sampling, error)) {
+    return false;
+  }
+  params.enabled = enabled ? 1u : 0u;
   *out_params = params;
   return true;
 }
@@ -1844,6 +1913,44 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "FRAME_COMMAND_FAILED",
           name.c_str(),
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setOnionSkinSettings") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setOnionSkinSettings expects a map"); return; }
+    if (!engine_) { result->Error("SET_ONION_SKIN_FAILED", "missing engine instance"); return; }
+
+    EngineOnionSkinSettingsParams params =
+        engine_onion_skin_settings_defaults_v1();
+    std::string parse_error;
+    if (!ParseOnionSkinSettingsParams(
+            *args,
+            "setOnionSkinSettings",
+            &params,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, params, &status]() {
+        status = engine_
+            ? engine_set_onion_skin_settings(engine_, &params)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_ONION_SKIN_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_ONION_SKIN_FAILED",
+          "engine_set_onion_skin_settings",
           status);
       return;
     }

@@ -138,6 +138,9 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameTime frame);
+    bool setOnionSkinSettings(
+        std::uint32_t composition_id,
+        const OnionSkinSettings& settings);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);
     bool importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds);

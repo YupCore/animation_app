@@ -708,6 +708,69 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
     EXPECT_EQ(frame_three, AnimationAPP::kInvalidRasterPayloadId);
 }
 
+TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineOnionSkinSettingsParams invalid =
+        engine_onion_skin_settings_defaults_v1();
+    invalid.composition_id = 1u;
+    invalid.sampling = 99u;
+    EXPECT_EQ(
+        engine_set_onion_skin_settings(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    EngineOnionSkinSettingsParams params =
+        engine_onion_skin_settings_defaults_v1();
+    params.composition_id = 1u;
+    params.enabled = 1u;
+    params.previous_count = 2u;
+    params.next_count = 3u;
+    params.previous_opacity = 0.25f;
+    params.next_opacity = 0.5f;
+    params.previous_tint_rgba[0] = 0.8f;
+    params.previous_tint_rgba[1] = 0.1f;
+    params.previous_tint_rgba[2] = 0.2f;
+    params.previous_tint_rgba[3] = 0.9f;
+    params.next_tint_rgba[0] = 0.2f;
+    params.next_tint_rgba[1] = 0.3f;
+    params.next_tint_rgba[2] = 1.0f;
+    params.next_tint_rgba[3] = 0.7f;
+    params.sampling = ENGINE_ONION_SKIN_BY_TIMELINE_FRAME;
+
+    ASSERT_EQ(
+        engine_set_onion_skin_settings(m_handle, &params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path = m_docs_path + "/onion_settings.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(composition, nullptr);
+    EXPECT_TRUE(composition->onion_skin.enabled);
+    EXPECT_EQ(composition->onion_skin.previous_count, 2u);
+    EXPECT_EQ(composition->onion_skin.next_count, 3u);
+    EXPECT_FLOAT_EQ(composition->onion_skin.previous_opacity, 0.25f);
+    EXPECT_FLOAT_EQ(composition->onion_skin.next_opacity, 0.5f);
+    EXPECT_FLOAT_EQ(composition->onion_skin.previous_tint_rgba[0], 0.8f);
+    EXPECT_FLOAT_EQ(composition->onion_skin.next_tint_rgba[2], 1.0f);
+    EXPECT_EQ(
+        composition->onion_skin.sampling,
+        AnimationAPP::OnionSkinSampling::ByTimelineFrame);
+}
+
 TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
     create_engine();
 

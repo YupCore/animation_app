@@ -33,6 +33,14 @@ enum EngineRasterExposureMode {
   final int value;
 }
 
+enum EngineOnionSkinSampling {
+  byTimelineFrame(0),
+  byDistinctDrawing(1);
+
+  const EngineOnionSkinSampling(this.value);
+  final int value;
+}
+
 /// Response from an engine command.
 class EngineResponse {
   final int statusCode;
@@ -424,6 +432,38 @@ class EngineService extends _$EngineService {
     layerId: layerId,
     frameIndex: frameIndex,
   );
+
+  Future<void> setOnionSkinSettings({
+    required int compositionId,
+    required bool enabled,
+    required int previousCount,
+    required int nextCount,
+    required double previousOpacity,
+    required double nextOpacity,
+    required List<double> previousTintRgba,
+    required List<double> nextTintRgba,
+    required EngineOnionSkinSampling sampling,
+  }) async {
+    _requireProjectReady();
+    if (previousTintRgba.length != 4 || nextTintRgba.length != 4) {
+      throw ArgumentError.value(
+        previousTintRgba.length != 4 ? previousTintRgba : nextTintRgba,
+        previousTintRgba.length != 4 ? 'previousTintRgba' : 'nextTintRgba',
+        'must contain exactly 4 components',
+      );
+    }
+    await _invokeLifecycleStatus('setOnionSkinSettings', {
+      'compositionId': compositionId,
+      'enabled': enabled,
+      'previousCount': previousCount,
+      'nextCount': nextCount,
+      'previousOpacity': previousOpacity,
+      'nextOpacity': nextOpacity,
+      'previousTintRgba': previousTintRgba,
+      'nextTintRgba': nextTintRgba,
+      'sampling': sampling.value,
+    });
+  }
 
   Future<void> _invokeFrameCommand(
     String operation, {

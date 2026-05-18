@@ -1504,6 +1504,43 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::setOnionSkinSettings(
+        std::uint32_t composition_id,
+        const OnionSkinSettings& settings)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        OnionSkinSettings normalized = settings;
+        normalized.previous_opacity =
+            std::clamp(normalized.previous_opacity, 0.0f, 1.0f);
+        normalized.next_opacity =
+            std::clamp(normalized.next_opacity, 0.0f, 1.0f);
+        for (float& value : normalized.previous_tint_rgba) {
+            value = std::clamp(value, 0.0f, 1.0f);
+        }
+        for (float& value : normalized.next_tint_rgba) {
+            value = std::clamp(value, 0.0f, 1.0f);
+        }
+        if (normalized.sampling != OnionSkinSampling::ByTimelineFrame &&
+            normalized.sampling != OnionSkinSampling::ByDistinctDrawing) {
+            return false;
+        }
+
+        composition->onion_skin = normalized;
+        ++composition->render_revision;
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
     bool Renderer::saveProjectToFile(const std::string& path)
     {
         return save_project_runtime_payloads(

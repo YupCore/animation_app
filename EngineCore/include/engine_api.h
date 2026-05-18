@@ -118,6 +118,7 @@ typedef struct {
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
 #define ENGINE_COMPOSITION_LAYER_LIST_VERSION_1 1u
 #define ENGINE_LAYER_SUMMARY_VERSION_1 1u
+#define ENGINE_ONION_SKIN_SETTINGS_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
 
@@ -131,6 +132,11 @@ typedef enum {
     ENGINE_RASTER_EXPOSURE_EXACT_FRAME = 1,
     ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE = 2,
 } EngineRasterExposureMode;
+
+typedef enum {
+    ENGINE_ONION_SKIN_BY_TIMELINE_FRAME = 0,
+    ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING = 1,
+} EngineOnionSkinSampling;
 
 typedef struct {
     uint32_t struct_size;
@@ -364,6 +370,48 @@ static inline EngineLayerCreateParams engine_layer_create_params_defaults_v1(voi
 }
 
 typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t enabled;
+    uint32_t previous_count;
+    uint32_t next_count;
+    float previous_opacity;
+    float next_opacity;
+    float previous_tint_rgba[4];
+    float next_tint_rgba[4];
+    uint32_t sampling;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineOnionSkinSettingsParams;
+
+static inline EngineOnionSkinSettingsParams engine_onion_skin_settings_defaults_v1(void) {
+    EngineOnionSkinSettingsParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineOnionSkinSettingsParams);
+    params.version = ENGINE_ONION_SKIN_SETTINGS_VERSION_1;
+    params.composition_id = 0u;
+    params.enabled = 0u;
+    params.previous_count = 1u;
+    params.next_count = 1u;
+    params.previous_opacity = 0.35f;
+    params.next_opacity = 0.35f;
+    params.previous_tint_rgba[0] = 1.0f;
+    params.previous_tint_rgba[1] = 0.3f;
+    params.previous_tint_rgba[2] = 0.3f;
+    params.previous_tint_rgba[3] = 1.0f;
+    params.next_tint_rgba[0] = 0.3f;
+    params.next_tint_rgba[1] = 0.5f;
+    params.next_tint_rgba[2] = 1.0f;
+    params.next_tint_rgba[3] = 1.0f;
+    params.sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
+    params.reserved0 = 0u;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -504,6 +552,7 @@ EngineStatus engine_duplicate_drawing(void* handle, uint32_t composition_id, uin
 EngineStatus engine_duplicate_linked_drawing(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
 EngineStatus engine_insert_hold_frame(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
 EngineStatus engine_clear_exposure(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
+EngineStatus engine_set_onion_skin_settings(void* handle, const EngineOnionSkinSettingsParams* params);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
 EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
 EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);

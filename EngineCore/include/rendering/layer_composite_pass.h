@@ -50,9 +50,30 @@ public:
         GLuint source_texture_id,
         const glm::vec4& destination_color,
         Framebuffer& target);
+    bool compositeTintedRasterLayerStraight(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& tint,
+        const Framebuffer& destination,
+        Framebuffer& target);
+    bool compositeTintedRasterLayerOverColor(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& tint,
+        const glm::vec4& destination_color,
+        Framebuffer& target);
 
 private:
     bool loadShader();
+    bool compositeRasterLayerInternal(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& tint,
+        bool use_tint,
+        bool use_destination,
+        const Framebuffer* destination,
+        const glm::vec4& destination_color,
+        Framebuffer& target);
 
     Shader m_shader;
     GLint m_uLayerTexture = -1;
@@ -62,6 +83,8 @@ private:
     GLint m_uOpacity = -1;
     GLint m_uUseDestination = -1;
     GLint m_uDestinationColor = -1;
+    GLint m_uUseTint = -1;
+    GLint m_uTint = -1;
     FullscreenTriangle m_fullscreen_triangle;
 };
 

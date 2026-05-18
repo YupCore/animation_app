@@ -131,6 +131,21 @@ TEST_F(FrameCacheGlFixture, LayerRevisionMismatchCausesMiss) {
     EXPECT_EQ(cache.find(mismatch), nullptr);
 }
 
+TEST_F(FrameCacheGlFixture, OnionSkinRevisionMismatchCausesMiss) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key);
+
+    AnimationAPP::FrameCacheKey mismatch = key;
+    mismatch.onion_skin_revision = 31u;
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(mismatch), nullptr);
+}
+
 TEST_F(FrameCacheGlFixture, BoundedCapacityEvictsLeastRecentlyUsed) {
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize({2u, 8u}));

@@ -10,6 +10,8 @@ uniform vec2 uLayerSize;
 uniform float uOpacity;
 uniform bool uUseDestination;
 uniform vec4 uDestinationColor;
+uniform bool uUseTint;
+uniform vec4 uTint;
 
 vec4 alphaOverStraight(vec3 srcRgb, float srcAlpha, vec4 dst) {
     float outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha);
@@ -40,5 +42,10 @@ void main() {
     vec2 uv = (layer_pixel.xy + vec2(0.5)) / uLayerSize;
     vec4 source = texture(uLayerTexture, uv);
     source.a = clamp(source.a * uOpacity, 0.0, 1.0);
-    FragColor = alphaOverStraight(source.rgb, source.a, destination);
+    vec3 source_rgb = source.rgb;
+    if (uUseTint) {
+        source_rgb = uTint.rgb;
+        source.a = clamp(source.a * uTint.a, 0.0, 1.0);
+    }
+    FragColor = alphaOverStraight(source_rgb, source.a, destination);
 }

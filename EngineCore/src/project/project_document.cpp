@@ -999,6 +999,150 @@ bool resolve_raster_payload_for_onion_skin(
   return true;
 }
 
+namespace {
+
+bool push_onion_payload_if_useful(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    DrawingId current_drawing_id,
+    std::vector<std::uint32_t>* payloads) {
+  if (!payloads) {
+    return false;
+  }
+
+  std::uint32_t payload_id = kInvalidRasterPayloadId;
+  if (!resolve_raster_payload_for_onion_skin(
+          raster_layer,
+          frame,
+          &payload_id) ||
+      payload_id == kInvalidRasterPayloadId ||
+      payload_id == current_drawing_id) {
+    return false;
+  }
+  if (std::find(payloads->begin(), payloads->end(), payload_id) !=
+      payloads->end()) {
+    return false;
+  }
+
+  payloads->push_back(payload_id);
+  return true;
+}
+
+void collect_timeline_frame_onion_payloads(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    std::int64_t duration_frames,
+    const OnionSkinSettings& settings,
+    DrawingId current_drawing_id,
+    std::vector<std::uint32_t>* out_previous_payloads,
+    std::vector<std::uint32_t>* out_next_payloads) {
+  for (std::uint32_t offset = settings.previous_count; offset > 0u; --offset) {
+    const std::int64_t frame_index =
+        frame.frame_index - static_cast<std::int64_t>(offset);
+    if (frame_index < 0) {
+      continue;
+    }
+    push_onion_payload_if_useful(
+        raster_layer,
+        FrameTime{frame_index},
+        current_drawing_id,
+        out_previous_payloads);
+  }
+
+  for (std::uint32_t offset = 1u; offset <= settings.next_count; ++offset) {
+    const std::int64_t frame_index =
+        frame.frame_index + static_cast<std::int64_t>(offset);
+    if (frame_index >= duration_frames) {
+      continue;
+    }
+    push_onion_payload_if_useful(
+        raster_layer,
+        FrameTime{frame_index},
+        current_drawing_id,
+        out_next_payloads);
+  }
+}
+
+void collect_distinct_drawing_onion_payloads(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    std::int64_t duration_frames,
+    const OnionSkinSettings& settings,
+    DrawingId current_drawing_id,
+    std::vector<std::uint32_t>* out_previous_payloads,
+    std::vector<std::uint32_t>* out_next_payloads) {
+  for (std::int64_t frame_index = frame.frame_index - 1;
+       frame_index >= 0 &&
+       out_previous_payloads->size() < settings.previous_count;
+       --frame_index) {
+    push_onion_payload_if_useful(
+        raster_layer,
+        FrameTime{frame_index},
+        current_drawing_id,
+        out_previous_payloads);
+  }
+
+  for (std::int64_t frame_index = frame.frame_index + 1;
+       frame_index < duration_frames &&
+       out_next_payloads->size() < settings.next_count;
+       ++frame_index) {
+    push_onion_payload_if_useful(
+        raster_layer,
+        FrameTime{frame_index},
+        current_drawing_id,
+        out_next_payloads);
+  }
+}
+
+} // namespace
+
+bool collect_raster_payloads_for_onion_skin(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    std::int64_t duration_frames,
+    const OnionSkinSettings& settings,
+    std::vector<std::uint32_t>* out_previous_payloads,
+    std::vector<std::uint32_t>* out_next_payloads) {
+  if (!out_previous_payloads || !out_next_payloads) {
+    return false;
+  }
+  out_previous_payloads->clear();
+  out_next_payloads->clear();
+
+  if (!settings.enabled || duration_frames <= 0 ||
+      frame.frame_index < 0 || frame.frame_index >= duration_frames) {
+    return true;
+  }
+
+  DrawingId current_drawing_id = kInvalidDrawingId;
+  RasterDrawingResolveResult current;
+  if (resolve_drawing_for_frame(raster_layer, frame, &current)) {
+    current_drawing_id = current.drawing_id;
+  }
+
+  if (settings.sampling == OnionSkinSampling::ByTimelineFrame) {
+    collect_timeline_frame_onion_payloads(
+        raster_layer,
+        frame,
+        duration_frames,
+        settings,
+        current_drawing_id,
+        out_previous_payloads,
+        out_next_payloads);
+    return true;
+  }
+
+  collect_distinct_drawing_onion_payloads(
+      raster_layer,
+      frame,
+      duration_frames,
+      settings,
+      current_drawing_id,
+      out_previous_payloads,
+      out_next_payloads);
+  return true;
+}
+
 bool ensure_raster_payload_for_edit(
     ProjectDocument& document,
     std::uint32_t composition_id,

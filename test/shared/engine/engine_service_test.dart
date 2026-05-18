@@ -795,6 +795,7 @@ void main() {
         case 'duplicateLinkedDrawing':
         case 'insertHoldFrame':
         case 'clearExposure':
+        case 'setOnionSkinSettings':
           return 0;
         case 'createRasterLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 4};
@@ -901,6 +902,17 @@ void main() {
       layerId: rasterLayerId,
       frameIndex: 12,
     );
+    await service.setOnionSkinSettings(
+      compositionId: compositionId,
+      enabled: true,
+      previousCount: 2,
+      nextCount: 1,
+      previousOpacity: 0.4,
+      nextOpacity: 0.5,
+      previousTintRgba: const <double>[1, 0, 0, 1],
+      nextTintRgba: const <double>[0, 0, 1, 1],
+      sampling: EngineOnionSkinSampling.byDistinctDrawing,
+    );
     final layers = await service.getCompositionLayers(compositionId);
     await service.renameLayer(
       compositionId: compositionId,
@@ -947,6 +959,7 @@ void main() {
         'duplicateLinkedDrawing',
         'insertHoldFrame',
         'clearExposure',
+        'setOnionSkinSettings',
         'getCompositionLayers',
         'renameLayer',
         'setLayerVisible',
@@ -994,6 +1007,28 @@ void main() {
       expect(payloads[method]?['layerId'], 4);
       expect(payloads[method]?['frameIndex'], 12);
     }
+    expect(payloads['setOnionSkinSettings']?['compositionId'], 2);
+    expect(payloads['setOnionSkinSettings']?['enabled'], isTrue);
+    expect(payloads['setOnionSkinSettings']?['previousCount'], 2);
+    expect(payloads['setOnionSkinSettings']?['nextCount'], 1);
+    expect(payloads['setOnionSkinSettings']?['previousOpacity'], 0.4);
+    expect(payloads['setOnionSkinSettings']?['nextOpacity'], 0.5);
+    expect(payloads['setOnionSkinSettings']?['previousTintRgba'], <double>[
+      1,
+      0,
+      0,
+      1,
+    ]);
+    expect(payloads['setOnionSkinSettings']?['nextTintRgba'], <double>[
+      0,
+      0,
+      1,
+      1,
+    ]);
+    expect(
+      payloads['setOnionSkinSettings']?['sampling'],
+      EngineOnionSkinSampling.byDistinctDrawing.value,
+    );
     expect(payloads['getCompositionLayers']?['compositionId'], 2);
     expect(payloads['renameLayer']?['compositionId'], 2);
     expect(payloads['renameLayer']?['layerId'], 4);

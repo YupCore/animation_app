@@ -1381,6 +1381,62 @@ EngineStatus engine_clear_exposure(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_onion_skin_settings(
+    void* handle,
+    const EngineOnionSkinSettingsParams* params) {
+    if (!handle) {
+        SetLastError("engine_set_onion_skin_settings: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!params) {
+        SetLastError("engine_set_onion_skin_settings: null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineOnionSkinSettingsParams)) {
+        SetLastError("engine_set_onion_skin_settings: unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_ONION_SKIN_SETTINGS_VERSION_1) {
+        SetLastError("engine_set_onion_skin_settings: unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u ||
+        params->enabled > 1u ||
+        params->sampling > (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING) {
+        SetLastError("engine_set_onion_skin_settings: invalid composition id, enabled, or sampling");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    AnimationAPP::OnionSkinSettings settings;
+    settings.enabled = params->enabled != 0u;
+    settings.previous_count = params->previous_count;
+    settings.next_count = params->next_count;
+    settings.previous_opacity = params->previous_opacity;
+    settings.next_opacity = params->next_opacity;
+    settings.previous_tint_rgba = {
+        params->previous_tint_rgba[0],
+        params->previous_tint_rgba[1],
+        params->previous_tint_rgba[2],
+        params->previous_tint_rgba[3]};
+    settings.next_tint_rgba = {
+        params->next_tint_rgba[0],
+        params->next_tint_rgba[1],
+        params->next_tint_rgba[2],
+        params->next_tint_rgba[3]};
+    settings.sampling =
+        params->sampling == (uint32_t)ENGINE_ONION_SKIN_BY_TIMELINE_FRAME
+            ? AnimationAPP::OnionSkinSampling::ByTimelineFrame
+            : AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setOnionSkinSettings(params->composition_id, settings)) {
+        SetLastError("engine_set_onion_skin_settings: renderer failed to set onion skin settings");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_composition_layers(
     void* handle,
     uint32_t composition_id,

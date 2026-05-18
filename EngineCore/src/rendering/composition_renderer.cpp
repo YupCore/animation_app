@@ -213,6 +213,9 @@ void collect_onion_payloads(
     if (!settings.enabled) {
         return;
     }
+    if (layer.id != composition.active_layer_id) {
+        return;
+    }
     if (layer.kind != LayerKind::Raster) {
         return;
     }
@@ -223,40 +226,13 @@ void collect_onion_payloads(
     if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
         return;
     }
-
-    for (std::uint32_t offset = settings.previous_count; offset > 0u; --offset) {
-        const std::int64_t frame_index =
-            frame.frame_index - static_cast<std::int64_t>(offset);
-        if (frame_index < 0) {
-            continue;
-        }
-        std::uint32_t payload_id = 0u;
-        if (layer.frame_range.contains(FrameTime{frame_index}) &&
-            resolve_raster_payload_for_onion_skin(
-                raster,
-                FrameTime{frame_index},
-                &payload_id) &&
-            payload_id != kInvalidRasterPayloadId) {
-            out_previous_payloads->push_back(payload_id);
-        }
-    }
-
-    for (std::uint32_t offset = 1u; offset <= settings.next_count; ++offset) {
-        const std::int64_t frame_index =
-            frame.frame_index + static_cast<std::int64_t>(offset);
-        if (frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
-            continue;
-        }
-        std::uint32_t payload_id = 0u;
-        if (layer.frame_range.contains(FrameTime{frame_index}) &&
-            resolve_raster_payload_for_onion_skin(
-                raster,
-                FrameTime{frame_index},
-                &payload_id) &&
-            payload_id != kInvalidRasterPayloadId) {
-            out_next_payloads->push_back(payload_id);
-        }
-    }
+    collect_raster_payloads_for_onion_skin(
+        raster,
+        frame,
+        static_cast<std::int64_t>(composition.duration_frames),
+        settings,
+        out_previous_payloads,
+        out_next_payloads);
 }
 
 bool resolve_layer_render_source(
@@ -269,7 +245,6 @@ bool resolve_layer_render_source(
         return false;
     }
 
-    std::uint32_t current_payload_id = 0u;
     if (layer.kind != LayerKind::Raster) {
         return false;
     }
@@ -284,14 +259,6 @@ bool resolve_layer_render_source(
     if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
         return false;
     }
-    if (!resolve_raster_payload_for_frame(
-            canonical,
-            frame,
-            &current_payload_id) ||
-        current_payload_id == kInvalidRasterPayloadId) {
-        *out_source = LayerRenderSourceResult{};
-        return true;
-    }
 
     LayerCompositeState state;
     if (!buildLayerCompositeStateForPayload(
@@ -300,6 +267,31 @@ bool resolve_layer_render_source(
             layer.raster_layer_index,
             &state)) {
         return false;
+    }
+
+    LayerRenderSourceResult result;
+    result.layer = &layer;
+    result.identity.kind = LayerRenderSourceKind::kPaintPayload;
+    result.identity.composition_id = composition.id;
+    result.identity.layer_id = layer.id;
+    result.identity.frame_index = frame.frame_index;
+    result.composite_state = state;
+    collect_onion_payloads(
+        composition,
+        layer,
+        composition.onion_skin,
+        frame,
+        &result.previous_onion_payloads,
+        &result.next_onion_payloads);
+
+    std::uint32_t current_payload_id = 0u;
+    if (!resolve_raster_payload_for_frame(
+            canonical,
+            frame,
+            &current_payload_id) ||
+        current_payload_id == kInvalidRasterPayloadId) {
+        *out_source = std::move(result);
+        return true;
     }
 
     const RasterLayerRuntimeState* runtime =
@@ -316,23 +308,9 @@ bool resolve_layer_render_source(
         return false;
     }
 
-    LayerRenderSourceResult result;
-    result.layer = &layer;
     result.runtime_state = runtime;
-    result.identity.kind = LayerRenderSourceKind::kPaintPayload;
-    result.identity.composition_id = composition.id;
-    result.identity.layer_id = layer.id;
-    result.identity.frame_index = frame.frame_index;
     result.identity.payload_id = current_payload_id;
-    result.composite_state = state;
     result.source_framebuffer = source_framebuffer;
-    collect_onion_payloads(
-        composition,
-        layer,
-        composition.onion_skin,
-        frame,
-        &result.previous_onion_payloads,
-        &result.next_onion_payloads);
 
     *out_source = std::move(result);
     return true;
@@ -900,7 +878,100 @@ bool CompositionRenderer::renderCompositionToTarget(
                 static_cast<long long>(frame.frame_index));
             return false;
         }
-        if (!source.layer || !source.source_framebuffer) {
+        if (!source.layer) {
+            continue;
+        }
+
+        const glm::vec4 previous_tint(
+            composition.onion_skin.previous_tint_rgba[0],
+            composition.onion_skin.previous_tint_rgba[1],
+            composition.onion_skin.previous_tint_rgba[2],
+            composition.onion_skin.previous_tint_rgba[3]);
+        const glm::vec4 next_tint(
+            composition.onion_skin.next_tint_rgba[0],
+            composition.onion_skin.next_tint_rgba[1],
+            composition.onion_skin.next_tint_rgba[2],
+            composition.onion_skin.next_tint_rgba[3]);
+
+        auto composite_onion_payload = [&](std::uint32_t payload_id,
+                                           const glm::vec4& tint,
+                                           float onion_opacity) -> bool {
+            const RasterLayerRuntimeState* overlay_runtime =
+                runtime_lookup.find(
+                    source.identity.composition_id,
+                    source.identity.layer_id,
+                    payload_id);
+            if (!overlay_runtime || !overlay_runtime->paint_runtime ||
+                !overlay_runtime->paint_runtime->isValid()) {
+                return true;
+            }
+            const Framebuffer* overlay_source =
+                overlay_runtime->paint_runtime->getDisplayFramebuffer();
+            if (!overlay_source || !overlay_source->isValid()) {
+                return true;
+            }
+            const Texture2D* overlay_texture = overlay_source->getColorTexture();
+            const GLuint overlay_texture_id =
+                overlay_texture ? overlay_texture->getID() : 0u;
+            if (overlay_texture_id == 0u) {
+                return true;
+            }
+
+            LayerCompositeState onion_state = source.composite_state;
+            onion_state.opacity =
+                std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
+            if (!has_composited_layer) {
+                if (!m_layer_composite_pass->compositeTintedRasterLayerOverColor(
+                        onion_state,
+                        overlay_texture_id,
+                        tint,
+                        glm::vec4(bg[0], bg[1], bg[2], bg[3]),
+                        *current_target)) {
+                    return false;
+                }
+                has_composited_layer = true;
+                return true;
+            }
+            if (!m_layer_composite_pass->compositeTintedRasterLayerStraight(
+                    onion_state,
+                    overlay_texture_id,
+                    tint,
+                    *current_target,
+                    *next_target)) {
+                return false;
+            }
+            std::swap(current_target, next_target);
+            return true;
+        };
+
+        if (include_onion_skin) {
+            for (const std::uint32_t payload_id : source.previous_onion_payloads) {
+                if (!composite_onion_payload(
+                        payload_id,
+                        previous_tint,
+                        composition.onion_skin.previous_opacity)) {
+                    ENGINE_LOG_ERROR(
+                        "CompositionRenderer::renderComposition - previous onion composite failed for layer %u payload=%u",
+                        source.identity.layer_id,
+                        payload_id);
+                    return false;
+                }
+            }
+            for (const std::uint32_t payload_id : source.next_onion_payloads) {
+                if (!composite_onion_payload(
+                        payload_id,
+                        next_tint,
+                        composition.onion_skin.next_opacity)) {
+                    ENGINE_LOG_ERROR(
+                        "CompositionRenderer::renderComposition - next onion composite failed for layer %u payload=%u",
+                        source.identity.layer_id,
+                        payload_id);
+                    return false;
+                }
+            }
+        }
+
+        if (!source.source_framebuffer) {
             continue;
         }
         if (render_debug_enabled()) {
@@ -1000,77 +1071,6 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return false;
             }
             std::swap(current_target, next_target);
-        }
-
-        if (!include_onion_skin) {
-            continue;
-        }
-
-        // Future work: onion skin stays local to this layer pass so source
-        // streaming does not block a dedicated onion prepass/cache later.
-        const glm::vec4 previous_tint(
-            composition.onion_skin.previous_tint_rgba[0],
-            composition.onion_skin.previous_tint_rgba[1],
-            composition.onion_skin.previous_tint_rgba[2],
-            composition.onion_skin.previous_tint_rgba[3]);
-        const glm::vec4 next_tint(
-            composition.onion_skin.next_tint_rgba[0],
-            composition.onion_skin.next_tint_rgba[1],
-            composition.onion_skin.next_tint_rgba[2],
-            composition.onion_skin.next_tint_rgba[3]);
-
-        for (const std::uint32_t payload_id : source.previous_onion_payloads) {
-            const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(
-                    source.identity.composition_id,
-                    source.identity.layer_id,
-                    payload_id);
-            if (!overlay_runtime || !overlay_runtime->paint_runtime || !overlay_runtime->paint_runtime->isValid()) {
-                continue;
-            }
-            const Framebuffer* overlay_source =
-                overlay_runtime->paint_runtime->getDisplayFramebuffer();
-            if (!overlay_source || !overlay_source->isValid()) {
-                continue;
-            }
-            if (!m_onion_skin_pass->compositeTinted(
-                    *overlay_source,
-                    *current_target,
-                    previous_tint,
-                    composition.onion_skin.previous_opacity)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - previous onion composite failed for layer %u payload=%u",
-                    source.identity.layer_id,
-                    payload_id);
-                return false;
-            }
-        }
-
-        for (const std::uint32_t payload_id : source.next_onion_payloads) {
-            const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(
-                    source.identity.composition_id,
-                    source.identity.layer_id,
-                    payload_id);
-            if (!overlay_runtime || !overlay_runtime->paint_runtime || !overlay_runtime->paint_runtime->isValid()) {
-                continue;
-            }
-            const Framebuffer* overlay_source =
-                overlay_runtime->paint_runtime->getDisplayFramebuffer();
-            if (!overlay_source || !overlay_source->isValid()) {
-                continue;
-            }
-            if (!m_onion_skin_pass->compositeTinted(
-                    *overlay_source,
-                    *current_target,
-                    next_tint,
-                    composition.onion_skin.next_opacity)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - next onion composite failed for layer %u payload=%u",
-                    source.identity.layer_id,
-                    payload_id);
-                return false;
-            }
         }
 
         if (render_debug_enabled()) {

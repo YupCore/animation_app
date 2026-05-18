@@ -121,6 +121,13 @@ bool resolve_raster_payload_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,
     std::uint32_t* out_payload_id);
+bool collect_raster_payloads_for_onion_skin(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    std::int64_t duration_frames,
+    const OnionSkinSettings& settings,
+    std::vector<std::uint32_t>* out_previous_payloads,
+    std::vector<std::uint32_t>* out_next_payloads);
 bool ensure_raster_payload_for_edit(
     ProjectDocument& document,
     std::uint32_t composition_id,
