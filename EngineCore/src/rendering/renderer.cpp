@@ -768,6 +768,122 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::getCompositionTimeline(
+        std::uint32_t composition_id,
+        EngineCompositionTimeline* out_timeline,
+        EngineRasterLayerTimeline* out_layers,
+        std::uint32_t layer_capacity,
+        EngineExposureSpanSummary* out_exposures,
+        std::uint32_t exposure_capacity) const
+    {
+        if (!m_hasActiveProject || !out_timeline) {
+            return false;
+        }
+        if (!out_layers && layer_capacity != 0u) {
+            return false;
+        }
+        if (!out_exposures && exposure_capacity != 0u) {
+            return false;
+        }
+        const Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        std::uint32_t raster_layer_count = 0u;
+        std::uint32_t exposure_count = 0u;
+        for (const Layer& layer : composition->layers) {
+            if (layer.kind != LayerKind::Raster) {
+                continue;
+            }
+            const RasterLayer* raster =
+                find_raster_layer_by_layer_id(*composition, layer.id);
+            if (!raster) {
+                return false;
+            }
+            ++raster_layer_count;
+            exposure_count += static_cast<std::uint32_t>(
+                raster->exposures.size());
+        }
+
+        EngineCompositionTimeline timeline =
+            engine_composition_timeline_defaults_v1();
+        timeline.composition_id = composition->id;
+        timeline.active_layer_id = composition->active_layer_id;
+        timeline.active_frame = composition->active_frame.frame_index;
+        timeline.duration_frames = composition->duration_frames;
+        timeline.fps_numerator = composition->fps_num;
+        timeline.fps_denominator = composition->fps_den;
+        timeline.raster_layer_count = raster_layer_count;
+        timeline.exposure_count = exposure_count;
+        *out_timeline = timeline;
+
+        if (out_layers && layer_capacity < raster_layer_count) {
+            return false;
+        }
+        if (out_exposures && exposure_capacity < exposure_count) {
+            return false;
+        }
+        if (!out_layers && !out_exposures) {
+            return true;
+        }
+
+        std::uint32_t raster_index = 0u;
+        std::uint32_t exposure_index = 0u;
+        for (const Layer& layer : composition->layers) {
+            if (layer.kind != LayerKind::Raster) {
+                continue;
+            }
+            const RasterLayer* raster =
+                find_raster_layer_by_layer_id(*composition, layer.id);
+            if (!raster) {
+                return false;
+            }
+
+            if (out_layers) {
+                EngineRasterLayerTimeline layer_timeline =
+                    engine_raster_layer_timeline_defaults_v1();
+                layer_timeline.composition_id = composition->id;
+                layer_timeline.layer_id = raster->layer_id;
+                layer_timeline.creation_mode =
+                    static_cast<std::uint32_t>(raster->creation_mode);
+                layer_timeline.fixed_exposure_length =
+                    raster->fixed_exposure_length;
+                layer_timeline.pre_behavior =
+                    static_cast<std::uint32_t>(raster->pre_behavior);
+                layer_timeline.post_behavior =
+                    static_cast<std::uint32_t>(raster->post_behavior);
+                layer_timeline.exposure_start_index = exposure_index;
+                layer_timeline.exposure_count =
+                    static_cast<std::uint32_t>(raster->exposures.size());
+                out_layers[raster_index] = layer_timeline;
+            }
+
+            if (out_exposures) {
+                for (const ExposureSpan& exposure : raster->exposures) {
+                    EngineExposureSpanSummary summary =
+                        engine_exposure_span_summary_defaults_v1();
+                    summary.composition_id = composition->id;
+                    summary.layer_id = raster->layer_id;
+                    summary.start = exposure.start;
+                    summary.length = exposure.length;
+                    summary.drawing_id = exposure.drawing_id;
+                    summary.is_blank =
+                        exposure.drawing_id == kInvalidDrawingId ? 1u : 0u;
+                    out_exposures[exposure_index] = summary;
+                    ++exposure_index;
+                }
+            } else {
+                exposure_index += static_cast<std::uint32_t>(
+                    raster->exposures.size());
+            }
+            ++raster_index;
+        }
+        return true;
+    }
+
     bool Renderer::updateProjectSettings(const ProjectSettings& settings)
     {
         if (!m_hasActiveProject) {
@@ -1535,6 +1651,50 @@ namespace AnimationAPP
         }
 
         composition->onion_skin = normalized;
+        ++composition->render_revision;
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::setPaintLayerExposureOptions(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        ExposureCreationMode creation_mode,
+        std::uint32_t fixed_exposure_length,
+        PrePostBehavior post_behavior)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        RasterLayer* raster = composition
+            ? find_raster_layer_by_layer_id(*composition, layer_id)
+            : nullptr;
+        Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!composition || !raster || !layer) {
+            return false;
+        }
+        if (creation_mode != ExposureCreationMode::HoldUntilNext &&
+            creation_mode != ExposureCreationMode::SingleFrame &&
+            creation_mode != ExposureCreationMode::FixedExposure) {
+            return false;
+        }
+        if (post_behavior != PrePostBehavior::None &&
+            post_behavior != PrePostBehavior::Hold &&
+            post_behavior != PrePostBehavior::Loop &&
+            post_behavior != PrePostBehavior::PingPong) {
+            return false;
+        }
+
+        raster->creation_mode = creation_mode;
+        raster->fixed_exposure_length =
+            (std::max)(1u, fixed_exposure_length);
+        raster->post_behavior = post_behavior;
+        ++raster->drawing_token;
+        ++layer->content_revision;
         ++composition->render_revision;
         invalidateCompositionAndParents(composition_id);
         requestFrame();

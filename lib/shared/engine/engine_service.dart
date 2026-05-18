@@ -10,6 +10,7 @@ import 'engine_input.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_project_snapshot.dart';
 import 'engine_project_settings.dart';
+import 'engine_timeline_snapshot.dart';
 
 part 'engine_service.g.dart';
 
@@ -465,6 +466,30 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> setPaintLayerExposureOptions({
+    required int compositionId,
+    required int layerId,
+    required EngineExposureCreationMode creationMode,
+    required int fixedExposureLength,
+    required EnginePrePostBehavior postBehavior,
+  }) async {
+    _requireProjectReady();
+    if (fixedExposureLength <= 0) {
+      throw ArgumentError.value(
+        fixedExposureLength,
+        'fixedExposureLength',
+        'must be > 0',
+      );
+    }
+    await _invokeLifecycleStatus('setPaintLayerExposureOptions', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'creationMode': creationMode.value,
+      'fixedExposureLength': fixedExposureLength,
+      'postBehavior': postBehavior.value,
+    });
+  }
+
   Future<void> _invokeFrameCommand(
     String operation, {
     required int compositionId,
@@ -487,6 +512,16 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
     });
     return EngineCompositionLayerList.readFromLifecycleResult(result);
+  }
+
+  Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
+    int compositionId,
+  ) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getCompositionTimeline', {
+      'compositionId': compositionId,
+    });
+    return EngineCompositionTimelineSnapshot.readFromLifecycleResult(result);
   }
 
   Future<void> renameLayer({

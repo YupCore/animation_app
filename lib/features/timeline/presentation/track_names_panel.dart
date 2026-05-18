@@ -63,15 +63,40 @@ class TrackNamesPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Timecode
-          Container(
-            height: AppDims.timelineTimecodeHeight,
-            alignment: Alignment.center,
-            child: const Text('00:00:00:00').medium.small.foreground,
-          ),
+          const _TimelineTimecode(),
           const Expanded(child: _TimelineLayerTable()),
         ],
       ),
+    );
+  }
+}
+
+class _TimelineTimecode extends ConsumerWidget {
+  const _TimelineTimecode();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final frame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.activeFrame),
+    );
+    final fps = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final denominator = state.fpsDenominator == 0
+            ? 1
+            : state.fpsDenominator;
+        return (state.fpsNumerator / denominator).round().clamp(1, 999);
+      }),
+    );
+    final seconds = frame ~/ fps;
+    final frames = frame % fps;
+    final label =
+        '00:${(seconds ~/ 60).toString().padLeft(2, '0')}:'
+        '${(seconds % 60).toString().padLeft(2, '0')}:'
+        '${frames.toString().padLeft(2, '0')}';
+    return Container(
+      height: AppDims.timelineTimecodeHeight,
+      alignment: Alignment.center,
+      child: Text(label).medium.small.foreground,
     );
   }
 }

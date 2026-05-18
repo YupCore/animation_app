@@ -119,6 +119,10 @@ typedef struct {
 #define ENGINE_COMPOSITION_LAYER_LIST_VERSION_1 1u
 #define ENGINE_LAYER_SUMMARY_VERSION_1 1u
 #define ENGINE_ONION_SKIN_SETTINGS_VERSION_1 1u
+#define ENGINE_COMPOSITION_TIMELINE_VERSION_1 1u
+#define ENGINE_RASTER_LAYER_TIMELINE_VERSION_1 1u
+#define ENGINE_EXPOSURE_SPAN_SUMMARY_VERSION_1 1u
+#define ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
 
@@ -132,6 +136,19 @@ typedef enum {
     ENGINE_RASTER_EXPOSURE_EXACT_FRAME = 1,
     ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE = 2,
 } EngineRasterExposureMode;
+
+typedef enum {
+    ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT = 0,
+    ENGINE_EXPOSURE_CREATION_SINGLE_FRAME = 1,
+    ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE = 2,
+} EngineExposureCreationMode;
+
+typedef enum {
+    ENGINE_PRE_POST_NONE = 0,
+    ENGINE_PRE_POST_HOLD = 1,
+    ENGINE_PRE_POST_LOOP = 2,
+    ENGINE_PRE_POST_PING_PONG = 3,
+} EnginePrePostBehavior;
 
 typedef enum {
     ENGINE_ONION_SKIN_BY_TIMELINE_FRAME = 0,
@@ -412,6 +429,124 @@ static inline EngineOnionSkinSettingsParams engine_onion_skin_settings_defaults_
 }
 
 typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t active_layer_id;
+    int64_t active_frame;
+    uint32_t duration_frames;
+    uint32_t fps_numerator;
+    uint32_t fps_denominator;
+    uint32_t raster_layer_count;
+    uint32_t exposure_count;
+    uint64_t reserved0;
+    uint64_t reserved1;
+} EngineCompositionTimeline;
+
+static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(void) {
+    EngineCompositionTimeline timeline = {0};
+    timeline.struct_size = (uint32_t)sizeof(EngineCompositionTimeline);
+    timeline.version = ENGINE_COMPOSITION_TIMELINE_VERSION_1;
+    timeline.composition_id = 0u;
+    timeline.active_layer_id = 0u;
+    timeline.active_frame = 0;
+    timeline.duration_frames = 0u;
+    timeline.fps_numerator = 0u;
+    timeline.fps_denominator = 0u;
+    timeline.raster_layer_count = 0u;
+    timeline.exposure_count = 0u;
+    timeline.reserved0 = 0u;
+    timeline.reserved1 = 0u;
+    return timeline;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t creation_mode;
+    uint32_t fixed_exposure_length;
+    uint32_t pre_behavior;
+    uint32_t post_behavior;
+    uint32_t exposure_start_index;
+    uint32_t exposure_count;
+    uint64_t reserved0;
+    uint64_t reserved1;
+} EngineRasterLayerTimeline;
+
+static inline EngineRasterLayerTimeline engine_raster_layer_timeline_defaults_v1(void) {
+    EngineRasterLayerTimeline layer = {0};
+    layer.struct_size = (uint32_t)sizeof(EngineRasterLayerTimeline);
+    layer.version = ENGINE_RASTER_LAYER_TIMELINE_VERSION_1;
+    layer.composition_id = 0u;
+    layer.layer_id = 0u;
+    layer.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
+    layer.fixed_exposure_length = 1u;
+    layer.pre_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
+    layer.post_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
+    layer.exposure_start_index = 0u;
+    layer.exposure_count = 0u;
+    layer.reserved0 = 0u;
+    layer.reserved1 = 0u;
+    return layer;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    int64_t start;
+    int64_t length;
+    uint32_t drawing_id;
+    uint32_t is_blank;
+    uint64_t reserved0;
+} EngineExposureSpanSummary;
+
+static inline EngineExposureSpanSummary engine_exposure_span_summary_defaults_v1(void) {
+    EngineExposureSpanSummary span = {0};
+    span.struct_size = (uint32_t)sizeof(EngineExposureSpanSummary);
+    span.version = ENGINE_EXPOSURE_SPAN_SUMMARY_VERSION_1;
+    span.composition_id = 0u;
+    span.layer_id = 0u;
+    span.start = 0;
+    span.length = 0;
+    span.drawing_id = 0u;
+    span.is_blank = 0u;
+    span.reserved0 = 0u;
+    return span;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t creation_mode;
+    uint32_t fixed_exposure_length;
+    uint32_t post_behavior;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EnginePaintLayerExposureOptionsParams;
+
+static inline EnginePaintLayerExposureOptionsParams engine_paint_layer_exposure_options_defaults_v1(void) {
+    EnginePaintLayerExposureOptionsParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EnginePaintLayerExposureOptionsParams);
+    params.version = ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1;
+    params.composition_id = 0u;
+    params.layer_id = 0u;
+    params.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
+    params.fixed_exposure_length = 1u;
+    params.post_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
+    params.reserved0 = 0u;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -553,7 +688,9 @@ EngineStatus engine_duplicate_linked_drawing(void* handle, uint32_t composition_
 EngineStatus engine_insert_hold_frame(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
 EngineStatus engine_clear_exposure(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
 EngineStatus engine_set_onion_skin_settings(void* handle, const EngineOnionSkinSettingsParams* params);
+EngineStatus engine_set_paint_layer_exposure_options(void* handle, const EnginePaintLayerExposureOptionsParams* params);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
+EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity);
 EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
 EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);
 EngineStatus engine_delete_layer(void* handle, uint32_t composition_id, uint32_t layer_id);

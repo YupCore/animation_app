@@ -2,6 +2,7 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'timeline_panel_controller.g.dart';
@@ -33,6 +34,9 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeCompositionId: () => compositionId,
       activeLayerId: keepCurrentRows ? state.activeLayerId : 0,
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
+      rasterLayerTimelinesByLayerId: keepCurrentRows
+          ? state.rasterLayerTimelinesByLayerId
+          : const <int, EngineRasterLayerTimelineSnapshot>{},
       inlineRenameLayerId: keepCurrentRows ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepCurrentRows ? state.inlineRenameRequestId : 0,
       activeFrame: keepCurrentRows ? state.activeFrame : 0,
@@ -43,11 +47,14 @@ class TimelinePanelController extends _$TimelinePanelController {
       final layerList = await ref
           .read(engineServiceProvider.notifier)
           .getCompositionLayers(compositionId);
+      final timeline = await ref
+          .read(engineServiceProvider.notifier)
+          .getCompositionTimeline(compositionId);
       if (ref.read(viewportPanelControllerProvider).activeCompositionId !=
           layerList.compositionId) {
         return;
       }
-      applyActiveCompositionLayers(layerList);
+      applyActiveCompositionLayers(layerList, timeline: timeline);
     } catch (error) {
       state = state.copyWith(
         loading: false,
@@ -56,7 +63,10 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
-  void applyActiveCompositionLayers(EngineCompositionLayerList layerList) {
+  void applyActiveCompositionLayers(
+    EngineCompositionLayerList layerList, {
+    EngineCompositionTimelineSnapshot? timeline,
+  }) {
     final sameComposition =
         state.activeCompositionId == layerList.compositionId;
     final keepInlineRename =
@@ -65,9 +75,16 @@ class TimelinePanelController extends _$TimelinePanelController {
         layerList.layers.any((layer) => layer.id == state.inlineRenameLayerId);
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
-      activeLayerId: layerList.activeLayerId,
-      activeFrame: sameComposition ? state.activeFrame : 0,
+      activeLayerId: timeline?.activeLayerId ?? layerList.activeLayerId,
+      activeFrame:
+          timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
+      durationFrames: timeline?.durationFrames ?? state.durationFrames,
+      fpsNumerator: timeline?.fpsNumerator ?? state.fpsNumerator,
+      fpsDenominator: timeline?.fpsDenominator ?? state.fpsDenominator,
       layers: layerList.layers,
+      rasterLayerTimelinesByLayerId:
+          timeline?.rasterLayersByLayerId ??
+          state.rasterLayerTimelinesByLayerId,
       inlineRenameLayerId: keepInlineRename ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepInlineRename ? state.inlineRenameRequestId : 0,
       loading: false,
@@ -298,7 +315,8 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> setActiveFrame(int frameIndex) async {
-    if (frameIndex < 0 || frameIndex == state.activeFrame) {
+    final boundedFrame = frameIndex.clamp(0, state.durationFrames - 1).toInt();
+    if (boundedFrame == state.activeFrame) {
       return;
     }
     final compositionId = state.activeCompositionId;
@@ -308,10 +326,13 @@ class TimelinePanelController extends _$TimelinePanelController {
     try {
       await ref
           .read(engineServiceProvider.notifier)
-          .setActiveFrame(compositionId: compositionId, frameIndex: frameIndex);
+          .setActiveFrame(
+            compositionId: compositionId,
+            frameIndex: boundedFrame,
+          );
       if (state.activeCompositionId == compositionId) {
         state = state.copyWith(
-          activeFrame: frameIndex,
+          activeFrame: boundedFrame,
           errorMessage: () => null,
         );
       }
@@ -369,6 +390,22 @@ class TimelinePanelController extends _$TimelinePanelController {
         frameIndex: frameIndex,
       ),
     );
+  }
+
+  Future<void> setExposureCreationMode(
+    EngineExposureCreationMode creationMode,
+  ) {
+    return _setActiveRasterExposureOptions(creationMode: creationMode);
+  }
+
+  Future<void> setFixedExposureLength(int fixedExposureLength) {
+    return _setActiveRasterExposureOptions(
+      fixedExposureLength: fixedExposureLength,
+    );
+  }
+
+  Future<void> setPostBehavior(EnginePrePostBehavior postBehavior) {
+    return _setActiveRasterExposureOptions(postBehavior: postBehavior);
   }
 
   Future<void> toggleLayerVisibility(EngineLayerSnapshot layer) async {
@@ -442,8 +479,65 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.activeFrame,
       );
       state = state.copyWith(errorMessage: () => null);
+      await _refreshTimelineOnly(compositionId);
     } catch (error) {
       state = state.copyWith(errorMessage: () => error.toString());
     }
+  }
+
+  Future<void> _setActiveRasterExposureOptions({
+    EngineExposureCreationMode? creationMode,
+    int? fixedExposureLength,
+    EnginePrePostBehavior? postBehavior,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    final layerId = state.activeLayerId;
+    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
+      return;
+    }
+    final activeLayer = state.layers.where((layer) => layer.id == layerId);
+    final timeline = state.rasterLayerTimelinesByLayerId[layerId];
+    if (activeLayer.isEmpty ||
+        activeLayer.first.kind != EngineLayerKind.raster ||
+        timeline == null) {
+      return;
+    }
+
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setPaintLayerExposureOptions(
+            compositionId: compositionId,
+            layerId: layerId,
+            creationMode: creationMode ?? timeline.creationMode,
+            fixedExposureLength:
+                (fixedExposureLength ?? timeline.fixedExposureLength)
+                    .clamp(1, 999)
+                    .toInt(),
+            postBehavior: postBehavior ?? timeline.postBehavior,
+          );
+      await _refreshTimelineOnly(compositionId);
+      state = state.copyWith(errorMessage: () => null);
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => error.toString());
+    }
+  }
+
+  Future<void> _refreshTimelineOnly(int compositionId) async {
+    final timeline = await ref
+        .read(engineServiceProvider.notifier)
+        .getCompositionTimeline(compositionId);
+    if (state.activeCompositionId != compositionId) {
+      return;
+    }
+    state = state.copyWith(
+      activeLayerId: timeline.activeLayerId,
+      activeFrame: timeline.activeFrame,
+      durationFrames: timeline.durationFrames,
+      fpsNumerator: timeline.fpsNumerator,
+      fpsDenominator: timeline.fpsDenominator,
+      rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
+      errorMessage: () => null,
+    );
   }
 }

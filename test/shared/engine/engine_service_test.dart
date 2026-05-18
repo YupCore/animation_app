@@ -1,6 +1,7 @@
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -796,6 +797,7 @@ void main() {
         case 'insertHoldFrame':
         case 'clearExposure':
         case 'setOnionSkinSettings':
+        case 'setPaintLayerExposureOptions':
           return 0;
         case 'createRasterLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 4};
@@ -819,6 +821,50 @@ void main() {
                   'locked': false,
                   'fxCount': 0,
                   'sourceCompositionId': 0,
+                },
+              ],
+            },
+          };
+        case 'getCompositionTimeline':
+          return <String, Object>{
+            'statusCode': 0,
+            'compositionTimeline': <String, Object>{
+              'compositionId': 2,
+              'activeLayerId': 4,
+              'activeFrame': 12,
+              'durationFrames': 240,
+              'fpsNumerator': 24,
+              'fpsDenominator': 1,
+              'rasterLayerCount': 1,
+              'exposureCount': 2,
+              'rasterLayers': <Object>[
+                <String, Object>{
+                  'compositionId': 2,
+                  'layerId': 4,
+                  'creationMode':
+                      EngineExposureCreationMode.fixedExposure.value,
+                  'fixedExposureLength': 3,
+                  'preBehavior': EnginePrePostBehavior.none.value,
+                  'postBehavior': EnginePrePostBehavior.loop.value,
+                  'exposureCount': 2,
+                  'exposures': <Object>[
+                    <String, Object>{
+                      'compositionId': 2,
+                      'layerId': 4,
+                      'start': 0,
+                      'length': 4,
+                      'drawingId': 10,
+                      'isBlank': false,
+                    },
+                    <String, Object>{
+                      'compositionId': 2,
+                      'layerId': 4,
+                      'start': 4,
+                      'length': 2,
+                      'drawingId': 0,
+                      'isBlank': true,
+                    },
+                  ],
                 },
               ],
             },
@@ -913,7 +959,15 @@ void main() {
       nextTintRgba: const <double>[0, 0, 1, 1],
       sampling: EngineOnionSkinSampling.byDistinctDrawing,
     );
+    await service.setPaintLayerExposureOptions(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      creationMode: EngineExposureCreationMode.fixedExposure,
+      fixedExposureLength: 3,
+      postBehavior: EnginePrePostBehavior.loop,
+    );
     final layers = await service.getCompositionLayers(compositionId);
+    final timeline = await service.getCompositionTimeline(compositionId);
     await service.renameLayer(
       compositionId: compositionId,
       layerId: rasterLayerId,
@@ -940,6 +994,8 @@ void main() {
     expect(layers.compositionId, compositionId);
     expect(layers.layers.single.kind, EngineLayerKind.raster);
     expect(layers.layers.single.name, 'Ink');
+    expect(timeline.activeFrame, 12);
+    expect(timeline.rasterLayers.single.exposures.last.isBlank, isTrue);
     expect(
       calls,
       containsAllInOrder(<String>[
@@ -960,7 +1016,9 @@ void main() {
         'insertHoldFrame',
         'clearExposure',
         'setOnionSkinSettings',
+        'setPaintLayerExposureOptions',
         'getCompositionLayers',
+        'getCompositionTimeline',
         'renameLayer',
         'setLayerVisible',
         'deleteLayer',
@@ -1029,7 +1087,19 @@ void main() {
       payloads['setOnionSkinSettings']?['sampling'],
       EngineOnionSkinSampling.byDistinctDrawing.value,
     );
+    expect(payloads['setPaintLayerExposureOptions']?['compositionId'], 2);
+    expect(payloads['setPaintLayerExposureOptions']?['layerId'], 4);
+    expect(
+      payloads['setPaintLayerExposureOptions']?['creationMode'],
+      EngineExposureCreationMode.fixedExposure.value,
+    );
+    expect(payloads['setPaintLayerExposureOptions']?['fixedExposureLength'], 3);
+    expect(
+      payloads['setPaintLayerExposureOptions']?['postBehavior'],
+      EnginePrePostBehavior.loop.value,
+    );
     expect(payloads['getCompositionLayers']?['compositionId'], 2);
+    expect(payloads['getCompositionTimeline']?['compositionId'], 2);
     expect(payloads['renameLayer']?['compositionId'], 2);
     expect(payloads['renameLayer']?['layerId'], 4);
     expect(payloads['renameLayer']?['name'], 'Ink');

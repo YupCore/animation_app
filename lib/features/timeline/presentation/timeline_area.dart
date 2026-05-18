@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
 class TimelineArea extends StatelessWidget {
   const TimelineArea({super.key});
@@ -13,69 +15,606 @@ class TimelineArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-
     return _TimelineAreaCompositionDropTarget(
-      child: Container(
+      child: ColoredBox(
         color: colors.timeline,
         child: Stack(
-          children: [
-            // Playhead stripe
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 9,
-              child: ColoredBox(color: colors.timelineStripe),
-            ),
-            // Work area bar
-            Positioned(
-              left: 9,
-              top: 31,
-              right: 50,
-              height: AppDims.timelineTrackRowHeight,
-              child: ColoredBox(color: colors.workArea),
-            ),
-            // Work area start handle
-            Positioned(
-              left: 0,
-              top: 31,
-              width: 9,
-              height: AppDims.timelineTrackRowHeight,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: colors.accentBlue,
-                  borderRadius: const BorderRadius.all(Radius.circular(2)),
-                ),
-              ),
-            ),
-            // Work area end handle — positioned dynamically in real impl
-            Positioned(
-              right: 50,
-              top: 31,
-              width: 9,
-              height: AppDims.timelineTrackRowHeight,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: colors.accentBlue,
-                  borderRadius: const BorderRadius.all(Radius.circular(2)),
-                ),
-              ),
-            ),
-            const Positioned(
-              left: 9,
-              top: 50,
-              right: 0,
-              child: _TimelineLayerBars(),
-            ),
-            // Vertical scrollbar
+          children: const [
+            Positioned.fill(child: _TimelineScroller()),
             Positioned(
               right: 4,
               top: 3,
               bottom: 3,
               width: 16,
-              child: _TimelineScrollbar(colors: colors),
+              child: _TimelineScrollbar(),
+            ),
+            Positioned(
+              top: 4,
+              left: 8,
+              right: 28,
+              child: _TimelineCommandStrip(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineScroller extends ConsumerWidget {
+  const _TimelineScroller();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final durationFrames = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.durationFrames),
+    );
+    final pixelsPerFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
+    );
+    final contentWidth = (durationFrames * pixelsPerFrame).clamp(
+      360.0,
+      24000.0,
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(
+        width: contentWidth,
+        child: Stack(
+          children: const [
+            Positioned(
+              left: 0,
+              top: 0,
+              right: 0,
+              height: AppDims.timelineTimecodeHeight,
+              child: _TimelineRuler(),
+            ),
+            Positioned(
+              left: 0,
+              top:
+                  AppDims.timelineTimecodeHeight +
+                  AppDims.timelineTrackHeaderHeight,
+              right: 0,
+              bottom: 0,
+              child: _TimelineTracks(),
+            ),
+            Positioned.fill(child: _TimelineScrubSurface()),
+            Positioned.fill(child: _TimelinePlayhead()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineRuler extends ConsumerWidget {
+  const _TimelineRuler();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final durationFrames = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.durationFrames),
+    );
+    final pixelsPerFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
+    );
+    final tickEvery = (48 / pixelsPerFrame).ceil().clamp(1, 60);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.tracksHeader,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Stack(
+        children: [
+          for (var frame = 0; frame < durationFrames; frame += tickEvery)
+            Positioned(
+              left: frame * pixelsPerFrame,
+              top: 0,
+              bottom: 0,
+              width: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: colors.border.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4, top: 4),
+                  child: Text('$frame').xSmall.muted,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineScrubSurface extends ConsumerStatefulWidget {
+  const _TimelineScrubSurface();
+
+  @override
+  ConsumerState<_TimelineScrubSurface> createState() =>
+      _TimelineScrubSurfaceState();
+}
+
+class _TimelineScrubSurfaceState extends ConsumerState<_TimelineScrubSurface> {
+  int? _lastSentFrame;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.precise,
+      child: GestureDetector(
+        key: const ValueKey('timeline-scrub-surface'),
+        behavior: HitTestBehavior.translucent,
+        onTapDown: (details) => _setFrameFromLocalX(details.localPosition.dx),
+        onHorizontalDragStart: (details) =>
+            _setFrameFromLocalX(details.localPosition.dx),
+        onHorizontalDragUpdate: (details) =>
+            _setFrameFromLocalX(details.localPosition.dx),
+        onHorizontalDragEnd: (_) => _lastSentFrame = null,
+      ),
+    );
+  }
+
+  void _setFrameFromLocalX(double localX) {
+    final state = ref.read(timelinePanelControllerProvider);
+    final frame = (localX / state.pixelsPerFrame)
+        .floor()
+        .clamp(0, state.durationFrames - 1)
+        .toInt();
+    if (_lastSentFrame == frame) {
+      return;
+    }
+    _lastSentFrame = frame;
+    unawaited(
+      ref.read(timelinePanelControllerProvider.notifier).setActiveFrame(frame),
+    );
+  }
+}
+
+class _TimelinePlayhead extends ConsumerWidget {
+  const _TimelinePlayhead();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.activeFrame),
+    );
+    final pixelsPerFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
+    );
+    final colors = ColorScheme.of(context);
+    final left = activeFrame * pixelsPerFrame;
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Positioned(
+            left: left,
+            top: 0,
+            bottom: 0,
+            width: 2,
+            child: ColoredBox(color: colors.primary),
+          ),
+          Positioned(
+            left: left - 5,
+            top: 0,
+            width: 12,
+            height: 12,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineTracks extends ConsumerWidget {
+  const _TimelineTracks();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layers = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.layers),
+    );
+    final durationFrames = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.durationFrames),
+    );
+    final pixelsPerFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
+    );
+    final visualLayers = layers.reversed.toList(growable: false);
+    if (visualLayers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < visualLayers.length; index += 1) ...[
+          _TimelineTrackRow(
+            layer: visualLayers[index],
+            durationFrames: durationFrames,
+            pixelsPerFrame: pixelsPerFrame,
+          ),
+          if (index != visualLayers.length - 1) const SizedBox(height: 4),
+        ],
+      ],
+    );
+  }
+}
+
+class _TimelineTrackRow extends ConsumerWidget {
+  const _TimelineTrackRow({
+    required this.layer,
+    required this.durationFrames,
+    required this.pixelsPerFrame,
+  });
+
+  final EngineLayerSnapshot layer;
+  final int durationFrames;
+  final double pixelsPerFrame;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final active = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.activeLayerId == layer.id,
+      ),
+    );
+    final rasterTimeline = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.rasterLayerTimelinesByLayerId[layer.id],
+      ),
+    );
+    return Container(
+      key: ValueKey('timeline-track-row-${layer.id}'),
+      height: AppDims.timelineTrackRowHeight,
+      color: active
+          ? Color.lerp(colors.trackItem, colors.primary, 0.18)
+          : colors.trackItem.withValues(alpha: 0.72),
+      child: Stack(
+        children: [
+          for (var frame = 0; frame <= durationFrames; frame += 12)
+            Positioned(
+              left: frame * pixelsPerFrame,
+              top: 0,
+              bottom: 0,
+              width: 1,
+              child: ColoredBox(color: colors.border.withValues(alpha: 0.35)),
+            ),
+          if (rasterTimeline != null)
+            for (final exposure in rasterTimeline.exposures)
+              _ExposureBlock(
+                key: ValueKey(
+                  'timeline-exposure-${layer.id}-${exposure.start}',
+                ),
+                exposure: exposure,
+                pixelsPerFrame: pixelsPerFrame,
+              )
+          else
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 3,
+              height: AppDims.timelineTrackRowHeight - 6,
+              child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExposureBlock extends StatelessWidget {
+  const _ExposureBlock({
+    required this.exposure,
+    required this.pixelsPerFrame,
+    super.key,
+  });
+
+  final EngineExposureSpanSnapshot exposure;
+  final double pixelsPerFrame;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final blockColor = exposure.isBlank
+        ? colors.timeline.withValues(alpha: 0.55)
+        : Color.lerp(colors.primary, colors.foreground, 0.28)!;
+    return Positioned(
+      left: exposure.start * pixelsPerFrame,
+      top: 2,
+      width: (exposure.length * pixelsPerFrame).clamp(3.0, 20000.0),
+      height: AppDims.timelineTrackRowHeight - 4,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: blockColor.withValues(alpha: exposure.isBlank ? 0.36 : 0.72),
+          border: Border.all(
+            color: exposure.isBlank
+                ? colors.border.withValues(alpha: 0.7)
+                : colors.primary.withValues(alpha: 0.78),
+          ),
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        ),
+        child: exposure.length >= 4 && !exposure.isBlank
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text('${exposure.drawingId}').xSmall.foreground,
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+}
+
+class _TimelineCommandStrip extends ConsumerWidget {
+  const _TimelineCommandStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => (
+          state.activeLayerId,
+          state.layers,
+          state.rasterLayerTimelinesByLayerId,
+        ),
+      ),
+    );
+    final activeLayer = state.$2.where((layer) => layer.id == state.$1);
+    final rasterTimeline = state.$3[state.$1];
+    final enabled =
+        activeLayer.isNotEmpty &&
+        activeLayer.first.kind == EngineLayerKind.raster &&
+        rasterTimeline != null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ColorScheme.of(context).panel.withValues(alpha: 0.92),
+        border: Border.all(color: ColorScheme.of(context).border),
+        borderRadius: BorderRadius.circular(AppDims.radius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _CommandButton(
+                key: const ValueKey('timeline-command-create-blank'),
+                label: 'Blank',
+                enabled: enabled,
+                onTap: () => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .createBlankFrameAtActiveFrame(),
+              ),
+              _CommandButton(
+                key: const ValueKey('timeline-command-duplicate'),
+                label: 'Dup',
+                enabled: enabled,
+                onTap: () => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .duplicateDrawingAtActiveFrame(),
+              ),
+              _CommandButton(
+                key: const ValueKey('timeline-command-linked'),
+                label: 'Link',
+                enabled: enabled,
+                onTap: () => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .duplicateLinkedDrawingAtActiveFrame(),
+              ),
+              _CommandButton(
+                key: const ValueKey('timeline-command-hold'),
+                label: 'Hold+',
+                enabled: enabled,
+                onTap: () => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .insertHoldFrameAtActiveFrame(),
+              ),
+              _CommandButton(
+                key: const ValueKey('timeline-command-clear'),
+                label: 'Clear',
+                enabled: enabled,
+                onTap: () => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .clearExposureAtActiveFrame(),
+              ),
+              const SizedBox(width: 6),
+              if (rasterTimeline != null) ...[
+                _ModeButton(
+                  key: const ValueKey('timeline-creation-hold'),
+                  label: 'Hold',
+                  selected:
+                      rasterTimeline.creationMode ==
+                      EngineExposureCreationMode.holdUntilNext,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setExposureCreationMode(
+                        EngineExposureCreationMode.holdUntilNext,
+                      ),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-creation-one'),
+                  label: '1f',
+                  selected:
+                      rasterTimeline.creationMode ==
+                      EngineExposureCreationMode.singleFrame,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setExposureCreationMode(
+                        EngineExposureCreationMode.singleFrame,
+                      ),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-creation-fixed'),
+                  label: '${rasterTimeline.fixedExposureLength}f',
+                  selected:
+                      rasterTimeline.creationMode ==
+                      EngineExposureCreationMode.fixedExposure,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setExposureCreationMode(
+                        EngineExposureCreationMode.fixedExposure,
+                      ),
+                ),
+                const SizedBox(width: 6),
+                _ModeButton(
+                  key: const ValueKey('timeline-post-none'),
+                  label: 'None',
+                  selected:
+                      rasterTimeline.postBehavior == EnginePrePostBehavior.none,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPostBehavior(EnginePrePostBehavior.none),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-post-hold'),
+                  label: 'Hold',
+                  selected:
+                      rasterTimeline.postBehavior == EnginePrePostBehavior.hold,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPostBehavior(EnginePrePostBehavior.hold),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-post-loop'),
+                  label: 'Loop',
+                  selected:
+                      rasterTimeline.postBehavior == EnginePrePostBehavior.loop,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPostBehavior(EnginePrePostBehavior.loop),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-post-pingpong'),
+                  label: 'Ping',
+                  selected:
+                      rasterTimeline.postBehavior ==
+                      EnginePrePostBehavior.pingPong,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPostBehavior(EnginePrePostBehavior.pingPong),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CommandButton extends StatelessWidget {
+  const _CommandButton({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final bool enabled;
+  final Future<void> Function() onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TinyTimelineButton(
+      label: label,
+      enabled: enabled,
+      selected: false,
+      onTap: () => unawaited(onTap()),
+    );
+  }
+}
+
+class _ModeButton extends StatelessWidget {
+  const _ModeButton({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final Future<void> Function() onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TinyTimelineButton(
+      label: label,
+      enabled: enabled,
+      selected: selected,
+      onTap: () => unawaited(onTap()),
+    );
+  }
+}
+
+class _TinyTimelineButton extends StatelessWidget {
+  const _TinyTimelineButton({
+    required this.label,
+    required this.enabled,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final background = selected
+        ? Color.lerp(colors.editorControlSurfaceRaised, colors.primary, 0.5)!
+        : colors.editorControlSurfaceRaised;
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: Container(
+          height: 20,
+          constraints: const BoxConstraints(minWidth: 28),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: enabled
+                ? background
+                : colors.editorControlSurface.withValues(alpha: 0.45),
+            border: Border.all(
+              color: selected ? colors.primary : colors.editorControlBorder,
+            ),
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.foreground,
         ),
       ),
     );
@@ -141,40 +680,12 @@ class _TimelineAreaCompositionDropTargetState
   }
 }
 
-class _TimelineLayerBars extends ConsumerWidget {
-  const _TimelineLayerBars();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ColorScheme.of(context);
-    final layerCount = ref.watch(
-      timelinePanelControllerProvider.select((state) => state.layers.length),
-    );
-    if (layerCount == 0) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < layerCount; index += 1) ...[
-          SizedBox(
-            height: AppDims.timelineTrackRowHeight,
-            child: ColoredBox(color: colors.timelineClip),
-          ),
-          if (index != layerCount - 1) const SizedBox(height: 4),
-        ],
-      ],
-    );
-  }
-}
-
 class _TimelineScrollbar extends StatelessWidget {
-  final ColorScheme colors;
-
-  const _TimelineScrollbar({required this.colors});
+  const _TimelineScrollbar();
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
     return Container(
       decoration: BoxDecoration(
         color: colors.scrollbarBg,
@@ -194,7 +705,7 @@ class _TimelineScrollbar extends StatelessWidget {
                 BoxShadow(
                   color: colors.scrollbarShadow,
                   blurRadius: 3,
-                  offset: Offset(0, 6),
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),

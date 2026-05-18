@@ -25,6 +25,10 @@ static_assert(sizeof(EngineCompositionCreateParams) == 40, "Composition create p
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 192, "Layer summary wire size drifted");
+static_assert(sizeof(EngineCompositionTimeline) == 64, "Composition timeline wire size drifted");
+static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
+static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
+static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -363,6 +367,50 @@ EngineStatus ValidateLayerCreateParams(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus ValidatePaintLayerExposureOptionsParams(
+    const EnginePaintLayerExposureOptionsParams* params,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_set_paint_layer_exposure_options";
+    if (!params) {
+        SetLastError(prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EnginePaintLayerExposureOptionsParams)) {
+        SetLastError(prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1) {
+        SetLastError(prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u || params->layer_id == 0u) {
+        SetLastError(prefix + ": composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->creation_mode >
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE)) {
+        SetLastError(prefix + ": unsupported creation_mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->fixed_exposure_length == 0u) {
+        SetLastError(prefix + ": fixed_exposure_length must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->post_behavior >
+        static_cast<std::uint32_t>(ENGINE_PRE_POST_PING_PONG)) {
+        SetLastError(prefix + ": unsupported post_behavior");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
 AnimationAPP::RasterExposureMode ToRasterExposureMode(std::uint32_t mode) {
     switch (mode) {
         case ENGINE_RASTER_EXPOSURE_EXACT_FRAME:
@@ -372,6 +420,32 @@ AnimationAPP::RasterExposureMode ToRasterExposureMode(std::uint32_t mode) {
         case ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT:
         default:
             return AnimationAPP::RasterExposureMode::HoldUntilNext;
+    }
+}
+
+AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode) {
+    switch (mode) {
+        case ENGINE_EXPOSURE_CREATION_SINGLE_FRAME:
+            return AnimationAPP::ExposureCreationMode::SingleFrame;
+        case ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE:
+            return AnimationAPP::ExposureCreationMode::FixedExposure;
+        case ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT:
+        default:
+            return AnimationAPP::ExposureCreationMode::HoldUntilNext;
+    }
+}
+
+AnimationAPP::PrePostBehavior ToPrePostBehavior(std::uint32_t mode) {
+    switch (mode) {
+        case ENGINE_PRE_POST_HOLD:
+            return AnimationAPP::PrePostBehavior::Hold;
+        case ENGINE_PRE_POST_LOOP:
+            return AnimationAPP::PrePostBehavior::Loop;
+        case ENGINE_PRE_POST_PING_PONG:
+            return AnimationAPP::PrePostBehavior::PingPong;
+        case ENGINE_PRE_POST_NONE:
+        default:
+            return AnimationAPP::PrePostBehavior::None;
     }
 }
 
@@ -1437,6 +1511,34 @@ EngineStatus engine_set_onion_skin_settings(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_paint_layer_exposure_options(
+    void* handle,
+    const EnginePaintLayerExposureOptionsParams* params) {
+    if (!handle) {
+        SetLastError("engine_set_paint_layer_exposure_options: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation = ValidatePaintLayerExposureOptionsParams(
+        params,
+        "engine_set_paint_layer_exposure_options");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setPaintLayerExposureOptions(
+            params->composition_id,
+            params->layer_id,
+            ToExposureCreationMode(params->creation_mode),
+            params->fixed_exposure_length,
+            ToPrePostBehavior(params->post_behavior))) {
+        SetLastError("engine_set_paint_layer_exposure_options: renderer failed to set exposure options");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_composition_layers(
     void* handle,
     uint32_t composition_id,
@@ -1490,6 +1592,80 @@ EngineStatus engine_get_composition_layers(
             out_layers,
             layer_capacity)) {
         SetLastError("engine_get_composition_layers: renderer failed to write layers");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_composition_timeline(
+    void* handle,
+    uint32_t composition_id,
+    EngineCompositionTimeline* out_timeline,
+    EngineRasterLayerTimeline* out_layers,
+    uint32_t layer_capacity,
+    EngineExposureSpanSummary* out_exposures,
+    uint32_t exposure_capacity) {
+    if (!handle) {
+        SetLastError("engine_get_composition_timeline: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u) {
+        SetLastError("engine_get_composition_timeline: invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_timeline) {
+        SetLastError("engine_get_composition_timeline: null output timeline");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_timeline->struct_size < sizeof(EngineCompositionTimeline)) {
+        SetLastError("engine_get_composition_timeline: unsupported timeline struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_timeline->version != ENGINE_COMPOSITION_TIMELINE_VERSION_1) {
+        SetLastError("engine_get_composition_timeline: unsupported timeline version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!out_layers && layer_capacity != 0u) {
+        SetLastError("engine_get_composition_timeline: layer buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_exposures && exposure_capacity != 0u) {
+        SetLastError("engine_get_composition_timeline: exposure buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    EngineCompositionTimeline count_timeline =
+        engine_composition_timeline_defaults_v1();
+    if (!renderer->getCompositionTimeline(
+            composition_id,
+            &count_timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u)) {
+        SetLastError("engine_get_composition_timeline: renderer failed to query timeline");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (out_layers && layer_capacity < count_timeline.raster_layer_count) {
+        *out_timeline = count_timeline;
+        SetLastError("engine_get_composition_timeline: layer buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_exposures && exposure_capacity < count_timeline.exposure_count) {
+        *out_timeline = count_timeline;
+        SetLastError("engine_get_composition_timeline: exposure buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->getCompositionTimeline(
+            composition_id,
+            out_timeline,
+            out_layers,
+            layer_capacity,
+            out_exposures,
+            exposure_capacity)) {
+        SetLastError("engine_get_composition_timeline: renderer failed to write timeline");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

@@ -464,6 +464,24 @@ static bool ParseOnionSkinSettingsParams(
   return true;
 }
 
+static bool ParsePaintLayerExposureOptionsParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EnginePaintLayerExposureOptionsParams* out_params,
+    std::string* error) {
+  EnginePaintLayerExposureOptionsParams params =
+      engine_paint_layer_exposure_options_defaults_v1();
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32(map, "layerId", context, &params.layer_id, error) ||
+      !ReadRequiredUint32AllowZero(map, "creationMode", context, &params.creation_mode, error) ||
+      !ReadRequiredUint32(map, "fixedExposureLength", context, &params.fixed_exposure_length, error) ||
+      !ReadRequiredUint32AllowZero(map, "postBehavior", context, &params.post_behavior, error)) {
+    return false;
+  }
+  *out_params = params;
+  return true;
+}
+
 static flutter::EncodableMap ProjectSettingsMap(
     const EngineProjectCreateParams& settings) {
   flutter::EncodableList background{
@@ -604,6 +622,88 @@ static flutter::EncodableMap CompositionLayerListMap(
   };
 }
 
+static flutter::EncodableMap ExposureSpanSummaryMap(
+    const EngineExposureSpanSummary& summary) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.layer_id))},
+      {flutter::EncodableValue("start"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.start))},
+      {flutter::EncodableValue("length"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.length))},
+      {flutter::EncodableValue("drawingId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.drawing_id))},
+      {flutter::EncodableValue("isBlank"),
+       flutter::EncodableValue(summary.is_blank != 0u)},
+  };
+}
+
+static flutter::EncodableMap RasterLayerTimelineMap(
+    const EngineRasterLayerTimeline& layer,
+    const std::vector<EngineExposureSpanSummary>& exposures) {
+  flutter::EncodableList exposure_list;
+  exposure_list.reserve(layer.exposure_count);
+  const uint32_t end_index = layer.exposure_start_index + layer.exposure_count;
+  for (uint32_t index = layer.exposure_start_index;
+       index < end_index && index < exposures.size();
+       ++index) {
+    exposure_list.push_back(
+        flutter::EncodableValue(ExposureSpanSummaryMap(exposures[index])));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.layer_id))},
+      {flutter::EncodableValue("creationMode"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.creation_mode))},
+      {flutter::EncodableValue("fixedExposureLength"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.fixed_exposure_length))},
+      {flutter::EncodableValue("preBehavior"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.pre_behavior))},
+      {flutter::EncodableValue("postBehavior"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.post_behavior))},
+      {flutter::EncodableValue("exposureCount"),
+       flutter::EncodableValue(static_cast<int64_t>(layer.exposure_count))},
+      {flutter::EncodableValue("exposures"),
+       flutter::EncodableValue(exposure_list)},
+  };
+}
+
+static flutter::EncodableMap CompositionTimelineMap(
+    const EngineCompositionTimeline& timeline,
+    const std::vector<EngineRasterLayerTimeline>& layers,
+    const std::vector<EngineExposureSpanSummary>& exposures) {
+  flutter::EncodableList layer_list;
+  layer_list.reserve(layers.size());
+  for (const EngineRasterLayerTimeline& layer : layers) {
+    layer_list.push_back(
+        flutter::EncodableValue(RasterLayerTimelineMap(layer, exposures)));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.composition_id))},
+      {flutter::EncodableValue("activeLayerId"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.active_layer_id))},
+      {flutter::EncodableValue("activeFrame"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.active_frame))},
+      {flutter::EncodableValue("durationFrames"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.duration_frames))},
+      {flutter::EncodableValue("fpsNumerator"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.fps_numerator))},
+      {flutter::EncodableValue("fpsDenominator"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.fps_denominator))},
+      {flutter::EncodableValue("rasterLayerCount"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.raster_layer_count))},
+      {flutter::EncodableValue("exposureCount"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.exposure_count))},
+      {flutter::EncodableValue("rasterLayers"),
+       flutter::EncodableValue(layer_list)},
+  };
+}
+
 static EngineStatus ReadProjectSnapshotFromEngine(
     void* engine,
     EngineProjectSnapshot* out_snapshot,
@@ -669,6 +769,55 @@ static EngineStatus ReadCompositionLayersFromEngine(
 
   *out_list = list;
   *out_layers = std::move(layers);
+  return ENGINE_STATUS_OK;
+}
+
+static EngineStatus ReadCompositionTimelineFromEngine(
+    void* engine,
+    uint32_t composition_id,
+    EngineCompositionTimeline* out_timeline,
+    std::vector<EngineRasterLayerTimeline>* out_layers,
+    std::vector<EngineExposureSpanSummary>* out_exposures) {
+  if (!engine || !out_timeline || !out_layers || !out_exposures) {
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  EngineCompositionTimeline timeline =
+      engine_composition_timeline_defaults_v1();
+  EngineStatus status = engine_get_composition_timeline(
+      engine,
+      composition_id,
+      &timeline,
+      nullptr,
+      0u,
+      nullptr,
+      0u);
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  std::vector<EngineRasterLayerTimeline> layers(timeline.raster_layer_count);
+  for (EngineRasterLayerTimeline& layer : layers) {
+    layer = engine_raster_layer_timeline_defaults_v1();
+  }
+  std::vector<EngineExposureSpanSummary> exposures(timeline.exposure_count);
+  for (EngineExposureSpanSummary& exposure : exposures) {
+    exposure = engine_exposure_span_summary_defaults_v1();
+  }
+  status = engine_get_composition_timeline(
+      engine,
+      composition_id,
+      &timeline,
+      layers.empty() ? nullptr : layers.data(),
+      static_cast<uint32_t>(layers.size()),
+      exposures.empty() ? nullptr : exposures.data(),
+      static_cast<uint32_t>(exposures.size()));
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  *out_timeline = timeline;
+  *out_layers = std::move(layers);
+  *out_exposures = std::move(exposures);
   return ENGINE_STATUS_OK;
 }
 
@@ -1956,6 +2105,42 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
+  } else if (name == "setPaintLayerExposureOptions") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setPaintLayerExposureOptions expects a map"); return; }
+    if (!engine_) { result->Error("SET_EXPOSURE_OPTIONS_FAILED", "missing engine instance"); return; }
+
+    EnginePaintLayerExposureOptionsParams params =
+        engine_paint_layer_exposure_options_defaults_v1();
+    std::string parse_error;
+    if (!ParsePaintLayerExposureOptionsParams(
+            *args,
+            "setPaintLayerExposureOptions",
+            &params,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, params, &status]() {
+        status = engine_set_paint_layer_exposure_options(engine_, &params);
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_EXPOSURE_OPTIONS_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_EXPOSURE_OPTIONS_FAILED",
+          "engine_set_paint_layer_exposure_options",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
   } else if (name == "getCompositionLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "getCompositionLayers expects a map"); return; }
@@ -1996,6 +2181,50 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("compositionLayerList"),
          flutter::EncodableValue(CompositionLayerListMap(list, layers))},
+    }));
+
+  } else if (name == "getCompositionTimeline") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "getCompositionTimeline expects a map"); return; }
+    if (!engine_) { result->Error("COMPOSITION_TIMELINE_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getCompositionTimeline", &composition_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
+    std::vector<EngineRasterLayerTimeline> layers;
+    std::vector<EngineExposureSpanSummary> exposures;
+    try {
+      RunEngineTaskSync([this, composition_id, &status, &timeline, &layers, &exposures]() {
+        status = ReadCompositionTimelineFromEngine(
+            engine_,
+            composition_id,
+            &timeline,
+            &layers,
+            &exposures);
+      });
+    } catch (const std::exception& e) {
+      result->Error("COMPOSITION_TIMELINE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "COMPOSITION_TIMELINE_FAILED",
+          "engine_get_composition_timeline",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("compositionTimeline"),
+         flutter::EncodableValue(CompositionTimelineMap(timeline, layers, exposures))},
     }));
 
   } else if (name == "renameLayer") {

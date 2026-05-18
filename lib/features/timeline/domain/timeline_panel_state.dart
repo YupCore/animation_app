@@ -1,10 +1,17 @@
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
 class TimelinePanelState {
   final int? activeCompositionId;
   final int activeLayerId;
   final int activeFrame;
+  final int durationFrames;
+  final int fpsNumerator;
+  final int fpsDenominator;
+  final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;
+  final Map<int, EngineRasterLayerTimelineSnapshot>
+  rasterLayerTimelinesByLayerId;
   final int inlineRenameLayerId;
   final int inlineRenameRequestId;
   final bool loading;
@@ -14,7 +21,12 @@ class TimelinePanelState {
     required this.activeCompositionId,
     required this.activeLayerId,
     required this.activeFrame,
+    required this.durationFrames,
+    required this.fpsNumerator,
+    required this.fpsDenominator,
+    required this.pixelsPerFrame,
     required this.layers,
+    required this.rasterLayerTimelinesByLayerId,
     required this.inlineRenameLayerId,
     required this.inlineRenameRequestId,
     required this.loading,
@@ -25,7 +37,12 @@ class TimelinePanelState {
     activeCompositionId: null,
     activeLayerId: 0,
     activeFrame: 0,
+    durationFrames: 600,
+    fpsNumerator: 60,
+    fpsDenominator: 1,
+    pixelsPerFrame: 12,
     layers: [],
+    rasterLayerTimelinesByLayerId: {},
     inlineRenameLayerId: 0,
     inlineRenameRequestId: 0,
     loading: false,
@@ -36,7 +53,12 @@ class TimelinePanelState {
     int? Function()? activeCompositionId,
     int? activeLayerId,
     int? activeFrame,
+    int? durationFrames,
+    int? fpsNumerator,
+    int? fpsDenominator,
+    double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
+    Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
     int? inlineRenameLayerId,
     int? inlineRenameRequestId,
     bool? loading,
@@ -48,7 +70,13 @@ class TimelinePanelState {
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
       activeFrame: activeFrame ?? this.activeFrame,
+      durationFrames: durationFrames ?? this.durationFrames,
+      fpsNumerator: fpsNumerator ?? this.fpsNumerator,
+      fpsDenominator: fpsDenominator ?? this.fpsDenominator,
+      pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
       layers: layers ?? this.layers,
+      rasterLayerTimelinesByLayerId:
+          rasterLayerTimelinesByLayerId ?? this.rasterLayerTimelinesByLayerId,
       inlineRenameLayerId: inlineRenameLayerId ?? this.inlineRenameLayerId,
       inlineRenameRequestId:
           inlineRenameRequestId ?? this.inlineRenameRequestId,

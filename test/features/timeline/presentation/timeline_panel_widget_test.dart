@@ -41,6 +41,82 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('timeline renders exposure blocks for raster spans', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    expect(
+      find.byKey(const ValueKey('timeline-exposure-21-0')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('timeline ruler scrub calls native active-frame command', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetActiveFrameCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      activeFrameCalls: calls,
+    );
+
+    final surface = find.byKey(const ValueKey('timeline-scrub-surface'));
+    final origin = tester.getTopLeft(surface);
+    await tester.tapAt(origin + const Offset(86, 72));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.compositionId, 1);
+    expect(calls.single.frameIndex, 7);
+  });
+
+  testWidgets('timeline command strip sends selected raster command', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineFrameCommandCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      frameCommandCalls: calls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-command-create-blank')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.command, 'createBlankFrame');
+    expect(calls.single.layerId, 21);
+  });
+
+  testWidgets('timeline exposure option controls call native setter', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineExposureOptionsCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      exposureOptionsCalls: calls,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-creation-one')));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.layerId, 21);
+    expect(calls.single.creationMode.name, 'singleFrame');
+  });
+
   testWidgets('timeline displays top render layer first', (
     WidgetTester tester,
   ) async {

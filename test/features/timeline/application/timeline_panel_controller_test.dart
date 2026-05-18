@@ -4,6 +4,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,8 +23,10 @@ void main() {
 
       final state = container.read(timelinePanelControllerProvider);
       expect(fakeEngine.layerQueries, [1]);
+      expect(fakeEngine.timelineQueries, [1]);
       expect(state.activeCompositionId, 1);
       expect(state.activeLayerId, 10);
+      expect(state.durationFrames, 600);
       expect(state.layers, [_layer(id: 10)]);
       expect(state.errorMessage, isNull);
     },
@@ -57,6 +60,7 @@ void main() {
       expect(state.layers, isEmpty);
       expect(state.activeLayerId, 0);
       expect(fakeEngine.layerQueries, isEmpty);
+      expect(fakeEngine.timelineQueries, isEmpty);
     },
   );
 
@@ -99,6 +103,7 @@ void main() {
 
       state = container.read(timelinePanelControllerProvider);
       expect(fakeEngine.layerQueries, [2]);
+      expect(fakeEngine.timelineQueries, [2]);
       expect(state.loading, isFalse);
       expect(state.layers, [layers[1]]);
     },
@@ -243,6 +248,7 @@ void main() {
         const ('insertHoldFrame', 1, 12, 7),
         const ('clearExposure', 1, 12, 7),
       ]);
+      expect(fakeEngine.timelineQueries, [1, 1, 1, 1, 1]);
       expect(
         container.read(timelinePanelControllerProvider).errorMessage,
         isNull,
@@ -652,8 +658,10 @@ class _TimelineEngineService extends EngineService {
   final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
+  int activeFrame = 0;
   int nextLayerId = 100;
   final List<int> layerQueries = [];
+  final List<int> timelineQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
@@ -667,6 +675,16 @@ class _TimelineEngineService extends EngineService {
       [];
   final List<(String command, int compositionId, int layerId, int frameIndex)>
   frameCommandCalls = [];
+  final List<
+    (
+      int compositionId,
+      int layerId,
+      EngineExposureCreationMode creationMode,
+      int fixedExposureLength,
+      EnginePrePostBehavior postBehavior,
+    )
+  >
+  exposureOptionsCalls = [];
 
   @override
   EngineState build() => EngineState(
@@ -701,6 +719,49 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
+  Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
+    int compositionId,
+  ) async {
+    timelineQueries.add(compositionId);
+    final snapshot = projectSnapshot ?? _twoCompositionSnapshot();
+    final composition = snapshot.compositions.firstWhere(
+      (composition) => composition.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    return EngineCompositionTimelineSnapshot(
+      compositionId: compositionId,
+      activeLayerId: activeLayerId,
+      activeFrame: activeFrame,
+      durationFrames: composition.durationFrames,
+      fpsNumerator: composition.fpsNumerator,
+      fpsDenominator: composition.fpsDenominator,
+      rasterLayers: [
+        for (final layer in layers)
+          if (layer.compositionId == compositionId &&
+              layer.kind == EngineLayerKind.raster)
+            EngineRasterLayerTimelineSnapshot(
+              compositionId: compositionId,
+              layerId: layer.id,
+              creationMode: EngineExposureCreationMode.holdUntilNext,
+              fixedExposureLength: 2,
+              preBehavior: EnginePrePostBehavior.none,
+              postBehavior: EnginePrePostBehavior.none,
+              exposures: [
+                EngineExposureSpanSnapshot(
+                  compositionId: compositionId,
+                  layerId: layer.id,
+                  start: 0,
+                  length: 24,
+                  drawingId: layer.id,
+                  isBlank: false,
+                ),
+              ],
+            ),
+      ],
+    );
+  }
+
+  @override
   Future<void> setActiveLayer({
     required int compositionId,
     required int layerId,
@@ -718,6 +779,7 @@ class _TimelineEngineService extends EngineService {
     if (failSetActiveFrame) {
       throw StateError('scrub rejected');
     }
+    activeFrame = frameIndex;
   }
 
   @override
@@ -787,6 +849,23 @@ class _TimelineEngineService extends EngineService {
       compositionId,
       layerId,
       frameIndex,
+    ));
+  }
+
+  @override
+  Future<void> setPaintLayerExposureOptions({
+    required int compositionId,
+    required int layerId,
+    required EngineExposureCreationMode creationMode,
+    required int fixedExposureLength,
+    required EnginePrePostBehavior postBehavior,
+  }) async {
+    exposureOptionsCalls.add((
+      compositionId,
+      layerId,
+      creationMode,
+      fixedExposureLength,
+      postBehavior,
     ));
   }
 

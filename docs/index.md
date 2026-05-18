@@ -12,7 +12,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (223): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (110): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (111): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (52): repo guidance and generated project index
 - `test/` (36): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
@@ -283,7 +283,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (110)
+- `lib/` (111)
   - `features/` (71)
     - `right_panel/` (36)
       - `presentation/` (30)
@@ -357,8 +357,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (37)
-    - `engine/` (19)
+  - `shared/` (38)
+    - `engine/` (20)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -380,6 +380,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_project_settings.dart`
       - `engine_project_snapshot.dart`
       - `engine_service.dart`
+      - `engine_timeline_snapshot.dart`
     - `ui/` (12)
       - `color_picker/` (3)
         - `color_picker_panel.dart`

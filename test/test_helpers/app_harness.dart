@@ -4,6 +4,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,9 @@ Override readyEngineServiceOverride({
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  List<EngineSetActiveFrameCall>? activeFrameCalls,
+  List<EngineFrameCommandCall>? frameCommandCalls,
+  List<EngineExposureOptionsCall>? exposureOptionsCalls,
   List<EnginePointerEvent>? pointerEvents,
   Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
@@ -45,6 +49,9 @@ Override readyEngineServiceOverride({
       renameLayerCalls: renameLayerCalls,
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
+      activeFrameCalls: activeFrameCalls,
+      frameCommandCalls: frameCommandCalls,
+      exposureOptionsCalls: exposureOptionsCalls,
       pointerEvents: pointerEvents,
       layerQueryError: layerQueryError,
       projectSnapshot: projectSnapshot,
@@ -143,6 +150,46 @@ class EngineMoveLayerCall {
   final int beforeLayerId;
 }
 
+class EngineSetActiveFrameCall {
+  const EngineSetActiveFrameCall({
+    required this.compositionId,
+    required this.frameIndex,
+  });
+
+  final int compositionId;
+  final int frameIndex;
+}
+
+class EngineFrameCommandCall {
+  const EngineFrameCommandCall({
+    required this.command,
+    required this.compositionId,
+    required this.layerId,
+    required this.frameIndex,
+  });
+
+  final String command;
+  final int compositionId;
+  final int layerId;
+  final int frameIndex;
+}
+
+class EngineExposureOptionsCall {
+  const EngineExposureOptionsCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.creationMode,
+    required this.fixedExposureLength,
+    required this.postBehavior,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineExposureCreationMode creationMode;
+  final int fixedExposureLength;
+  final EnginePrePostBehavior postBehavior;
+}
+
 class EngineSetActiveCompositionCall {
   const EngineSetActiveCompositionCall({required this.compositionId});
 
@@ -207,6 +254,9 @@ Future<void> pumpAnimationApp(
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  List<EngineSetActiveFrameCall>? activeFrameCalls,
+  List<EngineFrameCommandCall>? frameCommandCalls,
+  List<EngineExposureOptionsCall>? exposureOptionsCalls,
   List<EnginePointerEvent>? pointerEvents,
   Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
@@ -233,6 +283,9 @@ Future<void> pumpAnimationApp(
               renameLayerCalls: renameLayerCalls,
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
+              activeFrameCalls: activeFrameCalls,
+              frameCommandCalls: frameCommandCalls,
+              exposureOptionsCalls: exposureOptionsCalls,
               pointerEvents: pointerEvents,
               layerQueryError: layerQueryError,
               projectSnapshot: projectSnapshot,
@@ -269,6 +322,9 @@ class _HarnessEngineService extends EngineService {
     required this.renameLayerCalls,
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
+    required this.activeFrameCalls,
+    required this.frameCommandCalls,
+    required this.exposureOptionsCalls,
     required this.pointerEvents,
     required this.layerQueryError,
     required EngineProjectSnapshot? projectSnapshot,
@@ -299,6 +355,9 @@ class _HarnessEngineService extends EngineService {
   final List<EngineRenameLayerCall>? renameLayerCalls;
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
+  final List<EngineSetActiveFrameCall>? activeFrameCalls;
+  final List<EngineFrameCommandCall>? frameCommandCalls;
+  final List<EngineExposureOptionsCall>? exposureOptionsCalls;
   final List<EnginePointerEvent>? pointerEvents;
   final Object? layerQueryError;
   final EngineProjectSnapshot? projectSnapshotOverride;
@@ -312,6 +371,7 @@ class _HarnessEngineService extends EngineService {
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
   int activeLayerId;
+  int activeFrame = 0;
   int nextLayerId;
 
   @override
@@ -534,6 +594,32 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
+    int compositionId,
+  ) async {
+    final snapshot = state.projectSnapshot ?? defaultHarnessProjectSnapshot();
+    final composition = snapshot.compositions.firstWhere(
+      (composition) => composition.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    final rasterLayers = [
+      for (final layer in timelineLayers)
+        if (layer.compositionId == compositionId &&
+            layer.kind == EngineLayerKind.raster)
+          _defaultRasterTimeline(layer, composition.durationFrames),
+    ];
+    return EngineCompositionTimelineSnapshot(
+      compositionId: compositionId,
+      activeLayerId: activeLayerId,
+      activeFrame: activeFrame,
+      durationFrames: composition.durationFrames,
+      fpsNumerator: composition.fpsNumerator,
+      fpsDenominator: composition.fpsDenominator,
+      rasterLayers: rasterLayers,
+    );
+  }
+
+  @override
   Future<void> setActiveLayer({
     required int compositionId,
     required int layerId,
@@ -542,6 +628,105 @@ class _HarnessEngineService extends EngineService {
       EngineSetActiveLayerCall(compositionId: compositionId, layerId: layerId),
     );
     activeLayerId = layerId;
+  }
+
+  @override
+  Future<void> setActiveFrame({
+    required int compositionId,
+    required int frameIndex,
+  }) async {
+    activeFrameCalls?.add(
+      EngineSetActiveFrameCall(
+        compositionId: compositionId,
+        frameIndex: frameIndex,
+      ),
+    );
+    activeFrame = frameIndex;
+  }
+
+  @override
+  Future<void> createBlankFrame({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _recordFrameCommand('createBlankFrame', compositionId, layerId, frameIndex);
+  }
+
+  @override
+  Future<void> duplicateDrawing({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _recordFrameCommand('duplicateDrawing', compositionId, layerId, frameIndex);
+  }
+
+  @override
+  Future<void> duplicateLinkedDrawing({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _recordFrameCommand(
+      'duplicateLinkedDrawing',
+      compositionId,
+      layerId,
+      frameIndex,
+    );
+  }
+
+  @override
+  Future<void> insertHoldFrame({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _recordFrameCommand('insertHoldFrame', compositionId, layerId, frameIndex);
+  }
+
+  @override
+  Future<void> clearExposure({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _recordFrameCommand('clearExposure', compositionId, layerId, frameIndex);
+  }
+
+  void _recordFrameCommand(
+    String command,
+    int compositionId,
+    int layerId,
+    int frameIndex,
+  ) {
+    frameCommandCalls?.add(
+      EngineFrameCommandCall(
+        command: command,
+        compositionId: compositionId,
+        layerId: layerId,
+        frameIndex: frameIndex,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setPaintLayerExposureOptions({
+    required int compositionId,
+    required int layerId,
+    required EngineExposureCreationMode creationMode,
+    required int fixedExposureLength,
+    required EnginePrePostBehavior postBehavior,
+  }) async {
+    exposureOptionsCalls?.add(
+      EngineExposureOptionsCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        creationMode: creationMode,
+        fixedExposureLength: fixedExposureLength,
+        postBehavior: postBehavior,
+      ),
+    );
   }
 
   @override
@@ -713,6 +898,31 @@ EngineLayerSnapshot _copyLayer(
     locked: layer.locked,
     fxCount: layer.fxCount,
     sourceCompositionId: layer.sourceCompositionId,
+  );
+}
+
+EngineRasterLayerTimelineSnapshot _defaultRasterTimeline(
+  EngineLayerSnapshot layer,
+  int durationFrames,
+) {
+  final length = durationFrames < 24 ? durationFrames : 24;
+  return EngineRasterLayerTimelineSnapshot(
+    compositionId: layer.compositionId,
+    layerId: layer.id,
+    creationMode: EngineExposureCreationMode.holdUntilNext,
+    fixedExposureLength: 2,
+    preBehavior: EnginePrePostBehavior.none,
+    postBehavior: EnginePrePostBehavior.none,
+    exposures: [
+      EngineExposureSpanSnapshot(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        start: 0,
+        length: length <= 0 ? 1 : length,
+        drawingId: layer.id,
+        isBlank: false,
+      ),
+    ],
   );
 }
 

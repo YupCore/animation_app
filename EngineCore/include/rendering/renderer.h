@@ -84,6 +84,13 @@ public:
         EngineCompositionLayerList* out_list,
         EngineLayerSummary* out_layers,
         std::uint32_t layer_capacity) const;
+    bool getCompositionTimeline(
+        std::uint32_t composition_id,
+        EngineCompositionTimeline* out_timeline,
+        EngineRasterLayerTimeline* out_layers,
+        std::uint32_t layer_capacity,
+        EngineExposureSpanSummary* out_exposures,
+        std::uint32_t exposure_capacity) const;
     bool updateProjectSettings(const ProjectSettings& settings);
     bool updateCompositionSettings(
         std::uint32_t composition_id,
@@ -141,6 +148,12 @@ public:
     bool setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings);
+    bool setPaintLayerExposureOptions(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        ExposureCreationMode creation_mode,
+        std::uint32_t fixed_exposure_length,
+        PrePostBehavior post_behavior);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);
     bool importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds);
