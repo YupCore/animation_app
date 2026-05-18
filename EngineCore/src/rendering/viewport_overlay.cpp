@@ -83,6 +83,13 @@ bool ViewportOverlay::initialize() {
         m_initialized = false;
         return false;
     }
+    if (!m_brushTipPreviewPass.initialize()) {
+        ENGINE_LOG_ERROR("ViewportOverlay::initialize - brush tip preview pass init failed");
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui::DestroyContext();
+        m_initialized = false;
+        return false;
+    }
 
     configure_imgui_style();
     m_initialized = true;
@@ -90,6 +97,8 @@ bool ViewportOverlay::initialize() {
 }
 
 void ViewportOverlay::shutdown() {
+    m_brushTipPreviewPass.shutdown();
+    m_brushTipPreview = BrushTipPreview{};
     if (!ImGui::GetCurrentContext()) {
         m_initialized = false;
         return;
@@ -135,6 +144,14 @@ void ViewportOverlay::submitPointerEvent(
     io.AddMouseButtonEvent(2, middle_down);
 }
 
+void ViewportOverlay::setBrushTipPreview(const BrushTipPreview& preview) {
+    m_brushTipPreview = preview;
+}
+
+void ViewportOverlay::clearBrushTipPreview() {
+    m_brushTipPreview = BrushTipPreview{};
+}
+
 void ViewportOverlay::render(Framebuffer& output_target) {
     if (!m_initialized || !ImGui::GetCurrentContext()) {
         return;
@@ -147,6 +164,10 @@ void ViewportOverlay::render(Framebuffer& output_target) {
     const int display_height = m_viewportHeight > 0 ? m_viewportHeight : output_target.getHeight();
     if (display_width <= 0 || display_height <= 0) {
         return;
+    }
+
+    if (!m_brushTipPreviewPass.render(output_target, m_brushTipPreview)) {
+        ENGINE_LOG_ERROR("ViewportOverlay::render - brush tip preview failed");
     }
 
     ImGuiIO& io = ImGui::GetIO();

@@ -202,6 +202,37 @@ class ViewportInputSession {
     );
   }
 
+  void handlePointerHover(
+    PointerHoverEvent event, {
+    required ViewportInputContext context,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (_forwardedEngineStrokeActive ||
+        _panPointer != null ||
+        !context.engineInitialized ||
+        !isEngineBrushTool(context.selectedTool)) {
+      return;
+    }
+
+    final canvasPoint = _mapCanvasPoint(
+      event,
+      context: context,
+      requireInside: true,
+      clampToBounds: false,
+    );
+    if (canvasPoint == null) {
+      return;
+    }
+
+    postPointer(
+      _toEnginePointerEvent(
+        type: EnginePointerEventType.move,
+        event: event,
+        canvasPoint: canvasPoint,
+      ),
+    );
+  }
+
   void handlePointerUp(
     PointerUpEvent event, {
     required ViewportInputContext context,

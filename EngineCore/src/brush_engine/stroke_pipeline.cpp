@@ -232,26 +232,17 @@ float compute_curvature_spacing_factor(float curvature,
     return std::max(0.25f, spacingFactor);
 }
 
-float emit_brush_stamp(const BrushSettings& settings,
-                       BrushStrokeState& state,
-                       std::vector<std::uint32_t>& packedOut,
-                       glm::vec2 position,
-                       float pressure,
-                       float speed,
-                       float tiltMag,
-                       float distanceFromStart,
-                       float strokeAngle,
-                       const StrokePoint* sourcePoint) {
+BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
+                                          BrushStrokeState* state,
+                                          glm::vec2 position,
+                                          float pressure,
+                                          float speed,
+                                          float tiltMag,
+                                          float distanceFromStart,
+                                          float strokeAngle,
+                                          const StrokePoint* sourcePoint,
+                                          bool mutateRuntimeState) {
     const float clampedPressure = std::clamp(pressure, 0.0f, 1.0f);
-
-    const auto compute_pressure_flagged = [&](const ParameterSettings& parameter,
-                                              bool pressureFlag) -> float {
-        if (pressureFlag) {
-            return parameter.baseValue * clampedPressure;
-        }
-        return parameter.compute(get_input_value(parameter.source, pressure, speed, tiltMag));
-    };
-
     const float pressureSize = settings.size.compute(
         get_input_value(settings.size.source, pressure, speed, tiltMag));
     const float pressureOpacity = settings.opacity.compute(
@@ -294,6 +285,247 @@ float emit_brush_stamp(const BrushSettings& settings,
             finalOpacity = 1.0f - std::pow(1.0f - clampedOpacity, 1.0f / effectiveCount);
         }
     }
+
+    glm::vec2 scatterOffset(0.0f);
+    const float scatterAmount = settings.scatter.amount.compute(
+        get_input_value(settings.scatter.amount.source, pressure, speed, tiltMag));
+    if (mutateRuntimeState && scatterAmount > 0.0f) {
+        const float scatterRange = finalSize * scatterAmount;
+        const float randX = Utilities::randomFloatSigned();
+        const float randY = Utilities::randomFloatSigned();
+        if (settings.scatter.axisX) {
+            scatterOffset.x = randX * scatterRange;
+        }
+        if (settings.scatter.axisY) {
+            scatterOffset.y = randY * scatterRange;
+        }
+    }
+
+    const float tiltAspect = std::max(0.1f, std::cos(glm::radians(tiltMag)));
+    const float finalAspect = tiltAspect * dynamicRatio;
+
+    float sensorAngle = 0.0f;
+    switch (settings.rotationMode) {
+        case RotationMode::Random:
+            sensorAngle = mutateRuntimeState
+                ? Utilities::randomFloat() * static_cast<float>(TWO_PI)
+                : 0.0f;
+            break;
+        case RotationMode::StrokeDirection:
+            sensorAngle = strokeAngle;
+            break;
+        case RotationMode::DrawingAngle: {
+            sensorAngle = strokeAngle;
+            const float smoothSeconds = std::max(0.0f, settings.rotationSmoothingSeconds);
+            if (smoothSeconds > 0.0f && sourcePoint != nullptr && state != nullptr) {
+                float smoothedAngle = state->smoothedStrokeAngle;
+                if (!state->hasSmoothedStrokeAngle || state->lastRotationSampleTime <= 0.0) {
+                    smoothedAngle = sensorAngle;
+                } else {
+                    const double dtSeconds =
+                        std::max(0.0, sourcePoint->timestamp - state->lastRotationSampleTime);
+                    const float alpha = static_cast<float>(
+                        1.0 - std::exp(-dtSeconds / static_cast<double>(smoothSeconds)));
+                    smoothedAngle = filter_angle_radians(
+                        state->smoothedStrokeAngle,
+                        sensorAngle,
+                        alpha);
+                }
+                if (mutateRuntimeState) {
+                    state->smoothedStrokeAngle = smoothedAngle;
+                    state->hasSmoothedStrokeAngle = true;
+                    state->lastRotationSampleTime = sourcePoint->timestamp;
+                }
+                sensorAngle = smoothedAngle;
+            }
+            break;
+        }
+        case RotationMode::Ascension:
+            if (sourcePoint != nullptr &&
+                (sourcePoint->inputFlags & ENGINE_POINTER_INPUT_FLAG_HAS_ORIENTATION_RADIANS) !=
+                    0u) {
+                sensorAngle = sourcePoint->orientationRadians;
+            } else {
+                sensorAngle = std::atan2(
+                    glm::radians(sourcePoint ? sourcePoint->tilt.y : 0.0f),
+                    glm::radians(sourcePoint ? sourcePoint->tilt.x : 0.0f));
+            }
+            break;
+        case RotationMode::Fixed:
+        default:
+            break;
+    }
+    float baseRot = settings.angle + sensorAngle;
+
+    const float rotAmountInput =
+        get_input_value(settings.rotationAmount.source, pressure, speed, tiltMag);
+    const float rotMultiplier = settings.rotationAmount.compute(rotAmountInput);
+    baseRot *= rotMultiplier;
+
+    float flipH = 0.0f;
+    float flipV = 0.0f;
+    if (mutateRuntimeState && settings.mirror.horizontalEnabled) {
+        const float mirrorProb = settings.mirror.sensor.compute(
+            get_input_value(settings.mirror.sensor.source, pressure, speed, tiltMag));
+        if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+            flipH = 1.0f;
+        }
+    }
+    if (mutateRuntimeState && settings.mirror.verticalEnabled) {
+        const float mirrorProb = settings.mirror.sensor.compute(
+            get_input_value(settings.mirror.sensor.source, pressure, speed, tiltMag));
+        if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+            flipV = 1.0f;
+        }
+    }
+
+    float layerIndex = 0.0f;
+    if (state != nullptr && state->runtimeResources != nullptr &&
+        state->runtimeResources->brushTextureArray &&
+        state->runtimeResources->brushTextureArray->isValid()) {
+        const int layerCount = state->runtimeResources->brushTextureArray->getLayerCount();
+        if (state->runtimeResources->gihDimensions.empty()) {
+            switch (state->runtimeResources->layerSelection) {
+                case LayerSelectionMode::Random:
+                    layerIndex = mutateRuntimeState
+                        ? static_cast<float>(rand() % layerCount)
+                        : 0.0f;
+                    break;
+                case LayerSelectionMode::Incremental:
+                    layerIndex =
+                        static_cast<float>(state->runtimeResources->stampCounter % layerCount);
+                    if (mutateRuntimeState) {
+                        state->runtimeResources->stampCounter++;
+                    }
+                    break;
+                case LayerSelectionMode::Pressure:
+                    layerIndex = std::floor(clampedPressure * (layerCount - 1));
+                    break;
+                case LayerSelectionMode::Velocity:
+                    layerIndex = std::floor(speed * (layerCount - 1));
+                    break;
+                case LayerSelectionMode::Angular: {
+                    const float normalizedAngle =
+                        (strokeAngle + static_cast<float>(PI)) / static_cast<float>(TWO_PI);
+                    layerIndex = std::floor(normalizedAngle * (layerCount - 1));
+                    break;
+                }
+            }
+            layerIndex = std::clamp(layerIndex, 0.0f, static_cast<float>(layerCount - 1));
+        } else {
+            int finalIndex = 0;
+            int stride = 1;
+
+            if (mutateRuntimeState &&
+                state->runtimeResources->dimensionCounters.size() !=
+                    state->runtimeResources->gihDimensions.size()) {
+                state->runtimeResources->dimensionCounters.resize(
+                    state->runtimeResources->gihDimensions.size(),
+                    0);
+            }
+
+            for (int d = static_cast<int>(state->runtimeResources->gihDimensions.size()) - 1;
+                 d >= 0;
+                 --d) {
+                const auto& dim = state->runtimeResources->gihDimensions[d];
+                const int rank = dim.rank;
+                if (rank <= 0) {
+                    continue;
+                }
+
+                int dimIndex = 0;
+                switch (dim.selection) {
+                    case LayerSelectionMode::Random:
+                        dimIndex = mutateRuntimeState ? rand() % rank : 0;
+                        break;
+                    case LayerSelectionMode::Incremental:
+                        if (d < static_cast<int>(state->runtimeResources->dimensionCounters.size())) {
+                            dimIndex = state->runtimeResources->dimensionCounters[d];
+                            if (mutateRuntimeState) {
+                                state->runtimeResources->dimensionCounters[d] =
+                                    (dimIndex + 1) % rank;
+                            }
+                        }
+                        break;
+                    case LayerSelectionMode::Pressure:
+                        dimIndex = static_cast<int>(std::floor(clampedPressure * (rank - 0.01f)));
+                        break;
+                    case LayerSelectionMode::Velocity:
+                        dimIndex = static_cast<int>(std::floor(speed * (rank - 0.01f)));
+                        break;
+                    case LayerSelectionMode::Angular: {
+                        const float normalizedAngle =
+                            (strokeAngle + static_cast<float>(PI)) / static_cast<float>(TWO_PI);
+                        dimIndex =
+                            static_cast<int>(std::floor(normalizedAngle * (rank - 0.01f)));
+                        break;
+                    }
+                }
+                dimIndex = std::clamp(dimIndex, 0, rank - 1);
+                finalIndex += dimIndex * stride;
+                stride *= rank;
+            }
+
+            layerIndex = static_cast<float>(finalIndex);
+            if (layerIndex >= layerCount) {
+                layerIndex = static_cast<float>(layerCount - 1);
+            }
+        }
+    }
+
+    BrushStampShape shape;
+    shape.position = glm::vec2(position.x + scatterOffset.x, position.y + scatterOffset.y);
+    shape.size = finalSize;
+    shape.opacity = finalOpacity;
+    shape.flow = finalFlow;
+    shape.rotation = baseRot;
+    shape.aspect = finalAspect;
+    shape.layerIndex = layerIndex;
+    shape.flipH = flipH;
+    shape.flipV = flipV;
+    return shape;
+}
+
+float emit_brush_stamp(const BrushSettings& settings,
+                       BrushStrokeState& state,
+                       std::vector<std::uint32_t>& packedOut,
+                       glm::vec2 position,
+                       float pressure,
+                       float speed,
+                       float tiltMag,
+                       float distanceFromStart,
+                       float strokeAngle,
+                       const StrokePoint* sourcePoint) {
+    const float clampedPressure = std::clamp(pressure, 0.0f, 1.0f);
+
+    const auto compute_pressure_flagged = [&](const ParameterSettings& parameter,
+                                              bool pressureFlag) -> float {
+        if (pressureFlag) {
+            return parameter.baseValue * clampedPressure;
+        }
+        return parameter.compute(get_input_value(parameter.source, pressure, speed, tiltMag));
+    };
+
+    const BrushStampShape shape = compute_brush_stamp_shape(
+        settings,
+        &state,
+        position,
+        pressure,
+        speed,
+        tiltMag,
+        distanceFromStart,
+        strokeAngle,
+        sourcePoint,
+        true);
+    const glm::vec2 finalPos = shape.position;
+    const float finalSize = shape.size;
+    const float finalOpacity = shape.opacity;
+    const float finalFlow = shape.flow;
+    const float baseRot = shape.rotation;
+    const float finalAspect = shape.aspect;
+    const float layerIndex = shape.layerIndex;
+    const float flipH = shape.flipH;
+    const float flipV = shape.flipV;
 
     glm::vec4 paintColor(settings.color);
     float mixAmount = 0.0f;
@@ -380,94 +612,6 @@ float emit_brush_stamp(const BrushSettings& settings,
         }
     }
 
-    glm::vec2 scatterOffset(0.0f);
-    const float scatterAmount = settings.scatter.amount.compute(
-        get_input_value(settings.scatter.amount.source, pressure, speed, tiltMag));
-    if (scatterAmount > 0.0f) {
-        const float scatterRange = finalSize * scatterAmount;
-        const float randX = Utilities::randomFloatSigned();
-        const float randY = Utilities::randomFloatSigned();
-        if (settings.scatter.axisX) {
-            scatterOffset.x = randX * scatterRange;
-        }
-        if (settings.scatter.axisY) {
-            scatterOffset.y = randY * scatterRange;
-        }
-    }
-
-    const float tiltAspect = std::max(0.1f, std::cos(glm::radians(tiltMag)));
-    const float finalAspect = tiltAspect * dynamicRatio;
-
-    float sensorAngle = 0.0f;
-    switch (settings.rotationMode) {
-        case RotationMode::Random:
-            sensorAngle = Utilities::randomFloat() * static_cast<float>(TWO_PI);
-            break;
-        case RotationMode::StrokeDirection:
-            sensorAngle = strokeAngle;
-            break;
-        case RotationMode::DrawingAngle: {
-            sensorAngle = strokeAngle;
-            const float smoothSeconds = std::max(0.0f, settings.rotationSmoothingSeconds);
-            if (smoothSeconds > 0.0f && sourcePoint != nullptr) {
-                if (!state.hasSmoothedStrokeAngle || state.lastRotationSampleTime <= 0.0) {
-                    state.smoothedStrokeAngle = sensorAngle;
-                    state.hasSmoothedStrokeAngle = true;
-                } else {
-                    const double dtSeconds =
-                        std::max(0.0, sourcePoint->timestamp - state.lastRotationSampleTime);
-                    const float alpha = static_cast<float>(
-                        1.0 - std::exp(-dtSeconds / static_cast<double>(smoothSeconds)));
-                    state.smoothedStrokeAngle = filter_angle_radians(
-                        state.smoothedStrokeAngle,
-                        sensorAngle,
-                        alpha);
-                }
-                state.lastRotationSampleTime = sourcePoint->timestamp;
-                sensorAngle = state.smoothedStrokeAngle;
-            }
-            break;
-        }
-        case RotationMode::Ascension:
-            if (sourcePoint != nullptr &&
-                (sourcePoint->inputFlags & ENGINE_POINTER_INPUT_FLAG_HAS_ORIENTATION_RADIANS) !=
-                    0u) {
-                sensorAngle = sourcePoint->orientationRadians;
-            } else {
-                sensorAngle = std::atan2(
-                    glm::radians(sourcePoint ? sourcePoint->tilt.y : 0.0f),
-                    glm::radians(sourcePoint ? sourcePoint->tilt.x : 0.0f));
-            }
-            break;
-        case RotationMode::Fixed:
-        default:
-            break;
-    }
-    float baseRot = settings.angle + sensorAngle;
-
-    const float rotAmountInput =
-        get_input_value(settings.rotationAmount.source, pressure, speed, tiltMag);
-    const float rotMultiplier = settings.rotationAmount.compute(rotAmountInput);
-    baseRot *= rotMultiplier;
-
-    float flipH = 0.0f;
-    float flipV = 0.0f;
-    if (settings.mirror.horizontalEnabled) {
-        const float mirrorProb = settings.mirror.sensor.compute(
-            get_input_value(settings.mirror.sensor.source, pressure, speed, tiltMag));
-        if (Utilities::randomFloat() < mirrorProb * 0.5f) {
-            flipH = 1.0f;
-        }
-    }
-    if (settings.mirror.verticalEnabled) {
-        const float mirrorProb = settings.mirror.sensor.compute(
-            get_input_value(settings.mirror.sensor.source, pressure, speed, tiltMag));
-        if (Utilities::randomFloat() < mirrorProb * 0.5f) {
-            flipV = 1.0f;
-        }
-    }
-
-    const glm::vec2 finalPos(position.x + scatterOffset.x, position.y + scatterOffset.y);
     const bool sweptSoftMask = state.usesSweptSoftMask;
     const glm::vec2 softSegmentStart =
         state.hasPreviousSoftMaskDab ? state.previousSoftMaskPos : finalPos;
@@ -496,89 +640,6 @@ float emit_brush_stamp(const BrushSettings& settings,
         const float radius = finalSize * 0.5f + 10.0f;
         state.dirtyMin = glm::min(state.dirtyMin, finalPos - radius);
         state.dirtyMax = glm::max(state.dirtyMax, finalPos + radius);
-    }
-
-    float layerIndex = 0.0f;
-    if (state.runtimeResources != nullptr && state.runtimeResources->brushTextureArray &&
-        state.runtimeResources->brushTextureArray->isValid()) {
-        const int layerCount = state.runtimeResources->brushTextureArray->getLayerCount();
-        if (state.runtimeResources->gihDimensions.empty()) {
-            switch (state.runtimeResources->layerSelection) {
-                case LayerSelectionMode::Random:
-                    layerIndex = static_cast<float>(rand() % layerCount);
-                    break;
-                case LayerSelectionMode::Incremental:
-                    layerIndex =
-                        static_cast<float>(state.runtimeResources->stampCounter % layerCount);
-                    state.runtimeResources->stampCounter++;
-                    break;
-                case LayerSelectionMode::Pressure:
-                    layerIndex = std::floor(pressure * (layerCount - 1));
-                    break;
-                case LayerSelectionMode::Velocity:
-                    layerIndex = std::floor(speed * (layerCount - 1));
-                    break;
-                case LayerSelectionMode::Angular: {
-                    const float normalizedAngle =
-                        (strokeAngle + static_cast<float>(PI)) / static_cast<float>(TWO_PI);
-                    layerIndex = std::floor(normalizedAngle * (layerCount - 1));
-                    break;
-                }
-            }
-            layerIndex = std::clamp(layerIndex, 0.0f, static_cast<float>(layerCount - 1));
-        } else {
-            int finalIndex = 0;
-            int stride = 1;
-
-            if (state.runtimeResources->dimensionCounters.size() !=
-                state.runtimeResources->gihDimensions.size()) {
-                state.runtimeResources->dimensionCounters.resize(
-                    state.runtimeResources->gihDimensions.size(),
-                    0);
-            }
-
-            for (int d = static_cast<int>(state.runtimeResources->gihDimensions.size()) - 1;
-                 d >= 0;
-                 --d) {
-                const auto& dim = state.runtimeResources->gihDimensions[d];
-                const int rank = dim.rank;
-                if (rank <= 0) {
-                    continue;
-                }
-
-                int dimIndex = 0;
-                switch (dim.selection) {
-                    case LayerSelectionMode::Random:
-                        dimIndex = rand() % rank;
-                        break;
-                    case LayerSelectionMode::Incremental:
-                        dimIndex = state.runtimeResources->dimensionCounters[d];
-                        state.runtimeResources->dimensionCounters[d] = (dimIndex + 1) % rank;
-                        break;
-                    case LayerSelectionMode::Pressure:
-                        dimIndex = static_cast<int>(std::floor(pressure * (rank - 0.01f)));
-                        break;
-                    case LayerSelectionMode::Velocity:
-                        dimIndex = static_cast<int>(std::floor(speed * (rank - 0.01f)));
-                        break;
-                    case LayerSelectionMode::Angular: {
-                        const float normalizedAngle =
-                            (strokeAngle + static_cast<float>(PI)) / static_cast<float>(TWO_PI);
-                        dimIndex =
-                            static_cast<int>(std::floor(normalizedAngle * (rank - 0.01f)));
-                        break;
-                    }
-                }
-                dimIndex = std::clamp(dimIndex, 0, rank - 1);
-                finalIndex += dimIndex * stride;
-                stride *= rank;
-            }
-
-            layerIndex = static_cast<float>(finalIndex);
-            if (layerIndex >= layerCount) {
-                layerIndex = static_cast<float>(layerCount - 1);
-            }
-        }
     }
 
     float maskLayerIndex = 0.0f;

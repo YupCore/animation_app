@@ -276,6 +276,45 @@ TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     EXPECT_EQ(engine_render_frame(m_handle, 3u, pixels.data(), 0).rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> initial_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, initial_pixels.data(), 0).rendered, 1);
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.pressure = 1.0f;
+    pointer.x = 16.0f;
+    pointer.y = 16.0f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> hover_pixels(32u * 32u * 4u, 0u);
+    const EngineFrameInfo hover_frame =
+        engine_render_frame(m_handle, 1u, hover_pixels.data(), 0);
+    EXPECT_EQ(hover_frame.rendered, 1);
+    EXPECT_FALSE(std::equal(
+        initial_pixels.begin(),
+        initial_pixels.end(),
+        hover_pixels.begin(),
+        hover_pixels.end()));
+
+    std::vector<std::uint8_t> unchanged_pixels(32u * 32u * 4u, 0u);
+    EXPECT_EQ(engine_render_frame(m_handle, 2u, unchanged_pixels.data(), 0).rendered, 0);
+}
+
 TEST_F(EngineCommandFixture, ResizeRejectsOversizedPresentationBuffer) {
     create_engine();
 

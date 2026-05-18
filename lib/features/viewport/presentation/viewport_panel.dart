@@ -110,7 +110,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       engineServiceProvider.select((engineState) => engineState.projectReady),
     );
     final projectSettings = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.projectSettings),
+      engineServiceProvider.select(
+        (engineState) => engineState.projectSettings,
+      ),
     );
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -219,6 +221,20 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                       .read(viewportPanelControllerProvider.notifier)
                       .panBy(delta: delta, viewportSize: viewportSize);
                 },
+                postPointer: ref
+                    .read(engineServiceProvider.notifier)
+                    .postPointerUnawaited,
+              );
+            },
+            onPointerHover: (event) {
+              _inputSession.handlePointerHover(
+                event,
+                context: ViewportInputContext(
+                  selectedTool: selectedTool,
+                  engineInitialized: engineInitialized && projectReady,
+                  compositionSize: compositionSize,
+                  metrics: metrics,
+                ),
                 postPointer: ref
                     .read(engineServiceProvider.notifier)
                     .postPointerUnawaited,

@@ -36,6 +36,18 @@ struct BrushStamp {
     float distance = 0.0f;
 };
 
+struct BrushStampShape {
+    glm::vec2 position = glm::vec2(0.0f);
+    float size = 1.0f;
+    float opacity = 1.0f;
+    float flow = 1.0f;
+    float rotation = 0.0f;
+    float aspect = 1.0f;
+    float layerIndex = 0.0f;
+    float flipH = 0.0f;
+    float flipV = 0.0f;
+};
+
 struct BrushStrokeState {
     std::vector<StrokePoint> currentStroke;
     std::deque<StrokePoint> inputHistory;
@@ -93,6 +105,17 @@ float compute_end_fade_multiplier(float distanceFromStart,
 float compute_curvature_spacing_factor(float curvature,
                                        float brushSize,
                                        float roundness);
+
+BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
+                                          BrushStrokeState* state,
+                                          glm::vec2 position,
+                                          float pressure,
+                                          float speed,
+                                          float tiltMag,
+                                          float distanceFromStart,
+                                          float strokeAngle,
+                                          const StrokePoint* sourcePoint,
+                                          bool mutateRuntimeState);
 
 float emit_brush_stamp(const BrushSettings& settings,
                        BrushStrokeState& state,

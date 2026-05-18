@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine_api.h"
+#include "rendering/brush_tip_preview.h"
+#include "rendering/brush_tip_preview_pass.h"
 #include "rendering/gl/framebuffer.h"
 
 namespace AnimationAPP {
@@ -15,12 +17,16 @@ public:
         const EnginePointerEvent& event,
         float output_x,
         float output_y);
+    void setBrushTipPreview(const BrushTipPreview& preview);
+    void clearBrushTipPreview();
     void render(Framebuffer& output_target);
 
 private:
     int m_viewportWidth = 0;
     int m_viewportHeight = 0;
     bool m_initialized = false;
+    BrushTipPreviewPass m_brushTipPreviewPass;
+    BrushTipPreview m_brushTipPreview;
 };
 
 } // namespace AnimationAPP

@@ -10,10 +10,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (215): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (222): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (107): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (45): repo guidance and generated project index
+- `docs/` (46): repo guidance and generated project index
 - `test/` (34): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (215)
-  - `include/` (60)
-    - `rendering/` (30)
+- `EngineCore/` (222)
+  - `include/` (64)
+    - `rendering/` (34)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -52,18 +52,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `typed_uniform_buffer.h`
         - `uniform_buffer.h`
       - `brush_program_set.h`
+      - `brush_tip_preview.h`
+      - `brush_tip_preview_pass.h`
       - `canvas.h`
       - `composition_renderer.h`
       - `effect_pass.h`
       - `frame_cache.h`
       - `layer_composite_pass.h`
+      - `layer_transform_math.h`
       - `onion_skin_pass.h`
       - `paint_edit_session.h`
       - `paint_layer_runtime.h`
-      - `present_pass.h`
-      - `raster_layer_runtime.h`
-      - `raster_paint_pass.h`
-      - `...` (+0 dirs, +6 files)
+      - `...` (+0 dirs, +10 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -101,9 +101,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `assets/` (54)
+  - `assets/` (55)
     - `brush_resources/` (37)
-    - `shaders/` (16)
+    - `shaders/` (17)
       - `shader_combiner.bat`
       - `alpha_common.glsl`
       - `brush.frag`
@@ -112,15 +112,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_common.glsl`
       - `brush_coverage.frag`
       - `brush_filter.frag`
+      - `brush_tip_preview.frag`
       - `composite.vert`
       - `effect_color_multiply.frag`
       - `filter_apply.frag`
-      - `layer_composite.frag`
-      - `...` (+0 dirs, +4 files)
+      - `...` (+0 dirs, +5 files)
     - `textures/` (1)
       - `noise.png`
-  - `src/` (40)
-    - `rendering/` (24)
+  - `src/` (42)
+    - `rendering/` (26)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -132,6 +132,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `two_attachment_framebuffer.cpp`
         - `uniform_buffer.cpp`
       - `brush_program_set.cpp`
+      - `brush_tip_preview_pass.cpp`
       - `composition_renderer.cpp`
       - `effect_pass.cpp`
       - `frame_cache.cpp`
@@ -142,8 +143,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `present_pass.cpp`
       - `raster_layer_runtime.cpp`
       - `raster_paint_pass.cpp`
-      - `raster_paint_targets.cpp`
-      - `...` (+0 dirs, +3 files)
+      - `...` (+0 dirs, +5 files)
     - `brush_engine/` (5)
       - `brush_preset_store.cpp`
       - `brush_runtime_resources.cpp`
@@ -400,7 +400,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (45)
+- `docs/` (46)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -434,6 +434,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
+  - `imgui_imguizmo_engine_plan.md`
   - `index.md`
   - `native_core.md`
 - `test/` (34)

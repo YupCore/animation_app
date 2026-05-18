@@ -108,6 +108,9 @@ private:
     bool  m_frameDirty      = false;
     bool m_strokeInputDirty = false;
     bool m_hasActiveProject = false;
+    EnginePointerEvent m_lastBrushPreviewEvent{};
+    bool m_hasBrushPreviewEvent = false;
+    bool m_brushPreviewDirty = false;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -117,6 +120,7 @@ private:
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
+    bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
 };
 
 } // namespace AnimationAPP

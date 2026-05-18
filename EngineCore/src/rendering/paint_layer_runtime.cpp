@@ -700,6 +700,109 @@ namespace AnimationAPP {
         return speed / (speed + SPEED_NORMALIZE_FACTOR);
     }
 
+    bool PaintLayerRuntime::buildBrushTipPreview(
+        const EnginePointerEvent& event,
+        const PaintEditSessionContext& context,
+        BrushTipPreview* out_preview)
+    {
+        (void)context;
+        if (!out_preview || m_width <= 0 || m_height <= 0) {
+            return false;
+        }
+        if (event.phase == ENGINE_POINTER_CANCEL) {
+            return false;
+        }
+
+        glm::vec2 position(event.x, event.y);
+        float pressure = event.pressure > 0.0f ? event.pressure : 1.0f;
+        glm::vec2 tilt(event.tilt_x, event.tilt_y);
+        double timestamp = event.timestamp_seconds;
+        float speed = 0.0f;
+        float strokeAngle = m_strokeState.hasSmoothedStrokeAngle
+            ? m_strokeState.smoothedStrokeAngle
+            : 0.0f;
+
+        if (m_isDrawing && !m_strokeState.currentStroke.empty()) {
+            const StrokePoint& last = m_strokeState.currentStroke.back();
+            position = last.position;
+            pressure = last.pressure;
+            tilt = last.tilt;
+            timestamp = last.timestamp;
+            if (m_strokeState.currentStroke.size() >= 2u) {
+                const StrokePoint& previous =
+                    m_strokeState.currentStroke[m_strokeState.currentStroke.size() - 2u];
+                const glm::vec2 direction = last.position - previous.position;
+                if (glm::length(direction) > 0.001f) {
+                    strokeAngle = std::atan2(direction.y, direction.x);
+                }
+                speed = normalizeSpeed(calculateSpeed(previous, last));
+            } else if (m_hasPreStrokeVelocity) {
+                const float rawSpeed = glm::length(m_preStrokeVelocity);
+                speed = normalizeSpeed(rawSpeed);
+                if (rawSpeed > 0.001f) {
+                    strokeAngle = std::atan2(m_preStrokeVelocity.y, m_preStrokeVelocity.x);
+                }
+            }
+        } else if (m_hasPreStrokeVelocity) {
+            const float rawSpeed = glm::length(m_preStrokeVelocity);
+            speed = normalizeSpeed(rawSpeed);
+            if (rawSpeed > 0.001f) {
+                strokeAngle = std::atan2(m_preStrokeVelocity.y, m_preStrokeVelocity.x);
+            }
+        }
+
+        StrokePoint source_point(
+            position,
+            pressure,
+            tilt,
+            event.orientation_radians,
+            event.tilt_radians,
+            event.input_flags,
+            timestamp);
+
+        m_strokeState.runtimeResources = &m_brushRuntimeResources;
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
+        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+
+        const BrushStampShape shape = compute_brush_stamp_shape(
+            m_brushSettings,
+            &m_strokeState,
+            position,
+            pressure,
+            speed,
+            glm::length(tilt),
+            m_strokeState.strokeTotalDistance,
+            strokeAngle,
+            &source_point,
+            false);
+
+        BrushTipPreview preview;
+        preview.visible = true;
+        preview.layer_position = shape.position;
+        preview.output_position = shape.position;
+        preview.output_size = std::max(1.0f, shape.size);
+        preview.aspect = std::max(0.05f, shape.aspect);
+        preview.rotation = shape.rotation;
+        preview.layer_index = shape.layerIndex;
+
+        if (m_brushRuntimeResources.brushTextureArray &&
+            m_brushRuntimeResources.brushTextureArray->isValid()) {
+            preview.tip_texture_array = m_brushRuntimeResources.brushTextureArray->getID();
+            preview.tip_width = m_brushRuntimeResources.brushTextureArray->getWidth();
+            preview.tip_height = m_brushRuntimeResources.brushTextureArray->getHeight();
+            preview.tip_layers = m_brushRuntimeResources.brushTextureArray->getLayerCount();
+        } else if (m_brushRuntimeResources.brushTexture &&
+                   m_brushRuntimeResources.brushTexture->isValid()) {
+            preview.tip_texture = m_brushRuntimeResources.brushTexture->getID();
+            preview.tip_width = m_brushRuntimeResources.brushTexture->getWidth();
+            preview.tip_height = m_brushRuntimeResources.brushTexture->getHeight();
+            preview.tip_layers = 1;
+        }
+
+        *out_preview = preview;
+        return true;
+    }
+
 #pragma endregion
 
     void PaintLayerRuntime::clear(float r, float g, float b, float a)

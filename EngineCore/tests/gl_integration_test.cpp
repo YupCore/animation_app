@@ -9,6 +9,7 @@
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/canvas.h"
+#include "rendering/brush_tip_preview_pass.h"
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "io/project_io.h"
@@ -198,6 +199,14 @@ std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &fbo);
     return pixel;
+}
+
+bool isDarkPixel(const std::vector<unsigned char>& pixel) {
+    return pixel.size() == 4u && pixel[0] < 64u && pixel[1] < 64u && pixel[2] < 64u;
+}
+
+bool isLightPixel(const std::vector<unsigned char>& pixel) {
+    return pixel.size() == 4u && pixel[0] > 190u && pixel[1] > 190u && pixel[2] > 190u;
 }
 
 std::vector<uint32_t> makePackedStamp(
@@ -1806,6 +1815,193 @@ TEST_F(WglOpenGLFixture, PresentPassShowsCheckerBehindTransparentOutput) {
     EXPECT_NE(left[0], right[0]);
     EXPECT_NE(left[1], right[1]);
     EXPECT_NE(left[2], right[2]);
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsBlackOverLightPixels) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_light_output",
+        32,
+        32,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.output_position = glm::vec2(16.5f, 16.5f);
+    preview.output_size = 16.0f;
+    preview.aspect = 1.0f;
+
+    ASSERT_TRUE(pass.render(output, preview));
+
+    const std::vector<unsigned char> edge =
+        readTexturePixel(output.getColorTexture()->getID(), 24, 16);
+    ASSERT_EQ(edge.size(), 4u);
+    EXPECT_TRUE(isDarkPixel(edge));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsWhiteOverDarkPixels) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_dark_output",
+        32,
+        32,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(0.0f, 0.0f, 0.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.output_position = glm::vec2(16.5f, 16.5f);
+    preview.output_size = 16.0f;
+    preview.aspect = 1.0f;
+
+    ASSERT_TRUE(pass.render(output, preview));
+
+    const std::vector<unsigned char> edge =
+        readTexturePixel(output.getColorTexture()->getID(), 24, 16);
+    ASSERT_EQ(edge.size(), 4u);
+    EXPECT_TRUE(isLightPixel(edge));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewUsesOutputPixelYWithoutVerticalFlip) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_y_output",
+        32,
+        32,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.output_position = glm::vec2(16.5f, 24.5f);
+    preview.output_size = 8.0f;
+    preview.aspect = 1.0f;
+
+    ASSERT_TRUE(pass.render(output, preview));
+
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 24)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 7)));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_thin_output",
+        32,
+        32,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.output_position = glm::vec2(16.5f, 16.5f);
+    preview.output_size = 16.0f;
+    preview.aspect = 1.0f;
+
+    ASSERT_TRUE(pass.render(output, preview));
+
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 16)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 21, 16)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 27, 16)));
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesRedChannelMask) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Texture2D tip;
+    const unsigned char pixels[] = {
+        255u, 255u, 0u, 0u,
+        255u, 255u, 0u, 0u,
+        255u, 255u, 0u, 0u,
+        255u, 255u, 0u, 0u,
+    };
+    ASSERT_TRUE(tip.create(
+        "brush_preview_r8_tip",
+        4,
+        4,
+        pixels,
+        GL_R8,
+        GL_RED,
+        GL_UNSIGNED_BYTE,
+        false));
+    tip.setParameters(GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_texture_output",
+        32,
+        32,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.output_position = glm::vec2(16.5f, 16.5f);
+    preview.output_size = 16.0f;
+    preview.aspect = 1.0f;
+    preview.tip_texture = tip.getID();
+    preview.tip_width = 4;
+    preview.tip_height = 4;
+    preview.tip_layers = 1;
+
+    ASSERT_TRUE(pass.render(output, preview));
+
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 12, 16)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 16)));
 }
 
 TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {

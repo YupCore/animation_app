@@ -74,6 +74,31 @@ void main() {
     expect(posted, isEmpty);
   });
 
+  test('brush hover forwards move without starting stroke', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(tool: ToolId.brush, engineInitialized: true);
+
+    session.handlePointerHover(
+      const PointerHoverEvent(pointer: 9, position: Offset(40, 40)),
+      context: frame,
+      postPointer: posted.add,
+    );
+    session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 9,
+        position: Offset(40, 40),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [EnginePointerEventType.move]);
+    expect(posted.single.x, 40);
+    expect(posted.single.y, 40);
+  });
+
   test('space key repeat stays handled while panning', () {
     final session = ViewportInputSession();
 

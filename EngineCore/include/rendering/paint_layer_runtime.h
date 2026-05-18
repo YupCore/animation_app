@@ -1,11 +1,13 @@
 #pragma once
 
+#include "engine_api.h"
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/typed_uniform_buffer.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "brush_engine/stroke_pipeline.h"
 #include "rendering/brush_program_set.h"
+#include "rendering/brush_tip_preview.h"
 #include "rendering/raster_paint_pass.h"
 #include "rendering/raster_paint_targets.h"
 #include <cassert>
@@ -15,6 +17,8 @@
 #include <memory>
 
 namespace AnimationAPP {
+
+struct PaintEditSessionContext;
 
 struct PaintLayerUpdateResult {
     bool painted = false;
@@ -119,6 +123,10 @@ public:
     int applyBrushSettings(const BrushSettings& settings);
     void setCanvasSampleUnderlay(const Framebuffer* underlay);
     void clearCanvasSampleUnderlay();
+    bool buildBrushTipPreview(
+        const EnginePointerEvent& event,
+        const PaintEditSessionContext& context,
+        BrushTipPreview* out_preview);
 
     // Context backup (Android)
     void backup();
