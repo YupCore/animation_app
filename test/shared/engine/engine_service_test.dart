@@ -494,4 +494,124 @@ void main() {
     expect(state.projectSettings?.height, 1024);
     expect(state.projectSettings?.durationFrames, 300);
   });
+
+  test('composition and layer commands use typed lifecycle payloads', () async {
+    final calls = <String>[];
+    final payloads = <String, Map<dynamic, dynamic>>{};
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      calls.add(call.method);
+      if (call.arguments is Map<dynamic, dynamic>) {
+        payloads[call.method] = call.arguments as Map<dynamic, dynamic>;
+      }
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+          };
+        case 'createComposition':
+          return <String, Object>{'statusCode': 0, 'compositionId': 2};
+        case 'setDefaultComposition':
+        case 'setActiveComposition':
+        case 'setActiveLayer':
+          return 0;
+        case 'createRasterLayer':
+          return <String, Object>{'statusCode': 0, 'layerId': 4};
+        case 'createCompositionLayer':
+          return <String, Object>{'statusCode': 0, 'layerId': 5};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+    final compositionId = await service.createComposition(
+      width: 320,
+      height: 180,
+      durationFrames: 120,
+    );
+    await service.setDefaultComposition(compositionId);
+    final rasterLayerId = await service.createRasterLayer(
+      compositionId: compositionId,
+      exposureMode: EngineRasterExposureMode.exactFrame,
+    );
+    final compositionLayerId = await service.createCompositionLayer(
+      compositionId: 1,
+      sourceCompositionId: compositionId,
+    );
+    await service.setActiveComposition(compositionId);
+    await service.setActiveLayer(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+    );
+
+    expect(compositionId, 2);
+    expect(rasterLayerId, 4);
+    expect(compositionLayerId, 5);
+    expect(
+      calls,
+      containsAllInOrder(<String>[
+        'init',
+        'createProject',
+        'createComposition',
+        'setDefaultComposition',
+        'createRasterLayer',
+        'createCompositionLayer',
+        'setActiveComposition',
+        'setActiveLayer',
+      ]),
+    );
+    expect(payloads['createComposition']?['width'], 320);
+    expect(payloads['createComposition']?['height'], 180);
+    expect(payloads['createComposition']?['durationFrames'], 120);
+    expect(payloads['setDefaultComposition']?['compositionId'], 2);
+    expect(payloads['createRasterLayer']?['compositionId'], 2);
+    expect(
+      payloads['createRasterLayer']?['exposureMode'],
+      EngineRasterExposureMode.exactFrame.value,
+    );
+    expect(payloads['createRasterLayer']?['sourceCompositionId'], 0);
+    expect(payloads['createCompositionLayer']?['compositionId'], 1);
+    expect(payloads['createCompositionLayer']?['sourceCompositionId'], 2);
+    expect(payloads['setActiveLayer']?['compositionId'], 2);
+    expect(payloads['setActiveLayer']?['layerId'], 4);
+  });
+
+  test('createComposition rejects invalid native response', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+          };
+        case 'createComposition':
+          return <String, Object>{'statusCode': 0};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+    await expectLater(
+      service.createComposition(width: 320, height: 180, durationFrames: 120),
+      throwsA(isA<PlatformException>()),
+    );
+  });
 }

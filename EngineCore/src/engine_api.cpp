@@ -20,6 +20,8 @@ namespace {
 
 static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size drifted");
 static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
+static_assert(sizeof(EngineCompositionCreateParams) == 40, "Composition create params wire size drifted");
+static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -206,6 +208,91 @@ EngineStatus ValidateProjectCreateParams(
         params->background_rgba[3],
     };
     return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateCompositionCreateParams(
+    const EngineCompositionCreateParams* params,
+    AnimationAPP::CompositionCreateParams* out_params,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_create_composition";
+    if (!params) {
+        SetLastError(prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineCompositionCreateParams)) {
+        SetLastError(prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1) {
+        SetLastError(prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->width == 0u || params->height == 0u) {
+        SetLastError(prefix + ": width and height must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->duration_frames == 0u) {
+        SetLastError(prefix + ": duration_frames must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_params) {
+        SetLastError(prefix + ": output params are missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    out_params->width = params->width;
+    out_params->height = params->height;
+    out_params->duration_frames = params->duration_frames;
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateLayerCreateParams(
+    const EngineLayerCreateParams* params,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_create_layer";
+    if (!params) {
+        SetLastError(prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineLayerCreateParams)) {
+        SetLastError(prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_LAYER_CREATE_PARAMS_VERSION_1) {
+        SetLastError(prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        SetLastError(prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->exposure_mode >
+        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE)) {
+        SetLastError(prefix + ": unsupported exposure_mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+AnimationAPP::RasterExposureMode ToRasterExposureMode(std::uint32_t mode) {
+    switch (mode) {
+        case ENGINE_RASTER_EXPOSURE_EXACT_FRAME:
+            return AnimationAPP::RasterExposureMode::ExactFrame;
+        case ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE:
+            return AnimationAPP::RasterExposureMode::DuplicateOnCreate;
+        case ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT:
+        default:
+            return AnimationAPP::RasterExposureMode::HoldUntilNext;
+    }
 }
 
 void WriteProjectSettingsSnapshot(
@@ -888,6 +975,178 @@ EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags)
     if (!renderer->importImageToActiveRasterLayer(path, fit_to_layer_bounds)) {
         SetLastError(
             std::string("engine_import_image: failed to import image '") + path + "'");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_create_composition(
+    void* handle,
+    const EngineCompositionCreateParams* params,
+    uint32_t* out_composition_id) {
+    if (!handle) {
+        SetLastError("engine_create_composition: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_composition_id) {
+        SetLastError("engine_create_composition: null output composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_composition_id = 0u;
+
+    AnimationAPP::CompositionCreateParams native_params;
+    const EngineStatus validation_status = ValidateCompositionCreateParams(
+        params,
+        &native_params,
+        "engine_create_composition");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->createComposition(native_params, out_composition_id)) {
+        SetLastError("engine_create_composition: renderer failed to create composition");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_default_composition(
+    void* handle,
+    uint32_t composition_id) {
+    if (!handle) {
+        SetLastError("engine_set_default_composition: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u) {
+        SetLastError("engine_set_default_composition: invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setDefaultComposition(composition_id)) {
+        SetLastError("engine_set_default_composition: renderer failed to set default composition");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_create_raster_layer(
+    void* handle,
+    const EngineLayerCreateParams* params,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_create_raster_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_layer_id) {
+        SetLastError("engine_create_raster_layer: null output layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_layer_id = 0u;
+
+    const EngineStatus validation_status = ValidateLayerCreateParams(
+        params,
+        "engine_create_raster_layer");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+    if (params->source_composition_id != 0u) {
+        SetLastError("engine_create_raster_layer: source_composition_id must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->createRasterLayer(
+            params->composition_id,
+            ToRasterExposureMode(params->exposure_mode),
+            out_layer_id)) {
+        SetLastError("engine_create_raster_layer: renderer failed to create raster layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_create_composition_layer(
+    void* handle,
+    const EngineLayerCreateParams* params,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_create_composition_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_layer_id) {
+        SetLastError("engine_create_composition_layer: null output layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_layer_id = 0u;
+
+    const EngineStatus validation_status = ValidateLayerCreateParams(
+        params,
+        "engine_create_composition_layer");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+    if (params->source_composition_id == 0u) {
+        SetLastError("engine_create_composition_layer: source_composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->createCompositionLayer(
+            params->composition_id,
+            params->source_composition_id,
+            out_layer_id)) {
+        SetLastError("engine_create_composition_layer: renderer failed to create composition layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_active_composition(
+    void* handle,
+    uint32_t composition_id) {
+    if (!handle) {
+        SetLastError("engine_set_active_composition: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u) {
+        SetLastError("engine_set_active_composition: invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setActiveComposition(composition_id)) {
+        SetLastError("engine_set_active_composition: renderer failed to set active composition");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_active_layer(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id) {
+    if (!handle) {
+        SetLastError("engine_set_active_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_set_active_layer: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setActiveLayer(composition_id, layer_id)) {
+        SetLastError("engine_set_active_layer: renderer failed to set active layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     renderer->requestFrame();

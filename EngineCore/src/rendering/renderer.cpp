@@ -981,6 +981,197 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::createComposition(
+        const CompositionCreateParams& params,
+        std::uint32_t* out_composition_id)
+    {
+        if (!m_hasActiveProject || !out_composition_id) {
+            return false;
+        }
+        Composition* composition = AnimationAPP::create_composition(
+            m_projectDocument,
+            params);
+        if (!composition) {
+            return false;
+        }
+        *out_composition_id = composition->id;
+        m_frameCache.invalidateAll();
+        return true;
+    }
+
+    bool Renderer::setDefaultComposition(std::uint32_t composition_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (m_projectDocument.default_composition_id == composition_id) {
+            return true;
+        }
+        if (!AnimationAPP::set_default_composition(
+                m_projectDocument,
+                composition_id)) {
+            return false;
+        }
+        m_frameDirty = true;
+        m_frameCache.invalidateAll();
+        return true;
+    }
+
+    bool Renderer::createRasterLayer(
+        std::uint32_t composition_id,
+        RasterExposureMode exposure_mode,
+        std::uint32_t* out_layer_id)
+    {
+        if (!m_hasActiveProject || !out_layer_id) {
+            return false;
+        }
+        Layer* layer = AnimationAPP::create_raster_layer(
+            m_projectDocument,
+            composition_id,
+            exposure_mode);
+        if (!layer) {
+            return false;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition ||
+            layer->payload_index >= composition->raster_layers.size()) {
+            return false;
+        }
+        RasterLayer& raster = composition->raster_layers[layer->payload_index];
+        const RasterLayer::RasterFrameExposure* exposure =
+            find_raster_exposure(raster, composition->active_frame);
+        if (!exposure || exposure->payload_id == kInvalidRasterPayloadId) {
+            return false;
+        }
+
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
+            !m_rasterLayerRuntimes.ensurePayloadRuntime(
+                RasterLayerRuntimeKey{
+                    composition_id,
+                    layer->id,
+                    exposure->payload_id,
+                },
+                raster.width,
+                raster.height)) {
+            return false;
+        }
+
+        *out_layer_id = layer->id;
+        m_frameCache.invalidateComposition(composition_id);
+        if (composition_id == m_projectDocument.default_composition_id ||
+            composition_id == m_projectDocument.active_composition_id) {
+            m_frameDirty = true;
+        }
+        return true;
+    }
+
+    bool Renderer::createCompositionLayer(
+        std::uint32_t parent_composition_id,
+        std::uint32_t source_composition_id,
+        std::uint32_t* out_layer_id)
+    {
+        if (!m_hasActiveProject || !out_layer_id) {
+            return false;
+        }
+        Layer* layer = AnimationAPP::create_composition_layer(
+            m_projectDocument,
+            parent_composition_id,
+            source_composition_id);
+        if (!layer) {
+            return false;
+        }
+        *out_layer_id = layer->id;
+        m_frameCache.invalidateComposition(parent_composition_id);
+        if (parent_composition_id == m_projectDocument.default_composition_id ||
+            parent_composition_id == m_projectDocument.active_composition_id) {
+            m_frameDirty = true;
+        }
+        return true;
+    }
+
+    bool Renderer::setActiveComposition(std::uint32_t composition_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        Layer* active_layer =
+            find_layer_by_id(*composition, m_projectDocument.active_layer_id);
+        if (!active_layer || active_layer->kind != LayerKind::Raster) {
+            active_layer = nullptr;
+            for (Layer& layer : composition->layers) {
+                if (layer.kind == LayerKind::Raster) {
+                    active_layer = &layer;
+                    break;
+                }
+            }
+        }
+        if (!active_layer) {
+            return false;
+        }
+        const std::uint32_t previous_composition_id =
+            m_projectDocument.active_composition_id;
+        const std::uint32_t previous_layer_id = m_projectDocument.active_layer_id;
+        m_projectDocument.active_composition_id = composition_id;
+        m_projectDocument.active_layer_id = active_layer->id;
+        if (!ensureActivePaintLayerRuntime()) {
+            m_projectDocument.active_composition_id = previous_composition_id;
+            m_projectDocument.active_layer_id = previous_layer_id;
+            return false;
+        }
+
+        m_paintEditSession.reset();
+        m_hasBrushPreviewEvent = false;
+        m_brushPreviewDirty = false;
+        m_viewportOverlay.clearBrushTipPreview();
+        m_frameDirty = true;
+        return true;
+    }
+
+    bool Renderer::setActiveLayer(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id)
+    {
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        Layer* layer = composition
+            ? find_layer_by_id(*composition, layer_id)
+            : nullptr;
+        if (!m_hasActiveProject || !composition || !layer ||
+            layer->kind != LayerKind::Raster) {
+            return false;
+        }
+
+        const std::uint32_t previous_composition_id =
+            m_projectDocument.active_composition_id;
+        const std::uint32_t previous_layer_id = m_projectDocument.active_layer_id;
+        m_projectDocument.active_composition_id = composition_id;
+        m_projectDocument.active_layer_id = layer_id;
+
+        if (!ensureActivePaintLayerRuntime()) {
+            m_projectDocument.active_composition_id = previous_composition_id;
+            m_projectDocument.active_layer_id = previous_layer_id;
+            return false;
+        }
+
+        m_paintEditSession.reset();
+        m_hasBrushPreviewEvent = false;
+        m_brushPreviewDirty = false;
+        m_viewportOverlay.clearBrushTipPreview();
+        m_frameDirty = true;
+        return true;
+    }
+
     bool Renderer::setActiveFrame(FrameTime frame)
     {
         Composition* composition = find_composition_by_id(

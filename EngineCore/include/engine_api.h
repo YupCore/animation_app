@@ -111,6 +111,14 @@ typedef struct {
 
 #define ENGINE_PROJECT_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS (1u << 0)
+#define ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
+
+typedef enum {
+    ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT = 0,
+    ENGINE_RASTER_EXPOSURE_EXACT_FRAME = 1,
+    ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE = 2,
+} EngineRasterExposureMode;
 
 typedef struct {
     uint32_t struct_size;
@@ -136,6 +144,54 @@ static inline EngineProjectCreateParams engine_project_create_params_defaults_v1
     params.background_rgba[1] = 1.0f;
     params.background_rgba[2] = 1.0f;
     params.background_rgba[3] = 1.0f;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t width;
+    uint32_t height;
+    uint32_t duration_frames;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineCompositionCreateParams;
+
+static inline EngineCompositionCreateParams engine_composition_create_params_defaults_v1(void) {
+    EngineCompositionCreateParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineCompositionCreateParams);
+    params.version = ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1;
+    params.width = 1920u;
+    params.height = 1080u;
+    params.duration_frames = 600u;
+    params.reserved0 = 0u;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t source_composition_id;
+    uint32_t exposure_mode; // EngineRasterExposureMode for raster layers.
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineLayerCreateParams;
+
+static inline EngineLayerCreateParams engine_layer_create_params_defaults_v1(void) {
+    EngineLayerCreateParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineLayerCreateParams);
+    params.version = ENGINE_LAYER_CREATE_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.source_composition_id = 0u;
+    params.exposure_mode = (uint32_t)ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT;
+    params.reserved0 = 0u;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
     return params;
 }
 
@@ -296,6 +352,12 @@ EngineStatus engine_update_project_settings(void* handle, const EngineProjectCre
 EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
 EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);
+EngineStatus engine_create_composition(void* handle, const EngineCompositionCreateParams* params, uint32_t* out_composition_id);
+EngineStatus engine_set_default_composition(void* handle, uint32_t composition_id);
+EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
+EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 

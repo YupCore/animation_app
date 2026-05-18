@@ -152,6 +152,30 @@ static bool ReadRequiredUint32(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredUint32AllowZero(const flutter::EncodableMap& map,
+                                        const char* key,
+                                        const char* context,
+                                        uint32_t* out,
+                                        std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+
+  double number = 0.0;
+  if (!ReadNumber(it->second, &number) ||
+      number < 0.0 ||
+      number > static_cast<double>((std::numeric_limits<uint32_t>::max)()) ||
+      number != static_cast<double>(static_cast<uint32_t>(number))) {
+    *error = std::string(context) + " field must be unsigned integer: " + key;
+    return false;
+  }
+
+  *out = static_cast<uint32_t>(number);
+  return true;
+}
+
 static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
                                      const char* context,
                                      EngineProjectCreateParams* out_params,
@@ -184,6 +208,51 @@ static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
       return false;
     }
     params.background_rgba[i] = static_cast<float>(component);
+  }
+
+  *out_params = params;
+  return true;
+}
+
+static bool ParseCompositionCreateParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineCompositionCreateParams* out_params,
+    std::string* error) {
+  EngineCompositionCreateParams params =
+      engine_composition_create_params_defaults_v1();
+  if (!ReadRequiredUint32(map, "width", context, &params.width, error) ||
+      !ReadRequiredUint32(map, "height", context, &params.height, error) ||
+      !ReadRequiredUint32(map, "durationFrames", context, &params.duration_frames, error)) {
+    return false;
+  }
+
+  *out_params = params;
+  return true;
+}
+
+static bool ParseLayerCreateParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineLayerCreateParams* out_params,
+    std::string* error) {
+  EngineLayerCreateParams params = engine_layer_create_params_defaults_v1();
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error)) {
+    return false;
+  }
+  if (!ReadRequiredUint32AllowZero(
+          map,
+          "sourceCompositionId",
+          context,
+          &params.source_composition_id,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "exposureMode",
+          context,
+          &params.exposure_mode,
+          error)) {
+    return false;
   }
 
   *out_params = params;
@@ -870,6 +939,236 @@ void EnginePlugin::HandleLifecycleCall(
     }
 
     result->Success(flutter::EncodableValue(LifecycleProjectResult(settings)));
+
+  } else if (name == "createComposition") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "createComposition expects a map"); return; }
+    if (!engine_) { result->Error("CREATE_COMPOSITION_FAILED", "missing engine instance"); return; }
+
+    EngineCompositionCreateParams params{};
+    std::string parse_error;
+    if (!ParseCompositionCreateParams(*args, "createComposition", &params, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t composition_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &composition_id]() {
+        status = engine_
+            ? engine_create_composition(engine_, &params, &composition_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("CREATE_COMPOSITION_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_create_composition failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "CREATE_COMPOSITION_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("compositionId"),
+         flutter::EncodableValue(static_cast<int64_t>(composition_id))},
+    }));
+
+  } else if (name == "setDefaultComposition") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setDefaultComposition expects a map"); return; }
+    if (!engine_) { result->Error("SET_DEFAULT_COMPOSITION_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setDefaultComposition", &composition_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, &status]() {
+        status = engine_
+            ? engine_set_default_composition(engine_, composition_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_DEFAULT_COMPOSITION_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_set_default_composition failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "SET_DEFAULT_COMPOSITION_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+
+  } else if (name == "createRasterLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "createRasterLayer expects a map"); return; }
+    if (!engine_) { result->Error("CREATE_RASTER_LAYER_FAILED", "missing engine instance"); return; }
+
+    EngineLayerCreateParams params{};
+    std::string parse_error;
+    if (!ParseLayerCreateParams(*args, "createRasterLayer", &params, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id]() {
+        status = engine_
+            ? engine_create_raster_layer(engine_, &params, &layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("CREATE_RASTER_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_create_raster_layer failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "CREATE_RASTER_LAYER_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
+  } else if (name == "createCompositionLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "createCompositionLayer expects a map"); return; }
+    if (!engine_) { result->Error("CREATE_COMPOSITION_LAYER_FAILED", "missing engine instance"); return; }
+
+    EngineLayerCreateParams params{};
+    std::string parse_error;
+    if (!ParseLayerCreateParams(*args, "createCompositionLayer", &params, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id]() {
+        status = engine_
+            ? engine_create_composition_layer(engine_, &params, &layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("CREATE_COMPOSITION_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_create_composition_layer failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "CREATE_COMPOSITION_LAYER_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
+  } else if (name == "setActiveComposition") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setActiveComposition expects a map"); return; }
+    if (!engine_) { result->Error("SET_ACTIVE_COMPOSITION_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setActiveComposition", &composition_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, &status]() {
+        status = engine_
+            ? engine_set_active_composition(engine_, composition_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_ACTIVE_COMPOSITION_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_set_active_composition failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "SET_ACTIVE_COMPOSITION_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+
+  } else if (name == "setActiveLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setActiveLayer expects a map"); return; }
+    if (!engine_) { result->Error("SET_ACTIVE_LAYER_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setActiveLayer", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "setActiveLayer", &layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, &status]() {
+        status = engine_
+            ? engine_set_active_layer(engine_, composition_id, layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_ACTIVE_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_set_active_layer failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "SET_ACTIVE_LAYER_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
   } else if (name == "dispose") {
     Shutdown();

@@ -98,6 +98,20 @@ public:
     bool createProject(const ProjectSettings& settings);
     const ProjectSettings& projectSettings() const;
     bool updateProjectSettings(const ProjectSettings& settings);
+    bool createComposition(
+        const CompositionCreateParams& params,
+        std::uint32_t* out_composition_id);
+    bool setDefaultComposition(std::uint32_t composition_id);
+    bool createRasterLayer(
+        std::uint32_t composition_id,
+        RasterExposureMode exposure_mode,
+        std::uint32_t* out_layer_id);
+    bool createCompositionLayer(
+        std::uint32_t parent_composition_id,
+        std::uint32_t source_composition_id,
+        std::uint32_t* out_layer_id);
+    bool setActiveComposition(std::uint32_t composition_id);
+    bool setActiveLayer(std::uint32_t composition_id, std::uint32_t layer_id);
     bool setActiveFrame(FrameTime frame);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);

@@ -41,6 +41,8 @@ TEST(EngineStatusTest, PointerEventAbiDefaultsMatchVersionedStruct) {
 
 TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_PROJECT_CREATE_PARAMS_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_LAYER_CREATE_PARAMS_VERSION_1, 1u);
 
     const EngineProjectCreateParams params =
         engine_project_create_params_defaults_v1();
@@ -50,4 +52,10 @@ TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
 
 TEST(EngineStatusTest, ImportImageFlagConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS, 1u);
+}
+
+TEST(EngineStatusTest, RasterExposureModeConstantsStayStableForBridge) {
+    EXPECT_EQ(ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT, 0);
+    EXPECT_EQ(ENGINE_RASTER_EXPOSURE_EXACT_FRAME, 1);
+    EXPECT_EQ(ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE, 2);
 }

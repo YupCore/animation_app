@@ -280,6 +280,96 @@ TEST_F(EngineCommandFixture, ViewportRenderParamsSeparateTimelineFrameFromRender
     EXPECT_EQ(next_timeline.rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 16u;
+    composition_params.height = 16u;
+    composition_params.duration_frames = 12u;
+
+    std::uint32_t detached_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(detached_composition_id, 0u);
+    EXPECT_NE(detached_composition_id, 1u);
+
+    ASSERT_EQ(
+        engine_set_default_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = detached_composition_id;
+    raster_layer_params.exposure_mode =
+        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_EXACT_FRAME);
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
+    EngineLayerCreateParams composition_layer_params =
+        engine_layer_create_params_defaults_v1();
+    composition_layer_params.composition_id = 1u;
+    composition_layer_params.source_composition_id = detached_composition_id;
+
+    std::uint32_t composition_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition_layer(
+            m_handle,
+            &composition_layer_params,
+            &composition_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(composition_layer_id, 0u);
+
+    EngineLayerCreateParams cyclic_layer_params =
+        engine_layer_create_params_defaults_v1();
+    cyclic_layer_params.composition_id = detached_composition_id;
+    cyclic_layer_params.source_composition_id = 1u;
+    std::uint32_t rejected_layer_id = 99u;
+    EXPECT_EQ(
+        engine_create_composition_layer(
+            m_handle,
+            &cyclic_layer_params,
+            &rejected_layer_id),
+        ENGINE_STATUS_ENGINE_FAILURE);
+    EXPECT_EQ(rejected_layer_id, 0u);
+
+    ASSERT_EQ(
+        engine_set_active_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_active_layer(
+            m_handle,
+            detached_composition_id,
+            raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+}
+
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_engine();
 

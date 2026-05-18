@@ -22,6 +22,15 @@ enum EngineCommandType {
   final int value;
 }
 
+enum EngineRasterExposureMode {
+  holdUntilNext(0),
+  exactFrame(1),
+  duplicateOnCreate(2);
+
+  const EngineRasterExposureMode(this.value);
+  final int value;
+}
+
 /// Response from an engine command.
 class EngineResponse {
   final int statusCode;
@@ -193,6 +202,118 @@ class EngineService extends _$EngineService {
     final returnedSettings =
         EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
     state = state.copyWith(projectSettings: () => returnedSettings);
+  }
+
+  Future<int> createComposition({
+    required int width,
+    required int height,
+    required int durationFrames,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
+      'createComposition',
+      {'width': width, 'height': height, 'durationFrames': durationFrames},
+    );
+    final status = result?['statusCode'] as int?;
+    _throwIfEngineStatusFailed('createComposition', status);
+    final id = result?['compositionId'];
+    if (id is! int) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine createComposition response missing compositionId.',
+      );
+    }
+    return id;
+  }
+
+  Future<void> setDefaultComposition(int compositionId) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('setDefaultComposition', {
+      'compositionId': compositionId,
+    });
+    _throwIfEngineStatusFailed('setDefaultComposition', status);
+  }
+
+  Future<int> createRasterLayer({
+    required int compositionId,
+    EngineRasterExposureMode exposureMode =
+        EngineRasterExposureMode.holdUntilNext,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    final result = await _lifecycle
+        .invokeMethod<Map<dynamic, dynamic>>('createRasterLayer', {
+          'compositionId': compositionId,
+          'sourceCompositionId': 0,
+          'exposureMode': exposureMode.value,
+        });
+    final status = result?['statusCode'] as int?;
+    _throwIfEngineStatusFailed('createRasterLayer', status);
+    final id = result?['layerId'];
+    if (id is! int) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine createRasterLayer response missing layerId.',
+      );
+    }
+    return id;
+  }
+
+  Future<int> createCompositionLayer({
+    required int compositionId,
+    required int sourceCompositionId,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    final result = await _lifecycle
+        .invokeMethod<Map<dynamic, dynamic>>('createCompositionLayer', {
+          'compositionId': compositionId,
+          'sourceCompositionId': sourceCompositionId,
+          'exposureMode': EngineRasterExposureMode.holdUntilNext.value,
+        });
+    final status = result?['statusCode'] as int?;
+    _throwIfEngineStatusFailed('createCompositionLayer', status);
+    final id = result?['layerId'];
+    if (id is! int) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine createCompositionLayer response missing layerId.',
+      );
+    }
+    return id;
+  }
+
+  Future<void> setActiveComposition(int compositionId) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('setActiveComposition', {
+      'compositionId': compositionId,
+    });
+    _throwIfEngineStatusFailed('setActiveComposition', status);
+  }
+
+  Future<void> setActiveLayer({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    final status = await _lifecycle.invokeMethod<int>('setActiveLayer', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+    });
+    _throwIfEngineStatusFailed('setActiveLayer', status);
   }
 
   /// Best-effort high-frequency pointer dispatch.
