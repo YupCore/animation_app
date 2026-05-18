@@ -49,6 +49,18 @@ class EnginePlugin : public flutter::Plugin {
                const std::string& assets, const std::string& docs);
   void Resize(int width, int height);
   void Shutdown();
+  int64_t CreateViewportTexture(
+      int width,
+      int height,
+      uint32_t composition_id,
+      int64_t timeline_frame,
+      uint32_t* out_viewport_id);
+  bool ResizeViewportTexture(int64_t texture_id, int width, int height);
+  bool SetViewportComposition(
+      uint32_t viewport_id,
+      uint32_t composition_id,
+      int64_t timeline_frame);
+  bool DestroyViewportTexture(int64_t texture_id);
 
   // GL context management
   bool CreateGLContext();
@@ -56,7 +68,6 @@ class EnginePlugin : public flutter::Plugin {
 
   // Render thread entry point
   void RenderLoop();
-  void AllocateBuffers(int width, int height, bool reset_presentation);
   void PostEngineTask(std::function<void()> task);
   void DrainEngineTasks();
   void DrainInputEvents();
@@ -67,12 +78,42 @@ class EnginePlugin : public flutter::Plugin {
 
   // PixelBufferTexture callback — called on Flutter raster thread
   const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
+  const FlutterDesktopPixelBuffer* CopyPixelBufferForViewport(
+      uint32_t viewport_id,
+      size_t width,
+      size_t height);
 
   // Flutter objects
   flutter::TextureRegistrar* texture_registrar_ = nullptr;
-  std::unique_ptr<flutter::TextureVariant> texture_variant_;
-  int64_t texture_id_ = -1;
-  FlutterDesktopPixelBuffer desktop_pixel_buffer_{};
+
+  struct HostTextureRecord {
+    EnginePlugin* owner = nullptr;
+    std::unique_ptr<flutter::TextureVariant> texture_variant;
+    FlutterDesktopPixelBuffer desktop_pixel_buffer{};
+    int64_t texture_id = -1;
+    uint32_t viewport_id = 0u;
+    uint32_t composition_id = 0u;
+    int64_t timeline_frame = 0;
+    int width = 0;
+    int height = 0;
+    std::vector<uint8_t> back_buf;
+    std::vector<uint8_t> pres_buf;
+    int pres_buf_readers = 0;
+    bool buf_ready = false;
+    bool dirty = true;
+    bool active = true;
+  };
+
+  void AllocateBuffers(
+      HostTextureRecord& record,
+      int width,
+      int height,
+      bool reset_presentation);
+  HostTextureRecord* FindTextureRecordByTextureIdLocked(int64_t texture_id);
+  HostTextureRecord* FindTextureRecordByViewportIdLocked(uint32_t viewport_id);
+  bool AllPresentationReadersReleasedLocked() const;
+  void BeginTextureRecordMutationLocked(std::unique_lock<std::mutex>& lock);
+  void EndTextureRecordMutationLocked();
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       lifecycle_channel_;
@@ -87,18 +128,14 @@ class EnginePlugin : public flutter::Plugin {
   // Engine
   void* engine_ = nullptr;
 
-  // Buffer dimensions (set in Init/Resize)
-  int buf_width_  = 0;
-  int buf_height_ = 0;
+  int64_t default_texture_id_ = -1;
+  std::vector<HostTextureRecord> texture_records_;
 
-  std::vector<uint8_t> back_buf_;   // back_buf_: render thread writes engine_read_pixels here.
-  std::vector<uint8_t> pres_buf_;  // pres_buf_: presentation copy served to the Flutter raster thread.
-
-  // pres_buf_readers_: count of Flutter-held pointers into pres_buf_.
-  std::mutex           buffer_mutex_; 
+  // pres_buf_readers tracks Flutter-held pointers into per-record pres_buf.
+  std::mutex           buffer_mutex_;
   std::condition_variable buffer_cv_;
-  int                  pres_buf_readers_ = 0;
-  bool                 buf_ready_ = false;
+  bool                 texture_records_rendering_ = false;
+  bool                 texture_records_mutating_ = false;
 
   // Render-thread command queue.
   std::mutex task_mutex_;
@@ -112,9 +149,6 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread control
   std::thread       render_thread_;
   std::atomic<bool> running_{false};
-  std::atomic<int>  resize_w_{0};
-  std::atomic<int>  resize_h_{0};
-  std::atomic<bool> resize_pending_{false};
   uint64_t          frame_id_ = 0;
 
   // Bridge transport metrics (Phase 0 instrumentation).
