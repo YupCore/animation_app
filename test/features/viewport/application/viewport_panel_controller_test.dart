@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -46,12 +47,99 @@ void main() {
       expect(state.activeComposition.title, 'Composition 2');
       expect(state.activeComposition.width, 1920);
       expect(state.activeComposition.height, 1080);
+      expect(state.activeComposition.nativeCompositionId, 2);
       expect(
         state.compositions.last,
         isA<ViewportComposition>().having((c) => c.id, 'id', 'comp-2'),
       );
     },
   );
+
+  test('ViewportPanelController stores texture per composition tab', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.addComposition('Composition 2');
+    notifier.setViewportTexture(
+      compositionId: 'comp-1',
+      texture: const EngineViewportTexture(
+        textureId: 10,
+        nativeViewportId: 100,
+        compositionId: 1,
+        requestedFrame: 0,
+        outputWidth: 960,
+        outputHeight: 540,
+      ),
+    );
+    notifier.setViewportTexture(
+      compositionId: 'comp-2',
+      texture: const EngineViewportTexture(
+        textureId: 11,
+        nativeViewportId: 101,
+        compositionId: 2,
+        requestedFrame: 5,
+        outputWidth: 960,
+        outputHeight: 540,
+      ),
+    );
+
+    final state = container.read(viewportPanelControllerProvider);
+    expect(state.compositions[0].viewportTexture?.textureId, 10);
+    expect(state.compositions[1].viewportTexture?.textureId, 11);
+    expect(state.compositions[1].requestedFrame, 5);
+  });
+
+  test('ViewportPanelController updates frame without changing texture id', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.setViewportTexture(
+      compositionId: 'comp-1',
+      texture: const EngineViewportTexture(
+        textureId: 10,
+        nativeViewportId: 100,
+        compositionId: 1,
+        requestedFrame: 0,
+        outputWidth: 960,
+        outputHeight: 540,
+      ),
+    );
+
+    notifier.setRequestedFrame(compositionId: 'comp-1', requestedFrame: 12);
+
+    final texture = container
+        .read(viewportPanelControllerProvider)
+        .activeComposition
+        .viewportTexture;
+    expect(texture?.textureId, 10);
+    expect(texture?.requestedFrame, 12);
+  });
+
+  test('ViewportPanelController clears destroyed viewport textures', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.setViewportTexture(
+      compositionId: 'comp-1',
+      texture: const EngineViewportTexture(
+        textureId: 10,
+        nativeViewportId: 100,
+        compositionId: 1,
+        requestedFrame: 0,
+        outputWidth: 960,
+        outputHeight: 540,
+      ),
+    );
+    notifier.clearViewportTexture(compositionId: 'comp-1', textureId: 10);
+
+    expect(
+      container
+          .read(viewportPanelControllerProvider)
+          .activeComposition
+          .viewportTexture,
+      isNull,
+    );
+  });
 
   test('ViewportPanelController resetView restores fit transform', () {
     final container = ProviderContainer.test();

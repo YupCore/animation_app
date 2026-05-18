@@ -256,6 +256,104 @@ void main() {
     );
   });
 
+  test('viewport texture commands use typed lifecycle payloads', () async {
+    final calls = <String>[];
+    final payloads = <String, Map<dynamic, dynamic>>{};
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      calls.add(call.method);
+      if (call.arguments is Map<dynamic, dynamic>) {
+        payloads[call.method] = call.arguments as Map<dynamic, dynamic>;
+      }
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createViewportTexture':
+          return <String, Object>{
+            'statusCode': 0,
+            'textureId': 8,
+            'viewportId': 42,
+          };
+        case 'resizeViewportTexture':
+        case 'setViewportComposition':
+        case 'destroyViewportTexture':
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    final texture = await service.createViewportTexture(
+      width: 320,
+      height: 180,
+      compositionId: 2,
+      requestedFrame: 12,
+    );
+    await service.resizeViewportTexture(
+      textureId: texture.textureId,
+      width: 640,
+      height: 360,
+    );
+    await service.setViewportComposition(
+      nativeViewportId: texture.nativeViewportId,
+      compositionId: 3,
+      requestedFrame: 15,
+    );
+    await service.destroyViewportTexture(texture.textureId);
+
+    expect(texture.textureId, 8);
+    expect(texture.nativeViewportId, 42);
+    expect(texture.compositionId, 2);
+    expect(texture.requestedFrame, 12);
+    expect(texture.outputWidth, 320);
+    expect(texture.outputHeight, 180);
+    expect(
+      calls,
+      containsAllInOrder(<String>[
+        'init',
+        'createViewportTexture',
+        'resizeViewportTexture',
+        'setViewportComposition',
+        'destroyViewportTexture',
+      ]),
+    );
+    expect(payloads['createViewportTexture']?['compositionId'], 2);
+    expect(payloads['createViewportTexture']?['timelineFrame'], 12);
+    expect(payloads['resizeViewportTexture']?['textureId'], 8);
+    expect(payloads['resizeViewportTexture']?['width'], 640);
+    expect(payloads['setViewportComposition']?['viewportId'], 42);
+    expect(payloads['setViewportComposition']?['compositionId'], 3);
+    expect(payloads['setViewportComposition']?['timelineFrame'], 15);
+    expect(payloads['destroyViewportTexture']?['textureId'], 8);
+  });
+
+  test('createViewportTexture rejects invalid native response', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createViewportTexture':
+          return <String, Object>{'statusCode': 0, 'textureId': 8};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await expectLater(
+      service.createViewportTexture(width: 320, height: 180, compositionId: 2),
+      throwsA(isA<PlatformException>()),
+    );
+  });
+
   test(
     'createProject sends typed payload and stores returned settings',
     () async {

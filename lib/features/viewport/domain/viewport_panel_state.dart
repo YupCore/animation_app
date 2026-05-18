@@ -1,19 +1,26 @@
 import 'dart:ui';
 
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 
 class ViewportComposition {
   const ViewportComposition({
     required this.id,
     required this.title,
+    required this.nativeCompositionId,
     required this.width,
     required this.height,
+    this.requestedFrame = 0,
+    this.viewportTexture,
   });
 
   final String id;
   final String title;
+  final int nativeCompositionId;
   final int width;
   final int height;
+  final int requestedFrame;
+  final EngineViewportTexture? viewportTexture;
 }
 
 class ViewportTransformState {
@@ -62,6 +69,7 @@ class ViewportPanelState {
       ViewportComposition(
         id: 'comp-1',
         title: 'Composition 1',
+        nativeCompositionId: 1,
         width: 1920,
         height: 1080,
       ),

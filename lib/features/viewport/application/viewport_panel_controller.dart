@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -39,12 +40,14 @@ class ViewportPanelController extends _$ViewportPanelController {
     if (trimmedTitle.isEmpty) {
       return;
     }
-    final nextId = 'comp-${state.compositions.length + 1}';
+    final nextIndex = state.compositions.length + 1;
+    final nextId = 'comp-$nextIndex';
     final nextCompositions = [
       ...state.compositions,
       ViewportComposition(
         id: nextId,
         title: trimmedTitle,
+        nativeCompositionId: nextIndex,
         width: 1920,
         height: 1080,
       ),
@@ -68,6 +71,7 @@ class ViewportPanelController extends _$ViewportPanelController {
         ViewportComposition(
           id: active.id,
           title: active.title,
+          nativeCompositionId: active.nativeCompositionId,
           width: settings.width,
           height: settings.height,
         ),
@@ -75,6 +79,115 @@ class ViewportPanelController extends _$ViewportPanelController {
       activeCompositionId: active.id,
       transform: ViewportTransformState.initial(),
     );
+  }
+
+  void setViewportTexture({
+    required String compositionId,
+    required EngineViewportTexture texture,
+  }) {
+    final compositions = [
+      for (final composition in state.compositions)
+        if (composition.id == compositionId)
+          ViewportComposition(
+            id: composition.id,
+            title: composition.title,
+            nativeCompositionId: composition.nativeCompositionId,
+            width: composition.width,
+            height: composition.height,
+            requestedFrame: texture.requestedFrame,
+            viewportTexture: texture,
+          )
+        else
+          composition,
+    ];
+    state = state.copyWith(compositions: compositions);
+  }
+
+  void updateViewportOutputSize({
+    required String compositionId,
+    required int width,
+    required int height,
+  }) {
+    final compositions = [
+      for (final composition in state.compositions)
+        if (composition.id == compositionId &&
+            composition.viewportTexture != null)
+          ViewportComposition(
+            id: composition.id,
+            title: composition.title,
+            nativeCompositionId: composition.nativeCompositionId,
+            width: composition.width,
+            height: composition.height,
+            requestedFrame: composition.requestedFrame,
+            viewportTexture: EngineViewportTexture(
+              textureId: composition.viewportTexture!.textureId,
+              nativeViewportId: composition.viewportTexture!.nativeViewportId,
+              compositionId: composition.viewportTexture!.compositionId,
+              requestedFrame: composition.viewportTexture!.requestedFrame,
+              outputWidth: width,
+              outputHeight: height,
+            ),
+          )
+        else
+          composition,
+    ];
+    state = state.copyWith(compositions: compositions);
+  }
+
+  void clearViewportTexture({
+    required String compositionId,
+    required int textureId,
+  }) {
+    final compositions = [
+      for (final composition in state.compositions)
+        if (composition.id == compositionId &&
+            composition.viewportTexture?.textureId == textureId)
+          ViewportComposition(
+            id: composition.id,
+            title: composition.title,
+            nativeCompositionId: composition.nativeCompositionId,
+            width: composition.width,
+            height: composition.height,
+            requestedFrame: composition.requestedFrame,
+          )
+        else
+          composition,
+    ];
+    state = state.copyWith(compositions: compositions);
+  }
+
+  void setRequestedFrame({
+    required String compositionId,
+    required int requestedFrame,
+  }) {
+    final frame = requestedFrame < 0 ? 0 : requestedFrame;
+    final compositions = [
+      for (final composition in state.compositions)
+        if (composition.id == compositionId &&
+            composition.requestedFrame != frame)
+          ViewportComposition(
+            id: composition.id,
+            title: composition.title,
+            nativeCompositionId: composition.nativeCompositionId,
+            width: composition.width,
+            height: composition.height,
+            requestedFrame: frame,
+            viewportTexture: composition.viewportTexture == null
+                ? null
+                : EngineViewportTexture(
+                    textureId: composition.viewportTexture!.textureId,
+                    nativeViewportId:
+                        composition.viewportTexture!.nativeViewportId,
+                    compositionId: composition.nativeCompositionId,
+                    requestedFrame: frame,
+                    outputWidth: composition.viewportTexture!.outputWidth,
+                    outputHeight: composition.viewportTexture!.outputHeight,
+                  ),
+          )
+        else
+          composition,
+    ];
+    state = state.copyWith(compositions: compositions);
   }
 
   void panBy({required Offset delta, required Size viewportSize}) {

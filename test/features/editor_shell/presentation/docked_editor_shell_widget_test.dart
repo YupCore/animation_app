@@ -9,6 +9,7 @@ import 'package:animation_app/features/right_panel/presentation/right_sidebar.da
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:docking/docking.dart';
@@ -39,7 +40,7 @@ void main() {
   test('redocking preserves editor split sizes', () {
     final layout = buildDockingLayout(
       const EditorDockState.initial(),
-      'Composition 1',
+      ViewportPanelState.initial(),
     );
 
     _expectDefaultSplitSizes(layout);
@@ -162,9 +163,7 @@ void main() {
     expect(tester.getSize(find.byType(Toolbar)).width, AppDims.toolbarWidth);
   });
 
-  testWidgets('viewport window title follows active composition', (
-    tester,
-  ) async {
+  testWidgets('viewport dock tabs show open compositions', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -182,7 +181,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Precomp A'), findsOneWidget);
-    expect(find.text('Composition 1'), findsNothing);
+    expect(find.text('Composition 1'), findsWidgets);
   });
 
   testWidgets('right dock tabs show squash labels only for active tab', (

@@ -4,6 +4,7 @@ import 'package:animation_app/features/right_panel/presentation/right_media_pane
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
@@ -28,7 +29,6 @@ class _DockPanelMeta {
     this.defaultSize,
     this.iconBuilder,
     this.groupWithRightTabs = false,
-    this.useCompositionLeading = false,
   });
 
   final EditorDockPanelId id;
@@ -38,7 +38,6 @@ class _DockPanelMeta {
   final double? defaultSize;
   final _DockPanelIconBuilder? iconBuilder;
   final bool groupWithRightTabs;
-  final bool useCompositionLeading;
 }
 
 final List<_DockPanelMeta> _dockPanels = [
@@ -49,13 +48,6 @@ final List<_DockPanelMeta> _dockPanels = [
     widgetBuilder: _buildToolsPanel,
     defaultSize: AppDims.toolbarWidth,
     iconBuilder: _toolsTabIcon,
-  ),
-  _DockPanelMeta(
-    id: EditorDockPanelId.viewport,
-    title: '',
-    windowTitleBuilder: _viewportWindowTitle,
-    widgetBuilder: _buildViewportPanel,
-    useCompositionLeading: true,
   ),
   _DockPanelMeta(
     id: EditorDockPanelId.timeline,
@@ -100,7 +92,7 @@ final Map<EditorDockPanelId, _DockPanelMeta> _dockPanelById = {
 
 DockingLayout buildDockingLayout(
   EditorDockState state,
-  String viewportWindowTitle,
+  ViewportPanelState viewportState,
 ) {
   final itemsById = <EditorDockPanelId, DockingItem>{};
   for (final panel in _dockPanels) {
@@ -109,7 +101,7 @@ DockingLayout buildDockingLayout(
     }
     itemsById[panel.id] = DockingItem(
       id: panel.id,
-      name: panel.windowTitleBuilder(viewportWindowTitle),
+      name: panel.windowTitleBuilder(''),
       widget: RepaintBoundary(child: panel.widgetBuilder()),
       size: panel.defaultSize,
     );
@@ -117,7 +109,9 @@ DockingLayout buildDockingLayout(
   _bindTabLeading(itemsById: itemsById);
 
   final tools = itemsById[EditorDockPanelId.tools];
-  final viewport = itemsById[EditorDockPanelId.viewport];
+  final viewport = state.viewportVisible
+      ? _buildViewportDockArea(viewportState)
+      : null;
   final timeline = itemsById[EditorDockPanelId.timeline];
   final rightSide = _buildRightSideTabs(itemsById: itemsById);
 
@@ -142,14 +136,38 @@ DockingLayout buildDockingLayout(
   return DockingLayout(root: root);
 }
 
+DockingArea _buildViewportDockArea(ViewportPanelState viewportState) {
+  final viewportItems = [
+    for (final composition in viewportState.compositions)
+      DockingItem(
+        id: _viewportDockItemId(composition.id),
+        name: composition.title,
+        widget: RepaintBoundary(
+          child: ViewportPanel(compositionId: composition.id),
+        ),
+        keepAlive: true,
+      ),
+  ];
+  for (final item in viewportItems) {
+    _bindCompositionTabLeading(item: item);
+  }
+  if (viewportItems.length == 1) {
+    return viewportItems.first;
+  }
+  final tabs = DockingTabs(viewportItems, id: 'composition-viewport-tabs');
+  final selectedIndex = viewportState.compositions.indexWhere(
+    (composition) => composition.id == viewportState.activeCompositionId,
+  );
+  tabs.selectedIndex = selectedIndex < 0 ? 0 : selectedIndex;
+  return tabs;
+}
+
+String _viewportDockItemId(String compositionId) => 'viewport-$compositionId';
+
 void _bindTabLeading({required Map<EditorDockPanelId, DockingItem> itemsById}) {
   for (final panel in _dockPanels) {
     final item = itemsById[panel.id];
     if (item == null) {
-      continue;
-    }
-    if (panel.useCompositionLeading) {
-      _bindCompositionTabLeading(item: item);
       continue;
     }
     final iconBuilder = panel.iconBuilder;
@@ -332,10 +350,8 @@ bool _isRightDockPanel(EditorDockPanelId panelId) =>
     _dockPanelById[panelId]?.groupWithRightTabs ?? false;
 
 String _emptyWindowTitle(String viewportWindowTitle) => '';
-String _viewportWindowTitle(String viewportWindowTitle) => viewportWindowTitle;
 
 Widget _buildToolsPanel() => const Toolbar();
-Widget _buildViewportPanel() => const ViewportPanel();
 Widget _buildTimelinePanel() => const TimelinePanel();
 Widget _buildPropertiesPanel() => const RightSidebar();
 Widget _buildMediaPanel() => const RightMediaPanel();

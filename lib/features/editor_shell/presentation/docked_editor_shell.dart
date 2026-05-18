@@ -1,6 +1,7 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_layout.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_theme.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -21,20 +22,16 @@ class DockedEditorShell extends ConsumerStatefulWidget {
 class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
   late DockingLayout _layout;
   EditorDockState? _lastDockState;
-  String? _lastViewportTitle;
+  String? _lastViewportSignature;
 
   @override
   void initState() {
     super.initState();
     final initialState = ref.read(editorDockControllerProvider);
-    final initialViewportTitle = ref.read(
-      viewportPanelControllerProvider.select(
-        (state) => state.activeComposition.title,
-      ),
-    );
+    final initialViewportState = ref.read(viewportPanelControllerProvider);
     _lastDockState = initialState;
-    _lastViewportTitle = initialViewportTitle;
-    _layout = buildDockingLayout(initialState, initialViewportTitle);
+    _lastViewportSignature = _viewportDockSignature(initialViewportState);
+    _layout = buildDockingLayout(initialState, initialViewportState);
   }
 
   @override
@@ -45,22 +42,17 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
   @override
   Widget build(BuildContext context) {
     final dockState = ref.watch(editorDockControllerProvider);
-    final viewportWindowTitle = ref.watch(
-      viewportPanelControllerProvider.select(
-        (state) => state.activeComposition.title,
-      ),
+    final viewportSignature = ref.watch(
+      viewportPanelControllerProvider.select(_viewportDockSignature),
     );
-    if (_lastDockState != dockState) {
-      _layout = buildDockingLayout(dockState, viewportWindowTitle);
+    if (_lastDockState != dockState ||
+        _lastViewportSignature != viewportSignature) {
+      _layout = buildDockingLayout(
+        dockState,
+        ref.read(viewportPanelControllerProvider),
+      );
       _lastDockState = dockState;
-      _lastViewportTitle = viewportWindowTitle;
-    } else if (_lastViewportTitle != viewportWindowTitle) {
-      final viewportItem = _layout.findDockingItem(EditorDockPanelId.viewport);
-      if (viewportItem != null && viewportItem.name != viewportWindowTitle) {
-        viewportItem.name = viewportWindowTitle;
-        _layout.rebuild();
-      }
-      _lastViewportTitle = viewportWindowTitle;
+      _lastViewportSignature = viewportSignature;
     }
 
     final colors = shadcn.ColorScheme.of(context);
@@ -109,4 +101,10 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
           .setPanelVisible(id, false);
     }
   }
+}
+
+String _viewportDockSignature(ViewportPanelState state) {
+  return state.compositions
+      .map((composition) => '${composition.id}:${composition.title}')
+      .join('|');
 }
