@@ -434,8 +434,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
-  - `imgui_imguizmo_engine_plan.md`
   - `index.md`
+  - `native_composition_viewport_completion_plan.md`
   - `native_core.md`
 - `test/` (34)
   - `features/` (26)
