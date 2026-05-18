@@ -359,6 +359,17 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> setActiveFrame({
+    required int compositionId,
+    required int frameIndex,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setActiveFrame', {
+      'compositionId': compositionId,
+      'frameIndex': frameIndex,
+    });
+  }
+
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {

@@ -35,6 +35,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       inlineRenameLayerId: keepCurrentRows ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepCurrentRows ? state.inlineRenameRequestId : 0,
+      activeFrame: keepCurrentRows ? state.activeFrame : 0,
       loading: true,
       errorMessage: () => null,
     );
@@ -65,6 +66,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: layerList.activeLayerId,
+      activeFrame: sameComposition ? state.activeFrame : 0,
       layers: layerList.layers,
       inlineRenameLayerId: keepInlineRename ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepInlineRename ? state.inlineRenameRequestId : 0,
@@ -287,6 +289,29 @@ class TimelinePanelController extends _$TimelinePanelController {
           state.layers.any((entry) => entry.id == layer.id)) {
         state = state.copyWith(
           activeLayerId: layer.id,
+          errorMessage: () => null,
+        );
+      }
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => error.toString());
+    }
+  }
+
+  Future<void> setActiveFrame(int frameIndex) async {
+    if (frameIndex < 0 || frameIndex == state.activeFrame) {
+      return;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveFrame(compositionId: compositionId, frameIndex: frameIndex);
+      if (state.activeCompositionId == compositionId) {
+        state = state.copyWith(
+          activeFrame: frameIndex,
           errorMessage: () => null,
         );
       }

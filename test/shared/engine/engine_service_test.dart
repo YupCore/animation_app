@@ -789,6 +789,7 @@ void main() {
             },
           };
         case 'setActiveLayer':
+        case 'setActiveFrame':
           return 0;
         case 'createRasterLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 4};
@@ -869,6 +870,7 @@ void main() {
       compositionId: compositionId,
       layerId: rasterLayerId,
     );
+    await service.setActiveFrame(compositionId: compositionId, frameIndex: 12);
     final layers = await service.getCompositionLayers(compositionId);
     await service.renameLayer(
       compositionId: compositionId,
@@ -909,6 +911,7 @@ void main() {
         'createCompositionLayer',
         'setActiveComposition',
         'setActiveLayer',
+        'setActiveFrame',
         'getCompositionLayers',
         'renameLayer',
         'setLayerVisible',
@@ -943,6 +946,8 @@ void main() {
     expect(payloads['createCompositionLayer']?['sourceCompositionId'], 2);
     expect(payloads['setActiveLayer']?['compositionId'], 2);
     expect(payloads['setActiveLayer']?['layerId'], 4);
+    expect(payloads['setActiveFrame']?['compositionId'], 2);
+    expect(payloads['setActiveFrame']?['frameIndex'], 12);
     expect(payloads['getCompositionLayers']?['compositionId'], 2);
     expect(payloads['renameLayer']?['compositionId'], 2);
     expect(payloads['renameLayer']?['layerId'], 4);
@@ -977,6 +982,37 @@ void main() {
           .projectSnapshot
           ?.activeCompositionId,
       2,
+    );
+  });
+
+  test('setActiveFrame rejects nonzero engine status', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+          };
+        case 'setActiveFrame':
+          return 3;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+
+    await expectLater(
+      service.setActiveFrame(compositionId: 1, frameIndex: 12),
+      throwsA(isA<PlatformException>()),
     );
   });
 

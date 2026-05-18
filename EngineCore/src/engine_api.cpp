@@ -1207,6 +1207,29 @@ EngineStatus engine_set_active_layer(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_active_frame(
+    void* handle,
+    uint32_t composition_id,
+    int64_t frame_index) {
+    if (!handle) {
+        SetLastError("engine_set_active_frame: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || frame_index < 0) {
+        SetLastError("engine_set_active_frame: invalid composition id or frame index");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setActiveFrame(
+            composition_id,
+            AnimationAPP::FrameTime{frame_index})) {
+        SetLastError("engine_set_active_frame: renderer failed to set active frame");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_composition_layers(
     void* handle,
     uint32_t composition_id,

@@ -161,6 +161,55 @@ void main() {
     },
   );
 
+  test('setActiveFrame commits native scrub and updates state', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+    );
+
+    await controller.setActiveFrame(7);
+
+    expect(fakeEngine.activeFrameCalls, [const (1, 7)]);
+    expect(container.read(timelinePanelControllerProvider).activeFrame, 7);
+    expect(
+      container.read(timelinePanelControllerProvider).errorMessage,
+      isNull,
+    );
+  });
+
+  test('setActiveFrame preserves state when native scrub fails', () async {
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      failSetActiveFrame: true,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+    );
+
+    await controller.setActiveFrame(8);
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(fakeEngine.activeFrameCalls, [const (1, 8)]);
+    expect(state.activeFrame, 0);
+    expect(state.errorMessage, contains('scrub rejected'));
+  });
+
   test('selectLayer ignores stale layer from previous active comp', () async {
     final layer = _layer(compositionId: 1, id: 12);
     final fakeEngine = _TimelineEngineService(layers: [layer]);
@@ -550,6 +599,7 @@ class _TimelineEngineService extends EngineService {
     this.initialized = true,
     this.projectReady = true,
     this.failCreateCompositionLayer = false,
+    this.failSetActiveFrame = false,
     this.projectSnapshot,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
@@ -558,12 +608,14 @@ class _TimelineEngineService extends EngineService {
   final bool initialized;
   final bool projectReady;
   final bool failCreateCompositionLayer;
+  final bool failSetActiveFrame;
   final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
   int nextLayerId = 100;
   final List<int> layerQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
+  final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
   final List<int> createRasterLayerCalls = [];
@@ -613,6 +665,17 @@ class _TimelineEngineService extends EngineService {
   }) async {
     activeLayerCalls.add((compositionId, layerId));
     activeLayerId = layerId;
+  }
+
+  @override
+  Future<void> setActiveFrame({
+    required int compositionId,
+    required int frameIndex,
+  }) async {
+    activeFrameCalls.add((compositionId, frameIndex));
+    if (failSetActiveFrame) {
+      throw StateError('scrub rejected');
+    }
   }
 
   @override

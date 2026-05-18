@@ -1313,26 +1313,20 @@ namespace AnimationAPP
         return true;
     }
 
-    bool Renderer::setActiveFrame(FrameTime frame)
+    bool Renderer::setActiveFrame(std::uint32_t composition_id, FrameTime frame)
     {
         Composition* composition = find_composition_by_id(
             m_projectDocument,
-            m_projectDocument.active_composition_id);
+            composition_id);
         if (!composition) {
             return false;
         }
         if (!composition->set_active_frame(frame)) {
             return false;
         }
-        if (composition->active_layer_id == 0u) {
+        if (composition_id == m_projectDocument.active_composition_id) {
             resetEditPreviewState();
-            requestFrame();
-            return true;
         }
-        if (!ensureActivePaintLayerRuntime()) {
-            return false;
-        }
-        resetEditPreviewState();
         requestFrame();
         return true;
     }

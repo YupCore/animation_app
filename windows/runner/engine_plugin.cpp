@@ -191,6 +191,45 @@ static bool ReadRequiredUint32AllowZero(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredInt64AllowZero(const flutter::EncodableMap& map,
+                                       const char* key,
+                                       const char* context,
+                                       int64_t* out,
+                                       std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+
+  if (const auto* number = std::get_if<int32_t>(&it->second)) {
+    if (*number >= 0) {
+      *out = static_cast<int64_t>(*number);
+      return true;
+    }
+  }
+  if (const auto* number = std::get_if<int64_t>(&it->second)) {
+    if (*number >= 0) {
+      *out = *number;
+      return true;
+    }
+  }
+  if (const auto* number = std::get_if<double>(&it->second)) {
+    if (std::isfinite(*number) &&
+        *number >= 0.0 &&
+        *number <= static_cast<double>((std::numeric_limits<int64_t>::max)()) &&
+        std::floor(*number) == *number) {
+      *out = static_cast<int64_t>(*number);
+      return true;
+    }
+  }
+
+  {
+    *error = std::string(context) + " field must be non-negative integer: " + key;
+    return false;
+  }
+}
+
 static bool ReadRequiredNonEmptyString(const flutter::EncodableMap& map,
                                        const char* key,
                                        const char* context,
@@ -1717,6 +1756,41 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "SET_ACTIVE_LAYER_FAILED",
           "engine_set_active_layer",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setActiveFrame") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setActiveFrame expects a map"); return; }
+    if (!engine_) { result->Error("SET_ACTIVE_FRAME_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    int64_t frame_index = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setActiveFrame", &composition_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "frameIndex", "setActiveFrame", &frame_index, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, frame_index, &status]() {
+        status = engine_
+            ? engine_set_active_frame(engine_, composition_id, frame_index)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_ACTIVE_FRAME_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_ACTIVE_FRAME_FAILED",
+          "engine_set_active_frame",
           status);
       return;
     }

@@ -3,6 +3,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 class TimelinePanelState {
   final int? activeCompositionId;
   final int activeLayerId;
+  final int activeFrame;
   final List<EngineLayerSnapshot> layers;
   final int inlineRenameLayerId;
   final int inlineRenameRequestId;
@@ -12,6 +13,7 @@ class TimelinePanelState {
   const TimelinePanelState({
     required this.activeCompositionId,
     required this.activeLayerId,
+    required this.activeFrame,
     required this.layers,
     required this.inlineRenameLayerId,
     required this.inlineRenameRequestId,
@@ -22,6 +24,7 @@ class TimelinePanelState {
   factory TimelinePanelState.initial() => const TimelinePanelState(
     activeCompositionId: null,
     activeLayerId: 0,
+    activeFrame: 0,
     layers: [],
     inlineRenameLayerId: 0,
     inlineRenameRequestId: 0,
@@ -32,6 +35,7 @@ class TimelinePanelState {
   TimelinePanelState copyWith({
     int? Function()? activeCompositionId,
     int? activeLayerId,
+    int? activeFrame,
     List<EngineLayerSnapshot>? layers,
     int? inlineRenameLayerId,
     int? inlineRenameRequestId,
@@ -43,6 +47,7 @@ class TimelinePanelState {
           ? activeCompositionId()
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
+      activeFrame: activeFrame ?? this.activeFrame,
       layers: layers ?? this.layers,
       inlineRenameLayerId: inlineRenameLayerId ?? this.inlineRenameLayerId,
       inlineRenameRequestId:

@@ -117,7 +117,7 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         std::uint32_t before_layer_id);
-    bool setActiveFrame(FrameTime frame);
+    bool setActiveFrame(std::uint32_t composition_id, FrameTime frame);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);
     bool importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds);

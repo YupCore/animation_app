@@ -553,6 +553,84 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
         << (engine_last_error() ? engine_last_error() : "");
 }
 
+TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    raster_layer_params.exposure_mode =
+        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_EXACT_FRAME);
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
+    const std::string before_path =
+        m_docs_path + "/before_set_active_frame.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, before_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument before;
+    ASSERT_TRUE(load_saved_project_document(before_path, &before));
+
+    const AnimationAPP::Composition* before_composition =
+        AnimationAPP::find_composition_by_id(before, 1u);
+    ASSERT_NE(before_composition, nullptr);
+    const AnimationAPP::RasterLayer* before_raster =
+        AnimationAPP::find_raster_layer_by_layer_id(
+            *before_composition,
+            raster_layer_id);
+    ASSERT_NE(before_raster, nullptr);
+    ASSERT_EQ(before_raster->exposures.size(), 1u);
+
+    std::vector<AnimationAPP::DrawingId> before_drawings;
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawing_ids(
+        *before_raster,
+        &before_drawings));
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 5), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string after_path =
+        m_docs_path + "/after_set_active_frame.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, after_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument after;
+    ASSERT_TRUE(load_saved_project_document(after_path, &after));
+
+    const AnimationAPP::Composition* after_composition =
+        AnimationAPP::find_composition_by_id(after, 1u);
+    ASSERT_NE(after_composition, nullptr);
+    EXPECT_EQ(after_composition->active_frame.frame_index, 5);
+
+    const AnimationAPP::RasterLayer* after_raster =
+        AnimationAPP::find_raster_layer_by_layer_id(
+            *after_composition,
+            raster_layer_id);
+    ASSERT_NE(after_raster, nullptr);
+    EXPECT_EQ(after_raster->exposures.size(), before_raster->exposures.size());
+
+    std::vector<AnimationAPP::DrawingId> after_drawings;
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawing_ids(
+        *after_raster,
+        &after_drawings));
+    EXPECT_EQ(after_drawings, before_drawings);
+}
+
 TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds) {
     create_engine();
 
