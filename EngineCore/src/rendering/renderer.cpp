@@ -14,6 +14,7 @@
 #include "generated/images.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -829,6 +830,66 @@ namespace AnimationAPP
         return m_projectDocument.settings;
     }
 
+    bool Renderer::getProjectSnapshot(
+        EngineProjectSnapshot* out_snapshot,
+        EngineCompositionSummary* out_compositions,
+        std::uint32_t composition_capacity) const
+    {
+        if (!m_hasActiveProject || !out_snapshot) {
+            return false;
+        }
+        if (!out_compositions && composition_capacity != 0u) {
+            return false;
+        }
+        if (out_compositions &&
+            composition_capacity < m_projectDocument.compositions.size()) {
+            return false;
+        }
+
+        EngineProjectSnapshot snapshot =
+            engine_project_snapshot_defaults_v1();
+        snapshot.default_composition_id =
+            m_projectDocument.default_composition_id;
+        snapshot.active_composition_id =
+            m_projectDocument.active_composition_id;
+        snapshot.composition_count =
+            static_cast<std::uint32_t>(m_projectDocument.compositions.size());
+        *out_snapshot = snapshot;
+
+        if (!out_compositions) {
+            return true;
+        }
+
+        for (std::size_t index = 0u;
+             index < m_projectDocument.compositions.size();
+             ++index) {
+            const Composition& composition =
+                m_projectDocument.compositions[index];
+            EngineCompositionSummary summary =
+                engine_composition_summary_defaults_v1();
+            summary.composition_id = composition.id;
+            summary.width = composition.width;
+            summary.height = composition.height;
+            summary.fps_numerator = composition.fps_num;
+            summary.fps_denominator = composition.fps_den;
+            summary.duration_frames = composition.duration_frames;
+            summary.background_rgba[0] = composition.bg_rgba[0];
+            summary.background_rgba[1] = composition.bg_rgba[1];
+            summary.background_rgba[2] = composition.bg_rgba[2];
+            summary.background_rgba[3] = composition.bg_rgba[3];
+            const std::size_t copy_size = (std::min)(
+                composition.name.size(),
+                static_cast<std::size_t>(
+                    ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY - 1u));
+            if (copy_size > 0u) {
+                std::memcpy(summary.name, composition.name.data(), copy_size);
+            }
+            summary.name[copy_size] = '\0';
+            out_compositions[index] = summary;
+        }
+        return true;
+    }
+
     bool Renderer::updateProjectSettings(const ProjectSettings& settings)
     {
         if (!m_hasActiveProject) {
@@ -1354,20 +1415,26 @@ namespace AnimationAPP
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_frame_dirty = m_frameDirty;
 
-        m_projectDocument = std::move(loaded_document);
-        m_rasterLayerRuntimes.clear();
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
-        m_frameDirty = true;
-
         const auto rollback = [&]() {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_frameDirty = previous_frame_dirty;
         };
+
+        m_projectDocument = std::move(loaded_document);
+        if (!find_default_composition(m_projectDocument)) {
+            rollback();
+            return false;
+        }
+        m_projectDocument.active_composition_id =
+            m_projectDocument.default_composition_id;
+        m_rasterLayerRuntimes.clear();
+        m_paintEditSession.reset();
+        m_hasBrushPreviewEvent = false;
+        m_brushPreviewDirty = false;
+        m_viewportOverlay.clearBrushTipPreview();
+        m_frameDirty = true;
 
         if (!import_project_runtime_payloads(
                 m_projectDocument,

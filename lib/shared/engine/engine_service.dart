@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'bridge_transport_metrics.dart';
 import 'engine_input.dart';
+import 'engine_project_snapshot.dart';
 import 'engine_project_settings.dart';
 
 part 'engine_service.g.dart';
@@ -69,19 +70,22 @@ class EngineState {
   final int textureId;
   final String? currentFilePath;
   final EngineProjectSettings? projectSettings;
+  final EngineProjectSnapshot? projectSnapshot;
 
   const EngineState({
     required this.initialized,
     required this.textureId,
     this.currentFilePath,
     this.projectSettings,
+    this.projectSnapshot,
   });
 
   const EngineState.initial()
     : initialized = false,
       textureId = -1,
       currentFilePath = null,
-      projectSettings = null;
+      projectSettings = null,
+      projectSnapshot = null;
 
   bool get projectReady => projectSettings != null;
 
@@ -90,6 +94,7 @@ class EngineState {
     int? textureId,
     String? Function()? currentFilePath,
     EngineProjectSettings? Function()? projectSettings,
+    EngineProjectSnapshot? Function()? projectSnapshot,
   }) => EngineState(
     initialized: initialized ?? this.initialized,
     textureId: textureId ?? this.textureId,
@@ -99,6 +104,9 @@ class EngineState {
     projectSettings: projectSettings != null
         ? projectSettings()
         : this.projectSettings,
+    projectSnapshot: projectSnapshot != null
+        ? projectSnapshot()
+        : this.projectSnapshot,
   );
 }
 
@@ -261,9 +269,11 @@ class EngineService extends _$EngineService {
     final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
     _throwIfEngineStatusFailed('load', status);
     final settings = EngineProjectSettings.tryReadFromLifecycleResult(result);
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
     state = state.copyWith(
       currentFilePath: () => path,
       projectSettings: settings == null ? null : () => settings,
+      projectSnapshot: snapshot == null ? null : () => snapshot,
     );
   }
 
@@ -279,9 +289,11 @@ class EngineService extends _$EngineService {
     _throwIfEngineStatusFailed('createProject', status);
     final returnedSettings =
         EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
     state = state.copyWith(
       currentFilePath: () => null,
       projectSettings: () => returnedSettings,
+      projectSnapshot: snapshot == null ? null : () => snapshot,
     );
   }
 
@@ -301,6 +313,21 @@ class EngineService extends _$EngineService {
     final returnedSettings =
         EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
     state = state.copyWith(projectSettings: () => returnedSettings);
+  }
+
+  Future<EngineProjectSnapshot> getProjectSnapshot() async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final result = await _lifecycle.invokeMethod<Object>('getProjectSnapshot');
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    _throwIfEngineStatusFailed('getProjectSnapshot', status);
+    final snapshot = EngineProjectSnapshot.readFromLifecycleResult(result);
+    state = state.copyWith(projectSnapshot: () => snapshot);
+    return snapshot;
   }
 
   Future<int> createComposition({

@@ -593,6 +593,109 @@ void main() {
     expect(state.projectSettings?.durationFrames, 300);
   });
 
+  test('createProject stores returned project snapshot', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 1,
+              'activeCompositionId': 1,
+              'compositionCount': 1,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+
+    final snapshot = container.read(engineServiceProvider).projectSnapshot;
+    expect(snapshot?.defaultCompositionId, 1);
+    expect(snapshot?.activeCompositionId, 1);
+    expect(snapshot?.compositions.single.id, 1);
+    expect(snapshot?.compositions.single.name, 'Composition 1');
+  });
+
+  test('getProjectSnapshot parses explicit lifecycle snapshot', () async {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+          };
+        case 'getProjectSnapshot':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 2,
+              'activeCompositionId': 2,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Comp Two',
+                  'width': 640,
+                  'height': 360,
+                  'fpsNumerator': 24,
+                  'fpsDenominator': 1,
+                  'durationFrames': 120,
+                  'backgroundRgba': <double>[0.1, 0.2, 0.3, 1.0],
+                },
+              ],
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+    final snapshot = await service.getProjectSnapshot();
+
+    expect(snapshot.defaultCompositionId, 2);
+    expect(snapshot.activeCompositionId, 2);
+    expect(snapshot.compositions.length, 2);
+    expect(snapshot.compositions.last.id, 2);
+    expect(snapshot.compositions.last.name, 'Comp Two');
+    expect(snapshot.compositions.last.width, 640);
+    expect(container.read(engineServiceProvider).projectSnapshot, snapshot);
+  });
+
   test('composition and layer commands use typed lifecycle payloads', () async {
     final calls = <String>[];
     final payloads = <String, Map<dynamic, dynamic>>{};

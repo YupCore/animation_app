@@ -122,6 +122,7 @@ ProjectDocument make_project_document(const ProjectSettings& settings) {
 
   Composition composition;
   composition.id = kRootCompositionId;
+  composition.name = "Composition " + std::to_string(kRootCompositionId);
   composition.width = params.width;
   composition.height = params.height;
   composition.fps_num = params.fps_num;
@@ -306,6 +307,7 @@ Composition* create_composition(
 
   Composition composition;
   composition.id = next_composition_id(document);
+  composition.name = "Composition " + std::to_string(composition.id);
   composition.width = params.width;
   composition.height = params.height;
   composition.fps_num = params.fps_num;

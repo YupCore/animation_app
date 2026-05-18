@@ -939,6 +939,56 @@ EngineStatus engine_get_project_settings(void* handle, EngineProjectCreateParams
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_get_project_snapshot(
+    void* handle,
+    EngineProjectSnapshot* out_snapshot,
+    EngineCompositionSummary* out_compositions,
+    uint32_t composition_capacity) {
+    if (!handle) {
+        SetLastError("engine_get_project_snapshot: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_snapshot) {
+        SetLastError("engine_get_project_snapshot: null output snapshot");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_snapshot->struct_size < sizeof(EngineProjectSnapshot)) {
+        SetLastError("engine_get_project_snapshot: unsupported snapshot struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_snapshot->version != ENGINE_PROJECT_SNAPSHOT_VERSION_1) {
+        SetLastError("engine_get_project_snapshot: unsupported snapshot version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!out_compositions && composition_capacity != 0u) {
+        SetLastError("engine_get_project_snapshot: composition buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    EngineProjectSnapshot count_snapshot =
+        engine_project_snapshot_defaults_v1();
+    if (!renderer->getProjectSnapshot(&count_snapshot, nullptr, 0u)) {
+        SetLastError("engine_get_project_snapshot: renderer failed to query project snapshot");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (out_compositions &&
+        composition_capacity < count_snapshot.composition_count) {
+        *out_snapshot = count_snapshot;
+        SetLastError("engine_get_project_snapshot: composition buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->getProjectSnapshot(
+            out_snapshot,
+            out_compositions,
+            composition_capacity)) {
+        SetLastError("engine_get_project_snapshot: renderer failed to write project snapshot");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_update_project_settings(void* handle, const EngineProjectCreateParams* params) {
     if (!handle) {
         SetLastError("engine_update_project_settings: null engine handle");

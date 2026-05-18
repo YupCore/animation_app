@@ -97,6 +97,10 @@ public:
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool createProject(const ProjectSettings& settings);
     const ProjectSettings& projectSettings() const;
+    bool getProjectSnapshot(
+        EngineProjectSnapshot* out_snapshot,
+        EngineCompositionSummary* out_compositions,
+        std::uint32_t composition_capacity) const;
     bool updateProjectSettings(const ProjectSettings& settings);
     bool updateCompositionSettings(
         std::uint32_t composition_id,

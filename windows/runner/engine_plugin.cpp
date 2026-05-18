@@ -378,6 +378,110 @@ static flutter::EncodableMap LifecycleProjectResult(
   };
 }
 
+static std::string BoundedCString(const char* text, std::size_t capacity) {
+  if (!text || capacity == 0u) {
+    return std::string();
+  }
+  std::size_t length = 0u;
+  while (length < capacity && text[length] != '\0') {
+    ++length;
+  }
+  return std::string(text, length);
+}
+
+static flutter::EncodableMap CompositionSummaryMap(
+    const EngineCompositionSummary& summary) {
+  flutter::EncodableList background{
+      flutter::EncodableValue(static_cast<double>(summary.background_rgba[0])),
+      flutter::EncodableValue(static_cast<double>(summary.background_rgba[1])),
+      flutter::EncodableValue(static_cast<double>(summary.background_rgba[2])),
+      flutter::EncodableValue(static_cast<double>(summary.background_rgba[3])),
+  };
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("id"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
+      {flutter::EncodableValue("name"),
+       flutter::EncodableValue(BoundedCString(
+           summary.name,
+           ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY))},
+      {flutter::EncodableValue("width"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.width))},
+      {flutter::EncodableValue("height"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.height))},
+      {flutter::EncodableValue("fpsNumerator"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.fps_numerator))},
+      {flutter::EncodableValue("fpsDenominator"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.fps_denominator))},
+      {flutter::EncodableValue("durationFrames"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.duration_frames))},
+      {flutter::EncodableValue("backgroundRgba"), flutter::EncodableValue(background)},
+  };
+}
+
+static flutter::EncodableMap ProjectSnapshotMap(
+    const EngineProjectSnapshot& snapshot,
+    const std::vector<EngineCompositionSummary>& compositions) {
+  flutter::EncodableList composition_list;
+  composition_list.reserve(compositions.size());
+  for (const EngineCompositionSummary& composition : compositions) {
+    composition_list.push_back(
+        flutter::EncodableValue(CompositionSummaryMap(composition)));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("defaultCompositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(snapshot.default_composition_id))},
+      {flutter::EncodableValue("activeCompositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(snapshot.active_composition_id))},
+      {flutter::EncodableValue("compositionCount"),
+       flutter::EncodableValue(static_cast<int64_t>(snapshot.composition_count))},
+      {flutter::EncodableValue("compositions"),
+       flutter::EncodableValue(composition_list)},
+  };
+}
+
+static EngineStatus ReadProjectSnapshotFromEngine(
+    void* engine,
+    EngineProjectSnapshot* out_snapshot,
+    std::vector<EngineCompositionSummary>* out_compositions) {
+  if (!engine || !out_snapshot || !out_compositions) {
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+  EngineStatus status =
+      engine_get_project_snapshot(engine, &snapshot, nullptr, 0u);
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  std::vector<EngineCompositionSummary> compositions(
+      snapshot.composition_count);
+  for (EngineCompositionSummary& composition : compositions) {
+    composition = engine_composition_summary_defaults_v1();
+  }
+  status = engine_get_project_snapshot(
+      engine,
+      &snapshot,
+      compositions.empty() ? nullptr : compositions.data(),
+      static_cast<uint32_t>(compositions.size()));
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  *out_snapshot = snapshot;
+  *out_compositions = std::move(compositions);
+  return ENGINE_STATUS_OK;
+}
+
+static flutter::EncodableMap LifecycleProjectResult(
+    const EngineProjectCreateParams& settings,
+    const EngineProjectSnapshot& snapshot,
+    const std::vector<EngineCompositionSummary>& compositions) {
+  flutter::EncodableMap result = LifecycleProjectResult(settings);
+  result[flutter::EncodableValue("projectSnapshot")] =
+      flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions));
+  return result;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -1413,8 +1517,10 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectCreateParams settings = engine_project_create_params_defaults_v1();
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, &params, &status, &settings]() {
+      RunEngineTaskSync([this, &params, &status, &settings, &snapshot, &compositions]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -1423,6 +1529,12 @@ void EnginePlugin::HandleLifecycleCall(
         if (status == ENGINE_STATUS_OK) {
           settings = engine_project_create_params_defaults_v1();
           status = engine_get_project_settings(engine_, &settings);
+        }
+        if (status == ENGINE_STATUS_OK) {
+          status = ReadProjectSnapshotFromEngine(
+              engine_,
+              &snapshot,
+              &compositions);
         }
       });
     } catch (const std::exception& e) {
@@ -1440,7 +1552,8 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
 
-    result->Success(flutter::EncodableValue(LifecycleProjectResult(settings)));
+    result->Success(flutter::EncodableValue(
+        LifecycleProjectResult(settings, snapshot, compositions)));
 
   } else if (name == "updateProjectSettings") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -1750,6 +1863,41 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
+  } else if (name == "getProjectSnapshot") {
+    if (!engine_) { result->Error("PROJECT_SNAPSHOT_FAILED", "missing engine instance"); return; }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    try {
+      RunEngineTaskSync([this, &status, &snapshot, &compositions]() {
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
+      });
+    } catch (const std::exception& e) {
+      result->Error("PROJECT_SNAPSHOT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_get_project_snapshot failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "PROJECT_SNAPSHOT_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+    }));
+
   } else if (name == "dispose") {
     Shutdown();
     result->Success();
@@ -1804,14 +1952,22 @@ void EnginePlugin::HandleLifecycleCall(
     }
 
     EngineProjectCreateParams settings = engine_project_create_params_defaults_v1();
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, path, &status, &settings]() {
+      RunEngineTaskSync([this, path, &status, &settings, &snapshot, &compositions]() {
         if (engine_) {
           status = engine_load(engine_, path.c_str());
           if (status == ENGINE_STATUS_OK) {
             settings = engine_project_create_params_defaults_v1();
             status = engine_get_project_settings(engine_, &settings);
+          }
+          if (status == ENGINE_STATUS_OK) {
+            status = ReadProjectSnapshotFromEngine(
+                engine_,
+                &snapshot,
+                &compositions);
           }
         } else {
           status = ENGINE_STATUS_INVALID_HANDLE;
@@ -1830,7 +1986,8 @@ void EnginePlugin::HandleLifecycleCall(
           detail.empty() ? fallback : detail);
       return;
     }
-    result->Success(flutter::EncodableValue(LifecycleProjectResult(settings)));
+    result->Success(flutter::EncodableValue(
+        LifecycleProjectResult(settings, snapshot, compositions)));
 
   } else if (name == "engineCommand") {
      

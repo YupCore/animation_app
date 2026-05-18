@@ -12,8 +12,8 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Roots
 - `EngineCore/` (222): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
-- `lib/` (107): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (46): repo guidance and generated project index
+- `lib/` (108): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `docs/` (47): repo guidance and generated project index
 - `test/` (34): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -283,7 +283,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (107)
+- `lib/` (108)
   - `features/` (70)
     - `right_panel/` (35)
       - `presentation/` (30)
@@ -356,8 +356,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (35)
-    - `engine/` (17)
+  - `shared/` (36)
+    - `engine/` (18)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -376,6 +376,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_settings_service.dart`
       - `engine_input.dart`
       - `engine_project_settings.dart`
+      - `engine_project_snapshot.dart`
       - `engine_service.dart`
     - `ui/` (12)
       - `color_picker/` (3)
@@ -400,7 +401,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icons.dart`
   - `main.dart`
   - `app.dart`
-- `docs/` (46)
+- `docs/` (47)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -436,6 +437,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_composition_viewport_completion_plan.md`
+  - `native_composition_viewport_progress.md`
   - `native_core.md`
 - `test/` (34)
   - `features/` (26)

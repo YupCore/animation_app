@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +55,54 @@ void main() {
       );
     },
   );
+
+  test('ViewportPanelController applies native project snapshot', () {
+    final container = ProviderContainer.test();
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.applyProjectSnapshot(
+      const EngineProjectSnapshot(
+        defaultCompositionId: 2,
+        activeCompositionId: 2,
+        compositions: [
+          EngineCompositionSnapshot(
+            id: 1,
+            name: 'Composition 1',
+            width: 1920,
+            height: 1080,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            durationFrames: 600,
+            backgroundR: 1.0,
+            backgroundG: 1.0,
+            backgroundB: 1.0,
+            backgroundA: 1.0,
+          ),
+          EngineCompositionSnapshot(
+            id: 2,
+            name: 'Nested Comp',
+            width: 640,
+            height: 360,
+            fpsNumerator: 24,
+            fpsDenominator: 1,
+            durationFrames: 120,
+            backgroundR: 0.0,
+            backgroundG: 0.0,
+            backgroundB: 0.0,
+            backgroundA: 1.0,
+          ),
+        ],
+      ),
+    );
+
+    final state = container.read(viewportPanelControllerProvider);
+    expect(state.compositions.length, 2);
+    expect(state.activeCompositionId, 'comp-2');
+    expect(state.activeComposition.title, 'Nested Comp');
+    expect(state.activeComposition.nativeCompositionId, 2);
+    expect(state.activeComposition.width, 640);
+    expect(state.activeComposition.height, 360);
+  });
 
   test('ViewportPanelController stores texture per composition tab', () {
     final container = ProviderContainer.test();

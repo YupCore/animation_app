@@ -511,6 +511,159 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
         << (engine_last_error() ? engine_last_error() : "");
 }
 
+TEST_F(EngineCommandFixture, ProjectSnapshotReturnsRootComposition) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 24u;
+    create_params.fps_numerator = 24u;
+    create_params.duration_frames = 48u;
+    create_params.background_rgba[0] = 0.1f;
+    create_params.background_rgba[1] = 0.2f;
+    create_params.background_rgba[2] = 0.3f;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &snapshot, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.default_composition_id, 1u);
+    EXPECT_EQ(snapshot.active_composition_id, 1u);
+    EXPECT_EQ(snapshot.composition_count, 1u);
+
+    std::vector<EngineCompositionSummary> compositions(snapshot.composition_count);
+    for (EngineCompositionSummary& composition : compositions) {
+        composition = engine_composition_summary_defaults_v1();
+    }
+    ASSERT_EQ(
+        engine_get_project_snapshot(
+            m_handle,
+            &snapshot,
+            compositions.data(),
+            static_cast<std::uint32_t>(compositions.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(compositions.size(), 1u);
+    EXPECT_EQ(compositions[0].composition_id, 1u);
+    EXPECT_EQ(std::string(compositions[0].name), "Composition 1");
+    EXPECT_EQ(compositions[0].width, 32u);
+    EXPECT_EQ(compositions[0].height, 24u);
+    EXPECT_EQ(compositions[0].fps_numerator, 24u);
+    EXPECT_EQ(compositions[0].duration_frames, 48u);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[0], 0.1f);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[1], 0.2f);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[2], 0.3f);
+}
+
+TEST_F(EngineCommandFixture, ProjectSnapshotListsDetachedCompositionAndDefault) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 16u;
+    composition_params.height = 9u;
+    composition_params.duration_frames = 12u;
+    std::uint32_t detached_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_default_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &snapshot, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.default_composition_id, detached_composition_id);
+    EXPECT_EQ(snapshot.active_composition_id, 1u);
+    ASSERT_EQ(snapshot.composition_count, 2u);
+
+    std::vector<EngineCompositionSummary> compositions(snapshot.composition_count);
+    for (EngineCompositionSummary& composition : compositions) {
+        composition = engine_composition_summary_defaults_v1();
+    }
+    ASSERT_EQ(
+        engine_get_project_snapshot(
+            m_handle,
+            &snapshot,
+            compositions.data(),
+            static_cast<std::uint32_t>(compositions.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(compositions.size(), 2u);
+    EXPECT_EQ(compositions[0].composition_id, 1u);
+    EXPECT_EQ(compositions[1].composition_id, detached_composition_id);
+    EXPECT_EQ(std::string(compositions[1].name), "Composition 2");
+    EXPECT_EQ(compositions[1].width, 16u);
+    EXPECT_EQ(compositions[1].height, 9u);
+    EXPECT_EQ(compositions[1].duration_frames, 12u);
+}
+
+TEST_F(EngineCommandFixture, LoadProjectSnapshotOpensDefaultComposition) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 16u;
+    composition_params.height = 16u;
+    composition_params.duration_frames = 12u;
+    std::uint32_t detached_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &composition_params,
+            &detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_default_composition(m_handle, detached_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path =
+        m_docs_path + "/project_snapshot_open_default.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(engine_load_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &snapshot, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.default_composition_id, detached_composition_id);
+    EXPECT_EQ(snapshot.active_composition_id, detached_composition_id);
+    EXPECT_EQ(snapshot.composition_count, 2u);
+}
+
 TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
     create_engine();
 

@@ -54,6 +54,38 @@ TEST(EngineProjectCreateTest, CompositionSettingsDefaultsProvideVersionedStructC
     EXPECT_EQ(params.reserved2, 0u);
 }
 
+TEST(EngineProjectCreateTest, ProjectSnapshotDefaultsProvideVersionedStructContract) {
+    const EngineProjectSnapshot snapshot =
+        engine_project_snapshot_defaults_v1();
+
+    EXPECT_EQ(snapshot.struct_size, sizeof(EngineProjectSnapshot));
+    EXPECT_EQ(snapshot.version, ENGINE_PROJECT_SNAPSHOT_VERSION_1);
+    EXPECT_EQ(snapshot.default_composition_id, 0u);
+    EXPECT_EQ(snapshot.active_composition_id, 0u);
+    EXPECT_EQ(snapshot.composition_count, 0u);
+    EXPECT_EQ(snapshot.reserved0, 0u);
+    EXPECT_EQ(snapshot.reserved1, 0u);
+    EXPECT_EQ(snapshot.reserved2, 0u);
+}
+
+TEST(EngineProjectCreateTest, CompositionSummaryDefaultsProvideVersionedStructContract) {
+    const EngineCompositionSummary summary =
+        engine_composition_summary_defaults_v1();
+
+    EXPECT_EQ(summary.struct_size, sizeof(EngineCompositionSummary));
+    EXPECT_EQ(summary.version, ENGINE_COMPOSITION_SUMMARY_VERSION_1);
+    EXPECT_EQ(summary.composition_id, 0u);
+    EXPECT_EQ(summary.width, 0u);
+    EXPECT_EQ(summary.height, 0u);
+    EXPECT_EQ(summary.fps_numerator, 0u);
+    EXPECT_EQ(summary.fps_denominator, 0u);
+    EXPECT_EQ(summary.duration_frames, 0u);
+    EXPECT_EQ(summary.name[0], '\0');
+    EXPECT_EQ(summary.reserved0, 0u);
+    EXPECT_EQ(summary.reserved1, 0u);
+    EXPECT_EQ(summary.reserved2, 0u);
+}
+
 TEST(EngineProjectCreateTest, LayerCreateDefaultsProvideVersionedStructContract) {
     const EngineLayerCreateParams params =
         engine_layer_create_params_defaults_v1();

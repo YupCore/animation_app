@@ -47,11 +47,18 @@ class ProjectStartupController extends _$ProjectStartupController {
     state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref.read(engineServiceProvider.notifier).createProject(settings);
-      final appliedSettings =
-          ref.read(engineServiceProvider).projectSettings ?? settings;
-      ref
-          .read(viewportPanelControllerProvider.notifier)
-          .applyProjectSettings(appliedSettings);
+      final engineState = ref.read(engineServiceProvider);
+      final snapshot = engineState.projectSnapshot;
+      if (snapshot != null) {
+        ref
+            .read(viewportPanelControllerProvider.notifier)
+            .applyProjectSnapshot(snapshot);
+      } else {
+        final appliedSettings = engineState.projectSettings ?? settings;
+        ref
+            .read(viewportPanelControllerProvider.notifier)
+            .applyProjectSettings(appliedSettings);
+      }
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,
@@ -102,11 +109,19 @@ class ProjectStartupController extends _$ProjectStartupController {
     state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref.read(engineServiceProvider.notifier).load(path);
-      final settings = ref.read(engineServiceProvider).projectSettings;
-      if (settings != null) {
+      final engineState = ref.read(engineServiceProvider);
+      final snapshot = engineState.projectSnapshot;
+      if (snapshot != null) {
         ref
             .read(viewportPanelControllerProvider.notifier)
-            .applyProjectSettings(settings);
+            .applyProjectSnapshot(snapshot);
+      } else {
+        final settings = engineState.projectSettings;
+        if (settings != null) {
+          ref
+              .read(viewportPanelControllerProvider.notifier)
+              .applyProjectSettings(settings);
+        }
       }
       state = state.copyWith(
         busy: false,

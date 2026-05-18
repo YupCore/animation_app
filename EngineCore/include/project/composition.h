@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace zpp::serializer {
@@ -40,6 +41,7 @@ struct Composition {
   friend zpp::serializer::access;
 
   std::uint32_t id = 0u;
+  std::string name;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
   std::uint32_t fps_num = 60u;
@@ -70,6 +72,7 @@ struct Composition {
   static void serialize(Archive& archive, Self& self) {
     archive(
         self.id,
+        self.name,
         self.width,
         self.height,
         self.fps_num,

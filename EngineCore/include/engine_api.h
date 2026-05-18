@@ -114,6 +114,9 @@ typedef struct {
 #define ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1 1u
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
+#define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
+#define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 
 typedef enum {
     ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT = 0,
@@ -205,6 +208,67 @@ static inline EngineCompositionCreateParams engine_composition_create_params_def
     params.reserved1 = 0u;
     params.reserved2 = 0u;
     return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t default_composition_id;
+    uint32_t active_composition_id;
+    uint32_t composition_count;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineProjectSnapshot;
+
+static inline EngineProjectSnapshot engine_project_snapshot_defaults_v1(void) {
+    EngineProjectSnapshot snapshot = {0};
+    snapshot.struct_size = (uint32_t)sizeof(EngineProjectSnapshot);
+    snapshot.version = ENGINE_PROJECT_SNAPSHOT_VERSION_1;
+    snapshot.default_composition_id = 0u;
+    snapshot.active_composition_id = 0u;
+    snapshot.composition_count = 0u;
+    snapshot.reserved0 = 0u;
+    snapshot.reserved1 = 0u;
+    snapshot.reserved2 = 0u;
+    return snapshot;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t width;
+    uint32_t height;
+    uint32_t fps_numerator;
+    uint32_t fps_denominator;
+    uint32_t duration_frames;
+    float background_rgba[4];
+    char name[ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY];
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineCompositionSummary;
+
+static inline EngineCompositionSummary engine_composition_summary_defaults_v1(void) {
+    EngineCompositionSummary summary = {0};
+    summary.struct_size = (uint32_t)sizeof(EngineCompositionSummary);
+    summary.version = ENGINE_COMPOSITION_SUMMARY_VERSION_1;
+    summary.composition_id = 0u;
+    summary.width = 0u;
+    summary.height = 0u;
+    summary.fps_numerator = 0u;
+    summary.fps_denominator = 0u;
+    summary.duration_frames = 0u;
+    summary.background_rgba[0] = 0.0f;
+    summary.background_rgba[1] = 0.0f;
+    summary.background_rgba[2] = 0.0f;
+    summary.background_rgba[3] = 0.0f;
+    summary.name[0] = '\0';
+    summary.reserved0 = 0u;
+    summary.reserved1 = 0u;
+    summary.reserved2 = 0u;
+    return summary;
 }
 
 typedef struct {
@@ -384,6 +448,7 @@ EngineStatus engine_save(void* handle, const char* path);
 EngineStatus engine_load(void* handle, const char* path);
 EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params);
 EngineStatus engine_get_project_settings(void* handle, EngineProjectCreateParams* out_params);
+EngineStatus engine_get_project_snapshot(void* handle, EngineProjectSnapshot* out_snapshot, EngineCompositionSummary* out_compositions, uint32_t composition_capacity);
 EngineStatus engine_update_project_settings(void* handle, const EngineProjectCreateParams* params);
 EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
