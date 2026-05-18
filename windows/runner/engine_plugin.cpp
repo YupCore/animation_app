@@ -707,6 +707,8 @@ void EnginePlugin::AllocateBuffers(
   record.back_buf.assign(bytes, 0);
   if (reset_presentation) {
     record.pres_buf.assign(bytes, 0);
+    record.presented_width = 0;
+    record.presented_height = 0;
     record.buf_ready = false;
   } else if (record.pres_buf.empty()) {
     record.pres_buf.assign(bytes, 0);
@@ -725,20 +727,6 @@ const EnginePlugin::HostTextureRecord* EnginePlugin::GetTextureRecordLocked() co
 bool EnginePlugin::AllPresentationReadersReleasedLocked() const {
   const HostTextureRecord* record = GetTextureRecordLocked();
   return !record || record->pres_buf_readers == 0;
-}
-
-void EnginePlugin::BeginTextureRecordMutationLocked(
-    std::unique_lock<std::mutex>& lock) {
-  buffer_cv_.wait(lock, [this] {
-    return (!texture_record_rendering_ && !texture_record_mutating_) ||
-           !running_.load();
-  });
-  texture_record_mutating_ = true;
-}
-
-void EnginePlugin::EndTextureRecordMutationLocked() {
-  texture_record_mutating_ = false;
-  buffer_cv_.notify_all();
 }
 
 void EnginePlugin::PostEngineTask(std::function<void()> task) {
@@ -1008,26 +996,25 @@ bool EnginePlugin::ResizeOutputTexture(int width, int height) {
       status = engine_
           ? engine_resize(engine_, width, height)
           : ENGINE_STATUS_INVALID_HANDLE;
+      if (status == ENGINE_STATUS_OK) {
+        std::lock_guard<std::mutex> lock(buffer_mutex_);
+        HostTextureRecord* record = GetTextureRecordLocked();
+        if (record) {
+          // Keep the old presentation buffer valid until the next rendered
+          // frame copies matching-size pixels into pres_buf.
+          AllocateBuffers(
+              *record, width, height, /*reset_presentation=*/false);
+        }
+      }
     });
   } catch (...) {
     return false;
   }
+
   if (status != ENGINE_STATUS_OK) {
     return false;
   }
 
-  {
-    std::unique_lock<std::mutex> lock(buffer_mutex_);
-    BeginTextureRecordMutationLocked(lock);
-    buffer_cv_.wait(lock, [this] {
-      return AllPresentationReadersReleasedLocked();
-    });
-    HostTextureRecord* record = GetTextureRecordLocked();
-    if (record) {
-      AllocateBuffers(*record, width, height, /*reset_presentation=*/false);
-    }
-    EndTextureRecordMutationLocked();
-  }
   task_cv_.notify_one();
   return true;
 }
@@ -1084,9 +1071,6 @@ void EnginePlugin::RenderLoop() {
     int64_t texture_to_mark = -1;
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
-      buffer_cv_.wait(lock, [this] {
-        return !texture_record_mutating_ || !running_.load();
-      });
       if (!running_.load()) {
         break;
       }
@@ -1135,6 +1119,8 @@ void EnginePlugin::RenderLoop() {
                       .count()),
               std::memory_order_relaxed);
           buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
+          record->presented_width = record->width;
+          record->presented_height = record->height;
           record->buf_ready = true;
           record->dirty = false;
           texture_to_mark = record->texture_id;
@@ -1172,19 +1158,22 @@ const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBuffer(
     size_t /*width*/,
     size_t /*height*/) {
   std::lock_guard<std::mutex> lock(buffer_mutex_);
-  if (texture_record_mutating_) {
-    return nullptr;
-  }
-
   HostTextureRecord* record = GetTextureRecordLocked();
-  if (!record || !record->active || !record->buf_ready || record->pres_buf.empty()) {
+  if (!record ||
+      !record->active ||
+      !record->buf_ready ||
+      record->pres_buf.empty() ||
+      record->presented_width <= 0 ||
+      record->presented_height <= 0) {
     return nullptr;
   }
 
   ++record->pres_buf_readers;
   record->desktop_pixel_buffer.buffer = record->pres_buf.data();
-  record->desktop_pixel_buffer.width  = static_cast<size_t>(record->width);
-  record->desktop_pixel_buffer.height = static_cast<size_t>(record->height);
+  record->desktop_pixel_buffer.width =
+      static_cast<size_t>(record->presented_width);
+  record->desktop_pixel_buffer.height =
+      static_cast<size_t>(record->presented_height);
   record->desktop_pixel_buffer.release_callback = [](void* release_context) {
     auto* record = static_cast<HostTextureRecord*>(release_context);
     EnginePlugin* plugin = record->owner;
@@ -1512,6 +1501,55 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "RENAME_COMPOSITION_FAILED",
           "engine_rename_composition",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+    }));
+
+  } else if (name == "deleteComposition") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "deleteComposition expects a map"); return; }
+    if (!engine_) { result->Error("DELETE_COMPOSITION_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "deleteComposition", &composition_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    try {
+      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_delete_composition(engine_, composition_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
+      });
+    } catch (const std::exception& e) {
+      result->Error("DELETE_COMPOSITION_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "DELETE_COMPOSITION_FAILED",
+          "engine_delete_composition",
           status);
       return;
     }

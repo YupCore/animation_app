@@ -980,6 +980,74 @@ void main() {
     );
   });
 
+  test('deleteComposition sends typed payload and updates snapshot', () async {
+    Map<dynamic, dynamic>? deletePayload;
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'settings': const EngineProjectSettings.defaults()
+                .toMethodChannelPayload(),
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 1,
+              'activeCompositionId': 2,
+              'compositionCount': 2,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Nested',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
+        case 'deleteComposition':
+          deletePayload = call.arguments as Map<dynamic, dynamic>;
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 1,
+              'activeCompositionId': 1,
+              'compositionCount': 1,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineProjectSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineProjectSettings.defaults());
+    await service.deleteComposition(2);
+
+    expect(deletePayload?['compositionId'], 2);
+    final snapshot = container.read(engineServiceProvider).projectSnapshot;
+    expect(snapshot?.activeCompositionId, 1);
+    expect(snapshot?.compositions.map((composition) => composition.id), [1]);
+  });
+
   test(
     'getCompositionLayers parses valid lists and rejects malformed responses',
     () async {

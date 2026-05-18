@@ -122,6 +122,16 @@ class EditorProjectSessionController {
     await _engine.setDefaultComposition(compositionId);
   }
 
+  Future<void> deleteComposition(int compositionId) async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (!_hasComposition(snapshot, compositionId) ||
+        snapshot!.defaultCompositionId == compositionId) {
+      return;
+    }
+    await _engine.deleteComposition(compositionId);
+    await applyProjectSnapshot(await _currentSnapshot('deleteComposition'));
+  }
+
   Future<void> applyProjectSnapshot(
     EngineProjectSnapshot snapshot, {
     bool refreshLayers = true,

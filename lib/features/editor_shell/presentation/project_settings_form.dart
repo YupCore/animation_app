@@ -135,6 +135,7 @@ class ProjectSettingsForm extends StatefulWidget {
     this.enabled = true,
     this.showPresets = false,
     this.showProjectName = false,
+    this.popoverRegionGroupId,
     super.key,
   });
 
@@ -147,6 +148,7 @@ class ProjectSettingsForm extends StatefulWidget {
   final bool enabled;
   final bool showPresets;
   final bool showProjectName;
+  final Object? popoverRegionGroupId;
   final Future<void> Function(
     EngineProjectSettings settings,
     String projectName,
@@ -258,6 +260,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
                   onFpsSelected: _setQuickFps,
                   onBackgroundChanging: _setBackgroundColor,
                   onBackgroundChanged: _setBackgroundColor,
+                  popoverRegionGroupId: widget.popoverRegionGroupId,
                 ),
         ),
         if (errorMessage != null)
@@ -341,6 +344,9 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
   }
 
   void _setBackgroundColor(ColorDerivative color) {
+    if (!mounted) {
+      return;
+    }
     setState(() {
       _backgroundColor = color;
       _selectedPresetId = _customPresetId;
@@ -630,6 +636,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
     required this.onFpsSelected,
     required this.onBackgroundChanging,
     required this.onBackgroundChanged,
+    required this.popoverRegionGroupId,
   });
 
   final TextEditingController projectNameController;
@@ -644,6 +651,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
   final ValueChanged<int> onFpsSelected;
   final ValueChanged<ColorDerivative> onBackgroundChanging;
   final ValueChanged<ColorDerivative> onBackgroundChanged;
+  final Object? popoverRegionGroupId;
 
   @override
   Widget build(BuildContext context) {
@@ -745,6 +753,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
             color: backgroundColor,
             onChanging: onBackgroundChanging,
             onChanged: onBackgroundChanged,
+            regionGroupId: popoverRegionGroupId,
           ),
         ),
       ],
@@ -880,11 +889,13 @@ class _ProjectBackgroundPicker extends StatefulWidget {
     required this.color,
     required this.onChanging,
     required this.onChanged,
+    this.regionGroupId,
   });
 
   final ColorDerivative color;
   final ValueChanged<ColorDerivative> onChanging;
   final ValueChanged<ColorDerivative> onChanged;
+  final Object? regionGroupId;
 
   @override
   State<_ProjectBackgroundPicker> createState() =>
@@ -892,7 +903,7 @@ class _ProjectBackgroundPicker extends StatefulWidget {
 }
 
 class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
-  static const String _regionGroupId = 'project-background-picker';
+  final Object _pickerRegionGroupId = Object();
 
   final GlobalKey<OverlayHandlerStateMixin> _pickerOverlayKey =
       GlobalKey<OverlayHandlerStateMixin>(
@@ -924,14 +935,19 @@ class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
       widthConstraint: PopoverConstraint.intrinsic,
       heightConstraint: PopoverConstraint.flexible,
       modal: false,
-      regionGroupId: _regionGroupId,
+      regionGroupId: _pickerRegionGroupId,
       handler: OverlayHandler.popover,
       builder: (context) {
-        return ColorPickerPanel(
+        final parentRegionGroupId = widget.regionGroupId;
+        final panel = ColorPickerPanel(
           value: widget.color,
           onChanging: widget.onChanging,
           onChanged: widget.onChanged,
         );
+        if (parentRegionGroupId == null) {
+          return panel;
+        }
+        return TapRegion(groupId: parentRegionGroupId, child: panel);
       },
     );
 
@@ -947,10 +963,15 @@ class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
 
   @override
   Widget build(BuildContext context) {
-    return TapRegion(
-      groupId: _regionGroupId,
+    final preview = TapRegion(
+      groupId: _pickerRegionGroupId,
       child: _ColorPreview(color: widget.color, onTap: _openColorPicker),
     );
+    final parentRegionGroupId = widget.regionGroupId;
+    if (parentRegionGroupId == null) {
+      return preview;
+    }
+    return TapRegion(groupId: parentRegionGroupId, child: preview);
   }
 }
 

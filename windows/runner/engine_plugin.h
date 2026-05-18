@@ -78,6 +78,8 @@ class EnginePlugin : public flutter::Plugin {
     int64_t texture_id = -1;
     int width = 0;
     int height = 0;
+    int presented_width = 0;
+    int presented_height = 0;
     std::vector<uint8_t> back_buf;
     std::vector<uint8_t> pres_buf;
     int pres_buf_readers = 0;
@@ -94,8 +96,6 @@ class EnginePlugin : public flutter::Plugin {
   HostTextureRecord* GetTextureRecordLocked();
   const HostTextureRecord* GetTextureRecordLocked() const;
   bool AllPresentationReadersReleasedLocked() const;
-  void BeginTextureRecordMutationLocked(std::unique_lock<std::mutex>& lock);
-  void EndTextureRecordMutationLocked();
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       lifecycle_channel_;
@@ -117,7 +117,6 @@ class EnginePlugin : public flutter::Plugin {
   std::mutex           buffer_mutex_;
   std::condition_variable buffer_cv_;
   bool                 texture_record_rendering_ = false;
-  bool                 texture_record_mutating_ = false;
 
   // Render-thread command queue.
   std::mutex task_mutex_;

@@ -92,6 +92,7 @@ public:
         const CompositionCreateParams& params,
         std::uint32_t* out_composition_id);
     bool renameComposition(std::uint32_t composition_id, const std::string& name);
+    bool deleteComposition(std::uint32_t composition_id);
     bool setDefaultComposition(std::uint32_t composition_id);
     bool createRasterLayer(
         std::uint32_t composition_id,

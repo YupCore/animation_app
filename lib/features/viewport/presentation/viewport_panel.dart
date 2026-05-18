@@ -28,6 +28,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   final ViewportInputSession _inputSession = ViewportInputSession();
   int? _lastOutputWidth;
   int? _lastOutputHeight;
+  int? _pendingOutputWidth;
+  int? _pendingOutputHeight;
+  bool _outputResizeInFlight = false;
 
   Future<void> _ensureEngineInitialized(int width, int height) async {
     if (width <= 0 || height <= 0) {
@@ -55,18 +58,43 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         !ref.read(engineServiceProvider).initialized) {
       return;
     }
-    if (_lastOutputWidth == width && _lastOutputHeight == height) {
+    _pendingOutputWidth = width;
+    _pendingOutputHeight = height;
+    if (_outputResizeInFlight) {
       return;
     }
+
+    _outputResizeInFlight = true;
     try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .resizeOutput(width, height);
-      _lastOutputWidth = width;
-      _lastOutputHeight = height;
-    } catch (_) {
-      _lastOutputWidth = null;
-      _lastOutputHeight = null;
+      while (mounted) {
+        final nextWidth = _pendingOutputWidth;
+        final nextHeight = _pendingOutputHeight;
+        if (nextWidth == null || nextHeight == null) {
+          break;
+        }
+        _pendingOutputWidth = null;
+        _pendingOutputHeight = null;
+
+        if (_lastOutputWidth == nextWidth && _lastOutputHeight == nextHeight) {
+          continue;
+        }
+
+        try {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .resizeOutput(nextWidth, nextHeight);
+          _lastOutputWidth = nextWidth;
+          _lastOutputHeight = nextHeight;
+        } catch (_) {
+          _lastOutputWidth = null;
+          _lastOutputHeight = null;
+          if (_pendingOutputWidth == null || _pendingOutputHeight == null) {
+            break;
+          }
+        }
+      }
+    } finally {
+      _outputResizeInFlight = false;
     }
   }
 

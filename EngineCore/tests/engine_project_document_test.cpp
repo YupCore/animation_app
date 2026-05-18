@@ -217,6 +217,39 @@ TEST(EngineProjectDocumentTest, CompositionLayerRejectsCycles) {
             nullptr);
 }
 
+TEST(EngineProjectDocumentTest, DeleteCompositionRejectsDefaultAndRemovesReferences) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::CompositionCreateParams params;
+  params.width = 320u;
+  params.height = 240u;
+  params.duration_frames = 12u;
+  AnimationAPP::Composition* child =
+      AnimationAPP::create_composition(document, params);
+  ASSERT_NE(child, nullptr);
+
+  const std::uint32_t root_id = document.default_composition_id;
+  const std::uint32_t child_id = child->id;
+  ASSERT_NE(AnimationAPP::create_composition_layer(
+                document,
+                root_id,
+                child_id),
+            nullptr);
+  document.active_composition_id = child_id;
+
+  EXPECT_FALSE(AnimationAPP::delete_composition(document, root_id));
+  ASSERT_TRUE(AnimationAPP::delete_composition(document, child_id));
+
+  EXPECT_EQ(document.active_composition_id, root_id);
+  EXPECT_EQ(document.default_composition_id, root_id);
+  EXPECT_EQ(AnimationAPP::find_composition_by_id(document, child_id), nullptr);
+  AnimationAPP::Composition* root =
+      AnimationAPP::find_composition_by_id(document, root_id);
+  ASSERT_NE(root, nullptr);
+  EXPECT_TRUE(root->layers.empty());
+  EXPECT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
+}
+
 TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

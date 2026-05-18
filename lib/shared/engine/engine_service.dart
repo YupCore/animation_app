@@ -305,6 +305,14 @@ class EngineService extends _$EngineService {
     _applyProjectSnapshotFromResult(result);
   }
 
+  Future<void> deleteComposition(int compositionId) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('deleteComposition', {
+      'compositionId': compositionId,
+    });
+    _applyProjectSnapshotFromResult(result);
+  }
+
   Future<int> createRasterLayer({
     required int compositionId,
     EngineRasterExposureMode exposureMode =

@@ -1023,6 +1023,39 @@ namespace AnimationAPP
             name);
     }
 
+    bool Renderer::deleteComposition(std::uint32_t composition_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+
+        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        PaintEditSession previous_edit_session = std::move(m_paintEditSession);
+        const bool previous_frame_dirty = m_frameDirty;
+
+        if (!AnimationAPP::delete_composition(m_projectDocument, composition_id)) {
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            return false;
+        }
+
+        RasterLayerRuntimeTable updated_runtimes;
+        if (!updated_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+            return false;
+        }
+
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        resetEditPreviewState();
+        m_frameCache.invalidateAll();
+        requestFrame();
+        return true;
+    }
+
     bool Renderer::createRasterLayer(
         std::uint32_t composition_id,
         RasterExposureMode exposure_mode,

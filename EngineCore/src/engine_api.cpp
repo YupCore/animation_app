@@ -1046,6 +1046,27 @@ EngineStatus engine_rename_composition(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_delete_composition(
+    void* handle,
+    uint32_t composition_id) {
+    if (!handle) {
+        SetLastError("engine_delete_composition: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u) {
+        SetLastError("engine_delete_composition: invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->deleteComposition(composition_id)) {
+        SetLastError("engine_delete_composition: renderer failed to delete composition");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_set_default_composition(
     void* handle,
     uint32_t composition_id) {

@@ -7,6 +7,7 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
+import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,6 +298,56 @@ void main() {
     expect(find.text('Root Paint'), findsOneWidget);
   });
 
+  testWidgets('context menu deletes non-root composition only', (
+    WidgetTester tester,
+  ) async {
+    final deleteCalls = <EngineDeleteCompositionCall>[];
+    await _pumpMediaPanel(
+      tester,
+      snapshot: _twoCompositionSnapshot(),
+      deleteCompositionCalls: deleteCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-composition-row-1')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+
+    final rootDelete = tester.widget<shadcn.MenuButton>(
+      find.ancestor(
+        of: find.text('Delete'),
+        matching: find.byType(shadcn.MenuButton),
+      ),
+    );
+    expect(rootDelete.enabled, isFalse);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-composition-row-2')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    final nestedDelete = tester.widget<shadcn.MenuButton>(
+      find.ancestor(
+        of: find.text('Delete'),
+        matching: find.byType(shadcn.MenuButton),
+      ),
+    );
+    expect(nestedDelete.enabled, isTrue);
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(deleteCalls, hasLength(1));
+    expect(deleteCalls.single.compositionId, 2);
+    expect(find.text('Nested Comp'), findsNothing);
+    expect(find.text('Root Comp'), findsOneWidget);
+  });
+
   testWidgets('row context menu opens composition settings', (
     WidgetTester tester,
   ) async {
@@ -330,6 +381,77 @@ void main() {
     expect(updateCalls.single.settings.width, 1280);
     expect(updateCalls.single.settings.durationFrames, 240);
   });
+
+  testWidgets(
+    'composition settings stays open while editing background color',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final updateCalls = <EngineUpdateCompositionSettingsCall>[];
+      await _pumpMediaPanel(
+        tester,
+        snapshot: _twoCompositionSnapshot(),
+        updateCompositionSettingsCalls: updateCalls,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('media-composition-row-2')),
+        buttons: kSecondaryMouseButton,
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Composition Settings...'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('project-background-color-swatch')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(
+        find.byKey(const ValueKey('media-composition-settings-2')),
+        findsOneWidget,
+      );
+      expect(find.byType(ColorPickerPanel), findsOneWidget);
+
+      final alphaInput = find.descendant(
+        of: find.byKey(const Key('color-input-a')),
+        matching: find.byType(shadcn.TextField),
+      );
+      await tester.tap(alphaInput);
+      await tester.pump();
+      await tester.enterText(alphaInput, '128');
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('media-composition-settings-2')),
+        findsOneWidget,
+      );
+      expect(find.byType(ColorPickerPanel), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('project-width-field')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(
+        find.byKey(const ValueKey('media-composition-settings-2')),
+        findsOneWidget,
+      );
+      expect(find.byType(ColorPickerPanel), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
+      await tester.pumpAndSettle();
+
+      expect(updateCalls, hasLength(1));
+      expect(
+        updateCalls.single.settings.backgroundA,
+        closeTo(128 / 255.0, 0.001),
+      );
+    },
+  );
 
   testWidgets(
     'empty media area context menu creates composition without opening or rooting it',
@@ -475,6 +597,7 @@ Future<void> _pumpMediaPanel(
   List<EngineRenameCompositionCall>? renameCompositionCalls,
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
   List<EngineSetDefaultCompositionCall>? defaultCompositionCalls,
+  List<EngineDeleteCompositionCall>? deleteCompositionCalls,
   List<EngineCreateCompositionCall>? createCompositionCalls,
   List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
 }) async {
@@ -486,6 +609,7 @@ Future<void> _pumpMediaPanel(
         renameCompositionCalls: renameCompositionCalls,
         activeCompositionCalls: activeCompositionCalls,
         defaultCompositionCalls: defaultCompositionCalls,
+        deleteCompositionCalls: deleteCompositionCalls,
         createCompositionCalls: createCompositionCalls,
         updateCompositionSettingsCalls: updateCompositionSettingsCalls,
       ),

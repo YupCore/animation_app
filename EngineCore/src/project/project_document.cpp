@@ -361,6 +361,55 @@ bool rename_composition(
   return true;
 }
 
+bool delete_composition(
+    ProjectDocument& document,
+    std::uint32_t composition_id) {
+  if (composition_id == 0u ||
+      composition_id == document.default_composition_id ||
+      document.compositions.size() <= 1u) {
+    return false;
+  }
+
+  auto composition_it = std::find_if(
+      document.compositions.begin(),
+      document.compositions.end(),
+      [composition_id](const Composition& composition) {
+        return composition.id == composition_id;
+      });
+  if (composition_it == document.compositions.end()) {
+    return false;
+  }
+
+  document.compositions.erase(composition_it);
+  if (document.active_composition_id == composition_id) {
+    document.active_composition_id = document.default_composition_id;
+  }
+
+  for (Composition& composition : document.compositions) {
+    const std::size_t old_size = composition.layers.size();
+    composition.layers.erase(
+        std::remove_if(
+            composition.layers.begin(),
+            composition.layers.end(),
+            [composition_id](const Layer& layer) {
+              return layer.kind == LayerKind::Composition &&
+                     layer.source_composition_id == composition_id;
+            }),
+        composition.layers.end());
+    if (composition.layers.size() == old_size) {
+      continue;
+    }
+    if (composition.active_layer_id != 0u &&
+        !find_layer_by_id(composition, composition.active_layer_id)) {
+      composition.active_layer_id = 0u;
+    }
+    ++composition.render_revision;
+    ++composition.structure_revision;
+  }
+
+  return true;
+}
+
 bool rename_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

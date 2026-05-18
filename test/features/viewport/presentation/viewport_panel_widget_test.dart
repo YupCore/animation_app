@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -151,6 +153,60 @@ void main() {
     );
     expect(resizeCalls.last.width, 1920);
     expect(resizeCalls.last.height, 1080);
+  });
+
+  testWidgets('viewport output resize coalesces while resize is in flight', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final resizeCalls = <EngineResizeCall>[];
+    Completer<void>? resizeGate;
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          resizeCalls: resizeCalls,
+          onResizeOutput: () {
+            final gate = resizeGate;
+            return gate == null ? Future<void>.value() : gate.future;
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+    resizeCalls.clear();
+
+    final viewportSize = tester.getSize(find.byType(ViewportPanel));
+    final anchor = Offset(viewportSize.width * 0.5, viewportSize.height * 0.5);
+    resizeGate = Completer<void>();
+
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .zoomAt(anchor: anchor, viewportSize: viewportSize, zoomFactor: 0.5);
+    await tester.pump();
+    expect(resizeCalls, hasLength(1));
+
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .zoomAt(anchor: anchor, viewportSize: viewportSize, zoomFactor: 1000.0);
+    await tester.pump();
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .zoomAt(anchor: anchor, viewportSize: viewportSize, zoomFactor: 0.01);
+    await tester.pump();
+    expect(resizeCalls, hasLength(1));
+
+    resizeGate.complete();
+    resizeGate = null;
+    await tester.pumpAndSettle();
+
+    expect(resizeCalls, hasLength(2));
+    expect(resizeCalls.last.width, lessThan(1920));
+    expect(resizeCalls.last.height, lessThan(1080));
   });
 
   testWidgets('dropping non-root composition into viewport creates layer', (

@@ -26,8 +26,15 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
+    final keepCurrentRows =
+        state.activeCompositionId == compositionId &&
+        state.layers.every((layer) => layer.compositionId == compositionId);
     state = state.copyWith(
       activeCompositionId: () => compositionId,
+      activeLayerId: keepCurrentRows ? state.activeLayerId : 0,
+      layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
+      inlineRenameLayerId: keepCurrentRows ? state.inlineRenameLayerId : 0,
+      inlineRenameRequestId: keepCurrentRows ? state.inlineRenameRequestId : 0,
       loading: true,
       errorMessage: () => null,
     );
@@ -49,7 +56,10 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   void applyActiveCompositionLayers(EngineCompositionLayerList layerList) {
+    final sameComposition =
+        state.activeCompositionId == layerList.compositionId;
     final keepInlineRename =
+        sameComposition &&
         state.inlineRenameLayerId != 0 &&
         layerList.layers.any((layer) => layer.id == state.inlineRenameLayerId);
     state = state.copyWith(
@@ -188,7 +198,10 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> deleteLayer(EngineLayerSnapshot layer) async {
-    final compositionId = state.activeCompositionId ?? layer.compositionId;
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -218,6 +231,10 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
 
     final movingLayer = layers[oldIndex];
+    final compositionId = _activeCompositionIdForLayer(movingLayer);
+    if (compositionId == null) {
+      return;
+    }
     final remaining = [
       for (final layer in layers)
         if (layer.id != layerId) layer,
@@ -228,8 +245,6 @@ class TimelinePanelController extends _$TimelinePanelController {
     final beforeLayerId = insertionIndex >= remaining.length
         ? 0
         : remaining[insertionIndex].id;
-    final compositionId =
-        state.activeCompositionId ?? movingLayer.compositionId;
 
     try {
       await ref
@@ -260,7 +275,10 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> selectLayer(EngineLayerSnapshot layer) async {
-    final compositionId = state.activeCompositionId ?? layer.compositionId;
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -278,7 +296,10 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> toggleLayerVisibility(EngineLayerSnapshot layer) async {
-    final compositionId = state.activeCompositionId ?? layer.compositionId;
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -307,5 +328,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     state = TimelinePanelState.initial();
+  }
+
+  int? _activeCompositionIdForLayer(EngineLayerSnapshot layer) {
+    final compositionId = state.activeCompositionId;
+    if (compositionId != null && compositionId != layer.compositionId) {
+      return null;
+    }
+    return compositionId ?? layer.compositionId;
   }
 }

@@ -76,6 +76,9 @@ bool rename_composition(
     ProjectDocument& document,
     std::uint32_t composition_id,
     const std::string& name);
+bool delete_composition(
+    ProjectDocument& document,
+    std::uint32_t composition_id);
 bool rename_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

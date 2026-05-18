@@ -27,8 +27,10 @@ Override readyEngineServiceOverride({
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
   List<EngineRenameCompositionCall>? renameCompositionCalls,
   List<EngineSetDefaultCompositionCall>? defaultCompositionCalls,
+  List<EngineDeleteCompositionCall>? deleteCompositionCalls,
   List<EngineCreateCompositionCall>? createCompositionCalls,
   List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
+  Future<void> Function()? onResizeOutput,
 }) {
   return engineServiceProvider.overrideWith(
     () => _HarnessEngineService(
@@ -49,8 +51,10 @@ Override readyEngineServiceOverride({
       activeCompositionCalls: activeCompositionCalls,
       renameCompositionCalls: renameCompositionCalls,
       defaultCompositionCalls: defaultCompositionCalls,
+      deleteCompositionCalls: deleteCompositionCalls,
       createCompositionCalls: createCompositionCalls,
       updateCompositionSettingsCalls: updateCompositionSettingsCalls,
+      onResizeOutput: onResizeOutput,
     ),
   );
 }
@@ -161,6 +165,12 @@ class EngineSetDefaultCompositionCall {
   final int compositionId;
 }
 
+class EngineDeleteCompositionCall {
+  const EngineDeleteCompositionCall({required this.compositionId});
+
+  final int compositionId;
+}
+
 class EngineCreateCompositionCall {
   const EngineCreateCompositionCall({
     required this.width,
@@ -203,8 +213,10 @@ Future<void> pumpAnimationApp(
   List<EngineSetActiveCompositionCall>? activeCompositionCalls,
   List<EngineRenameCompositionCall>? renameCompositionCalls,
   List<EngineSetDefaultCompositionCall>? defaultCompositionCalls,
+  List<EngineDeleteCompositionCall>? deleteCompositionCalls,
   List<EngineCreateCompositionCall>? createCompositionCalls,
   List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
+  Future<void> Function()? onResizeOutput,
 }) async {
   final Widget root = container == null
       ? ProviderScope(
@@ -227,8 +239,10 @@ Future<void> pumpAnimationApp(
               activeCompositionCalls: activeCompositionCalls,
               renameCompositionCalls: renameCompositionCalls,
               defaultCompositionCalls: defaultCompositionCalls,
+              deleteCompositionCalls: deleteCompositionCalls,
               createCompositionCalls: createCompositionCalls,
               updateCompositionSettingsCalls: updateCompositionSettingsCalls,
+              onResizeOutput: onResizeOutput,
             ),
           ],
           child: const AnimationApp(),
@@ -261,8 +275,10 @@ class _HarnessEngineService extends EngineService {
     required this.activeCompositionCalls,
     required this.renameCompositionCalls,
     required this.defaultCompositionCalls,
+    required this.deleteCompositionCalls,
     required this.createCompositionCalls,
     required this.updateCompositionSettingsCalls,
+    required this.onResizeOutput,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
        projectSnapshotOverride = projectSnapshot,
        activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id,
@@ -289,9 +305,11 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetActiveCompositionCall>? activeCompositionCalls;
   final List<EngineRenameCompositionCall>? renameCompositionCalls;
   final List<EngineSetDefaultCompositionCall>? defaultCompositionCalls;
+  final List<EngineDeleteCompositionCall>? deleteCompositionCalls;
   final List<EngineCreateCompositionCall>? createCompositionCalls;
   final List<EngineUpdateCompositionSettingsCall>?
   updateCompositionSettingsCalls;
+  final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
   int activeLayerId;
   int nextLayerId;
@@ -321,6 +339,7 @@ class _HarnessEngineService extends EngineService {
     resizeCalls?.add(
       EngineResizeCall(width: width, height: height, init: false),
     );
+    await onResizeOutput?.call();
   }
 
   @override
@@ -385,6 +404,35 @@ class _HarnessEngineService extends EngineService {
     state = state.copyWith(
       projectSnapshot: () =>
           _copyProjectSnapshot(snapshot, defaultCompositionId: compositionId),
+    );
+  }
+
+  @override
+  Future<void> deleteComposition(int compositionId) async {
+    deleteCompositionCalls?.add(
+      EngineDeleteCompositionCall(compositionId: compositionId),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null ||
+        snapshot.defaultCompositionId == compositionId ||
+        !snapshot.compositions.any(
+          (composition) => composition.id == compositionId,
+        )) {
+      return;
+    }
+    final nextActiveCompositionId =
+        snapshot.activeCompositionId == compositionId
+        ? snapshot.defaultCompositionId
+        : snapshot.activeCompositionId;
+    state = state.copyWith(
+      projectSnapshot: () => _copyProjectSnapshot(
+        snapshot,
+        activeCompositionId: nextActiveCompositionId,
+        compositions: [
+          for (final composition in snapshot.compositions)
+            if (composition.id != compositionId) composition,
+        ],
+      ),
     );
   }
 

@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+const _compositionSettingsRegionGroupId = 'media-composition-settings';
+
 class RightMediaPanel extends ConsumerWidget {
   const RightMediaPanel({super.key});
 
@@ -219,6 +221,19 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
               : null,
           child: const Text('Set As Render Root'),
         ),
+        MenuButton(
+          enabled: !widget.isDefault,
+          onPressed: !widget.isDefault
+              ? (context) {
+                  unawaited(
+                    ref
+                        .read(mediaPanelControllerProvider)
+                        .deleteComposition(widget.composition.id),
+                  );
+                }
+              : null,
+          child: const Text('Delete'),
+        ),
       ],
       child: row,
     );
@@ -337,6 +352,7 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
         widthConstraint: PopoverConstraint.intrinsic,
         heightConstraint: PopoverConstraint.flexible,
         modal: false,
+        regionGroupId: _compositionSettingsRegionGroupId,
         handler: OverlayHandler.popover,
         builder: (context) {
           return _CompositionSettingsPopover(composition: composition);
@@ -417,6 +433,7 @@ class _CompositionSettingsPopoverState
           submitLabel: 'Apply Settings',
           cancelLabel: 'Close',
           showPresets: true,
+          popoverRegionGroupId: _compositionSettingsRegionGroupId,
           busy: _busy,
           enabled: true,
           errorMessage: _errorMessage,

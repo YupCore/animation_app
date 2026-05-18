@@ -99,6 +99,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
     final layers = ref.watch(
       timelinePanelControllerProvider.select((state) => state.layers),
     );
+    final visualLayers = _visualLayerStack(layers);
     final widths = _TimelineLayerColumnWidths(
       visibility: _visibilityWidth,
       sound: _soundWidth,
@@ -167,25 +168,44 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                             children: [
                               for (
                                 var index = 0;
-                                index < layers.length;
+                                index < visualLayers.length;
                                 index += 1
                               ) ...[
                                 _TimelineLayerDropTarget(
-                                  targetIndex: index,
+                                  key: ValueKey(
+                                    'timeline-layer-drop-target-${visualLayers[index].compositionId}-${visualLayers[index].id}',
+                                  ),
+                                  targetIndex:
+                                      _nativeInsertionIndexForVisualDrop(
+                                        index,
+                                        layers.length,
+                                      ),
                                   child: _TimelineLayerTableRow(
-                                    layer: layers[index],
+                                    key: ValueKey(
+                                      'timeline-layer-table-row-${visualLayers[index].compositionId}-${visualLayers[index].id}',
+                                    ),
+                                    layer: visualLayers[index],
+                                    displayOrder: index + 1,
                                     widths: widths,
                                     tableWidth: tableWidth,
                                   ),
                                 ),
-                                if (index != layers.length - 1)
+                                if (index != visualLayers.length - 1)
                                   _TimelineLayerDropSlot(
-                                    targetIndex: index + 1,
+                                    targetIndex:
+                                        _nativeInsertionIndexForVisualDrop(
+                                          index + 1,
+                                          layers.length,
+                                        ),
                                   ),
                               ],
                               _TimelineLayerDropSlot(
-                                targetIndex: layers.length,
+                                targetIndex: _nativeInsertionIndexForVisualDrop(
+                                  visualLayers.length,
+                                  layers.length,
+                                ),
                               ),
+                              const Expanded(child: _TimelineEmptyLayerArea()),
                             ],
                           ),
                         ),
@@ -332,27 +352,29 @@ class _TimelineEmptyLayerArea extends ConsumerWidget {
     final canCreate = engineReady && hasActiveComposition;
     return ContextMenu(
       enabled: canCreate,
-      items: [
-        MenuButton(
-          enabled: canCreate,
-          onPressed: canCreate
-              ? (context) {
-                  unawaited(
-                    ref
-                        .read(timelinePanelControllerProvider.notifier)
-                        .createRasterLayerAndEditName(),
-                  );
-                }
-              : null,
-          child: const Text('New Layer'),
-        ),
-      ],
+      items: [_newLayerMenuButton(ref, enabled: canCreate)],
       child: const SizedBox(
         key: ValueKey('timeline-empty-layer-area'),
         width: double.infinity,
       ),
     );
   }
+}
+
+MenuButton _newLayerMenuButton(WidgetRef ref, {required bool enabled}) {
+  return MenuButton(
+    enabled: enabled,
+    onPressed: enabled
+        ? (context) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .createRasterLayerAndEditName(),
+            );
+          }
+        : null,
+    child: const Text('New Layer'),
+  );
 }
 
 class _TimelineCompositionDropTarget extends ConsumerStatefulWidget {
@@ -417,11 +439,14 @@ class _TimelineCompositionDropTargetState
 class _TimelineLayerTableRow extends ConsumerStatefulWidget {
   const _TimelineLayerTableRow({
     required this.layer,
+    required this.displayOrder,
     required this.widths,
     required this.tableWidth,
+    super.key,
   });
 
   final EngineLayerSnapshot layer;
+  final int displayOrder;
   final _TimelineLayerColumnWidths widths;
   final double tableWidth;
 
@@ -452,6 +477,16 @@ class _TimelineLayerTableRowState
   @override
   void didUpdateWidget(covariant _TimelineLayerTableRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.layer.id != widget.layer.id ||
+        oldWidget.layer.compositionId != widget.layer.compositionId) {
+      _editingName = false;
+      _committingName = false;
+      _lastInlineRenameRequestId = 0;
+      _lastNamePointerDownAt = null;
+      _nameController.text = widget.layer.name;
+      _nameFocusNode.unfocus();
+      return;
+    }
     if (!_editingName && oldWidget.layer.name != widget.layer.name) {
       _nameController.text = widget.layer.name;
     }
@@ -527,6 +562,7 @@ class _TimelineLayerTableRowState
 
     return ContextMenu(
       items: [
+        _newLayerMenuButton(ref, enabled: true),
         MenuButton(
           onPressed: (context) => _startInlineRename(),
           child: const Text('Rename'),
@@ -596,7 +632,7 @@ class _TimelineLayerTableRowState
             key: ValueKey('timeline-layer-cell-order-${widget.layer.id}'),
             width: widths.order,
             child: Text(
-              '${widget.layer.order + 1}',
+              '${widget.displayOrder}',
               textAlign: TextAlign.center,
             ).xSmall.foreground,
           ),
@@ -868,6 +904,7 @@ class _TimelineLayerDropTarget extends ConsumerStatefulWidget {
   const _TimelineLayerDropTarget({
     required this.targetIndex,
     required this.child,
+    super.key,
   });
 
   final int targetIndex;
@@ -999,6 +1036,14 @@ bool _canDropLayerAtIndex(
   }
   final boundedTargetIndex = targetIndex.clamp(0, layers.length);
   return boundedTargetIndex != oldIndex && boundedTargetIndex != oldIndex + 1;
+}
+
+List<EngineLayerSnapshot> _visualLayerStack(List<EngineLayerSnapshot> layers) {
+  return layers.reversed.toList(growable: false);
+}
+
+int _nativeInsertionIndexForVisualDrop(int visualIndex, int layerCount) {
+  return (layerCount - visualIndex).clamp(0, layerCount);
 }
 
 String _layerKindLabel(EngineLayerKind kind) {

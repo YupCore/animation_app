@@ -50,4 +50,10 @@ class MediaPanelController {
         .read(editorProjectSessionControllerProvider)
         .setDefaultComposition(compositionId);
   }
+
+  Future<void> deleteComposition(int compositionId) async {
+    await _ref
+        .read(editorProjectSessionControllerProvider)
+        .deleteComposition(compositionId);
+  }
 }

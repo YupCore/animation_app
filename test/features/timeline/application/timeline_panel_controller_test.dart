@@ -61,6 +61,81 @@ void main() {
   );
 
   test(
+    'refreshActiveCompositionLayers clears stale rows while switching comp',
+    () async {
+      final layers = [
+        _layer(compositionId: 1, id: 10),
+        _layer(compositionId: 2, id: 20),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: layers);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 10,
+          layers: [layers[0]],
+        ),
+      );
+      container
+          .read(viewportPanelControllerProvider.notifier)
+          .applyProjectSnapshot(
+            _twoCompositionSnapshot(activeCompositionId: 2),
+          );
+
+      final refresh = controller.refreshActiveCompositionLayers();
+      var state = container.read(timelinePanelControllerProvider);
+      expect(state.activeCompositionId, 2);
+      expect(state.activeLayerId, 0);
+      expect(state.layers, isEmpty);
+      expect(state.inlineRenameLayerId, 0);
+      expect(state.loading, isTrue);
+
+      await refresh;
+
+      state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.layerQueries, [2]);
+      expect(state.loading, isFalse);
+      expect(state.layers, [layers[1]]);
+    },
+  );
+
+  test(
+    'applyActiveCompositionLayers clears inline rename across comps',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: []);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+
+      await controller.createRasterLayerAndEditName();
+      expect(
+        container.read(timelinePanelControllerProvider).inlineRenameLayerId,
+        100,
+      );
+
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 2,
+          activeLayerId: 100,
+          layers: [_layer(compositionId: 2, id: 100)],
+        ),
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.inlineRenameLayerId, 0);
+      expect(state.inlineRenameRequestId, 0);
+    },
+  );
+
+  test(
     'selectLayer calls native setActiveLayer and updates active id',
     () async {
       final layer = _layer(id: 12);
@@ -85,6 +160,34 @@ void main() {
       expect(container.read(timelinePanelControllerProvider).activeLayerId, 12);
     },
   );
+
+  test('selectLayer ignores stale layer from previous active comp', () async {
+    final layer = _layer(compositionId: 1, id: 12);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 2,
+        activeLayerId: 0,
+        layers: const <EngineLayerSnapshot>[],
+      ),
+    );
+
+    await controller.selectLayer(layer);
+
+    expect(fakeEngine.activeLayerCalls, isEmpty);
+    expect(container.read(timelinePanelControllerProvider).activeLayerId, 0);
+  });
 
   test(
     'toggleLayerVisibility commits native command then refreshes row',
@@ -405,12 +508,13 @@ void main() {
 }
 
 EngineLayerSnapshot _layer({
+  int compositionId = 1,
   required int id,
   bool visible = true,
   int order = 0,
 }) {
   return EngineLayerSnapshot(
-    compositionId: 1,
+    compositionId: compositionId,
     id: id,
     order: order,
     kind: EngineLayerKind.raster,
@@ -487,10 +591,18 @@ class _TimelineEngineService extends EngineService {
     int compositionId,
   ) async {
     layerQueries.add(compositionId);
+    final compositionLayers = [
+      for (final layer in layers)
+        if (layer.compositionId == compositionId) layer,
+    ];
+    final localActiveLayerId =
+        compositionLayers.any((layer) => layer.id == activeLayerId)
+        ? activeLayerId
+        : 0;
     return EngineCompositionLayerList(
       compositionId: compositionId,
-      activeLayerId: activeLayerId,
-      layers: layers,
+      activeLayerId: localActiveLayerId,
+      layers: compositionLayers,
     );
   }
 
@@ -632,11 +744,11 @@ List<EngineLayerSnapshot> _normalizeOrders(List<EngineLayerSnapshot> layers) {
   ];
 }
 
-EngineProjectSnapshot _twoCompositionSnapshot() {
-  return const EngineProjectSnapshot(
+EngineProjectSnapshot _twoCompositionSnapshot({int activeCompositionId = 1}) {
+  return EngineProjectSnapshot(
     defaultCompositionId: 1,
-    activeCompositionId: 1,
-    compositions: [
+    activeCompositionId: activeCompositionId,
+    compositions: const [
       EngineCompositionSnapshot(
         id: 1,
         name: 'Root Comp',

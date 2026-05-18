@@ -41,6 +41,40 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('timeline displays top render layer first', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Bottom Paint', order: 0),
+        _layer(id: 22, name: 'Top Paint', order: 1),
+      ],
+    );
+
+    final topRow = find.byKey(const ValueKey('timeline-layer-row-22'));
+    final bottomRow = find.byKey(const ValueKey('timeline-layer-row-21'));
+    expect(
+      tester.getTopLeft(topRow).dy,
+      lessThan(tester.getTopLeft(bottomRow).dy),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-cell-order-22')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-cell-order-21')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('table header and row cells align', (WidgetTester tester) async {
     await pumpAnimationApp(
       tester,
@@ -170,6 +204,34 @@ void main() {
       find.byKey(const ValueKey('timeline-layer-row-100')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('RMB layer tail area still creates layer when rows exist', (
+    WidgetTester tester,
+  ) async {
+    final createCalls = <EngineCreateRasterLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21', order: 0),
+        _layer(id: 22, name: 'Paint 22', order: 1),
+      ],
+      createRasterLayerCalls: createCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-empty-layer-area')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Layer'));
+    await tester.pumpAndSettle();
+
+    expect(createCalls, hasLength(1));
+    expect(createCalls.single.compositionId, 1);
+    expect(find.byKey(const ValueKey('timeline-layer-row-23')), findsOneWidget);
   });
 
   testWidgets('new row enters inline rename and commit calls renameLayer', (
@@ -349,8 +411,8 @@ void main() {
     );
 
     final row = find.byKey(const ValueKey('timeline-layer-row-21'));
-    final dropSlot = find.byKey(const ValueKey('timeline-layer-drop-slot-2'));
-    final delta = tester.getCenter(dropSlot) - tester.getCenter(row);
+    final dropTarget = find.byKey(const ValueKey('timeline-layer-row-22'));
+    final delta = tester.getCenter(dropTarget) - tester.getCenter(row);
     await tester.drag(row, delta);
     await tester.pumpAndSettle();
 
@@ -359,13 +421,89 @@ void main() {
     expect(moveCalls.single.layerId, 21);
     expect(moveCalls.single.beforeLayerId, 0);
     expect(
-      tester.getTopLeft(find.byKey(const ValueKey('timeline-layer-row-22'))).dy,
+      tester.getTopLeft(find.byKey(const ValueKey('timeline-layer-row-21'))).dy,
       lessThan(
         tester
-            .getTopLeft(find.byKey(const ValueKey('timeline-layer-row-21')))
+            .getTopLeft(find.byKey(const ValueKey('timeline-layer-row-22')))
             .dy,
       ),
     );
+  });
+
+  testWidgets('inline rename stays attached to layer after reorder refresh', (
+    WidgetTester tester,
+  ) async {
+    final renameCalls = <EngineRenameLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [
+            _layer(id: 21, name: 'Raster 1', order: 0),
+            _layer(
+              id: 22,
+              name: 'Composition 2',
+              order: 1,
+              kind: EngineLayerKind.composition,
+              sourceCompositionId: 2,
+            ),
+          ],
+          renameLayerCalls: renameCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-row-22')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('timeline-layer-name-input-22'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, 'Nested Comp');
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 22,
+            layers: [
+              _layer(
+                id: 22,
+                name: 'Composition 2',
+                order: 0,
+                kind: EngineLayerKind.composition,
+                sourceCompositionId: 2,
+              ),
+              _layer(id: 21, name: 'Raster 1', order: 1),
+            ],
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-input-22')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-input-21')),
+      findsNothing,
+    );
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(renameCalls, hasLength(1));
+    expect(renameCalls.single.layerId, 22);
+    expect(renameCalls.single.name, 'Nested Comp');
   });
 
   testWidgets('timeline query errors are visible in the panel', (
@@ -535,16 +673,18 @@ EngineLayerSnapshot _layer({
   required int id,
   required String name,
   int order = 0,
+  EngineLayerKind kind = EngineLayerKind.raster,
+  int sourceCompositionId = 0,
 }) {
   return EngineLayerSnapshot(
     compositionId: 1,
     id: id,
     order: order,
-    kind: EngineLayerKind.raster,
+    kind: kind,
     name: name,
     visible: true,
     locked: false,
     fxCount: 0,
-    sourceCompositionId: 0,
+    sourceCompositionId: sourceCompositionId,
   );
 }
