@@ -92,6 +92,33 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateCentersSmallerRasterPayloa
   EXPECT_NEAR(state.composition_to_layer[2][1], -8.0f, 1e-4f);
 }
 
+TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
+  AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
+  composition.width = 64u;
+  composition.height = 32u;
+  AnimationAPP::RasterLayer& raster = composition.raster_layers[0];
+  raster.width = 32u;
+  raster.height = 16u;
+
+  AnimationAPP::LayerRect rect;
+  ASSERT_TRUE(AnimationAPP::build_layer_rect(
+      composition.layers[0],
+      composition,
+      0u,
+      &rect));
+
+  EXPECT_NEAR(rect.top_left.x, 16.0f, 1e-4f);
+  EXPECT_NEAR(rect.top_left.y, 8.0f, 1e-4f);
+  EXPECT_NEAR(rect.top_right.x, 48.0f, 1e-4f);
+  EXPECT_NEAR(rect.top_right.y, 8.0f, 1e-4f);
+  EXPECT_NEAR(rect.bottom_right.x, 48.0f, 1e-4f);
+  EXPECT_NEAR(rect.bottom_right.y, 24.0f, 1e-4f);
+  EXPECT_NEAR(rect.bottom_left.x, 16.0f, 1e-4f);
+  EXPECT_NEAR(rect.bottom_left.y, 24.0f, 1e-4f);
+  EXPECT_NEAR(rect.center.x, 32.0f, 1e-4f);
+  EXPECT_NEAR(rect.center.y, 16.0f, 1e-4f);
+}
+
 TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsSingularTransform) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];

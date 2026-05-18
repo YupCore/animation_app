@@ -93,6 +93,12 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   EXPECT_EQ(raster.layer_id, layer->id);
   EXPECT_EQ(raster.width, composition->width);
   EXPECT_EQ(raster.height, composition->height);
+  EXPECT_FLOAT_EQ(
+      layer->transform.anchor[0],
+      static_cast<float>(raster.width) * 0.5f);
+  EXPECT_FLOAT_EQ(
+      layer->transform.anchor[1],
+      static_cast<float>(raster.height) * 0.5f);
 }
 
 TEST(EngineProjectDocumentTest, FindHelpersReturnNullForMissingIds) {

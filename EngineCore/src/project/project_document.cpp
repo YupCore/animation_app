@@ -38,6 +38,9 @@ ProjectDocument make_default_project_document() {
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(document.settings.duration_frames);
   layer.payload_index = 0u;
+  layer.transform.anchor = {
+      static_cast<float>(composition.width) * 0.5f,
+      static_cast<float>(composition.height) * 0.5f};
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;

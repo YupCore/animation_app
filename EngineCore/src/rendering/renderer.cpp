@@ -471,6 +471,9 @@ namespace AnimationAPP
             }
             raster.width = settings.width;
             raster.height = settings.height;
+            layer.transform.anchor = {
+                static_cast<float>(raster.width) * 0.5f,
+                static_cast<float>(raster.height) * 0.5f};
             raster.exposures.clear();
             raster.exposures.push_back({0, layer.payload_index});
         }
