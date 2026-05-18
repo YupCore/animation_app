@@ -5256,7 +5256,7 @@ TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     EXPECT_EQ(pixels[index + 3u], 255u);
 }
 
-TEST_F(WglOpenGLFixture, ProjectResizeInputMissesOutsideActiveRasterLayer) {
+TEST_F(WglOpenGLFixture, ProjectSettingsUpdateDoesNotChangeActiveRasterInputBounds) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
     }
@@ -5295,7 +5295,7 @@ TEST_F(WglOpenGLFixture, ProjectResizeInputMissesOutsideActiveRasterLayer) {
     ASSERT_TRUE(renderer.updateProjectSettings(settings));
 
     AnimationAPP::BrushSettings brush;
-    brush.name = "Project Resize Input Brush";
+    brush.name = "Project Settings Input Brush";
     brush.type = AnimationAPP::BrushType::Standard;
     brush.blendMode = AnimationAPP::BlendMode::Normal;
     brush.size = AnimationAPP::ParameterSettings(
@@ -5348,7 +5348,7 @@ TEST_F(WglOpenGLFixture, ProjectResizeInputMissesOutsideActiveRasterLayer) {
     const std::array<std::uint8_t, 4> missed_edge = pixel_at(28, 16);
     EXPECT_LT(missed_edge[3], 8u);
 
-    pointer.x = 32.0f;
+    pointer.x = 16.0f;
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
     ASSERT_TRUE(renderer.handlePointer(pointer));
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);

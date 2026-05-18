@@ -732,7 +732,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
     const std::size_t render_depth = recursion_stack.size() - 1u;
 
-    const auto& bg = document.settings.bg_rgba;
+    const auto& bg = composition.bg_rgba;
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] CompositionRenderer::render composition=%u size=%ux%u layers=%zu raster_payloads=%zu output_fbo=%u output_size=%dx%d bg=(%.3f,%.3f,%.3f,%.3f)",

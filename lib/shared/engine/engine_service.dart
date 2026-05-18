@@ -330,6 +330,25 @@ class EngineService extends _$EngineService {
     return id;
   }
 
+  Future<void> updateCompositionSettings({
+    required int compositionId,
+    required EngineProjectSettings settings,
+  }) async {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+    final payload = settings.toMethodChannelPayload()
+      ..['compositionId'] = compositionId;
+    final status = await _lifecycle.invokeMethod<int>(
+      'updateCompositionSettings',
+      payload,
+    );
+    _throwIfEngineStatusFailed('updateCompositionSettings', status);
+  }
+
   Future<void> setDefaultComposition(int compositionId) async {
     if (!state.initialized) {
       throw StateError('Engine is not initialized.');

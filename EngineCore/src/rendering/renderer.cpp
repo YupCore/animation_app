@@ -543,6 +543,40 @@ namespace AnimationAPP
         m_frameCache.invalidateComposition(composition->id);
     }
 
+    void Renderer::invalidateCompositionAndParents(std::uint32_t composition_id)
+    {
+        m_frameCache.invalidateComposition(composition_id);
+
+        std::vector<std::uint32_t> invalidated;
+        invalidated.push_back(composition_id);
+        for (std::size_t read_index = 0u; read_index < invalidated.size(); ++read_index) {
+            const std::uint32_t child_id = invalidated[read_index];
+            for (const Composition& composition : m_projectDocument.compositions) {
+                const bool already_invalidated =
+                    std::find(
+                        invalidated.begin(),
+                        invalidated.end(),
+                        composition.id) != invalidated.end();
+                if (already_invalidated) {
+                    continue;
+                }
+                bool references_child = false;
+                for (const Layer& layer : composition.layers) {
+                    if (layer.kind == LayerKind::Composition &&
+                        layer.source_composition_id == child_id) {
+                        references_child = true;
+                        break;
+                    }
+                }
+                if (!references_child) {
+                    continue;
+                }
+                m_frameCache.invalidateComposition(composition.id);
+                invalidated.push_back(composition.id);
+            }
+        }
+    }
+
     bool Renderer::renderActiveCompositionFrame()
     {
         if (!m_renderFBO.isValid()) {
@@ -797,6 +831,37 @@ namespace AnimationAPP
 
     bool Renderer::updateProjectSettings(const ProjectSettings& settings)
     {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (settings.width == 0u ||
+            settings.height == 0u ||
+            settings.fps_num == 0u ||
+            settings.fps_den == 0u ||
+            settings.duration_frames == 0u) {
+            return false;
+        }
+
+        if (m_projectDocument.settings.width == settings.width &&
+            m_projectDocument.settings.height == settings.height &&
+            m_projectDocument.settings.fps_num == settings.fps_num &&
+            m_projectDocument.settings.fps_den == settings.fps_den &&
+            m_projectDocument.settings.duration_frames == settings.duration_frames &&
+            m_projectDocument.settings.bg_rgba == settings.bg_rgba) {
+            return true;
+        }
+
+        m_projectDocument.settings = settings;
+        return true;
+    }
+
+    bool Renderer::updateCompositionSettings(
+        std::uint32_t composition_id,
+        const CompositionCreateParams& settings)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
         if (settings.width == 0u ||
             settings.height == 0u ||
             settings.fps_num == 0u ||
@@ -807,7 +872,7 @@ namespace AnimationAPP
 
         Composition* composition = find_composition_by_id(
             m_projectDocument,
-            m_projectDocument.active_composition_id);
+            composition_id);
         if (!composition) {
             return false;
         }
@@ -818,33 +883,24 @@ namespace AnimationAPP
         const bool duration_changed =
             composition->duration_frames != settings.duration_frames;
         const bool background_changed =
-            m_projectDocument.settings.bg_rgba != settings.bg_rgba;
+            composition->bg_rgba != settings.bg_rgba;
         const bool fps_changed =
-            m_projectDocument.settings.fps_num != settings.fps_num ||
-            m_projectDocument.settings.fps_den != settings.fps_den;
+            composition->fps_num != settings.fps_num ||
+            composition->fps_den != settings.fps_den;
         if (!size_changed &&
             !duration_changed &&
             !background_changed &&
             !fps_changed) {
             return true;
         }
+        if (size_changed && !composition->raster_layers.empty()) {
+            return false;
+        }
 
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable updated_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_frame_dirty = m_frameDirty;
-
-        m_projectDocument.settings = settings;
-        composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
-        if (!composition) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(updated_runtimes);
-            m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
-            return false;
-        }
 
         composition->width = settings.width;
         composition->height = settings.height;
@@ -872,13 +928,10 @@ namespace AnimationAPP
                     layer.frame_range.end_frame_exclusive = end_frame;
                 }
             }
-            if (layer.kind != LayerKind::Raster) {
-                continue;
-            }
-            if (duration_changed || background_changed) {
+            if (duration_changed || background_changed || fps_changed) {
                 ++layer.render_revision;
             }
-            if (duration_changed) {
+            if (duration_changed || size_changed) {
                 ++layer.transform_revision;
             }
         }
@@ -913,10 +966,10 @@ namespace AnimationAPP
             }
         }
 
-        if (size_changed || duration_changed || background_changed) {
+        if (size_changed || duration_changed || background_changed || fps_changed) {
             ++composition->render_revision;
         }
-        if (size_changed || duration_changed) {
+        if (size_changed || duration_changed || fps_changed) {
             ++composition->structure_revision;
         }
 
@@ -927,7 +980,7 @@ namespace AnimationAPP
             m_frameDirty = previous_frame_dirty;
         };
 
-        if (duration_changed) {
+        if (duration_changed && !composition->raster_layers.empty()) {
             if (!updated_runtimes.rebuild(m_projectDocument)) {
                 rollback();
                 return false;
@@ -935,7 +988,7 @@ namespace AnimationAPP
 
             composition = find_composition_by_id(
                 m_projectDocument,
-                m_projectDocument.active_composition_id);
+                composition_id);
             if (!composition) {
                 rollback();
                 return false;
@@ -967,21 +1020,20 @@ namespace AnimationAPP
                 }
             }
 
-            if (composition->active_layer_id != 0u &&
+            if (m_projectDocument.active_composition_id == composition_id &&
+                composition->active_layer_id != 0u &&
                 !updated_runtimes.ensureActive(m_projectDocument)) {
                 rollback();
                 return false;
             }
-            m_rasterLayerRuntimes = std::move(updated_runtimes);
-        } else {
-            m_rasterLayerRuntimes = std::move(updated_runtimes);
         }
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
 
         m_paintEditSession.reset();
         m_hasBrushPreviewEvent = false;
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
-        m_frameCache.invalidateAll();
+        invalidateCompositionAndParents(composition_id);
         requestFrame();
         return true;
     }

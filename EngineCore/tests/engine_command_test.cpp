@@ -4,6 +4,8 @@
 
 #include "brush_engine/brush.h"
 #include "engine_api.h"
+#include "io/project_io.h"
+#include "io/project_runtime_payload_io.h"
 #include "rendering/renderer.h"
 
 #include <gtest/gtest.h>
@@ -94,6 +96,13 @@ bool decode_payload(
         }
         return false;
     }
+}
+
+bool load_saved_project_document(
+    const std::string& path,
+    AnimationAPP::ProjectDocument* out_document) {
+    std::vector<AnimationAPP::LoadedPaintPayload> payloads;
+    return AnimationAPP::load_project_runtime_payloads(path, out_document, &payloads);
 }
 
 class EngineCommandFixture : public ::testing::Test {
@@ -672,7 +681,7 @@ TEST_F(EngineCommandFixture, ResizeRejectsOversizedPresentationBuffer) {
     EXPECT_NE(engine_last_error(), nullptr);
 }
 
-TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesCurrentDocument) {
+TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsOnly) {
     create_engine();
 
     EngineProjectCreateParams create_params =
@@ -712,6 +721,274 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesCurrentDocument) {
     EXPECT_FLOAT_EQ(snapshot.background_rgba[1], 0.3f);
     EXPECT_FLOAT_EQ(snapshot.background_rgba[2], 0.4f);
     EXPECT_FLOAT_EQ(snapshot.background_rgba[3], 1.0f);
+}
+
+TEST_F(EngineCommandFixture, ProjectSettingsUpdateDoesNotMutateActiveComposition) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 96u;
+    create_params.height = 64u;
+    create_params.duration_frames = 48u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 30u;
+    composition_params.height = 20u;
+    composition_params.duration_frames = 10u;
+    std::uint32_t composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(m_handle, &composition_params, &composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_set_active_composition(m_handle, composition_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineProjectCreateParams update_params =
+        engine_project_create_params_defaults_v1();
+    update_params.width = 80u;
+    update_params.height = 50u;
+    update_params.duration_frames = 20u;
+    ASSERT_EQ(
+        engine_update_project_settings(m_handle, &update_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path =
+        m_docs_path + "/project_settings_defaults_only.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+
+    EXPECT_EQ(loaded.settings.width, 80u);
+    EXPECT_EQ(loaded.settings.height, 50u);
+    const AnimationAPP::Composition* root =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(root, nullptr);
+    EXPECT_EQ(root->width, 96u);
+    EXPECT_EQ(root->height, 64u);
+    EXPECT_EQ(root->duration_frames, 48u);
+    const AnimationAPP::Composition* active =
+        AnimationAPP::find_composition_by_id(loaded, composition_id);
+    ASSERT_NE(active, nullptr);
+    EXPECT_EQ(active->width, 30u);
+    EXPECT_EQ(active->height, 20u);
+    EXPECT_EQ(active->duration_frames, 10u);
+}
+
+TEST_F(EngineCommandFixture, CompositionSettingsUpdateChangesOnlyRequestedComposition) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 96u;
+    create_params.height = 64u;
+    create_params.duration_frames = 48u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 30u;
+    composition_params.height = 20u;
+    composition_params.duration_frames = 10u;
+    std::uint32_t composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(m_handle, &composition_params, &composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams update_params =
+        engine_composition_settings_params_defaults_v1();
+    update_params.composition_id = composition_id;
+    update_params.width = 40u;
+    update_params.height = 24u;
+    update_params.fps_numerator = 24u;
+    update_params.fps_denominator = 1u;
+    update_params.duration_frames = 18u;
+    update_params.background_rgba[0] = 0.2f;
+    update_params.background_rgba[1] = 0.3f;
+    update_params.background_rgba[2] = 0.4f;
+    update_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(
+        engine_update_composition_settings(m_handle, &update_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path =
+        m_docs_path + "/composition_settings_update.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+
+    const AnimationAPP::Composition* root =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(root, nullptr);
+    EXPECT_EQ(root->width, 96u);
+    EXPECT_EQ(root->height, 64u);
+    EXPECT_EQ(root->duration_frames, 48u);
+
+    const AnimationAPP::Composition* updated =
+        AnimationAPP::find_composition_by_id(loaded, composition_id);
+    ASSERT_NE(updated, nullptr);
+    EXPECT_EQ(updated->width, 40u);
+    EXPECT_EQ(updated->height, 24u);
+    EXPECT_EQ(updated->fps_num, 24u);
+    EXPECT_EQ(updated->fps_den, 1u);
+    EXPECT_EQ(updated->duration_frames, 18u);
+    EXPECT_FLOAT_EQ(updated->bg_rgba[0], 0.2f);
+    EXPECT_FLOAT_EQ(updated->bg_rgba[1], 0.3f);
+    EXPECT_FLOAT_EQ(updated->bg_rgba[2], 0.4f);
+    EXPECT_FLOAT_EQ(updated->bg_rgba[3], 1.0f);
+}
+
+TEST_F(EngineCommandFixture, CompositionSettingsRejectInvalidBeforeMutatingDocument) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    ASSERT_EQ(
+        engine_create_project(m_handle, &create_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams composition_params =
+        engine_composition_create_params_defaults_v1();
+    composition_params.width = 30u;
+    composition_params.height = 20u;
+    composition_params.duration_frames = 10u;
+    std::uint32_t composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(m_handle, &composition_params, &composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams update_params =
+        engine_composition_settings_params_defaults_v1();
+    update_params.composition_id = composition_id;
+    update_params.width = 40u;
+    update_params.height = 24u;
+    update_params.duration_frames = 0u;
+    EXPECT_EQ(
+        engine_update_composition_settings(m_handle, &update_params),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    const std::string save_path =
+        m_docs_path + "/composition_settings_reject_invalid.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(loaded, composition_id);
+    ASSERT_NE(composition, nullptr);
+    EXPECT_EQ(composition->width, 30u);
+    EXPECT_EQ(composition->height, 20u);
+    EXPECT_EQ(composition->duration_frames, 10u);
+}
+
+TEST_F(EngineCommandFixture, CompositionSettingsRejectSizeChangeWithRasterLayers) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    ASSERT_EQ(
+        engine_create_project(m_handle, &create_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_params = engine_layer_create_params_defaults_v1();
+    raster_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &raster_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams update_params =
+        engine_composition_settings_params_defaults_v1();
+    update_params.composition_id = 1u;
+    update_params.width = 1280u;
+    update_params.height = 720u;
+    EXPECT_EQ(
+        engine_update_composition_settings(m_handle, &update_params),
+        ENGINE_STATUS_ENGINE_FAILURE);
+}
+
+TEST_F(EngineCommandFixture, ChildCompositionSettingsInvalidateParentRender) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 1u;
+    create_params.background_rgba[0] = 0.0f;
+    create_params.background_rgba[1] = 0.0f;
+    create_params.background_rgba[2] = 0.0f;
+    create_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionCreateParams child_params =
+        engine_composition_create_params_defaults_v1();
+    child_params.width = 32u;
+    child_params.height = 32u;
+    child_params.duration_frames = 1u;
+    std::uint32_t child_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(m_handle, &child_params, &child_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams child_settings =
+        engine_composition_settings_params_defaults_v1();
+    child_settings.composition_id = child_id;
+    child_settings.width = 32u;
+    child_settings.height = 32u;
+    child_settings.duration_frames = 1u;
+    child_settings.background_rgba[0] = 1.0f;
+    child_settings.background_rgba[1] = 0.0f;
+    child_settings.background_rgba[2] = 0.0f;
+    child_settings.background_rgba[3] = 1.0f;
+    ASSERT_EQ(
+        engine_update_composition_settings(m_handle, &child_settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params = engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    layer_params.source_composition_id = child_id;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EngineFrameInfo frame = engine_render_frame(m_handle, 1u, pixels.data(), 0);
+    ASSERT_EQ(frame.rendered, 1);
+    const std::size_t center_index = static_cast<std::size_t>((16 * 32 + 16) * 4);
+    EXPECT_GT(pixels[center_index + 0u], 200u);
+    EXPECT_LT(pixels[center_index + 1u], 40u);
+
+    child_settings.background_rgba[0] = 0.0f;
+    child_settings.background_rgba[1] = 1.0f;
+    ASSERT_EQ(
+        engine_update_composition_settings(m_handle, &child_settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::fill(pixels.begin(), pixels.end(), 0u);
+    frame = engine_render_frame(m_handle, 2u, pixels.data(), 0);
+    ASSERT_EQ(frame.rendered, 1);
+    EXPECT_LT(pixels[center_index + 0u], 40u);
+    EXPECT_GT(pixels[center_index + 1u], 200u);
 }
 
 TEST_F(EngineCommandFixture, ProjectResolutionChangeLeavesRasterPayloadSizeUntouched) {

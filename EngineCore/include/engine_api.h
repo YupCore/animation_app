@@ -112,6 +112,7 @@ typedef struct {
 #define ENGINE_PROJECT_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS (1u << 0)
 #define ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1 1u
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
 
 typedef enum {
@@ -144,6 +145,41 @@ static inline EngineProjectCreateParams engine_project_create_params_defaults_v1
     params.background_rgba[1] = 1.0f;
     params.background_rgba[2] = 1.0f;
     params.background_rgba[3] = 1.0f;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t width;
+    uint32_t height;
+    uint32_t fps_numerator;
+    uint32_t fps_denominator;
+    uint32_t duration_frames;
+    float background_rgba[4];
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineCompositionSettingsParams;
+
+static inline EngineCompositionSettingsParams engine_composition_settings_params_defaults_v1(void) {
+    EngineCompositionSettingsParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineCompositionSettingsParams);
+    params.version = ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.width = 1920u;
+    params.height = 1080u;
+    params.fps_numerator = 60u;
+    params.fps_denominator = 1u;
+    params.duration_frames = 600u;
+    params.background_rgba[0] = 1.0f;
+    params.background_rgba[1] = 1.0f;
+    params.background_rgba[2] = 1.0f;
+    params.background_rgba[3] = 1.0f;
+    params.reserved0 = 0u;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
     return params;
 }
 
@@ -353,6 +389,7 @@ EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
 EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);
 EngineStatus engine_create_composition(void* handle, const EngineCompositionCreateParams* params, uint32_t* out_composition_id);
+EngineStatus engine_update_composition_settings(void* handle, const EngineCompositionSettingsParams* params);
 EngineStatus engine_set_default_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);

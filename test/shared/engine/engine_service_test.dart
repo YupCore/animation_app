@@ -612,6 +612,8 @@ void main() {
           };
         case 'createComposition':
           return <String, Object>{'statusCode': 0, 'compositionId': 2};
+        case 'updateCompositionSettings':
+          return 0;
         case 'setDefaultComposition':
         case 'setActiveComposition':
         case 'setActiveLayer':
@@ -635,6 +637,20 @@ void main() {
       width: 320,
       height: 180,
       durationFrames: 120,
+    );
+    await service.updateCompositionSettings(
+      compositionId: compositionId,
+      settings: const EngineProjectSettings(
+        width: 640,
+        height: 360,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        durationFrames: 240,
+        backgroundR: 0.1,
+        backgroundG: 0.2,
+        backgroundB: 0.3,
+        backgroundA: 1.0,
+      ),
     );
     await service.setDefaultComposition(compositionId);
     final rasterLayerId = await service.createRasterLayer(
@@ -660,6 +676,7 @@ void main() {
         'init',
         'createProject',
         'createComposition',
+        'updateCompositionSettings',
         'setDefaultComposition',
         'createRasterLayer',
         'createCompositionLayer',
@@ -670,6 +687,17 @@ void main() {
     expect(payloads['createComposition']?['width'], 320);
     expect(payloads['createComposition']?['height'], 180);
     expect(payloads['createComposition']?['durationFrames'], 120);
+    expect(payloads['updateCompositionSettings']?['compositionId'], 2);
+    expect(payloads['updateCompositionSettings']?['width'], 640);
+    expect(payloads['updateCompositionSettings']?['height'], 360);
+    expect(payloads['updateCompositionSettings']?['fpsNumerator'], 24);
+    expect(payloads['updateCompositionSettings']?['durationFrames'], 240);
+    expect(payloads['updateCompositionSettings']?['backgroundRgba'], <double>[
+      0.1,
+      0.2,
+      0.3,
+      1.0,
+    ]);
     expect(payloads['setDefaultComposition']?['compositionId'], 2);
     expect(payloads['createRasterLayer']?['compositionId'], 2);
     expect(

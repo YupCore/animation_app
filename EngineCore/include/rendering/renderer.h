@@ -98,6 +98,9 @@ public:
     bool createProject(const ProjectSettings& settings);
     const ProjectSettings& projectSettings() const;
     bool updateProjectSettings(const ProjectSettings& settings);
+    bool updateCompositionSettings(
+        std::uint32_t composition_id,
+        const CompositionCreateParams& settings);
     bool createComposition(
         const CompositionCreateParams& params,
         std::uint32_t* out_composition_id);
@@ -163,6 +166,7 @@ private:
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
     bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
+    void invalidateCompositionAndParents(std::uint32_t composition_id);
 };
 
 } // namespace AnimationAPP

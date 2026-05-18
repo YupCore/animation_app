@@ -250,6 +250,68 @@ EngineStatus ValidateCompositionCreateParams(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus ValidateCompositionSettingsParams(
+    const EngineCompositionSettingsParams* params,
+    AnimationAPP::CompositionCreateParams* out_params,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_update_composition_settings";
+    if (!params) {
+        SetLastError(prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineCompositionSettingsParams)) {
+        SetLastError(prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1) {
+        SetLastError(prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        SetLastError(prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->width == 0u || params->height == 0u) {
+        SetLastError(prefix + ": width and height must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->fps_numerator == 0u || params->fps_denominator == 0u) {
+        SetLastError(prefix + ": fps numerator/denominator must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->duration_frames == 0u) {
+        SetLastError(prefix + ": duration_frames must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!std::isfinite(params->background_rgba[i])) {
+            SetLastError(prefix + ": background color components must be finite");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_params) {
+        SetLastError(prefix + ": output params are missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    out_params->width = params->width;
+    out_params->height = params->height;
+    out_params->fps_num = params->fps_numerator;
+    out_params->fps_den = params->fps_denominator;
+    out_params->duration_frames = params->duration_frames;
+    out_params->bg_rgba = {
+        params->background_rgba[0],
+        params->background_rgba[1],
+        params->background_rgba[2],
+        params->background_rgba[3],
+    };
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus ValidateLayerCreateParams(
     const EngineLayerCreateParams* params,
     const char* context) {
@@ -1010,6 +1072,35 @@ EngineStatus engine_create_composition(
         SetLastError("engine_create_composition: renderer failed to create composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_update_composition_settings(
+    void* handle,
+    const EngineCompositionSettingsParams* params) {
+    if (!handle) {
+        SetLastError("engine_update_composition_settings: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    AnimationAPP::CompositionCreateParams native_params;
+    const EngineStatus validation_status = ValidateCompositionSettingsParams(
+        params,
+        &native_params,
+        "engine_update_composition_settings");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->updateCompositionSettings(
+            params->composition_id,
+            native_params)) {
+        SetLastError("engine_update_composition_settings: renderer failed to update composition settings");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

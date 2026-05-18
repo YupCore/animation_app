@@ -33,6 +33,27 @@ TEST(EngineProjectCreateTest, CompositionCreateDefaultsProvideVersionedStructCon
     EXPECT_EQ(params.reserved2, 0u);
 }
 
+TEST(EngineProjectCreateTest, CompositionSettingsDefaultsProvideVersionedStructContract) {
+    const EngineCompositionSettingsParams params =
+        engine_composition_settings_params_defaults_v1();
+
+    EXPECT_EQ(params.struct_size, sizeof(EngineCompositionSettingsParams));
+    EXPECT_EQ(params.version, ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1);
+    EXPECT_EQ(params.composition_id, 0u);
+    EXPECT_GT(params.width, 0u);
+    EXPECT_GT(params.height, 0u);
+    EXPECT_GT(params.fps_numerator, 0u);
+    EXPECT_GT(params.fps_denominator, 0u);
+    EXPECT_GT(params.duration_frames, 0u);
+    EXPECT_FLOAT_EQ(params.background_rgba[0], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[1], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[2], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[3], 1.0f);
+    EXPECT_EQ(params.reserved0, 0u);
+    EXPECT_EQ(params.reserved1, 0u);
+    EXPECT_EQ(params.reserved2, 0u);
+}
+
 TEST(EngineProjectCreateTest, LayerCreateDefaultsProvideVersionedStructContract) {
     const EngineLayerCreateParams params =
         engine_layer_create_params_defaults_v1();

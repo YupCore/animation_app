@@ -277,6 +277,46 @@ static bool ParseCompositionCreateParams(
   return true;
 }
 
+static bool ParseCompositionSettingsParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineCompositionSettingsParams* out_params,
+    std::string* error) {
+  EngineCompositionSettingsParams params =
+      engine_composition_settings_params_defaults_v1();
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32(map, "width", context, &params.width, error) ||
+      !ReadRequiredUint32(map, "height", context, &params.height, error) ||
+      !ReadRequiredUint32(map, "fpsNumerator", context, &params.fps_numerator, error) ||
+      !ReadRequiredUint32(map, "fpsDenominator", context, &params.fps_denominator, error) ||
+      !ReadRequiredUint32(map, "durationFrames", context, &params.duration_frames, error)) {
+    return false;
+  }
+
+  const auto background_it = map.find(flutter::EncodableValue("backgroundRgba"));
+  if (background_it == map.end()) {
+    *error = std::string(context) + " missing field: backgroundRgba";
+    return false;
+  }
+  const auto* background =
+      std::get_if<flutter::EncodableList>(&background_it->second);
+  if (!background || background->size() != 4u) {
+    *error = std::string(context) + " backgroundRgba must have 4 numbers";
+    return false;
+  }
+  for (size_t i = 0; i < 4u; ++i) {
+    double component = 0.0;
+    if (!ReadNumber((*background)[i], &component)) {
+      *error = std::string(context) + " backgroundRgba entries must be numbers";
+      return false;
+    }
+    params.background_rgba[i] = static_cast<float>(component);
+  }
+
+  *out_params = params;
+  return true;
+}
+
 static bool ParseLayerCreateParams(
     const flutter::EncodableMap& map,
     const char* context,
@@ -1485,6 +1525,41 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("compositionId"),
          flutter::EncodableValue(static_cast<int64_t>(composition_id))},
     }));
+
+  } else if (name == "updateCompositionSettings") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "updateCompositionSettings expects a map"); return; }
+    if (!engine_) { result->Error("UPDATE_COMPOSITION_SETTINGS_FAILED", "missing engine instance"); return; }
+
+    EngineCompositionSettingsParams params{};
+    std::string parse_error;
+    if (!ParseCompositionSettingsParams(*args, "updateCompositionSettings", &params, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &params, &status]() {
+        status = engine_
+            ? engine_update_composition_settings(engine_, &params)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("UPDATE_COMPOSITION_SETTINGS_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      const auto detail = ReadEngineLastError();
+      const auto fallback =
+          std::string("engine_update_composition_settings failed: ") +
+          EngineStatusMessage(status);
+      result->Error(
+          "UPDATE_COMPOSITION_SETTINGS_FAILED",
+          detail.empty() ? fallback : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
   } else if (name == "setDefaultComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
