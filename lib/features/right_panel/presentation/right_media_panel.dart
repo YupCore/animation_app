@@ -195,6 +195,9 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
         ? Color.lerp(colors.panel, colors.foreground, 0.06)!
         : colors.panel;
     return Container(
+      key: widget.isActive
+          ? ValueKey('media-composition-active-${widget.composition.id}')
+          : null,
       height: 58,
       padding: const EdgeInsets.symmetric(
         horizontal: AppDims.panelPadLg,

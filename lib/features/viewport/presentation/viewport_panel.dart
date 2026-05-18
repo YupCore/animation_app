@@ -24,7 +24,6 @@ class ViewportPanel extends ConsumerStatefulWidget {
 class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
   final ViewportInputSession _inputSession = ViewportInputSession();
-  int? _selectedNativeCompositionId;
   int? _lastOutputWidth;
   int? _lastOutputHeight;
 
@@ -66,21 +65,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     } catch (_) {
       _lastOutputWidth = null;
       _lastOutputHeight = null;
-    }
-  }
-
-  Future<void> _ensureNativeActiveComposition(int nativeCompositionId) async {
-    if (_selectedNativeCompositionId == nativeCompositionId ||
-        !ref.read(engineServiceProvider).initialized) {
-      return;
-    }
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .setActiveComposition(nativeCompositionId);
-      _selectedNativeCompositionId = nativeCompositionId;
-    } catch (_) {
-      _selectedNativeCompositionId = null;
     }
   }
 
@@ -156,11 +140,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
               ),
             );
             if (projectReady) {
-              unawaited(
-                _ensureNativeActiveComposition(
-                  viewportState.activeCompositionId,
-                ),
-              );
               unawaited(
                 _ensureViewportOutputSize(
                   presentationSize.width,

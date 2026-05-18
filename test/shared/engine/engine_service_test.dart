@@ -865,6 +865,20 @@ void main() {
           .name,
       'Comp Two',
     );
+    expect(
+      container
+          .read(engineServiceProvider)
+          .projectSnapshot
+          ?.defaultCompositionId,
+      2,
+    );
+    expect(
+      container
+          .read(engineServiceProvider)
+          .projectSnapshot
+          ?.activeCompositionId,
+      2,
+    );
   });
 
   test(

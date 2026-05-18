@@ -376,6 +376,19 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
     });
     _throwIfEngineStatusFailed('setActiveComposition', status);
+    final snapshot = state.projectSnapshot;
+    if (snapshot != null &&
+        snapshot.compositions.any(
+          (composition) => composition.id == compositionId,
+        )) {
+      state = state.copyWith(
+        projectSnapshot: () => EngineProjectSnapshot(
+          defaultCompositionId: snapshot.defaultCompositionId,
+          activeCompositionId: compositionId,
+          compositions: snapshot.compositions,
+        ),
+      );
+    }
   }
 
   Future<void> setActiveLayer({

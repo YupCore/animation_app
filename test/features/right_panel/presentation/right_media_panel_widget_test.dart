@@ -1,6 +1,8 @@
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -116,6 +118,65 @@ void main() {
       expect(
         container.read(timelinePanelControllerProvider).activeCompositionId,
         2,
+      );
+    },
+  );
+
+  testWidgets(
+    'opening comp A then comp B updates viewport, media, and local timeline rows',
+    (WidgetTester tester) async {
+      final calls = <EngineSetActiveCompositionCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: _twoCompositionSnapshot(),
+            activeCompositionCalls: calls,
+            timelineLayers: [
+              _mediaLayer(compositionId: 1, id: 10, name: 'Root Paint'),
+              _mediaLayer(compositionId: 2, id: 20, name: 'Nested Paint'),
+            ],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaAndTimeline(tester, container);
+
+      await tester.tap(find.byKey(const ValueKey('media-composition-row-1')));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(find.byKey(const ValueKey('media-composition-row-1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Root Paint'), findsOneWidget);
+      expect(find.text('Nested Paint'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('media-composition-row-2')));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(find.byKey(const ValueKey('media-composition-row-2')));
+      await tester.pumpAndSettle();
+
+      final viewport = container.read(viewportPanelControllerProvider);
+      final timeline = container.read(timelinePanelControllerProvider);
+      final snapshot = container.read(engineServiceProvider).projectSnapshot;
+
+      expect(calls.map((call) => call.compositionId), [1, 2]);
+      expect(snapshot?.defaultCompositionId, 1);
+      expect(snapshot?.activeCompositionId, 2);
+      expect(viewport.activeCompositionId, 2);
+      expect(viewport.activeCompositionTitle, 'Nested Comp');
+      expect(viewport.compositionWidth, 1280);
+      expect(viewport.compositionHeight, 720);
+      expect(timeline.activeCompositionId, 2);
+      expect(timeline.layers.map((layer) => layer.name), ['Nested Paint']);
+      expect(find.text('Root Paint'), findsNothing);
+      expect(find.text('Nested Paint'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('media-composition-active-2')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('media-composition-active-1')),
+        findsNothing,
       );
     },
   );
@@ -334,5 +395,23 @@ EngineProjectSnapshot _twoCompositionSnapshot() {
         backgroundA: 1.0,
       ),
     ],
+  );
+}
+
+EngineLayerSnapshot _mediaLayer({
+  required int compositionId,
+  required int id,
+  required String name,
+}) {
+  return EngineLayerSnapshot(
+    compositionId: compositionId,
+    id: id,
+    order: 0,
+    kind: EngineLayerKind.raster,
+    name: name,
+    visible: true,
+    locked: false,
+    fxCount: 0,
+    sourceCompositionId: 0,
   );
 }

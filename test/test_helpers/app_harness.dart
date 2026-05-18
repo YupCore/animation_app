@@ -454,10 +454,17 @@ class _HarnessEngineService extends EngineService {
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {
+    final layers = [
+      for (final layer in timelineLayers)
+        if (layer.compositionId == compositionId) layer,
+    ];
+    final localActiveLayerId = layers.any((layer) => layer.id == activeLayerId)
+        ? activeLayerId
+        : 0;
     return EngineCompositionLayerList(
       compositionId: compositionId,
-      activeLayerId: activeLayerId,
-      layers: timelineLayers,
+      activeLayerId: localActiveLayerId,
+      layers: layers,
     );
   }
 
