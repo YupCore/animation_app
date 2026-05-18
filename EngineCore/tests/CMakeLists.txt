@@ -79,6 +79,7 @@ if(WIN32)
         ../src/rendering/onion_skin_pass.cpp
         ../src/rendering/paint_edit_session.cpp
         ../src/rendering/present_pass.cpp
+        ../src/rendering/viewport_overlay.cpp
         ../src/rendering/raster_layer_runtime.cpp
         ../src/rendering/render_debug.cpp
         ../src/rendering/readback_buffer.cpp

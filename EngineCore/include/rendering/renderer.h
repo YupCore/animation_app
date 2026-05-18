@@ -13,6 +13,7 @@
 #include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_layer_runtime.h"
+#include "rendering/viewport_overlay.h"
 
 #include <chrono>
 #include <string>
@@ -56,8 +57,6 @@ public:
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
     void requestFrame();
-
-    void recreateImGuiResources();
 
     // Input — forwarded from Flutter / platform layer.
     bool handlePointer(const EnginePointerEvent& event);
@@ -103,6 +102,7 @@ private:
     Framebuffer m_activeLayerUnderlayFBO;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
+    ViewportOverlay m_viewportOverlay;
 
     PaintEditSession m_paintEditSession;
     bool  m_frameDirty      = false;
@@ -113,6 +113,8 @@ private:
     bool initializeProjectDocumentDefaults();
     bool ensureActivePaintLayerRuntime();
     bool renderActiveCompositionFrame();
+    bool initializeOverlay();
+    bool routePointerToViewportOverlay(const EnginePointerEvent& event);
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
 };

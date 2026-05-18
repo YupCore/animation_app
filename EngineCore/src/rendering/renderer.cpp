@@ -5,13 +5,11 @@
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
+#include "rendering/viewport_overlay.h"
 #include "platform/log.h"
 #include "platform/time.h"
 #include <glm.hpp>
-#include <imgui.h>
-#include <imgui_impl_opengl3.h>
 #include "utils/icon_lib.h"
-#include "generated/fonts.h"
 #include "generated/images.h"
 #include <algorithm>
 #include <cmath>
@@ -47,11 +45,7 @@ namespace AnimationAPP
     void Renderer::shutdown()
     {
         m_rasterLayerRuntimes.shutdown();
-
-        if (ImGui::GetCurrentContext()) {
-            ImGui_ImplOpenGL3_Shutdown();
-            ImGui::DestroyContext();
-        }
+        m_viewportOverlay.shutdown();
 
         IconLib::Shutdown();
 
@@ -153,66 +147,14 @@ namespace AnimationAPP
         return m_hasActiveProject;
     }
 
-    void Renderer::recreateImGuiResources()
+    bool Renderer::initializeOverlay()
     {
-        if (ImGui::GetCurrentContext()) {
-            if (ImGui::GetIO().BackendRendererName != nullptr)
-                ImGui_ImplOpenGL3_Shutdown();
-            ImGui::DestroyContext();
+        if (!m_viewportOverlay.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::initializeOverlay - failed to initialize viewport overlay");
+            return false;
         }
-
-        ImGui::CreateContext();
-
-#if defined(USING_GLES)
-        ImGui_ImplOpenGL3_Init("#version 300 es");
-#else
-        ImGui_ImplOpenGL3_Init("#version 330");
-#endif
-
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-        io.ConfigWindowsMoveFromTitleBarOnly = true;
-        io.MouseDrawCursor         = false;
-        io.ConfigWindowsResizeFromEdges = true;
-
-        io.Fonts->Clear();
-        float fontSize = 14.0f;
-        ImFontConfig fontConfig;
-        fontConfig.FontDataOwnedByAtlas = false;
-        io.Fonts->AddFontFromMemoryTTF(
-            reinterpret_cast<void*>(Resources::ttfGilroy), sizeof(Resources::ttfGilroy),
-            fontSize, &fontConfig);
-        g_fontIcons = io.Fonts->AddFontFromMemoryTTF(
-            reinterpret_cast<void*>(Resources::ttfIcons), sizeof(Resources::ttfIcons),
-            fontSize * 2, &fontConfig);
-        io.Fonts->Build();
-
-        auto& style = ImGui::GetStyle();
-        style.WindowRounding  = 0.0f;
-        style.WindowBorderSize = 0.0f;
-        style.WindowPadding   = ImVec2(0, 0);
-
-#if defined(PLATFORM_ANDROID)
-        style.GrabMinSize   = 40.0f;
-        style.ScrollbarSize = 35.0f;
-        style.FramePadding  = ImVec2(12, 10);
-        style.ItemSpacing   = ImVec2(12, 12);
-        style.ItemInnerSpacing = ImVec2(10, 10);
-        style.TouchExtraPadding = ImVec2(5.0f, 5.0f);
-        style.WindowBorderSize  = 0.0f;
-        style.WindowTitleAlign  = ImVec2(0.5f, 0.5f);
-#endif
-
-        ImGui::StyleColorsDark();
-        auto* colors = style.Colors;
-        colors[ImGuiCol_WindowBg]       = ImVec4(0.08f, 0.08f, 0.09f, 0.94f);
-        colors[ImGuiCol_Header]         = ImVec4(0.20f, 0.25f, 0.35f, 0.80f);
-        colors[ImGuiCol_HeaderHovered]  = ImVec4(0.26f, 0.35f, 0.50f, 0.80f);
-        colors[ImGuiCol_HeaderActive]   = ImVec4(0.30f, 0.45f, 0.65f, 1.00f);
-        colors[ImGuiCol_Button]         = ImVec4(0.15f, 0.15f, 0.18f, 1.00f);
-        colors[ImGuiCol_ButtonHovered]  = ImVec4(0.24f, 0.24f, 0.28f, 1.00f);
-        colors[ImGuiCol_ButtonActive]   = ImVec4(0.30f, 0.30f, 0.35f, 1.00f);
+        m_viewportOverlay.setViewport(m_viewportWidth, m_viewportHeight);
+        return true;
     }
 
     void Renderer::onContextLost()
@@ -231,11 +173,7 @@ namespace AnimationAPP
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
         m_presentPass.shutdown();
-
-        if (ImGui::GetCurrentContext()) {
-            ImGui_ImplOpenGL3_Shutdown();
-            ImGui::DestroyContext();
-        }
+        m_viewportOverlay.shutdown();
     }
 
     void Renderer::onContextRestored()
@@ -249,7 +187,10 @@ namespace AnimationAPP
         }
         render_debug_initialize_gl_debug_output();
         glDisable(GL_DITHER);
-        recreateImGuiResources();
+        if (!initializeOverlay()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - overlay initialization failed");
+            return;
+        }
         IconLib::ReloadAllIcons();
 
         ENGINE_LOG("Renderer::onContextRestored - recreating paint runtime targets/resources");
@@ -302,12 +243,14 @@ namespace AnimationAPP
             width == m_viewportWidth &&
             height == m_viewportHeight;
         if (size_unchanged && m_renderFBO.isValid()) {
+            m_viewportOverlay.setViewport(width, height);
             glViewport(x, y, width, height);
             return;
         }
 
         m_viewportWidth  = width;
         m_viewportHeight = height;
+        m_viewportOverlay.setViewport(width, height);
         glViewport(x, y, width, height);
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -463,6 +406,7 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
             return false;
         }
+        m_viewportOverlay.render(m_renderFBO);
         if (render_debug_enabled()) {
             const Texture2D* render_texture = m_renderFBO.getColorTexture();
             render_debug_log_texture_summary(
@@ -887,10 +831,50 @@ namespace AnimationAPP
         if (!m_hasActiveProject) {
             return false;
         }
+        if (!routePointerToViewportOverlay(event)) {
+            ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to viewport overlay");
+            return false;
+        }
         if (!routePointerToActiveRasterLayer(event)) {
             ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to active raster layer");
             return false;
         }
+        return true;
+    }
+
+    bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
+    {
+        float output_x = event.x;
+        float output_y = event.y;
+
+        const bool canvas_space =
+            event.coordinate_space ==
+            ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
+        if (canvas_space) {
+            const Composition* composition = find_composition_by_id(
+                m_projectDocument,
+                m_projectDocument.active_composition_id);
+            if (composition &&
+                composition->width > 0u &&
+                composition->height > 0u &&
+                m_viewportWidth > 0 &&
+                m_viewportHeight > 0) {
+                const float scale_x =
+                    static_cast<float>(m_viewportWidth) /
+                    static_cast<float>(composition->width);
+                const float scale_y =
+                    static_cast<float>(m_viewportHeight) /
+                    static_cast<float>(composition->height);
+                output_x = event.x * scale_x;
+                output_y = event.y * scale_y;
+            }
+        }
+
+        if (!std::isfinite(output_x) || !std::isfinite(output_y)) {
+            return true;
+        }
+
+        m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
         return true;
     }
 
@@ -1163,10 +1147,12 @@ namespace AnimationAPP
             return false;
         }
 
-        setViewport(0, 0, m_viewportWidth, m_viewportHeight);
+        if (!initializeOverlay()) {
+            ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize viewport overlay");
+            return false;
+        }
 
-        // Initialize ImGui
-        recreateImGuiResources();
+        setViewport(0, 0, m_viewportWidth, m_viewportHeight);
 
         checkGLError("Renderer initialization");
 
