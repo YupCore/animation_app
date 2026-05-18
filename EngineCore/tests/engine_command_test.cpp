@@ -234,6 +234,52 @@ TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {
     EXPECT_EQ(after_create.rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, ViewportRenderParamsSeparateTimelineFrameFromRenderTick) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> default_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, default_pixels.data(), 0).rendered, 1);
+
+    std::uint32_t viewport_id = 0u;
+    ASSERT_EQ(
+        engine_create_viewport(m_handle, 1u, 16, 16, &viewport_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(viewport_id, 0u);
+
+    std::vector<std::uint8_t> pixels(16u * 16u * 4u, 0u);
+    EngineViewportRenderParams params =
+        engine_viewport_render_params_defaults_v1();
+    params.viewport_id = viewport_id;
+    params.timeline_frame = 0;
+    params.render_tick = 0u;
+
+    EngineFrameInfo first =
+        engine_render_viewport_frame_v2(m_handle, &params, pixels.data(), 0);
+    EXPECT_EQ(first.width, 16);
+    EXPECT_EQ(first.height, 16);
+    EXPECT_EQ(first.rendered, 1);
+
+    params.render_tick = 1u;
+    EngineFrameInfo same_timeline =
+        engine_render_viewport_frame_v2(m_handle, &params, pixels.data(), 0);
+    EXPECT_EQ(same_timeline.rendered, 0);
+
+    params.timeline_frame = 1;
+    params.render_tick = 2u;
+    EngineFrameInfo next_timeline =
+        engine_render_viewport_frame_v2(m_handle, &params, pixels.data(), 0);
+    EXPECT_EQ(next_timeline.rendered, 1);
+}
+
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_engine();
 

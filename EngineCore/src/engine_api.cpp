@@ -612,21 +612,47 @@ EngineFrameInfo engine_render_viewport_frame(
     uint64_t frame_id,
     void* dst,
     int stride) {
+    EngineViewportRenderParams params =
+        engine_viewport_render_params_defaults_v1();
+    params.viewport_id = viewport_id;
+    params.timeline_frame = 0;
+    params.render_tick = frame_id;
+    return engine_render_viewport_frame_v2(handle, &params, dst, stride);
+}
+
+EngineFrameInfo engine_render_viewport_frame_v2(
+    void* handle,
+    const EngineViewportRenderParams* params,
+    void* dst,
+    int stride) {
     EngineFrameInfo info{};
-    if (!handle || viewport_id == 0u || !dst) return info;
+    if (!handle || !params || !dst) return info;
+    if (params->size != sizeof(EngineViewportRenderParams) ||
+        params->version != ENGINE_VIEWPORT_RENDER_PARAMS_VERSION_1 ||
+        params->viewport_id == 0u ||
+        params->timeline_frame < 0 ||
+        params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
+        SetLastError("engine_render_viewport_frame_v2: invalid arguments");
+        return info;
+    }
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    renderer->getRenderViewportSize(viewport_id, &info.width, &info.height);
+    renderer->getRenderViewportSize(params->viewport_id, &info.width, &info.height);
     const AnimationAPP::RenderFrameResult render_result =
-        renderer->renderViewportFrame(viewport_id, frame_id == 0);
+        renderer->renderViewportFrame(
+            params->viewport_id,
+            AnimationAPP::FrameTime{params->timeline_frame},
+            params->render_tick == 0u);
     if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
-        SetLastError("engine_render_viewport_frame: renderer failed to render viewport");
+        SetLastError("engine_render_viewport_frame_v2: renderer failed to render viewport");
         return info;
     }
     if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
         return info;
     }
     const auto readback_start = std::chrono::steady_clock::now();
-    renderer->readViewportPixels(viewport_id, dst, stride);
+    renderer->readViewportPixels(params->viewport_id, dst, stride);
     const auto readback_end = std::chrono::steady_clock::now();
     info.readback_time_us = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(

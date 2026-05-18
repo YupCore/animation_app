@@ -19,6 +19,7 @@ namespace AnimationAPP {
 struct CompositionRenderRequest {
     const ProjectDocument* document = nullptr;
     std::uint32_t composition_id = 0u;
+    FrameTime frame;
     const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
     std::uint32_t quality_tier = 0u;
 };
@@ -37,6 +38,7 @@ public:
     bool renderComposition(
         const ProjectDocument& document,
         std::uint32_t composition_id,
+        FrameTime frame,
         const RasterLayerRuntimeLookup& runtime_lookup);
     bool renderWithCache(
         FrameCache* cache,
@@ -45,6 +47,7 @@ public:
         const ProjectDocument& document,
         std::uint32_t composition_id,
         const RasterLayerRuntimeLookup& runtime_lookup,
+        FrameTime frame,
         std::size_t layer_end_exclusive,
         Framebuffer& output_target);
 
@@ -55,6 +58,7 @@ private:
         const ProjectDocument& document,
         const Composition& composition,
         const RasterLayerRuntimeLookup& runtime_lookup,
+        FrameTime frame,
         Framebuffer& output_target,
         std::size_t layer_end_exclusive,
         bool include_onion_skin,

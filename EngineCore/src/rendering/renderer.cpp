@@ -235,11 +235,13 @@ namespace AnimationAPP
         }
         viewport->composition_id = composition_id;
         viewport->dirty = true;
+        viewport->has_rendered_frame = false;
         return true;
     }
 
     RenderFrameResult Renderer::renderViewportFrame(
         std::uint32_t viewport_id,
+        FrameTime timeline_frame,
         bool force_present)
     {
         RenderViewport* viewport = findRenderViewport(viewport_id);
@@ -252,8 +254,11 @@ namespace AnimationAPP
         if (!ensureActivePaintLayerRuntime()) {
             return RenderFrameResult::kFailed;
         }
+        const bool frame_changed =
+            !viewport->has_rendered_frame ||
+            viewport->last_rendered_frame.frame_index != timeline_frame.frame_index;
         const bool should_present =
-            force_present || viewport->dirty || m_frameDirty || m_strokeInputDirty;
+            force_present || viewport->dirty || frame_changed || m_frameDirty || m_strokeInputDirty;
         if (!should_present) {
             return RenderFrameResult::kUnchanged;
         }
@@ -263,6 +268,7 @@ namespace AnimationAPP
         CompositionRenderRequest request;
         request.document = &m_projectDocument;
         request.composition_id = viewport->composition_id;
+        request.frame = timeline_frame;
         request.runtime_lookup = &lookup;
         request.quality_tier = 0u;
         if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
@@ -276,6 +282,8 @@ namespace AnimationAPP
             return RenderFrameResult::kFailed;
         }
         viewport->dirty = false;
+        viewport->last_rendered_frame = timeline_frame;
+        viewport->has_rendered_frame = true;
         Framebuffer::bindDefault();
         return RenderFrameResult::kRendered;
     }
@@ -556,6 +564,13 @@ namespace AnimationAPP
 
         m_frameCache.beginFrameTick();
         const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const Composition* default_composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.default_composition_id);
+        if (!default_composition) {
+            return false;
+        }
+        const FrameTime render_frame = default_composition->active_frame;
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         const bool bypass_cache_for_live_edit =
             active_canvas &&
@@ -566,6 +581,7 @@ namespace AnimationAPP
             if (!m_compositionRenderer.renderComposition(
                     m_projectDocument,
                     m_projectDocument.default_composition_id,
+                    render_frame,
                     lookup)) {
                 ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - live composition render failed");
                 return false;
@@ -574,6 +590,7 @@ namespace AnimationAPP
             CompositionRenderRequest request;
             request.document = &m_projectDocument;
             request.composition_id = m_projectDocument.default_composition_id;
+            request.frame = render_frame;
             request.runtime_lookup = &lookup;
             request.quality_tier = 0u;
             if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
@@ -1445,6 +1462,7 @@ namespace AnimationAPP
                 m_projectDocument,
                 composition->id,
                 lookup,
+                composition->active_frame,
                 active_layer_index,
                 m_activeLayerUnderlayFBO)) {
             return false;

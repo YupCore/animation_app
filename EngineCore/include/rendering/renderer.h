@@ -37,7 +37,9 @@ struct RenderViewport {
     int height = 0;
     Framebuffer output;
     ReadbackBuffer readback;
+    FrameTime last_rendered_frame;
     bool dirty = true;
+    bool has_rendered_frame = false;
 };
 
 class Renderer {
@@ -52,7 +54,10 @@ public:
     std::uint32_t createRenderViewport(std::uint32_t composition_id, int width, int height);
     bool resizeRenderViewport(std::uint32_t viewport_id, int width, int height);
     bool setRenderViewportComposition(std::uint32_t viewport_id, std::uint32_t composition_id);
-    RenderFrameResult renderViewportFrame(std::uint32_t viewport_id, bool force_present = true);
+    RenderFrameResult renderViewportFrame(
+        std::uint32_t viewport_id,
+        FrameTime timeline_frame,
+        bool force_present = true);
     void readViewportPixels(std::uint32_t viewport_id, void* dst, int stride);
     bool getRenderViewportSize(std::uint32_t viewport_id, int* out_width, int* out_height) const;
     bool destroyRenderViewport(std::uint32_t viewport_id);

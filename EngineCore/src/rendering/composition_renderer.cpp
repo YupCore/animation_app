@@ -125,6 +125,7 @@ void collect_onion_payloads(
     const Composition& composition,
     const Layer& layer,
     const OnionSkinSettings& settings,
+    FrameTime frame,
     std::vector<std::uint32_t>* out_previous_payloads,
     std::vector<std::uint32_t>* out_next_payloads) {
     if (!out_previous_payloads || !out_next_payloads) {
@@ -149,7 +150,7 @@ void collect_onion_payloads(
 
     for (std::uint32_t offset = settings.previous_count; offset > 0u; --offset) {
         const std::int64_t frame_index =
-            composition.active_frame.frame_index - static_cast<std::int64_t>(offset);
+            frame.frame_index - static_cast<std::int64_t>(offset);
         if (frame_index < 0) {
             continue;
         }
@@ -166,7 +167,7 @@ void collect_onion_payloads(
 
     for (std::uint32_t offset = 1u; offset <= settings.next_count; ++offset) {
         const std::int64_t frame_index =
-            composition.active_frame.frame_index + static_cast<std::int64_t>(offset);
+            frame.frame_index + static_cast<std::int64_t>(offset);
         if (frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
             continue;
         }
@@ -186,6 +187,7 @@ bool resolve_layer_render_source(
     const Composition& composition,
     const Layer& layer,
     const RasterLayerRuntimeLookup& runtime_lookup,
+    FrameTime frame,
     LayerRenderSourceResult* out_source) {
     if (!out_source) {
         return false;
@@ -195,7 +197,7 @@ bool resolve_layer_render_source(
     if (layer.kind != LayerKind::Raster) {
         return false;
     }
-    if (!layer.frame_range.contains(composition.active_frame)) {
+    if (!layer.frame_range.contains(frame)) {
         *out_source = LayerRenderSourceResult{};
         return true;
     }
@@ -208,7 +210,7 @@ bool resolve_layer_render_source(
     }
     if (!resolve_raster_payload_for_frame(
             canonical,
-            composition.active_frame,
+            frame,
             canonical.exposure_mode,
             &current_payload_index) ||
         current_payload_index == kInvalidRasterPayloadId) {
@@ -245,7 +247,7 @@ bool resolve_layer_render_source(
     result.identity.kind = LayerRenderSourceKind::kPaintPayload;
     result.identity.composition_id = composition.id;
     result.identity.layer_id = layer.id;
-    result.identity.frame_index = composition.active_frame.frame_index;
+    result.identity.frame_index = frame.frame_index;
     result.identity.payload_index = current_payload_index;
     result.composite_state = state;
     result.source_framebuffer = source_framebuffer;
@@ -253,6 +255,7 @@ bool resolve_layer_render_source(
         composition,
         layer,
         composition.onion_skin,
+        frame,
         &result.previous_onion_payloads,
         &result.next_onion_payloads);
 
@@ -473,6 +476,7 @@ bool CompositionRenderer::ensureOutputSize(int width, int height) {
 bool CompositionRenderer::renderComposition(
     const ProjectDocument& document,
     std::uint32_t composition_id,
+    FrameTime frame,
     const RasterLayerRuntimeLookup& runtime_lookup) {
     const Composition* composition = find_composition_by_id(document, composition_id);
     if (!composition) {
@@ -492,6 +496,7 @@ bool CompositionRenderer::renderComposition(
             document,
             *composition,
             runtime_lookup,
+            frame,
             m_output,
             composition->layers.size(),
             true,
@@ -513,6 +518,7 @@ bool CompositionRenderer::renderWithCache(
         return renderComposition(
             *request.document,
             request.composition_id,
+            request.frame,
             *request.runtime_lookup);
     }
 
@@ -531,7 +537,7 @@ bool CompositionRenderer::renderWithCache(
     FrameCacheKey key;
     key.tier = FrameCacheTier::CompositionPreview;
     key.composition_id = composition->id;
-    key.frame_index = composition->active_frame.frame_index;
+    key.frame_index = request.frame.frame_index;
     key.output_width = composition->width;
     key.output_height = composition->height;
     key.quality_tier = request.quality_tier;
@@ -553,6 +559,7 @@ bool CompositionRenderer::renderWithCache(
         return renderComposition(
             *request.document,
             request.composition_id,
+            request.frame,
             *request.runtime_lookup);
     }
 
@@ -561,6 +568,7 @@ bool CompositionRenderer::renderWithCache(
             *request.document,
             *composition,
             *request.runtime_lookup,
+            request.frame,
             *write_target,
             composition->layers.size(),
             true,
@@ -577,6 +585,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     const RasterLayerRuntimeLookup& runtime_lookup,
+    FrameTime frame,
     std::size_t layer_end_exclusive,
     Framebuffer& output_target) {
     const Composition* composition = find_composition_by_id(document, composition_id);
@@ -591,6 +600,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         document,
         *composition,
         runtime_lookup,
+        frame,
         output_target,
         std::min(layer_end_exclusive, composition->layers.size()),
         false,
@@ -603,6 +613,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     const ProjectDocument& document,
     const Composition& composition,
     const RasterLayerRuntimeLookup& runtime_lookup,
+    FrameTime frame,
     Framebuffer& output_target,
     std::size_t layer_end_exclusive,
     bool include_onion_skin,
@@ -613,6 +624,11 @@ bool CompositionRenderer::renderCompositionToTarget(
         return false;
     }
     if (!output_target.isValid()) {
+        return false;
+    }
+    if (composition.duration_frames == 0u ||
+        frame.frame_index < 0 ||
+        frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
         return false;
     }
     if (std::find(
@@ -685,7 +701,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     layer.id);
                 return false;
             }
-            if (!layer.frame_range.contains(composition.active_frame)) {
+            if (!layer.frame_range.contains(frame)) {
                 continue;
             }
             if (!ensure_framebuffer_target(
@@ -701,6 +717,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     document,
                     *source_composition,
                     runtime_lookup,
+                    frame,
                     m_composition_layer_output,
                     source_composition->layers.size(),
                     false,
@@ -763,11 +780,11 @@ bool CompositionRenderer::renderCompositionToTarget(
         }
 
         LayerRenderSourceResult source;
-        if (!resolve_layer_render_source(composition, layer, runtime_lookup, &source)) {
+        if (!resolve_layer_render_source(composition, layer, runtime_lookup, frame, &source)) {
             ENGINE_LOG_ERROR(
                 "CompositionRenderer::renderComposition - failed to resolve render source for layer %u frame=%lld",
                 layer.id,
-                static_cast<long long>(composition.active_frame.frame_index));
+                static_cast<long long>(frame.frame_index));
             return false;
         }
         if (!source.layer || !source.source_framebuffer) {
