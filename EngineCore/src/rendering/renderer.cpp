@@ -1250,12 +1250,13 @@ namespace AnimationAPP
         };
 
         m_projectDocument = std::move(loaded_document);
-        if (!find_default_composition(m_projectDocument)) {
+        if (!find_default_composition(m_projectDocument) ||
+            !find_composition_by_id(
+                m_projectDocument,
+                m_projectDocument.active_composition_id)) {
             rollback();
             return false;
         }
-        m_projectDocument.active_composition_id =
-            m_projectDocument.default_composition_id;
         m_rasterLayerRuntimes.clear();
         m_paintEditSession.reset();
         m_hasBrushPreviewEvent = false;

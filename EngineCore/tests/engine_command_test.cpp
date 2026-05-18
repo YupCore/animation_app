@@ -668,7 +668,7 @@ TEST_F(EngineCommandFixture, ProjectSnapshotListsDetachedCompositionAndDefault) 
     EXPECT_EQ(compositions[1].duration_frames, 12u);
 }
 
-TEST_F(EngineCommandFixture, LoadProjectSnapshotOpensDefaultComposition) {
+TEST_F(EngineCommandFixture, LoadProjectSnapshotPreservesSavedActiveComposition) {
     create_engine();
 
     EngineProjectCreateParams create_params =
@@ -710,7 +710,7 @@ TEST_F(EngineCommandFixture, LoadProjectSnapshotOpensDefaultComposition) {
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(snapshot.default_composition_id, detached_composition_id);
-    EXPECT_EQ(snapshot.active_composition_id, detached_composition_id);
+    EXPECT_EQ(snapshot.active_composition_id, 1u);
     EXPECT_EQ(snapshot.composition_count, 2u);
 }
 

@@ -25,6 +25,7 @@ struct FrameCacheKey {
     std::uint32_t output_height = 0u;
     std::uint32_t quality_tier = 0u;
     std::uint64_t composition_revision = 0u;
+    std::uint64_t settings_revision = 0u;
     std::uint64_t layer_stack_revision = 0u;
     std::uint64_t onion_skin_revision = 0u;
 
@@ -36,6 +37,7 @@ struct FrameCacheKey {
                output_height == other.output_height &&
                quality_tier == other.quality_tier &&
                composition_revision == other.composition_revision &&
+               settings_revision == other.settings_revision &&
                layer_stack_revision == other.layer_stack_revision &&
                onion_skin_revision == other.onion_skin_revision;
     }

@@ -178,6 +178,20 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     return hash;
 }
 
+std::uint64_t build_composition_settings_revision(const Composition& composition) {
+    std::uint64_t hash = 1469598103934665603ull;
+    hash = hash_combine(hash, composition.width);
+    hash = hash_combine(hash, composition.height);
+    hash = hash_combine(hash, composition.fps_num);
+    hash = hash_combine(hash, composition.fps_den);
+    hash = hash_combine(hash, composition.duration_frames);
+    hash = hash_combine(hash, float_bits(composition.bg_rgba[0]));
+    hash = hash_combine(hash, float_bits(composition.bg_rgba[1]));
+    hash = hash_combine(hash, float_bits(composition.bg_rgba[2]));
+    hash = hash_combine(hash, float_bits(composition.bg_rgba[3]));
+    return hash;
+}
+
 void collect_onion_payloads(
     const Composition& composition,
     const Layer& layer,
@@ -623,6 +637,7 @@ bool CompositionRenderer::renderWithCache(
     key.output_height = composition->height;
     key.quality_tier = request.quality_tier;
     key.composition_revision = composition->render_revision;
+    key.settings_revision = build_composition_settings_revision(*composition);
     std::vector<std::uint32_t> revision_stack;
     key.layer_stack_revision = build_layer_stack_revision(
         *request.document,

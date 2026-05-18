@@ -6,9 +6,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <vector>
+
+#include <serializer.h>
 
 namespace {
 
@@ -552,6 +555,165 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
         }
     }
     EXPECT_TRUE(found_composition_layer);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* root =
+        AnimationAPP::find_default_composition(source_document);
+    ASSERT_NE(root, nullptr);
+    const std::uint32_t root_id = root->id;
+
+    AnimationAPP::CompositionCreateParams params;
+    params.width = 320u;
+    params.height = 180u;
+    params.duration_frames = 48u;
+    AnimationAPP::Composition* child =
+        AnimationAPP::create_composition(source_document, params);
+    ASSERT_NE(child, nullptr);
+    const std::uint32_t child_id = child->id;
+
+    root = AnimationAPP::find_composition_by_id(source_document, root_id);
+    ASSERT_NE(root, nullptr);
+    ASSERT_NE(AnimationAPP::create_composition_layer(
+                  source_document,
+                  root_id,
+                  child_id),
+              nullptr);
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_rgba8 = read_unexpected_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_corrupt_cycle");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    std::vector<std::uint8_t> bytes = read_file_bytes(file_path);
+    ASSERT_GE(bytes.size(), 16u);
+
+    const auto read_u32_le = [&bytes](std::size_t offset, std::uint32_t* out_value) -> bool {
+        if (!out_value || offset > bytes.size() || bytes.size() - offset < 4u) {
+            return false;
+        }
+        *out_value =
+            static_cast<std::uint32_t>(bytes[offset + 0u]) |
+            (static_cast<std::uint32_t>(bytes[offset + 1u]) << 8u) |
+            (static_cast<std::uint32_t>(bytes[offset + 2u]) << 16u) |
+            (static_cast<std::uint32_t>(bytes[offset + 3u]) << 24u);
+        return true;
+    };
+    const auto write_u32_le =
+        [](std::vector<std::uint8_t>* out_bytes,
+           std::uint32_t value) {
+            out_bytes->push_back(static_cast<std::uint8_t>(value & 0xFFu));
+            out_bytes->push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+            out_bytes->push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+            out_bytes->push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+        };
+
+    std::uint32_t magic = 0u;
+    std::uint32_t version = 0u;
+    std::uint32_t document_size = 0u;
+    std::uint32_t raster_count = 0u;
+    ASSERT_TRUE(read_u32_le(0u, &magic));
+    ASSERT_TRUE(read_u32_le(4u, &version));
+    ASSERT_TRUE(read_u32_le(8u, &document_size));
+    ASSERT_TRUE(read_u32_le(12u, &raster_count));
+    ASSERT_EQ(raster_count, 0u);
+    ASSERT_GE(bytes.size(), static_cast<std::size_t>(16u + document_size));
+
+    AnimationAPP::ProjectDocument corrupt_document;
+    try {
+        const auto* archive_bytes =
+            reinterpret_cast<const unsigned char*>(bytes.data() + 16u);
+        zpp::serializer::memory_view_input_archive archive(
+            archive_bytes,
+            static_cast<std::size_t>(document_size));
+        archive(corrupt_document);
+        ASSERT_EQ(archive.offset(), document_size);
+    } catch (...) {
+        FAIL() << "Failed to decode saved project document chunk";
+    }
+
+    AnimationAPP::Composition* corrupt_child =
+        AnimationAPP::find_composition_by_id(corrupt_document, child_id);
+    const AnimationAPP::Composition* corrupt_root =
+        AnimationAPP::find_composition_by_id(corrupt_document, root_id);
+    ASSERT_NE(corrupt_child, nullptr);
+    ASSERT_NE(corrupt_root, nullptr);
+
+    AnimationAPP::Layer cycle_layer;
+    cycle_layer.id = AnimationAPP::next_layer_id(*corrupt_child);
+    cycle_layer.name = "Corrupt Cycle";
+    cycle_layer.kind = AnimationAPP::LayerKind::Composition;
+    cycle_layer.visible = true;
+    cycle_layer.opacity = 1.0f;
+    cycle_layer.frame_range.start_frame = 0;
+    cycle_layer.frame_range.end_frame_exclusive =
+        static_cast<std::int64_t>(corrupt_child->duration_frames);
+    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterPayloadId;
+    cycle_layer.source_composition_id = root_id;
+    cycle_layer.transform.anchor = {
+        static_cast<float>(corrupt_root->width) * 0.5f,
+        static_cast<float>(corrupt_root->height) * 0.5f};
+    cycle_layer.render_revision = 1u;
+    cycle_layer.transform_revision = 1u;
+    cycle_layer.content_revision = 1u;
+    cycle_layer.mask_stack_revision = 1u;
+    corrupt_child->layers.push_back(cycle_layer);
+    ++corrupt_child->render_revision;
+    ++corrupt_child->structure_revision;
+
+    std::vector<unsigned char> corrupt_archive_bytes;
+    try {
+        zpp::serializer::memory_output_archive archive(corrupt_archive_bytes);
+        archive(corrupt_document);
+    } catch (...) {
+        FAIL() << "Failed to encode corrupt project document chunk";
+    }
+    ASSERT_GT(corrupt_archive_bytes.size(), 0u);
+    ASSERT_LE(
+        corrupt_archive_bytes.size(),
+        static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()));
+
+    std::vector<std::uint8_t> corrupt_file_bytes;
+    corrupt_file_bytes.reserve(
+        16u +
+        corrupt_archive_bytes.size() +
+        (bytes.size() - (16u + static_cast<std::size_t>(document_size))));
+    write_u32_le(&corrupt_file_bytes, magic);
+    write_u32_le(&corrupt_file_bytes, version);
+    write_u32_le(
+        &corrupt_file_bytes,
+        static_cast<std::uint32_t>(corrupt_archive_bytes.size()));
+    write_u32_le(&corrupt_file_bytes, raster_count);
+    corrupt_file_bytes.insert(
+        corrupt_file_bytes.end(),
+        corrupt_archive_bytes.begin(),
+        corrupt_archive_bytes.end());
+    corrupt_file_bytes.insert(
+        corrupt_file_bytes.end(),
+        bytes.begin() + 16u + static_cast<std::size_t>(document_size),
+        bytes.end());
+    ASSERT_TRUE(write_file_bytes(file_path, corrupt_file_bytes));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    EXPECT_FALSE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
 
     std::error_code ec;
     std::filesystem::remove(file_path, ec);

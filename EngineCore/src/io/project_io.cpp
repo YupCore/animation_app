@@ -194,6 +194,20 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
             }
         }
     }
+    for (const Composition& composition : document.compositions) {
+        for (const Layer& layer : composition.layers) {
+            if (layer.kind != LayerKind::Composition ||
+                layer.source_composition_id == 0u) {
+                continue;
+            }
+            if (composition_reference_would_cycle(
+                    document,
+                    composition.id,
+                    layer.source_composition_id)) {
+                return false;
+            }
+        }
+    }
     return true;
 }
 
