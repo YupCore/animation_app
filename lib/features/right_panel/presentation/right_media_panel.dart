@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';

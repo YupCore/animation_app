@@ -112,6 +112,21 @@ static std::string EngineStatusMessage(EngineStatus status) {
   }
 }
 
+static void FinishEngineStatusError(
+    flutter::MethodResult<flutter::EncodableValue>* result,
+    const char* result_code,
+    const char* engine_call,
+    EngineStatus status) {
+  const auto detail = ReadEngineLastError();
+  const auto fallback =
+      std::string(engine_call) + " failed: " + EngineStatusMessage(status);
+  result->Error(result_code, detail.empty() ? fallback : detail);
+}
+
+static flutter::EncodableValue StatusOkValue() {
+  return flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK));
+}
+
 static bool ReadNumber(const flutter::EncodableValue& value, double* out) {
   if (const auto* number = std::get_if<int32_t>(&value)) {
     *out = static_cast<double>(*number);
@@ -1267,13 +1282,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_create_project failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "CREATE_PROJECT_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_create_project",
+          status);
       return;
     }
 
@@ -1311,13 +1324,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_update_project_settings failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "UPDATE_PROJECT_SETTINGS_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_update_project_settings",
+          status);
       return;
     }
 
@@ -1359,13 +1370,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_create_composition failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "CREATE_COMPOSITION_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_create_composition",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1401,16 +1410,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_update_composition_settings failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "UPDATE_COMPOSITION_SETTINGS_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_update_composition_settings",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "setDefaultComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -1447,13 +1454,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_set_default_composition failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "SET_DEFAULT_COMPOSITION_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_set_default_composition",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1503,13 +1508,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_rename_composition failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "RENAME_COMPOSITION_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_rename_composition",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1544,13 +1547,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_create_raster_layer failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "CREATE_RASTER_LAYER_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_create_raster_layer",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1585,13 +1586,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_create_composition_layer failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "CREATE_COMPOSITION_LAYER_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_create_composition_layer",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1636,13 +1635,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_set_active_composition failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "SET_ACTIVE_COMPOSITION_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_set_active_composition",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1678,16 +1675,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_set_active_layer failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "SET_ACTIVE_LAYER_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_set_active_layer",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "getCompositionLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -1717,13 +1712,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_get_composition_layers failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "COMPOSITION_LAYERS_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_get_composition_layers",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -1761,16 +1754,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_rename_layer failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "RENAME_LAYER_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_rename_layer",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "setLayerVisible") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -1800,16 +1791,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_set_layer_visible failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "SET_LAYER_VISIBLE_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_set_layer_visible",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "deleteLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -1837,16 +1826,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_delete_layer failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "DELETE_LAYER_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_delete_layer",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "moveLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -1876,16 +1863,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_move_layer failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "MOVE_LAYER_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_move_layer",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "getProjectSnapshot") {
     if (!engine_) { result->Error("PROJECT_SNAPSHOT_FAILED", "missing engine instance"); return; }
@@ -1905,13 +1890,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_get_project_snapshot failed: ") +
-          EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "PROJECT_SNAPSHOT_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_get_project_snapshot",
+          status);
       return;
     }
 
@@ -1952,15 +1935,14 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_save failed: ") + EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "SAVE_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_save",
+          status);
       return;
     }
-    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
+    result->Success(StatusOkValue());
 
   } else if (name == "load") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -2002,12 +1984,11 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     if (status != ENGINE_STATUS_OK) {
-      const auto detail = ReadEngineLastError();
-      const auto fallback =
-          std::string("engine_load failed: ") + EngineStatusMessage(status);
-      result->Error(
+      FinishEngineStatusError(
+          result.get(),
           "LOAD_FAILED",
-          detail.empty() ? fallback : detail);
+          "engine_load",
+          status);
       return;
     }
     result->Success(flutter::EncodableValue(

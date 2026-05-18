@@ -120,6 +120,63 @@ class EngineService extends _$EngineService {
   @override
   EngineState build() => const EngineState.initial();
 
+  void _requireInitialized() {
+    if (!state.initialized) {
+      throw StateError('Engine is not initialized.');
+    }
+  }
+
+  void _requireProjectReady() {
+    _requireInitialized();
+    if (!state.projectReady) {
+      throw StateError('No active project.');
+    }
+  }
+
+  Future<Object?> _invokeLifecycleResult(
+    String operation, [
+    Map<String, Object?>? payload,
+  ]) async {
+    final result = await _lifecycle.invokeMethod<Object>(operation, payload);
+    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    _throwIfEngineStatusFailed(operation, status);
+    return result;
+  }
+
+  Future<void> _invokeLifecycleStatus(
+    String operation,
+    Map<String, Object?> payload,
+  ) async {
+    final status = await _lifecycle.invokeMethod<int>(operation, payload);
+    _throwIfEngineStatusFailed(operation, status);
+  }
+
+  EngineProjectSnapshot? _applyProjectSnapshotFromResult(Object? result) {
+    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
+    if (snapshot != null) {
+      state = state.copyWith(projectSnapshot: () => snapshot);
+    }
+    return snapshot;
+  }
+
+  int _readRequiredResponseId(Object? result, String operation, String key) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine $operation response has unexpected shape.',
+        details: result,
+      );
+    }
+    final id = result[key];
+    if (id is! int) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine $operation response missing $key.',
+      );
+    }
+    return id;
+  }
+
   Future<int> init(int width, int height) async {
     if (state.initialized) return state.textureId;
 
@@ -143,30 +200,18 @@ class EngineService extends _$EngineService {
 
   Future<void> resizeOutput(int width, int height) async {
     if (!state.initialized) return;
-    final status = await _lifecycle.invokeMethod<int>('resize', {
-      'width': width,
-      'height': height,
-    });
-    _throwIfEngineStatusFailed('resize', status);
+    await _invokeLifecycleStatus('resize', {'width': width, 'height': height});
   }
 
   Future<void> save(String path) async {
     if (!state.initialized) return;
-    final result = await _lifecycle.invokeMethod<Object>('save', {
-      'path': path,
-    });
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('save', status);
+    await _invokeLifecycleResult('save', {'path': path});
     state = state.copyWith(currentFilePath: () => path);
   }
 
   Future<void> load(String path) async {
     if (!state.initialized) return;
-    final result = await _lifecycle.invokeMethod<Object>('load', {
-      'path': path,
-    });
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('load', status);
+    final result = await _invokeLifecycleResult('load', {'path': path});
     final settings = EngineProjectSettings.tryReadFromLifecycleResult(result);
     final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
     state = state.copyWith(
@@ -177,15 +222,11 @@ class EngineService extends _$EngineService {
   }
 
   Future<void> createProject(EngineProjectSettings settings) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>(
+    _requireInitialized();
+    final result = await _invokeLifecycleResult(
       'createProject',
       settings.toMethodChannelPayload(),
     );
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('createProject', status);
     final returnedSettings =
         EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
     final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
@@ -197,33 +238,19 @@ class EngineService extends _$EngineService {
   }
 
   Future<void> updateProjectSettings(EngineProjectSettings settings) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>(
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult(
       'updateProjectSettings',
       settings.toMethodChannelPayload(),
     );
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('updateProjectSettings', status);
     final returnedSettings =
         EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
     state = state.copyWith(projectSettings: () => returnedSettings);
   }
 
   Future<EngineProjectSnapshot> getProjectSnapshot() async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>('getProjectSnapshot');
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('getProjectSnapshot', status);
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getProjectSnapshot');
     final snapshot = EngineProjectSnapshot.readFromLifecycleResult(result);
     state = state.copyWith(projectSnapshot: () => snapshot);
     return snapshot;
@@ -234,87 +261,48 @@ class EngineService extends _$EngineService {
     required int height,
     required int durationFrames,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('createComposition', {
+      'width': width,
+      'height': height,
+      'durationFrames': durationFrames,
+    });
+    _applyProjectSnapshotFromResult(result);
+    return _readRequiredResponseId(
+      result,
       'createComposition',
-      {'width': width, 'height': height, 'durationFrames': durationFrames},
+      'compositionId',
     );
-    final status = result?['statusCode'] as int?;
-    _throwIfEngineStatusFailed('createComposition', status);
-    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
-    if (snapshot != null) {
-      state = state.copyWith(projectSnapshot: () => snapshot);
-    }
-    final id = result?['compositionId'];
-    if (id is! int) {
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine createComposition response missing compositionId.',
-      );
-    }
-    return id;
   }
 
   Future<void> updateCompositionSettings({
     required int compositionId,
     required EngineProjectSettings settings,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
+    _requireProjectReady();
     final payload = settings.toMethodChannelPayload()
       ..['compositionId'] = compositionId;
-    final status = await _lifecycle.invokeMethod<int>(
-      'updateCompositionSettings',
-      payload,
-    );
-    _throwIfEngineStatusFailed('updateCompositionSettings', status);
+    await _invokeLifecycleStatus('updateCompositionSettings', payload);
   }
 
   Future<void> setDefaultComposition(int compositionId) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>(
-      'setDefaultComposition',
-      {'compositionId': compositionId},
-    );
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('setDefaultComposition', status);
-    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
-    if (snapshot != null) {
-      state = state.copyWith(projectSnapshot: () => snapshot);
-    }
+    _requireInitialized();
+    final result = await _invokeLifecycleResult('setDefaultComposition', {
+      'compositionId': compositionId,
+    });
+    _applyProjectSnapshotFromResult(result);
   }
 
   Future<void> renameComposition({
     required int compositionId,
     required String name,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>('renameComposition', {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('renameComposition', {
       'compositionId': compositionId,
       'name': name,
     });
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('renameComposition', status);
-    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
-    if (snapshot != null) {
-      state = state.copyWith(projectSnapshot: () => snapshot);
-    }
+    _applyProjectSnapshotFromResult(result);
   }
 
   Future<int> createRasterLayer({
@@ -322,97 +310,54 @@ class EngineService extends _$EngineService {
     EngineRasterExposureMode exposureMode =
         EngineRasterExposureMode.holdUntilNext,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final result = await _lifecycle
-        .invokeMethod<Map<dynamic, dynamic>>('createRasterLayer', {
-          'compositionId': compositionId,
-          'sourceCompositionId': 0,
-          'exposureMode': exposureMode.value,
-        });
-    final status = result?['statusCode'] as int?;
-    _throwIfEngineStatusFailed('createRasterLayer', status);
-    final id = result?['layerId'];
-    if (id is! int) {
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine createRasterLayer response missing layerId.',
-      );
-    }
-    return id;
+    _requireInitialized();
+    final result = await _invokeLifecycleResult('createRasterLayer', {
+      'compositionId': compositionId,
+      'sourceCompositionId': 0,
+      'exposureMode': exposureMode.value,
+    });
+    return _readRequiredResponseId(result, 'createRasterLayer', 'layerId');
   }
 
   Future<int> createCompositionLayer({
     required int compositionId,
     required int sourceCompositionId,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final result = await _lifecycle
-        .invokeMethod<Map<dynamic, dynamic>>('createCompositionLayer', {
-          'compositionId': compositionId,
-          'sourceCompositionId': sourceCompositionId,
-          'exposureMode': EngineRasterExposureMode.holdUntilNext.value,
-        });
-    final status = result?['statusCode'] as int?;
-    _throwIfEngineStatusFailed('createCompositionLayer', status);
-    final id = result?['layerId'];
-    if (id is! int) {
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine createCompositionLayer response missing layerId.',
-      );
-    }
-    return id;
+    _requireInitialized();
+    final result = await _invokeLifecycleResult('createCompositionLayer', {
+      'compositionId': compositionId,
+      'sourceCompositionId': sourceCompositionId,
+      'exposureMode': EngineRasterExposureMode.holdUntilNext.value,
+    });
+    return _readRequiredResponseId(result, 'createCompositionLayer', 'layerId');
   }
 
   Future<void> setActiveComposition(int compositionId) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>(
-      'setActiveComposition',
-      {'compositionId': compositionId},
-    );
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('setActiveComposition', status);
-    final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
-    if (snapshot != null) {
-      state = state.copyWith(projectSnapshot: () => snapshot);
-    }
+    _requireInitialized();
+    final result = await _invokeLifecycleResult('setActiveComposition', {
+      'compositionId': compositionId,
+    });
+    _applyProjectSnapshotFromResult(result);
   }
 
   Future<void> setActiveLayer({
     required int compositionId,
     required int layerId,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    final status = await _lifecycle.invokeMethod<int>('setActiveLayer', {
+    _requireInitialized();
+    await _invokeLifecycleStatus('setActiveLayer', {
       'compositionId': compositionId,
       'layerId': layerId,
     });
-    _throwIfEngineStatusFailed('setActiveLayer', status);
   }
 
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final result = await _lifecycle.invokeMethod<Object>(
-      'getCompositionLayers',
-      {'compositionId': compositionId},
-    );
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
-    _throwIfEngineStatusFailed('getCompositionLayers', status);
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getCompositionLayers', {
+      'compositionId': compositionId,
+    });
     return EngineCompositionLayerList.readFromLifecycleResult(result);
   }
 
@@ -421,18 +366,12 @@ class EngineService extends _$EngineService {
     required int layerId,
     required String name,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final status = await _lifecycle.invokeMethod<int>('renameLayer', {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('renameLayer', {
       'compositionId': compositionId,
       'layerId': layerId,
       'name': name,
     });
-    _throwIfEngineStatusFailed('renameLayer', status);
   }
 
   Future<void> setLayerVisible({
@@ -440,35 +379,23 @@ class EngineService extends _$EngineService {
     required int layerId,
     required bool visible,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final status = await _lifecycle.invokeMethod<int>('setLayerVisible', {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerVisible', {
       'compositionId': compositionId,
       'layerId': layerId,
       'visible': visible,
     });
-    _throwIfEngineStatusFailed('setLayerVisible', status);
   }
 
   Future<void> deleteLayer({
     required int compositionId,
     required int layerId,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final status = await _lifecycle.invokeMethod<int>('deleteLayer', {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('deleteLayer', {
       'compositionId': compositionId,
       'layerId': layerId,
     });
-    _throwIfEngineStatusFailed('deleteLayer', status);
   }
 
   Future<void> moveLayer({
@@ -476,18 +403,12 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int beforeLayerId,
   }) async {
-    if (!state.initialized) {
-      throw StateError('Engine is not initialized.');
-    }
-    if (!state.projectReady) {
-      throw StateError('No active project.');
-    }
-    final status = await _lifecycle.invokeMethod<int>('moveLayer', {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('moveLayer', {
       'compositionId': compositionId,
       'layerId': layerId,
       'beforeLayerId': beforeLayerId,
     });
-    _throwIfEngineStatusFailed('moveLayer', status);
   }
 
   /// Best-effort high-frequency pointer dispatch.

@@ -164,6 +164,7 @@ private:
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
     bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
     void invalidateCompositionAndParents(std::uint32_t composition_id);
+    void resetEditPreviewState();
 };
 
 } // namespace AnimationAPP

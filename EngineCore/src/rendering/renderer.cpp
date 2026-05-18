@@ -358,6 +358,14 @@ namespace AnimationAPP
         m_frameCache.invalidateComposition(composition->id);
     }
 
+    void Renderer::resetEditPreviewState()
+    {
+        m_paintEditSession.reset();
+        m_hasBrushPreviewEvent = false;
+        m_brushPreviewDirty = false;
+        m_viewportOverlay.clearBrushTipPreview();
+    }
+
     void Renderer::invalidateCompositionAndParents(std::uint32_t composition_id)
     {
         m_frameCache.invalidateComposition(composition_id);
@@ -629,10 +637,7 @@ namespace AnimationAPP
 
         m_projectDocument = std::move(document);
         m_rasterLayerRuntimes = std::move(runtimes);
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         requestFrame();
         m_hasActiveProject = true;
         m_frameCache.invalidateAll();
@@ -963,10 +968,7 @@ namespace AnimationAPP
         }
         m_rasterLayerRuntimes = std::move(updated_runtimes);
 
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         invalidateCompositionAndParents(composition_id);
         requestFrame();
         return true;
@@ -1129,10 +1131,7 @@ namespace AnimationAPP
             return false;
         }
 
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         requestFrame();
         return true;
     }
@@ -1167,10 +1166,7 @@ namespace AnimationAPP
             return false;
         }
 
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         requestFrame();
         return true;
     }
@@ -1211,10 +1207,7 @@ namespace AnimationAPP
                 m_projectDocument,
                 composition_id);
             if (composition && composition->active_layer_id == layer_id) {
-                m_paintEditSession.reset();
-                m_hasBrushPreviewEvent = false;
-                m_brushPreviewDirty = false;
-                m_viewportOverlay.clearBrushTipPreview();
+                resetEditPreviewState();
             }
         }
         invalidateCompositionAndParents(composition_id);
@@ -1254,10 +1247,7 @@ namespace AnimationAPP
         }
 
         m_rasterLayerRuntimes = std::move(updated_runtimes);
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         invalidateCompositionAndParents(composition_id);
         requestFrame();
         return true;
@@ -1295,10 +1285,7 @@ namespace AnimationAPP
             return false;
         }
         if (composition->active_layer_id == 0u) {
-            m_paintEditSession.reset();
-            m_hasBrushPreviewEvent = false;
-            m_brushPreviewDirty = false;
-            m_viewportOverlay.clearBrushTipPreview();
+            resetEditPreviewState();
             requestFrame();
             return true;
         }
@@ -1379,10 +1366,7 @@ namespace AnimationAPP
                 return false;
             }
         }
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         requestFrame();
         return true;
     }
@@ -1427,10 +1411,7 @@ namespace AnimationAPP
             return false;
         }
         m_rasterLayerRuntimes.clear();
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        resetEditPreviewState();
         m_frameDirty = true;
 
         if (!import_project_runtime_payloads(
@@ -1577,10 +1558,7 @@ namespace AnimationAPP
 
         PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
         if (!active_runtime) {
-            m_paintEditSession.reset();
-            m_hasBrushPreviewEvent = false;
-            m_brushPreviewDirty = false;
-            m_viewportOverlay.clearBrushTipPreview();
+            resetEditPreviewState();
             return true;
         }
         if (!active_runtime->isValid()) {
