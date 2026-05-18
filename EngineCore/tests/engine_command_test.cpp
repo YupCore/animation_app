@@ -631,6 +631,148 @@ TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
     EXPECT_EQ(after_drawings, before_drawings);
 }
 
+TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 2),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_duplicate_drawing(m_handle, 1u, raster_layer_id, 0),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_duplicate_linked_drawing(m_handle, 1u, raster_layer_id, 1),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_clear_exposure(m_handle, 1u, raster_layer_id, 3),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_insert_hold_frame(m_handle, 1u, raster_layer_id, 4),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path =
+        m_docs_path + "/frame_exposure_commands.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(composition, nullptr);
+    const AnimationAPP::RasterLayer* raster =
+        AnimationAPP::find_raster_layer_by_layer_id(
+            *composition,
+            raster_layer_id);
+    ASSERT_NE(raster, nullptr);
+    EXPECT_TRUE(AnimationAPP::validate_raster_layer_schema(loaded));
+
+    std::uint32_t frame_two = AnimationAPP::kInvalidRasterPayloadId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+        *raster,
+        AnimationAPP::FrameTime{2},
+        &frame_two));
+    EXPECT_NE(frame_two, AnimationAPP::kInvalidRasterPayloadId);
+
+    std::uint32_t frame_three = 0u;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+        *raster,
+        AnimationAPP::FrameTime{3},
+        &frame_three));
+    EXPECT_EQ(frame_three, AnimationAPP::kInvalidRasterPayloadId);
+}
+
+TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_clear_exposure(m_handle, 1u, raster_layer_id, 5),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 5), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 16.0f;
+    pointer.y = 16.0f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path =
+        m_docs_path + "/paint_on_blank_creates_drawing.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(composition, nullptr);
+    const AnimationAPP::RasterLayer* raster =
+        AnimationAPP::find_raster_layer_by_layer_id(
+            *composition,
+            raster_layer_id);
+    ASSERT_NE(raster, nullptr);
+
+    std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+        *raster,
+        AnimationAPP::FrameTime{5},
+        &payload_id));
+    EXPECT_NE(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+}
+
 TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds) {
     create_engine();
 

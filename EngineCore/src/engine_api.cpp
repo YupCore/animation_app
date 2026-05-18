@@ -1230,6 +1230,157 @@ EngineStatus engine_set_active_frame(
     return ENGINE_STATUS_OK;
 }
 
+namespace {
+
+EngineStatus ValidateFrameCommandArgs(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    int64_t frame_index,
+    const char* context) {
+    if (!handle) {
+        SetLastError(std::string(context) + ": null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u || frame_index < 0) {
+        SetLastError(std::string(context) + ": invalid composition id, layer id, or frame index");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+} // namespace
+
+EngineStatus engine_create_blank_frame(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    int64_t frame_index) {
+    const EngineStatus validation = ValidateFrameCommandArgs(
+        handle,
+        composition_id,
+        layer_id,
+        frame_index,
+        "engine_create_blank_frame");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->createBlankFrame(
+            composition_id,
+            layer_id,
+            AnimationAPP::FrameTime{frame_index})) {
+        SetLastError("engine_create_blank_frame: renderer failed to create blank frame");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_duplicate_drawing(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    int64_t frame_index) {
+    const EngineStatus validation = ValidateFrameCommandArgs(
+        handle,
+        composition_id,
+        layer_id,
+        frame_index,
+        "engine_duplicate_drawing");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->duplicateDrawing(
+            composition_id,
+            layer_id,
+            AnimationAPP::FrameTime{frame_index})) {
+        SetLastError("engine_duplicate_drawing: renderer failed to duplicate drawing");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_duplicate_linked_drawing(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    int64_t frame_index) {
+    const EngineStatus validation = ValidateFrameCommandArgs(
+        handle,
+        composition_id,
+        layer_id,
+        frame_index,
+        "engine_duplicate_linked_drawing");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->duplicateLinkedDrawing(
+            composition_id,
+            layer_id,
+            AnimationAPP::FrameTime{frame_index})) {
+        SetLastError("engine_duplicate_linked_drawing: renderer failed to duplicate linked drawing");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_insert_hold_frame(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    int64_t frame_index) {
+    const EngineStatus validation = ValidateFrameCommandArgs(
+        handle,
+        composition_id,
+        layer_id,
+        frame_index,
+        "engine_insert_hold_frame");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->insertHoldFrame(
+            composition_id,
+            layer_id,
+            AnimationAPP::FrameTime{frame_index})) {
+        SetLastError("engine_insert_hold_frame: renderer failed to insert hold frame");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_clear_exposure(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    int64_t frame_index) {
+    const EngineStatus validation = ValidateFrameCommandArgs(
+        handle,
+        composition_id,
+        layer_id,
+        frame_index,
+        "engine_clear_exposure");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->clearExposure(
+            composition_id,
+            layer_id,
+            AnimationAPP::FrameTime{frame_index})) {
+        SetLastError("engine_clear_exposure: renderer failed to clear exposure");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_composition_layers(
     void* handle,
     uint32_t composition_id,

@@ -320,6 +320,57 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
+  Future<void> createBlankFrameAtActiveFrame() {
+    return _runActiveRasterFrameCommand(
+      (engine, compositionId, layerId, frameIndex) => engine.createBlankFrame(
+        compositionId: compositionId,
+        layerId: layerId,
+        frameIndex: frameIndex,
+      ),
+    );
+  }
+
+  Future<void> duplicateDrawingAtActiveFrame() {
+    return _runActiveRasterFrameCommand(
+      (engine, compositionId, layerId, frameIndex) => engine.duplicateDrawing(
+        compositionId: compositionId,
+        layerId: layerId,
+        frameIndex: frameIndex,
+      ),
+    );
+  }
+
+  Future<void> duplicateLinkedDrawingAtActiveFrame() {
+    return _runActiveRasterFrameCommand(
+      (engine, compositionId, layerId, frameIndex) =>
+          engine.duplicateLinkedDrawing(
+            compositionId: compositionId,
+            layerId: layerId,
+            frameIndex: frameIndex,
+          ),
+    );
+  }
+
+  Future<void> insertHoldFrameAtActiveFrame() {
+    return _runActiveRasterFrameCommand(
+      (engine, compositionId, layerId, frameIndex) => engine.insertHoldFrame(
+        compositionId: compositionId,
+        layerId: layerId,
+        frameIndex: frameIndex,
+      ),
+    );
+  }
+
+  Future<void> clearExposureAtActiveFrame() {
+    return _runActiveRasterFrameCommand(
+      (engine, compositionId, layerId, frameIndex) => engine.clearExposure(
+        compositionId: compositionId,
+        layerId: layerId,
+        frameIndex: frameIndex,
+      ),
+    );
+  }
+
   Future<void> toggleLayerVisibility(EngineLayerSnapshot layer) async {
     final compositionId = _activeCompositionIdForLayer(layer);
     if (compositionId == null) {
@@ -361,5 +412,38 @@ class TimelinePanelController extends _$TimelinePanelController {
       return null;
     }
     return compositionId ?? layer.compositionId;
+  }
+
+  Future<void> _runActiveRasterFrameCommand(
+    Future<void> Function(
+      EngineService engine,
+      int compositionId,
+      int layerId,
+      int frameIndex,
+    )
+    command,
+  ) async {
+    final compositionId = state.activeCompositionId;
+    final layerId = state.activeLayerId;
+    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
+      return;
+    }
+    final activeLayer = state.layers.where((layer) => layer.id == layerId);
+    if (activeLayer.isEmpty ||
+        activeLayer.first.kind != EngineLayerKind.raster) {
+      return;
+    }
+
+    try {
+      await command(
+        ref.read(engineServiceProvider.notifier),
+        compositionId,
+        layerId,
+        state.activeFrame,
+      );
+      state = state.copyWith(errorMessage: () => null);
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => error.toString());
+    }
   }
 }

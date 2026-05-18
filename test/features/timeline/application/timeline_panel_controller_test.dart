@@ -210,6 +210,46 @@ void main() {
     expect(state.errorMessage, contains('scrub rejected'));
   });
 
+  test(
+    'active frame commands call native command for selected raster layer',
+    () async {
+      final layer = _layer(id: 12);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+      await controller.setActiveFrame(7);
+
+      await controller.createBlankFrameAtActiveFrame();
+      await controller.duplicateDrawingAtActiveFrame();
+      await controller.duplicateLinkedDrawingAtActiveFrame();
+      await controller.insertHoldFrameAtActiveFrame();
+      await controller.clearExposureAtActiveFrame();
+
+      expect(fakeEngine.frameCommandCalls, [
+        const ('createBlankFrame', 1, 12, 7),
+        const ('duplicateDrawing', 1, 12, 7),
+        const ('duplicateLinkedDrawing', 1, 12, 7),
+        const ('insertHoldFrame', 1, 12, 7),
+        const ('clearExposure', 1, 12, 7),
+      ]);
+      expect(
+        container.read(timelinePanelControllerProvider).errorMessage,
+        isNull,
+      );
+    },
+  );
+
   test('selectLayer ignores stale layer from previous active comp', () async {
     final layer = _layer(compositionId: 1, id: 12);
     final fakeEngine = _TimelineEngineService(layers: [layer]);
@@ -625,6 +665,8 @@ class _TimelineEngineService extends EngineService {
   final List<(int compositionId, int layerId)> deleteCalls = [];
   final List<(int compositionId, int layerId, int beforeLayerId)> moveCalls =
       [];
+  final List<(String command, int compositionId, int layerId, int frameIndex)>
+  frameCommandCalls = [];
 
   @override
   EngineState build() => EngineState(
@@ -676,6 +718,76 @@ class _TimelineEngineService extends EngineService {
     if (failSetActiveFrame) {
       throw StateError('scrub rejected');
     }
+  }
+
+  @override
+  Future<void> createBlankFrame({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'createBlankFrame',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+  }
+
+  @override
+  Future<void> duplicateDrawing({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'duplicateDrawing',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+  }
+
+  @override
+  Future<void> duplicateLinkedDrawing({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'duplicateLinkedDrawing',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+  }
+
+  @override
+  Future<void> insertHoldFrame({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'insertHoldFrame',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+  }
+
+  @override
+  Future<void> clearExposure({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'clearExposure',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
   }
 
   @override

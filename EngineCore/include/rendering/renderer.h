@@ -118,6 +118,26 @@ public:
         std::uint32_t layer_id,
         std::uint32_t before_layer_id);
     bool setActiveFrame(std::uint32_t composition_id, FrameTime frame);
+    bool createBlankFrame(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame);
+    bool duplicateDrawing(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame);
+    bool duplicateLinkedDrawing(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame);
+    bool insertHoldFrame(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame);
+    bool clearExposure(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);
     bool importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds);
@@ -157,6 +177,7 @@ private:
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
     bool ensureActivePaintLayerRuntime();
+    bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
     bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();

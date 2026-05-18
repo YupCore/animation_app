@@ -1331,6 +1331,179 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::createBlankFrame(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        DrawingId drawing_id = kInvalidDrawingId;
+        if (!AnimationAPP::create_blank_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame,
+                &drawing_id)) {
+            return false;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        const RasterLayer* raster =
+            composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
+        if (!composition || !raster ||
+            !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
+            !m_rasterLayerRuntimes.ensurePayloadRuntime(
+                RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
+                raster->width,
+                raster->height)) {
+            return false;
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::duplicateDrawing(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+
+        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        const RasterLayer* raster =
+            composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
+        if (!composition || !raster) {
+            return false;
+        }
+        RasterDrawingResolveResult resolved;
+        if (!resolve_drawing_for_frame(*raster, frame, &resolved) ||
+            resolved.drawing_id == kInvalidDrawingId) {
+            return false;
+        }
+        const RasterLayerRuntimeState* source_state =
+            lookup.find(composition_id, layer_id, resolved.drawing_id);
+        if (!source_state || !source_state->paint_runtime) {
+            return false;
+        }
+        std::vector<std::uint8_t> pixels;
+        if (!source_state->paint_runtime->exportSrgbRgba8(&pixels)) {
+            return false;
+        }
+
+        DrawingId source_drawing_id = kInvalidDrawingId;
+        DrawingId new_drawing_id = kInvalidDrawingId;
+        if (!AnimationAPP::duplicate_drawing_at_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame,
+                &source_drawing_id,
+                &new_drawing_id)) {
+            return false;
+        }
+        const RasterLayer* updated_raster =
+            find_raster_layer_by_layer_id(*composition, layer_id);
+        if (!updated_raster ||
+            !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
+            !m_rasterLayerRuntimes.ensurePayloadRuntime(
+                RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id},
+                updated_raster->width,
+                updated_raster->height)) {
+            return false;
+        }
+        RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
+            RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id});
+        if (!new_state || !new_state->paint_runtime ||
+            !new_state->paint_runtime->importSrgbRgba8(
+                pixels.data(),
+                static_cast<int>(updated_raster->width),
+                static_cast<int>(updated_raster->height),
+                true)) {
+            return false;
+        }
+
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::duplicateLinkedDrawing(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        DrawingId drawing_id = kInvalidDrawingId;
+        if (!AnimationAPP::duplicate_linked_drawing_at_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame,
+                &drawing_id)) {
+            return false;
+        }
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            return false;
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::insertHoldFrame(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame)
+    {
+        if (!m_hasActiveProject ||
+            !AnimationAPP::insert_hold_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame)) {
+            return false;
+        }
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            return false;
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::clearExposure(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame)
+    {
+        if (!m_hasActiveProject ||
+            !AnimationAPP::clear_exposure_at_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame)) {
+            return false;
+        }
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            return false;
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
     bool Renderer::saveProjectToFile(const std::string& path)
     {
         return save_project_runtime_payloads(
@@ -1514,6 +1687,12 @@ namespace AnimationAPP
             m_hasBrushPreviewEvent = false;
             m_brushPreviewDirty = false;
             m_viewportOverlay.clearBrushTipPreview();
+        }
+
+        if (event_phase == ENGINE_POINTER_DOWN &&
+            !ensureActivePaintLayerRuntimeForEdit()) {
+            ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to prepare active edit runtime");
+            return false;
         }
 
         PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
@@ -1826,6 +2005,34 @@ namespace AnimationAPP
     bool Renderer::ensureActivePaintLayerRuntime()
     {
         return m_rasterLayerRuntimes.ensureActive(m_projectDocument);
+    }
+
+    bool Renderer::ensureActivePaintLayerRuntimeForEdit()
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!composition || composition->active_layer_id == 0u) {
+            return true;
+        }
+        Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
+        if (!layer || layer->kind != LayerKind::Raster || !layer->visible) {
+            return true;
+        }
+
+        DrawingId drawing_id = kInvalidDrawingId;
+        if (!ensure_raster_payload_for_edit(
+                m_projectDocument,
+                composition->id,
+                layer->id,
+                composition->active_frame,
+                &drawing_id)) {
+            return false;
+        }
+        return ensureActivePaintLayerRuntime();
     }
 
     bool Renderer::initializeProjectDocumentDefaults()

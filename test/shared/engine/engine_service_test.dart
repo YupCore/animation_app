@@ -790,6 +790,11 @@ void main() {
           };
         case 'setActiveLayer':
         case 'setActiveFrame':
+        case 'createBlankFrame':
+        case 'duplicateDrawing':
+        case 'duplicateLinkedDrawing':
+        case 'insertHoldFrame':
+        case 'clearExposure':
           return 0;
         case 'createRasterLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 4};
@@ -871,6 +876,31 @@ void main() {
       layerId: rasterLayerId,
     );
     await service.setActiveFrame(compositionId: compositionId, frameIndex: 12);
+    await service.createBlankFrame(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      frameIndex: 12,
+    );
+    await service.duplicateDrawing(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      frameIndex: 12,
+    );
+    await service.duplicateLinkedDrawing(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      frameIndex: 12,
+    );
+    await service.insertHoldFrame(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      frameIndex: 12,
+    );
+    await service.clearExposure(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      frameIndex: 12,
+    );
     final layers = await service.getCompositionLayers(compositionId);
     await service.renameLayer(
       compositionId: compositionId,
@@ -912,6 +942,11 @@ void main() {
         'setActiveComposition',
         'setActiveLayer',
         'setActiveFrame',
+        'createBlankFrame',
+        'duplicateDrawing',
+        'duplicateLinkedDrawing',
+        'insertHoldFrame',
+        'clearExposure',
         'getCompositionLayers',
         'renameLayer',
         'setLayerVisible',
@@ -948,6 +983,17 @@ void main() {
     expect(payloads['setActiveLayer']?['layerId'], 4);
     expect(payloads['setActiveFrame']?['compositionId'], 2);
     expect(payloads['setActiveFrame']?['frameIndex'], 12);
+    for (final method in <String>[
+      'createBlankFrame',
+      'duplicateDrawing',
+      'duplicateLinkedDrawing',
+      'insertHoldFrame',
+      'clearExposure',
+    ]) {
+      expect(payloads[method]?['compositionId'], 2);
+      expect(payloads[method]?['layerId'], 4);
+      expect(payloads[method]?['frameIndex'], 12);
+    }
     expect(payloads['getCompositionLayers']?['compositionId'], 2);
     expect(payloads['renameLayer']?['compositionId'], 2);
     expect(payloads['renameLayer']?['layerId'], 4);

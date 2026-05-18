@@ -370,6 +370,75 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> createBlankFrame({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFrameCommand(
+    'createBlankFrame',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<void> duplicateDrawing({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFrameCommand(
+    'duplicateDrawing',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<void> duplicateLinkedDrawing({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFrameCommand(
+    'duplicateLinkedDrawing',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<void> insertHoldFrame({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFrameCommand(
+    'insertHoldFrame',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<void> clearExposure({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFrameCommand(
+    'clearExposure',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<void> _invokeFrameCommand(
+    String operation, {
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus(operation, {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'frameIndex': frameIndex,
+    });
+  }
+
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {

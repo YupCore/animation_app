@@ -1796,6 +1796,59 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
+  } else if (name == "createBlankFrame" ||
+             name == "duplicateDrawing" ||
+             name == "duplicateLinkedDrawing" ||
+             name == "insertHoldFrame" ||
+             name == "clearExposure") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", std::string(name) + " expects a map"); return; }
+    if (!engine_) { result->Error("FRAME_COMMAND_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    int64_t frame_index = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", name.c_str(), &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", name.c_str(), &layer_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "frameIndex", name.c_str(), &frame_index, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, name, composition_id, layer_id, frame_index, &status]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        if (name == "createBlankFrame") {
+          status = engine_create_blank_frame(engine_, composition_id, layer_id, frame_index);
+        } else if (name == "duplicateDrawing") {
+          status = engine_duplicate_drawing(engine_, composition_id, layer_id, frame_index);
+        } else if (name == "duplicateLinkedDrawing") {
+          status = engine_duplicate_linked_drawing(engine_, composition_id, layer_id, frame_index);
+        } else if (name == "insertHoldFrame") {
+          status = engine_insert_hold_frame(engine_, composition_id, layer_id, frame_index);
+        } else {
+          status = engine_clear_exposure(engine_, composition_id, layer_id, frame_index);
+        }
+      });
+    } catch (const std::exception& e) {
+      result->Error("FRAME_COMMAND_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "FRAME_COMMAND_FAILED",
+          name.c_str(),
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
   } else if (name == "getCompositionLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "getCompositionLayers expects a map"); return; }

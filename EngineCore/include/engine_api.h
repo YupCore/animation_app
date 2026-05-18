@@ -499,6 +499,11 @@ EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCrea
 EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);
+EngineStatus engine_create_blank_frame(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
+EngineStatus engine_duplicate_drawing(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
+EngineStatus engine_duplicate_linked_drawing(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
+EngineStatus engine_insert_hold_frame(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
+EngineStatus engine_clear_exposure(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
 EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
 EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);

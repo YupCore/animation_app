@@ -127,6 +127,35 @@ bool ensure_raster_payload_for_edit(
     std::uint32_t layer_id,
     FrameTime frame,
     std::uint32_t* out_payload_id);
+bool create_blank_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame,
+    DrawingId* out_drawing_id);
+bool duplicate_drawing_at_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame,
+    DrawingId* out_source_drawing_id,
+    DrawingId* out_new_drawing_id);
+bool duplicate_linked_drawing_at_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame,
+    DrawingId* out_drawing_id);
+bool insert_hold_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame);
+bool clear_exposure_at_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame);
 bool validate_raster_layer_schema(const ProjectDocument& document);
 
 }  // namespace AnimationAPP
