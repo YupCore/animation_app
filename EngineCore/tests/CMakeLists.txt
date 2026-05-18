@@ -14,6 +14,7 @@ add_executable(engine_core_tests
     engine_status_test.cpp
     frame_time_test.cpp
     onion_skin_test.cpp
+    paint_exposure_resolver_test.cpp
     parameter_curve_test.cpp
     project_io_test.cpp
     readback_buffer_test.cpp

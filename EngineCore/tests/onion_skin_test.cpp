@@ -4,7 +4,7 @@
 
 namespace {
 
-TEST(OnionSkinTest, FindRasterExposureReturnsExactFrameOnly) {
+TEST(OnionSkinTest, FindRasterExposureReturnsContainingSpan) {
     AnimationAPP::ProjectDocument document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -24,15 +24,19 @@ TEST(OnionSkinTest, FindRasterExposureReturnsExactFrameOnly) {
     AnimationAPP::RasterLayer& raster =
         composition->raster_layers[layer->raster_layer_index];
     ASSERT_FALSE(raster.exposures.empty());
-    raster.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
+    raster.exposures.clear();
+    raster.exposures.push_back({0, 2, 0u});
 
     const AnimationAPP::RasterLayer::RasterFrameExposure* frame0 =
         AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{0});
     ASSERT_NE(frame0, nullptr);
-    EXPECT_EQ(frame0->frame_index, 0);
+    EXPECT_EQ(frame0->start, 0);
 
-    EXPECT_EQ(
+    EXPECT_NE(
         AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{1}),
+        nullptr);
+    EXPECT_EQ(
+        AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{2}),
         nullptr);
 }
 
@@ -55,8 +59,8 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
 
     AnimationAPP::RasterLayer& canonical =
         composition->raster_layers[layer->raster_layer_index];
-    canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
-    canonical.exposures.push_back({2, 1u});
+    canonical.exposures.clear();
+    canonical.exposures.push_back({2, 1, 1u});
 
     ASSERT_TRUE(composition->set_active_frame(AnimationAPP::FrameTime{2}));
     AnimationAPP::RasterLayer* resolved =
@@ -94,23 +98,20 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
 
     AnimationAPP::RasterLayer& raster =
         composition->raster_layers[layer->raster_layer_index];
-    raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
     raster.exposures.clear();
-    raster.exposures.push_back({0, 7u});
-    raster.exposures.push_back({3, 9u});
+    raster.exposures.push_back({0, 3, 7u});
+    raster.exposures.push_back({3, 2, 9u});
 
     std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
     ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
         raster,
         AnimationAPP::FrameTime{2},
-        raster.exposure_mode,
         &payload_id));
     EXPECT_EQ(payload_id, 7u);
 
     ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
         raster,
         AnimationAPP::FrameTime{3},
-        raster.exposure_mode,
         &payload_id));
     EXPECT_EQ(payload_id, 9u);
 }

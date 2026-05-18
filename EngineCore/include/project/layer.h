@@ -4,6 +4,7 @@
 #include "project/frame_range.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -15,6 +16,12 @@ class access;
 }
 
 namespace AnimationAPP {
+
+using FrameIndex = std::int64_t;
+using DrawingId = std::uint32_t;
+
+constexpr DrawingId kInvalidDrawingId =
+    (std::numeric_limits<DrawingId>::max)();
 
 enum class LayerKind : std::uint8_t {
   Raster = 0u,
@@ -104,8 +111,46 @@ struct Layer {
   }
 };
 
-constexpr std::uint32_t kInvalidRasterPayloadId =
-    (std::numeric_limits<std::uint32_t>::max)();
+constexpr std::uint32_t kInvalidRasterPayloadId = kInvalidDrawingId;
+
+struct ExposureSpan {
+  friend zpp::serializer::access;
+
+  FrameIndex start = 0;
+  FrameIndex length = 1;
+  DrawingId drawing_id = kInvalidDrawingId;
+
+  FrameIndex end_exclusive() const {
+    return start + length;
+  }
+
+  bool contains(FrameTime frame) const {
+    return frame.frame_index >= start && frame.frame_index < end_exclusive();
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.start, self.length, self.drawing_id);
+  }
+};
+
+enum class PrePostBehavior : std::uint8_t {
+  None = 0u,
+  Hold = 1u,
+  Loop = 2u,
+  PingPong = 3u,
+};
+
+enum class ExposureCreationMode : std::uint8_t {
+  HoldUntilNext = 0u,
+  SingleFrame = 1u,
+  FixedExposure = 2u,
+};
+
+enum class OnionSkinSampling : std::uint8_t {
+  ByTimelineFrame = 0u,
+  ByDistinctDrawing = 1u,
+};
 
 enum class RasterExposureMode : std::uint8_t {
   HoldUntilNext = 0u,
@@ -116,45 +161,67 @@ enum class RasterExposureMode : std::uint8_t {
 struct RasterLayer {
   friend zpp::serializer::access;
 
-  struct RasterFrameExposure {
-    friend zpp::serializer::access;
-
-    std::int64_t frame_index = 0;
-    std::uint32_t payload_id = kInvalidRasterPayloadId;
-
-    template <typename Archive, typename Self>
-    static void serialize(Archive& archive, Self& self) {
-      archive(self.frame_index, self.payload_id);
-    }
-  };
+  using RasterFrameExposure = ExposureSpan;
 
   std::uint32_t layer_id = 0u;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
-  RasterExposureMode exposure_mode = RasterExposureMode::HoldUntilNext;
-  std::uint32_t payload_token =
-      (std::numeric_limits<std::uint32_t>::max)();
-  std::vector<RasterFrameExposure> exposures;
+  ExposureCreationMode creation_mode = ExposureCreationMode::HoldUntilNext;
+  std::uint32_t fixed_exposure_length = 2u;
+  PrePostBehavior pre_behavior = PrePostBehavior::None;
+  PrePostBehavior post_behavior = PrePostBehavior::None;
+  std::uint64_t drawing_token = 1u;
+  std::vector<ExposureSpan> exposures;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
-    std::uint8_t exposure_mode_value =
-        static_cast<std::uint8_t>(self.exposure_mode);
+    std::uint8_t creation_mode_value =
+        static_cast<std::uint8_t>(self.creation_mode);
+    std::uint8_t pre_behavior_value =
+        static_cast<std::uint8_t>(self.pre_behavior);
+    std::uint8_t post_behavior_value =
+        static_cast<std::uint8_t>(self.post_behavior);
     archive(
         self.layer_id,
         self.width,
         self.height,
-        exposure_mode_value,
-        self.payload_token,
+        creation_mode_value,
+        self.fixed_exposure_length,
+        pre_behavior_value,
+        post_behavior_value,
+        self.drawing_token,
         self.exposures);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
-      self.exposure_mode = static_cast<RasterExposureMode>(exposure_mode_value);
+      self.creation_mode =
+          static_cast<ExposureCreationMode>(creation_mode_value);
+      self.pre_behavior = static_cast<PrePostBehavior>(pre_behavior_value);
+      self.post_behavior = static_cast<PrePostBehavior>(post_behavior_value);
     }
   }
 };
 
+enum class ExposureResolveState : std::uint8_t {
+  InRange = 0u,
+  BeforeRange = 1u,
+  AfterRange = 2u,
+  NoExposure = 3u,
+};
+
+struct RasterDrawingResolveResult {
+  DrawingId drawing_id = kInvalidDrawingId;
+  std::size_t span_index = (std::numeric_limits<std::size_t>::max)();
+  ExposureResolveState state = ExposureResolveState::NoExposure;
+};
+
+const ExposureSpan* find_exposure_span(
+    const RasterLayer& layer,
+    FrameTime frame);
 const RasterLayer::RasterFrameExposure* find_raster_exposure(
     const RasterLayer& layer,
     FrameTime frame);
+bool resolve_drawing_for_frame(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    RasterDrawingResolveResult* out_result);
 
 }  // namespace AnimationAPP

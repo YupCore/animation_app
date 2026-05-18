@@ -86,8 +86,8 @@ bool find_raster_payload(
         return false;
     }
     bool payload_found = false;
-    for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
-        if (exposure.payload_id == payload_id) {
+    for (const ExposureSpan& exposure : raster->exposures) {
+        if (exposure.drawing_id == payload_id) {
             payload_found = true;
             break;
         }
@@ -334,7 +334,7 @@ bool import_png_to_active_paint_payload(
     }
 
     if (layer->raster_layer_index < composition->raster_layers.size()) {
-        ++composition->raster_layers[layer->raster_layer_index].payload_token;
+        ++composition->raster_layers[layer->raster_layer_index].drawing_token;
     }
     ++layer->render_revision;
     ++layer->content_revision;

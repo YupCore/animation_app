@@ -109,8 +109,8 @@ bool find_raster_dimensions(
                 return false;
             }
             bool payload_found = false;
-            for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
-                if (exposure.payload_id == payload_id) {
+            for (const ExposureSpan& exposure : raster->exposures) {
+                if (exposure.drawing_id == payload_id) {
                     payload_found = true;
                     break;
                 }
@@ -186,9 +186,10 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
             if (canonical.exposures.empty()) {
                 return false;
             }
-            for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                if (exposure.frame_index < 0 ||
-                    exposure.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
+            for (const ExposureSpan& exposure : canonical.exposures) {
+                if (exposure.start < 0 ||
+                    exposure.length <= 0 ||
+                    exposure.start + exposure.length > static_cast<std::int64_t>(composition.duration_frames)) {
                     return false;
                 }
             }
@@ -248,15 +249,15 @@ bool collect_raster_payload_refs(
             }
 
             std::vector<std::uint32_t> payload_ids;
-            for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                if (exposure.payload_id == kInvalidRasterPayloadId) {
+            for (const ExposureSpan& exposure : canonical.exposures) {
+                if (exposure.drawing_id == kInvalidDrawingId) {
                     continue;
                 }
                 if (std::find(
                         payload_ids.begin(),
                         payload_ids.end(),
-                        exposure.payload_id) == payload_ids.end()) {
-                    payload_ids.push_back(exposure.payload_id);
+                        exposure.drawing_id) == payload_ids.end()) {
+                    payload_ids.push_back(exposure.drawing_id);
                 }
             }
 

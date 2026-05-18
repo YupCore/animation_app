@@ -178,7 +178,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    const std::uint32_t payload_id = raster.exposures.front().payload_id;
+    const std::uint32_t payload_id = raster.exposures.front().drawing_id;
     source_context.payload_images.push_back({payload_id, make_test_image(8, 6)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
@@ -300,9 +300,9 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
     canonical.width = 8u;
     canonical.height = 6u;
     canonical.exposures.clear();
-    canonical.exposures.push_back({0, 0u});
-    canonical.exposures.push_back({1, 1u});
-    canonical.exposures.push_back({2, 1u});
+    canonical.exposures.push_back({0, 1, 0u});
+    canonical.exposures.push_back({1, 1, 1u});
+    canonical.exposures.push_back({2, 1, 1u});
     composition->raster_layers[layer->raster_layer_index] = canonical;
 
     composition->width = 8u;
@@ -376,7 +376,7 @@ TEST(ProjectIoTest, SaveRejectsOrphanRasterLayerMetadata) {
     orphan.layer_id = 999u;
     orphan.width = composition->width;
     orphan.height = composition->height;
-    orphan.exposures.push_back({0, 3u});
+    orphan.exposures.push_back({0, 1, 3u});
     composition->raster_layers.push_back(orphan);
 
     SourceContext source_context;
@@ -448,7 +448,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
     source_context.payload_images.push_back(
-        {raster.exposures.front().payload_id, make_test_image(4, 4)});
+        {raster.exposures.front().drawing_id, make_test_image(4, 4)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;

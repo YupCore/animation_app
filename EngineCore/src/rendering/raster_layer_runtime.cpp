@@ -95,7 +95,6 @@ bool resolve_active_raster_payload_id(
     if (!resolve_raster_payload_for_frame(
             canonical,
             composition->active_frame,
-            canonical.exposure_mode,
             &payload_id)) {
         return false;
     }
@@ -115,15 +114,15 @@ std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
             }
             std::vector<std::uint32_t> payload_ids;
             const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-            for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                if (exposure.payload_id == kInvalidRasterPayloadId) {
+            for (const ExposureSpan& exposure : canonical.exposures) {
+                if (exposure.drawing_id == kInvalidDrawingId) {
                     continue;
                 }
                 if (std::find(
                         payload_ids.begin(),
                         payload_ids.end(),
-                        exposure.payload_id) == payload_ids.end()) {
-                    payload_ids.push_back(exposure.payload_id);
+                        exposure.drawing_id) == payload_ids.end()) {
+                    payload_ids.push_back(exposure.drawing_id);
                 }
             }
             count += payload_ids.size();
@@ -225,15 +224,15 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
 
             const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
             std::vector<std::uint32_t> payload_ids;
-            for (const RasterLayer::RasterFrameExposure& exposure : canonical.exposures) {
-                if (exposure.payload_id == kInvalidRasterPayloadId) {
+            for (const ExposureSpan& exposure : canonical.exposures) {
+                if (exposure.drawing_id == kInvalidDrawingId) {
                     continue;
                 }
                 if (std::find(
                         payload_ids.begin(),
                         payload_ids.end(),
-                        exposure.payload_id) == payload_ids.end()) {
-                    payload_ids.push_back(exposure.payload_id);
+                        exposure.drawing_id) == payload_ids.end()) {
+                    payload_ids.push_back(exposure.drawing_id);
                 }
             }
 

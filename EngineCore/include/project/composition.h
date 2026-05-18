@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace zpp::serializer {
@@ -24,16 +25,22 @@ struct OnionSkinSettings {
   float next_opacity = 0.35f;
   std::array<float, 4> previous_tint_rgba = {1.0f, 0.3f, 0.3f, 1.0f};
   std::array<float, 4> next_tint_rgba = {0.3f, 0.5f, 1.0f, 1.0f};
+  OnionSkinSampling sampling = OnionSkinSampling::ByDistinctDrawing;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
+    std::uint8_t sampling_value = static_cast<std::uint8_t>(self.sampling);
     archive(self.enabled,
             self.previous_count,
             self.next_count,
             self.previous_opacity,
             self.next_opacity,
             self.previous_tint_rgba,
-            self.next_tint_rgba);
+            self.next_tint_rgba,
+            sampling_value);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.sampling = static_cast<OnionSkinSampling>(sampling_value);
+    }
   }
 };
 

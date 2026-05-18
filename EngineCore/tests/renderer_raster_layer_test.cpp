@@ -29,8 +29,8 @@ AnimationAPP::RasterLayer make_raster_payload(
   raster.layer_id = layer_id;
   raster.width = width;
   raster.height = height;
-  raster.payload_token = layer_id;
-  raster.exposures.push_back({0, payload_id});
+  raster.drawing_token = layer_id;
+  raster.exposures.push_back({0, 1, payload_id});
   return raster;
 }
 
@@ -186,10 +186,9 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
 
   AnimationAPP::RasterLayer& canonical =
       composition->raster_layers[layer->raster_layer_index];
-  canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
   canonical.exposures.clear();
-  canonical.exposures.push_back({0, 0u});
-  canonical.exposures.push_back({3, 1u});
+  canonical.exposures.push_back({0, 1, 0u});
+  canonical.exposures.push_back({3, 1, 1u});
   composition->duration_frames = 8u;
   composition->active_frame.frame_index = 3;
 
@@ -206,7 +205,6 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
   ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
       canonical,
       composition->active_frame,
-      canonical.exposure_mode,
       &payload_id));
   EXPECT_EQ(payload_id, 1u);
 }
@@ -229,9 +227,8 @@ TEST(RendererRasterLayerTest, ExplicitBlankExposureIsNotEditable) {
 
   AnimationAPP::RasterLayer& canonical =
       composition->raster_layers[layer->raster_layer_index];
-  canonical.exposure_mode = AnimationAPP::RasterExposureMode::ExactFrame;
   canonical.exposures.clear();
-  canonical.exposures.push_back({2, AnimationAPP::kInvalidRasterPayloadId});
+  canonical.exposures.push_back({2, 1, AnimationAPP::kInvalidDrawingId});
   composition->duration_frames = 8u;
   composition->active_frame.frame_index = 2;
 

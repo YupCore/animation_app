@@ -887,16 +887,23 @@ namespace AnimationAPP
                 for (std::size_t read_index = 0u;
                      read_index < canonical.exposures.size();
                      ++read_index) {
-                    if (canonical.exposures[read_index].frame_index >= 0 &&
-                        canonical.exposures[read_index].frame_index < end_frame) {
-                        canonical.exposures[write_index++] =
-                            canonical.exposures[read_index];
+                    ExposureSpan exposure = canonical.exposures[read_index];
+                    if (exposure.start >= 0 && exposure.start < end_frame) {
+                        const FrameIndex clamped_end =
+                            std::min<FrameIndex>(
+                                exposure.start + exposure.length,
+                                end_frame);
+                        exposure.length = clamped_end - exposure.start;
+                        if (exposure.length > 0) {
+                            canonical.exposures[write_index++] = exposure;
+                        }
                     }
                 }
                 canonical.exposures.resize(write_index);
                 if (canonical.exposures.empty()) {
                     canonical.exposures.push_back(
                         {0,
+                         end_frame,
                          next_raster_payload_id(
                              m_projectDocument,
                              composition->id,
@@ -939,15 +946,15 @@ namespace AnimationAPP
                 }
                 const RasterLayer& canonical =
                     composition->raster_layers[layer.raster_layer_index];
-                for (const RasterLayer::RasterFrameExposure& exposure :
+                for (const ExposureSpan& exposure :
                      canonical.exposures) {
-                    if (exposure.payload_id == kInvalidRasterPayloadId) {
+                    if (exposure.drawing_id == kInvalidDrawingId) {
                         continue;
                     }
                     const RasterLayerRuntimeKey exposure_key{
                         composition->id,
                         layer.id,
-                        exposure.payload_id,
+                        exposure.drawing_id,
                     };
                     if (!updated_runtimes.ensurePayloadRuntime(
                             exposure_key,
@@ -1082,7 +1089,7 @@ namespace AnimationAPP
         RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
         const RasterLayer::RasterFrameExposure* exposure =
             find_raster_exposure(raster, composition->active_frame);
-        if (!exposure || exposure->payload_id == kInvalidRasterPayloadId) {
+        if (!exposure || exposure->drawing_id == kInvalidDrawingId) {
             return false;
         }
 
@@ -1091,7 +1098,7 @@ namespace AnimationAPP
                 RasterLayerRuntimeKey{
                     composition_id,
                     layer->id,
-                    exposure->payload_id,
+                    exposure->drawing_id,
                 },
                 raster.width,
                 raster.height)) {
@@ -1322,82 +1329,8 @@ namespace AnimationAPP
             requestFrame();
             return true;
         }
-        Layer* active_layer = find_layer_by_id(
-            *composition,
-            composition->active_layer_id);
-        RasterLayer* active_raster = nullptr;
-        std::uint32_t duplicate_source_payload_id = kInvalidRasterPayloadId;
-        bool clone_duplicate_payload = false;
-        if (active_layer &&
-            active_layer->kind == LayerKind::Raster &&
-            active_layer->raster_layer_index < composition->raster_layers.size()) {
-            active_raster = &composition->raster_layers[active_layer->raster_layer_index];
-            const bool has_exact_exposure =
-                find_raster_exposure(*active_raster, frame) != nullptr;
-            if (active_raster->exposure_mode ==
-                    RasterExposureMode::DuplicateOnCreate &&
-                !has_exact_exposure) {
-                clone_duplicate_payload = resolve_raster_payload_for_frame(
-                    *active_raster,
-                    frame,
-                    active_raster->exposure_mode,
-                    &duplicate_source_payload_id) &&
-                    duplicate_source_payload_id != kInvalidRasterPayloadId;
-            }
-        }
-        std::uint32_t edit_payload_id = kInvalidRasterPayloadId;
-        ensure_raster_payload_for_edit(
-            m_projectDocument,
-            m_projectDocument.active_composition_id,
-            composition->active_layer_id,
-            frame,
-            &edit_payload_id);
         if (!ensureActivePaintLayerRuntime()) {
             return false;
-        }
-        if (clone_duplicate_payload &&
-            active_raster &&
-            duplicate_source_payload_id != edit_payload_id &&
-            edit_payload_id != kInvalidRasterPayloadId) {
-            const RasterLayerRuntimeKey source_key{
-                m_projectDocument.active_composition_id,
-                composition->active_layer_id,
-                duplicate_source_payload_id,
-            };
-            const RasterLayerRuntimeKey target_key{
-                m_projectDocument.active_composition_id,
-                composition->active_layer_id,
-                edit_payload_id,
-            };
-            if (!m_rasterLayerRuntimes.ensurePayloadRuntime(
-                    source_key,
-                    active_raster->width,
-                    active_raster->height) ||
-                !m_rasterLayerRuntimes.ensurePayloadRuntime(
-                    target_key,
-                    active_raster->width,
-                    active_raster->height)) {
-                return false;
-            }
-            RasterLayerRuntimeState* source_state =
-                m_rasterLayerRuntimes.find(source_key);
-            RasterLayerRuntimeState* target_state =
-                m_rasterLayerRuntimes.find(target_key);
-            if (!source_state ||
-                !target_state ||
-                !source_state->paint_runtime ||
-                !target_state->paint_runtime) {
-                return false;
-            }
-            std::vector<std::uint8_t> pixels;
-            if (!source_state->paint_runtime->exportSrgbRgba8(&pixels) ||
-                !target_state->paint_runtime->importSrgbRgba8(
-                    pixels.data(),
-                    source_state->paint_runtime->getWidth(),
-                    source_state->paint_runtime->getHeight(),
-                    true)) {
-                return false;
-            }
         }
         resetEditPreviewState();
         requestFrame();

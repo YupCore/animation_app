@@ -113,7 +113,6 @@ bool composition_reference_would_cycle(
 bool resolve_raster_payload_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,
-    RasterExposureMode exposure_mode,
     std::uint32_t* out_payload_id);
 bool resolve_raster_payload_for_onion_skin(
     const RasterLayer& raster_layer,

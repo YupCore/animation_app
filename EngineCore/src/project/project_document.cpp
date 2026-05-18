@@ -13,7 +13,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kRootCompositionId = 1u;
-constexpr std::uint32_t kFirstPayloadId = 0u;
+constexpr DrawingId kFirstDrawingId = 0u;
 
 bool composition_params_valid(const CompositionCreateParams& params) {
   return params.width > 0u &&
@@ -41,12 +41,12 @@ bool has_composition_id(
   return find_composition_by_id(document, composition_id) != nullptr;
 }
 
-bool payload_id_exists(
+bool drawing_id_exists(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id) {
-  if (payload_id == kInvalidRasterPayloadId) {
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
     return true;
   }
   const Composition* composition =
@@ -59,12 +59,118 @@ bool payload_id_exists(
   if (!raster) {
     return false;
   }
-  for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
-    if (exposure.payload_id == payload_id) {
+  for (const ExposureSpan& exposure : raster->exposures) {
+    if (exposure.drawing_id == drawing_id) {
       return true;
     }
   }
   return false;
+}
+
+ExposureCreationMode creation_mode_from_legacy(RasterExposureMode mode) {
+  switch (mode) {
+    case RasterExposureMode::ExactFrame:
+      return ExposureCreationMode::SingleFrame;
+    case RasterExposureMode::HoldUntilNext:
+    case RasterExposureMode::DuplicateOnCreate:
+    default:
+      return ExposureCreationMode::HoldUntilNext;
+  }
+}
+
+FrameIndex span_end_exclusive(const ExposureSpan& span) {
+  return span.start + span.length;
+}
+
+FrameIndex normalize_to_exposure_range(
+    FrameIndex frame,
+    FrameIndex first_start,
+    FrameIndex last_end,
+    PrePostBehavior behavior) {
+  const FrameIndex range = last_end - first_start;
+  if (range <= 0) {
+    return frame;
+  }
+  if (behavior == PrePostBehavior::Hold) {
+    return frame < first_start ? first_start : last_end - 1;
+  }
+  if (behavior == PrePostBehavior::Loop) {
+    FrameIndex offset = (frame - first_start) % range;
+    if (offset < 0) {
+      offset += range;
+    }
+    return first_start + offset;
+  }
+  if (behavior == PrePostBehavior::PingPong) {
+    if (range == 1) {
+      return first_start;
+    }
+    const FrameIndex period = (range - 1) * 2;
+    FrameIndex offset = (frame - first_start) % period;
+    if (offset < 0) {
+      offset += period;
+    }
+    if (offset >= range) {
+      offset = period - offset;
+    }
+    return first_start + offset;
+  }
+  return frame;
+}
+
+ExposureSpan make_creation_span(
+    const RasterLayer& raster,
+    FrameIndex frame,
+    FrameIndex duration_frames,
+    DrawingId drawing_id) {
+  FrameIndex next_boundary = duration_frames;
+  for (const ExposureSpan& exposure : raster.exposures) {
+    if (exposure.start > frame && exposure.start < next_boundary) {
+      next_boundary = exposure.start;
+    }
+  }
+
+  FrameIndex length = 1;
+  switch (raster.creation_mode) {
+    case ExposureCreationMode::SingleFrame:
+      length = 1;
+      break;
+    case ExposureCreationMode::FixedExposure:
+      length = static_cast<FrameIndex>(
+          std::max<std::uint32_t>(1u, raster.fixed_exposure_length));
+      break;
+    case ExposureCreationMode::HoldUntilNext:
+    default:
+      length = next_boundary - frame;
+      break;
+  }
+  length = std::max<FrameIndex>(1, std::min(length, next_boundary - frame));
+  return ExposureSpan{frame, length, drawing_id};
+}
+
+bool insert_exposure_span(RasterLayer& raster, ExposureSpan span) {
+  if (span.length <= 0) {
+    return false;
+  }
+  auto it = std::lower_bound(
+      raster.exposures.begin(),
+      raster.exposures.end(),
+      span.start,
+      [](const ExposureSpan& exposure, FrameIndex start) {
+        return exposure.start < start;
+      });
+  if (it != raster.exposures.begin()) {
+    const ExposureSpan& previous = *(it - 1);
+    if (span.start < span_end_exclusive(previous)) {
+      return false;
+    }
+  }
+  if (it != raster.exposures.end() &&
+      span_end_exclusive(span) > it->start) {
+    return false;
+  }
+  raster.exposures.insert(it, span);
+  return true;
 }
 
 bool composition_reaches(
@@ -108,15 +214,76 @@ bool composition_reaches(
 
 }  // namespace
 
-const RasterLayer::RasterFrameExposure* find_raster_exposure(
+const ExposureSpan* find_exposure_span(
     const RasterLayer& layer,
     FrameTime frame) {
-  for (const RasterLayer::RasterFrameExposure& exposure : layer.exposures) {
-    if (exposure.frame_index == frame.frame_index) {
+  for (const ExposureSpan& exposure : layer.exposures) {
+    if (exposure.contains(frame)) {
       return &exposure;
     }
   }
   return nullptr;
+}
+
+const RasterLayer::RasterFrameExposure* find_raster_exposure(
+    const RasterLayer& layer,
+    FrameTime frame) {
+  return find_exposure_span(layer, frame);
+}
+
+bool resolve_drawing_for_frame(
+    const RasterLayer& raster_layer,
+    FrameTime frame,
+    RasterDrawingResolveResult* out_result) {
+  if (!out_result) {
+    return false;
+  }
+  *out_result = RasterDrawingResolveResult{};
+  if (raster_layer.exposures.empty()) {
+    return false;
+  }
+
+  FrameIndex resolved_frame = frame.frame_index;
+  ExposureResolveState state = ExposureResolveState::InRange;
+  const FrameIndex first_start = raster_layer.exposures.front().start;
+  const FrameIndex last_end = span_end_exclusive(raster_layer.exposures.back());
+  if (frame.frame_index < first_start) {
+    state = ExposureResolveState::BeforeRange;
+    if (raster_layer.pre_behavior == PrePostBehavior::None) {
+      out_result->state = state;
+      return false;
+    }
+    resolved_frame = normalize_to_exposure_range(
+        frame.frame_index,
+        first_start,
+        last_end,
+        raster_layer.pre_behavior);
+  } else if (frame.frame_index >= last_end) {
+    state = ExposureResolveState::AfterRange;
+    if (raster_layer.post_behavior == PrePostBehavior::None) {
+      out_result->state = state;
+      return false;
+    }
+    resolved_frame = normalize_to_exposure_range(
+        frame.frame_index,
+        first_start,
+        last_end,
+        raster_layer.post_behavior);
+  }
+
+  for (std::size_t index = 0u; index < raster_layer.exposures.size(); ++index) {
+    const ExposureSpan& exposure = raster_layer.exposures[index];
+    if (resolved_frame >= exposure.start &&
+        resolved_frame < span_end_exclusive(exposure)) {
+      out_result->drawing_id = exposure.drawing_id;
+      out_result->span_index = index;
+      out_result->state = state;
+      return true;
+    }
+  }
+
+  out_result->state = ExposureResolveState::NoExposure;
+  return false;
 }
 
 ProjectDocument make_project_document(const ProjectSettings& settings) {
@@ -259,7 +426,6 @@ RasterLayer* find_editable_raster_layer(
   if (!resolve_raster_payload_for_frame(
           raster,
           composition->active_frame,
-          raster.exposure_mode,
           &payload_id)) {
     return nullptr;
   }
@@ -303,10 +469,10 @@ std::uint32_t next_raster_payload_id(
   if (!raster) {
     return next_id;
   }
-  for (const RasterLayer::RasterFrameExposure& exposure : raster->exposures) {
-    if (exposure.payload_id != kInvalidRasterPayloadId &&
-        exposure.payload_id >= next_id) {
-      next_id = exposure.payload_id + 1u;
+  for (const ExposureSpan& exposure : raster->exposures) {
+    if (exposure.drawing_id != kInvalidDrawingId &&
+        exposure.drawing_id >= next_id) {
+      next_id = exposure.drawing_id + 1u;
     }
   }
   return next_id;
@@ -587,10 +753,16 @@ Layer* create_raster_layer(
   raster_layer.layer_id = layer_id;
   raster_layer.width = composition->width;
   raster_layer.height = composition->height;
-  raster_layer.exposure_mode = exposure_mode;
-  raster_layer.payload_token = 1u;
+  raster_layer.creation_mode = creation_mode_from_legacy(exposure_mode);
+  raster_layer.fixed_exposure_length = 2u;
+  raster_layer.pre_behavior = PrePostBehavior::None;
+  raster_layer.post_behavior = PrePostBehavior::None;
+  raster_layer.drawing_token = 1u;
   raster_layer.exposures.push_back(
-      {composition->active_frame.frame_index, kFirstPayloadId});
+      {composition->active_frame.frame_index,
+       static_cast<FrameIndex>(composition->duration_frames) -
+           composition->active_frame.frame_index,
+       kFirstDrawingId});
 
   composition->layers.push_back(layer);
   composition->raster_layers.push_back(raster_layer);
@@ -660,36 +832,17 @@ Layer* create_composition_layer(
 bool resolve_raster_payload_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,
-    RasterExposureMode exposure_mode,
     std::uint32_t* out_payload_id) {
   if (!out_payload_id) {
     return false;
   }
   *out_payload_id = kInvalidRasterPayloadId;
 
-  if (exposure_mode == RasterExposureMode::ExactFrame) {
-    const RasterLayer::RasterFrameExposure* exposure =
-        find_raster_exposure(raster_layer, frame);
-    if (!exposure) {
-      return false;
-    }
-    *out_payload_id = exposure->payload_id;
-    return true;
-  }
-
-  const RasterLayer::RasterFrameExposure* best = nullptr;
-  for (const RasterLayer::RasterFrameExposure& exposure : raster_layer.exposures) {
-    if (exposure.frame_index > frame.frame_index) {
-      continue;
-    }
-    if (!best || exposure.frame_index > best->frame_index) {
-      best = &exposure;
-    }
-  }
-  if (!best) {
+  RasterDrawingResolveResult result;
+  if (!resolve_drawing_for_frame(raster_layer, frame, &result)) {
     return false;
   }
-  *out_payload_id = best->payload_id;
+  *out_payload_id = result.drawing_id;
   return true;
 }
 
@@ -702,12 +855,11 @@ bool resolve_raster_payload_for_onion_skin(
   }
   *out_payload_id = kInvalidRasterPayloadId;
 
-  const RasterLayer::RasterFrameExposure* exposure =
-      find_raster_exposure(raster_layer, frame);
-  if (!exposure) {
+  RasterDrawingResolveResult result;
+  if (!resolve_drawing_for_frame(raster_layer, frame, &result)) {
     return false;
   }
-  *out_payload_id = exposure->payload_id;
+  *out_payload_id = result.drawing_id;
   return true;
 }
 
@@ -741,42 +893,32 @@ bool ensure_raster_payload_for_edit(
     return false;
   }
 
-  RasterLayer::RasterFrameExposure* exact = nullptr;
-  for (RasterLayer::RasterFrameExposure& exposure : raster.exposures) {
-    if (exposure.frame_index == frame.frame_index) {
-      exact = &exposure;
-      break;
-    }
-  }
-  if (exact && exact->payload_id != kInvalidRasterPayloadId) {
-    *out_payload_id = exact->payload_id;
+  RasterDrawingResolveResult resolved;
+  if (resolve_drawing_for_frame(raster, frame, &resolved) &&
+      resolved.drawing_id != kInvalidDrawingId) {
+    *out_payload_id = resolved.drawing_id;
     return true;
-  }
-
-  std::uint32_t visible_payload_id = kInvalidRasterPayloadId;
-  resolve_raster_payload_for_frame(
-      raster,
-      frame,
-      raster.exposure_mode,
-      &visible_payload_id);
-
-  if (raster.exposure_mode == RasterExposureMode::HoldUntilNext && !exact) {
-    *out_payload_id = visible_payload_id;
-    return visible_payload_id != kInvalidRasterPayloadId;
   }
 
   const std::uint32_t new_payload_id =
       next_raster_payload_id(document, composition_id, layer_id);
-  if (exact) {
-    exact->payload_id = new_payload_id;
+  if (resolved.span_index < raster.exposures.size()) {
+    raster.exposures[resolved.span_index].drawing_id = new_payload_id;
   } else {
-    raster.exposures.push_back({frame.frame_index, new_payload_id});
+    const ExposureSpan new_span = make_creation_span(
+        raster,
+        frame.frame_index,
+        static_cast<FrameIndex>(composition->duration_frames),
+        new_payload_id);
+    if (!insert_exposure_span(raster, new_span)) {
+      return false;
+    }
   }
 
-  if (!payload_id_exists(document, composition_id, layer_id, new_payload_id)) {
+  if (!drawing_id_exists(document, composition_id, layer_id, new_payload_id)) {
     return false;
   }
-  ++raster.payload_token;
+  ++raster.drawing_token;
   ++layer->render_revision;
   ++layer->content_revision;
   ++composition->render_revision;
@@ -828,13 +970,25 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
       for (std::size_t exposure_index = 0u;
            exposure_index < raster.exposures.size();
            ++exposure_index) {
-        const RasterLayer::RasterFrameExposure& exposure =
-            raster.exposures[exposure_index];
-        for (std::size_t other_index = exposure_index + 1u;
-             other_index < raster.exposures.size();
-             ++other_index) {
-          if (raster.exposures[other_index].frame_index ==
-              exposure.frame_index) {
+        const ExposureSpan& exposure = raster.exposures[exposure_index];
+        if (exposure.length <= 0) {
+          return false;
+        }
+        if (exposure.start < 0 ||
+            exposure.start >= static_cast<FrameIndex>(composition.duration_frames)) {
+          return false;
+        }
+        const FrameIndex exposure_end = span_end_exclusive(exposure);
+        if (exposure_end <= exposure.start ||
+            exposure_end > static_cast<FrameIndex>(composition.duration_frames)) {
+          return false;
+        }
+        if (exposure_index > 0u) {
+          const ExposureSpan& previous = raster.exposures[exposure_index - 1u];
+          if (exposure.start < span_end_exclusive(previous)) {
+            return false;
+          }
+          if (exposure.start < previous.start) {
             return false;
           }
         }

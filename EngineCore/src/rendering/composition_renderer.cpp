@@ -148,12 +148,16 @@ std::uint64_t build_layer_stack_revision(
         hash = hash_combine(hash, raster.layer_id);
         hash = hash_combine(hash, raster.width);
         hash = hash_combine(hash, raster.height);
-        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.exposure_mode));
-        hash = hash_combine(hash, raster.payload_token);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.creation_mode));
+        hash = hash_combine(hash, raster.fixed_exposure_length);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.pre_behavior));
+        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.post_behavior));
+        hash = hash_combine(hash, raster.drawing_token);
         hash = hash_combine(hash, static_cast<std::uint64_t>(raster.exposures.size()));
-        for (const RasterLayer::RasterFrameExposure& exposure : raster.exposures) {
-            hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.frame_index));
-            hash = hash_combine(hash, exposure.payload_id);
+        for (const ExposureSpan& exposure : raster.exposures) {
+            hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.start));
+            hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.length));
+            hash = hash_combine(hash, exposure.drawing_id);
         }
     }
     recursion_stack.pop_back();
@@ -175,6 +179,7 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     hash = hash_combine(hash, float_bits(settings.next_tint_rgba[1]));
     hash = hash_combine(hash, float_bits(settings.next_tint_rgba[2]));
     hash = hash_combine(hash, float_bits(settings.next_tint_rgba[3]));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(settings.sampling));
     return hash;
 }
 
@@ -282,7 +287,6 @@ bool resolve_layer_render_source(
     if (!resolve_raster_payload_for_frame(
             canonical,
             frame,
-            canonical.exposure_mode,
             &current_payload_id) ||
         current_payload_id == kInvalidRasterPayloadId) {
         *out_source = LayerRenderSourceResult{};

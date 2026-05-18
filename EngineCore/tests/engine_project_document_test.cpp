@@ -250,7 +250,7 @@ TEST(EngineProjectDocumentTest, DeleteCompositionRejectsDefaultAndRemovesReferen
   EXPECT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
 }
 
-TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame) {
+TEST(EngineProjectDocumentTest, SingleFrameCreationAllocatesSpanAtEditFrame) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
   AnimationAPP::Composition* composition = AnimationAPP::find_default_composition(document);
@@ -261,7 +261,8 @@ TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame)
       AnimationAPP::RasterExposureMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster = composition->raster_layers[0];
-  raster.exposure_mode = AnimationAPP::RasterExposureMode::DuplicateOnCreate;
+  raster.exposures.clear();
+  raster.creation_mode = AnimationAPP::ExposureCreationMode::SingleFrame;
 
   std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
   ASSERT_TRUE(AnimationAPP::ensure_raster_payload_for_edit(
@@ -271,38 +272,36 @@ TEST(EngineProjectDocumentTest, DuplicateOnCreateAllocatesNewPayloadAtEditFrame)
       AnimationAPP::FrameTime{4},
       &payload_id));
   EXPECT_EQ(payload_id, 1u);
-  ASSERT_EQ(raster.exposures.size(), 2u);
-  EXPECT_EQ(raster.exposures.back().frame_index, 4);
-  EXPECT_EQ(raster.exposures.back().payload_id, 1u);
+  ASSERT_EQ(raster.exposures.size(), 1u);
+  EXPECT_EQ(raster.exposures.back().start, 4);
+  EXPECT_EQ(raster.exposures.back().length, 1);
+  EXPECT_EQ(raster.exposures.back().drawing_id, 1u);
 }
 
-TEST(EngineProjectDocumentTest, HoldPlaybackResolvesPreviousExposureForNormalRender) {
+TEST(EngineProjectDocumentTest, HeldSpanResolvesAcrossLengthForNormalRender) {
   AnimationAPP::RasterLayer raster;
-  raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
-  raster.exposures.push_back({0, 7u});
-  raster.exposures.push_back({4, 9u});
+  raster.exposures.push_back({0, 4, 7u});
+  raster.exposures.push_back({4, 2, 9u});
 
   std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
   ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
       raster,
       AnimationAPP::FrameTime{3},
-      raster.exposure_mode,
       &payload_id));
   EXPECT_EQ(payload_id, 7u);
 }
 
-TEST(EngineProjectDocumentTest, OnionSkinRequiresExplicitExposure) {
+TEST(EngineProjectDocumentTest, OnionSkinResolvesHeldSpan) {
   AnimationAPP::RasterLayer raster;
-  raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
-  raster.exposures.push_back({0, 7u});
-  raster.exposures.push_back({4, 9u});
+  raster.exposures.push_back({0, 4, 7u});
+  raster.exposures.push_back({4, 2, 9u});
 
   std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-  EXPECT_FALSE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
       raster,
       AnimationAPP::FrameTime{3},
       &payload_id));
-  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+  EXPECT_EQ(payload_id, 7u);
 
   ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
       raster,
@@ -313,16 +312,14 @@ TEST(EngineProjectDocumentTest, OnionSkinRequiresExplicitExposure) {
 
 TEST(EngineProjectDocumentTest, ExplicitBlankExposureSkipsNormalAndOnionPayload) {
   AnimationAPP::RasterLayer raster;
-  raster.exposure_mode = AnimationAPP::RasterExposureMode::HoldUntilNext;
-  raster.exposures.push_back({0, 7u});
+  raster.exposures.push_back({0, 2, 7u});
   raster.exposures.push_back(
-      {2, AnimationAPP::kInvalidRasterPayloadId});
+      {2, 1, AnimationAPP::kInvalidDrawingId});
 
   std::uint32_t payload_id = 99u;
   ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
       raster,
       AnimationAPP::FrameTime{2},
-      raster.exposure_mode,
       &payload_id));
   EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
 
@@ -353,7 +350,7 @@ TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {
   orphan.layer_id = 999u;
   orphan.width = composition->width;
   orphan.height = composition->height;
-  orphan.exposures.push_back({0, 3u});
+  orphan.exposures.push_back({0, 1, 3u});
   composition->raster_layers.push_back(orphan);
 
   EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(document));
