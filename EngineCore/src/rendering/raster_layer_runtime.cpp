@@ -63,10 +63,10 @@ bool ensure_runtime_dimensions(
 
 } // namespace
 
-bool resolve_active_raster_payload_id(
+bool resolve_active_raster_drawing_id(
     const ProjectDocument& document,
-    std::uint32_t* out_payload_id) {
-    if (!out_payload_id) {
+    DrawingId* out_drawing_id) {
+    if (!out_drawing_id) {
         return false;
     }
     const Composition* composition = find_composition_by_id(
@@ -91,18 +91,24 @@ bool resolve_active_raster_payload_id(
         canonical.height == 0u) {
         return false;
     }
-    std::uint32_t payload_id = kInvalidRasterPayloadId;
+    DrawingId drawing_id = kInvalidDrawingId;
     if (!resolve_raster_payload_for_frame(
             canonical,
             composition->active_frame,
-            &payload_id)) {
+            &drawing_id)) {
         return false;
     }
-    if (payload_id == kInvalidRasterPayloadId) {
+    if (drawing_id == kInvalidDrawingId) {
         return false;
     }
-    *out_payload_id = payload_id;
+    *out_drawing_id = drawing_id;
     return true;
+}
+
+bool resolve_active_raster_payload_id(
+    const ProjectDocument& document,
+    std::uint32_t* out_payload_id) {
+    return resolve_active_raster_drawing_id(document, out_payload_id);
 }
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
@@ -112,20 +118,12 @@ std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
             if (!raster_layer_entry_is_valid(composition, layer)) {
                 continue;
             }
-            std::vector<std::uint32_t> payload_ids;
             const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-            for (const ExposureSpan& exposure : canonical.exposures) {
-                if (exposure.drawing_id == kInvalidDrawingId) {
-                    continue;
-                }
-                if (std::find(
-                        payload_ids.begin(),
-                        payload_ids.end(),
-                        exposure.drawing_id) == payload_ids.end()) {
-                    payload_ids.push_back(exposure.drawing_id);
-                }
+            std::vector<DrawingId> drawing_ids;
+            if (!collect_raster_drawing_ids(canonical, &drawing_ids)) {
+                continue;
             }
-            count += payload_ids.size();
+            count += drawing_ids.size();
         }
     }
     return count;
@@ -171,7 +169,7 @@ RasterLayerRuntimeState* RasterLayerRuntimeTable::find(
     for (const RasterLayerBinding& binding : m_bindings) {
         if (binding.composition_id != key.composition_id ||
             binding.layer_id != key.layer_id ||
-            binding.payload_id != key.payload_id) {
+            binding.drawing_id != key.drawing_id) {
             continue;
         }
         if (binding.runtime_index >= m_runtimeStates.size()) {
@@ -187,7 +185,7 @@ const RasterLayerRuntimeState* RasterLayerRuntimeTable::find(
     for (const RasterLayerBinding& binding : m_bindings) {
         if (binding.composition_id != key.composition_id ||
             binding.layer_id != key.layer_id ||
-            binding.payload_id != key.payload_id) {
+            binding.drawing_id != key.drawing_id) {
             continue;
         }
         if (binding.runtime_index >= m_runtimeStates.size()) {
@@ -223,20 +221,12 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
             }
 
             const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-            std::vector<std::uint32_t> payload_ids;
-            for (const ExposureSpan& exposure : canonical.exposures) {
-                if (exposure.drawing_id == kInvalidDrawingId) {
-                    continue;
-                }
-                if (std::find(
-                        payload_ids.begin(),
-                        payload_ids.end(),
-                        exposure.drawing_id) == payload_ids.end()) {
-                    payload_ids.push_back(exposure.drawing_id);
-                }
+            std::vector<DrawingId> drawing_ids;
+            if (!collect_raster_drawing_ids(canonical, &drawing_ids)) {
+                return false;
             }
 
-            for (const std::uint32_t payload_id : payload_ids) {
+            for (const DrawingId drawing_id : drawing_ids) {
                 if (canonical.layer_id != layer.id ||
                     canonical.width == 0u ||
                     canonical.height == 0u) {
@@ -244,11 +234,11 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                         "RasterLayerRuntimeTable::rebuild - invalid raster payload binding (composition=%u layer=%u payload=%u)",
                         composition.id,
                         layer.id,
-                        payload_id);
+                        drawing_id);
                     return false;
                 }
 
-                const RasterLayerRuntimeKey key{composition.id, layer.id, payload_id};
+                const RasterLayerRuntimeKey key{composition.id, layer.id, drawing_id};
                 RasterLayerRuntimeState runtime_state;
                 RasterLayerRuntimeState* old_state = find(key);
                 if (old_state && old_state->paint_runtime) {
@@ -267,7 +257,7 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                 RasterLayerBinding binding;
                 binding.composition_id = composition.id;
                 binding.layer_id = layer.id;
-                binding.payload_id = payload_id;
+                binding.drawing_id = drawing_id;
                 binding.runtime_index = runtime_index;
                 rebuilt_bindings.push_back(binding);
             }
@@ -326,15 +316,15 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         return false;
     }
 
-    std::uint32_t active_payload_id = 0u;
-    if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
+    DrawingId active_drawing_id = kInvalidDrawingId;
+    if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
         return true;
     }
 
     const RasterLayerRuntimeKey key{
         document.active_composition_id,
         active_composition->active_layer_id,
-        active_payload_id,
+        active_drawing_id,
     };
     if (!find(key)) {
         if (!rebuild(document)) {
@@ -350,8 +340,8 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
 }
 
 PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
-    std::uint32_t active_payload_id = 0u;
-    if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
+    DrawingId active_drawing_id = kInvalidDrawingId;
+    if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
         return nullptr;
     }
     Composition* active_composition = find_composition_by_id(
@@ -363,7 +353,7 @@ PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
     const RasterLayerRuntimeKey key{
         document.active_composition_id,
         active_composition->active_layer_id,
-        active_payload_id,
+        active_drawing_id,
     };
     RasterLayerRuntimeState* state = find(key);
     return state ? state->paint_runtime.get() : nullptr;
@@ -371,8 +361,8 @@ PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
 
 const PaintLayerRuntime* RasterLayerRuntimeTable::active(
     const ProjectDocument& document) const {
-    std::uint32_t active_payload_id = 0u;
-    if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
+    DrawingId active_drawing_id = kInvalidDrawingId;
+    if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
         return nullptr;
     }
     const Composition* active_composition = find_composition_by_id(
@@ -384,7 +374,7 @@ const PaintLayerRuntime* RasterLayerRuntimeTable::active(
     const RasterLayerRuntimeKey key{
         document.active_composition_id,
         active_composition->active_layer_id,
-        active_payload_id,
+        active_drawing_id,
     };
     const RasterLayerRuntimeState* state = find(key);
     return state ? state->paint_runtime.get() : nullptr;

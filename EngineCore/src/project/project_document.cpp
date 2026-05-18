@@ -478,6 +478,27 @@ std::uint32_t next_raster_payload_id(
   return next_id;
 }
 
+bool collect_raster_drawing_ids(
+    const RasterLayer& raster_layer,
+    std::vector<DrawingId>* out_drawing_ids) {
+  if (!out_drawing_ids) {
+    return false;
+  }
+  out_drawing_ids->clear();
+  for (const ExposureSpan& exposure : raster_layer.exposures) {
+    if (exposure.drawing_id == kInvalidDrawingId) {
+      continue;
+    }
+    if (std::find(
+            out_drawing_ids->begin(),
+            out_drawing_ids->end(),
+            exposure.drawing_id) == out_drawing_ids->end()) {
+      out_drawing_ids->push_back(exposure.drawing_id);
+    }
+  }
+  return true;
+}
+
 Composition* create_composition(
     ProjectDocument& document,
     const CompositionCreateParams& params) {

@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (222): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (223): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `third_party/` (124)
 - `lib/` (110): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `docs/` (52): repo guidance and generated project index
@@ -35,7 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (222)
+- `EngineCore/` (223)
   - `include/` (63)
     - `rendering/` (33)
       - `gl/` (12)
@@ -166,7 +166,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (31)
+  - `tests/` (32)
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
     - `asset_uri_test.cpp`
@@ -179,7 +179,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `effect_stack_test.cpp`
     - `engine_command_test.cpp`
     - `engine_input_batch_test.cpp`
-    - `...` (+0 dirs, +19 files)
+    - `...` (+0 dirs, +20 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`

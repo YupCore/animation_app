@@ -13,7 +13,7 @@ namespace AnimationAPP {
 struct LoadedPaintPayload {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::uint32_t payload_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
     ImageRgba8 image;
 };
 

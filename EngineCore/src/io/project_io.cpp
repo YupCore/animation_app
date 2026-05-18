@@ -21,7 +21,7 @@ constexpr std::uint32_t kProjectFileVersion = 5u;
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::uint32_t payload_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
     std::uint32_t png_bytes = 0u;
@@ -30,7 +30,7 @@ struct RasterChunkHeader {
 struct RasterPayloadRef {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::uint32_t payload_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
 };
@@ -89,7 +89,7 @@ bool find_raster_dimensions(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id,
+    DrawingId drawing_id,
     std::uint32_t* out_width,
     std::uint32_t* out_height) {
     for (const Composition& composition : document.compositions) {
@@ -110,7 +110,7 @@ bool find_raster_dimensions(
             }
             bool payload_found = false;
             for (const ExposureSpan& exposure : raster->exposures) {
-                if (exposure.drawing_id == payload_id) {
+                if (exposure.drawing_id == drawing_id) {
                     payload_found = true;
                     break;
                 }
@@ -216,11 +216,11 @@ bool payload_key_already_seen(
     const std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>>& seen,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id) {
+    DrawingId drawing_id) {
     for (const auto& entry : seen) {
         if (std::get<0>(entry) == composition_id &&
             std::get<1>(entry) == layer_id &&
-            std::get<2>(entry) == payload_id) {
+            std::get<2>(entry) == drawing_id) {
             return true;
         }
     }
@@ -248,25 +248,17 @@ bool collect_raster_payload_refs(
                 return false;
             }
 
-            std::vector<std::uint32_t> payload_ids;
-            for (const ExposureSpan& exposure : canonical.exposures) {
-                if (exposure.drawing_id == kInvalidDrawingId) {
-                    continue;
-                }
-                if (std::find(
-                        payload_ids.begin(),
-                        payload_ids.end(),
-                        exposure.drawing_id) == payload_ids.end()) {
-                    payload_ids.push_back(exposure.drawing_id);
-                }
+            std::vector<DrawingId> drawing_ids;
+            if (!collect_raster_drawing_ids(canonical, &drawing_ids)) {
+                return false;
             }
 
-            for (const std::uint32_t payload_id : payload_ids) {
+            for (const DrawingId drawing_id : drawing_ids) {
                 if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
                     return false;
                 }
                 out_payloads->push_back(
-                    {composition.id, layer.id, payload_id, canonical.width, canonical.height});
+                    {composition.id, layer.id, drawing_id, canonical.width, canonical.height});
             }
         }
     }
@@ -366,7 +358,7 @@ bool save_project(
                 raster_source.user_context,
                 payload_ref.composition_id,
                 payload_ref.layer_id,
-                payload_ref.payload_id,
+                payload_ref.drawing_id,
                 &image)) {
             return false;
         }
@@ -387,14 +379,14 @@ bool save_project(
         const RasterChunkHeader chunk{
             payload_ref.composition_id,
             payload_ref.layer_id,
-            payload_ref.payload_id,
+            payload_ref.drawing_id,
             payload_ref.width,
             payload_ref.height,
             static_cast<std::uint32_t>(png_bytes.size()),
         };
         if (!write_u32(stream, chunk.composition_id) ||
             !write_u32(stream, chunk.layer_id) ||
-            !write_u32(stream, chunk.payload_id) ||
+            !write_u32(stream, chunk.drawing_id) ||
             !write_u32(stream, chunk.width) ||
             !write_u32(stream, chunk.height) ||
             !write_u32(stream, chunk.png_bytes)) {
@@ -482,7 +474,7 @@ bool load_project(
         RasterChunkHeader chunk;
         if (!read_u32(bytes, &cursor, &chunk.composition_id) ||
             !read_u32(bytes, &cursor, &chunk.layer_id) ||
-            !read_u32(bytes, &cursor, &chunk.payload_id) ||
+            !read_u32(bytes, &cursor, &chunk.drawing_id) ||
             !read_u32(bytes, &cursor, &chunk.width) ||
             !read_u32(bytes, &cursor, &chunk.height) ||
             !read_u32(bytes, &cursor, &chunk.png_bytes)) {
@@ -492,11 +484,11 @@ bool load_project(
                 seen_payloads,
                 chunk.composition_id,
                 chunk.layer_id,
-                chunk.payload_id)) {
+                chunk.drawing_id)) {
             return false;
         }
         seen_payloads.push_back(
-            {chunk.composition_id, chunk.layer_id, chunk.payload_id});
+            {chunk.composition_id, chunk.layer_id, chunk.drawing_id});
 
         std::uint32_t expected_width = 0u;
         std::uint32_t expected_height = 0u;
@@ -504,7 +496,7 @@ bool load_project(
                 loaded_document,
                 chunk.composition_id,
                 chunk.layer_id,
-                chunk.payload_id,
+                chunk.drawing_id,
                 &expected_width,
                 &expected_height)) {
             return false;
@@ -535,7 +527,7 @@ bool load_project(
                 raster_sink.user_context,
                 chunk.composition_id,
                 chunk.layer_id,
-                chunk.payload_id,
+                chunk.drawing_id,
                 image)) {
             return false;
         }

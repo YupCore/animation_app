@@ -66,6 +66,9 @@ std::uint32_t next_raster_payload_id(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id);
+bool collect_raster_drawing_ids(
+    const RasterLayer& raster_layer,
+    std::vector<DrawingId>* out_drawing_ids);
 Composition* create_composition(
     ProjectDocument& document,
     const CompositionCreateParams& params);

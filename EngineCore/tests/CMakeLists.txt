@@ -61,6 +61,7 @@ if(WIN32)
         gl_integration_test.cpp
         gl_resource_lifecycle_test.cpp
         image_import_test.cpp
+        raster_layer_runtime_test.cpp
         wgl_test_context.cpp
         ../src/engine_api.cpp
         ../src/rendering/renderer.cpp

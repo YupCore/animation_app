@@ -4513,7 +4513,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
         for (const AnimationAPP::RasterLayerBinding& binding : *context->bindings) {
             if (binding.composition_id != composition_id ||
                 binding.layer_id != layer_id ||
-                binding.payload_id != payload_id) {
+                binding.drawing_id != payload_id) {
                 continue;
             }
             if (binding.runtime_index >= context->runtime_states->size()) {

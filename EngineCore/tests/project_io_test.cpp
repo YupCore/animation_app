@@ -280,7 +280,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesLinkedAndBlankExposureDrawings) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -303,16 +303,17 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesAllExposedPayloads) {
     canonical.exposures.push_back({0, 1, 0u});
     canonical.exposures.push_back({1, 1, 1u});
     canonical.exposures.push_back({2, 1, 1u});
+    canonical.exposures.push_back({3, 1, AnimationAPP::kInvalidDrawingId});
     composition->raster_layers[layer->raster_layer_index] = canonical;
 
     composition->width = 8u;
     composition->height = 6u;
-    composition->duration_frames = 3u;
+    composition->duration_frames = 4u;
     layer->frame_range.start_frame = 0;
-    layer->frame_range.end_frame_exclusive = 3;
+    layer->frame_range.end_frame_exclusive = 4;
     source_document.settings.width = 8u;
     source_document.settings.height = 6u;
-    source_document.settings.duration_frames = 3u;
+    source_document.settings.duration_frames = 4u;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;

@@ -525,10 +525,10 @@ namespace AnimationAPP
             return false;
         }
 
-        std::uint32_t active_payload_id = 0u;
-        if (!resolve_active_raster_payload_id(
+        DrawingId active_drawing_id = kInvalidDrawingId;
+        if (!resolve_active_raster_drawing_id(
                 m_projectDocument,
-                &active_payload_id)) {
+                &active_drawing_id)) {
             return false;
         }
 
@@ -1549,10 +1549,10 @@ namespace AnimationAPP
                 return false;
             }
 
-            std::uint32_t active_payload_id = 0u;
-            if (!resolve_active_raster_payload_id(
+            DrawingId active_drawing_id = kInvalidDrawingId;
+            if (!resolve_active_raster_drawing_id(
                     m_projectDocument,
-                    &active_payload_id)) {
+                    &active_drawing_id)) {
                 return false;
             }
 

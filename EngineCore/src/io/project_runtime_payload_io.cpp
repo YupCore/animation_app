@@ -66,7 +66,7 @@ bool find_raster_payload(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id,
+    DrawingId drawing_id,
     Composition** out_composition,
     Layer** out_layer,
     RasterLayer** out_raster) {
@@ -87,7 +87,7 @@ bool find_raster_payload(
     }
     bool payload_found = false;
     for (const ExposureSpan& exposure : raster->exposures) {
-        if (exposure.drawing_id == payload_id) {
+        if (exposure.drawing_id == drawing_id) {
             payload_found = true;
             break;
         }
@@ -123,7 +123,7 @@ bool save_project_runtime_payloads(
     const auto read_layer = [](void* user_context,
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
-                               std::uint32_t payload_id,
+                               DrawingId drawing_id,
                                ImageRgba8* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
@@ -138,7 +138,7 @@ bool save_project_runtime_payloads(
                 *context->first,
                 composition_id,
                 layer_id,
-                payload_id,
+                drawing_id,
                 &composition,
                 &layer,
                 &raster)) {
@@ -148,7 +148,7 @@ bool save_project_runtime_payloads(
         const RasterLayerRuntimeKey key{
             composition->id,
             layer->id,
-            payload_id,
+            drawing_id,
         };
         if (!context->second->ensurePayloadRuntime(
                 key,
@@ -185,7 +185,7 @@ bool load_project_runtime_payloads(
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
-                                std::uint32_t payload_id,
+                                DrawingId drawing_id,
                                 const ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
@@ -194,7 +194,7 @@ bool load_project_runtime_payloads(
         LoadedPaintPayload payload;
         payload.composition_id = composition_id;
         payload.layer_id = layer_id;
-        payload.payload_id = payload_id;
+        payload.drawing_id = drawing_id;
         payload.image = image;
         payloads->push_back(std::move(payload));
         return true;
@@ -222,7 +222,7 @@ bool import_project_runtime_payloads(
                 document,
                 payload.composition_id,
                 payload.layer_id,
-                payload.payload_id,
+                payload.drawing_id,
                 &composition,
                 &layer,
                 &raster)) {
@@ -232,7 +232,7 @@ bool import_project_runtime_payloads(
         const RasterLayerRuntimeKey key{
             composition->id,
             layer->id,
-            payload.payload_id,
+            payload.drawing_id,
         };
         if (!runtimes.ensurePayloadRuntime(key, raster->width, raster->height)) {
             return false;
@@ -266,8 +266,8 @@ bool import_png_to_active_paint_payload(
         return false;
     }
 
-    std::uint32_t active_payload_id = 0u;
-    if (!resolve_active_raster_payload_id(document, &active_payload_id)) {
+    DrawingId active_drawing_id = kInvalidDrawingId;
+    if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
         return false;
     }
 
@@ -285,7 +285,7 @@ bool import_png_to_active_paint_payload(
             document,
             document.active_composition_id,
             active_composition->active_layer_id,
-            active_payload_id,
+            active_drawing_id,
             &composition,
             &layer,
             &raster)) {
@@ -294,7 +294,7 @@ bool import_png_to_active_paint_payload(
     const RasterLayerRuntimeKey key{
         composition->id,
         layer->id,
-        active_payload_id,
+        active_drawing_id,
     };
     RasterLayerRuntimeState* runtime = runtimes.find(key);
     if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
