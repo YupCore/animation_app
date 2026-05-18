@@ -9,10 +9,44 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+const double _timelineLayerNameInputMinWidth = 72;
+const double _timelineLayerNameInputHeight = AppDims.timelineTrackRowHeight - 2;
+const double _timelineColumnMaxWidth = 220;
+const double _timelineVisibilityColumnMinWidth = 22;
+const double _timelineOrderColumnMinWidth = 24;
+const double _timelineNameColumnMinWidth = 72;
+const double _timelineModeColumnMinWidth = 36;
+
+class _TimelineLayerColumnWidths {
+  const _TimelineLayerColumnWidths({
+    required this.visibility,
+    required this.sound,
+    required this.lock,
+    required this.order,
+    required this.name,
+    required this.delete,
+    required this.fx,
+    required this.mode,
+  });
+
+  final double visibility;
+  final double sound;
+  final double lock;
+  final double order;
+  final double name;
+  final double delete;
+  final double fx;
+  final double mode;
+
+  double get total =>
+      visibility + sound + lock + order + name + delete + fx + mode;
+}
 
 class TrackNamesPanel extends StatelessWidget {
   const TrackNamesPanel({super.key});
@@ -35,88 +69,246 @@ class TrackNamesPanel extends StatelessWidget {
             alignment: Alignment.center,
             child: const Text('00:00:00:00').medium.small.foreground,
           ),
-          // Track header icons row
-          Container(
-            height: AppDims.timelineTrackHeaderHeight,
-            color: colors.tracksHeader,
-            padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 250;
-                return Row(
-                  children: [
-                    SvgPicture.asset(CustomIcon.eye, width: 20),
-                    if (!compact) ...[
-                      const SizedBox(width: AppDims.gapXl),
-                      SvgPicture.asset(CustomIcon.soundSpeaker, width: 19),
-                      const SizedBox(width: AppDims.gapXl),
-                      SvgPicture.asset(CustomIcon.lock, width: 11),
-                    ],
-                    const SizedBox(width: AppDims.gapXl),
-                    const Text('#').xSmall.foreground,
-                    const SizedBox(width: AppDims.panelPadLg),
-                    Expanded(
-                      child: const Text(
-                        'Layers',
-                        overflow: TextOverflow.ellipsis,
-                      ).xSmall.singleLine.ellipsis.foreground,
-                    ),
-                    if (!compact) ...[
-                      SizedBox(
-                        width: 23,
-                        child: SvgPicture.asset(CustomIcon.fx, width: 19),
-                      ),
-                      const SizedBox(width: AppDims.gapMd),
-                      SizedBox(
-                        width: AppDims.timelineBlendModeWidth,
-                        child: const Text('Mode').xSmall.textCenter.foreground,
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
-          const _TrackRowsColumn(),
+          const Expanded(child: _TimelineLayerTable()),
         ],
       ),
     );
   }
 }
 
-class _TrackRowsColumn extends ConsumerWidget {
-  const _TrackRowsColumn();
+class _TimelineLayerTable extends ConsumerStatefulWidget {
+  const _TimelineLayerTable();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TimelineLayerTable> createState() =>
+      _TimelineLayerTableState();
+}
+
+class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
+  double _visibilityWidth = 24;
+  final double _soundWidth = 24;
+  final double _lockWidth = 20;
+  double _orderWidth = 28;
+  double _nameWidth = 92;
+  final double _deleteWidth = 22;
+  final double _fxWidth = 24;
+  double _modeWidth = 48;
+
+  @override
+  Widget build(BuildContext context) {
     final layers = ref.watch(
       timelinePanelControllerProvider.select((state) => state.layers),
     );
-    if (layers.isEmpty) {
-      return const Expanded(
-        child: _TimelineCompositionDropTarget(child: _TimelineEmptyLayerArea()),
-      );
-    }
+    final widths = _TimelineLayerColumnWidths(
+      visibility: _visibilityWidth,
+      sound: _soundWidth,
+      lock: _lockWidth,
+      order: _orderWidth,
+      name: _nameWidth,
+      delete: _deleteWidth,
+      fx: _fxWidth,
+      mode: _modeWidth,
+    );
+    final tableWidth = widths.total;
 
-    return Expanded(
-      child: _TimelineCompositionDropTarget(
-        child: Padding(
-          padding: const EdgeInsets.only(left: 1, right: 1),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var index = 0; index < layers.length; index += 1) ...[
-                _TimelineLayerDropTarget(
-                  targetIndex: index,
-                  child: _TimelineLayerRow(layer: layers[index]),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: tableWidth,
+            height: constraints.maxHeight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _TimelineLayerHeaderRow(
+                  widths: widths,
+                  onResizeVisibility: (delta) {
+                    setState(() {
+                      _visibilityWidth = (_visibilityWidth + delta).clamp(
+                        _timelineVisibilityColumnMinWidth,
+                        _timelineColumnMaxWidth,
+                      );
+                    });
+                  },
+                  onResizeOrder: (delta) {
+                    setState(() {
+                      _orderWidth = (_orderWidth + delta).clamp(
+                        _timelineOrderColumnMinWidth,
+                        _timelineColumnMaxWidth,
+                      );
+                    });
+                  },
+                  onResizeName: (delta) {
+                    setState(() {
+                      _nameWidth = (_nameWidth + delta).clamp(
+                        _timelineNameColumnMinWidth,
+                        _timelineColumnMaxWidth,
+                      );
+                    });
+                  },
+                  onResizeMode: (delta) {
+                    setState(() {
+                      _modeWidth = (_modeWidth + delta).clamp(
+                        _timelineModeColumnMinWidth,
+                        _timelineColumnMaxWidth,
+                      );
+                    });
+                  },
                 ),
-                if (index != layers.length - 1)
-                  _TimelineLayerDropSlot(targetIndex: index + 1),
+                Expanded(
+                  child: layers.isEmpty
+                      ? const _TimelineCompositionDropTarget(
+                          child: _TimelineEmptyLayerArea(),
+                        )
+                      : _TimelineCompositionDropTarget(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (
+                                var index = 0;
+                                index < layers.length;
+                                index += 1
+                              ) ...[
+                                _TimelineLayerDropTarget(
+                                  targetIndex: index,
+                                  child: _TimelineLayerTableRow(
+                                    layer: layers[index],
+                                    widths: widths,
+                                    tableWidth: tableWidth,
+                                  ),
+                                ),
+                                if (index != layers.length - 1)
+                                  _TimelineLayerDropSlot(
+                                    targetIndex: index + 1,
+                                  ),
+                              ],
+                              _TimelineLayerDropSlot(
+                                targetIndex: layers.length,
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
               ],
-              _TimelineLayerDropSlot(targetIndex: layers.length),
-            ],
+            ),
           ),
-        ),
+        );
+      },
+    );
+  }
+}
+
+class _TimelineLayerHeaderRow extends StatelessWidget {
+  const _TimelineLayerHeaderRow({
+    required this.widths,
+    required this.onResizeVisibility,
+    required this.onResizeOrder,
+    required this.onResizeName,
+    required this.onResizeMode,
+  });
+
+  final _TimelineLayerColumnWidths widths;
+  final ValueChanged<double> onResizeVisibility;
+  final ValueChanged<double> onResizeOrder;
+  final ValueChanged<double> onResizeName;
+  final ValueChanged<double> onResizeMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      height: AppDims.timelineTrackHeaderHeight,
+      color: colors.tracksHeader,
+      child: Row(
+        children: [
+          _resizableCell(
+            key: const ValueKey('timeline-layer-header-cell-visibility'),
+            width: widths.visibility,
+            handleKey: const ValueKey('timeline-layer-resize-visibility'),
+            onResize: onResizeVisibility,
+            child: SvgPicture.asset(CustomIcon.eye, width: 16),
+          ),
+          SizedBox(
+            key: const ValueKey('timeline-layer-header-cell-sound'),
+            width: widths.sound,
+            child: Center(
+              child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 16),
+            ),
+          ),
+          SizedBox(
+            key: const ValueKey('timeline-layer-header-cell-lock'),
+            width: widths.lock,
+            child: Center(child: SvgPicture.asset(CustomIcon.lock, width: 11)),
+          ),
+          _resizableCell(
+            key: const ValueKey('timeline-layer-header-cell-order'),
+            width: widths.order,
+            handleKey: const ValueKey('timeline-layer-resize-order'),
+            onResize: onResizeOrder,
+            child: const Text('#').xSmall.foreground,
+          ),
+          _resizableCell(
+            key: const ValueKey('timeline-layer-header-cell-name'),
+            width: widths.name,
+            handleKey: const ValueKey('timeline-layer-resize-name'),
+            onResize: onResizeName,
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4, right: 6),
+              child: const Text(
+                'Layers',
+                overflow: TextOverflow.ellipsis,
+              ).xSmall.singleLine.ellipsis.foreground,
+            ),
+          ),
+          SizedBox(
+            key: const ValueKey('timeline-layer-header-cell-delete'),
+            width: widths.delete,
+          ),
+          SizedBox(
+            key: const ValueKey('timeline-layer-header-cell-fx'),
+            width: widths.fx,
+            child: Center(child: SvgPicture.asset(CustomIcon.fx, width: 16)),
+          ),
+          _resizableCell(
+            key: const ValueKey('timeline-layer-header-cell-mode'),
+            width: widths.mode,
+            handleKey: const ValueKey('timeline-layer-resize-mode'),
+            onResize: onResizeMode,
+            child: const Text('Mode').xSmall.textCenter.foreground,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resizableCell({
+    required Key key,
+    required double width,
+    required Key handleKey,
+    required ValueChanged<double> onResize,
+    required Widget child,
+    Alignment alignment = Alignment.center,
+  }) {
+    return SizedBox(
+      key: key,
+      width: width,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Align(alignment: alignment, child: child),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            bottom: 0,
+            child: _TimelineColumnResizeHandle(
+              key: handleKey,
+              onDragDelta: onResize,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -222,20 +414,29 @@ class _TimelineCompositionDropTargetState
   }
 }
 
-class _TimelineLayerRow extends ConsumerStatefulWidget {
-  const _TimelineLayerRow({required this.layer});
+class _TimelineLayerTableRow extends ConsumerStatefulWidget {
+  const _TimelineLayerTableRow({
+    required this.layer,
+    required this.widths,
+    required this.tableWidth,
+  });
 
   final EngineLayerSnapshot layer;
+  final _TimelineLayerColumnWidths widths;
+  final double tableWidth;
 
   @override
-  ConsumerState<_TimelineLayerRow> createState() => _TimelineLayerRowState();
+  ConsumerState<_TimelineLayerTableRow> createState() =>
+      _TimelineLayerTableRowState();
 }
 
-class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
+class _TimelineLayerTableRowState
+    extends ConsumerState<_TimelineLayerTableRow> {
   bool _hovered = false;
   bool _editingName = false;
   bool _committingName = false;
   int _lastInlineRenameRequestId = 0;
+  DateTime? _lastNamePointerDownAt;
   late final TextEditingController _nameController;
   late final FocusNode _nameFocusNode;
 
@@ -249,7 +450,7 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
   }
 
   @override
-  void didUpdateWidget(covariant _TimelineLayerRow oldWidget) {
+  void didUpdateWidget(covariant _TimelineLayerTableRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_editingName && oldWidget.layer.name != widget.layer.name) {
       _nameController.text = widget.layer.name;
@@ -298,6 +499,9 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
         : _hovered
         ? Color.lerp(colors.trackItem, colors.foreground, 0.06)!
         : colors.trackItem;
+    final timelineController = ref.read(
+      timelinePanelControllerProvider.notifier,
+    );
 
     final row = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -314,11 +518,7 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
           key: ValueKey('timeline-layer-row-${widget.layer.id}'),
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            unawaited(
-              ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  .selectLayer(widget.layer),
-            );
+            unawaited(timelineController.selectLayer(widget.layer));
           },
           child: _buildRow(colors, rowColor),
         ),
@@ -347,105 +547,118 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
   }
 
   Widget _buildRow(ColorScheme colors, Color rowColor) {
+    final widths = widget.widths;
     return Container(
+      width: widget.tableWidth,
       height: AppDims.timelineTrackRowHeight,
       color: rowColor,
-      padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 250;
-          return Row(
-            children: [
-              _TimelineIconButton(
-                key: ValueKey('timeline-layer-visibility-${widget.layer.id}'),
-                width: 21,
-                enabled: true,
-                onTap: () {
-                  unawaited(
-                    ref
-                        .read(timelinePanelControllerProvider.notifier)
-                        .toggleLayerVisibility(widget.layer),
-                  );
-                },
-                child: SvgPicture.asset(
-                  widget.layer.visible
-                      ? CustomIcon.eye
-                      : CustomIcon.eyeHalfObscured,
-                  width: 15,
+      child: Row(
+        children: [
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-visibility-${widget.layer.id}'),
+            width: widths.visibility,
+            child: _TimelineIconButton(
+              key: ValueKey('timeline-layer-visibility-${widget.layer.id}'),
+              width: widths.visibility,
+              enabled: true,
+              onTap: () {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .toggleLayerVisibility(widget.layer),
+                );
+              },
+              child: SvgPicture.asset(
+                widget.layer.visible
+                    ? CustomIcon.eye
+                    : CustomIcon.eyeHalfObscured,
+                width: 15,
+              ),
+            ),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-sound-${widget.layer.id}'),
+            width: widths.sound,
+            child: _TimelineIconButton(
+              width: widths.sound,
+              child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 16),
+            ),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-lock-${widget.layer.id}'),
+            width: widths.lock,
+            child: _TimelineIconButton(
+              width: widths.lock,
+              child: SvgPicture.asset(CustomIcon.lock, width: 13),
+            ),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-order-${widget.layer.id}'),
+            width: widths.order,
+            child: Text(
+              '${widget.layer.order + 1}',
+              textAlign: TextAlign.center,
+            ).xSmall.foreground,
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-name-${widget.layer.id}'),
+            width: widths.name,
+            child: _buildNameCell(),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-delete-${widget.layer.id}'),
+            width: widths.delete,
+            child: _TimelineIconButton(
+              key: ValueKey('timeline-layer-delete-${widget.layer.id}'),
+              width: widths.delete,
+              enabled: true,
+              onTap: () {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .deleteLayer(widget.layer),
+                );
+              },
+              child: Icon(
+                Icons.delete_outline,
+                size: 13,
+                color: colors.mutedForeground,
+              ),
+            ),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-fx-${widget.layer.id}'),
+            width: widths.fx,
+            child: _TimelineIconButton(
+              key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
+              width: widths.fx,
+              child: SvgPicture.asset(
+                CustomIcon.fx,
+                width: 14,
+                colorFilter: ColorFilter.mode(
+                  colors.mutedForeground.withValues(alpha: 0.5),
+                  BlendMode.srcIn,
                 ),
               ),
-              if (!compact) ...[
-                const SizedBox(width: AppDims.gapLg),
-                _TimelineIconButton(
-                  width: 23,
-                  child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 17),
-                ),
-                const SizedBox(width: AppDims.gapMd),
-                _TimelineIconButton(
-                  width: 15,
-                  child: SvgPicture.asset(CustomIcon.lock, width: 14),
-                ),
-              ],
-              const SizedBox(width: AppDims.gapXl),
-              SizedBox(
-                width: 10,
-                child: (Text(
-                  '${widget.layer.order + 1}',
-                  textAlign: TextAlign.center,
-                ).xSmall.foreground),
-              ),
-              const SizedBox(width: 14),
-              Expanded(child: _buildNameCell()),
-              _TimelineIconButton(
-                key: ValueKey('timeline-layer-delete-${widget.layer.id}'),
-                width: 20,
-                enabled: true,
-                onTap: () {
-                  unawaited(
-                    ref
-                        .read(timelinePanelControllerProvider.notifier)
-                        .deleteLayer(widget.layer),
-                  );
-                },
-                child: Icon(
-                  Icons.delete_outline,
-                  size: 13,
-                  color: colors.mutedForeground,
-                ),
-              ),
-              if (!compact) ...[
-                const SizedBox(width: AppDims.gapSm),
-                _TimelineIconButton(
-                  key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
-                  width: 23,
-                  child: SvgPicture.asset(
-                    CustomIcon.fx,
-                    width: 14,
-                    colorFilter: ColorFilter.mode(
-                      colors.mutedForeground.withValues(alpha: 0.5),
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppDims.gapMd),
-                SizedBox(
-                  width: AppDims.timelineBlendModeWidth,
-                  child: Text(
-                    _layerKindLabel(widget.layer.kind),
-                    overflow: TextOverflow.ellipsis,
-                  ).xSmall.singleLine.ellipsis.muted,
-                ),
-              ],
-            ],
-          );
-        },
+            ),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-mode-${widget.layer.id}'),
+            width: widths.mode,
+            child: Text(
+              _layerKindLabel(widget.layer.kind),
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ).xSmall.singleLine.ellipsis.muted,
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildDragFeedback(ColorScheme colors) {
     return SizedBox(
-      width: AppDims.timelineTrackNamesWidth - 2,
+      width: widget.tableWidth,
       height: AppDims.timelineTrackRowHeight,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -468,35 +681,71 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
 
   Widget _buildNameCell() {
     if (!_editingName) {
-      return Text(
-        widget.layer.name,
-        overflow: TextOverflow.ellipsis,
-      ).xSmall.singleLine.ellipsis.foreground;
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) {
+          final now = DateTime.now();
+          final lastPointerDownAt = _lastNamePointerDownAt;
+          _lastNamePointerDownAt = now;
+          if (lastPointerDownAt != null &&
+              now.difference(lastPointerDownAt) <= kDoubleTapTimeout) {
+            _lastNamePointerDownAt = null;
+            _startInlineRename();
+          }
+        },
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            widget.layer.name,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.foreground,
+        ),
+      );
     }
 
-    return Focus(
-      focusNode: _nameFocusNode,
-      onFocusChange: (focused) {
-        if (!focused) {
-          unawaited(_commitInlineRename());
-        }
+    final colors = ColorScheme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final minWidth = constraints.maxWidth < _timelineLayerNameInputMinWidth
+            ? constraints.maxWidth
+            : _timelineLayerNameInputMinWidth;
+        return Focus(
+          focusNode: _nameFocusNode,
+          onFocusChange: (focused) {
+            if (!focused) {
+              unawaited(_commitInlineRename());
+            }
+          },
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              _cancelInlineRename();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: minWidth),
+            child: SizedBox(
+              key: ValueKey('timeline-layer-name-input-${widget.layer.id}'),
+              height: _timelineLayerNameInputHeight,
+              child: TextField(
+                controller: _nameController,
+                filled: true,
+                border: Border.all(color: colors.editorControlBorder),
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                padding: const EdgeInsets.fromLTRB(4, 1, 4, 2),
+                style: TextStyle(color: colors.foreground, fontSize: 11),
+                cursorColor: colors.primary,
+                cursorHeight: 12,
+                maxLines: 1,
+                textAlignVertical: TextAlignVertical.center,
+                onSubmitted: (_) => unawaited(_commitInlineRename()),
+              ),
+            ),
+          ),
+        );
       },
-      onKeyEvent: (_, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          _cancelInlineRename();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: SizedBox(
-        key: ValueKey('timeline-layer-name-input-${widget.layer.id}'),
-        height: AppDims.timelineTrackRowHeight - 12,
-        child: TextField(
-          controller: _nameController,
-          onSubmitted: (_) => unawaited(_commitInlineRename()),
-        ),
-      ),
     );
   }
 
@@ -703,6 +952,37 @@ class _TimelineIconButton extends StatelessWidget {
       child: EditorIconSlot(
         width: width,
         child: enabled ? child : Opacity(opacity: 0.55, child: child),
+      ),
+    );
+  }
+}
+
+class _TimelineColumnResizeHandle extends StatelessWidget {
+  const _TimelineColumnResizeHandle({required this.onDragDelta, super.key});
+
+  final ValueChanged<double> onDragDelta;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragUpdate: (details) {
+          onDragDelta(details.delta.dx);
+        },
+        child: SizedBox(
+          width: 7,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              width: 1,
+              height: AppDims.timelineTrackHeaderHeight - 4,
+              child: ColoredBox(color: colors.border.withValues(alpha: 0.75)),
+            ),
+          ),
+        ),
       ),
     );
   }

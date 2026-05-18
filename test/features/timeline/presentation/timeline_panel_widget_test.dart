@@ -1,6 +1,7 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -38,6 +39,49 @@ void main() {
 
     expect(find.text('Paint 21'), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
+  });
+
+  testWidgets('table header and row cells align', (WidgetTester tester) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    for (final column in ['visibility', 'order', 'name', 'mode']) {
+      final header = find.byKey(ValueKey('timeline-layer-header-cell-$column'));
+      final row = find.byKey(ValueKey('timeline-layer-cell-$column-21'));
+      expect(header, findsOneWidget);
+      expect(row, findsOneWidget);
+      expect(tester.getTopLeft(header).dx, tester.getTopLeft(row).dx);
+      expect(tester.getSize(header).width, tester.getSize(row).width);
+    }
+  });
+
+  testWidgets('dragging name column resize changes width and keeps minimum', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final nameCell = find.byKey(
+      const ValueKey('timeline-layer-header-cell-name'),
+    );
+    final resizeHandle = find.byKey(
+      const ValueKey('timeline-layer-resize-name'),
+    );
+    final before = tester.getSize(nameCell).width;
+
+    await tester.drag(resizeHandle, const Offset(34, 0));
+    await tester.pump();
+    expect(tester.getSize(nameCell).width, greaterThan(before));
+
+    await tester.drag(resizeHandle, const Offset(-500, 0));
+    await tester.pump();
+    expect(tester.getSize(nameCell).width, greaterThanOrEqualTo(72));
   });
 
   testWidgets('row selection calls native setActiveLayer', (
@@ -149,11 +193,12 @@ void main() {
 
     final input = find.byKey(const ValueKey('timeline-layer-name-input-100'));
     expect(input, findsOneWidget);
+    final inputSize = tester.getSize(input);
+    expect(inputSize.width, greaterThanOrEqualTo(72));
+    expect(inputSize.height, greaterThan(0));
+    expect(inputSize.height, lessThanOrEqualTo(AppDims.timelineTrackRowHeight));
     await tester.enterText(input, 'Hero Layer');
-    final field = tester.widget<shadcn.TextField>(
-      find.descendant(of: input, matching: find.byType(shadcn.TextField)),
-    );
-    field.onSubmitted?.call('Hero Layer');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     expect(renameCalls, hasLength(1));
@@ -161,6 +206,27 @@ void main() {
     expect(renameCalls.single.layerId, 100);
     expect(renameCalls.single.name, 'Hero Layer');
     expect(find.text('Hero Layer'), findsOneWidget);
+  });
+
+  testWidgets('double-clicking layer name opens inline rename', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final layerName = find.text('Paint 21');
+    await tester.tap(layerName);
+    await tester.pump(kDoubleTapMinTime);
+    await tester.tap(layerName);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-input-21')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Escape cancels inline rename without native rename call', (
@@ -358,6 +424,55 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('narrow table keeps visibility and rename field usable', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [_layer(id: 21, name: 'Paint 21')],
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: shadcn.ShadcnApp(
+          theme: shadcn.ThemeData.dark(
+            colorScheme: shadcn.ColorSchemes.darkSlate,
+            platform: TargetPlatform.windows,
+          ),
+          home: const EditorComponentThemes(
+            child: SizedBox(width: 180, height: 120, child: TrackNamesPanel()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-visibility-21')),
+      findsOneWidget,
+    );
+    final layerName = find.text('Paint 21');
+    await tester.tap(layerName);
+    await tester.pump(kDoubleTapMinTime);
+    await tester.tap(layerName);
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('timeline-layer-name-input-21'));
+    expect(input, findsOneWidget);
+    expect(tester.getSize(input).width, greaterThanOrEqualTo(72));
+    expect(tester.getSize(input).height, lessThanOrEqualTo(18));
+  });
+
   testWidgets('row hover does not rebuild timeline shell or other panels', (
     WidgetTester tester,
   ) async {
@@ -379,6 +494,32 @@ void main() {
       );
     });
     await gesture.removePointer();
+
+    expectNoRebuilds(logs, [
+      'TimelinePanel',
+      'TrackNamesPanel',
+      'TimelineArea',
+      'TopPanel',
+      'RightMediaPanel',
+    ]);
+  });
+
+  testWidgets('column resize drag does not rebuild unrelated panels', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final resizeHandle = find.byKey(
+      const ValueKey('timeline-layer-resize-name'),
+    );
+    final logs = await captureRebuildLogs(tester, () async {
+      await tester.drag(resizeHandle, const Offset(24, 0));
+      await tester.pump();
+    });
 
     expectNoRebuilds(logs, [
       'TimelinePanel',
