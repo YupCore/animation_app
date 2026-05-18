@@ -5,6 +5,7 @@ import 'package:animation_app/features/editor_shell/application/top_menu_control
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -149,6 +150,22 @@ void main() {
     );
   });
 
+  test('new layer action creates raster layer in active composition', () async {
+    final engine = _FakeEngineService(initialized: true, projectReady: true);
+    final container = ProviderContainer(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.newLayer);
+
+    expect(engine.createdRasterLayerCompositionIds, <int>[1]);
+    expect(engine.activeLayerCalls, <(int, int)>[(1, 200)]);
+    expect(engine.layerQueryCompositionIds, <int>[1]);
+  });
+
   test('cancelled pickers do not call engine', () async {
     final engine = _FakeEngineService(initialized: true, projectReady: true);
     final dialogs = _FakeProjectFileDialogClient(
@@ -278,6 +295,12 @@ class _FakeEngineService extends EngineService {
   final String? currentFilePath;
   final List<String> savedPaths = <String>[];
   final List<String> loadedPaths = <String>[];
+  final List<int> createdRasterLayerCompositionIds = <int>[];
+  final List<(int compositionId, int layerId)> activeLayerCalls =
+      <(int, int)>[];
+  final List<int> layerQueryCompositionIds = <int>[];
+  int _nextLayerId = 200;
+  List<EngineLayerSnapshot> _layers = <EngineLayerSnapshot>[];
 
   @override
   EngineState build() => EngineState(
@@ -304,6 +327,66 @@ class _FakeEngineService extends EngineService {
   Future<void> save(String path) async {
     savedPaths.add(path);
     state = state.copyWith(currentFilePath: () => path);
+  }
+
+  @override
+  Future<int> createRasterLayer({
+    required int compositionId,
+    EngineRasterExposureMode exposureMode =
+        EngineRasterExposureMode.holdUntilNext,
+  }) async {
+    createdRasterLayerCompositionIds.add(compositionId);
+    final layerId = _nextLayerId++;
+    _layers = [
+      ..._layers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: _layers.length,
+        kind: EngineLayerKind.raster,
+        name: 'Layer $layerId',
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: 0,
+      ),
+    ];
+    return layerId;
+  }
+
+  @override
+  Future<void> setActiveLayer({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    activeLayerCalls.add((compositionId, layerId));
+  }
+
+  @override
+  Future<EngineCompositionLayerList> getCompositionLayers(
+    int compositionId,
+  ) async {
+    layerQueryCompositionIds.add(compositionId);
+    final layers = [
+      for (var index = 0; index < _layers.length; index += 1)
+        EngineLayerSnapshot(
+          compositionId: compositionId,
+          id: _layers[index].id,
+          order: index,
+          kind: _layers[index].kind,
+          name: _layers[index].name,
+          visible: _layers[index].visible,
+          locked: _layers[index].locked,
+          fxCount: _layers[index].fxCount,
+          sourceCompositionId: _layers[index].sourceCompositionId,
+        ),
+    ];
+    final activeLayerId = layers.isEmpty ? 0 : layers.last.id;
+    return EngineCompositionLayerList(
+      compositionId: compositionId,
+      activeLayerId: activeLayerId,
+      layers: layers,
+    );
   }
 }
 

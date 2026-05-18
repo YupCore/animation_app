@@ -3,6 +3,7 @@ import 'package:animation_app/features/editor_shell/application/project_file_dia
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -16,9 +17,15 @@ final topMenuGroupsProvider = Provider<List<TopMenuGroup>>((ref) {
   final projectReady = ref.watch(
     engineServiceProvider.select((state) => state.projectReady),
   );
+  final hasActiveComposition = ref.watch(
+    engineServiceProvider.select(
+      (state) => (state.projectSnapshot?.activeCompositionId ?? 0) > 0,
+    ),
+  );
   return buildTopMenuGroups(
     engineInitialized: engineInitialized,
     projectReady: projectReady,
+    hasActiveComposition: hasActiveComposition,
   );
 });
 
@@ -36,6 +43,8 @@ class TopMenuController {
       action,
       engineInitialized: engineState.initialized,
       projectReady: engineState.projectReady,
+      hasActiveComposition:
+          (engineState.projectSnapshot?.activeCompositionId ?? 0) > 0,
     );
   }
 
@@ -57,6 +66,10 @@ class TopMenuController {
         _ref
             .read(projectStartupControllerProvider.notifier)
             .openSettingsWindow();
+      case TopMenuActionId.newLayer:
+        await _ref
+            .read(timelinePanelControllerProvider.notifier)
+            .createRasterLayerAndEditName();
       case TopMenuActionId.toggleToolsPanel:
         _ref
             .read(editorDockControllerProvider.notifier)

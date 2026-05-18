@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -75,12 +78,7 @@ class _TrackRowsColumn extends ConsumerWidget {
       timelinePanelControllerProvider.select((state) => state.layers),
     );
     if (layers.isEmpty) {
-      return const Expanded(
-        child: SizedBox(
-          key: ValueKey('timeline-empty-layer-area'),
-          width: double.infinity,
-        ),
-      );
+      return const Expanded(child: _TimelineEmptyLayerArea());
     }
 
     return Padding(
@@ -101,6 +99,47 @@ class _TrackRowsColumn extends ConsumerWidget {
   }
 }
 
+class _TimelineEmptyLayerArea extends ConsumerWidget {
+  const _TimelineEmptyLayerArea();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final engineReady = ref.watch(
+      engineServiceProvider.select(
+        (state) => state.initialized && state.projectReady,
+      ),
+    );
+    final hasActiveComposition = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => state.activeCompositionId > 0,
+      ),
+    );
+    final canCreate = engineReady && hasActiveComposition;
+    return ContextMenu(
+      enabled: canCreate,
+      items: [
+        MenuButton(
+          enabled: canCreate,
+          onPressed: canCreate
+              ? (context) {
+                  unawaited(
+                    ref
+                        .read(timelinePanelControllerProvider.notifier)
+                        .createRasterLayerAndEditName(),
+                  );
+                }
+              : null,
+          child: const Text('New Layer'),
+        ),
+      ],
+      child: const SizedBox(
+        key: ValueKey('timeline-empty-layer-area'),
+        width: double.infinity,
+      ),
+    );
+  }
+}
+
 class _TimelineLayerRow extends ConsumerStatefulWidget {
   const _TimelineLayerRow({required this.layer});
 
@@ -112,6 +151,35 @@ class _TimelineLayerRow extends ConsumerStatefulWidget {
 
 class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
   bool _hovered = false;
+  bool _editingName = false;
+  bool _committingName = false;
+  int _lastInlineRenameRequestId = 0;
+  late final TextEditingController _nameController;
+  late final FocusNode _nameFocusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.layer.name);
+    _nameFocusNode = FocusNode(
+      debugLabel: 'timeline-layer-name-${widget.layer.id}',
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _TimelineLayerRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_editingName && oldWidget.layer.name != widget.layer.name) {
+      _nameController.text = widget.layer.name;
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _nameFocusNode.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +189,28 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
         (state) => state.activeLayerId == widget.layer.id,
       ),
     );
+    final inlineRenameRequest = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => (state.inlineRenameLayerId, state.inlineRenameRequestId),
+      ),
+    );
+    if (inlineRenameRequest.$1 == widget.layer.id &&
+        inlineRenameRequest.$2 > 0 &&
+        inlineRenameRequest.$2 != _lastInlineRenameRequestId) {
+      _lastInlineRenameRequestId = inlineRenameRequest.$2;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        _startInlineRename();
+        ref
+            .read(timelinePanelControllerProvider.notifier)
+            .consumeInlineRenameRequest(
+              layerId: widget.layer.id,
+              requestId: inlineRenameRequest.$2,
+            );
+      });
+    }
     final rowColor = active
         ? Color.lerp(colors.trackItem, colors.primary, 0.28)!
         : _hovered
@@ -183,12 +273,7 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
                 ).xSmall.foreground),
               ),
               const SizedBox(width: 14),
-              Expanded(
-                child: (Text(
-                  widget.layer.name,
-                  overflow: TextOverflow.ellipsis,
-                ).xSmall.singleLine.ellipsis.foreground),
-              ),
+              Expanded(child: _buildNameCell()),
               _TimelineIconButton(
                 key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
                 width: 23,
@@ -214,6 +299,92 @@ class _TimelineLayerRowState extends ConsumerState<_TimelineLayerRow> {
         ),
       ),
     );
+  }
+
+  Widget _buildNameCell() {
+    if (!_editingName) {
+      return Text(
+        widget.layer.name,
+        overflow: TextOverflow.ellipsis,
+      ).xSmall.singleLine.ellipsis.foreground;
+    }
+
+    return Focus(
+      focusNode: _nameFocusNode,
+      onFocusChange: (focused) {
+        if (!focused) {
+          unawaited(_commitInlineRename());
+        }
+      },
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          _cancelInlineRename();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: SizedBox(
+        key: ValueKey('timeline-layer-name-input-${widget.layer.id}'),
+        height: AppDims.timelineTrackRowHeight - 12,
+        child: TextField(
+          controller: _nameController,
+          onSubmitted: (_) => unawaited(_commitInlineRename()),
+        ),
+      ),
+    );
+  }
+
+  void _startInlineRename() {
+    if (!_editingName) {
+      setState(() => _editingName = true);
+    }
+    _nameController.value = TextEditingValue(
+      text: widget.layer.name,
+      selection: TextSelection(
+        baseOffset: 0,
+        extentOffset: widget.layer.name.length,
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _nameFocusNode.requestFocus();
+    });
+  }
+
+  Future<void> _commitInlineRename() async {
+    if (!_editingName || _committingName) {
+      return;
+    }
+    _committingName = true;
+    final trimmed = _nameController.text.trim();
+    final oldName = widget.layer.name;
+    if (trimmed.isNotEmpty && trimmed != oldName) {
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .renameLayer(
+            compositionId: widget.layer.compositionId,
+            layerId: widget.layer.id,
+            name: trimmed,
+          );
+    } else {
+      _nameController.text = oldName;
+    }
+    if (mounted) {
+      setState(() => _editingName = false);
+    }
+    _committingName = false;
+  }
+
+  void _cancelInlineRename() {
+    if (!_editingName) {
+      return;
+    }
+    _nameController.text = widget.layer.name;
+    _nameFocusNode.unfocus();
+    setState(() => _editingName = false);
   }
 }
 

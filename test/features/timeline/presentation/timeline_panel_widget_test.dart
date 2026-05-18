@@ -1,7 +1,10 @@
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 import '../../../test_helpers/app_harness.dart';
 
@@ -92,6 +95,97 @@ void main() {
 
     expect(selectCalls, isEmpty);
     expect(visibilityCalls, isEmpty);
+  });
+
+  testWidgets('RMB empty layer area new layer creates native raster layer', (
+    WidgetTester tester,
+  ) async {
+    final createCalls = <EngineCreateRasterLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      createRasterLayerCalls: createCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-empty-layer-area')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Layer'));
+    await tester.pumpAndSettle();
+
+    expect(createCalls, hasLength(1));
+    expect(createCalls.single.compositionId, 1);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-row-100')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('new row enters inline rename and commit calls renameLayer', (
+    WidgetTester tester,
+  ) async {
+    final renameCalls = <EngineRenameLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      renameLayerCalls: renameCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-empty-layer-area')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Layer'));
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('timeline-layer-name-input-100'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, 'Hero Layer');
+    final field = tester.widget<shadcn.TextField>(
+      find.descendant(of: input, matching: find.byType(shadcn.TextField)),
+    );
+    field.onSubmitted?.call('Hero Layer');
+    await tester.pumpAndSettle();
+
+    expect(renameCalls, hasLength(1));
+    expect(renameCalls.single.compositionId, 1);
+    expect(renameCalls.single.layerId, 100);
+    expect(renameCalls.single.name, 'Hero Layer');
+    expect(find.text('Hero Layer'), findsOneWidget);
+  });
+
+  testWidgets('Escape cancels inline rename without native rename call', (
+    WidgetTester tester,
+  ) async {
+    final renameCalls = <EngineRenameLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      renameLayerCalls: renameCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-empty-layer-area')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Layer'));
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('timeline-layer-name-input-100'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, 'Discard Name');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(renameCalls, isEmpty);
+    expect(find.text('Layer 100'), findsOneWidget);
   });
 }
 

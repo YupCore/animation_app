@@ -4,6 +4,8 @@ class TimelinePanelState {
   final int? activeCompositionId;
   final int activeLayerId;
   final List<EngineLayerSnapshot> layers;
+  final int inlineRenameLayerId;
+  final int inlineRenameRequestId;
   final bool loading;
   final String? errorMessage;
 
@@ -11,6 +13,8 @@ class TimelinePanelState {
     required this.activeCompositionId,
     required this.activeLayerId,
     required this.layers,
+    required this.inlineRenameLayerId,
+    required this.inlineRenameRequestId,
     required this.loading,
     required this.errorMessage,
   });
@@ -19,6 +23,8 @@ class TimelinePanelState {
     activeCompositionId: null,
     activeLayerId: 0,
     layers: [],
+    inlineRenameLayerId: 0,
+    inlineRenameRequestId: 0,
     loading: false,
     errorMessage: null,
   );
@@ -27,6 +33,8 @@ class TimelinePanelState {
     int? Function()? activeCompositionId,
     int? activeLayerId,
     List<EngineLayerSnapshot>? layers,
+    int? inlineRenameLayerId,
+    int? inlineRenameRequestId,
     bool? loading,
     String? Function()? errorMessage,
   }) {
@@ -36,6 +44,9 @@ class TimelinePanelState {
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
       layers: layers ?? this.layers,
+      inlineRenameLayerId: inlineRenameLayerId ?? this.inlineRenameLayerId,
+      inlineRenameRequestId:
+          inlineRenameRequestId ?? this.inlineRenameRequestId,
       loading: loading ?? this.loading,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );

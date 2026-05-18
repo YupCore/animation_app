@@ -27,6 +27,7 @@ enum TopMenuActionId {
   saveProject,
   saveProjectAs,
   projectSettings,
+  newLayer,
   toggleToolsPanel,
   toggleViewportPanel,
   toggleTimelinePanel,
@@ -40,6 +41,7 @@ bool isTopMenuActionEnabled(
   TopMenuActionId action, {
   required bool engineInitialized,
   required bool projectReady,
+  required bool hasActiveComposition,
 }) {
   switch (action) {
     case TopMenuActionId.newProject:
@@ -49,6 +51,8 @@ bool isTopMenuActionEnabled(
     case TopMenuActionId.saveProjectAs:
     case TopMenuActionId.projectSettings:
       return engineInitialized && projectReady;
+    case TopMenuActionId.newLayer:
+      return engineInitialized && projectReady && hasActiveComposition;
     case TopMenuActionId.toggleToolsPanel:
     case TopMenuActionId.toggleViewportPanel:
     case TopMenuActionId.toggleTimelinePanel:
@@ -63,6 +67,7 @@ bool isTopMenuActionEnabled(
 List<TopMenuGroup> buildTopMenuGroups({
   required bool engineInitialized,
   required bool projectReady,
+  required bool hasActiveComposition,
 }) {
   return [
     TopMenuGroup(
@@ -75,6 +80,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.newProject,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -84,6 +90,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.openProject,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         const TopMenuItem(divider: true),
@@ -95,6 +102,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.saveProject,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -105,6 +113,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.saveProjectAs,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         const TopMenuItem(divider: true),
@@ -115,6 +124,22 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.projectSettings,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+          ),
+        ),
+      ],
+    ),
+    TopMenuGroup(
+      label: 'Layer',
+      items: [
+        TopMenuItem(
+          action: TopMenuActionId.newLayer,
+          label: 'New',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.newLayer,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
       ],
@@ -129,6 +154,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.toggleToolsPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -138,6 +164,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.toggleViewportPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -147,6 +174,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.toggleTimelinePanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -156,6 +184,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.togglePropertiesPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -165,6 +194,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.toggleMediaPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(
@@ -174,6 +204,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.toggleEffectsPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
         TopMenuItem(divider: true),
@@ -184,6 +215,7 @@ List<TopMenuGroup> buildTopMenuGroups({
             TopMenuActionId.resetLayout,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
           ),
         ),
       ],

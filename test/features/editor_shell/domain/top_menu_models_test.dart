@@ -8,9 +8,14 @@ void main() {
       final groups = buildTopMenuGroups(
         engineInitialized: true,
         projectReady: true,
+        hasActiveComposition: true,
       );
 
-      expect(groups.map((group) => group.label), <String>['File', 'Windows']);
+      expect(groups.map((group) => group.label), <String>[
+        'File',
+        'Layer',
+        'Windows',
+      ]);
 
       final actions = groups
           .expand((group) => group.items)
@@ -31,6 +36,7 @@ void main() {
     final groups = buildTopMenuGroups(
       engineInitialized: false,
       projectReady: false,
+      hasActiveComposition: false,
     );
     final actionStates = <TopMenuActionId, bool>{};
 
@@ -49,6 +55,7 @@ void main() {
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
     expect(actionStates[TopMenuActionId.projectSettings], isFalse);
+    expect(actionStates[TopMenuActionId.newLayer], isFalse);
     expect(actionStates[TopMenuActionId.toggleToolsPanel], isTrue);
     expect(actionStates[TopMenuActionId.toggleViewportPanel], isTrue);
     expect(actionStates[TopMenuActionId.toggleTimelinePanel], isTrue);
@@ -62,6 +69,7 @@ void main() {
     final groups = buildTopMenuGroups(
       engineInitialized: true,
       projectReady: false,
+      hasActiveComposition: true,
     );
     final actionStates = <TopMenuActionId, bool>{};
 
@@ -80,5 +88,27 @@ void main() {
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
     expect(actionStates[TopMenuActionId.projectSettings], isFalse);
+    expect(actionStates[TopMenuActionId.newLayer], isFalse);
+  });
+
+  test('new layer action requires active composition', () {
+    final groups = buildTopMenuGroups(
+      engineInitialized: true,
+      projectReady: true,
+      hasActiveComposition: false,
+    );
+    final actionStates = <TopMenuActionId, bool>{};
+
+    for (final group in groups) {
+      for (final item in group.items) {
+        final action = item.action;
+        if (action == null) {
+          continue;
+        }
+        actionStates[action] = item.enabled;
+      }
+    }
+
+    expect(actionStates[TopMenuActionId.newLayer], isFalse);
   });
 }

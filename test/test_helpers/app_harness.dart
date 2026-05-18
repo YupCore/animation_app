@@ -15,6 +15,8 @@ Override readyEngineServiceOverride({
   List<EngineLayerSnapshot> timelineLayers = const [],
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
+  List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
+  List<EngineRenameLayerCall>? renameLayerCalls,
 }) {
   return engineServiceProvider.overrideWith(
     () => _HarnessEngineService(
@@ -24,6 +26,8 @@ Override readyEngineServiceOverride({
       timelineLayers: timelineLayers,
       activeLayerCalls: activeLayerCalls,
       visibilityCalls: visibilityCalls,
+      createRasterLayerCalls: createRasterLayerCalls,
+      renameLayerCalls: renameLayerCalls,
     ),
   );
 }
@@ -62,6 +66,24 @@ class EngineSetLayerVisibleCall {
   final bool visible;
 }
 
+class EngineCreateRasterLayerCall {
+  const EngineCreateRasterLayerCall({required this.compositionId});
+
+  final int compositionId;
+}
+
+class EngineRenameLayerCall {
+  const EngineRenameLayerCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.name,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final String name;
+}
+
 Future<void> pumpAnimationApp(
   WidgetTester tester, {
   ProviderContainer? container,
@@ -71,6 +93,8 @@ Future<void> pumpAnimationApp(
   List<EngineLayerSnapshot> timelineLayers = const [],
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
+  List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
+  List<EngineRenameLayerCall>? renameLayerCalls,
 }) async {
   final Widget root = container == null
       ? ProviderScope(
@@ -82,6 +106,8 @@ Future<void> pumpAnimationApp(
               timelineLayers: timelineLayers,
               activeLayerCalls: activeLayerCalls,
               visibilityCalls: visibilityCalls,
+              createRasterLayerCalls: createRasterLayerCalls,
+              renameLayerCalls: renameLayerCalls,
             ),
           ],
           child: const AnimationApp(),
@@ -103,16 +129,27 @@ class _HarnessEngineService extends EngineService {
     required List<EngineLayerSnapshot> timelineLayers,
     required this.activeLayerCalls,
     required this.visibilityCalls,
+    required this.createRasterLayerCalls,
+    required this.renameLayerCalls,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
-       activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id;
+       activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id,
+       nextLayerId = timelineLayers.isEmpty
+           ? 100
+           : timelineLayers
+                     .map((layer) => layer.id)
+                     .reduce((left, right) => left > right ? left : right) +
+                 1;
 
   final bool projectReady;
   final bool initialized;
   final List<EngineResizeCall>? resizeCalls;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
+  final List<EngineCreateRasterLayerCall>? createRasterLayerCalls;
+  final List<EngineRenameLayerCall>? renameLayerCalls;
   List<EngineLayerSnapshot> timelineLayers;
   int activeLayerId;
+  int nextLayerId;
 
   @override
   EngineState build() => EngineState(
@@ -200,6 +237,66 @@ class _HarnessEngineService extends EngineService {
     timelineLayers = [
       for (final layer in timelineLayers)
         if (layer.id == layerId) _copyLayer(layer, visible: visible) else layer,
+    ];
+  }
+
+  @override
+  Future<int> createRasterLayer({
+    required int compositionId,
+    EngineRasterExposureMode exposureMode =
+        EngineRasterExposureMode.holdUntilNext,
+  }) async {
+    createRasterLayerCalls?.add(
+      EngineCreateRasterLayerCall(compositionId: compositionId),
+    );
+    final layerId = nextLayerId++;
+    timelineLayers = [
+      ...timelineLayers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: timelineLayers.length,
+        kind: EngineLayerKind.raster,
+        name: 'Layer $layerId',
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: 0,
+      ),
+    ];
+    activeLayerId = layerId;
+    return layerId;
+  }
+
+  @override
+  Future<void> renameLayer({
+    required int compositionId,
+    required int layerId,
+    required String name,
+  }) async {
+    renameLayerCalls?.add(
+      EngineRenameLayerCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        name: name,
+      ),
+    );
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.id == layerId)
+          EngineLayerSnapshot(
+            compositionId: layer.compositionId,
+            id: layer.id,
+            order: layer.order,
+            kind: layer.kind,
+            name: name,
+            visible: layer.visible,
+            locked: layer.locked,
+            fxCount: layer.fxCount,
+            sourceCompositionId: layer.sourceCompositionId,
+          )
+        else
+          layer,
     ];
   }
 }

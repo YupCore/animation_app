@@ -111,6 +111,77 @@ void main() {
       expect(state.layers.single.visible, isFalse);
     },
   );
+
+  test(
+    'createRasterLayerAndEditName creates, selects, refreshes, queues inline rename',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: []);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+
+      await container
+          .read(timelinePanelControllerProvider.notifier)
+          .createRasterLayerAndEditName();
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.createRasterLayerCalls, [1]);
+      expect(fakeEngine.activeLayerCalls, [const (1, 100)]);
+      expect(fakeEngine.layerQueries, [1]);
+      expect(state.activeLayerId, 100);
+      expect(state.inlineRenameLayerId, 100);
+      expect(state.inlineRenameRequestId, 1);
+      expect(state.layers, hasLength(1));
+    },
+  );
+
+  test('renameLayer commits native rename and refreshes rows', () async {
+    final layer = _layer(id: 12, visible: true);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.renameLayer(
+      compositionId: 1,
+      layerId: 12,
+      name: 'Hero Layer',
+    );
+
+    expect(fakeEngine.renameCalls, [const (1, 12, 'Hero Layer')]);
+    expect(fakeEngine.layerQueries, [1]);
+    expect(
+      container.read(timelinePanelControllerProvider).layers.single.name,
+      'Hero Layer',
+    );
+  });
+
+  test('consumeInlineRenameRequest clears matching one-shot request', () async {
+    final fakeEngine = _TimelineEngineService(layers: []);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+
+    await controller.createRasterLayerAndEditName();
+    final createdState = container.read(timelinePanelControllerProvider);
+    controller.consumeInlineRenameRequest(
+      layerId: createdState.inlineRenameLayerId,
+      requestId: createdState.inlineRenameRequestId,
+    );
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.inlineRenameLayerId, 0);
+    expect(state.inlineRenameRequestId, 0);
+  });
 }
 
 EngineLayerSnapshot _layer({required int id, bool visible = true}) {
@@ -153,10 +224,13 @@ class _TimelineEngineService extends EngineService {
   final bool projectReady;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
+  int nextLayerId = 100;
   final List<int> layerQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
+  final List<int> createRasterLayerCalls = [];
+  final List<(int compositionId, int layerId, String name)> renameCalls = [];
 
   @override
   EngineState build() => EngineState(
@@ -198,6 +272,58 @@ class _TimelineEngineService extends EngineService {
     layers = [
       for (final layer in layers)
         if (layer.id == layerId) _copyLayer(layer, visible: visible) else layer,
+    ];
+  }
+
+  @override
+  Future<int> createRasterLayer({
+    required int compositionId,
+    EngineRasterExposureMode exposureMode =
+        EngineRasterExposureMode.holdUntilNext,
+  }) async {
+    createRasterLayerCalls.add(compositionId);
+    final layerId = nextLayerId++;
+    layers = [
+      ...layers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: layers.length,
+        kind: EngineLayerKind.raster,
+        name: 'Layer $layerId',
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: 0,
+      ),
+    ];
+    activeLayerId = layerId;
+    return layerId;
+  }
+
+  @override
+  Future<void> renameLayer({
+    required int compositionId,
+    required int layerId,
+    required String name,
+  }) async {
+    renameCalls.add((compositionId, layerId, name));
+    layers = [
+      for (final layer in layers)
+        if (layer.id == layerId)
+          EngineLayerSnapshot(
+            compositionId: layer.compositionId,
+            id: layer.id,
+            order: layer.order,
+            kind: layer.kind,
+            name: name,
+            visible: layer.visible,
+            locked: layer.locked,
+            fxCount: layer.fxCount,
+            sourceCompositionId: layer.sourceCompositionId,
+          )
+        else
+          layer,
     ];
   }
 }

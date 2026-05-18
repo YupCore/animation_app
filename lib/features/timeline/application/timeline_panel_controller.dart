@@ -49,13 +49,97 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   void applyActiveCompositionLayers(EngineCompositionLayerList layerList) {
+    final keepInlineRename =
+        state.inlineRenameLayerId != 0 &&
+        layerList.layers.any((layer) => layer.id == state.inlineRenameLayerId);
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: layerList.activeLayerId,
       layers: layerList.layers,
+      inlineRenameLayerId: keepInlineRename ? state.inlineRenameLayerId : 0,
+      inlineRenameRequestId: keepInlineRename ? state.inlineRenameRequestId : 0,
       loading: false,
       errorMessage: () => null,
     );
+  }
+
+  Future<void> createRasterLayerAndEditName() async {
+    final engineState = ref.read(engineServiceProvider);
+    if (!engineState.initialized || !engineState.projectReady) {
+      return;
+    }
+    final compositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+    if (compositionId <= 0) {
+      return;
+    }
+
+    state = state.copyWith(loading: true, errorMessage: () => null);
+    try {
+      final layerId = await ref
+          .read(engineServiceProvider.notifier)
+          .createRasterLayer(compositionId: compositionId);
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveLayer(compositionId: compositionId, layerId: layerId);
+      await refreshActiveCompositionLayers();
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((layer) => layer.id == layerId)) {
+        state = state.copyWith(
+          activeLayerId: layerId,
+          inlineRenameLayerId: layerId,
+          inlineRenameRequestId: state.inlineRenameRequestId + 1,
+          errorMessage: () => null,
+        );
+      }
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => error.toString(),
+      );
+    }
+  }
+
+  Future<void> renameLayer({
+    required int compositionId,
+    required int layerId,
+    required String name,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    final existing = state.layers.where((layer) => layer.id == layerId);
+    if (existing.isNotEmpty && existing.first.name == trimmed) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .renameLayer(
+            compositionId: compositionId,
+            layerId: layerId,
+            name: trimmed,
+          );
+      await refreshActiveCompositionLayers();
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => error.toString(),
+      );
+    }
+  }
+
+  void consumeInlineRenameRequest({
+    required int layerId,
+    required int requestId,
+  }) {
+    if (state.inlineRenameLayerId != layerId ||
+        state.inlineRenameRequestId != requestId) {
+      return;
+    }
+    state = state.copyWith(inlineRenameLayerId: 0, inlineRenameRequestId: 0);
   }
 
   Future<void> selectLayer(EngineLayerSnapshot layer) async {
@@ -99,6 +183,8 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.layers.isEmpty &&
+        state.inlineRenameLayerId == 0 &&
+        state.inlineRenameRequestId == 0 &&
         !state.loading &&
         state.errorMessage == null) {
       return;
