@@ -119,6 +119,10 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         bool visible);
+    bool setLayerFrameRange(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameRange frame_range);
     bool deleteLayer(std::uint32_t composition_id, std::uint32_t layer_id);
     bool moveLayer(
         std::uint32_t composition_id,

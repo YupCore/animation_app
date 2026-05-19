@@ -297,6 +297,68 @@ void main() {
     },
   );
 
+  test('active frame command reports native failure without refresh', () async {
+    final layer = _layer(id: 12);
+    final fakeEngine = _TimelineEngineService(
+      layers: [layer],
+      failFrameCommand: true,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.clearExposureAtActiveFrame();
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(fakeEngine.frameCommandCalls, [const ('clearExposure', 1, 12, 0)]);
+    expect(fakeEngine.timelineQueries, isEmpty);
+    expect(state.errorMessage, contains('Frame command failed'));
+    expect(state.errorMessage, contains('frame command rejected'));
+  });
+
+  test(
+    'active frame command reports refresh parse failure separately',
+    () async {
+      final layer = _layer(id: 12);
+      final fakeEngine = _TimelineEngineService(
+        layers: [layer],
+        failTimelineRefresh: true,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      await controller.clearExposureAtActiveFrame();
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.frameCommandCalls, [const ('clearExposure', 1, 12, 0)]);
+      expect(fakeEngine.timelineQueries, [1]);
+      expect(
+        state.errorMessage,
+        contains('Timeline refresh failed after frame command'),
+      );
+      expect(state.errorMessage, contains('timeline parse rejected'));
+    },
+  );
+
   test('selectLayer ignores stale layer from previous active comp', () async {
     final layer = _layer(compositionId: 1, id: 12);
     final fakeEngine = _TimelineEngineService(layers: [layer]);
@@ -687,6 +749,8 @@ class _TimelineEngineService extends EngineService {
     this.projectReady = true,
     this.failCreateCompositionLayer = false,
     this.failSetActiveFrame = false,
+    this.failFrameCommand = false,
+    this.failTimelineRefresh = false,
     this.projectSnapshot,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
@@ -696,6 +760,8 @@ class _TimelineEngineService extends EngineService {
   final bool projectReady;
   final bool failCreateCompositionLayer;
   final bool failSetActiveFrame;
+  final bool failFrameCommand;
+  final bool failTimelineRefresh;
   final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
@@ -765,6 +831,9 @@ class _TimelineEngineService extends EngineService {
     int compositionId,
   ) async {
     timelineQueries.add(compositionId);
+    if (failTimelineRefresh) {
+      throw const FormatException('timeline parse rejected');
+    }
     final snapshot = projectSnapshot ?? _twoCompositionSnapshot();
     final composition = snapshot.compositions.firstWhere(
       (composition) => composition.id == compositionId,
@@ -836,6 +905,9 @@ class _TimelineEngineService extends EngineService {
       layerId,
       frameIndex,
     ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
   }
 
   @override
@@ -850,6 +922,9 @@ class _TimelineEngineService extends EngineService {
       layerId,
       frameIndex,
     ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
   }
 
   @override
@@ -864,6 +939,9 @@ class _TimelineEngineService extends EngineService {
       layerId,
       frameIndex,
     ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
   }
 
   @override
@@ -878,6 +956,9 @@ class _TimelineEngineService extends EngineService {
       layerId,
       frameIndex,
     ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
   }
 
   @override
@@ -892,6 +973,9 @@ class _TimelineEngineService extends EngineService {
       layerId,
       frameIndex,
     ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
   }
 
   @override

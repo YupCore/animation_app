@@ -552,10 +552,20 @@ class TimelinePanelController extends _$TimelinePanelController {
         layerId,
         state.activeFrame,
       );
-      state = state.copyWith(errorMessage: () => null);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Frame command failed: $error',
+      );
+      return;
+    }
+
+    try {
       await _refreshTimelineOnly(compositionId);
     } catch (error) {
-      state = state.copyWith(errorMessage: () => error.toString());
+      state = state.copyWith(
+        errorMessage: () =>
+            'Timeline refresh failed after frame command: $error',
+      );
     }
   }
 
@@ -592,10 +602,20 @@ class TimelinePanelController extends _$TimelinePanelController {
             preBehavior: preBehavior ?? timeline.preBehavior,
             postBehavior: postBehavior ?? timeline.postBehavior,
           );
-      await _refreshTimelineOnly(compositionId);
-      state = state.copyWith(errorMessage: () => null);
     } catch (error) {
-      state = state.copyWith(errorMessage: () => error.toString());
+      state = state.copyWith(
+        errorMessage: () => 'Exposure option command failed: $error',
+      );
+      return;
+    }
+
+    try {
+      await _refreshTimelineOnly(compositionId);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () =>
+            'Timeline refresh failed after exposure option command: $error',
+      );
     }
   }
 
@@ -645,10 +665,20 @@ class TimelinePanelController extends _$TimelinePanelController {
             nextTintRgba: current.nextTintRgba,
             sampling: sampling ?? current.sampling,
           );
-      await _refreshTimelineOnly(compositionId);
-      state = state.copyWith(errorMessage: () => null);
     } catch (error) {
-      state = state.copyWith(errorMessage: () => error.toString());
+      state = state.copyWith(
+        errorMessage: () => 'Onion skin command failed: $error',
+      );
+      return;
+    }
+
+    try {
+      await _refreshTimelineOnly(compositionId);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () =>
+            'Timeline refresh failed after onion skin command: $error',
+      );
     }
   }
 

@@ -779,6 +779,41 @@ bool set_layer_visible(
   return true;
 }
 
+bool set_layer_frame_range(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameRange frame_range) {
+  if (layer_id == 0u || !frame_range.is_valid() ||
+      frame_range.start_frame < 0) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  if (frame_range.end_frame_exclusive >
+      static_cast<FrameIndex>(composition->duration_frames)) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  if (layer->frame_range.start_frame == frame_range.start_frame &&
+      layer->frame_range.end_frame_exclusive ==
+          frame_range.end_frame_exclusive) {
+    return true;
+  }
+
+  layer->frame_range = frame_range;
+  ++layer->render_revision;
+  ++layer->transform_revision;
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  return true;
+}
+
 bool delete_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

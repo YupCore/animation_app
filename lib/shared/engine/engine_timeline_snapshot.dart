@@ -85,18 +85,21 @@ class EngineExposureSpanSnapshot {
     if (length is! int || length <= 0) {
       throw const FormatException('exposure length must be > 0');
     }
-    if (drawingId is! int || drawingId < 0) {
-      throw const FormatException('exposure drawingId must be >= 0');
-    }
     if (isBlank is! bool) {
       throw const FormatException('exposure isBlank must be bool');
+    }
+    if (drawingId is! int) {
+      throw const FormatException('exposure drawingId must be int');
+    }
+    if (!isBlank && drawingId < 0) {
+      throw const FormatException('nonblank exposure drawingId must be >= 0');
     }
     return EngineExposureSpanSnapshot(
       compositionId: compositionId,
       layerId: layerId,
       start: start,
       length: length,
-      drawingId: drawingId,
+      drawingId: isBlank ? 0 : drawingId,
       isBlank: isBlank,
     );
   }

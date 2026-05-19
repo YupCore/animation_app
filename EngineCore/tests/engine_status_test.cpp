@@ -63,6 +63,7 @@ TEST(EngineStatusTest, ExposureCreationModeConstantsStayStableForBridge) {
 TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_COMPOSITION_LAYER_LIST_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_LAYER_SUMMARY_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_LAYER_KIND_RASTER, 0);
     EXPECT_EQ(ENGINE_LAYER_KIND_COMPOSITION, 7);
 
@@ -79,4 +80,13 @@ TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
     EXPECT_EQ(summary.visible, 1u);
     EXPECT_EQ(summary.locked, 0u);
     EXPECT_EQ(summary.fx_count, 0u);
+    EXPECT_EQ(summary.start_frame, 0);
+    EXPECT_EQ(summary.end_frame_exclusive, 1);
+
+    const EngineLayerFrameRangeParams range =
+        engine_layer_frame_range_params_defaults_v1();
+    EXPECT_EQ(range.struct_size, sizeof(EngineLayerFrameRangeParams));
+    EXPECT_EQ(range.version, ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1);
+    EXPECT_EQ(range.start_frame, 0);
+    EXPECT_EQ(range.end_frame_exclusive, 1);
 }

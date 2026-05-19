@@ -23,6 +23,62 @@ void main() {
     );
   });
 
+  test('exposure parser normalizes blank drawing ids only', () {
+    final legacyBlank =
+        EngineExposureSpanSnapshot.fromMethodChannelMap(<String, Object>{
+          'compositionId': 1,
+          'layerId': 2,
+          'start': 0,
+          'length': 4,
+          'drawingId': -1,
+          'isBlank': true,
+        });
+    expect(legacyBlank.isBlank, isTrue);
+    expect(legacyBlank.drawingId, 0);
+
+    final hostBlank =
+        EngineExposureSpanSnapshot.fromMethodChannelMap(<String, Object>{
+          'compositionId': 1,
+          'layerId': 2,
+          'start': 4,
+          'length': 2,
+          'drawingId': 0,
+          'isBlank': true,
+        });
+    expect(hostBlank.isBlank, isTrue);
+    expect(hostBlank.drawingId, 0);
+
+    final painted =
+        EngineExposureSpanSnapshot.fromMethodChannelMap(<String, Object>{
+          'compositionId': 1,
+          'layerId': 2,
+          'start': 6,
+          'length': 3,
+          'drawingId': 42,
+          'isBlank': false,
+        });
+    expect(painted.isBlank, isFalse);
+    expect(painted.drawingId, 42);
+
+    expect(
+      () => EngineExposureSpanSnapshot.fromMethodChannelMap(<String, Object>{
+        'compositionId': 1,
+        'layerId': 2,
+        'start': 9,
+        'length': 1,
+        'drawingId': -1,
+        'isBlank': false,
+      }),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('nonblank exposure drawingId'),
+        ),
+      ),
+    );
+  });
+
   setUp(() {
     messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
       if (call.method == 'getApplicationDocumentsPath' ||
@@ -869,7 +925,7 @@ void main() {
                       'layerId': 4,
                       'start': 4,
                       'length': 2,
-                      'drawingId': 0,
+                      'drawingId': -1,
                       'isBlank': true,
                     },
                   ],
@@ -1005,6 +1061,7 @@ void main() {
     expect(layers.layers.single.name, 'Ink');
     expect(timeline.activeFrame, 12);
     expect(timeline.rasterLayers.single.exposures.last.isBlank, isTrue);
+    expect(timeline.rasterLayers.single.exposures.last.drawingId, 0);
     expect(
       calls,
       containsAllInOrder(<String>[

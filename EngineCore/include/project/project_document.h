@@ -92,6 +92,11 @@ bool set_layer_visible(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     bool visible);
+bool set_layer_frame_range(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameRange frame_range);
 bool delete_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

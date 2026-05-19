@@ -483,6 +483,23 @@ static bool ParsePaintLayerExposureOptionsParams(
   return true;
 }
 
+static bool ParseLayerFrameRangeParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineLayerFrameRangeParams* out_params,
+    std::string* error) {
+  EngineLayerFrameRangeParams params =
+      engine_layer_frame_range_params_defaults_v1();
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32(map, "layerId", context, &params.layer_id, error) ||
+      !ReadRequiredInt64AllowZero(map, "startFrame", context, &params.start_frame, error) ||
+      !ReadRequiredInt64AllowZero(map, "endFrameExclusive", context, &params.end_frame_exclusive, error)) {
+    return false;
+  }
+  *out_params = params;
+  return true;
+}
+
 static flutter::EncodableMap ProjectSettingsMap(
     const EngineProjectCreateParams& settings) {
   flutter::EncodableList background{
@@ -600,6 +617,10 @@ static flutter::EncodableMap LayerSummaryMap(
        flutter::EncodableValue(static_cast<int64_t>(summary.fx_count))},
       {flutter::EncodableValue("sourceCompositionId"),
        flutter::EncodableValue(static_cast<int64_t>(summary.source_composition_id))},
+      {flutter::EncodableValue("startFrame"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.start_frame))},
+      {flutter::EncodableValue("endFrameExclusive"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.end_frame_exclusive))},
   };
 }
 
@@ -625,6 +646,7 @@ static flutter::EncodableMap CompositionLayerListMap(
 
 static flutter::EncodableMap ExposureSpanSummaryMap(
     const EngineExposureSpanSummary& summary) {
+  const bool is_blank = summary.is_blank != 0u;
   return flutter::EncodableMap{
       {flutter::EncodableValue("compositionId"),
        flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
@@ -635,9 +657,10 @@ static flutter::EncodableMap ExposureSpanSummaryMap(
       {flutter::EncodableValue("length"),
        flutter::EncodableValue(static_cast<int64_t>(summary.length))},
       {flutter::EncodableValue("drawingId"),
-       flutter::EncodableValue(static_cast<int64_t>(summary.drawing_id))},
+       flutter::EncodableValue(
+           is_blank ? int64_t{0} : static_cast<int64_t>(summary.drawing_id))},
       {flutter::EncodableValue("isBlank"),
-       flutter::EncodableValue(summary.is_blank != 0u)},
+       flutter::EncodableValue(is_blank)},
   };
 }
 
@@ -2325,6 +2348,44 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "SET_LAYER_VISIBLE_FAILED",
           "engine_set_layer_visible",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerFrameRange") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerFrameRange expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_FRAME_RANGE_FAILED", "missing engine instance"); return; }
+
+    EngineLayerFrameRangeParams params =
+        engine_layer_frame_range_params_defaults_v1();
+    std::string parse_error;
+    if (!ParseLayerFrameRangeParams(
+            *args,
+            "setLayerFrameRange",
+            &params,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, params, &status]() {
+        status = engine_
+            ? engine_set_layer_frame_range(engine_, &params)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_FRAME_RANGE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_LAYER_FRAME_RANGE_FAILED",
+          "engine_set_layer_frame_range",
           status);
       return;
     }

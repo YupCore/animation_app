@@ -1495,6 +1495,174 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(list.layer_count, 0u);
 }
 
+TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerFrameRangeParams range =
+        engine_layer_frame_range_params_defaults_v1();
+    range.composition_id = 1u;
+    range.layer_id = raster_layer_id;
+    range.start_frame = 4;
+    range.end_frame_exclusive = 10;
+    ASSERT_EQ(
+        engine_set_layer_frame_range(m_handle, &range),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    std::vector<EngineLayerSummary> layers(
+        1u,
+        engine_layer_summary_defaults_v1());
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, layers.data(), 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    EXPECT_EQ(layers[0].layer_id, raster_layer_id);
+    EXPECT_EQ(layers[0].start_frame, 4);
+    EXPECT_EQ(layers[0].end_frame_exclusive, 10);
+
+    EXPECT_EQ(
+        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 3),
+        ENGINE_STATUS_ENGINE_FAILURE);
+    EXPECT_EQ(
+        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 10),
+        ENGINE_STATUS_ENGINE_FAILURE);
+    ASSERT_EQ(
+        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 4),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerFrameRangeParams invalid_range = range;
+    invalid_range.end_frame_exclusive = 25;
+    EXPECT_EQ(
+        engine_set_layer_frame_range(m_handle, &invalid_range),
+        ENGINE_STATUS_ENGINE_FAILURE);
+}
+
+TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsClean) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t first_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &first_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        engine_create_blank_frame(m_handle, 1u, first_layer_id, 4),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_duplicate_linked_drawing(m_handle, 1u, first_layer_id, 8),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_clear_exposure(m_handle, 1u, first_layer_id, 12),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(timeline.raster_layer_count, 1u);
+    ASSERT_GT(timeline.exposure_count, 1u);
+
+    ASSERT_EQ(
+        engine_delete_layer(m_handle, 1u, first_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    timeline = engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(timeline.raster_layer_count, 0u);
+    EXPECT_EQ(timeline.exposure_count, 0u);
+
+    std::uint32_t second_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &second_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(second_layer_id, 0u);
+
+    EngineRasterLayerTimeline raster_timelines[1] = {
+        engine_raster_layer_timeline_defaults_v1(),
+    };
+    EngineExposureSpanSummary exposures[8] = {};
+    timeline = engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            raster_timelines,
+            1u,
+            exposures,
+            8u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(timeline.raster_layer_count, 1u);
+    ASSERT_EQ(timeline.exposure_count, 1u);
+    EXPECT_EQ(raster_timelines[0].layer_id, second_layer_id);
+    EXPECT_EQ(exposures[0].layer_id, second_layer_id);
+    EXPECT_EQ(exposures[0].start, 0);
+    EXPECT_EQ(exposures[0].length, 24);
+    EXPECT_EQ(exposures[0].drawing_id, 0u);
+    EXPECT_EQ(exposures[0].is_blank, 0u);
+}
+
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_engine();
 

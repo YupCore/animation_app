@@ -123,6 +123,7 @@ typedef struct {
 #define ENGINE_RASTER_LAYER_TIMELINE_VERSION_1 1u
 #define ENGINE_EXPOSURE_SPAN_SUMMARY_VERSION_1 1u
 #define ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1 1u
+#define ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
 
@@ -333,8 +334,8 @@ typedef struct {
     uint32_t source_composition_id;
     char name[ENGINE_LAYER_SUMMARY_NAME_CAPACITY];
     uint32_t reserved0;
-    uint64_t reserved1;
-    uint64_t reserved2;
+    int64_t start_frame;
+    int64_t end_frame_exclusive;
 } EngineLayerSummary;
 
 static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
@@ -351,8 +352,8 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.source_composition_id = 0u;
     summary.name[0] = '\0';
     summary.reserved0 = 0u;
-    summary.reserved1 = 0u;
-    summary.reserved2 = 0u;
+    summary.start_frame = 0;
+    summary.end_frame_exclusive = 1;
     return summary;
 }
 
@@ -563,6 +564,28 @@ static inline EnginePaintLayerExposureOptionsParams engine_paint_layer_exposure_
 }
 
 typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    int64_t start_frame;
+    int64_t end_frame_exclusive;
+    uint64_t reserved0;
+} EngineLayerFrameRangeParams;
+
+static inline EngineLayerFrameRangeParams engine_layer_frame_range_params_defaults_v1(void) {
+    EngineLayerFrameRangeParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineLayerFrameRangeParams);
+    params.version = ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.layer_id = 0u;
+    params.start_frame = 0;
+    params.end_frame_exclusive = 1;
+    params.reserved0 = 0u;
+    return params;
+}
+
+typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -709,6 +732,7 @@ EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity);
 EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
 EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);
+EngineStatus engine_set_layer_frame_range(void* handle, const EngineLayerFrameRangeParams* params);
 EngineStatus engine_delete_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_move_layer(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t before_layer_id);
 

@@ -755,6 +755,9 @@ namespace AnimationAPP
             summary.fx_count =
                 static_cast<std::uint32_t>(layer.effect_stack.effects.size());
             summary.source_composition_id = layer.source_composition_id;
+            summary.start_frame = layer.frame_range.start_frame;
+            summary.end_frame_exclusive =
+                layer.frame_range.end_frame_exclusive;
             const std::size_t copy_size = (std::min)(
                 layer.name.size(),
                 static_cast<std::size_t>(
@@ -1373,6 +1376,34 @@ namespace AnimationAPP
         }
         if (!visible &&
             m_projectDocument.active_composition_id == composition_id) {
+            Composition* composition = find_composition_by_id(
+                m_projectDocument,
+                composition_id);
+            if (composition && composition->active_layer_id == layer_id) {
+                resetEditPreviewState();
+            }
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::setLayerFrameRange(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameRange frame_range)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::set_layer_frame_range(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame_range)) {
+            return false;
+        }
+        if (m_projectDocument.active_composition_id == composition_id) {
             Composition* composition = find_composition_by_id(
                 m_projectDocument,
                 composition_id);
