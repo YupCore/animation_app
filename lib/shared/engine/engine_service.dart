@@ -25,14 +25,6 @@ enum EngineCommandType {
   final int value;
 }
 
-enum EngineOnionSkinSampling {
-  byTimelineFrame(0),
-  byDistinctDrawing(1);
-
-  const EngineOnionSkinSampling(this.value);
-  final int value;
-}
-
 /// Response from an engine command.
 class EngineResponse {
   final int statusCode;
@@ -462,6 +454,7 @@ class EngineService extends _$EngineService {
     required int layerId,
     required EngineExposureCreationMode creationMode,
     required int fixedExposureLength,
+    required EnginePrePostBehavior preBehavior,
     required EnginePrePostBehavior postBehavior,
   }) async {
     _requireProjectReady();
@@ -477,6 +470,7 @@ class EngineService extends _$EngineService {
       'layerId': layerId,
       'creationMode': creationMode.value,
       'fixedExposureLength': fixedExposureLength,
+      'preBehavior': preBehavior.value,
       'postBehavior': postBehavior.value,
     });
   }

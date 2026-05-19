@@ -818,6 +818,20 @@ namespace AnimationAPP
         timeline.fps_denominator = composition->fps_den;
         timeline.raster_layer_count = raster_layer_count;
         timeline.exposure_count = exposure_count;
+        timeline.onion_enabled = composition->onion_skin.enabled ? 1u : 0u;
+        timeline.onion_previous_count = composition->onion_skin.previous_count;
+        timeline.onion_next_count = composition->onion_skin.next_count;
+        timeline.onion_sampling =
+            static_cast<std::uint32_t>(composition->onion_skin.sampling);
+        timeline.onion_previous_opacity =
+            composition->onion_skin.previous_opacity;
+        timeline.onion_next_opacity = composition->onion_skin.next_opacity;
+        for (std::size_t index = 0u; index < 4u; ++index) {
+            timeline.onion_previous_tint_rgba[index] =
+                composition->onion_skin.previous_tint_rgba[index];
+            timeline.onion_next_tint_rgba[index] =
+                composition->onion_skin.next_tint_rgba[index];
+        }
         *out_timeline = timeline;
 
         if (out_layers && layer_capacity < raster_layer_count) {
@@ -1020,7 +1034,7 @@ namespace AnimationAPP
                     canonical.exposures.push_back(
                         {0,
                          end_frame,
-                         next_raster_payload_id(
+                         next_raster_drawing_id(
                              m_projectDocument,
                              composition->id,
                              layer.id)});
@@ -1072,7 +1086,7 @@ namespace AnimationAPP
                         layer.id,
                         exposure.drawing_id,
                     };
-                    if (!updated_runtimes.ensurePayloadRuntime(
+                    if (!updated_runtimes.ensureDrawingRuntime(
                             exposure_key,
                             canonical.width,
                             canonical.height)) {
@@ -1203,14 +1217,14 @@ namespace AnimationAPP
             return false;
         }
         RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
-        const RasterLayer::RasterFrameExposure* exposure =
+        const ExposureSpan* exposure =
             find_raster_exposure(raster, composition->active_frame);
         if (!exposure || exposure->drawing_id == kInvalidDrawingId) {
             return false;
         }
 
         if (!m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !m_rasterLayerRuntimes.ensurePayloadRuntime(
+            !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{
                     composition_id,
                     layer->id,
@@ -1472,7 +1486,7 @@ namespace AnimationAPP
             composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
         if (!composition || !raster ||
             !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !m_rasterLayerRuntimes.ensurePayloadRuntime(
+            !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
                 raster->height)) {
@@ -1531,7 +1545,7 @@ namespace AnimationAPP
             find_raster_layer_by_layer_id(*composition, layer_id);
         if (!updated_raster ||
             !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !m_rasterLayerRuntimes.ensurePayloadRuntime(
+            !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id},
                 updated_raster->width,
                 updated_raster->height)) {
@@ -1662,6 +1676,7 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         ExposureCreationMode creation_mode,
         std::uint32_t fixed_exposure_length,
+        PrePostBehavior pre_behavior,
         PrePostBehavior post_behavior)
     {
         if (!m_hasActiveProject) {
@@ -1682,6 +1697,12 @@ namespace AnimationAPP
             creation_mode != ExposureCreationMode::FixedExposure) {
             return false;
         }
+        if (pre_behavior != PrePostBehavior::None &&
+            pre_behavior != PrePostBehavior::Hold &&
+            pre_behavior != PrePostBehavior::Loop &&
+            pre_behavior != PrePostBehavior::PingPong) {
+            return false;
+        }
         if (post_behavior != PrePostBehavior::None &&
             post_behavior != PrePostBehavior::Hold &&
             post_behavior != PrePostBehavior::Loop &&
@@ -1692,6 +1713,7 @@ namespace AnimationAPP
         raster->creation_mode = creation_mode;
         raster->fixed_exposure_length =
             (std::max)(1u, fixed_exposure_length);
+        raster->pre_behavior = pre_behavior;
         raster->post_behavior = post_behavior;
         ++raster->drawing_token;
         ++layer->content_revision;
@@ -2221,7 +2243,7 @@ namespace AnimationAPP
         }
 
         DrawingId drawing_id = kInvalidDrawingId;
-        if (!ensure_raster_payload_for_edit(
+        if (!ensure_raster_drawing_for_edit(
                 m_projectDocument,
                 composition->id,
                 layer->id,

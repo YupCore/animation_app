@@ -3313,7 +3313,7 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     cycle_layer.opacity = 1.0f;
     cycle_layer.frame_range.start_frame = 0;
     cycle_layer.frame_range.end_frame_exclusive = 1;
-    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterPayloadId;
+    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterLayerIndex;
     cycle_layer.source_composition_id = root_id;
     cycle_layer.transform.anchor = {
         static_cast<float>(kSize) * 0.5f,
@@ -4677,7 +4677,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     const auto read_layer = [](void* user_context,
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
-                               std::uint32_t payload_id,
+                               AnimationAPP::DrawingId payload_id,
                                AnimationAPP::ImageRgba8* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
@@ -4721,18 +4721,18 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
         project_path.string().c_str()));
 
     AnimationAPP::ProjectDocument loaded_document;
-    std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>>
         loaded_payloads;
 
     const auto write_layer = [](void* user_context,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
-                                std::uint32_t payload_id,
+                                AnimationAPP::DrawingId payload_id,
                                 const AnimationAPP::ImageRgba8& image) -> bool {
         if (!user_context) {
             return false;
         }
-        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>>*>(user_context);
+        auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>>*>(user_context);
         payloads->push_back({composition_id, layer_id, payload_id, image});
         return true;
     };

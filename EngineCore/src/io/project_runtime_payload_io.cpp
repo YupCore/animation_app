@@ -150,7 +150,7 @@ bool save_project_runtime_payloads(
             layer->id,
             drawing_id,
         };
-        if (!context->second->ensurePayloadRuntime(
+        if (!context->second->ensureDrawingRuntime(
                 key,
                 raster->width,
                 raster->height)) {
@@ -234,7 +234,7 @@ bool import_project_runtime_payloads(
             layer->id,
             payload.drawing_id,
         };
-        if (!runtimes.ensurePayloadRuntime(key, raster->width, raster->height)) {
+        if (!runtimes.ensureDrawingRuntime(key, raster->width, raster->height)) {
             return false;
         }
         RasterLayerRuntimeState* runtime = runtimes.find(key);

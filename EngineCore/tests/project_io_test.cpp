@@ -18,19 +18,19 @@ namespace {
 struct SourceContext {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::vector<std::pair<std::uint32_t, AnimationAPP::ImageRgba8>> payload_images;
+    std::vector<std::pair<AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>> payload_images;
     int calls = 0;
 };
 
 struct SinkContext {
-    std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, AnimationAPP::ImageRgba8>> payloads;
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>> payloads;
 };
 
 bool read_single_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id,
+    AnimationAPP::DrawingId payload_id,
     AnimationAPP::ImageRgba8* out_image) {
     auto* context = static_cast<SourceContext*>(user_context);
     if (!context || !out_image) {
@@ -54,7 +54,7 @@ const AnimationAPP::ImageRgba8* find_payload_image(
     const SinkContext& sink,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id) {
+    AnimationAPP::DrawingId payload_id) {
     for (const auto& payload : sink.payloads) {
         if (std::get<0>(payload) != composition_id ||
             std::get<1>(payload) != layer_id ||
@@ -70,7 +70,7 @@ bool write_collect_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint32_t payload_id,
+    AnimationAPP::DrawingId payload_id,
     const AnimationAPP::ImageRgba8& image) {
     auto* context = static_cast<SinkContext*>(user_context);
     if (!context) {
@@ -84,7 +84,7 @@ bool read_unexpected_layer(
     void*,
     std::uint32_t,
     std::uint32_t,
-    std::uint32_t,
+    AnimationAPP::DrawingId,
     AnimationAPP::ImageRgba8*) {
     return false;
 }
@@ -286,7 +286,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    const std::uint32_t payload_id = raster.exposures.front().drawing_id;
+    const AnimationAPP::DrawingId payload_id = raster.exposures.front().drawing_id;
     source_context.payload_images.push_back({payload_id, make_test_image(8, 6)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
@@ -917,7 +917,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
     cycle_layer.frame_range.start_frame = 0;
     cycle_layer.frame_range.end_frame_exclusive =
         static_cast<std::int64_t>(corrupt_child->duration_frames);
-    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterPayloadId;
+    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterLayerIndex;
     cycle_layer.source_composition_id = root_id;
     cycle_layer.transform.anchor = {
         static_cast<float>(corrupt_root->width) * 0.5f,

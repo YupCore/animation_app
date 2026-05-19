@@ -30,7 +30,7 @@ TEST(OnionSkinTest, FindRasterExposureReturnsContainingSpan) {
     raster.exposures.clear();
     raster.exposures.push_back({0, 2, 0u});
 
-    const AnimationAPP::RasterLayer::RasterFrameExposure* frame0 =
+    const AnimationAPP::ExposureSpan* frame0 =
         AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{0});
     ASSERT_NE(frame0, nullptr);
     EXPECT_EQ(frame0->start, 0);
@@ -105,14 +105,14 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
     raster.exposures.push_back({0, 3, 7u});
     raster.exposures.push_back({3, 2, 9u});
 
-    std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         raster,
         AnimationAPP::FrameTime{2},
         &payload_id));
     EXPECT_EQ(payload_id, 7u);
 
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         raster,
         AnimationAPP::FrameTime{3},
         &payload_id));
@@ -136,9 +136,9 @@ TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldCurrentDrawing) {
     settings.next_count = 1u;
     settings.sampling = AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
 
-    std::vector<std::uint32_t> previous;
-    std::vector<std::uint32_t> next;
-    ASSERT_TRUE(AnimationAPP::collect_raster_payloads_for_onion_skin(
+    std::vector<AnimationAPP::DrawingId> previous;
+    std::vector<AnimationAPP::DrawingId> next;
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawings_for_onion_skin(
         raster,
         AnimationAPP::FrameTime{4},
         8,
@@ -169,9 +169,9 @@ TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldRunsInPlanExample) {
     settings.next_count = 2u;
     settings.sampling = AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
 
-    std::vector<std::uint32_t> previous;
-    std::vector<std::uint32_t> next;
-    ASSERT_TRUE(AnimationAPP::collect_raster_payloads_for_onion_skin(
+    std::vector<AnimationAPP::DrawingId> previous;
+    std::vector<AnimationAPP::DrawingId> next;
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawings_for_onion_skin(
         raster,
         AnimationAPP::FrameTime{3},
         8,
@@ -202,9 +202,9 @@ TEST(OnionSkinTest, TimelineFrameSamplingSkipsDuplicateAndCurrentDrawingIds) {
     settings.next_count = 2u;
     settings.sampling = AnimationAPP::OnionSkinSampling::ByTimelineFrame;
 
-    std::vector<std::uint32_t> previous;
-    std::vector<std::uint32_t> next;
-    ASSERT_TRUE(AnimationAPP::collect_raster_payloads_for_onion_skin(
+    std::vector<AnimationAPP::DrawingId> previous;
+    std::vector<AnimationAPP::DrawingId> next;
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawings_for_onion_skin(
         raster,
         AnimationAPP::FrameTime{4},
         8,
@@ -233,9 +233,9 @@ TEST(OnionSkinTest, DisabledSamplingReturnsNoPayloads) {
     settings.previous_count = 1u;
     settings.next_count = 1u;
 
-    std::vector<std::uint32_t> previous{99u};
-    std::vector<std::uint32_t> next{99u};
-    ASSERT_TRUE(AnimationAPP::collect_raster_payloads_for_onion_skin(
+    std::vector<AnimationAPP::DrawingId> previous{99u};
+    std::vector<AnimationAPP::DrawingId> next{99u};
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawings_for_onion_skin(
         raster,
         AnimationAPP::FrameTime{1},
         2,

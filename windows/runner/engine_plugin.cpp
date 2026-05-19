@@ -475,6 +475,7 @@ static bool ParsePaintLayerExposureOptionsParams(
       !ReadRequiredUint32(map, "layerId", context, &params.layer_id, error) ||
       !ReadRequiredUint32AllowZero(map, "creationMode", context, &params.creation_mode, error) ||
       !ReadRequiredUint32(map, "fixedExposureLength", context, &params.fixed_exposure_length, error) ||
+      !ReadRequiredUint32AllowZero(map, "preBehavior", context, &params.pre_behavior, error) ||
       !ReadRequiredUint32AllowZero(map, "postBehavior", context, &params.post_behavior, error)) {
     return false;
   }
@@ -682,6 +683,18 @@ static flutter::EncodableMap CompositionTimelineMap(
     layer_list.push_back(
         flutter::EncodableValue(RasterLayerTimelineMap(layer, exposures)));
   }
+  flutter::EncodableList previous_tint;
+  flutter::EncodableList next_tint;
+  previous_tint.reserve(4);
+  next_tint.reserve(4);
+  for (int index = 0; index < 4; ++index) {
+    previous_tint.push_back(
+        flutter::EncodableValue(static_cast<double>(
+            timeline.onion_previous_tint_rgba[index])));
+    next_tint.push_back(
+        flutter::EncodableValue(static_cast<double>(
+            timeline.onion_next_tint_rgba[index])));
+  }
   return flutter::EncodableMap{
       {flutter::EncodableValue("compositionId"),
        flutter::EncodableValue(static_cast<int64_t>(timeline.composition_id))},
@@ -699,6 +712,22 @@ static flutter::EncodableMap CompositionTimelineMap(
        flutter::EncodableValue(static_cast<int64_t>(timeline.raster_layer_count))},
       {flutter::EncodableValue("exposureCount"),
        flutter::EncodableValue(static_cast<int64_t>(timeline.exposure_count))},
+      {flutter::EncodableValue("onionEnabled"),
+       flutter::EncodableValue(timeline.onion_enabled != 0u)},
+      {flutter::EncodableValue("onionPreviousCount"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.onion_previous_count))},
+      {flutter::EncodableValue("onionNextCount"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.onion_next_count))},
+      {flutter::EncodableValue("onionPreviousOpacity"),
+       flutter::EncodableValue(static_cast<double>(timeline.onion_previous_opacity))},
+      {flutter::EncodableValue("onionNextOpacity"),
+       flutter::EncodableValue(static_cast<double>(timeline.onion_next_opacity))},
+      {flutter::EncodableValue("onionPreviousTintRgba"),
+       flutter::EncodableValue(previous_tint)},
+      {flutter::EncodableValue("onionNextTintRgba"),
+       flutter::EncodableValue(next_tint)},
+      {flutter::EncodableValue("onionSampling"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.onion_sampling))},
       {flutter::EncodableValue("rasterLayers"),
        flutter::EncodableValue(layer_list)},
   };

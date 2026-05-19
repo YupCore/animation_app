@@ -185,6 +185,8 @@ bool find_raster_frame_target(
   return true;
 }
 
+void coalesce_exposure_spans(RasterLayer& raster);
+
 bool replace_exposure_range(
     RasterLayer& raster,
     FrameIndex start,
@@ -238,7 +240,38 @@ bool replace_exposure_range(
         return lhs.start < rhs.start;
       });
   raster.exposures = std::move(next);
+  coalesce_exposure_spans(raster);
   return true;
+}
+
+void coalesce_exposure_spans(RasterLayer& raster) {
+  if (raster.exposures.size() < 2u) {
+    return;
+  }
+  std::sort(
+      raster.exposures.begin(),
+      raster.exposures.end(),
+      [](const ExposureSpan& lhs, const ExposureSpan& rhs) {
+        return lhs.start < rhs.start;
+      });
+
+  std::vector<ExposureSpan> merged;
+  merged.reserve(raster.exposures.size());
+  for (const ExposureSpan& exposure : raster.exposures) {
+    if (exposure.length <= 0) {
+      continue;
+    }
+    if (!merged.empty()) {
+      ExposureSpan& previous = merged.back();
+      if (previous.drawing_id == exposure.drawing_id &&
+          span_end_exclusive(previous) == exposure.start) {
+        previous.length += exposure.length;
+        continue;
+      }
+    }
+    merged.push_back(exposure);
+  }
+  raster.exposures = std::move(merged);
 }
 
 void mark_raster_exposure_changed(
@@ -329,7 +362,7 @@ const ExposureSpan* find_exposure_span(
   return nullptr;
 }
 
-const RasterLayer::RasterFrameExposure* find_raster_exposure(
+const ExposureSpan* find_raster_exposure(
     const RasterLayer& layer,
     FrameTime frame) {
   return find_exposure_span(layer, frame);
@@ -526,14 +559,14 @@ RasterLayer* find_editable_raster_layer(
     return nullptr;
   }
 
-  std::uint32_t payload_id = kInvalidRasterPayloadId;
-  if (!resolve_raster_payload_for_frame(
+  DrawingId drawing_id = kInvalidDrawingId;
+  if (!resolve_raster_drawing_for_frame(
           raster,
           composition->active_frame,
-          &payload_id)) {
+          &drawing_id)) {
     return nullptr;
   }
-  if (payload_id == kInvalidRasterPayloadId) {
+  if (drawing_id == kInvalidDrawingId) {
     return nullptr;
   }
   return &raster;
@@ -559,11 +592,11 @@ std::uint32_t next_layer_id(const Composition& composition) {
   return next_id;
 }
 
-std::uint32_t next_raster_payload_id(
+DrawingId next_raster_drawing_id(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id) {
-  std::uint32_t next_id = 1u;
+  DrawingId next_id = 1u;
   const Composition* composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return next_id;
@@ -776,7 +809,7 @@ bool delete_layer(
     for (Layer& layer : composition->layers) {
       if (layer.kind == LayerKind::Raster &&
           layer.raster_layer_index > raster_index &&
-          layer.raster_layer_index != kInvalidRasterPayloadId) {
+          layer.raster_layer_index != kInvalidRasterLayerIndex) {
         --layer.raster_layer_index;
       }
     }
@@ -938,7 +971,7 @@ Layer* create_composition_layer(
   layer.frame_range.start_frame = 0;
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(parent->duration_frames);
-  layer.raster_layer_index = kInvalidRasterPayloadId;
+  layer.raster_layer_index = kInvalidRasterLayerIndex;
   layer.source_composition_id = source_composition_id;
   layer.transform.anchor = {
       static_cast<float>(source->width) * 0.5f,
@@ -954,88 +987,88 @@ Layer* create_composition_layer(
   return &parent->layers.back();
 }
 
-bool resolve_raster_payload_for_frame(
+bool resolve_raster_drawing_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,
-    std::uint32_t* out_payload_id) {
-  if (!out_payload_id) {
+    DrawingId* out_drawing_id) {
+  if (!out_drawing_id) {
     return false;
   }
-  *out_payload_id = kInvalidRasterPayloadId;
+  *out_drawing_id = kInvalidDrawingId;
 
   RasterDrawingResolveResult result;
   if (!resolve_drawing_for_frame(raster_layer, frame, &result)) {
     return false;
   }
-  *out_payload_id = result.drawing_id;
+  *out_drawing_id = result.drawing_id;
   return true;
 }
 
-bool resolve_raster_payload_for_onion_skin(
+bool resolve_raster_drawing_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,
-    std::uint32_t* out_payload_id) {
-  if (!out_payload_id) {
+    DrawingId* out_drawing_id) {
+  if (!out_drawing_id) {
     return false;
   }
-  *out_payload_id = kInvalidRasterPayloadId;
+  *out_drawing_id = kInvalidDrawingId;
 
   RasterDrawingResolveResult result;
   if (!resolve_drawing_for_frame(raster_layer, frame, &result)) {
     return false;
   }
-  *out_payload_id = result.drawing_id;
+  *out_drawing_id = result.drawing_id;
   return true;
 }
 
 namespace {
 
-bool push_onion_payload_if_useful(
+bool push_onion_drawing_if_useful(
     const RasterLayer& raster_layer,
     FrameTime frame,
     DrawingId current_drawing_id,
-    std::vector<std::uint32_t>* payloads) {
-  if (!payloads) {
+    std::vector<DrawingId>* drawings) {
+  if (!drawings) {
     return false;
   }
 
-  std::uint32_t payload_id = kInvalidRasterPayloadId;
-  if (!resolve_raster_payload_for_onion_skin(
+  DrawingId drawing_id = kInvalidDrawingId;
+  if (!resolve_raster_drawing_for_onion_skin(
           raster_layer,
           frame,
-          &payload_id) ||
-      payload_id == kInvalidRasterPayloadId ||
-      payload_id == current_drawing_id) {
+          &drawing_id) ||
+      drawing_id == kInvalidDrawingId ||
+      drawing_id == current_drawing_id) {
     return false;
   }
-  if (std::find(payloads->begin(), payloads->end(), payload_id) !=
-      payloads->end()) {
+  if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
+      drawings->end()) {
     return false;
   }
 
-  payloads->push_back(payload_id);
+  drawings->push_back(drawing_id);
   return true;
 }
 
-void collect_timeline_frame_onion_payloads(
+void collect_timeline_frame_onion_drawings(
     const RasterLayer& raster_layer,
     FrameTime frame,
     std::int64_t duration_frames,
     const OnionSkinSettings& settings,
     DrawingId current_drawing_id,
-    std::vector<std::uint32_t>* out_previous_payloads,
-    std::vector<std::uint32_t>* out_next_payloads) {
+    std::vector<DrawingId>* out_previous_drawings,
+    std::vector<DrawingId>* out_next_drawings) {
   for (std::uint32_t offset = settings.previous_count; offset > 0u; --offset) {
     const std::int64_t frame_index =
         frame.frame_index - static_cast<std::int64_t>(offset);
     if (frame_index < 0) {
       continue;
     }
-    push_onion_payload_if_useful(
+    push_onion_drawing_if_useful(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
-        out_previous_payloads);
+        out_previous_drawings);
   }
 
   for (std::uint32_t offset = 1u; offset <= settings.next_count; ++offset) {
@@ -1044,59 +1077,59 @@ void collect_timeline_frame_onion_payloads(
     if (frame_index >= duration_frames) {
       continue;
     }
-    push_onion_payload_if_useful(
+    push_onion_drawing_if_useful(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
-        out_next_payloads);
+        out_next_drawings);
   }
 }
 
-void collect_distinct_drawing_onion_payloads(
+void collect_distinct_drawing_onion_drawings(
     const RasterLayer& raster_layer,
     FrameTime frame,
     std::int64_t duration_frames,
     const OnionSkinSettings& settings,
     DrawingId current_drawing_id,
-    std::vector<std::uint32_t>* out_previous_payloads,
-    std::vector<std::uint32_t>* out_next_payloads) {
+    std::vector<DrawingId>* out_previous_drawings,
+    std::vector<DrawingId>* out_next_drawings) {
   for (std::int64_t frame_index = frame.frame_index - 1;
        frame_index >= 0 &&
-       out_previous_payloads->size() < settings.previous_count;
+       out_previous_drawings->size() < settings.previous_count;
        --frame_index) {
-    push_onion_payload_if_useful(
+    push_onion_drawing_if_useful(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
-        out_previous_payloads);
+        out_previous_drawings);
   }
 
   for (std::int64_t frame_index = frame.frame_index + 1;
        frame_index < duration_frames &&
-       out_next_payloads->size() < settings.next_count;
+       out_next_drawings->size() < settings.next_count;
        ++frame_index) {
-    push_onion_payload_if_useful(
+    push_onion_drawing_if_useful(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
-        out_next_payloads);
+        out_next_drawings);
   }
 }
 
 } // namespace
 
-bool collect_raster_payloads_for_onion_skin(
+bool collect_raster_drawings_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,
     std::int64_t duration_frames,
     const OnionSkinSettings& settings,
-    std::vector<std::uint32_t>* out_previous_payloads,
-    std::vector<std::uint32_t>* out_next_payloads) {
-  if (!out_previous_payloads || !out_next_payloads) {
+    std::vector<DrawingId>* out_previous_drawings,
+    std::vector<DrawingId>* out_next_drawings) {
+  if (!out_previous_drawings || !out_next_drawings) {
     return false;
   }
-  out_previous_payloads->clear();
-  out_next_payloads->clear();
+  out_previous_drawings->clear();
+  out_next_drawings->clear();
 
   if (!settings.enabled || duration_frames <= 0 ||
       frame.frame_index < 0 || frame.frame_index >= duration_frames) {
@@ -1110,38 +1143,38 @@ bool collect_raster_payloads_for_onion_skin(
   }
 
   if (settings.sampling == OnionSkinSampling::ByTimelineFrame) {
-    collect_timeline_frame_onion_payloads(
+    collect_timeline_frame_onion_drawings(
         raster_layer,
         frame,
         duration_frames,
         settings,
         current_drawing_id,
-        out_previous_payloads,
-        out_next_payloads);
+        out_previous_drawings,
+        out_next_drawings);
     return true;
   }
 
-  collect_distinct_drawing_onion_payloads(
+  collect_distinct_drawing_onion_drawings(
       raster_layer,
       frame,
       duration_frames,
       settings,
       current_drawing_id,
-      out_previous_payloads,
-      out_next_payloads);
+      out_previous_drawings,
+      out_next_drawings);
   return true;
 }
 
-bool ensure_raster_payload_for_edit(
+bool ensure_raster_drawing_for_edit(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     FrameTime frame,
-    std::uint32_t* out_payload_id) {
-  if (!out_payload_id) {
+    DrawingId* out_drawing_id) {
+  if (!out_drawing_id) {
     return false;
   }
-  *out_payload_id = kInvalidRasterPayloadId;
+  *out_drawing_id = kInvalidDrawingId;
 
   Composition* composition = nullptr;
   Layer* layer = nullptr;
@@ -1161,17 +1194,17 @@ bool ensure_raster_payload_for_edit(
   RasterDrawingResolveResult resolved;
   if (resolve_drawing_for_frame(*raster, frame, &resolved) &&
       resolved.drawing_id != kInvalidDrawingId) {
-    *out_payload_id = resolved.drawing_id;
+    *out_drawing_id = resolved.drawing_id;
     return true;
   }
 
-  const std::uint32_t new_payload_id =
-      next_raster_payload_id(document, composition_id, layer_id);
+  const DrawingId new_drawing_id =
+      next_raster_drawing_id(document, composition_id, layer_id);
   const ExposureSpan new_span = make_creation_span(
       *raster,
       frame.frame_index,
       static_cast<FrameIndex>(composition->duration_frames),
-      new_payload_id);
+      new_drawing_id);
   if (!replace_exposure_range(
           *raster,
           new_span.start,
@@ -1180,11 +1213,11 @@ bool ensure_raster_payload_for_edit(
     return false;
   }
 
-  if (!drawing_id_exists(document, composition_id, layer_id, new_payload_id)) {
+  if (!drawing_id_exists(document, composition_id, layer_id, new_drawing_id)) {
     return false;
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
-  *out_payload_id = new_payload_id;
+  *out_drawing_id = new_drawing_id;
   return true;
 }
 
@@ -1214,7 +1247,7 @@ bool create_blank_frame(
   }
 
   const DrawingId drawing_id =
-      next_raster_payload_id(document, composition_id, layer_id);
+      next_raster_drawing_id(document, composition_id, layer_id);
   if (!replace_exposure_range(*raster, frame.frame_index, 1, drawing_id)) {
     return false;
   }
@@ -1256,7 +1289,7 @@ bool duplicate_drawing_at_frame(
   }
 
   const DrawingId drawing_id =
-      next_raster_payload_id(document, composition_id, layer_id);
+      next_raster_drawing_id(document, composition_id, layer_id);
   if (!replace_exposure_range(*raster, frame.frame_index, 1, drawing_id)) {
     return false;
   }
@@ -1356,6 +1389,7 @@ bool insert_hold_frame(
             return exposure.start >= duration || exposure.length <= 0;
           }),
       raster->exposures.end());
+  coalesce_exposure_spans(*raster);
   mark_raster_exposure_changed(*composition, *layer, *raster);
   return true;
 }
@@ -1393,7 +1427,7 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
   for (const Composition& composition : document.compositions) {
     for (const Layer& layer : composition.layers) {
       if (layer.kind != LayerKind::Raster) {
-        if (layer.raster_layer_index != kInvalidRasterPayloadId) {
+        if (layer.raster_layer_index != kInvalidRasterLayerIndex) {
           return false;
         }
         continue;

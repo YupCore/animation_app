@@ -25,6 +25,7 @@ Override readyEngineServiceOverride({
   List<EngineSetActiveFrameCall>? activeFrameCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
+  List<EngineOnionSkinSettingsCall>? onionSkinSettingsCalls,
   List<EnginePointerEvent>? pointerEvents,
   Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
@@ -52,6 +53,7 @@ Override readyEngineServiceOverride({
       activeFrameCalls: activeFrameCalls,
       frameCommandCalls: frameCommandCalls,
       exposureOptionsCalls: exposureOptionsCalls,
+      onionSkinSettingsCalls: onionSkinSettingsCalls,
       pointerEvents: pointerEvents,
       layerQueryError: layerQueryError,
       projectSnapshot: projectSnapshot,
@@ -180,6 +182,7 @@ class EngineExposureOptionsCall {
     required this.layerId,
     required this.creationMode,
     required this.fixedExposureLength,
+    required this.preBehavior,
     required this.postBehavior,
   });
 
@@ -187,7 +190,32 @@ class EngineExposureOptionsCall {
   final int layerId;
   final EngineExposureCreationMode creationMode;
   final int fixedExposureLength;
+  final EnginePrePostBehavior preBehavior;
   final EnginePrePostBehavior postBehavior;
+}
+
+class EngineOnionSkinSettingsCall {
+  const EngineOnionSkinSettingsCall({
+    required this.compositionId,
+    required this.enabled,
+    required this.previousCount,
+    required this.nextCount,
+    required this.previousOpacity,
+    required this.nextOpacity,
+    required this.previousTintRgba,
+    required this.nextTintRgba,
+    required this.sampling,
+  });
+
+  final int compositionId;
+  final bool enabled;
+  final int previousCount;
+  final int nextCount;
+  final double previousOpacity;
+  final double nextOpacity;
+  final List<double> previousTintRgba;
+  final List<double> nextTintRgba;
+  final EngineOnionSkinSampling sampling;
 }
 
 class EngineSetActiveCompositionCall {
@@ -257,6 +285,7 @@ Future<void> pumpAnimationApp(
   List<EngineSetActiveFrameCall>? activeFrameCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
+  List<EngineOnionSkinSettingsCall>? onionSkinSettingsCalls,
   List<EnginePointerEvent>? pointerEvents,
   Object? layerQueryError,
   EngineProjectSnapshot? projectSnapshot,
@@ -286,6 +315,7 @@ Future<void> pumpAnimationApp(
               activeFrameCalls: activeFrameCalls,
               frameCommandCalls: frameCommandCalls,
               exposureOptionsCalls: exposureOptionsCalls,
+              onionSkinSettingsCalls: onionSkinSettingsCalls,
               pointerEvents: pointerEvents,
               layerQueryError: layerQueryError,
               projectSnapshot: projectSnapshot,
@@ -325,6 +355,7 @@ class _HarnessEngineService extends EngineService {
     required this.activeFrameCalls,
     required this.frameCommandCalls,
     required this.exposureOptionsCalls,
+    required this.onionSkinSettingsCalls,
     required this.pointerEvents,
     required this.layerQueryError,
     required EngineProjectSnapshot? projectSnapshot,
@@ -358,6 +389,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetActiveFrameCall>? activeFrameCalls;
   final List<EngineFrameCommandCall>? frameCommandCalls;
   final List<EngineExposureOptionsCall>? exposureOptionsCalls;
+  final List<EngineOnionSkinSettingsCall>? onionSkinSettingsCalls;
   final List<EnginePointerEvent>? pointerEvents;
   final Object? layerQueryError;
   final EngineProjectSnapshot? projectSnapshotOverride;
@@ -716,6 +748,7 @@ class _HarnessEngineService extends EngineService {
     required int layerId,
     required EngineExposureCreationMode creationMode,
     required int fixedExposureLength,
+    required EnginePrePostBehavior preBehavior,
     required EnginePrePostBehavior postBehavior,
   }) async {
     exposureOptionsCalls?.add(
@@ -724,7 +757,35 @@ class _HarnessEngineService extends EngineService {
         layerId: layerId,
         creationMode: creationMode,
         fixedExposureLength: fixedExposureLength,
+        preBehavior: preBehavior,
         postBehavior: postBehavior,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setOnionSkinSettings({
+    required int compositionId,
+    required bool enabled,
+    required int previousCount,
+    required int nextCount,
+    required double previousOpacity,
+    required double nextOpacity,
+    required List<double> previousTintRgba,
+    required List<double> nextTintRgba,
+    required EngineOnionSkinSampling sampling,
+  }) async {
+    onionSkinSettingsCalls?.add(
+      EngineOnionSkinSettingsCall(
+        compositionId: compositionId,
+        enabled: enabled,
+        previousCount: previousCount,
+        nextCount: nextCount,
+        previousOpacity: previousOpacity,
+        nextOpacity: nextOpacity,
+        previousTintRgba: previousTintRgba,
+        nextTintRgba: nextTintRgba,
+        sampling: sampling,
       ),
     );
   }

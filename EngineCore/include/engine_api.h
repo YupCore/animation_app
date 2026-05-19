@@ -433,7 +433,15 @@ typedef struct {
     uint32_t fps_denominator;
     uint32_t raster_layer_count;
     uint32_t exposure_count;
-    uint64_t reserved0;
+    uint32_t onion_enabled;
+    uint32_t onion_previous_count;
+    uint32_t onion_next_count;
+    uint32_t onion_sampling;
+    float onion_previous_opacity;
+    float onion_next_opacity;
+    float onion_previous_tint_rgba[4];
+    float onion_next_tint_rgba[4];
+    uint32_t reserved0;
     uint64_t reserved1;
 } EngineCompositionTimeline;
 
@@ -449,6 +457,20 @@ static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(
     timeline.fps_denominator = 0u;
     timeline.raster_layer_count = 0u;
     timeline.exposure_count = 0u;
+    timeline.onion_enabled = 0u;
+    timeline.onion_previous_count = 1u;
+    timeline.onion_next_count = 1u;
+    timeline.onion_sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
+    timeline.onion_previous_opacity = 0.35f;
+    timeline.onion_next_opacity = 0.35f;
+    timeline.onion_previous_tint_rgba[0] = 1.0f;
+    timeline.onion_previous_tint_rgba[1] = 0.3f;
+    timeline.onion_previous_tint_rgba[2] = 0.3f;
+    timeline.onion_previous_tint_rgba[3] = 1.0f;
+    timeline.onion_next_tint_rgba[0] = 0.3f;
+    timeline.onion_next_tint_rgba[1] = 0.5f;
+    timeline.onion_next_tint_rgba[2] = 1.0f;
+    timeline.onion_next_tint_rgba[3] = 1.0f;
     timeline.reserved0 = 0u;
     timeline.reserved1 = 0u;
     return timeline;
@@ -493,9 +515,9 @@ typedef struct {
     uint32_t layer_id;
     int64_t start;
     int64_t length;
-    uint32_t drawing_id;
+    uint64_t drawing_id;
     uint32_t is_blank;
-    uint64_t reserved0;
+    uint32_t reserved0;
 } EngineExposureSpanSummary;
 
 static inline EngineExposureSpanSummary engine_exposure_span_summary_defaults_v1(void) {
@@ -519,8 +541,8 @@ typedef struct {
     uint32_t layer_id;
     uint32_t creation_mode;
     uint32_t fixed_exposure_length;
+    uint32_t pre_behavior;
     uint32_t post_behavior;
-    uint32_t reserved0;
     uint64_t reserved1;
     uint64_t reserved2;
 } EnginePaintLayerExposureOptionsParams;
@@ -533,8 +555,8 @@ static inline EnginePaintLayerExposureOptionsParams engine_paint_layer_exposure_
     params.layer_id = 0u;
     params.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
     params.fixed_exposure_length = 1u;
+    params.pre_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
     params.post_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
-    params.reserved0 = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
     return params;

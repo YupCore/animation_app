@@ -52,7 +52,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('brush-section-color-mix')),
       220,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('brush-properties-scroll-view')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
   }

@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 5u;
+constexpr std::uint32_t kProjectFileVersion = 6u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -52,6 +52,29 @@ bool read_u32(
         return false;
     }
     std::uint32_t value = 0u;
+    std::memcpy(&value, bytes.data() + *cursor, sizeof(value));
+    *cursor += sizeof(value);
+    *out_value = value;
+    return true;
+}
+
+bool write_u64(std::ofstream& stream, std::uint64_t value) {
+    stream.write(reinterpret_cast<const char*>(&value), sizeof(value));
+    return static_cast<bool>(stream);
+}
+
+bool read_u64(
+    const std::vector<std::uint8_t>& bytes,
+    std::size_t* cursor,
+    std::uint64_t* out_value) {
+    if (!cursor || !out_value) {
+        return false;
+    }
+    if (*cursor > bytes.size() ||
+        bytes.size() - *cursor < sizeof(std::uint64_t)) {
+        return false;
+    }
+    std::uint64_t value = 0u;
     std::memcpy(&value, bytes.data() + *cursor, sizeof(value));
     *cursor += sizeof(value);
     *out_value = value;
@@ -213,7 +236,7 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
 }
 
 bool payload_key_already_seen(
-    const std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>>& seen,
+    const std::vector<std::tuple<std::uint32_t, std::uint32_t, DrawingId>>& seen,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     DrawingId drawing_id) {
@@ -386,7 +409,7 @@ bool save_project(
         };
         if (!write_u32(stream, chunk.composition_id) ||
             !write_u32(stream, chunk.layer_id) ||
-            !write_u32(stream, chunk.drawing_id) ||
+            !write_u64(stream, chunk.drawing_id) ||
             !write_u32(stream, chunk.width) ||
             !write_u32(stream, chunk.height) ||
             !write_u32(stream, chunk.png_bytes)) {
@@ -467,14 +490,14 @@ bool load_project(
         return false;
     }
 
-    std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> seen_payloads;
+    std::vector<std::tuple<std::uint32_t, std::uint32_t, DrawingId>> seen_payloads;
     seen_payloads.reserve(raster_count);
 
     for (std::uint32_t i = 0u; i < raster_count; ++i) {
         RasterChunkHeader chunk;
         if (!read_u32(bytes, &cursor, &chunk.composition_id) ||
             !read_u32(bytes, &cursor, &chunk.layer_id) ||
-            !read_u32(bytes, &cursor, &chunk.drawing_id) ||
+            !read_u64(bytes, &cursor, &chunk.drawing_id) ||
             !read_u32(bytes, &cursor, &chunk.width) ||
             !read_u32(bytes, &cursor, &chunk.height) ||
             !read_u32(bytes, &cursor, &chunk.png_bytes)) {

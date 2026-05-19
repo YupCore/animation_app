@@ -8,6 +8,7 @@ class TimelinePanelState {
   final int durationFrames;
   final int fpsNumerator;
   final int fpsDenominator;
+  final EngineOnionSkinSettingsSnapshot onionSkin;
   final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;
   final Map<int, EngineRasterLayerTimelineSnapshot>
@@ -25,6 +26,7 @@ class TimelinePanelState {
     required this.durationFrames,
     required this.fpsNumerator,
     required this.fpsDenominator,
+    required this.onionSkin,
     required this.pixelsPerFrame,
     required this.layers,
     required this.rasterLayerTimelinesByLayerId,
@@ -42,6 +44,7 @@ class TimelinePanelState {
     durationFrames: 600,
     fpsNumerator: 60,
     fpsDenominator: 1,
+    onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
     pixelsPerFrame: 12,
     layers: [],
     rasterLayerTimelinesByLayerId: {},
@@ -59,6 +62,7 @@ class TimelinePanelState {
     int? durationFrames,
     int? fpsNumerator,
     int? fpsDenominator,
+    EngineOnionSkinSettingsSnapshot? onionSkin,
     double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
@@ -77,6 +81,7 @@ class TimelinePanelState {
       durationFrames: durationFrames ?? this.durationFrames,
       fpsNumerator: fpsNumerator ?? this.fpsNumerator,
       fpsDenominator: fpsDenominator ?? this.fpsDenominator,
+      onionSkin: onionSkin ?? this.onionSkin,
       pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
       layers: layers ?? this.layers,
       rasterLayerTimelinesByLayerId:

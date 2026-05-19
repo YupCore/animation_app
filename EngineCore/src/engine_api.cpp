@@ -25,7 +25,7 @@ static_assert(sizeof(EngineCompositionCreateParams) == 40, "Composition create p
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 192, "Layer summary wire size drifted");
-static_assert(sizeof(EngineCompositionTimeline) == 64, "Composition timeline wire size drifted");
+static_assert(sizeof(EngineCompositionTimeline) == 112, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
 static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
 static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
@@ -397,13 +397,17 @@ EngineStatus ValidatePaintLayerExposureOptionsParams(
         SetLastError(prefix + ": fixed_exposure_length must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
+    if (params->pre_behavior >
+        static_cast<std::uint32_t>(ENGINE_PRE_POST_PING_PONG)) {
+        SetLastError(prefix + ": unsupported pre_behavior");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
     if (params->post_behavior >
         static_cast<std::uint32_t>(ENGINE_PRE_POST_PING_PONG)) {
         SetLastError(prefix + ": unsupported post_behavior");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (params->reserved0 != 0u ||
-        params->reserved1 != 0u ||
+    if (params->reserved1 != 0u ||
         params->reserved2 != 0u) {
         SetLastError(prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
@@ -1519,6 +1523,7 @@ EngineStatus engine_set_paint_layer_exposure_options(
             params->layer_id,
             ToExposureCreationMode(params->creation_mode),
             params->fixed_exposure_length,
+            ToPrePostBehavior(params->pre_behavior),
             ToPrePostBehavior(params->post_behavior))) {
         SetLastError("engine_set_paint_layer_exposure_options: renderer failed to set exposure options");
         return ENGINE_STATUS_ENGINE_FAILURE;

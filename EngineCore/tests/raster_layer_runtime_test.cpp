@@ -170,7 +170,7 @@ TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
         fixture.layer_id,
         11u,
     };
-    ASSERT_TRUE(runtimes.ensurePayloadRuntime(key, 16u, 16u));
+    ASSERT_TRUE(runtimes.ensureDrawingRuntime(key, 16u, 16u));
     AnimationAPP::RasterLayerRuntimeState* runtime = runtimes.find(key);
     ASSERT_NE(runtime, nullptr);
     ASSERT_NE(runtime->paint_runtime, nullptr);

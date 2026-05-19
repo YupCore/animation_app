@@ -693,19 +693,19 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
     ASSERT_NE(raster, nullptr);
     EXPECT_TRUE(AnimationAPP::validate_raster_layer_schema(loaded));
 
-    std::uint32_t frame_two = AnimationAPP::kInvalidRasterPayloadId;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    AnimationAPP::DrawingId frame_two = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         *raster,
         AnimationAPP::FrameTime{2},
         &frame_two));
-    EXPECT_NE(frame_two, AnimationAPP::kInvalidRasterPayloadId);
+    EXPECT_NE(frame_two, AnimationAPP::kInvalidDrawingId);
 
-    std::uint32_t frame_three = 0u;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    AnimationAPP::DrawingId frame_three = 0u;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         *raster,
         AnimationAPP::FrameTime{3},
         &frame_three));
-    EXPECT_EQ(frame_three, AnimationAPP::kInvalidRasterPayloadId);
+    EXPECT_EQ(frame_three, AnimationAPP::kInvalidDrawingId);
 }
 
 TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
@@ -771,6 +771,69 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
         AnimationAPP::OnionSkinSampling::ByTimelineFrame);
 }
 
+TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
+    create_engine();
+
+    EngineProjectCreateParams create_params =
+        engine_project_create_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EnginePaintLayerExposureOptionsParams options =
+        engine_paint_layer_exposure_options_defaults_v1();
+    options.composition_id = 1u;
+    options.layer_id = raster_layer_id;
+    options.creation_mode = ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE;
+    options.fixed_exposure_length = 6u;
+    options.pre_behavior = ENGINE_PRE_POST_HOLD;
+    options.post_behavior = ENGINE_PRE_POST_LOOP;
+    ASSERT_EQ(
+        engine_set_paint_layer_exposure_options(m_handle, &options),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    EngineRasterLayerTimeline layers[1] = {
+        engine_raster_layer_timeline_defaults_v1(),
+    };
+    EngineExposureSpanSummary exposures[8] = {};
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            layers,
+            1u,
+            exposures,
+            8u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(timeline.raster_layer_count, 1u);
+    EXPECT_EQ(layers[0].layer_id, raster_layer_id);
+    EXPECT_EQ(layers[0].creation_mode, ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE);
+    EXPECT_EQ(layers[0].fixed_exposure_length, 6u);
+    EXPECT_EQ(layers[0].pre_behavior, ENGINE_PRE_POST_HOLD);
+    EXPECT_EQ(layers[0].post_behavior, ENGINE_PRE_POST_LOOP);
+}
+
 TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
     create_engine();
 
@@ -828,12 +891,12 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
             raster_layer_id);
     ASSERT_NE(raster, nullptr);
 
-    std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         *raster,
         AnimationAPP::FrameTime{5},
         &payload_id));
-    EXPECT_NE(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+    EXPECT_NE(payload_id, AnimationAPP::kInvalidDrawingId);
 }
 
 TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds) {

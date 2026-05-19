@@ -11,6 +11,7 @@ class BrushPropertiesPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
+      key: const ValueKey('brush-properties-scroll-view'),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.all(AppDims.gapXl),

@@ -264,8 +264,8 @@ TEST(EngineProjectDocumentTest, SingleFrameCreationAllocatesSpanAtEditFrame) {
   raster.exposures.clear();
   raster.creation_mode = AnimationAPP::ExposureCreationMode::SingleFrame;
 
-  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-  ASSERT_TRUE(AnimationAPP::ensure_raster_payload_for_edit(
+  AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::ensure_raster_drawing_for_edit(
       document,
       composition->id,
       composition->active_layer_id,
@@ -297,7 +297,7 @@ TEST(EngineProjectDocumentTest, PaintOnBlankSpanUsesCreationModeAndSplitsBlank) 
   raster.fixed_exposure_length = 2u;
 
   AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;
-  ASSERT_TRUE(AnimationAPP::ensure_raster_payload_for_edit(
+  ASSERT_TRUE(AnimationAPP::ensure_raster_drawing_for_edit(
       document,
       composition->id,
       layer->id,
@@ -374,12 +374,12 @@ TEST(EngineProjectDocumentTest, FrameCommandsMutateExposureSpans) {
       composition->id,
       layer->id,
       AnimationAPP::FrameTime{3}));
-  std::uint32_t payload_id = 0u;
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+  AnimationAPP::DrawingId payload_id = 0u;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
       raster,
       AnimationAPP::FrameTime{3},
       &payload_id));
-  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+  EXPECT_EQ(payload_id, AnimationAPP::kInvalidDrawingId);
 
   ASSERT_TRUE(AnimationAPP::insert_hold_frame(
       document,
@@ -395,8 +395,8 @@ TEST(EngineProjectDocumentTest, HeldSpanResolvesAcrossLengthForNormalRender) {
   raster.exposures.push_back({0, 4, 7u});
   raster.exposures.push_back({4, 2, 9u});
 
-  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+  AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
       raster,
       AnimationAPP::FrameTime{3},
       &payload_id));
@@ -408,14 +408,14 @@ TEST(EngineProjectDocumentTest, OnionSkinResolvesHeldSpan) {
   raster.exposures.push_back({0, 4, 7u});
   raster.exposures.push_back({4, 2, 9u});
 
-  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+  AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_onion_skin(
       raster,
       AnimationAPP::FrameTime{3},
       &payload_id));
   EXPECT_EQ(payload_id, 7u);
 
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_onion_skin(
       raster,
       AnimationAPP::FrameTime{4},
       &payload_id));
@@ -428,19 +428,105 @@ TEST(EngineProjectDocumentTest, ExplicitBlankExposureSkipsNormalAndOnionPayload)
   raster.exposures.push_back(
       {2, 1, AnimationAPP::kInvalidDrawingId});
 
-  std::uint32_t payload_id = 99u;
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+  AnimationAPP::DrawingId payload_id = 99u;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
       raster,
       AnimationAPP::FrameTime{2},
       &payload_id));
-  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+  EXPECT_EQ(payload_id, AnimationAPP::kInvalidDrawingId);
 
   payload_id = 99u;
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_onion_skin(
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_onion_skin(
       raster,
       AnimationAPP::FrameTime{2},
       &payload_id));
-  EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+  EXPECT_EQ(payload_id, AnimationAPP::kInvalidDrawingId);
+}
+
+TEST(EngineProjectDocumentTest, AdjacentBlankSpansCoalesceAfterClearEdits) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 6u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 4, 7u});
+
+  ASSERT_TRUE(AnimationAPP::clear_exposure_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{1}));
+  ASSERT_TRUE(AnimationAPP::clear_exposure_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{2}));
+
+  ASSERT_EQ(raster.exposures.size(), 3u);
+  EXPECT_EQ(raster.exposures[0].start, 0);
+  EXPECT_EQ(raster.exposures[0].length, 1);
+  EXPECT_EQ(raster.exposures[0].drawing_id, 7u);
+  EXPECT_EQ(raster.exposures[1].start, 1);
+  EXPECT_EQ(raster.exposures[1].length, 2);
+  EXPECT_EQ(raster.exposures[1].drawing_id, AnimationAPP::kInvalidDrawingId);
+  EXPECT_EQ(raster.exposures[2].start, 3);
+  EXPECT_EQ(raster.exposures[2].length, 1);
+  EXPECT_EQ(raster.exposures[2].drawing_id, 7u);
+}
+
+TEST(EngineProjectDocumentTest, AdjacentLinkedDrawingSpansCoalesceAfterDuplicate) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 6u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 2, 7u});
+
+  AnimationAPP::DrawingId linked_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::duplicate_linked_drawing_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{1},
+      &linked_id));
+
+  EXPECT_EQ(linked_id, 7u);
+  ASSERT_EQ(raster.exposures.size(), 1u);
+  EXPECT_EQ(raster.exposures[0].start, 0);
+  EXPECT_EQ(raster.exposures[0].length, 2);
+  EXPECT_EQ(raster.exposures[0].drawing_id, 7u);
+}
+
+TEST(EngineProjectDocumentTest, DrawingIdsResolveBeyondUint32Range) {
+  AnimationAPP::RasterLayer raster;
+  const AnimationAPP::DrawingId wide_id =
+      (static_cast<AnimationAPP::DrawingId>(1u) << 33) + 7u;
+  raster.exposures.push_back({0, 2, wide_id});
+
+  AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
+      raster,
+      AnimationAPP::FrameTime{1},
+      &drawing_id));
+  EXPECT_EQ(drawing_id, wide_id);
 }
 
 TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {

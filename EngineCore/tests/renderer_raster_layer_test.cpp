@@ -24,7 +24,7 @@ AnimationAPP::RasterLayer make_raster_payload(
     std::uint32_t layer_id,
     std::uint32_t width,
     std::uint32_t height,
-    std::uint32_t payload_id) {
+    AnimationAPP::DrawingId payload_id) {
   AnimationAPP::RasterLayer raster;
   raster.layer_id = layer_id;
   raster.width = width;
@@ -201,8 +201,8 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
   EXPECT_EQ(raster->width, composition->width);
   EXPECT_EQ(raster->height, composition->height);
 
-  std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-  ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+  AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
       canonical,
       composition->active_frame,
       &payload_id));

@@ -93,6 +93,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       durationFrames: timeline?.durationFrames ?? state.durationFrames,
       fpsNumerator: timeline?.fpsNumerator ?? state.fpsNumerator,
       fpsDenominator: timeline?.fpsDenominator ?? state.fpsDenominator,
+      onionSkin: timeline?.onionSkin ?? state.onionSkin,
       layers: layerList.layers,
       rasterLayerTimelinesByLayerId:
           timeline?.rasterLayersByLayerId ??
@@ -455,8 +456,28 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  Future<void> setPreBehavior(EnginePrePostBehavior preBehavior) {
+    return _setActiveRasterExposureOptions(preBehavior: preBehavior);
+  }
+
   Future<void> setPostBehavior(EnginePrePostBehavior postBehavior) {
     return _setActiveRasterExposureOptions(postBehavior: postBehavior);
+  }
+
+  Future<void> setOnionSkinEnabled(bool enabled) {
+    return _setOnionSkinSettings(enabled: enabled);
+  }
+
+  Future<void> setOnionSkinPreviousCount(int previousCount) {
+    return _setOnionSkinSettings(previousCount: previousCount);
+  }
+
+  Future<void> setOnionSkinNextCount(int nextCount) {
+    return _setOnionSkinSettings(nextCount: nextCount);
+  }
+
+  Future<void> setOnionSkinSampling(EngineOnionSkinSampling sampling) {
+    return _setOnionSkinSettings(sampling: sampling);
   }
 
   Future<void> toggleLayerVisibility(EngineLayerSnapshot layer) async {
@@ -541,6 +562,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   Future<void> _setActiveRasterExposureOptions({
     EngineExposureCreationMode? creationMode,
     int? fixedExposureLength,
+    EnginePrePostBehavior? preBehavior,
     EnginePrePostBehavior? postBehavior,
   }) async {
     final compositionId = state.activeCompositionId;
@@ -567,6 +589,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                 (fixedExposureLength ?? timeline.fixedExposureLength)
                     .clamp(1, 999)
                     .toInt(),
+            preBehavior: preBehavior ?? timeline.preBehavior,
             postBehavior: postBehavior ?? timeline.postBehavior,
           );
       await _refreshTimelineOnly(compositionId);
@@ -589,9 +612,44 @@ class TimelinePanelController extends _$TimelinePanelController {
       durationFrames: timeline.durationFrames,
       fpsNumerator: timeline.fpsNumerator,
       fpsDenominator: timeline.fpsDenominator,
+      onionSkin: timeline.onionSkin,
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
       errorMessage: () => null,
     );
+  }
+
+  Future<void> _setOnionSkinSettings({
+    bool? enabled,
+    int? previousCount,
+    int? nextCount,
+    EngineOnionSkinSampling? sampling,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final current = state.onionSkin;
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setOnionSkinSettings(
+            compositionId: compositionId,
+            enabled: enabled ?? current.enabled,
+            previousCount: (previousCount ?? current.previousCount)
+                .clamp(0, 8)
+                .toInt(),
+            nextCount: (nextCount ?? current.nextCount).clamp(0, 8).toInt(),
+            previousOpacity: current.previousOpacity,
+            nextOpacity: current.nextOpacity,
+            previousTintRgba: current.previousTintRgba,
+            nextTintRgba: current.nextTintRgba,
+            sampling: sampling ?? current.sampling,
+          );
+      await _refreshTimelineOnly(compositionId);
+      state = state.copyWith(errorMessage: () => null);
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => error.toString());
+    }
   }
 
   void _startPlaybackTimer() {

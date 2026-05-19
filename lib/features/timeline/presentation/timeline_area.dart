@@ -7,6 +7,7 @@ import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
@@ -373,6 +374,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
           state.layers,
           state.rasterLayerTimelinesByLayerId,
           state.playbackActive,
+          state.onionSkin,
         ),
       ),
     );
@@ -473,7 +475,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
                 ),
                 _ModeButton(
                   key: const ValueKey('timeline-creation-fixed'),
-                  label: '${rasterTimeline.fixedExposureLength}f',
+                  label: 'Fixed',
                   selected:
                       rasterTimeline.creationMode ==
                       EngineExposureCreationMode.fixedExposure,
@@ -483,6 +485,53 @@ class _TimelineCommandStrip extends ConsumerWidget {
                       .setExposureCreationMode(
                         EngineExposureCreationMode.fixedExposure,
                       ),
+                ),
+                _FixedExposureLengthControl(
+                  key: const ValueKey('timeline-fixed-exposure-length'),
+                  value: rasterTimeline.fixedExposureLength,
+                  enabled: enabled,
+                ),
+                const SizedBox(width: 6),
+                _ModeButton(
+                  key: const ValueKey('timeline-pre-none'),
+                  label: 'None',
+                  selected:
+                      rasterTimeline.preBehavior == EnginePrePostBehavior.none,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPreBehavior(EnginePrePostBehavior.none),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-pre-hold'),
+                  label: 'Hold',
+                  selected:
+                      rasterTimeline.preBehavior == EnginePrePostBehavior.hold,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPreBehavior(EnginePrePostBehavior.hold),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-pre-loop'),
+                  label: 'Loop',
+                  selected:
+                      rasterTimeline.preBehavior == EnginePrePostBehavior.loop,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPreBehavior(EnginePrePostBehavior.loop),
+                ),
+                _ModeButton(
+                  key: const ValueKey('timeline-pre-pingpong'),
+                  label: 'Ping',
+                  selected:
+                      rasterTimeline.preBehavior ==
+                      EnginePrePostBehavior.pingPong,
+                  enabled: enabled,
+                  onTap: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setPreBehavior(EnginePrePostBehavior.pingPong),
                 ),
                 const SizedBox(width: 6),
                 _ModeButton(
@@ -526,6 +575,8 @@ class _TimelineCommandStrip extends ConsumerWidget {
                       .read(timelinePanelControllerProvider.notifier)
                       .setPostBehavior(EnginePrePostBehavior.pingPong),
                 ),
+                const SizedBox(width: 6),
+                _OnionSkinControls(onionSkin: state.$5),
               ],
             ],
           ),
@@ -573,6 +624,138 @@ class _PlaybackButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FixedExposureLengthControl extends ConsumerStatefulWidget {
+  const _FixedExposureLengthControl({
+    required this.value,
+    required this.enabled,
+    super.key,
+  });
+
+  final int value;
+  final bool enabled;
+
+  @override
+  ConsumerState<_FixedExposureLengthControl> createState() =>
+      _FixedExposureLengthControlState();
+}
+
+class _FixedExposureLengthControlState
+    extends ConsumerState<_FixedExposureLengthControl> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value.toString());
+  }
+
+  @override
+  void didUpdateWidget(covariant _FixedExposureLengthControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value &&
+        _controller.text != widget.value.toString()) {
+      _controller.text = widget.value.toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: SizedBox(
+        width: 38,
+        height: 20,
+        child: TextField(
+          key: const ValueKey('timeline-fixed-exposure-length-input'),
+          controller: _controller,
+          enabled: widget.enabled,
+          filled: true,
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+          style: TextStyle(color: colors.foreground, fontSize: 10),
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: _commit,
+        ),
+      ),
+    );
+  }
+
+  void _commit(String text) {
+    final parsed = int.tryParse(text);
+    if (parsed == null) {
+      return;
+    }
+    final next = parsed.clamp(1, 999).toInt();
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setFixedExposureLength(next),
+    );
+  }
+}
+
+class _OnionSkinControls extends ConsumerWidget {
+  const _OnionSkinControls({required this.onionSkin});
+
+  final EngineOnionSkinSettingsSnapshot onionSkin;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.read(timelinePanelControllerProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _ModeButton(
+          key: const ValueKey('timeline-onion-toggle'),
+          label: 'Onion',
+          selected: onionSkin.enabled,
+          enabled: true,
+          onTap: () => controller.setOnionSkinEnabled(!onionSkin.enabled),
+        ),
+        _ModeButton(
+          key: const ValueKey('timeline-onion-prev-count'),
+          label: 'P${onionSkin.previousCount}',
+          selected: false,
+          enabled: true,
+          onTap: () => controller.setOnionSkinPreviousCount(
+            (onionSkin.previousCount + 1) % 5,
+          ),
+        ),
+        _ModeButton(
+          key: const ValueKey('timeline-onion-next-count'),
+          label: 'N${onionSkin.nextCount}',
+          selected: false,
+          enabled: true,
+          onTap: () => controller.setOnionSkinNextCount(
+            (onionSkin.nextCount + 1) % 5,
+          ),
+        ),
+        _ModeButton(
+          key: const ValueKey('timeline-onion-sampling'),
+          label: onionSkin.sampling == EngineOnionSkinSampling.byDistinctDrawing
+              ? 'Distinct'
+              : 'Frames',
+          selected:
+              onionSkin.sampling == EngineOnionSkinSampling.byDistinctDrawing,
+          enabled: true,
+          onTap: () => controller.setOnionSkinSampling(
+            onionSkin.sampling == EngineOnionSkinSampling.byDistinctDrawing
+                ? EngineOnionSkinSampling.byTimelineFrame
+                : EngineOnionSkinSampling.byDistinctDrawing,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
@@ -115,6 +116,48 @@ void main() {
     expect(calls, hasLength(1));
     expect(calls.single.layerId, 21);
     expect(calls.single.creationMode.name, 'singleFrame');
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timeline-fixed-exposure-length-input')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-fixed-exposure-length-input')),
+      '6',
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls.last.fixedExposureLength, 6);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('timeline-pre-hold')));
+    await tester.tap(find.byKey(const ValueKey('timeline-pre-hold')));
+    await tester.pumpAndSettle();
+
+    expect(calls.last.preBehavior, EnginePrePostBehavior.hold);
+  });
+
+  testWidgets('timeline onion controls call native setter', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineOnionSkinSettingsCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      onionSkinSettingsCalls: calls,
+    );
+
+    await tester.ensureVisible(find.byKey(const ValueKey('timeline-onion-toggle')));
+    await tester.tap(find.byKey(const ValueKey('timeline-onion-toggle')));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.compositionId, 1);
+    expect(calls.single.enabled, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-onion-sampling')));
+    await tester.pumpAndSettle();
+
+    expect(calls.last.sampling, EngineOnionSkinSampling.byTimelineFrame);
   });
 
   testWidgets('timeline displays top render layer first', (

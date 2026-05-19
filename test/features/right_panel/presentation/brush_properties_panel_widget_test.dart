@@ -15,7 +15,10 @@ import '../../../test_helpers/app_harness.dart';
 void main() {
   Future<void> scrollToSection(WidgetTester tester, String sectionId) async {
     final target = find.byKey(Key('brush-section-$sectionId'));
-    final scrollable = find.byType(Scrollable);
+    final scrollable = find.descendant(
+      of: find.byKey(const ValueKey('brush-properties-scroll-view')),
+      matching: find.byType(Scrollable),
+    );
 
     await tester.scrollUntilVisible(target, 220, scrollable: scrollable.first);
     await tester.pumpAndSettle();

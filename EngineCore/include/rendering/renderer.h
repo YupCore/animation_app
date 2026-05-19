@@ -153,6 +153,7 @@ public:
         std::uint32_t layer_id,
         ExposureCreationMode creation_mode,
         std::uint32_t fixed_exposure_length,
+        PrePostBehavior pre_behavior,
         PrePostBehavior post_behavior);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);

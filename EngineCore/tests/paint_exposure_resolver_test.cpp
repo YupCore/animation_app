@@ -35,13 +35,13 @@ TEST(PaintExposureResolverTest, ResolveExplicitBlankSpan) {
     raster.exposures.push_back({0, 2, 1u});
     raster.exposures.push_back({2, 1, AnimationAPP::kInvalidDrawingId});
 
-    std::uint32_t payload_id = 99u;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    AnimationAPP::DrawingId payload_id = 99u;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         raster,
         AnimationAPP::FrameTime{2},
         &payload_id));
 
-    EXPECT_EQ(payload_id, AnimationAPP::kInvalidRasterPayloadId);
+    EXPECT_EQ(payload_id, AnimationAPP::kInvalidDrawingId);
 }
 
 TEST(PaintExposureResolverTest, NonePrePostRejectsOutsideRange) {
@@ -129,14 +129,14 @@ TEST(PaintExposureResolverTest, LinkedSpansResolveSameDrawingId) {
     raster.exposures.push_back({0, 2, 7u});
     raster.exposures.push_back({4, 2, 7u});
 
-    std::uint32_t payload_id = AnimationAPP::kInvalidRasterPayloadId;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         raster,
         AnimationAPP::FrameTime{0},
         &payload_id));
     EXPECT_EQ(payload_id, 7u);
 
-    ASSERT_TRUE(AnimationAPP::resolve_raster_payload_for_frame(
+    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
         raster,
         AnimationAPP::FrameTime{5},
         &payload_id));

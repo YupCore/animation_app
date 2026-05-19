@@ -722,6 +722,7 @@ class _TimelineEngineService extends EngineService {
       int layerId,
       EngineExposureCreationMode creationMode,
       int fixedExposureLength,
+      EnginePrePostBehavior preBehavior,
       EnginePrePostBehavior postBehavior,
     )
   >
@@ -899,6 +900,7 @@ class _TimelineEngineService extends EngineService {
     required int layerId,
     required EngineExposureCreationMode creationMode,
     required int fixedExposureLength,
+    required EnginePrePostBehavior preBehavior,
     required EnginePrePostBehavior postBehavior,
   }) async {
     exposureOptionsCalls.add((
@@ -906,6 +908,7 @@ class _TimelineEngineService extends EngineService {
       layerId,
       creationMode,
       fixedExposureLength,
+      preBehavior,
       postBehavior,
     ));
   }

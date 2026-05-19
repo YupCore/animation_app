@@ -62,7 +62,7 @@ RasterLayer* find_editable_raster_layer(
     std::uint32_t layer_id);
 std::uint32_t next_composition_id(const ProjectDocument& document);
 std::uint32_t next_layer_id(const Composition& composition);
-std::uint32_t next_raster_payload_id(
+DrawingId next_raster_drawing_id(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id);
@@ -113,27 +113,27 @@ bool composition_reference_would_cycle(
     const ProjectDocument& document,
     std::uint32_t parent_composition_id,
     std::uint32_t source_composition_id);
-bool resolve_raster_payload_for_frame(
+bool resolve_raster_drawing_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,
-    std::uint32_t* out_payload_id);
-bool resolve_raster_payload_for_onion_skin(
+    DrawingId* out_drawing_id);
+bool resolve_raster_drawing_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,
-    std::uint32_t* out_payload_id);
-bool collect_raster_payloads_for_onion_skin(
+    DrawingId* out_drawing_id);
+bool collect_raster_drawings_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,
     std::int64_t duration_frames,
     const OnionSkinSettings& settings,
-    std::vector<std::uint32_t>* out_previous_payloads,
-    std::vector<std::uint32_t>* out_next_payloads);
-bool ensure_raster_payload_for_edit(
+    std::vector<DrawingId>* out_previous_drawings,
+    std::vector<DrawingId>* out_next_drawings);
+bool ensure_raster_drawing_for_edit(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     FrameTime frame,
-    std::uint32_t* out_payload_id);
+    DrawingId* out_drawing_id);
 bool create_blank_frame(
     ProjectDocument& document,
     std::uint32_t composition_id,

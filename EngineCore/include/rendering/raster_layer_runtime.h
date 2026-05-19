@@ -88,7 +88,7 @@ public:
 
     bool rebuild(ProjectDocument& document);
     bool ensureActive(ProjectDocument& document);
-    bool ensurePayloadRuntime(
+    bool ensureDrawingRuntime(
         const RasterLayerRuntimeKey& key,
         std::uint32_t width,
         std::uint32_t height);
@@ -110,9 +110,6 @@ private:
 bool resolve_active_raster_drawing_id(
     const ProjectDocument& document,
     DrawingId* out_drawing_id);
-bool resolve_active_raster_payload_id(
-    const ProjectDocument& document,
-    std::uint32_t* out_payload_id);
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document);
 

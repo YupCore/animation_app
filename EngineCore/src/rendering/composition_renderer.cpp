@@ -27,7 +27,7 @@ struct LayerRenderSourceIdentity {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::int64_t frame_index = 0;
-    std::uint32_t payload_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t source_composition_id = 0u;
 };
 
@@ -37,8 +37,8 @@ struct LayerRenderSourceResult {
     LayerRenderSourceIdentity identity;
     LayerCompositeState composite_state;
     const Framebuffer* source_framebuffer = nullptr;
-    std::vector<std::uint32_t> previous_onion_payloads;
-    std::vector<std::uint32_t> next_onion_payloads;
+    std::vector<DrawingId> previous_onion_drawings;
+    std::vector<DrawingId> next_onion_drawings;
 };
 
 class RecursionStackScope {
@@ -197,18 +197,18 @@ std::uint64_t build_composition_settings_revision(const Composition& composition
     return hash;
 }
 
-void collect_onion_payloads(
+void collect_onion_drawings(
     const Composition& composition,
     const Layer& layer,
     const OnionSkinSettings& settings,
     FrameTime frame,
-    std::vector<std::uint32_t>* out_previous_payloads,
-    std::vector<std::uint32_t>* out_next_payloads) {
-    if (!out_previous_payloads || !out_next_payloads) {
+    std::vector<DrawingId>* out_previous_drawings,
+    std::vector<DrawingId>* out_next_drawings) {
+    if (!out_previous_drawings || !out_next_drawings) {
         return;
     }
-    out_previous_payloads->clear();
-    out_next_payloads->clear();
+    out_previous_drawings->clear();
+    out_next_drawings->clear();
 
     if (!settings.enabled) {
         return;
@@ -226,13 +226,13 @@ void collect_onion_payloads(
     if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
         return;
     }
-    collect_raster_payloads_for_onion_skin(
+    collect_raster_drawings_for_onion_skin(
         raster,
         frame,
         static_cast<std::int64_t>(composition.duration_frames),
         settings,
-        out_previous_payloads,
-        out_next_payloads);
+        out_previous_drawings,
+        out_next_drawings);
 }
 
 bool resolve_layer_render_source(
@@ -276,26 +276,26 @@ bool resolve_layer_render_source(
     result.identity.layer_id = layer.id;
     result.identity.frame_index = frame.frame_index;
     result.composite_state = state;
-    collect_onion_payloads(
+    collect_onion_drawings(
         composition,
         layer,
         composition.onion_skin,
         frame,
-        &result.previous_onion_payloads,
-        &result.next_onion_payloads);
+        &result.previous_onion_drawings,
+        &result.next_onion_drawings);
 
-    std::uint32_t current_payload_id = 0u;
-    if (!resolve_raster_payload_for_frame(
+    DrawingId current_drawing_id = kInvalidDrawingId;
+    if (!resolve_raster_drawing_for_frame(
             canonical,
             frame,
-            &current_payload_id) ||
-        current_payload_id == kInvalidRasterPayloadId) {
+            &current_drawing_id) ||
+        current_drawing_id == kInvalidDrawingId) {
         *out_source = std::move(result);
         return true;
     }
 
     const RasterLayerRuntimeState* runtime =
-        runtime_lookup.find(composition.id, layer.id, current_payload_id);
+        runtime_lookup.find(composition.id, layer.id, current_drawing_id);
     if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
         return false;
     }
@@ -309,7 +309,7 @@ bool resolve_layer_render_source(
     }
 
     result.runtime_state = runtime;
-    result.identity.payload_id = current_payload_id;
+    result.identity.drawing_id = current_drawing_id;
     result.source_framebuffer = source_framebuffer;
 
     *out_source = std::move(result);
@@ -916,14 +916,14 @@ bool CompositionRenderer::renderCompositionToTarget(
             composition.onion_skin.next_tint_rgba[2],
             composition.onion_skin.next_tint_rgba[3]);
 
-        auto composite_onion_payload = [&](std::uint32_t payload_id,
+        auto composite_onion_drawing = [&](DrawingId drawing_id,
                                            const glm::vec4& tint,
                                            float onion_opacity) -> bool {
             const RasterLayerRuntimeState* overlay_runtime =
                 runtime_lookup.find(
                     source.identity.composition_id,
                     source.identity.layer_id,
-                    payload_id);
+                    drawing_id);
             if (!overlay_runtime || !overlay_runtime->paint_runtime ||
                 !overlay_runtime->paint_runtime->isValid()) {
                 return true;
@@ -968,27 +968,27 @@ bool CompositionRenderer::renderCompositionToTarget(
         };
 
         if (include_onion_skin) {
-            for (const std::uint32_t payload_id : source.previous_onion_payloads) {
-                if (!composite_onion_payload(
-                        payload_id,
+            for (const DrawingId drawing_id : source.previous_onion_drawings) {
+                if (!composite_onion_drawing(
+                        drawing_id,
                         previous_tint,
                         composition.onion_skin.previous_opacity)) {
                     ENGINE_LOG_ERROR(
-                        "CompositionRenderer::renderComposition - previous onion composite failed for layer %u payload=%u",
+                        "CompositionRenderer::renderComposition - previous onion composite failed for layer %u drawing=%llu",
                         source.identity.layer_id,
-                        payload_id);
+                        static_cast<unsigned long long>(drawing_id));
                     return false;
                 }
             }
-            for (const std::uint32_t payload_id : source.next_onion_payloads) {
-                if (!composite_onion_payload(
-                        payload_id,
+            for (const DrawingId drawing_id : source.next_onion_drawings) {
+                if (!composite_onion_drawing(
+                        drawing_id,
                         next_tint,
                         composition.onion_skin.next_opacity)) {
                     ENGINE_LOG_ERROR(
-                        "CompositionRenderer::renderComposition - next onion composite failed for layer %u payload=%u",
+                        "CompositionRenderer::renderComposition - next onion composite failed for layer %u drawing=%llu",
                         source.identity.layer_id,
-                        payload_id);
+                        static_cast<unsigned long long>(drawing_id));
                     return false;
                 }
             }
@@ -999,9 +999,9 @@ bool CompositionRenderer::renderCompositionToTarget(
         }
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] CompositionRenderer::resolve layer=%u payload=%u frame=%lld runtime=%p runtime_canvas=%p runtime_size=%ux%u source_size=%ux%u",
+                "[render.debug] CompositionRenderer::resolve layer=%u drawing=%llu frame=%lld runtime=%p runtime_canvas=%p runtime_size=%ux%u source_size=%ux%u",
                 source.identity.layer_id,
-                source.identity.payload_id,
+                static_cast<unsigned long long>(source.identity.drawing_id),
                 static_cast<long long>(source.identity.frame_index),
                 static_cast<const void*>(source.runtime_state),
                 source.runtime_state && source.runtime_state->paint_runtime

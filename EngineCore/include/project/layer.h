@@ -18,7 +18,7 @@ class access;
 namespace AnimationAPP {
 
 using FrameIndex = std::int64_t;
-using DrawingId = std::uint32_t;
+using DrawingId = std::uint64_t;
 
 constexpr DrawingId kInvalidDrawingId =
     (std::numeric_limits<DrawingId>::max)();
@@ -111,7 +111,8 @@ struct Layer {
   }
 };
 
-constexpr std::uint32_t kInvalidRasterPayloadId = kInvalidDrawingId;
+constexpr std::uint32_t kInvalidRasterLayerIndex =
+    (std::numeric_limits<std::uint32_t>::max)();
 
 struct ExposureSpan {
   friend zpp::serializer::access;
@@ -154,8 +155,6 @@ enum class OnionSkinSampling : std::uint8_t {
 
 struct RasterLayer {
   friend zpp::serializer::access;
-
-  using RasterFrameExposure = ExposureSpan;
 
   std::uint32_t layer_id = 0u;
   std::uint32_t width = 0u;
@@ -210,7 +209,7 @@ struct RasterDrawingResolveResult {
 const ExposureSpan* find_exposure_span(
     const RasterLayer& layer,
     FrameTime frame);
-const RasterLayer::RasterFrameExposure* find_raster_exposure(
+const ExposureSpan* find_raster_exposure(
     const RasterLayer& layer,
     FrameTime frame);
 bool resolve_drawing_for_frame(

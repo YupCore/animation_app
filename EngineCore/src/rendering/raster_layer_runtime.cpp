@@ -92,7 +92,7 @@ bool resolve_active_raster_drawing_id(
         return false;
     }
     DrawingId drawing_id = kInvalidDrawingId;
-    if (!resolve_raster_payload_for_frame(
+    if (!resolve_raster_drawing_for_frame(
             canonical,
             composition->active_frame,
             &drawing_id)) {
@@ -103,12 +103,6 @@ bool resolve_active_raster_drawing_id(
     }
     *out_drawing_id = drawing_id;
     return true;
-}
-
-bool resolve_active_raster_payload_id(
-    const ProjectDocument& document,
-    std::uint32_t* out_payload_id) {
-    return resolve_active_raster_drawing_id(document, out_payload_id);
 }
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
@@ -210,7 +204,7 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                         layer.id);
                     return false;
                 }
-                if (layer.raster_layer_index != (std::numeric_limits<std::uint32_t>::max)()) {
+                if (layer.raster_layer_index != kInvalidRasterLayerIndex) {
                     ENGINE_LOG_ERROR(
                         "RasterLayerRuntimeTable::rebuild - non-raster layer has raster layer index (composition=%u layer=%u)",
                         composition.id,
@@ -231,10 +225,10 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                     canonical.width == 0u ||
                     canonical.height == 0u) {
                     ENGINE_LOG_ERROR(
-                        "RasterLayerRuntimeTable::rebuild - invalid raster payload binding (composition=%u layer=%u payload=%u)",
+                        "RasterLayerRuntimeTable::rebuild - invalid raster drawing binding (composition=%u layer=%u drawing=%llu)",
                         composition.id,
                         layer.id,
-                        drawing_id);
+                        static_cast<unsigned long long>(drawing_id));
                     return false;
                 }
 
@@ -269,7 +263,7 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
     return true;
 }
 
-bool RasterLayerRuntimeTable::ensurePayloadRuntime(
+bool RasterLayerRuntimeTable::ensureDrawingRuntime(
     const RasterLayerRuntimeKey& key,
     std::uint32_t width,
     std::uint32_t height) {
@@ -336,7 +330,7 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         }
     }
 
-    return ensurePayloadRuntime(key, active_raster.width, active_raster.height);
+    return ensureDrawingRuntime(key, active_raster.width, active_raster.height);
 }
 
 PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {

@@ -837,6 +837,14 @@ void main() {
               'fpsDenominator': 1,
               'rasterLayerCount': 1,
               'exposureCount': 2,
+              'onionEnabled': true,
+              'onionPreviousCount': 2,
+              'onionNextCount': 1,
+              'onionPreviousOpacity': 0.4,
+              'onionNextOpacity': 0.5,
+              'onionPreviousTintRgba': <double>[1, 0, 0, 1],
+              'onionNextTintRgba': <double>[0, 0, 1, 1],
+              'onionSampling': EngineOnionSkinSampling.byDistinctDrawing.value,
               'rasterLayers': <Object>[
                 <String, Object>{
                   'compositionId': 2,
@@ -965,6 +973,7 @@ void main() {
       creationMode: EngineExposureCreationMode.fixedExposure,
       fixedExposureLength: 3,
       postBehavior: EnginePrePostBehavior.loop,
+      preBehavior: EnginePrePostBehavior.hold,
     );
     final layers = await service.getCompositionLayers(compositionId);
     final timeline = await service.getCompositionTimeline(compositionId);
@@ -1094,6 +1103,10 @@ void main() {
       EngineExposureCreationMode.fixedExposure.value,
     );
     expect(payloads['setPaintLayerExposureOptions']?['fixedExposureLength'], 3);
+    expect(
+      payloads['setPaintLayerExposureOptions']?['preBehavior'],
+      EnginePrePostBehavior.hold.value,
+    );
     expect(
       payloads['setPaintLayerExposureOptions']?['postBehavior'],
       EnginePrePostBehavior.loop.value,
