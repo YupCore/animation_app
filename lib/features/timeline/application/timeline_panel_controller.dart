@@ -50,27 +50,19 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeFrame: keepCurrentRows ? state.activeFrame : 0,
       playbackActive: keepCurrentRows ? state.playbackActive : false,
       loading: true,
-      errorMessage: () => null,
     );
     if (!keepCurrentRows) {
       _stopPlaybackTimer();
     }
     try {
-      final layerList = await ref
-          .read(engineServiceProvider.notifier)
-          .getCompositionLayers(compositionId);
-      final timeline = await ref
-          .read(engineServiceProvider.notifier)
-          .getCompositionTimeline(compositionId);
-      if (ref.read(viewportPanelControllerProvider).activeCompositionId !=
-          layerList.compositionId) {
-        return;
-      }
-      applyActiveCompositionLayers(layerList, timeline: timeline);
+      await _refreshLayersAndTimeline(
+        compositionId,
+        staleCompositionGuard: true,
+      );
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Timeline refresh failed: $error',
       );
     }
   }
@@ -88,9 +80,11 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: timeline?.activeLayerId ?? layerList.activeLayerId,
-      activeFrame:
-          timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
       durationFrames: timeline?.durationFrames ?? state.durationFrames,
+      activeFrame: _clampFrame(
+        timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
+        timeline?.durationFrames ?? state.durationFrames,
+      ),
       fpsNumerator: timeline?.fpsNumerator ?? state.fpsNumerator,
       fpsDenominator: timeline?.fpsDenominator ?? state.fpsDenominator,
       onionSkin: timeline?.onionSkin ?? state.onionSkin,
@@ -123,28 +117,37 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
-    state = state.copyWith(loading: true, errorMessage: () => null);
+    state = state.copyWith(loading: true);
+    late final int layerId;
     try {
-      final layerId = await ref
+      layerId = await ref
           .read(engineServiceProvider.notifier)
           .createRasterLayer(compositionId: compositionId);
       await ref
           .read(engineServiceProvider.notifier)
           .setActiveLayer(compositionId: compositionId, layerId: layerId);
-      await refreshActiveCompositionLayers();
-      if (state.activeCompositionId == compositionId &&
-          state.layers.any((layer) => layer.id == layerId)) {
-        state = state.copyWith(
-          activeLayerId: layerId,
-          inlineRenameLayerId: layerId,
-          inlineRenameRequestId: state.inlineRenameRequestId + 1,
-          errorMessage: () => null,
-        );
-      }
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Create raster layer failed: $error',
+      );
+      return;
+    }
+
+    final refreshed = await _refreshLayersAndTimelineAfter(
+      'create raster layer',
+      compositionId,
+    );
+    if (!refreshed) {
+      return;
+    }
+    if (state.activeCompositionId == compositionId &&
+        state.layers.any((layer) => layer.id == layerId)) {
+      state = state.copyWith(
+        activeLayerId: layerId,
+        inlineRenameLayerId: layerId,
+        inlineRenameRequestId: state.inlineRenameRequestId + 1,
+        errorMessage: () => null,
       );
     }
   }
@@ -178,9 +181,10 @@ class TimelinePanelController extends _$TimelinePanelController {
         .read(viewportPanelControllerProvider)
         .activeCompositionId;
 
-    state = state.copyWith(loading: true, errorMessage: () => null);
+    state = state.copyWith(loading: true);
+    late final int layerId;
     try {
-      final layerId = await ref
+      layerId = await ref
           .read(engineServiceProvider.notifier)
           .createCompositionLayer(
             compositionId: compositionId,
@@ -189,19 +193,24 @@ class TimelinePanelController extends _$TimelinePanelController {
       await ref
           .read(engineServiceProvider.notifier)
           .setActiveLayer(compositionId: compositionId, layerId: layerId);
-      await refreshActiveCompositionLayers();
-      if (state.activeCompositionId == compositionId &&
-          state.layers.any((layer) => layer.id == layerId)) {
-        state = state.copyWith(
-          activeLayerId: layerId,
-          errorMessage: () => null,
-        );
-      }
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Create composition layer failed: $error',
       );
+      return;
+    }
+
+    final refreshed = await _refreshLayersAndTimelineAfter(
+      'create composition layer',
+      compositionId,
+    );
+    if (!refreshed) {
+      return;
+    }
+    if (state.activeCompositionId == compositionId &&
+        state.layers.any((layer) => layer.id == layerId)) {
+      state = state.copyWith(activeLayerId: layerId, errorMessage: () => null);
     }
   }
 
@@ -226,13 +235,14 @@ class TimelinePanelController extends _$TimelinePanelController {
             layerId: layerId,
             name: trimmed,
           );
-      await refreshActiveCompositionLayers();
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Rename layer failed: $error',
       );
+      return;
     }
+    await _refreshLayersAndTimelineAfter('rename layer', compositionId);
   }
 
   Future<void> deleteLayer(EngineLayerSnapshot layer) async {
@@ -244,13 +254,14 @@ class TimelinePanelController extends _$TimelinePanelController {
       await ref
           .read(engineServiceProvider.notifier)
           .deleteLayer(compositionId: compositionId, layerId: layer.id);
-      await refreshActiveCompositionLayers();
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Delete layer failed: $error',
       );
+      return;
     }
+    await _refreshLayersAndTimelineAfter('delete layer', compositionId);
   }
 
   Future<void> moveLayerToIndex({
@@ -292,13 +303,14 @@ class TimelinePanelController extends _$TimelinePanelController {
             layerId: layerId,
             beforeLayerId: beforeLayerId,
           );
-      await refreshActiveCompositionLayers();
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Move layer failed: $error',
       );
+      return;
     }
+    await _refreshLayersAndTimelineAfter('move layer', compositionId);
   }
 
   void consumeInlineRenameRequest({
@@ -329,7 +341,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
       }
     } catch (error) {
-      state = state.copyWith(errorMessage: () => error.toString());
+      state = state.copyWith(errorMessage: () => 'Select layer failed: $error');
     }
   }
 
@@ -493,13 +505,17 @@ class TimelinePanelController extends _$TimelinePanelController {
             layerId: layer.id,
             visible: !layer.visible,
           );
-      await refreshActiveCompositionLayers();
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => error.toString(),
+        errorMessage: () => 'Layer visibility command failed: $error',
       );
+      return;
     }
+    await _refreshLayersAndTimelineAfter(
+      'layer visibility command',
+      compositionId,
+    );
   }
 
   void clearLayers() {
@@ -628,14 +644,57 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     state = state.copyWith(
       activeLayerId: timeline.activeLayerId,
-      activeFrame: timeline.activeFrame,
       durationFrames: timeline.durationFrames,
+      activeFrame: _clampFrame(timeline.activeFrame, timeline.durationFrames),
       fpsNumerator: timeline.fpsNumerator,
       fpsDenominator: timeline.fpsDenominator,
       onionSkin: timeline.onionSkin,
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
       errorMessage: () => null,
     );
+  }
+
+  Future<void> _refreshLayersAndTimeline(
+    int compositionId, {
+    bool staleCompositionGuard = false,
+  }) async {
+    final layerList = await ref
+        .read(engineServiceProvider.notifier)
+        .getCompositionLayers(compositionId);
+    final timeline = await ref
+        .read(engineServiceProvider.notifier)
+        .getCompositionTimeline(compositionId);
+    if (staleCompositionGuard &&
+        ref.read(viewportPanelControllerProvider).activeCompositionId !=
+            layerList.compositionId) {
+      return;
+    }
+    if (state.activeCompositionId != null &&
+        state.activeCompositionId != compositionId) {
+      return;
+    }
+    applyActiveCompositionLayers(layerList, timeline: timeline);
+  }
+
+  Future<bool> _refreshLayersAndTimelineAfter(
+    String action,
+    int compositionId,
+  ) async {
+    try {
+      await _refreshLayersAndTimeline(compositionId);
+      return true;
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Timeline refresh failed after $action: $error',
+      );
+      return false;
+    }
+  }
+
+  int _clampFrame(int frameIndex, int durationFrames) {
+    final maxFrame = durationFrames <= 0 ? 0 : durationFrames - 1;
+    return frameIndex.clamp(0, maxFrame).toInt();
   }
 
   Future<void> _setOnionSkinSettings({

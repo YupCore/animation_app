@@ -627,6 +627,108 @@ void main() {
     expect(state.activeLayerId, 0);
   });
 
+  test('deleteLayer removes stale raster timeline entry', () async {
+    final layer = _layer(id: 12);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    await controller.refreshActiveCompositionLayers();
+
+    expect(
+      container
+          .read(timelinePanelControllerProvider)
+          .rasterLayerTimelinesByLayerId,
+      contains(12),
+    );
+
+    await controller.deleteLayer(layer);
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(fakeEngine.deleteCalls, [const (1, 12)]);
+    expect(state.layers, isEmpty);
+    expect(state.rasterLayerTimelinesByLayerId, isEmpty);
+  });
+
+  test(
+    'createRasterLayerAndEditName after delete starts from native timeline',
+    () async {
+      final oldLayer = _layer(id: 12);
+      final fakeEngine = _TimelineEngineService(layers: [oldLayer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      await controller.refreshActiveCompositionLayers();
+      await controller.deleteLayer(oldLayer);
+
+      await controller.createRasterLayerAndEditName();
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.createRasterLayerCalls, [1]);
+      expect(state.layers.map((layer) => layer.id), [100]);
+      expect(state.rasterLayerTimelinesByLayerId.keys, [100]);
+      expect(
+        state.rasterLayerTimelinesByLayerId[100]!.exposures.single.drawingId,
+        100,
+      );
+      expect(state.rasterLayerTimelinesByLayerId, isNot(contains(12)));
+    },
+  );
+
+  test(
+    'deleteLayer reports refresh parse failure separately from command',
+    () async {
+      final layer = _layer(id: 12);
+      final fakeEngine = _TimelineEngineService(
+        layers: [layer],
+        failTimelineRefresh: true,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      await controller.deleteLayer(layer);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.deleteCalls, [const (1, 12)]);
+      expect(state.errorMessage, contains('Timeline refresh failed'));
+      expect(state.errorMessage, contains('delete layer'));
+      expect(state.errorMessage, isNot(contains('Delete layer failed')));
+    },
+  );
+
+  test('refresh clamps active frame when native duration shrinks', () async {
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      projectSnapshot: _twoCompositionSnapshot(rootDurationFrames: 10),
+    )..activeFrame = 42;
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+
+    await container
+        .read(timelinePanelControllerProvider.notifier)
+        .refreshActiveCompositionLayers();
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.durationFrames, 10);
+    expect(state.activeFrame, 9);
+  });
+
   test(
     'moveLayerToIndex commits one native move using beforeLayerId',
     () async {
@@ -1126,11 +1228,14 @@ List<EngineLayerSnapshot> _normalizeOrders(List<EngineLayerSnapshot> layers) {
   ];
 }
 
-EngineProjectSnapshot _twoCompositionSnapshot({int activeCompositionId = 1}) {
+EngineProjectSnapshot _twoCompositionSnapshot({
+  int activeCompositionId = 1,
+  int rootDurationFrames = 600,
+}) {
   return EngineProjectSnapshot(
     defaultCompositionId: 1,
     activeCompositionId: activeCompositionId,
-    compositions: const [
+    compositions: [
       EngineCompositionSnapshot(
         id: 1,
         name: 'Root Comp',
@@ -1138,13 +1243,13 @@ EngineProjectSnapshot _twoCompositionSnapshot({int activeCompositionId = 1}) {
         height: 1080,
         fpsNumerator: 60,
         fpsDenominator: 1,
-        durationFrames: 600,
+        durationFrames: rootDurationFrames,
         backgroundR: 1.0,
         backgroundG: 1.0,
         backgroundB: 1.0,
         backgroundA: 1.0,
       ),
-      EngineCompositionSnapshot(
+      const EngineCompositionSnapshot(
         id: 2,
         name: 'Nested Comp',
         width: 1280,
