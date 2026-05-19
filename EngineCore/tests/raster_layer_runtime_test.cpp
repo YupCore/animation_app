@@ -49,7 +49,7 @@ RasterRuntimeDocument make_raster_runtime_document(
     EXPECT_NE(AnimationAPP::create_raster_layer(
                   result.document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     composition = AnimationAPP::find_composition_by_id(
         result.document,

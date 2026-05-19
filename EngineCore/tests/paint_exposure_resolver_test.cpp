@@ -152,7 +152,7 @@ TEST(PaintExposureResolverTest, InvalidOverlappingSpansRejected) {
     AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
         document,
         composition->id,
-        AnimationAPP::RasterExposureMode::HoldUntilNext);
+        AnimationAPP::ExposureCreationMode::HoldUntilNext);
     ASSERT_NE(layer, nullptr);
 
     AnimationAPP::RasterLayer& raster =

@@ -14,6 +14,7 @@ class TimelinePanelState {
   rasterLayerTimelinesByLayerId;
   final int inlineRenameLayerId;
   final int inlineRenameRequestId;
+  final bool playbackActive;
   final bool loading;
   final String? errorMessage;
 
@@ -29,6 +30,7 @@ class TimelinePanelState {
     required this.rasterLayerTimelinesByLayerId,
     required this.inlineRenameLayerId,
     required this.inlineRenameRequestId,
+    required this.playbackActive,
     required this.loading,
     required this.errorMessage,
   });
@@ -45,6 +47,7 @@ class TimelinePanelState {
     rasterLayerTimelinesByLayerId: {},
     inlineRenameLayerId: 0,
     inlineRenameRequestId: 0,
+    playbackActive: false,
     loading: false,
     errorMessage: null,
   );
@@ -61,6 +64,7 @@ class TimelinePanelState {
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
     int? inlineRenameLayerId,
     int? inlineRenameRequestId,
+    bool? playbackActive,
     bool? loading,
     String? Function()? errorMessage,
   }) {
@@ -80,6 +84,7 @@ class TimelinePanelState {
       inlineRenameLayerId: inlineRenameLayerId ?? this.inlineRenameLayerId,
       inlineRenameRequestId:
           inlineRenameRequestId ?? this.inlineRenameRequestId,
+      playbackActive: playbackActive ?? this.playbackActive,
       loading: loading ?? this.loading,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );

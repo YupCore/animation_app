@@ -61,7 +61,7 @@ TEST(RendererRasterLayerTest, CreatedRasterLayerResolvesActiveEditableRasterLaye
   ASSERT_NE(AnimationAPP::create_raster_layer(
                 document,
                 composition->id,
-                AnimationAPP::RasterExposureMode::HoldUntilNext),
+                AnimationAPP::ExposureCreationMode::HoldUntilNext),
             nullptr);
 
   AnimationAPP::RasterLayer* raster = AnimationAPP::find_editable_raster_layer(
@@ -98,7 +98,7 @@ TEST(RendererRasterLayerTest, HiddenRasterLayerIsNotEditable) {
   ASSERT_NE(AnimationAPP::create_raster_layer(
                 document,
                 composition->id,
-                AnimationAPP::RasterExposureMode::HoldUntilNext),
+                AnimationAPP::ExposureCreationMode::HoldUntilNext),
             nullptr);
   AnimationAPP::Layer* active_layer =
       AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
@@ -121,7 +121,7 @@ TEST(RendererRasterLayerTest, NonRasterActiveLayerIsNotEditable) {
   ASSERT_NE(AnimationAPP::create_raster_layer(
                 document,
                 composition->id,
-                AnimationAPP::RasterExposureMode::HoldUntilNext),
+                AnimationAPP::ExposureCreationMode::HoldUntilNext),
             nullptr);
   AnimationAPP::Layer* active_layer =
       AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
@@ -146,7 +146,7 @@ TEST(RendererRasterLayerTest, SwitchingActiveLayerReroutesEditableRasterTarget) 
   ASSERT_NE(AnimationAPP::create_raster_layer(
                 document,
                 composition->id,
-                AnimationAPP::RasterExposureMode::HoldUntilNext),
+                AnimationAPP::ExposureCreationMode::HoldUntilNext),
             nullptr);
 
   const std::uint32_t second_layer_id = 2u;
@@ -177,7 +177,7 @@ TEST(RendererRasterLayerTest, ActiveFrameExposureResolvesPayloadId) {
   ASSERT_NE(AnimationAPP::create_raster_layer(
                 document,
                 composition->id,
-                AnimationAPP::RasterExposureMode::HoldUntilNext),
+                AnimationAPP::ExposureCreationMode::HoldUntilNext),
             nullptr);
   AnimationAPP::Layer* layer =
       AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
@@ -218,7 +218,7 @@ TEST(RendererRasterLayerTest, ExplicitBlankExposureIsNotEditable) {
   ASSERT_NE(AnimationAPP::create_raster_layer(
                 document,
                 composition->id,
-                AnimationAPP::RasterExposureMode::HoldUntilNext),
+                AnimationAPP::ExposureCreationMode::HoldUntilNext),
             nullptr);
   AnimationAPP::Layer* layer =
       AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);

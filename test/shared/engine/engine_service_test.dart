@@ -911,7 +911,7 @@ void main() {
     );
     final rasterLayerId = await service.createRasterLayer(
       compositionId: compositionId,
-      exposureMode: EngineRasterExposureMode.exactFrame,
+      creationMode: EngineExposureCreationMode.singleFrame,
     );
     final compositionLayerId = await service.createCompositionLayer(
       compositionId: 1,
@@ -1044,8 +1044,8 @@ void main() {
     expect(payloads['renameComposition']?['name'], 'Comp Two');
     expect(payloads['createRasterLayer']?['compositionId'], 2);
     expect(
-      payloads['createRasterLayer']?['exposureMode'],
-      EngineRasterExposureMode.exactFrame.value,
+      payloads['createRasterLayer']?['creationMode'],
+      EngineExposureCreationMode.singleFrame.value,
     );
     expect(payloads['createRasterLayer']?['sourceCompositionId'], 0);
     expect(payloads['createCompositionLayer']?['compositionId'], 1);

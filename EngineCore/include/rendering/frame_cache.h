@@ -55,6 +55,14 @@ struct FrameCacheConfig {
     std::uint32_t max_megapixels_per_entry = 0u;
 };
 
+struct FrameCacheStats {
+    std::uint64_t hits = 0u;
+    std::uint64_t misses = 0u;
+    std::uint64_t stores = 0u;
+    std::uint64_t invalidations = 0u;
+    std::uint64_t evictions = 0u;
+};
+
 class FrameCache {
 public:
     bool initialize(const FrameCacheConfig& config);
@@ -70,12 +78,16 @@ public:
 
     void beginFrameTick();
 
+    const FrameCacheStats& stats() const { return m_stats; }
+    void resetStats();
+
 private:
     bool ensureTarget(FrameCacheEntry& entry, int width, int height);
 
     FrameCacheConfig m_config;
     std::vector<FrameCacheEntry> m_entries;
     std::uint64_t m_current_tick = 1u;
+    FrameCacheStats m_stats;
     bool m_initialized = false;
 };
 

@@ -25,15 +25,6 @@ enum EngineCommandType {
   final int value;
 }
 
-enum EngineRasterExposureMode {
-  holdUntilNext(0),
-  exactFrame(1),
-  duplicateOnCreate(2);
-
-  const EngineRasterExposureMode(this.value);
-  final int value;
-}
-
 enum EngineOnionSkinSampling {
   byTimelineFrame(0),
   byDistinctDrawing(1);
@@ -324,14 +315,14 @@ class EngineService extends _$EngineService {
 
   Future<int> createRasterLayer({
     required int compositionId,
-    EngineRasterExposureMode exposureMode =
-        EngineRasterExposureMode.holdUntilNext,
+    EngineExposureCreationMode creationMode =
+        EngineExposureCreationMode.holdUntilNext,
   }) async {
     _requireInitialized();
     final result = await _invokeLifecycleResult('createRasterLayer', {
       'compositionId': compositionId,
       'sourceCompositionId': 0,
-      'exposureMode': exposureMode.value,
+      'creationMode': creationMode.value,
     });
     return _readRequiredResponseId(result, 'createRasterLayer', 'layerId');
   }
@@ -344,7 +335,7 @@ class EngineService extends _$EngineService {
     final result = await _invokeLifecycleResult('createCompositionLayer', {
       'compositionId': compositionId,
       'sourceCompositionId': sourceCompositionId,
-      'exposureMode': EngineRasterExposureMode.holdUntilNext.value,
+      'creationMode': EngineExposureCreationMode.holdUntilNext.value,
     });
     return _readRequiredResponseId(result, 'createCompositionLayer', 'layerId');
   }

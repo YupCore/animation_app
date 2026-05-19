@@ -39,6 +39,7 @@ bool FrameCache::initialize(const FrameCacheConfig& config) {
     m_config = config;
     m_entries.resize(config.max_entries);
     m_current_tick = 1u;
+    m_stats = FrameCacheStats{};
     m_initialized = true;
     return true;
 }
@@ -52,6 +53,7 @@ void FrameCache::shutdown() {
     m_entries.clear();
     m_config = FrameCacheConfig{};
     m_current_tick = 1u;
+    m_stats = FrameCacheStats{};
     m_initialized = false;
 }
 
@@ -74,9 +76,11 @@ Framebuffer* FrameCache::find(const FrameCacheKey& key) {
             continue;
         }
         entry.last_use_tick = m_current_tick;
+        ++m_stats.hits;
         return &entry.target;
     }
 
+    ++m_stats.misses;
     return nullptr;
 }
 
@@ -117,6 +121,9 @@ Framebuffer* FrameCache::acquireWriteTarget(
                 selected = &entry;
             }
         }
+        if (selected->valid) {
+            ++m_stats.evictions;
+        }
     }
 
     if (!ensureTarget(*selected, width, height)) {
@@ -150,6 +157,7 @@ void FrameCache::markFilled(const FrameCacheKey& key) {
         }
         entry.valid = true;
         entry.last_use_tick = m_current_tick;
+        ++m_stats.stores;
         return;
     }
 }
@@ -160,6 +168,9 @@ void FrameCache::invalidateComposition(std::uint32_t composition_id) {
     }
     for (FrameCacheEntry& entry : m_entries) {
         if (entry.key.composition_id == composition_id) {
+            if (entry.valid) {
+                ++m_stats.invalidations;
+            }
             entry.valid = false;
         }
     }
@@ -176,6 +187,9 @@ void FrameCache::invalidateAll() {
         return;
     }
     for (FrameCacheEntry& entry : m_entries) {
+        if (entry.valid) {
+            ++m_stats.invalidations;
+        }
         entry.valid = false;
     }
 }
@@ -193,6 +207,10 @@ void FrameCache::beginFrameTick() {
         return;
     }
     ++m_current_tick;
+}
+
+void FrameCache::resetStats() {
+    m_stats = FrameCacheStats{};
 }
 
 bool FrameCache::ensureTarget(FrameCacheEntry& entry, int width, int height) {

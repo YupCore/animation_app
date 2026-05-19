@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -9,8 +11,14 @@ part 'timeline_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
+  Timer? _playbackTimer;
+  bool _playbackTickInFlight = false;
+
   @override
-  TimelinePanelState build() => TimelinePanelState.initial();
+  TimelinePanelState build() {
+    ref.onDispose(_stopPlaybackTimer);
+    return TimelinePanelState.initial();
+  }
 
   Future<void> refreshActiveCompositionLayers() async {
     final engineState = ref.read(engineServiceProvider);
@@ -40,9 +48,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       inlineRenameLayerId: keepCurrentRows ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepCurrentRows ? state.inlineRenameRequestId : 0,
       activeFrame: keepCurrentRows ? state.activeFrame : 0,
+      playbackActive: keepCurrentRows ? state.playbackActive : false,
       loading: true,
       errorMessage: () => null,
     );
+    if (!keepCurrentRows) {
+      _stopPlaybackTimer();
+    }
     try {
       final layerList = await ref
           .read(engineServiceProvider.notifier)
@@ -87,9 +99,15 @@ class TimelinePanelController extends _$TimelinePanelController {
           state.rasterLayerTimelinesByLayerId,
       inlineRenameLayerId: keepInlineRename ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepInlineRename ? state.inlineRenameRequestId : 0,
+      playbackActive: sameComposition ? state.playbackActive : false,
       loading: false,
       errorMessage: () => null,
     );
+    if (state.playbackActive) {
+      _startPlaybackTimer();
+    } else {
+      _stopPlaybackTimer();
+    }
   }
 
   Future<void> createRasterLayerAndEditName() async {
@@ -315,13 +333,44 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> setActiveFrame(int frameIndex) async {
-    final boundedFrame = frameIndex.clamp(0, state.durationFrames - 1).toInt();
-    if (boundedFrame == state.activeFrame) {
+    await _commitActiveFrame(frameIndex);
+  }
+
+  void setPlaybackActive(bool active) {
+    if (active == state.playbackActive) {
       return;
     }
     final compositionId = state.activeCompositionId;
-    if (compositionId == null || compositionId <= 0) {
+    if (active &&
+        (compositionId == null ||
+            compositionId <= 0 ||
+            state.durationFrames <= 1)) {
       return;
+    }
+
+    state = state.copyWith(
+      playbackActive: active,
+      errorMessage: active ? () => null : null,
+    );
+    if (active) {
+      _startPlaybackTimer();
+    } else {
+      _stopPlaybackTimer();
+    }
+  }
+
+  void togglePlayback() {
+    setPlaybackActive(!state.playbackActive);
+  }
+
+  Future<bool> _commitActiveFrame(int frameIndex) async {
+    final boundedFrame = frameIndex.clamp(0, state.durationFrames - 1).toInt();
+    if (boundedFrame == state.activeFrame) {
+      return true;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return false;
     }
     try {
       await ref
@@ -336,8 +385,10 @@ class TimelinePanelController extends _$TimelinePanelController {
           errorMessage: () => null,
         );
       }
+      return true;
     } catch (error) {
       state = state.copyWith(errorMessage: () => error.toString());
+      return false;
     }
   }
 
@@ -431,11 +482,13 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   void clearLayers() {
+    _stopPlaybackTimer();
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.layers.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&
+        !state.playbackActive &&
         !state.loading &&
         state.errorMessage == null) {
       return;
@@ -538,6 +591,56 @@ class TimelinePanelController extends _$TimelinePanelController {
       fpsDenominator: timeline.fpsDenominator,
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
       errorMessage: () => null,
+    );
+  }
+
+  void _startPlaybackTimer() {
+    _playbackTimer?.cancel();
+    _playbackTimer = Timer.periodic(
+      _playbackInterval(),
+      (_) => _advancePlaybackFrame(),
+    );
+  }
+
+  void _stopPlaybackTimer() {
+    _playbackTimer?.cancel();
+    _playbackTimer = null;
+    _playbackTickInFlight = false;
+  }
+
+  Duration _playbackInterval() {
+    final numerator = state.fpsNumerator <= 0 ? 60 : state.fpsNumerator;
+    final denominator = state.fpsDenominator <= 0 ? 1 : state.fpsDenominator;
+    final microseconds =
+        (Duration.microsecondsPerSecond * denominator) ~/ numerator;
+    return Duration(
+      microseconds: microseconds.clamp(1000, Duration.microsecondsPerSecond),
+    );
+  }
+
+  void _advancePlaybackFrame() {
+    if (!state.playbackActive || _playbackTickInFlight) {
+      return;
+    }
+    if (state.activeCompositionId == null || state.durationFrames <= 1) {
+      setPlaybackActive(false);
+      return;
+    }
+
+    final nextFrame = state.activeFrame + 1 >= state.durationFrames
+        ? 0
+        : state.activeFrame + 1;
+    _playbackTickInFlight = true;
+    unawaited(
+      _commitActiveFrame(nextFrame)
+          .then((success) {
+            if (!success) {
+              setPlaybackActive(false);
+            }
+          })
+          .whenComplete(() {
+            _playbackTickInFlight = false;
+          }),
     );
   }
 }

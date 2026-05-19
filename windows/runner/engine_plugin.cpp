@@ -429,9 +429,9 @@ static bool ParseLayerCreateParams(
           error) ||
       !ReadRequiredUint32AllowZero(
           map,
-          "exposureMode",
+          "creationMode",
           context,
-          &params.exposure_mode,
+          &params.creation_mode,
           error)) {
     return false;
   }

@@ -355,9 +355,9 @@ EngineStatus ValidateLayerCreateParams(
         SetLastError(prefix + ": composition_id must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (params->exposure_mode >
-        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE)) {
-        SetLastError(prefix + ": unsupported exposure_mode");
+    if (params->creation_mode >
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE)) {
+        SetLastError(prefix + ": unsupported creation_mode");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
@@ -409,18 +409,6 @@ EngineStatus ValidatePaintLayerExposureOptionsParams(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     return ENGINE_STATUS_OK;
-}
-
-AnimationAPP::RasterExposureMode ToRasterExposureMode(std::uint32_t mode) {
-    switch (mode) {
-        case ENGINE_RASTER_EXPOSURE_EXACT_FRAME:
-            return AnimationAPP::RasterExposureMode::ExactFrame;
-        case ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE:
-            return AnimationAPP::RasterExposureMode::DuplicateOnCreate;
-        case ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT:
-        default:
-            return AnimationAPP::RasterExposureMode::HoldUntilNext;
-    }
 }
 
 AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode) {
@@ -1190,7 +1178,7 @@ EngineStatus engine_create_raster_layer(
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer->createRasterLayer(
             params->composition_id,
-            ToRasterExposureMode(params->exposure_mode),
+            ToExposureCreationMode(params->creation_mode),
             out_layer_id)) {
         SetLastError("engine_create_raster_layer: renderer failed to create raster layer");
         return ENGINE_STATUS_ENGINE_FAILURE;

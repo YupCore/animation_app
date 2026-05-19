@@ -152,12 +152,6 @@ enum class OnionSkinSampling : std::uint8_t {
   ByDistinctDrawing = 1u,
 };
 
-enum class RasterExposureMode : std::uint8_t {
-  HoldUntilNext = 0u,
-  ExactFrame = 1u,
-  DuplicateOnCreate = 2u,
-};
-
 struct RasterLayer {
   friend zpp::serializer::access;
 

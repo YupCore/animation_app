@@ -127,6 +127,114 @@ bool write_file_bytes(
     return static_cast<bool>(output);
 }
 
+bool read_u32_le(
+    const std::vector<std::uint8_t>& bytes,
+    std::size_t offset,
+    std::uint32_t* out_value) {
+    if (!out_value || offset > bytes.size() || bytes.size() - offset < 4u) {
+        return false;
+    }
+    *out_value =
+        static_cast<std::uint32_t>(bytes[offset + 0u]) |
+        (static_cast<std::uint32_t>(bytes[offset + 1u]) << 8u) |
+        (static_cast<std::uint32_t>(bytes[offset + 2u]) << 16u) |
+        (static_cast<std::uint32_t>(bytes[offset + 3u]) << 24u);
+    return true;
+}
+
+void write_u32_le(
+    std::vector<std::uint8_t>* out_bytes,
+    std::uint32_t value) {
+    out_bytes->push_back(static_cast<std::uint8_t>(value & 0xFFu));
+    out_bytes->push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+    out_bytes->push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+    out_bytes->push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+}
+
+bool decode_project_document_chunk(
+    const std::vector<std::uint8_t>& bytes,
+    AnimationAPP::ProjectDocument* out_document,
+    std::uint32_t* out_magic,
+    std::uint32_t* out_version,
+    std::uint32_t* out_document_size,
+    std::uint32_t* out_raster_count) {
+    if (!out_document || !out_magic || !out_version ||
+        !out_document_size || !out_raster_count || bytes.size() < 16u) {
+        return false;
+    }
+    if (!read_u32_le(bytes, 0u, out_magic) ||
+        !read_u32_le(bytes, 4u, out_version) ||
+        !read_u32_le(bytes, 8u, out_document_size) ||
+        !read_u32_le(bytes, 12u, out_raster_count)) {
+        return false;
+    }
+    if (bytes.size() < 16u + static_cast<std::size_t>(*out_document_size)) {
+        return false;
+    }
+
+    try {
+        const auto* archive_bytes =
+            reinterpret_cast<const unsigned char*>(bytes.data() + 16u);
+        zpp::serializer::memory_view_input_archive archive(
+            archive_bytes,
+            static_cast<std::size_t>(*out_document_size));
+        archive(*out_document);
+        return archive.offset() == *out_document_size;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool rewrite_project_document_chunk(
+    const std::vector<std::uint8_t>& original_bytes,
+    std::uint32_t magic,
+    std::uint32_t version,
+    std::uint32_t original_document_size,
+    std::uint32_t raster_count,
+    const AnimationAPP::ProjectDocument& document,
+    std::vector<std::uint8_t>* out_bytes) {
+    if (!out_bytes ||
+        original_bytes.size() <
+            16u + static_cast<std::size_t>(original_document_size)) {
+        return false;
+    }
+
+    std::vector<unsigned char> archive_bytes;
+    try {
+        zpp::serializer::memory_output_archive archive(archive_bytes);
+        archive(document);
+    } catch (...) {
+        return false;
+    }
+    if (archive_bytes.empty() ||
+        archive_bytes.size() >
+            static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)())) {
+        return false;
+    }
+
+    out_bytes->clear();
+    out_bytes->reserve(
+        16u +
+        archive_bytes.size() +
+        (original_bytes.size() -
+         (16u + static_cast<std::size_t>(original_document_size))));
+    write_u32_le(out_bytes, magic);
+    write_u32_le(out_bytes, version);
+    write_u32_le(
+        out_bytes,
+        static_cast<std::uint32_t>(archive_bytes.size()));
+    write_u32_le(out_bytes, raster_count);
+    out_bytes->insert(
+        out_bytes->end(),
+        archive_bytes.begin(),
+        archive_bytes.end());
+    out_bytes->insert(
+        out_bytes->end(),
+        original_bytes.begin() + 16u + static_cast<std::size_t>(original_document_size),
+        original_bytes.end());
+    return true;
+}
+
 AnimationAPP::ImageRgba8 make_test_image(int width, int height) {
     AnimationAPP::ImageRgba8 image;
     image.width = width;
@@ -157,7 +265,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   source_document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
@@ -280,7 +388,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesLinkedAndBlankExposureDrawings) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldLinkedAndBlankExposureDrawings) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -289,7 +397,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesLinkedAndBlankExposureDrawings) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   source_document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
@@ -299,21 +407,30 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesLinkedAndBlankExposureDrawings) {
     AnimationAPP::RasterLayer canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.width = 8u;
     canonical.height = 6u;
+    canonical.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
+    canonical.fixed_exposure_length = 3u;
+    canonical.post_behavior = AnimationAPP::PrePostBehavior::Loop;
     canonical.exposures.clear();
-    canonical.exposures.push_back({0, 1, 0u});
-    canonical.exposures.push_back({1, 1, 1u});
-    canonical.exposures.push_back({2, 1, 1u});
-    canonical.exposures.push_back({3, 1, AnimationAPP::kInvalidDrawingId});
+    canonical.exposures.push_back({0, 2, 0u});
+    canonical.exposures.push_back({2, 2, 1u});
+    canonical.exposures.push_back({4, 2, 1u});
+    canonical.exposures.push_back({6, 2, AnimationAPP::kInvalidDrawingId});
     composition->raster_layers[layer->raster_layer_index] = canonical;
 
     composition->width = 8u;
     composition->height = 6u;
-    composition->duration_frames = 4u;
+    composition->duration_frames = 8u;
+    composition->active_frame.frame_index = 4;
+    composition->onion_skin.enabled = true;
+    composition->onion_skin.previous_count = 2u;
+    composition->onion_skin.next_count = 1u;
+    composition->onion_skin.sampling =
+        AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
     layer->frame_range.start_frame = 0;
-    layer->frame_range.end_frame_exclusive = 4;
+    layer->frame_range.end_frame_exclusive = 8;
     source_document.settings.width = 8u;
     source_document.settings.height = 6u;
-    source_document.settings.duration_frames = 4u;
+    source_document.settings.duration_frames = 8u;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;
@@ -354,6 +471,43 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesLinkedAndBlankExposureDrawings) {
     EXPECT_EQ(restored_payload0->pixels, payload0.pixels);
     EXPECT_EQ(restored_payload1->pixels, payload1.pixels);
 
+    const AnimationAPP::Composition* loaded_composition =
+        AnimationAPP::find_composition_by_id(loaded_document, composition->id);
+    ASSERT_NE(loaded_composition, nullptr);
+    EXPECT_EQ(loaded_composition->active_frame.frame_index, 4);
+    EXPECT_TRUE(loaded_composition->onion_skin.enabled);
+    EXPECT_EQ(loaded_composition->onion_skin.previous_count, 2u);
+    EXPECT_EQ(loaded_composition->onion_skin.next_count, 1u);
+    EXPECT_EQ(
+        loaded_composition->onion_skin.sampling,
+        AnimationAPP::OnionSkinSampling::ByDistinctDrawing);
+
+    const AnimationAPP::RasterLayer* loaded_raster =
+        AnimationAPP::find_raster_layer_by_layer_id(
+            *loaded_composition,
+            layer->id);
+    ASSERT_NE(loaded_raster, nullptr);
+    EXPECT_EQ(
+        loaded_raster->creation_mode,
+        AnimationAPP::ExposureCreationMode::FixedExposure);
+    EXPECT_EQ(loaded_raster->fixed_exposure_length, 3u);
+    EXPECT_EQ(loaded_raster->post_behavior, AnimationAPP::PrePostBehavior::Loop);
+    ASSERT_EQ(loaded_raster->exposures.size(), 4u);
+    EXPECT_EQ(loaded_raster->exposures[0].start, 0);
+    EXPECT_EQ(loaded_raster->exposures[0].length, 2);
+    EXPECT_EQ(loaded_raster->exposures[0].drawing_id, 0u);
+    EXPECT_EQ(loaded_raster->exposures[1].start, 2);
+    EXPECT_EQ(loaded_raster->exposures[1].length, 2);
+    EXPECT_EQ(loaded_raster->exposures[1].drawing_id, 1u);
+    EXPECT_EQ(loaded_raster->exposures[2].start, 4);
+    EXPECT_EQ(loaded_raster->exposures[2].length, 2);
+    EXPECT_EQ(loaded_raster->exposures[2].drawing_id, 1u);
+    EXPECT_EQ(loaded_raster->exposures[3].start, 6);
+    EXPECT_EQ(loaded_raster->exposures[3].length, 2);
+    EXPECT_EQ(
+        loaded_raster->exposures[3].drawing_id,
+        AnimationAPP::kInvalidDrawingId);
+
     std::error_code ec;
     std::filesystem::remove(file_path, ec);
 }
@@ -367,7 +521,7 @@ TEST(ProjectIoTest, SaveRejectsOrphanRasterLayerMetadata) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   source_document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
@@ -431,7 +585,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   source_document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
@@ -440,6 +594,8 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 4u;
     raster.height = 4u;
+    raster.exposures.clear();
+    raster.exposures.push_back({0, 6, 0u});
     composition->width = raster.width;
     composition->height = raster.height;
     source_document.settings.width = raster.width;
@@ -476,6 +632,107 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     std::filesystem::remove(file_path, ec);
 }
 
+TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document, source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  composition->id,
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
+              nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition, composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    AnimationAPP::RasterLayer& raster =
+        composition->raster_layers[layer->raster_layer_index];
+    raster.width = 4u;
+    raster.height = 4u;
+    raster.exposures.clear();
+    raster.exposures.push_back({0, 6, 0u});
+    composition->width = raster.width;
+    composition->height = raster.height;
+    composition->duration_frames = 6u;
+    layer->frame_range.end_frame_exclusive = 6;
+    source_document.settings.width = raster.width;
+    source_document.settings.height = raster.height;
+    source_document.settings.duration_frames = 6u;
+
+    SourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    source_context.payload_images.push_back(
+        {raster.exposures.front().drawing_id, make_test_image(4, 4)});
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_rgba8 = read_single_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_corrupt_overlap");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    const std::vector<std::uint8_t> bytes = read_file_bytes(file_path);
+    ASSERT_GE(bytes.size(), 16u);
+
+    AnimationAPP::ProjectDocument corrupt_document;
+    std::uint32_t magic = 0u;
+    std::uint32_t version = 0u;
+    std::uint32_t document_size = 0u;
+    std::uint32_t raster_count = 0u;
+    ASSERT_TRUE(decode_project_document_chunk(
+        bytes,
+        &corrupt_document,
+        &magic,
+        &version,
+        &document_size,
+        &raster_count));
+
+    AnimationAPP::Composition* corrupt_composition =
+        AnimationAPP::find_composition_by_id(
+            corrupt_document,
+            composition->id);
+    ASSERT_NE(corrupt_composition, nullptr);
+    AnimationAPP::RasterLayer* corrupt_raster =
+        AnimationAPP::find_raster_layer_by_layer_id(
+            *corrupt_composition,
+            layer->id);
+    ASSERT_NE(corrupt_raster, nullptr);
+    corrupt_raster->exposures.clear();
+    corrupt_raster->exposures.push_back({0, 4, 0u});
+    corrupt_raster->exposures.push_back({3, 2, 0u});
+
+    std::vector<std::uint8_t> corrupt_bytes;
+    ASSERT_TRUE(rewrite_project_document_chunk(
+        bytes,
+        magic,
+        version,
+        document_size,
+        raster_count,
+        corrupt_document,
+        &corrupt_bytes));
+    ASSERT_TRUE(write_file_bytes(file_path, corrupt_bytes));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    EXPECT_FALSE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
 TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLayer) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
@@ -485,7 +742,7 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   source_document,
                   root->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* raster_layer = AnimationAPP::find_layer_by_id(
         *root, root->active_layer_id);

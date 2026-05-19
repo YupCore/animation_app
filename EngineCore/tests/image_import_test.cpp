@@ -148,7 +148,7 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     std::uint32_t raster_layer_id = 0u;
     ASSERT_TRUE(renderer.createRasterLayer(
         1u,
-        AnimationAPP::RasterExposureMode::HoldUntilNext,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
         &raster_layer_id));
     ASSERT_NE(raster_layer_id, 0u);
 
@@ -223,7 +223,7 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     std::uint32_t raster_layer_id = 0u;
     ASSERT_TRUE(renderer.createRasterLayer(
         1u,
-        AnimationAPP::RasterExposureMode::HoldUntilNext,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
         &raster_layer_id));
     ASSERT_NE(raster_layer_id, 0u);
 

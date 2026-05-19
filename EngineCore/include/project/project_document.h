@@ -104,7 +104,7 @@ bool move_layer(
 Layer* create_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,
-    RasterExposureMode exposure_mode);
+    ExposureCreationMode creation_mode);
 Layer* create_composition_layer(
     ProjectDocument& document,
     std::uint32_t parent_composition_id,

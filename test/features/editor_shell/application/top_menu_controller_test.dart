@@ -9,6 +9,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -436,8 +437,8 @@ class _FakeEngineService extends EngineService {
   @override
   Future<int> createRasterLayer({
     required int compositionId,
-    EngineRasterExposureMode exposureMode =
-        EngineRasterExposureMode.holdUntilNext,
+    EngineExposureCreationMode creationMode =
+        EngineExposureCreationMode.holdUntilNext,
   }) async {
     createdRasterLayerCompositionIds.add(compositionId);
     final layerId = _nextLayerId++;

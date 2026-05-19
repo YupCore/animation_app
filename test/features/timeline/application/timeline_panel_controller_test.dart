@@ -215,6 +215,47 @@ void main() {
     expect(state.errorMessage, contains('scrub rejected'));
   });
 
+  test('playback ticks active frame and wraps at duration', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    addTearDown(container.dispose);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 599,
+        durationFrames: 600,
+        fpsNumerator: 10,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+
+    var state = container.read(timelinePanelControllerProvider);
+    expect(state.playbackActive, isTrue);
+    expect(state.activeFrame, 0);
+    expect(fakeEngine.activeFrameCalls, [const (1, 0)]);
+
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+
+    state = container.read(timelinePanelControllerProvider);
+    expect(state.activeFrame, 1);
+    expect(fakeEngine.activeFrameCalls, [const (1, 0), const (1, 1)]);
+
+    controller.setPlaybackActive(false);
+  });
+
   test(
     'active frame commands call native command for selected raster layer',
     () async {
@@ -885,8 +926,8 @@ class _TimelineEngineService extends EngineService {
   @override
   Future<int> createRasterLayer({
     required int compositionId,
-    EngineRasterExposureMode exposureMode =
-        EngineRasterExposureMode.holdUntilNext,
+    EngineExposureCreationMode creationMode =
+        EngineExposureCreationMode.holdUntilNext,
   }) async {
     createRasterLayerCalls.add(compositionId);
     final layerId = nextLayerId++;

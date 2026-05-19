@@ -95,8 +95,8 @@ TEST(EngineProjectCreateTest, LayerCreateDefaultsProvideVersionedStructContract)
     EXPECT_EQ(params.composition_id, 0u);
     EXPECT_EQ(params.source_composition_id, 0u);
     EXPECT_EQ(
-        params.exposure_mode,
-        static_cast<uint32_t>(ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT));
+        params.creation_mode,
+        static_cast<uint32_t>(ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT));
     EXPECT_EQ(params.reserved0, 0u);
     EXPECT_EQ(params.reserved1, 0u);
     EXPECT_EQ(params.reserved2, 0u);

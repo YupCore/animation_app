@@ -67,17 +67,6 @@ bool drawing_id_exists(
   return false;
 }
 
-ExposureCreationMode creation_mode_from_legacy(RasterExposureMode mode) {
-  switch (mode) {
-    case RasterExposureMode::ExactFrame:
-      return ExposureCreationMode::SingleFrame;
-    case RasterExposureMode::HoldUntilNext:
-    case RasterExposureMode::DuplicateOnCreate:
-    default:
-      return ExposureCreationMode::HoldUntilNext;
-  }
-}
-
 FrameIndex span_end_exclusive(const ExposureSpan& span) {
   return span.start + span.length;
 }
@@ -859,7 +848,7 @@ bool move_layer(
 Layer* create_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,
-    RasterExposureMode exposure_mode) {
+    ExposureCreationMode creation_mode) {
   Composition* composition = find_composition_by_id(document, composition_id);
   if (!composition || composition->width == 0u || composition->height == 0u) {
     return nullptr;
@@ -868,7 +857,7 @@ Layer* create_raster_layer(
   const std::uint32_t layer_id = next_layer_id(*composition);
   Layer layer;
   layer.id = layer_id;
-  layer.name = "Raster " + std::to_string(layer_id);
+  layer.name = "Paint " + std::to_string(layer_id);
   layer.kind = LayerKind::Raster;
   layer.visible = true;
   layer.opacity = 1.0f;
@@ -889,7 +878,7 @@ Layer* create_raster_layer(
   raster_layer.layer_id = layer_id;
   raster_layer.width = composition->width;
   raster_layer.height = composition->height;
-  raster_layer.creation_mode = creation_mode_from_legacy(exposure_mode);
+  raster_layer.creation_mode = creation_mode;
   raster_layer.fixed_exposure_length = 2u;
   raster_layer.pre_behavior = PrePostBehavior::None;
   raster_layer.post_behavior = PrePostBehavior::None;

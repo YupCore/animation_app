@@ -69,6 +69,9 @@ TEST_F(FrameCacheGlFixture, ExactKeyHitReturnsCachedTarget) {
     AnimationAPP::Framebuffer* hit = cache.find(key);
     ASSERT_NE(hit, nullptr);
     EXPECT_EQ(hit->getID(), write_id);
+    EXPECT_EQ(cache.stats().hits, 1u);
+    EXPECT_EQ(cache.stats().misses, 0u);
+    EXPECT_EQ(cache.stats().stores, 1u);
 }
 
 TEST_F(FrameCacheGlFixture, FrameIndexMismatchCausesMiss) {
@@ -146,6 +149,21 @@ TEST_F(FrameCacheGlFixture, OnionSkinRevisionMismatchCausesMiss) {
     EXPECT_EQ(cache.find(mismatch), nullptr);
 }
 
+TEST_F(FrameCacheGlFixture, SettingsRevisionMismatchCausesMiss) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key);
+
+    AnimationAPP::FrameCacheKey mismatch = key;
+    mismatch.settings_revision = 41u;
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(mismatch), nullptr);
+}
+
 TEST_F(FrameCacheGlFixture, BoundedCapacityEvictsLeastRecentlyUsed) {
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize({2u, 8u}));
@@ -173,6 +191,7 @@ TEST_F(FrameCacheGlFixture, BoundedCapacityEvictsLeastRecentlyUsed) {
     EXPECT_NE(cache.find(key1), nullptr);
     EXPECT_EQ(cache.find(key2), nullptr);
     EXPECT_NE(cache.find(key3), nullptr);
+    EXPECT_EQ(cache.stats().evictions, 1u);
 }
 
 TEST_F(FrameCacheGlFixture, InvalidateCompositionClearsOnlyMatchingEntries) {
@@ -192,6 +211,34 @@ TEST_F(FrameCacheGlFixture, InvalidateCompositionClearsOnlyMatchingEntries) {
     cache.invalidateComposition(1u);
     EXPECT_EQ(cache.find(key_a), nullptr);
     EXPECT_NE(cache.find(key_b), nullptr);
+    EXPECT_EQ(cache.stats().invalidations, 1u);
+}
+
+TEST_F(FrameCacheGlFixture, StatsCanBeReset) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key);
+    cache.beginFrameTick();
+    EXPECT_NE(cache.find(key), nullptr);
+    cache.invalidateAll();
+
+    EXPECT_GT(cache.stats().hits, 0u);
+    EXPECT_GT(cache.stats().misses, 0u);
+    EXPECT_GT(cache.stats().stores, 0u);
+    EXPECT_GT(cache.stats().invalidations, 0u);
+
+    cache.resetStats();
+
+    EXPECT_EQ(cache.stats().hits, 0u);
+    EXPECT_EQ(cache.stats().misses, 0u);
+    EXPECT_EQ(cache.stats().stores, 0u);
+    EXPECT_EQ(cache.stats().invalidations, 0u);
+    EXPECT_EQ(cache.stats().evictions, 0u);
 }
 
 } // namespace

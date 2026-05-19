@@ -258,7 +258,7 @@ TEST(EngineProjectDocumentTest, SingleFrameCreationAllocatesSpanAtEditFrame) {
   AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
-      AnimationAPP::RasterExposureMode::HoldUntilNext);
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster = composition->raster_layers[0];
   raster.exposures.clear();
@@ -287,7 +287,7 @@ TEST(EngineProjectDocumentTest, PaintOnBlankSpanUsesCreationModeAndSplitsBlank) 
   AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
-      AnimationAPP::RasterExposureMode::HoldUntilNext);
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
       composition->raster_layers[layer->raster_layer_index];
@@ -327,7 +327,7 @@ TEST(EngineProjectDocumentTest, FrameCommandsMutateExposureSpans) {
   AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
-      AnimationAPP::RasterExposureMode::HoldUntilNext);
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
       composition->raster_layers[layer->raster_layer_index];
@@ -454,7 +454,7 @@ TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {
   AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
-      AnimationAPP::RasterExposureMode::HoldUntilNext);
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
 

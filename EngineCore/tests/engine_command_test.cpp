@@ -372,8 +372,8 @@ TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation)
     EngineLayerCreateParams raster_layer_params =
         engine_layer_create_params_defaults_v1();
     raster_layer_params.composition_id = detached_composition_id;
-    raster_layer_params.exposure_mode =
-        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT);
+    raster_layer_params.creation_mode =
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT);
 
     std::uint32_t raster_layer_id = 0u;
     ASSERT_EQ(
@@ -499,8 +499,8 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
     EngineLayerCreateParams raster_layer_params =
         engine_layer_create_params_defaults_v1();
     raster_layer_params.composition_id = detached_composition_id;
-    raster_layer_params.exposure_mode =
-        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_EXACT_FRAME);
+    raster_layer_params.creation_mode =
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SINGLE_FRAME);
 
     std::uint32_t raster_layer_id = 0u;
     ASSERT_EQ(
@@ -567,8 +567,8 @@ TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
     EngineLayerCreateParams raster_layer_params =
         engine_layer_create_params_defaults_v1();
     raster_layer_params.composition_id = 1u;
-    raster_layer_params.exposure_mode =
-        static_cast<std::uint32_t>(ENGINE_RASTER_EXPOSURE_EXACT_FRAME);
+    raster_layer_params.creation_mode =
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SINGLE_FRAME);
 
     std::uint32_t raster_layer_id = 0u;
     ASSERT_EQ(
@@ -1353,7 +1353,7 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(layers[0].layer_id, raster_layer_id);
     EXPECT_EQ(layers[0].kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_RASTER));
     EXPECT_EQ(layers[0].visible, 1u);
-    EXPECT_STREQ(layers[0].name, "Raster 1");
+    EXPECT_STREQ(layers[0].name, "Paint 1");
     EXPECT_EQ(layers[1].layer_id, composition_layer_id);
     EXPECT_EQ(layers[1].kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_COMPOSITION));
     EXPECT_EQ(layers[1].source_composition_id, source_composition_id);

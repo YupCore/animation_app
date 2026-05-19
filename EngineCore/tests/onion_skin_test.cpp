@@ -17,7 +17,7 @@ TEST(OnionSkinTest, FindRasterExposureReturnsContainingSpan) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
@@ -53,7 +53,7 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
@@ -93,7 +93,7 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   document,
                   composition->id,
-                  AnimationAPP::RasterExposureMode::HoldUntilNext),
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);

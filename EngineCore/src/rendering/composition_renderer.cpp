@@ -630,8 +630,31 @@ bool CompositionRenderer::renderWithCache(
 
     Framebuffer* cached = cache->find(key);
     if (cached) {
+        if (render_debug_enabled()) {
+            const FrameCacheStats& stats = cache->stats();
+            ENGINE_LOG(
+                "[render.debug] CompositionRenderer::renderWithCache hit comp=%u frame=%lld hits=%llu misses=%llu stores=%llu invalidations=%llu",
+                key.composition_id,
+                static_cast<long long>(key.frame_index),
+                static_cast<unsigned long long>(stats.hits),
+                static_cast<unsigned long long>(stats.misses),
+                static_cast<unsigned long long>(stats.stores),
+                static_cast<unsigned long long>(stats.invalidations));
+        }
         m_current_output = cached;
         return true;
+    }
+
+    if (render_debug_enabled()) {
+        const FrameCacheStats& stats = cache->stats();
+        ENGINE_LOG(
+            "[render.debug] CompositionRenderer::renderWithCache miss comp=%u frame=%lld hits=%llu misses=%llu stores=%llu invalidations=%llu",
+            key.composition_id,
+            static_cast<long long>(key.frame_index),
+            static_cast<unsigned long long>(stats.hits),
+            static_cast<unsigned long long>(stats.misses),
+            static_cast<unsigned long long>(stats.stores),
+            static_cast<unsigned long long>(stats.invalidations));
     }
 
     Framebuffer* write_target = cache->acquireWriteTarget(

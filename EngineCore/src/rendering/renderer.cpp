@@ -1181,7 +1181,7 @@ namespace AnimationAPP
 
     bool Renderer::createRasterLayer(
         std::uint32_t composition_id,
-        RasterExposureMode exposure_mode,
+        ExposureCreationMode creation_mode,
         std::uint32_t* out_layer_id)
     {
         if (!m_hasActiveProject || !out_layer_id) {
@@ -1190,7 +1190,7 @@ namespace AnimationAPP
         Layer* layer = AnimationAPP::create_raster_layer(
             m_projectDocument,
             composition_id,
-            exposure_mode);
+            creation_mode);
         if (!layer) {
             return false;
         }

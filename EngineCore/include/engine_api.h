@@ -132,12 +132,6 @@ typedef enum {
 } EngineLayerKind;
 
 typedef enum {
-    ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT = 0,
-    ENGINE_RASTER_EXPOSURE_EXACT_FRAME = 1,
-    ENGINE_RASTER_EXPOSURE_DUPLICATE_ON_CREATE = 2,
-} EngineRasterExposureMode;
-
-typedef enum {
     ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT = 0,
     ENGINE_EXPOSURE_CREATION_SINGLE_FRAME = 1,
     ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE = 2,
@@ -367,7 +361,7 @@ typedef struct {
     uint32_t version;
     uint32_t composition_id;
     uint32_t source_composition_id;
-    uint32_t exposure_mode; // EngineRasterExposureMode for raster layers.
+    uint32_t creation_mode; // EngineExposureCreationMode for raster layers.
     uint32_t reserved0;
     uint64_t reserved1;
     uint64_t reserved2;
@@ -379,7 +373,7 @@ static inline EngineLayerCreateParams engine_layer_create_params_defaults_v1(voi
     params.version = ENGINE_LAYER_CREATE_PARAMS_VERSION_1;
     params.composition_id = 0u;
     params.source_composition_id = 0u;
-    params.exposure_mode = (uint32_t)ENGINE_RASTER_EXPOSURE_HOLD_UNTIL_NEXT;
+    params.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
     params.reserved0 = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;

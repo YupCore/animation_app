@@ -103,7 +103,7 @@ public:
     bool setDefaultComposition(std::uint32_t composition_id);
     bool createRasterLayer(
         std::uint32_t composition_id,
-        RasterExposureMode exposure_mode,
+        ExposureCreationMode creation_mode,
         std::uint32_t* out_layer_id);
     bool createCompositionLayer(
         std::uint32_t parent_composition_id,

@@ -751,8 +751,8 @@ class _HarnessEngineService extends EngineService {
   @override
   Future<int> createRasterLayer({
     required int compositionId,
-    EngineRasterExposureMode exposureMode =
-        EngineRasterExposureMode.holdUntilNext,
+    EngineExposureCreationMode creationMode =
+        EngineExposureCreationMode.holdUntilNext,
   }) async {
     createRasterLayerCalls?.add(
       EngineCreateRasterLayerCall(compositionId: compositionId),

@@ -6,6 +6,7 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
@@ -371,6 +372,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
           state.activeLayerId,
           state.layers,
           state.rasterLayerTimelinesByLayerId,
+          state.playbackActive,
         ),
       ),
     );
@@ -393,6 +395,14 @@ class _TimelineCommandStrip extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              _PlaybackButton(
+                key: const ValueKey('timeline-playback-toggle'),
+                active: state.$4,
+                onTap: () => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .togglePlayback(),
+              ),
+              const SizedBox(width: 6),
               _CommandButton(
                 key: const ValueKey('timeline-command-create-blank'),
                 label: 'Blank',
@@ -518,6 +528,48 @@ class _TimelineCommandStrip extends ConsumerWidget {
                 ),
               ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaybackButton extends StatelessWidget {
+  const _PlaybackButton({required this.active, required this.onTap, super.key});
+
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return AppTooltip(
+      message: active ? 'Pause playback' : 'Play timeline',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 24,
+          height: 20,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active
+                ? Color.lerp(
+                    colors.editorControlSurfaceRaised,
+                    colors.primary,
+                    0.5,
+                  )!
+                : colors.editorControlSurfaceRaised,
+            border: Border.all(
+              color: active ? colors.primary : colors.editorControlBorder,
+            ),
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: Icon(
+            active ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            size: 14,
+            color: colors.foreground,
           ),
         ),
       ),
