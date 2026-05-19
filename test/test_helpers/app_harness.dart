@@ -22,6 +22,7 @@ Override readyEngineServiceOverride({
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
   List<EngineSetActiveFrameCall>? activeFrameCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
@@ -50,6 +51,7 @@ Override readyEngineServiceOverride({
       renameLayerCalls: renameLayerCalls,
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
+      layerFrameRangeCalls: layerFrameRangeCalls,
       activeFrameCalls: activeFrameCalls,
       frameCommandCalls: frameCommandCalls,
       exposureOptionsCalls: exposureOptionsCalls,
@@ -150,6 +152,20 @@ class EngineMoveLayerCall {
   final int compositionId;
   final int layerId;
   final int beforeLayerId;
+}
+
+class EngineSetLayerFrameRangeCall {
+  const EngineSetLayerFrameRangeCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.startFrame,
+    required this.endFrameExclusive,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int startFrame;
+  final int endFrameExclusive;
 }
 
 class EngineSetActiveFrameCall {
@@ -282,6 +298,7 @@ Future<void> pumpAnimationApp(
   List<EngineRenameLayerCall>? renameLayerCalls,
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
+  List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
   List<EngineSetActiveFrameCall>? activeFrameCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
@@ -312,6 +329,7 @@ Future<void> pumpAnimationApp(
               renameLayerCalls: renameLayerCalls,
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
+              layerFrameRangeCalls: layerFrameRangeCalls,
               activeFrameCalls: activeFrameCalls,
               frameCommandCalls: frameCommandCalls,
               exposureOptionsCalls: exposureOptionsCalls,
@@ -352,6 +370,7 @@ class _HarnessEngineService extends EngineService {
     required this.renameLayerCalls,
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
+    required this.layerFrameRangeCalls,
     required this.activeFrameCalls,
     required this.frameCommandCalls,
     required this.exposureOptionsCalls,
@@ -386,6 +405,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineRenameLayerCall>? renameLayerCalls;
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
+  final List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls;
   final List<EngineSetActiveFrameCall>? activeFrameCalls;
   final List<EngineFrameCommandCall>? frameCommandCalls;
   final List<EngineExposureOptionsCall>? exposureOptionsCalls;
@@ -948,6 +968,14 @@ class _HarnessEngineService extends EngineService {
     required int startFrame,
     required int endFrameExclusive,
   }) async {
+    layerFrameRangeCalls?.add(
+      EngineSetLayerFrameRangeCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        startFrame: startFrame,
+        endFrameExclusive: endFrameExclusive,
+      ),
+    );
     timelineLayers = [
       for (final layer in timelineLayers)
         if (layer.id == layerId)

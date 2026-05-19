@@ -246,7 +246,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> deleteLayer(EngineLayerSnapshot layer) async {
-    final compositionId = _activeCompositionIdForLayer(layer);
+    final compositionId = state.activeCompositionId;
     if (compositionId == null) {
       return;
     }
@@ -347,6 +347,33 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   Future<void> setActiveFrame(int frameIndex) async {
     await _commitActiveFrame(frameIndex);
+  }
+
+  void setPixelsPerFrame(double pixelsPerFrame) {
+    final next = pixelsPerFrame
+        .clamp(
+          TimelinePanelState.minPixelsPerFrame,
+          TimelinePanelState.maxPixelsPerFrame,
+        )
+        .toDouble();
+    if ((next - state.pixelsPerFrame).abs() < 0.001) {
+      return;
+    }
+    state = state.copyWith(pixelsPerFrame: next);
+  }
+
+  void zoomTimelineBy(double factor) {
+    if (factor <= 0) {
+      return;
+    }
+    setPixelsPerFrame(state.pixelsPerFrame * factor);
+  }
+
+  void fitTimelineToWidth(double visibleWidth) {
+    if (visibleWidth <= 0 || state.durationFrames <= 0) {
+      return;
+    }
+    setPixelsPerFrame(visibleWidth / state.durationFrames);
   }
 
   void setPlaybackActive(bool active) {
@@ -522,13 +549,28 @@ class TimelinePanelController extends _$TimelinePanelController {
     required int startFrame,
     required int endFrameExclusive,
   }) async {
-    final compositionId = state.activeCompositionId;
     final layerId = state.activeLayerId;
-    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
-      return;
-    }
     final activeLayer = state.layers.where((layer) => layer.id == layerId);
     if (activeLayer.isEmpty) {
+      return;
+    }
+    return setLayerFrameRange(
+      activeLayer.first,
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
+    );
+  }
+
+  Future<void> setLayerFrameRange(
+    EngineLayerSnapshot layer, {
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    if (!state.layers.any((entry) => entry.id == layer.id)) {
       return;
     }
 
@@ -536,7 +578,6 @@ class TimelinePanelController extends _$TimelinePanelController {
     final boundedEnd = endFrameExclusive
         .clamp(boundedStart + 1, state.durationFrames)
         .toInt();
-    final layer = activeLayer.first;
     if (layer.startFrame == boundedStart &&
         layer.endFrameExclusive == boundedEnd) {
       return;
@@ -547,7 +588,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           .read(engineServiceProvider.notifier)
           .setLayerFrameRange(
             compositionId: compositionId,
-            layerId: layerId,
+            layerId: layer.id,
             startFrame: boundedStart,
             endFrameExclusive: boundedEnd,
           );

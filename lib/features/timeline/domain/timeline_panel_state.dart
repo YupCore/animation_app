@@ -2,6 +2,10 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
 class TimelinePanelState {
+  static const double minPixelsPerFrame = 4;
+  static const double maxPixelsPerFrame = 48;
+  static const double defaultPixelsPerFrame = 12;
+
   final int? activeCompositionId;
   final int activeLayerId;
   final int activeFrame;
@@ -45,7 +49,7 @@ class TimelinePanelState {
     fpsNumerator: 60,
     fpsDenominator: 1,
     onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
-    pixelsPerFrame: 12,
+    pixelsPerFrame: defaultPixelsPerFrame,
     layers: [],
     rasterLayerTimelinesByLayerId: {},
     inlineRenameLayerId: 0,

@@ -77,11 +77,22 @@ void main() {
       ],
     );
 
-    final rangeBar =
-        tester.widget(find.byKey(const ValueKey('timeline-layer-range-21')))
-            as dynamic;
-    expect(rangeBar.left, 144);
-    expect(rangeBar.width, 288);
+    final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+    final scrubSurface = find.byKey(const ValueKey('timeline-scrub-surface'));
+    expect(
+      tester.getTopLeft(rangeBar).dx - tester.getTopLeft(scrubSurface).dx,
+      144,
+    );
+    expect(tester.getSize(rangeBar).width, 288);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timeline-layer-range-popover-21')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-range-popover-21')),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
     expect(
       find.byKey(const ValueKey('timeline-layer-range-in-21')),
       findsOneWidget,
@@ -200,6 +211,63 @@ void main() {
     expect(calls.single.frameIndex, 7);
   });
 
+  testWidgets(
+    'timeline zoom changes range width and frame grid labels extend',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      );
+
+      final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+      final before = tester.getSize(rangeBar).width;
+
+      expect(find.byKey(const ValueKey('timeline-frame-grid')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('timeline-ruler-label-11')),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('timeline-zoom-in')),
+      );
+      await tester.tap(find.byKey(const ValueKey('timeline-zoom-in')));
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(rangeBar).width, greaterThan(before));
+    },
+  );
+
+  testWidgets('dragging layer range handles commits resized duration', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetLayerFrameRangeCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21', startFrame: 12, endFrameExclusive: 36),
+      ],
+      layerFrameRangeCalls: calls,
+    );
+
+    final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+    final endHandle = find.byKey(const ValueKey('timeline-layer-range-end-21'));
+    expect(endHandle, findsOneWidget);
+    expect(
+      tester.getCenter(endHandle).dx,
+      closeTo(tester.getTopRight(rangeBar).dx - 6.5, 0.1),
+    );
+    await tester.drag(endHandle, const Offset(24, 0));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.layerId, 21);
+    expect(calls.single.startFrame, 12);
+    expect(calls.single.endFrameExclusive, 38);
+  });
+
   testWidgets('timeline command strip sends selected raster command', (
     WidgetTester tester,
   ) async {
@@ -211,6 +279,9 @@ void main() {
       frameCommandCalls: calls,
     );
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timeline-command-create-blank')),
+    );
     await tester.tap(
       find.byKey(const ValueKey('timeline-command-create-blank')),
     );
@@ -220,11 +291,10 @@ void main() {
     expect(calls.single.command, 'createBlankFrame');
     expect(calls.single.layerId, 21);
     expect(find.text('Cel'), findsOneWidget);
-    expect(find.text('New Empty'), findsOneWidget);
+    expect(find.text('New Blank'), findsOneWidget);
     expect(find.text('Duplicate'), findsOneWidget);
-    expect(find.text('Extend'), findsOneWidget);
-    expect(find.text('Clear Cel'), findsOneWidget);
-    expect(find.text('Blank'), findsNothing);
+    expect(find.text('Extend Exposure'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
     expect(find.text('Dup'), findsNothing);
     expect(find.text('Hold+'), findsNothing);
   });
@@ -241,15 +311,18 @@ void main() {
     );
 
     await tester.ensureVisible(
-      find.byKey(const ValueKey('timeline-creation-one')),
+      find.byKey(const ValueKey('timeline-exposure-popover')),
     );
+    await tester.tap(find.byKey(const ValueKey('timeline-exposure-popover')));
+    await tester.pump(const Duration(milliseconds: 250));
+
     await tester.tap(find.byKey(const ValueKey('timeline-creation-one')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls, hasLength(1));
     expect(calls.single.layerId, 21);
     expect(calls.single.creationMode.name, 'singleFrame');
-    expect(find.text('On Paint'), findsOneWidget);
+    expect(find.text('New Drawing Behavior'), findsOneWidget);
     expect(find.text('Hold Until Next'), findsOneWidget);
     expect(find.text('One Frame'), findsOneWidget);
     expect(find.text('Fixed N'), findsOneWidget);
@@ -261,13 +334,13 @@ void main() {
       find.byKey(const ValueKey('timeline-fixed-exposure-length-input')),
       '6',
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls.last.fixedExposureLength, 6);
 
     await tester.ensureVisible(find.byKey(const ValueKey('timeline-pre-hold')));
     await tester.tap(find.byKey(const ValueKey('timeline-pre-hold')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls.last.preBehavior, EnginePrePostBehavior.hold);
     expect(find.text('Before Start'), findsOneWidget);
@@ -289,15 +362,17 @@ void main() {
       find.byKey(const ValueKey('timeline-onion-toggle')),
     );
     await tester.tap(find.byKey(const ValueKey('timeline-onion-toggle')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls, hasLength(1));
     expect(calls.single.compositionId, 1);
     expect(calls.single.enabled, isTrue);
     expect(find.text('Onion'), findsWidgets);
 
+    await tester.tap(find.byKey(const ValueKey('timeline-onion-popover')));
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.byKey(const ValueKey('timeline-onion-sampling')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls.last.sampling, EngineOnionSkinSampling.byTimelineFrame);
   });
@@ -430,6 +505,27 @@ void main() {
     await tester.drag(resizeHandle, const Offset(-500, 0));
     await tester.pump();
     expect(tester.getSize(nameCell).width, greaterThanOrEqualTo(72));
+  });
+
+  testWidgets('dragging timeline split resize changes track-name width', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final trackNames = find.byType(TrackNamesPanel);
+    final before = tester.getSize(trackNames).width;
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-track-split-resize')),
+      const Offset(42, 0),
+    );
+    await tester.pump();
+
+    expect(tester.getSize(trackNames).width, greaterThan(before));
   });
 
   testWidgets('row selection calls native setActiveLayer', (

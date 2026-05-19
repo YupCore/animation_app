@@ -24,6 +24,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
   late final ScrollController _tracksVerticalController;
   late final ScrollController _timelineHorizontalController;
   bool _syncingVerticalScroll = false;
+  double _trackNamesWidth = AppDims.timelineTrackNamesWidth;
 
   @override
   void initState() {
@@ -53,10 +54,20 @@ class _TimelinePanelState extends State<TimelinePanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: AppDims.timelineTrackNamesWidth,
+              width: _trackNamesWidth,
               child: TrackNamesPanel(
                 verticalScrollController: _trackNamesVerticalController,
               ),
+            ),
+            _TimelineSplitResizeHandle(
+              onDragDelta: (delta) {
+                setState(() {
+                  _trackNamesWidth = (_trackNamesWidth + delta).clamp(
+                    180.0,
+                    520.0,
+                  );
+                });
+              },
             ),
             Expanded(
               child: TimelineArea(
@@ -67,7 +78,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
           ],
         ),
         const _TimelineRowsBootstrap(),
-        const _TimelineErrorBanner(),
+        _TimelineErrorBanner(leftOffset: _trackNamesWidth),
       ],
     );
   }
@@ -107,8 +118,39 @@ class _TimelinePanelState extends State<TimelinePanel> {
   }
 }
 
+class _TimelineSplitResizeHandle extends StatelessWidget {
+  const _TimelineSplitResizeHandle({required this.onDragDelta});
+
+  final ValueChanged<double> onDragDelta;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        key: const ValueKey('timeline-track-split-resize'),
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (details) => onDragDelta(details.delta.dx),
+        child: SizedBox(
+          width: 7,
+          child: Center(
+            child: SizedBox(
+              width: 1,
+              height: double.infinity,
+              child: ColoredBox(color: colors.border.withValues(alpha: 0.75)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _TimelineErrorBanner extends ConsumerWidget {
-  const _TimelineErrorBanner();
+  const _TimelineErrorBanner({required this.leftOffset});
+
+  final double leftOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -121,7 +163,7 @@ class _TimelineErrorBanner extends ConsumerWidget {
     final colors = ColorScheme.of(context);
     return Positioned(
       key: const ValueKey('timeline-error-banner'),
-      left: AppDims.timelineTrackNamesWidth + AppDims.gapLg,
+      left: leftOffset + AppDims.gapLg,
       right: AppDims.gapLg,
       top: AppDims.gapLg,
       child: DecoratedBox(

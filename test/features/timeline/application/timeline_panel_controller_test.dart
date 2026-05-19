@@ -215,6 +215,33 @@ void main() {
     expect(state.errorMessage, contains('scrub rejected'));
   });
 
+  test('timeline scale controls clamp and fit duration', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+    );
+
+    controller.setPixelsPerFrame(100);
+    expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 48);
+
+    controller.zoomTimelineBy(0.01);
+    expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 4);
+
+    controller.fitTimelineToWidth(1200);
+    expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 4);
+
+    controller.fitTimelineToWidth(12000);
+    expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 20);
+  });
+
   test('playback ticks active frame and wraps at duration', () async {
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
