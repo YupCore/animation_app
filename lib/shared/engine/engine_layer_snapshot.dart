@@ -28,6 +28,8 @@ class EngineLayerSnapshot {
     required this.locked,
     required this.fxCount,
     required this.sourceCompositionId,
+    this.startFrame = 0,
+    this.endFrameExclusive = 600,
   });
 
   final int compositionId;
@@ -39,6 +41,14 @@ class EngineLayerSnapshot {
   final bool locked;
   final int fxCount;
   final int sourceCompositionId;
+  final int startFrame;
+  final int endFrameExclusive;
+
+  int get durationFrames => endFrameExclusive - startFrame;
+
+  bool containsFrame(int frameIndex) {
+    return frameIndex >= startFrame && frameIndex < endFrameExclusive;
+  }
 
   factory EngineLayerSnapshot.fromMethodChannelMap(Map<dynamic, dynamic> map) {
     final compositionId = map['compositionId'];
@@ -50,6 +60,8 @@ class EngineLayerSnapshot {
     final locked = map['locked'];
     final fxCount = map['fxCount'];
     final sourceCompositionId = map['sourceCompositionId'];
+    final startFrame = map['startFrame'];
+    final endFrameExclusive = map['endFrameExclusive'];
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('layer compositionId must be > 0');
     }
@@ -77,6 +89,14 @@ class EngineLayerSnapshot {
     if (sourceCompositionId is! int || sourceCompositionId < 0) {
       throw const FormatException('layer sourceCompositionId must be >= 0');
     }
+    if (startFrame is! int || startFrame < 0) {
+      throw const FormatException('layer startFrame must be >= 0');
+    }
+    if (endFrameExclusive is! int || endFrameExclusive <= startFrame) {
+      throw const FormatException(
+        'layer endFrameExclusive must be > startFrame',
+      );
+    }
 
     return EngineLayerSnapshot(
       compositionId: compositionId,
@@ -88,6 +108,8 @@ class EngineLayerSnapshot {
       locked: locked,
       fxCount: fxCount,
       sourceCompositionId: sourceCompositionId,
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
     );
   }
 
@@ -102,7 +124,9 @@ class EngineLayerSnapshot {
         other.visible == visible &&
         other.locked == locked &&
         other.fxCount == fxCount &&
-        other.sourceCompositionId == sourceCompositionId;
+        other.sourceCompositionId == sourceCompositionId &&
+        other.startFrame == startFrame &&
+        other.endFrameExclusive == endFrameExclusive;
   }
 
   @override
@@ -116,6 +140,8 @@ class EngineLayerSnapshot {
     locked,
     fxCount,
     sourceCompositionId,
+    startFrame,
+    endFrameExclusive,
   );
 }
 

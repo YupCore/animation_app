@@ -831,6 +831,8 @@ class _HarnessEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
+        startFrame: 0,
+        endFrameExclusive: _compositionDurationFrames(compositionId),
       ),
     ];
     activeLayerId = layerId;
@@ -861,6 +863,8 @@ class _HarnessEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: sourceCompositionId,
+        startFrame: 0,
+        endFrameExclusive: _compositionDurationFrames(compositionId),
       ),
     ];
     activeLayerId = layerId;
@@ -938,8 +942,43 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setLayerFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.id == layerId)
+          _copyLayer(
+            layer,
+            startFrame: startFrame,
+            endFrameExclusive: endFrameExclusive,
+          )
+        else
+          layer,
+    ];
+    if (activeFrame < startFrame || activeFrame >= endFrameExclusive) {
+      activeFrame = activeFrame
+          .clamp(startFrame, endFrameExclusive - 1)
+          .toInt();
+    }
+  }
+
+  @override
   void postPointerUnawaited(EnginePointerEvent event) {
     pointerEvents?.add(event);
+  }
+
+  int _compositionDurationFrames(int compositionId) {
+    final snapshot = projectSnapshotOverride ?? defaultHarnessProjectSnapshot();
+    return snapshot.compositions
+        .firstWhere(
+          (composition) => composition.id == compositionId,
+          orElse: () => snapshot.compositions.first,
+        )
+        .durationFrames;
   }
 }
 
@@ -948,6 +987,8 @@ EngineLayerSnapshot _copyLayer(
   bool? visible,
   String? name,
   int? order,
+  int? startFrame,
+  int? endFrameExclusive,
 }) {
   return EngineLayerSnapshot(
     compositionId: layer.compositionId,
@@ -959,6 +1000,8 @@ EngineLayerSnapshot _copyLayer(
     locked: layer.locked,
     fxCount: layer.fxCount,
     sourceCompositionId: layer.sourceCompositionId,
+    startFrame: startFrame ?? layer.startFrame,
+    endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
   );
 }
 

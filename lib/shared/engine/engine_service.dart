@@ -535,6 +535,21 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> setLayerFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerFrameRange', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'startFrame': startFrame,
+      'endFrameExclusive': endFrameExclusive,
+    });
+  }
+
   Future<void> deleteLayer({
     required int compositionId,
     required int layerId,

@@ -275,6 +275,23 @@ void main() {
     expect(pointerEvents, isEmpty);
   });
 
+  testWidgets('active raster layer outside frame range blocks brush input', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(
+      pointerEvents: pointerEvents,
+      startFrame: 5,
+      endFrameExclusive: 12,
+    );
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    await _strokeViewport(tester);
+
+    expect(pointerEvents, isEmpty);
+  });
+
   testWidgets('hiding active layer mid-stroke posts cancel once', (
     WidgetTester tester,
   ) async {
@@ -415,13 +432,21 @@ Future<void> _strokeViewport(WidgetTester tester) async {
 ProviderContainer _viewportInputContainer({
   required List<EnginePointerEvent> pointerEvents,
   bool visible = true,
+  int startFrame = 0,
+  int endFrameExclusive = 600,
 }) {
+  final layer = _layer(
+    id: 10,
+    visible: visible,
+    startFrame: startFrame,
+    endFrameExclusive: endFrameExclusive,
+  );
   final container = ProviderContainer.test(
     overrides: [
       readyEngineServiceOverride(
         initialized: true,
         pointerEvents: pointerEvents,
-        timelineLayers: [_layer(id: 10, visible: visible)],
+        timelineLayers: [layer],
         projectSnapshot: _twoCompositionSnapshot(),
       ),
     ],
@@ -436,7 +461,7 @@ ProviderContainer _viewportInputContainer({
         EngineCompositionLayerList(
           compositionId: 1,
           activeLayerId: 10,
-          layers: [_layer(id: 10, visible: visible)],
+          layers: [layer],
         ),
       );
   return container;
@@ -447,6 +472,8 @@ EngineLayerSnapshot _layer({
   int compositionId = 1,
   bool visible = true,
   EngineLayerKind kind = EngineLayerKind.raster,
+  int startFrame = 0,
+  int endFrameExclusive = 600,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
@@ -458,6 +485,8 @@ EngineLayerSnapshot _layer({
     locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
+    startFrame: startFrame,
+    endFrameExclusive: endFrameExclusive,
   );
 }
 

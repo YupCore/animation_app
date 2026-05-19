@@ -360,12 +360,14 @@ class _TimelineTrackRow extends ConsumerWidget {
     final celLabels = rasterTimeline == null
         ? const <int, String>{}
         : _celLabelsFor(rasterTimeline.exposures);
+    final layerStart = layer.startFrame.clamp(0, durationFrames - 1).toInt();
+    final layerEnd = layer.endFrameExclusive
+        .clamp(layerStart + 1, durationFrames)
+        .toInt();
     return Container(
       key: ValueKey('timeline-track-row-${layer.id}'),
       height: AppDims.timelineTrackRowHeight,
-      color: active
-          ? Color.lerp(colors.trackItem, colors.primary, 0.18)
-          : colors.trackItem.withValues(alpha: 0.72),
+      color: colors.trackItem.withValues(alpha: active ? 0.86 : 0.54),
       child: Stack(
         children: [
           for (var frame = 0; frame <= durationFrames; frame += 12)
@@ -376,21 +378,58 @@ class _TimelineTrackRow extends ConsumerWidget {
               width: 1,
               child: ColoredBox(color: colors.border.withValues(alpha: 0.35)),
             ),
-          if (rasterTimeline != null)
-            for (final exposure in rasterTimeline.exposures)
-              _ExposureBlock(
-                key: ValueKey(
-                  'timeline-exposure-${layer.id}-${exposure.start}',
+          Positioned(
+            key: ValueKey('timeline-layer-range-${layer.id}'),
+            left: layerStart * pixelsPerFrame,
+            top: 1,
+            width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
+              3.0,
+              24000.0,
+            ),
+            height: AppDims.timelineTrackRowHeight - 2,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: active
+                    ? Color.lerp(colors.trackItem, colors.primary, 0.26)
+                    : colors.trackItem.withValues(alpha: 0.92),
+                border: Border.all(
+                  color: active
+                      ? colors.primary.withValues(alpha: 0.55)
+                      : colors.border.withValues(alpha: 0.62),
                 ),
-                exposure: exposure,
-                celLabel: celLabels[exposure.drawingId],
-                pixelsPerFrame: pixelsPerFrame,
-              )
-          else
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              ),
+            ),
+          ),
+          if (rasterTimeline != null) ...[
+            for (final exposure in rasterTimeline.exposures)
+              if (_clippedExposureLength(exposure, layerStart, layerEnd) > 0)
+                _ExposureBlock(
+                  key: ValueKey(
+                    'timeline-exposure-${layer.id}-${exposure.start}',
+                  ),
+                  exposure: exposure,
+                  celLabel: celLabels[exposure.drawingId],
+                  pixelsPerFrame: pixelsPerFrame,
+                  visualStart: _clippedExposureStart(
+                    exposure,
+                    layerStart,
+                    layerEnd,
+                  ),
+                  visualLength: _clippedExposureLength(
+                    exposure,
+                    layerStart,
+                    layerEnd,
+                  ),
+                ),
+          ] else
             Positioned(
-              left: 0,
-              right: 0,
+              left: layerStart * pixelsPerFrame,
               top: 3,
+              width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
+                3.0,
+                24000.0,
+              ),
               height: AppDims.timelineTrackRowHeight - 6,
               child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
             ),
@@ -405,12 +444,16 @@ class _ExposureBlock extends StatelessWidget {
     required this.exposure,
     required this.celLabel,
     required this.pixelsPerFrame,
+    required this.visualStart,
+    required this.visualLength,
     super.key,
   });
 
   final EngineExposureSpanSnapshot exposure;
   final String? celLabel;
   final double pixelsPerFrame;
+  final int visualStart;
+  final int visualLength;
 
   @override
   Widget build(BuildContext context) {
@@ -419,9 +462,9 @@ class _ExposureBlock extends StatelessWidget {
         ? colors.timeline.withValues(alpha: 0.55)
         : Color.lerp(colors.primary, colors.foreground, 0.28)!;
     return Positioned(
-      left: exposure.start * pixelsPerFrame,
+      left: visualStart * pixelsPerFrame,
       top: 2,
-      width: (exposure.length * pixelsPerFrame).clamp(3.0, 20000.0),
+      width: (visualLength * pixelsPerFrame).clamp(3.0, 20000.0),
       height: AppDims.timelineTrackRowHeight - 4,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -433,7 +476,7 @@ class _ExposureBlock extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(AppDims.radiusSm),
         ),
-        child: exposure.length >= 4 && !exposure.isBlank
+        child: visualLength >= 4 && !exposure.isBlank
             ? Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
@@ -445,6 +488,26 @@ class _ExposureBlock extends StatelessWidget {
       ),
     );
   }
+}
+
+int _clippedExposureStart(
+  EngineExposureSpanSnapshot exposure,
+  int layerStart,
+  int layerEnd,
+) {
+  return exposure.start.clamp(layerStart, layerEnd).toInt();
+}
+
+int _clippedExposureLength(
+  EngineExposureSpanSnapshot exposure,
+  int layerStart,
+  int layerEnd,
+) {
+  final start = _clippedExposureStart(exposure, layerStart, layerEnd);
+  final end = (exposure.start + exposure.length)
+      .clamp(layerStart, layerEnd)
+      .toInt();
+  return end - start;
 }
 
 Map<int, String> _celLabelsFor(List<EngineExposureSpanSnapshot> exposures) {
@@ -482,15 +545,19 @@ class _TimelineCommandStrip extends ConsumerWidget {
           state.activeFrame,
           state.fpsNumerator,
           state.fpsDenominator,
+          state.durationFrames,
         ),
       ),
     );
     final activeLayer = state.$2.where((layer) => layer.id == state.$1);
     final rasterTimeline = state.$3[state.$1];
+    final layer = activeLayer.isEmpty ? null : activeLayer.first;
+    final frameInLayer = layer?.containsFrame(state.$6) ?? false;
     final enabled =
-        activeLayer.isNotEmpty &&
-        activeLayer.first.kind == EngineLayerKind.raster &&
+        layer != null &&
+        layer.kind == EngineLayerKind.raster &&
         rasterTimeline != null;
+    final celEnabled = enabled && frameInLayer;
     return DecoratedBox(
       key: const ValueKey('timeline-command-strip'),
       decoration: BoxDecoration(
@@ -529,7 +596,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
                     key: const ValueKey('timeline-command-create-blank'),
                     label: 'New Empty',
                     icon: Icons.add_rounded,
-                    enabled: enabled,
+                    enabled: celEnabled,
                     onTap: () => ref
                         .read(timelinePanelControllerProvider.notifier)
                         .createBlankFrameAtActiveFrame(),
@@ -538,7 +605,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
                     key: const ValueKey('timeline-command-duplicate'),
                     label: 'Duplicate',
                     icon: Icons.content_copy_rounded,
-                    enabled: enabled,
+                    enabled: celEnabled,
                     onTap: () => ref
                         .read(timelinePanelControllerProvider.notifier)
                         .duplicateDrawingAtActiveFrame(),
@@ -547,7 +614,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
                     key: const ValueKey('timeline-command-linked'),
                     label: 'Link',
                     icon: Icons.link_rounded,
-                    enabled: enabled,
+                    enabled: celEnabled,
                     onTap: () => ref
                         .read(timelinePanelControllerProvider.notifier)
                         .duplicateLinkedDrawingAtActiveFrame(),
@@ -556,7 +623,7 @@ class _TimelineCommandStrip extends ConsumerWidget {
                     key: const ValueKey('timeline-command-hold'),
                     label: 'Extend',
                     icon: Icons.keyboard_tab_rounded,
-                    enabled: enabled,
+                    enabled: celEnabled,
                     onTap: () => ref
                         .read(timelinePanelControllerProvider.notifier)
                         .insertHoldFrameAtActiveFrame(),
@@ -565,13 +632,24 @@ class _TimelineCommandStrip extends ConsumerWidget {
                     key: const ValueKey('timeline-command-clear'),
                     label: 'Clear Cel',
                     icon: Icons.delete_outline,
-                    enabled: enabled,
+                    enabled: celEnabled,
                     onTap: () => ref
                         .read(timelinePanelControllerProvider.notifier)
                         .clearExposureAtActiveFrame(),
                   ),
                 ],
               ),
+              if (layer != null)
+                _TimelineCommandGroup(
+                  label: 'Layer',
+                  children: [
+                    _LayerRangeControls(
+                      layer: layer,
+                      durationFrames: state.$9,
+                      enabled: true,
+                    ),
+                  ],
+                ),
               if (rasterTimeline != null) ...[
                 _TimelineCommandGroup(
                   label: 'On Paint',
@@ -922,6 +1000,190 @@ class _FixedExposureLengthControlState
           .read(timelinePanelControllerProvider.notifier)
           .setFixedExposureLength(next),
     );
+  }
+}
+
+class _LayerRangeControls extends StatelessWidget {
+  const _LayerRangeControls({
+    required this.layer,
+    required this.durationFrames,
+    required this.enabled,
+  });
+
+  final EngineLayerSnapshot layer;
+  final int durationFrames;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final inFrame = layer.startFrame + 1;
+    final outFrame = layer.endFrameExclusive;
+    final length = layer.durationFrames;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _LayerRangeField(
+          key: ValueKey('timeline-layer-range-in-${layer.id}'),
+          label: 'In',
+          value: inFrame,
+          enabled: enabled,
+          onCommit: (value) {
+            final nextStart = (value - 1).clamp(0, durationFrames - 1).toInt();
+            final nextEnd = (nextStart + length).clamp(
+              nextStart + 1,
+              durationFrames,
+            );
+            return _setRange(context, nextStart, nextEnd.toInt());
+          },
+        ),
+        _LayerRangeField(
+          key: ValueKey('timeline-layer-range-out-${layer.id}'),
+          label: 'Out',
+          value: outFrame,
+          enabled: enabled,
+          onCommit: (value) {
+            final nextEnd = value
+                .clamp(layer.startFrame + 1, durationFrames)
+                .toInt();
+            return _setRange(context, layer.startFrame, nextEnd);
+          },
+        ),
+        _LayerRangeField(
+          key: ValueKey('timeline-layer-range-len-${layer.id}'),
+          label: 'Len',
+          value: length,
+          enabled: enabled,
+          onCommit: (value) {
+            final nextLength = value
+                .clamp(1, durationFrames - layer.startFrame)
+                .toInt();
+            return _setRange(
+              context,
+              layer.startFrame,
+              layer.startFrame + nextLength,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _setRange(
+    BuildContext context,
+    int startFrame,
+    int endFrameExclusive,
+  ) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    return container
+        .read(timelinePanelControllerProvider.notifier)
+        .setActiveLayerFrameRange(
+          startFrame: startFrame,
+          endFrameExclusive: endFrameExclusive,
+        );
+  }
+}
+
+class _LayerRangeField extends StatefulWidget {
+  const _LayerRangeField({
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.onCommit,
+    super.key,
+  });
+
+  final String label;
+  final int value;
+  final bool enabled;
+  final Future<void> Function(int value) onCommit;
+
+  @override
+  State<_LayerRangeField> createState() => _LayerRangeFieldState();
+}
+
+class _LayerRangeFieldState extends State<_LayerRangeField> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+  bool _committing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value.toString());
+    _focusNode = FocusNode(debugLabel: 'timeline_${widget.label}_field');
+  }
+
+  @override
+  void didUpdateWidget(covariant _LayerRangeField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus &&
+        widget.value != oldWidget.value &&
+        _controller.text != widget.value.toString()) {
+      _controller.text = widget.value.toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Text(widget.label).xSmall.muted,
+          ),
+          SizedBox(
+            width: 34,
+            height: 20,
+            child: Focus(
+              focusNode: _focusNode,
+              onFocusChange: (focused) {
+                if (!focused) {
+                  unawaited(_commit());
+                }
+              },
+              child: TextField(
+                controller: _controller,
+                enabled: widget.enabled,
+                filled: true,
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+                style: TextStyle(color: colors.foreground, fontSize: 10),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onSubmitted: (_) => unawaited(_commit()),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _commit() async {
+    if (_committing) {
+      return;
+    }
+    final parsed = int.tryParse(_controller.text);
+    if (parsed == null) {
+      _controller.text = widget.value.toString();
+      return;
+    }
+    if (parsed == widget.value) {
+      return;
+    }
+    _committing = true;
+    await widget.onCommit(parsed);
+    _committing = false;
   }
 }
 

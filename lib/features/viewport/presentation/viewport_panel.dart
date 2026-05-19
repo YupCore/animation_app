@@ -388,7 +388,8 @@ bool _activeLayerAcceptsInputForTimelineState(
     }
     return layer.visible &&
         !layer.locked &&
-        layer.kind == EngineLayerKind.raster;
+        layer.kind == EngineLayerKind.raster &&
+        layer.containsFrame(state.activeFrame);
   }
   return false;
 }

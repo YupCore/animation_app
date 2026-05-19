@@ -66,6 +66,36 @@ void main() {
     );
   });
 
+  testWidgets('timeline surfaces finite layer range controls and bar', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21', startFrame: 12, endFrameExclusive: 36),
+      ],
+    );
+
+    final rangeBar =
+        tester.widget(find.byKey(const ValueKey('timeline-layer-range-21')))
+            as dynamic;
+    expect(rangeBar.left, 144);
+    expect(rangeBar.width, 288);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-range-in-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-range-out-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-range-len-21')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('linked drawings share cel labels without raw drawing ids', (
     WidgetTester tester,
   ) async {
@@ -959,6 +989,8 @@ EngineLayerSnapshot _layer({
   int order = 0,
   EngineLayerKind kind = EngineLayerKind.raster,
   int sourceCompositionId = 0,
+  int startFrame = 0,
+  int endFrameExclusive = 600,
 }) {
   return EngineLayerSnapshot(
     compositionId: 1,
@@ -970,5 +1002,7 @@ EngineLayerSnapshot _layer({
     locked: false,
     fxCount: 0,
     sourceCompositionId: sourceCompositionId,
+    startFrame: startFrame,
+    endFrameExclusive: endFrameExclusive,
   );
 }

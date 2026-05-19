@@ -297,6 +297,64 @@ void main() {
     },
   );
 
+  test('active frame command is disabled outside active layer range', () async {
+    final layer = _layer(id: 12, startFrame: 2, endFrameExclusive: 6);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.clearExposureAtActiveFrame();
+
+    expect(fakeEngine.frameCommandCalls, isEmpty);
+    expect(fakeEngine.timelineQueries, isEmpty);
+  });
+
+  test(
+    'setActiveLayerFrameRange updates native, refreshes truth, and clamps frame',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 24);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+      await controller.setActiveFrame(10);
+
+      await controller.setActiveLayerFrameRange(
+        startFrame: 2,
+        endFrameExclusive: 6,
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 2, 6)]);
+      expect(fakeEngine.activeFrameCalls, [const (1, 10), const (1, 5)]);
+      expect(fakeEngine.layerQueries, [1]);
+      expect(fakeEngine.timelineQueries, [1]);
+      expect(state.layers.single.startFrame, 2);
+      expect(state.layers.single.endFrameExclusive, 6);
+      expect(state.activeFrame, 5);
+      expect(state.errorMessage, isNull);
+    },
+  );
+
   test('active frame command reports native failure without refresh', () async {
     final layer = _layer(id: 12);
     final fakeEngine = _TimelineEngineService(
@@ -812,6 +870,8 @@ EngineLayerSnapshot _layer({
   required int id,
   bool visible = true,
   int order = 0,
+  int startFrame = 0,
+  int endFrameExclusive = 600,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
@@ -823,6 +883,8 @@ EngineLayerSnapshot _layer({
     locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
+    startFrame: startFrame,
+    endFrameExclusive: endFrameExclusive,
   );
 }
 
@@ -831,6 +893,8 @@ EngineLayerSnapshot _copyLayer(
   bool? visible,
   String? name,
   int? order,
+  int? startFrame,
+  int? endFrameExclusive,
 }) {
   return EngineLayerSnapshot(
     compositionId: layer.compositionId,
@@ -842,6 +906,8 @@ EngineLayerSnapshot _copyLayer(
     locked: layer.locked,
     fxCount: layer.fxCount,
     sourceCompositionId: layer.sourceCompositionId,
+    startFrame: startFrame ?? layer.startFrame,
+    endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
   );
 }
 
@@ -875,6 +941,10 @@ class _TimelineEngineService extends EngineService {
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
+  final List<
+    (int compositionId, int layerId, int startFrame, int endFrameExclusive)
+  >
+  layerFrameRangeCalls = [];
   final List<int> createRasterLayerCalls = [];
   final List<(int compositionId, int sourceCompositionId)>
   createCompositionLayerCalls = [];
@@ -1113,6 +1183,32 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
+  Future<void> setLayerFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    layerFrameRangeCalls.add((
+      compositionId,
+      layerId,
+      startFrame,
+      endFrameExclusive,
+    ));
+    layers = [
+      for (final layer in layers)
+        if (layer.id == layerId)
+          _copyLayer(
+            layer,
+            startFrame: startFrame,
+            endFrameExclusive: endFrameExclusive,
+          )
+        else
+          layer,
+    ];
+  }
+
+  @override
   Future<int> createRasterLayer({
     required int compositionId,
     EngineExposureCreationMode creationMode =
@@ -1132,6 +1228,11 @@ class _TimelineEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
+        startFrame: 0,
+        endFrameExclusive: (projectSnapshot ?? _twoCompositionSnapshot())
+            .compositions
+            .firstWhere((composition) => composition.id == compositionId)
+            .durationFrames,
       ),
     ];
     activeLayerId = layerId;
@@ -1160,6 +1261,11 @@ class _TimelineEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: sourceCompositionId,
+        startFrame: 0,
+        endFrameExclusive: (projectSnapshot ?? _twoCompositionSnapshot())
+            .compositions
+            .firstWhere((composition) => composition.id == compositionId)
+            .durationFrames,
       ),
     ];
     activeLayerId = layerId;

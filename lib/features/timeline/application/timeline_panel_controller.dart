@@ -518,6 +518,60 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  Future<void> setActiveLayerFrameRange({
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    final layerId = state.activeLayerId;
+    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
+      return;
+    }
+    final activeLayer = state.layers.where((layer) => layer.id == layerId);
+    if (activeLayer.isEmpty) {
+      return;
+    }
+
+    final boundedStart = startFrame.clamp(0, state.durationFrames - 1).toInt();
+    final boundedEnd = endFrameExclusive
+        .clamp(boundedStart + 1, state.durationFrames)
+        .toInt();
+    final layer = activeLayer.first;
+    if (layer.startFrame == boundedStart &&
+        layer.endFrameExclusive == boundedEnd) {
+      return;
+    }
+
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerFrameRange(
+            compositionId: compositionId,
+            layerId: layerId,
+            startFrame: boundedStart,
+            endFrameExclusive: boundedEnd,
+          );
+      if (state.activeFrame < boundedStart || state.activeFrame >= boundedEnd) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .setActiveFrame(
+              compositionId: compositionId,
+              frameIndex: state.activeFrame
+                  .clamp(boundedStart, boundedEnd - 1)
+                  .toInt(),
+            );
+      }
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Layer range command failed: $error',
+      );
+      return;
+    }
+
+    await _refreshLayersAndTimelineAfter('layer range command', compositionId);
+  }
+
   void clearLayers() {
     _stopPlaybackTimer();
     if (state.activeCompositionId == null &&
@@ -558,6 +612,9 @@ class TimelinePanelController extends _$TimelinePanelController {
     final activeLayer = state.layers.where((layer) => layer.id == layerId);
     if (activeLayer.isEmpty ||
         activeLayer.first.kind != EngineLayerKind.raster) {
+      return;
+    }
+    if (!activeLayer.first.containsFrame(state.activeFrame)) {
       return;
     }
 

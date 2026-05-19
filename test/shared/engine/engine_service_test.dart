@@ -877,6 +877,8 @@ void main() {
                   'locked': false,
                   'fxCount': 0,
                   'sourceCompositionId': 0,
+                  'startFrame': 3,
+                  'endFrameExclusive': 48,
                 },
               ],
             },
@@ -935,6 +937,7 @@ void main() {
           };
         case 'renameLayer':
         case 'setLayerVisible':
+        case 'setLayerFrameRange':
         case 'deleteLayer':
         case 'moveLayer':
           return 0;
@@ -1043,6 +1046,12 @@ void main() {
       layerId: rasterLayerId,
       visible: false,
     );
+    await service.setLayerFrameRange(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      startFrame: 3,
+      endFrameExclusive: 48,
+    );
     await service.deleteLayer(
       compositionId: compositionId,
       layerId: compositionLayerId,
@@ -1059,6 +1068,8 @@ void main() {
     expect(layers.compositionId, compositionId);
     expect(layers.layers.single.kind, EngineLayerKind.raster);
     expect(layers.layers.single.name, 'Ink');
+    expect(layers.layers.single.startFrame, 3);
+    expect(layers.layers.single.endFrameExclusive, 48);
     expect(timeline.activeFrame, 12);
     expect(timeline.rasterLayers.single.exposures.last.isBlank, isTrue);
     expect(timeline.rasterLayers.single.exposures.last.drawingId, 0);
@@ -1087,6 +1098,7 @@ void main() {
         'getCompositionTimeline',
         'renameLayer',
         'setLayerVisible',
+        'setLayerFrameRange',
         'deleteLayer',
         'moveLayer',
       ]),
@@ -1176,6 +1188,10 @@ void main() {
     expect(payloads['setLayerVisible']?['compositionId'], 2);
     expect(payloads['setLayerVisible']?['layerId'], 4);
     expect(payloads['setLayerVisible']?['visible'], isFalse);
+    expect(payloads['setLayerFrameRange']?['compositionId'], 2);
+    expect(payloads['setLayerFrameRange']?['layerId'], 4);
+    expect(payloads['setLayerFrameRange']?['startFrame'], 3);
+    expect(payloads['setLayerFrameRange']?['endFrameExclusive'], 48);
     expect(payloads['deleteLayer']?['compositionId'], 2);
     expect(payloads['deleteLayer']?['layerId'], 5);
     expect(payloads['moveLayer']?['compositionId'], 2);
@@ -1337,6 +1353,8 @@ void main() {
                     'locked': false,
                     'fxCount': 0,
                     'sourceCompositionId': 2,
+                    'startFrame': 0,
+                    'endFrameExclusive': 120,
                   },
                 ],
               },
