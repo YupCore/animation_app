@@ -13,6 +13,7 @@ part 'timeline_panel_controller.g.dart';
 class TimelinePanelController extends _$TimelinePanelController {
   Timer? _playbackTimer;
   bool _playbackTickInFlight = false;
+  int _activeFrameCommitGeneration = 0;
 
   @override
   TimelinePanelState build() {
@@ -85,6 +86,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
         timeline?.durationFrames ?? state.durationFrames,
       ),
+      activeFrameCommitInFlight: false,
       fpsNumerator: timeline?.fpsNumerator ?? state.fpsNumerator,
       fpsDenominator: timeline?.fpsDenominator ?? state.fpsDenominator,
       onionSkin: timeline?.onionSkin ?? state.onionSkin,
@@ -412,6 +414,8 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0) {
       return false;
     }
+    final commitGeneration = ++_activeFrameCommitGeneration;
+    state = state.copyWith(activeFrameCommitInFlight: true);
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -419,15 +423,23 @@ class TimelinePanelController extends _$TimelinePanelController {
             compositionId: compositionId,
             frameIndex: boundedFrame,
           );
-      if (state.activeCompositionId == compositionId) {
-        state = state.copyWith(
-          activeFrame: boundedFrame,
-          errorMessage: () => null,
-        );
+      if (commitGeneration == _activeFrameCommitGeneration) {
+        state = state.activeCompositionId == compositionId
+            ? state.copyWith(
+                activeFrame: boundedFrame,
+                activeFrameCommitInFlight: false,
+                errorMessage: () => null,
+              )
+            : state.copyWith(activeFrameCommitInFlight: false);
       }
       return true;
     } catch (error) {
-      state = state.copyWith(errorMessage: () => error.toString());
+      if (commitGeneration == _activeFrameCommitGeneration) {
+        state = state.copyWith(
+          activeFrameCommitInFlight: false,
+          errorMessage: () => error.toString(),
+        );
+      }
       return false;
     }
   }

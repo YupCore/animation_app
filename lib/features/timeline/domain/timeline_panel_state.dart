@@ -13,6 +13,7 @@ class TimelinePanelState {
   final int fpsNumerator;
   final int fpsDenominator;
   final EngineOnionSkinSettingsSnapshot onionSkin;
+  final bool activeFrameCommitInFlight;
   final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;
   final Map<int, EngineRasterLayerTimelineSnapshot>
@@ -31,6 +32,7 @@ class TimelinePanelState {
     required this.fpsNumerator,
     required this.fpsDenominator,
     required this.onionSkin,
+    required this.activeFrameCommitInFlight,
     required this.pixelsPerFrame,
     required this.layers,
     required this.rasterLayerTimelinesByLayerId,
@@ -49,6 +51,7 @@ class TimelinePanelState {
     fpsNumerator: 60,
     fpsDenominator: 1,
     onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+    activeFrameCommitInFlight: false,
     pixelsPerFrame: defaultPixelsPerFrame,
     layers: [],
     rasterLayerTimelinesByLayerId: {},
@@ -67,6 +70,7 @@ class TimelinePanelState {
     int? fpsNumerator,
     int? fpsDenominator,
     EngineOnionSkinSettingsSnapshot? onionSkin,
+    bool? activeFrameCommitInFlight,
     double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
@@ -86,6 +90,8 @@ class TimelinePanelState {
       fpsNumerator: fpsNumerator ?? this.fpsNumerator,
       fpsDenominator: fpsDenominator ?? this.fpsDenominator,
       onionSkin: onionSkin ?? this.onionSkin,
+      activeFrameCommitInFlight:
+          activeFrameCommitInFlight ?? this.activeFrameCommitInFlight,
       pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
       layers: layers ?? this.layers,
       rasterLayerTimelinesByLayerId:

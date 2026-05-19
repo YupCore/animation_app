@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -190,6 +192,49 @@ void main() {
     );
   });
 
+  test(
+    'setActiveFrame marks commit in flight until native scrub resolves',
+    () async {
+      final frameCommit = Completer<void>();
+      final fakeEngine = _TimelineEngineService(
+        layers: [_layer(id: 12)],
+        setActiveFrameCompleter: frameCommit,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+      );
+
+      final commit = controller.setActiveFrame(7);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(fakeEngine.activeFrameCalls, [const (1, 7)]);
+      expect(
+        container
+            .read(timelinePanelControllerProvider)
+            .activeFrameCommitInFlight,
+        isTrue,
+      );
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 0);
+
+      frameCommit.complete();
+      await commit;
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.activeFrameCommitInFlight, isFalse);
+      expect(state.activeFrame, 7);
+    },
+  );
+
   test('setActiveFrame preserves state when native scrub fails', () async {
     final fakeEngine = _TimelineEngineService(
       layers: [_layer(id: 12)],
@@ -212,6 +257,7 @@ void main() {
     final state = container.read(timelinePanelControllerProvider);
     expect(fakeEngine.activeFrameCalls, [const (1, 8)]);
     expect(state.activeFrame, 0);
+    expect(state.activeFrameCommitInFlight, isFalse);
     expect(state.errorMessage, contains('scrub rejected'));
   });
 
@@ -944,6 +990,7 @@ class _TimelineEngineService extends EngineService {
     this.projectReady = true,
     this.failCreateCompositionLayer = false,
     this.failSetActiveFrame = false,
+    this.setActiveFrameCompleter,
     this.failFrameCommand = false,
     this.failTimelineRefresh = false,
     this.projectSnapshot,
@@ -955,6 +1002,7 @@ class _TimelineEngineService extends EngineService {
   final bool projectReady;
   final bool failCreateCompositionLayer;
   final bool failSetActiveFrame;
+  final Completer<void>? setActiveFrameCompleter;
   final bool failFrameCommand;
   final bool failTimelineRefresh;
   final EngineProjectSnapshot? projectSnapshot;
@@ -1086,6 +1134,7 @@ class _TimelineEngineService extends EngineService {
     required int frameIndex,
   }) async {
     activeFrameCalls.add((compositionId, frameIndex));
+    await setActiveFrameCompleter?.future;
     if (failSetActiveFrame) {
       throw StateError('scrub rejected');
     }

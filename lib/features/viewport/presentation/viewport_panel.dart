@@ -379,7 +379,8 @@ bool _activeLayerAcceptsInputForTimelineState(
   int activeCompositionId,
 ) {
   if (state.activeCompositionId != activeCompositionId ||
-      state.activeLayerId == 0) {
+      state.activeLayerId == 0 ||
+      state.activeFrameCommitInFlight) {
     return false;
   }
   for (final layer in state.layers) {
