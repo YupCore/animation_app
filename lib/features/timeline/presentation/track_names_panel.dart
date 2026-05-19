@@ -49,7 +49,9 @@ class _TimelineLayerColumnWidths {
 }
 
 class TrackNamesPanel extends StatelessWidget {
-  const TrackNamesPanel({super.key});
+  const TrackNamesPanel({this.verticalScrollController, super.key});
+
+  final ScrollController? verticalScrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -63,8 +65,13 @@ class TrackNamesPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: AppDims.timelineCommandBarHeight),
           const _TimelineTimecode(),
-          const Expanded(child: _TimelineLayerTable()),
+          Expanded(
+            child: _TimelineLayerTable(
+              verticalScrollController: verticalScrollController,
+            ),
+          ),
         ],
       ),
     );
@@ -102,7 +109,9 @@ class _TimelineTimecode extends ConsumerWidget {
 }
 
 class _TimelineLayerTable extends ConsumerStatefulWidget {
-  const _TimelineLayerTable();
+  const _TimelineLayerTable({required this.verticalScrollController});
+
+  final ScrollController? verticalScrollController;
 
   @override
   ConsumerState<_TimelineLayerTable> createState() =>
@@ -183,57 +192,78 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                   },
                 ),
                 Expanded(
-                  child: layers.isEmpty
-                      ? const _TimelineCompositionDropTarget(
-                          child: _TimelineEmptyLayerArea(),
-                        )
-                      : _TimelineCompositionDropTarget(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (
-                                var index = 0;
-                                index < visualLayers.length;
-                                index += 1
-                              ) ...[
-                                _TimelineLayerDropTarget(
-                                  key: ValueKey(
-                                    'timeline-layer-drop-target-${visualLayers[index].compositionId}-${visualLayers[index].id}',
-                                  ),
-                                  targetIndex:
-                                      _nativeInsertionIndexForVisualDrop(
-                                        index,
-                                        layers.length,
-                                      ),
-                                  child: _TimelineLayerTableRow(
-                                    key: ValueKey(
-                                      'timeline-layer-table-row-${visualLayers[index].compositionId}-${visualLayers[index].id}',
-                                    ),
-                                    layer: visualLayers[index],
-                                    displayOrder: index + 1,
-                                    widths: widths,
-                                    tableWidth: tableWidth,
-                                  ),
-                                ),
-                                if (index != visualLayers.length - 1)
-                                  _TimelineLayerDropSlot(
-                                    targetIndex:
-                                        _nativeInsertionIndexForVisualDrop(
-                                          index + 1,
-                                          layers.length,
-                                        ),
-                                  ),
-                              ],
-                              _TimelineLayerDropSlot(
-                                targetIndex: _nativeInsertionIndexForVisualDrop(
-                                  visualLayers.length,
-                                  layers.length,
-                                ),
-                              ),
-                              const Expanded(child: _TimelineEmptyLayerArea()),
-                            ],
+                  child: LayoutBuilder(
+                    builder: (context, bodyConstraints) {
+                      return SingleChildScrollView(
+                        key: const ValueKey('timeline-layer-name-v-scroll'),
+                        controller: widget.verticalScrollController,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: bodyConstraints.maxHeight,
                           ),
+                          child: layers.isEmpty
+                              ? const _TimelineCompositionDropTarget(
+                                  child: SizedBox(
+                                    height: 1,
+                                    child: _TimelineEmptyLayerArea(),
+                                  ),
+                                )
+                              : _TimelineCompositionDropTarget(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (
+                                        var index = 0;
+                                        index < visualLayers.length;
+                                        index += 1
+                                      ) ...[
+                                        _TimelineLayerDropTarget(
+                                          key: ValueKey(
+                                            'timeline-layer-drop-target-${visualLayers[index].compositionId}-${visualLayers[index].id}',
+                                          ),
+                                          targetIndex:
+                                              _nativeInsertionIndexForVisualDrop(
+                                                index,
+                                                layers.length,
+                                              ),
+                                          child: _TimelineLayerTableRow(
+                                            key: ValueKey(
+                                              'timeline-layer-table-row-${visualLayers[index].compositionId}-${visualLayers[index].id}',
+                                            ),
+                                            layer: visualLayers[index],
+                                            displayOrder: index + 1,
+                                            widths: widths,
+                                            tableWidth: tableWidth,
+                                          ),
+                                        ),
+                                        if (index != visualLayers.length - 1)
+                                          _TimelineLayerDropSlot(
+                                            targetIndex:
+                                                _nativeInsertionIndexForVisualDrop(
+                                                  index + 1,
+                                                  layers.length,
+                                                ),
+                                          ),
+                                      ],
+                                      _TimelineLayerDropSlot(
+                                        targetIndex:
+                                            _nativeInsertionIndexForVisualDrop(
+                                              visualLayers.length,
+                                              layers.length,
+                                            ),
+                                      ),
+                                      SizedBox(
+                                        height: bodyConstraints.maxHeight,
+                                        child: const _TimelineEmptyLayerArea(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                         ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),

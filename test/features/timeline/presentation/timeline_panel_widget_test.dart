@@ -55,6 +55,98 @@ void main() {
       find.byKey(const ValueKey('timeline-exposure-21-0')),
       findsOneWidget,
     );
+    final exposure = find.byKey(const ValueKey('timeline-exposure-21-0'));
+    expect(
+      find.descendant(of: exposure, matching: find.text('A')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: exposure, matching: find.text('21')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('linked drawings share cel labels without raw drawing ids', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint Layer')],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [_layer(id: 21, name: 'Paint Layer')],
+          ),
+          timeline: const EngineCompositionTimelineSnapshot(
+            compositionId: 1,
+            activeLayerId: 21,
+            activeFrame: 0,
+            durationFrames: 60,
+            fpsNumerator: 24,
+            fpsDenominator: 1,
+            rasterLayers: [
+              EngineRasterLayerTimelineSnapshot(
+                compositionId: 1,
+                layerId: 21,
+                creationMode: EngineExposureCreationMode.holdUntilNext,
+                fixedExposureLength: 2,
+                preBehavior: EnginePrePostBehavior.none,
+                postBehavior: EnginePrePostBehavior.none,
+                exposures: [
+                  EngineExposureSpanSnapshot(
+                    compositionId: 1,
+                    layerId: 21,
+                    start: 0,
+                    length: 8,
+                    drawingId: 900,
+                    isBlank: false,
+                  ),
+                  EngineExposureSpanSnapshot(
+                    compositionId: 1,
+                    layerId: 21,
+                    start: 8,
+                    length: 8,
+                    drawingId: 901,
+                    isBlank: false,
+                  ),
+                  EngineExposureSpanSnapshot(
+                    compositionId: 1,
+                    layerId: 21,
+                    start: 16,
+                    length: 8,
+                    drawingId: 900,
+                    isBlank: false,
+                  ),
+                  EngineExposureSpanSnapshot(
+                    compositionId: 1,
+                    layerId: 21,
+                    start: 24,
+                    length: 8,
+                    drawingId: 0,
+                    isBlank: true,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    expect(find.text('A'), findsNWidgets(2));
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('900'), findsNothing);
+    expect(find.text('901'), findsNothing);
   });
 
   testWidgets('timeline ruler scrub calls native active-frame command', (
@@ -97,6 +189,14 @@ void main() {
     expect(calls, hasLength(1));
     expect(calls.single.command, 'createBlankFrame');
     expect(calls.single.layerId, 21);
+    expect(find.text('Cel'), findsOneWidget);
+    expect(find.text('New Empty'), findsOneWidget);
+    expect(find.text('Duplicate'), findsOneWidget);
+    expect(find.text('Extend'), findsOneWidget);
+    expect(find.text('Clear Cel'), findsOneWidget);
+    expect(find.text('Blank'), findsNothing);
+    expect(find.text('Dup'), findsNothing);
+    expect(find.text('Hold+'), findsNothing);
   });
 
   testWidgets('timeline exposure option controls call native setter', (
@@ -110,12 +210,19 @@ void main() {
       exposureOptionsCalls: calls,
     );
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timeline-creation-one')),
+    );
     await tester.tap(find.byKey(const ValueKey('timeline-creation-one')));
     await tester.pumpAndSettle();
 
     expect(calls, hasLength(1));
     expect(calls.single.layerId, 21);
     expect(calls.single.creationMode.name, 'singleFrame');
+    expect(find.text('On Paint'), findsOneWidget);
+    expect(find.text('Hold Until Next'), findsOneWidget);
+    expect(find.text('One Frame'), findsOneWidget);
+    expect(find.text('Fixed N'), findsOneWidget);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('timeline-fixed-exposure-length-input')),
@@ -133,6 +240,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(calls.last.preBehavior, EnginePrePostBehavior.hold);
+    expect(find.text('Before Start'), findsOneWidget);
+    expect(find.text('After End'), findsOneWidget);
   });
 
   testWidgets('timeline onion controls call native setter', (
@@ -146,13 +255,16 @@ void main() {
       onionSkinSettingsCalls: calls,
     );
 
-    await tester.ensureVisible(find.byKey(const ValueKey('timeline-onion-toggle')));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timeline-onion-toggle')),
+    );
     await tester.tap(find.byKey(const ValueKey('timeline-onion-toggle')));
     await tester.pumpAndSettle();
 
     expect(calls, hasLength(1));
     expect(calls.single.compositionId, 1);
     expect(calls.single.enabled, isTrue);
+    expect(find.text('Onion'), findsWidgets);
 
     await tester.tap(find.byKey(const ValueKey('timeline-onion-sampling')));
     await tester.pumpAndSettle();
@@ -209,6 +321,59 @@ void main() {
       expect(tester.getTopLeft(header).dx, tester.getTopLeft(row).dx);
       expect(tester.getSize(header).width, tester.getSize(row).width);
     }
+  });
+
+  testWidgets('command bar stays above ruler and frame zero content', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final command = find.byKey(const ValueKey('timeline-command-strip'));
+    final ruler = find.byKey(const ValueKey('timeline-ruler'));
+    final exposure = find.byKey(const ValueKey('timeline-exposure-21-0'));
+    final scrubSurface = find.byKey(const ValueKey('timeline-scrub-surface'));
+
+    expect(command, findsOneWidget);
+    expect(ruler, findsOneWidget);
+    expect(exposure, findsOneWidget);
+    expect(scrubSurface, findsOneWidget);
+    expect(
+      tester.getBottomLeft(command).dy,
+      lessThanOrEqualTo(tester.getTopLeft(ruler).dy),
+    );
+    expect(
+      tester.getTopLeft(exposure).dx,
+      greaterThanOrEqualTo(tester.getTopLeft(scrubSurface).dx),
+    );
+    expect(find.text('1'), findsWidgets);
+    expect(find.text('0'), findsNothing);
+  });
+
+  testWidgets('track names and tracks share vertical scroll offset', (
+    WidgetTester tester,
+  ) async {
+    final layers = [
+      for (var index = 0; index < 18; index += 1)
+        _layer(id: 40 + index, name: 'Paint ${40 + index}', order: index),
+    ];
+    await pumpAnimationApp(tester, initialized: true, timelineLayers: layers);
+
+    final layerRow = find.byKey(const ValueKey('timeline-layer-row-51'));
+    final trackRow = find.byKey(const ValueKey('timeline-track-row-51'));
+    final initialLayerTop = tester.getTopLeft(layerRow).dy;
+
+    await tester.ensureVisible(trackRow);
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(layerRow).dy, lessThan(initialLayerTop));
+    expect(
+      tester.getTopLeft(layerRow).dy,
+      closeTo(tester.getTopLeft(trackRow).dy, 0.5),
+    );
   });
 
   testWidgets('dragging name column resize changes width and keeps minimum', (

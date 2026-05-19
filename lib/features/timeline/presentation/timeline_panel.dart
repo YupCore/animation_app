@@ -12,27 +12,98 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart'
     hide Expanded, Positioned, Row, Stack;
 
-class TimelinePanel extends StatelessWidget {
+class TimelinePanel extends StatefulWidget {
   const TimelinePanel({super.key});
 
   @override
+  State<TimelinePanel> createState() => _TimelinePanelState();
+}
+
+class _TimelinePanelState extends State<TimelinePanel> {
+  late final ScrollController _trackNamesVerticalController;
+  late final ScrollController _tracksVerticalController;
+  late final ScrollController _timelineHorizontalController;
+  bool _syncingVerticalScroll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _trackNamesVerticalController = ScrollController();
+    _tracksVerticalController = ScrollController();
+    _timelineHorizontalController = ScrollController();
+    _trackNamesVerticalController.addListener(_syncTrackNamesScroll);
+    _tracksVerticalController.addListener(_syncTracksScroll);
+  }
+
+  @override
+  void dispose() {
+    _trackNamesVerticalController.removeListener(_syncTrackNamesScroll);
+    _tracksVerticalController.removeListener(_syncTracksScroll);
+    _trackNamesVerticalController.dispose();
+    _tracksVerticalController.dispose();
+    _timelineHorizontalController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const Stack(
+    return Stack(
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
               width: AppDims.timelineTrackNamesWidth,
-              child: TrackNamesPanel(),
+              child: TrackNamesPanel(
+                verticalScrollController: _trackNamesVerticalController,
+              ),
             ),
-            Expanded(child: TimelineArea()),
+            Expanded(
+              child: TimelineArea(
+                verticalScrollController: _tracksVerticalController,
+                horizontalScrollController: _timelineHorizontalController,
+              ),
+            ),
           ],
         ),
-        _TimelineRowsBootstrap(),
-        _TimelineErrorBanner(),
+        const _TimelineRowsBootstrap(),
+        const _TimelineErrorBanner(),
       ],
     );
+  }
+
+  void _syncTrackNamesScroll() {
+    _syncVerticalScroll(
+      source: _trackNamesVerticalController,
+      target: _tracksVerticalController,
+    );
+  }
+
+  void _syncTracksScroll() {
+    _syncVerticalScroll(
+      source: _tracksVerticalController,
+      target: _trackNamesVerticalController,
+    );
+  }
+
+  void _syncVerticalScroll({
+    required ScrollController source,
+    required ScrollController target,
+  }) {
+    if (_syncingVerticalScroll || !source.hasClients || !target.hasClients) {
+      return;
+    }
+    final targetPosition = target.position;
+    final nextOffset = source.offset.clamp(
+      targetPosition.minScrollExtent,
+      targetPosition.maxScrollExtent,
+    );
+    if ((target.offset - nextOffset).abs() < 0.5) {
+      return;
+    }
+    _syncingVerticalScroll = true;
+    target.jumpTo(nextOffset);
+    _syncingVerticalScroll = false;
   }
 }
 

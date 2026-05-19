@@ -42,6 +42,7 @@ class AppDims {
   static const double panelPadLg = 12;
 
   // Timeline.
+  static const double timelineCommandBarHeight = 32;
   static const double timelineTrackRowHeight = 18;
   static const double timelineTrackHeaderHeight = 20;
   static const double timelineTimecodeHeight = 30;
