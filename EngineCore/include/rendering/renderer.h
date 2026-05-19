@@ -149,6 +149,11 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameTime frame);
+    bool setRasterExposureFrameRange(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameIndex original_start,
+        FrameRange frame_range);
     bool setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings);

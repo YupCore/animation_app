@@ -495,6 +495,74 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  Future<void> setRasterExposureFrameRange({
+    required EngineExposureSpanSnapshot exposure,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null ||
+        compositionId <= 0 ||
+        exposure.compositionId != compositionId ||
+        exposure.layerId <= 0) {
+      return;
+    }
+    final layer = state.layers.where((entry) => entry.id == exposure.layerId);
+    final timeline = state.rasterLayerTimelinesByLayerId[exposure.layerId];
+    if (layer.isEmpty ||
+        layer.first.kind != EngineLayerKind.raster ||
+        timeline == null ||
+        !timeline.exposures.any(
+          (entry) =>
+              entry.start == exposure.start &&
+              entry.length == exposure.length &&
+              entry.drawingId == exposure.drawingId,
+        )) {
+      return;
+    }
+
+    final layerStart = layer.first.startFrame
+        .clamp(0, state.durationFrames - 1)
+        .toInt();
+    final layerEnd = layer.first.endFrameExclusive
+        .clamp(layerStart + 1, state.durationFrames)
+        .toInt();
+    final boundedStart = startFrame.clamp(layerStart, layerEnd - 1).toInt();
+    final boundedEnd = endFrameExclusive
+        .clamp(boundedStart + 1, layerEnd)
+        .toInt();
+    if (boundedStart == exposure.start &&
+        boundedEnd == exposure.start + exposure.length) {
+      return;
+    }
+
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setRasterExposureFrameRange(
+            compositionId: compositionId,
+            layerId: exposure.layerId,
+            originalStartFrame: exposure.start,
+            startFrame: boundedStart,
+            endFrameExclusive: boundedEnd,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Exposure range command failed: $error',
+      );
+      return;
+    }
+
+    try {
+      await _refreshTimelineOnly(compositionId);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () =>
+            'Timeline refresh failed after exposure range command: $error',
+      );
+    }
+  }
+
   Future<void> setPreBehavior(EnginePrePostBehavior preBehavior) {
     return _setActiveRasterExposureOptions(preBehavior: preBehavior);
   }

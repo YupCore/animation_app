@@ -30,6 +30,7 @@ static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wi
 static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
 static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
 static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range params wire size drifted");
+static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -440,6 +441,40 @@ EngineStatus ValidateLayerFrameRangeParams(
     if (params->start_frame < 0 ||
         params->end_frame_exclusive <= params->start_frame) {
         SetLastError(prefix + ": invalid frame range");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateExposureFrameRangeParams(
+    const EngineExposureFrameRangeParams* params,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_set_raster_exposure_frame_range";
+    if (!params) {
+        SetLastError(prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineExposureFrameRangeParams)) {
+        SetLastError(prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1) {
+        SetLastError(prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u || params->layer_id == 0u) {
+        SetLastError(prefix + ": composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->original_start_frame < 0 ||
+        params->start_frame < 0 ||
+        params->end_frame_exclusive <= params->start_frame) {
+        SetLastError(prefix + ": invalid exposure frame range");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->reserved0 != 0u) {
@@ -1560,6 +1595,36 @@ EngineStatus engine_set_paint_layer_exposure_options(
             ToPrePostBehavior(params->pre_behavior),
             ToPrePostBehavior(params->post_behavior))) {
         SetLastError("engine_set_paint_layer_exposure_options: renderer failed to set exposure options");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_raster_exposure_frame_range(
+    void* handle,
+    const EngineExposureFrameRangeParams* params) {
+    if (!handle) {
+        SetLastError("engine_set_raster_exposure_frame_range: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation = ValidateExposureFrameRangeParams(
+        params,
+        "engine_set_raster_exposure_frame_range");
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    AnimationAPP::FrameRange frame_range;
+    frame_range.start_frame = params->start_frame;
+    frame_range.end_frame_exclusive = params->end_frame_exclusive;
+    if (!renderer->setRasterExposureFrameRange(
+            params->composition_id,
+            params->layer_id,
+            params->original_start_frame,
+            frame_range)) {
+        SetLastError("engine_set_raster_exposure_frame_range: renderer failed to set exposure frame range");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

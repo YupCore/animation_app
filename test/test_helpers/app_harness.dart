@@ -23,6 +23,7 @@ Override readyEngineServiceOverride({
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
   List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
+  List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls,
   List<EngineSetActiveFrameCall>? activeFrameCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
@@ -52,6 +53,7 @@ Override readyEngineServiceOverride({
       deleteLayerCalls: deleteLayerCalls,
       moveLayerCalls: moveLayerCalls,
       layerFrameRangeCalls: layerFrameRangeCalls,
+      exposureFrameRangeCalls: exposureFrameRangeCalls,
       activeFrameCalls: activeFrameCalls,
       frameCommandCalls: frameCommandCalls,
       exposureOptionsCalls: exposureOptionsCalls,
@@ -164,6 +166,22 @@ class EngineSetLayerFrameRangeCall {
 
   final int compositionId;
   final int layerId;
+  final int startFrame;
+  final int endFrameExclusive;
+}
+
+class EngineSetExposureFrameRangeCall {
+  const EngineSetExposureFrameRangeCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.originalStartFrame,
+    required this.startFrame,
+    required this.endFrameExclusive,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int originalStartFrame;
   final int startFrame;
   final int endFrameExclusive;
 }
@@ -299,6 +317,7 @@ Future<void> pumpAnimationApp(
   List<EngineDeleteLayerCall>? deleteLayerCalls,
   List<EngineMoveLayerCall>? moveLayerCalls,
   List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
+  List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls,
   List<EngineSetActiveFrameCall>? activeFrameCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
@@ -330,6 +349,7 @@ Future<void> pumpAnimationApp(
               deleteLayerCalls: deleteLayerCalls,
               moveLayerCalls: moveLayerCalls,
               layerFrameRangeCalls: layerFrameRangeCalls,
+              exposureFrameRangeCalls: exposureFrameRangeCalls,
               activeFrameCalls: activeFrameCalls,
               frameCommandCalls: frameCommandCalls,
               exposureOptionsCalls: exposureOptionsCalls,
@@ -371,6 +391,7 @@ class _HarnessEngineService extends EngineService {
     required this.deleteLayerCalls,
     required this.moveLayerCalls,
     required this.layerFrameRangeCalls,
+    required this.exposureFrameRangeCalls,
     required this.activeFrameCalls,
     required this.frameCommandCalls,
     required this.exposureOptionsCalls,
@@ -406,6 +427,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineDeleteLayerCall>? deleteLayerCalls;
   final List<EngineMoveLayerCall>? moveLayerCalls;
   final List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls;
+  final List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls;
   final List<EngineSetActiveFrameCall>? activeFrameCalls;
   final List<EngineFrameCommandCall>? frameCommandCalls;
   final List<EngineExposureOptionsCall>? exposureOptionsCalls;
@@ -992,6 +1014,25 @@ class _HarnessEngineService extends EngineService {
           .clamp(startFrame, endFrameExclusive - 1)
           .toInt();
     }
+  }
+
+  @override
+  Future<void> setRasterExposureFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    exposureFrameRangeCalls?.add(
+      EngineSetExposureFrameRangeCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        originalStartFrame: originalStartFrame,
+        startFrame: startFrame,
+        endFrameExclusive: endFrameExclusive,
+      ),
+    );
   }
 
   @override

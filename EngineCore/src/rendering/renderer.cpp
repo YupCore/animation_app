@@ -1665,6 +1665,29 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::setRasterExposureFrameRange(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameIndex original_start,
+        FrameRange frame_range)
+    {
+        if (!m_hasActiveProject ||
+            !AnimationAPP::set_raster_exposure_frame_range(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                original_start,
+                frame_range)) {
+            return false;
+        }
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            return false;
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
     bool Renderer::setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings)

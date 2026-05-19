@@ -1458,6 +1458,67 @@ bool clear_exposure_at_frame(
   return true;
 }
 
+bool set_raster_exposure_frame_range(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameIndex original_start,
+    FrameRange frame_range) {
+  if (original_start < 0 ||
+      frame_range.start_frame < 0 ||
+      frame_range.end_frame_exclusive <= frame_range.start_frame) {
+    return false;
+  }
+
+  Composition* composition = find_composition_by_id(document, composition_id);
+  Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  if (!composition ||
+      composition->duration_frames == 0u ||
+      !layer ||
+      layer->kind != LayerKind::Raster ||
+      layer->raster_layer_index >= composition->raster_layers.size()) {
+    return false;
+  }
+  RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+  if (raster.layer_id != layer_id) {
+    return false;
+  }
+
+  const FrameIndex composition_duration =
+      static_cast<FrameIndex>(composition->duration_frames);
+  const FrameIndex layer_start =
+      std::max<FrameIndex>(0, layer->frame_range.start_frame);
+  const FrameIndex layer_end =
+      std::min<FrameIndex>(composition_duration, layer->frame_range.end_frame_exclusive);
+  if (layer_end <= layer_start ||
+      frame_range.start_frame < layer_start ||
+      frame_range.end_frame_exclusive > layer_end) {
+    return false;
+  }
+
+  auto it = std::find_if(
+      raster.exposures.begin(),
+      raster.exposures.end(),
+      [original_start](const ExposureSpan& exposure) {
+        return exposure.start == original_start;
+      });
+  if (it == raster.exposures.end()) {
+    return false;
+  }
+
+  const DrawingId drawing_id = it->drawing_id;
+  raster.exposures.erase(it);
+  if (!replace_exposure_range(
+          raster,
+          frame_range.start_frame,
+          frame_range.end_frame_exclusive - frame_range.start_frame,
+          drawing_id)) {
+    return false;
+  }
+  mark_raster_exposure_changed(*composition, *layer, raster);
+  return true;
+}
+
 bool validate_raster_layer_schema(const ProjectDocument& document) {
   for (const Composition& composition : document.compositions) {
     for (const Layer& layer : composition.layers) {

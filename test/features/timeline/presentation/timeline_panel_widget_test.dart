@@ -225,7 +225,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('timeline-frame-grid')), findsOneWidget);
       expect(
-        find.byKey(const ValueKey('timeline-ruler-label-11')),
+        find.byKey(const ValueKey('timeline-ruler-labels')),
         findsOneWidget,
       );
 
@@ -257,7 +257,7 @@ void main() {
     expect(endHandle, findsOneWidget);
     expect(
       tester.getCenter(endHandle).dx,
-      closeTo(tester.getTopRight(rangeBar).dx - 6.5, 0.1),
+      closeTo(tester.getTopRight(rangeBar).dx - 10, 0.1),
     );
     await tester.drag(endHandle, const Offset(24, 0));
     await tester.pumpAndSettle();
@@ -266,6 +266,81 @@ void main() {
     expect(calls.single.layerId, 21);
     expect(calls.single.startFrame, 12);
     expect(calls.single.endFrameExclusive, 38);
+  });
+
+  testWidgets('dragging exposure handles commits exposure range resize', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetExposureFrameRangeCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint Layer')],
+          exposureFrameRangeCalls: calls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [_layer(id: 21, name: 'Paint Layer')],
+          ),
+          timeline: const EngineCompositionTimelineSnapshot(
+            compositionId: 1,
+            activeLayerId: 21,
+            activeFrame: 0,
+            durationFrames: 60,
+            fpsNumerator: 24,
+            fpsDenominator: 1,
+            rasterLayers: [
+              EngineRasterLayerTimelineSnapshot(
+                compositionId: 1,
+                layerId: 21,
+                creationMode: EngineExposureCreationMode.holdUntilNext,
+                fixedExposureLength: 2,
+                preBehavior: EnginePrePostBehavior.none,
+                postBehavior: EnginePrePostBehavior.none,
+                exposures: [
+                  EngineExposureSpanSnapshot(
+                    compositionId: 1,
+                    layerId: 21,
+                    start: 0,
+                    length: 8,
+                    drawingId: 900,
+                    isBlank: false,
+                  ),
+                  EngineExposureSpanSnapshot(
+                    compositionId: 1,
+                    layerId: 21,
+                    start: 8,
+                    length: 8,
+                    drawingId: 901,
+                    isBlank: false,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    final bEndHandle = find.byKey(const ValueKey('timeline-exposure-end-21-8'));
+    expect(bEndHandle, findsOneWidget);
+    await tester.drag(bEndHandle, const Offset(24, 0));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.layerId, 21);
+    expect(calls.single.originalStartFrame, 8);
+    expect(calls.single.startFrame, 8);
+    expect(calls.single.endFrameExclusive, 18);
   });
 
   testWidgets('timeline command strip sends selected raster command', (

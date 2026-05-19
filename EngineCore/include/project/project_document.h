@@ -168,6 +168,12 @@ bool clear_exposure_at_frame(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     FrameTime frame);
+bool set_raster_exposure_frame_range(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameIndex original_start,
+    FrameRange frame_range);
 bool validate_raster_layer_schema(const ProjectDocument& document);
 
 }  // namespace AnimationAPP

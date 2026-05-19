@@ -192,27 +192,54 @@ class _TimelineRuler extends ConsumerWidget {
         color: colors.tracksHeader.withValues(alpha: 0.88),
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
-      child: Stack(
-        children: [
-          for (
-            var frame = 0;
-            frame < metrics.durationFrames;
-            frame += metrics.majorTickEvery
-          )
-            Positioned(
-              key: ValueKey('timeline-ruler-label-${frame + 1}'),
-              left: metrics.xForFrame(frame),
-              top: 0,
-              bottom: 0,
-              width: 1,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4, top: 4),
-                child: Text('${frame + 1}').xSmall.muted,
-              ),
-            ),
-        ],
+      child: CustomPaint(
+        key: const ValueKey('timeline-ruler-labels'),
+        painter: _TimelineRulerPainter(
+          metrics: metrics,
+          color: colors.mutedForeground,
+        ),
       ),
     );
+  }
+}
+
+class _TimelineRulerPainter extends CustomPainter {
+  const _TimelineRulerPainter({required this.metrics, required this.color});
+
+  final TimelineMetrics metrics;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    var lastRight = -double.infinity;
+    for (
+      var frame = 0;
+      frame < metrics.durationFrames;
+      frame += metrics.majorTickEvery
+    ) {
+      final label = '${frame + 1}';
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(color: color, fontSize: 10),
+        ),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = metrics.xForFrame(frame) + 2;
+      if (x < lastRight + 3 || x + painter.width > size.width) {
+        continue;
+      }
+      painter.paint(canvas, Offset(x, 4));
+      lastRight = x + painter.width;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TimelineRulerPainter oldDelegate) {
+    return oldDelegate.metrics.durationFrames != metrics.durationFrames ||
+        oldDelegate.metrics.pixelsPerFrame != metrics.pixelsPerFrame ||
+        oldDelegate.color != color;
   }
 }
 
@@ -228,8 +255,8 @@ class _TimelineGrid extends StatelessWidget {
       key: const ValueKey('timeline-frame-grid'),
       painter: _TimelineGridPainter(
         metrics: metrics,
-        minorColor: colors.border.withValues(alpha: 0.22),
-        majorColor: colors.border.withValues(alpha: 0.42),
+        minorColor: colors.border.withValues(alpha: 0.34),
+        majorColor: colors.border.withValues(alpha: 0.62),
       ),
     );
   }
@@ -466,15 +493,17 @@ class _TimelineTrackRow extends ConsumerWidget {
       color: colors.trackItem.withValues(alpha: active ? 0.86 : 0.54),
       child: Stack(
         children: [
-          _LayerRangeBlock(
-            key: ValueKey('timeline-layer-range-${layer.id}'),
-            layer: layer,
-            layerStart: layerStart,
-            layerEnd: layerEnd,
-            durationFrames: durationFrames,
-            pixelsPerFrame: pixelsPerFrame,
-            active: active,
-          ),
+          if (rasterTimeline != null)
+            _LayerRangeBlock(
+              key: ValueKey('timeline-layer-range-${layer.id}'),
+              layer: layer,
+              layerStart: layerStart,
+              layerEnd: layerEnd,
+              durationFrames: durationFrames,
+              pixelsPerFrame: pixelsPerFrame,
+              active: active,
+              bodyInteractive: false,
+            ),
           if (rasterTimeline != null) ...[
             for (final exposure in rasterTimeline.exposures)
               if (_clippedExposureLength(exposure, layerStart, layerEnd) > 0)
@@ -484,6 +513,8 @@ class _TimelineTrackRow extends ConsumerWidget {
                   ),
                   exposure: exposure,
                   celLabel: celLabels[exposure.drawingId],
+                  layerStart: layerStart,
+                  layerEnd: layerEnd,
                   pixelsPerFrame: pixelsPerFrame,
                   visualStart: _clippedExposureStart(
                     exposure,
@@ -509,6 +540,17 @@ class _TimelineTrackRow extends ConsumerWidget {
               height: AppDims.timelineTrackRowHeight - 6,
               child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
             ),
+          if (rasterTimeline == null)
+            _LayerRangeBlock(
+              key: ValueKey('timeline-layer-range-${layer.id}'),
+              layer: layer,
+              layerStart: layerStart,
+              layerEnd: layerEnd,
+              durationFrames: durationFrames,
+              pixelsPerFrame: pixelsPerFrame,
+              active: active,
+              bodyInteractive: true,
+            ),
         ],
       ),
     );
@@ -523,6 +565,7 @@ class _LayerRangeBlock extends ConsumerStatefulWidget {
     required this.durationFrames,
     required this.pixelsPerFrame,
     required this.active,
+    required this.bodyInteractive,
     super.key,
   });
 
@@ -532,6 +575,7 @@ class _LayerRangeBlock extends ConsumerStatefulWidget {
   final int durationFrames;
   final double pixelsPerFrame;
   final bool active;
+  final bool bodyInteractive;
 
   @override
   ConsumerState<_LayerRangeBlock> createState() => _LayerRangeBlockState();
@@ -565,24 +609,22 @@ class _LayerRangeBlockState extends ConsumerState<_LayerRangeBlock> {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (details) =>
-                  _setFrameFromLocalX(details.localPosition.dx),
-              onHorizontalDragStart: (details) =>
-                  _setFrameFromLocalX(details.localPosition.dx),
-              onHorizontalDragUpdate: (details) =>
-                  _setFrameFromLocalX(details.localPosition.dx),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: widget.active
-                      ? Color.lerp(colors.trackItem, colors.primary, 0.26)
-                      : colors.trackItem.withValues(alpha: 0.92),
-                  border: Border.all(color: borderColor),
-                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                ),
-              ),
-            ),
+            child: widget.bodyInteractive
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) =>
+                        _setFrameFromLocalX(details.localPosition.dx),
+                    child: _LayerRangeDecoration(
+                      active: widget.active,
+                      borderColor: borderColor,
+                    ),
+                  )
+                : IgnorePointer(
+                    child: _LayerRangeDecoration(
+                      active: widget.active,
+                      borderColor: borderColor,
+                    ),
+                  ),
           ),
           _RangeResizeHandle(
             handleKey: ValueKey(
@@ -717,7 +759,7 @@ class _RangeResizeHandle extends StatelessWidget {
             right: startAligned ? null : 0,
             top: 0,
             bottom: 0,
-            width: 13,
+            width: 20,
             child: MouseRegion(
               cursor: SystemMouseCursors.resizeLeftRight,
               child: widgets.Listener(
@@ -726,13 +768,16 @@ class _RangeResizeHandle extends StatelessWidget {
                 onPointerMove: (event) => onDragUpdate(event.delta.dx),
                 onPointerUp: (_) => onDragEnd(),
                 onPointerCancel: (_) => onDragEnd(),
-                child: Center(
+                child: Align(
+                  alignment: startAligned
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
                   child: SizedBox(
-                    width: 2,
-                    height: AppDims.timelineTrackRowHeight - 6,
+                    width: visible ? 4 : 3,
+                    height: AppDims.timelineTrackRowHeight - 3,
                     child: ColoredBox(
                       color: colors.primary.withValues(
-                        alpha: visible ? 0.82 : 0.22,
+                        alpha: visible ? 0.9 : 0.58,
                       ),
                     ),
                   ),
@@ -741,6 +786,30 @@ class _RangeResizeHandle extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LayerRangeDecoration extends StatelessWidget {
+  const _LayerRangeDecoration({
+    required this.active,
+    required this.borderColor,
+  });
+
+  final bool active;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: active
+            ? colors.primary.withValues(alpha: 0.08)
+            : colors.trackItem.withValues(alpha: 0.08),
+        border: Border.all(color: borderColor, width: 1.2),
+        borderRadius: BorderRadius.circular(AppDims.radiusSm),
       ),
     );
   }
@@ -775,10 +844,12 @@ class _RangeDragReadout extends StatelessWidget {
   }
 }
 
-class _ExposureBlock extends StatelessWidget {
+class _ExposureBlock extends ConsumerStatefulWidget {
   const _ExposureBlock({
     required this.exposure,
     required this.celLabel,
+    required this.layerStart,
+    required this.layerEnd,
     required this.pixelsPerFrame,
     required this.visualStart,
     required this.visualLength,
@@ -788,50 +859,170 @@ class _ExposureBlock extends StatelessWidget {
 
   final EngineExposureSpanSnapshot exposure;
   final String? celLabel;
+  final int layerStart;
+  final int layerEnd;
   final double pixelsPerFrame;
   final int visualStart;
   final int visualLength;
   final ValueChanged<int> onScrubFrame;
 
   @override
+  ConsumerState<_ExposureBlock> createState() => _ExposureBlockState();
+}
+
+class _ExposureBlockState extends ConsumerState<_ExposureBlock> {
+  bool _hovered = false;
+  int? _draftStart;
+  int? _draftEnd;
+  int _dragStartFrame = 0;
+  int _dragEndFrame = 0;
+  double _dragDeltaX = 0;
+
+  int get _visualStart => _draftStart ?? widget.visualStart;
+  int get _visualEnd => _draftEnd ?? widget.visualStart + widget.visualLength;
+  int get _visualLength => _visualEnd - _visualStart;
+
+  @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final blockColor = exposure.isBlank
+    final blockColor = widget.exposure.isBlank
         ? colors.timeline.withValues(alpha: 0.55)
         : Color.lerp(colors.primary, colors.foreground, 0.28)!;
     return Positioned(
-      left: visualStart * pixelsPerFrame,
+      left: _visualStart * widget.pixelsPerFrame,
       top: 2,
-      width: (visualLength * pixelsPerFrame).clamp(3.0, 20000.0),
+      width: (_visualLength * widget.pixelsPerFrame).clamp(3.0, 20000.0),
       height: AppDims.timelineTrackRowHeight - 4,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (details) {
-          onScrubFrame(
-            visualStart + (details.localPosition.dx / pixelsPerFrame).floor(),
-          );
-        },
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: blockColor.withValues(alpha: exposure.isBlank ? 0.36 : 0.72),
-            border: Border.all(
-              color: exposure.isBlank
-                  ? colors.border.withValues(alpha: 0.7)
-                  : colors.primary.withValues(alpha: 0.78),
-            ),
-            borderRadius: BorderRadius.circular(AppDims.radiusSm),
-          ),
-          child: visualLength >= 4 && !exposure.isBlank
-              ? Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(celLabel ?? '').xSmall.foreground,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  widget.onScrubFrame(
+                    _visualStart +
+                        (details.localPosition.dx / widget.pixelsPerFrame)
+                            .floor(),
+                  );
+                },
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: blockColor.withValues(
+                      alpha: widget.exposure.isBlank ? 0.36 : 0.72,
+                    ),
+                    border: Border.all(
+                      color: widget.exposure.isBlank
+                          ? colors.border.withValues(alpha: 0.7)
+                          : colors.primary.withValues(alpha: 0.78),
+                    ),
+                    borderRadius: BorderRadius.circular(AppDims.radiusSm),
                   ),
-                )
-              : null,
+                  child: _visualLength >= 4 && !widget.exposure.isBlank
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 9, right: 5),
+                            child: Text(
+                              widget.celLabel ?? '',
+                            ).xSmall.foreground,
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            _RangeResizeHandle(
+              handleKey: ValueKey(
+                'timeline-exposure-start-${widget.exposure.layerId}-${widget.exposure.start}',
+              ),
+              alignment: Alignment.centerLeft,
+              visible: _hovered || _draftStart != null || _draftEnd != null,
+              onDragStart: _beginExposureDrag,
+              onDragUpdate: _updateStartDrag,
+              onDragEnd: _commitExposureDrag,
+            ),
+            _RangeResizeHandle(
+              handleKey: ValueKey(
+                'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
+              ),
+              alignment: Alignment.centerRight,
+              visible: _hovered || _draftStart != null || _draftEnd != null,
+              onDragStart: _beginExposureDrag,
+              onDragUpdate: _updateEndDrag,
+              onDragEnd: _commitExposureDrag,
+            ),
+            if (_draftStart != null || _draftEnd != null)
+              Positioned(
+                left: 6,
+                top: -24,
+                child: _RangeDragReadout(
+                  startFrame: _visualStart,
+                  endFrameExclusive: _visualEnd,
+                ),
+              ),
+          ],
         ),
       ),
+    );
+  }
+
+  void _beginExposureDrag() {
+    _dragStartFrame = widget.visualStart;
+    _dragEndFrame = widget.visualStart + widget.visualLength;
+    _dragDeltaX = 0;
+    setState(() {
+      _draftStart = _dragStartFrame;
+      _draftEnd = _dragEndFrame;
+    });
+  }
+
+  void _updateStartDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final nextStart = (_dragStartFrame + deltaFrames)
+        .clamp(widget.layerStart, _dragEndFrame - 1)
+        .toInt();
+    if (nextStart == _draftStart) {
+      return;
+    }
+    setState(() => _draftStart = nextStart);
+  }
+
+  void _updateEndDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final nextEnd = (_dragEndFrame + deltaFrames)
+        .clamp(_dragStartFrame + 1, widget.layerEnd)
+        .toInt();
+    if (nextEnd == _draftEnd) {
+      return;
+    }
+    setState(() => _draftEnd = nextEnd);
+  }
+
+  void _commitExposureDrag() {
+    final start = _visualStart;
+    final end = _visualEnd;
+    setState(() {
+      _draftStart = null;
+      _draftEnd = null;
+    });
+    if (start == widget.visualStart &&
+        end == widget.visualStart + widget.visualLength) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setRasterExposureFrameRange(
+            exposure: widget.exposure,
+            startFrame: start,
+            endFrameExclusive: end,
+          ),
     );
   }
 }

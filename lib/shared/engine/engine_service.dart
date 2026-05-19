@@ -475,6 +475,37 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> setRasterExposureFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    _requireProjectReady();
+    if (originalStartFrame < 0 || startFrame < 0) {
+      throw ArgumentError.value(
+        originalStartFrame < 0 ? originalStartFrame : startFrame,
+        originalStartFrame < 0 ? 'originalStartFrame' : 'startFrame',
+        'must be >= 0',
+      );
+    }
+    if (endFrameExclusive <= startFrame) {
+      throw ArgumentError.value(
+        endFrameExclusive,
+        'endFrameExclusive',
+        'must be greater than startFrame',
+      );
+    }
+    await _invokeLifecycleStatus('setRasterExposureFrameRange', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'originalStartFrame': originalStartFrame,
+      'startFrame': startFrame,
+      'endFrameExclusive': endFrameExclusive,
+    });
+  }
+
   Future<void> _invokeFrameCommand(
     String operation, {
     required int compositionId,

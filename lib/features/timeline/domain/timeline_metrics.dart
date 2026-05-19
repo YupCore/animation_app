@@ -24,25 +24,24 @@ class TimelineMetrics {
   }
 
   int get minorTickEvery {
-    if (pixelsPerFrame >= 14) {
+    if (pixelsPerFrame >= 4) {
       return 1;
     }
-    if (pixelsPerFrame >= 8) {
-      return 2;
-    }
-    return 5;
+    return 2;
   }
 
   int get majorTickEvery {
-    if (pixelsPerFrame >= 28) {
+    if (pixelsPerFrame >= 10) {
       return 1;
     }
-    if (pixelsPerFrame >= 14) {
+    if (pixelsPerFrame >= 7) {
+      return 2;
+    }
+    if (pixelsPerFrame >= 4) {
       return 5;
     }
-    if (pixelsPerFrame >= 8) {
-      return 10;
-    }
-    return 25;
+    return 10;
   }
+
+  double get rulerLabelWidth => majorTickEvery * pixelsPerFrame;
 }

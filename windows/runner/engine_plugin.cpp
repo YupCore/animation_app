@@ -500,6 +500,24 @@ static bool ParseLayerFrameRangeParams(
   return true;
 }
 
+static bool ParseExposureFrameRangeParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineExposureFrameRangeParams* out_params,
+    std::string* error) {
+  EngineExposureFrameRangeParams params =
+      engine_exposure_frame_range_params_defaults_v1();
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32(map, "layerId", context, &params.layer_id, error) ||
+      !ReadRequiredInt64AllowZero(map, "originalStartFrame", context, &params.original_start_frame, error) ||
+      !ReadRequiredInt64AllowZero(map, "startFrame", context, &params.start_frame, error) ||
+      !ReadRequiredInt64AllowZero(map, "endFrameExclusive", context, &params.end_frame_exclusive, error)) {
+    return false;
+  }
+  *out_params = params;
+  return true;
+}
+
 static flutter::EncodableMap ProjectSettingsMap(
     const EngineProjectCreateParams& settings) {
   flutter::EncodableList background{
@@ -2348,6 +2366,44 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "SET_LAYER_VISIBLE_FAILED",
           "engine_set_layer_visible",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setRasterExposureFrameRange") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setRasterExposureFrameRange expects a map"); return; }
+    if (!engine_) { result->Error("SET_EXPOSURE_RANGE_FAILED", "missing engine instance"); return; }
+
+    EngineExposureFrameRangeParams params =
+        engine_exposure_frame_range_params_defaults_v1();
+    std::string parse_error;
+    if (!ParseExposureFrameRangeParams(
+            *args,
+            "setRasterExposureFrameRange",
+            &params,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, params, &status]() {
+        status = engine_
+            ? engine_set_raster_exposure_frame_range(engine_, &params)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_EXPOSURE_RANGE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_EXPOSURE_RANGE_FAILED",
+          "engine_set_raster_exposure_frame_range",
           status);
       return;
     }
