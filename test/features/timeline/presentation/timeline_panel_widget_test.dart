@@ -1,4 +1,5 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -397,6 +398,14 @@ void main() {
     expect(calls, hasLength(1));
     expect(calls.single.layerId, 21);
     expect(calls.single.creationMode.name, 'singleFrame');
+    expect(
+      tester
+          .widget<TimelineModeButton>(
+            find.byKey(const ValueKey('timeline-creation-one')),
+          )
+          .selected,
+      isTrue,
+    );
     expect(find.text('New Drawing Behavior'), findsOneWidget);
     expect(find.text('Hold Until Next'), findsOneWidget);
     expect(find.text('One Frame'), findsOneWidget);
@@ -418,6 +427,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls.last.preBehavior, EnginePrePostBehavior.hold);
+    expect(
+      tester
+          .widget<TimelineModeButton>(
+            find.byKey(const ValueKey('timeline-pre-hold')),
+          )
+          .selected,
+      isTrue,
+    );
     expect(find.text('Before Start'), findsOneWidget);
     expect(find.text('After End'), findsOneWidget);
   });
@@ -450,6 +467,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls.last.sampling, EngineOnionSkinSampling.byTimelineFrame);
+    expect(
+      tester
+          .widget<TimelineModeButton>(
+            find.byKey(const ValueKey('timeline-onion-sampling')),
+          )
+          .selected,
+      isFalse,
+    );
   });
 
   testWidgets('timeline displays top render layer first', (

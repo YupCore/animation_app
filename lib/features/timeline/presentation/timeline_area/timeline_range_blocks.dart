@@ -1,0 +1,485 @@
+import 'dart:async';
+
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter/widgets.dart' as widgets;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
+
+class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
+  const TimelineLayerRangeBlock({
+    required this.layer,
+    required this.layerStart,
+    required this.layerEnd,
+    required this.durationFrames,
+    required this.pixelsPerFrame,
+    required this.active,
+    required this.bodyInteractive,
+    super.key,
+  });
+
+  final EngineLayerSnapshot layer;
+  final int layerStart;
+  final int layerEnd;
+  final int durationFrames;
+  final double pixelsPerFrame;
+  final bool active;
+  final bool bodyInteractive;
+
+  @override
+  ConsumerState<TimelineLayerRangeBlock> createState() =>
+      TimelineLayerRangeBlockState();
+}
+
+class TimelineLayerRangeBlockState
+    extends ConsumerState<TimelineLayerRangeBlock> {
+  bool _hovered = false;
+  int? _draftStart;
+  int? _draftEnd;
+  int _dragStartFrame = 0;
+  int _dragEndFrame = 0;
+  double _dragDeltaX = 0;
+
+  int get _visualStart => _draftStart ?? widget.layerStart;
+  int get _visualEnd => _draftEnd ?? widget.layerEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final width = ((_visualEnd - _visualStart) * widget.pixelsPerFrame).clamp(
+      3.0,
+      24000.0,
+    );
+    final borderColor = widget.active
+        ? colors.primary.withValues(alpha: 0.58)
+        : colors.border.withValues(alpha: 0.68);
+    final body = MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: widget.bodyInteractive
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) =>
+                        _setFrameFromLocalX(details.localPosition.dx),
+                    child: _LayerRangeDecoration(
+                      active: widget.active,
+                      borderColor: borderColor,
+                    ),
+                  )
+                : IgnorePointer(
+                    child: _LayerRangeDecoration(
+                      active: widget.active,
+                      borderColor: borderColor,
+                    ),
+                  ),
+          ),
+          _RangeResizeHandle(
+            handleKey: ValueKey(
+              'timeline-layer-range-start-${widget.layer.id}',
+            ),
+            alignment: Alignment.centerLeft,
+            visible: _hovered || _draftStart != null || _draftEnd != null,
+            onDragStart: _beginRangeDrag,
+            onDragUpdate: (dx) => _updateStartDrag(dx),
+            onDragEnd: _commitRangeDrag,
+          ),
+          _RangeResizeHandle(
+            handleKey: ValueKey('timeline-layer-range-end-${widget.layer.id}'),
+            alignment: Alignment.centerRight,
+            visible: _hovered || _draftStart != null || _draftEnd != null,
+            onDragStart: _beginRangeDrag,
+            onDragUpdate: (dx) => _updateEndDrag(dx),
+            onDragEnd: _commitRangeDrag,
+          ),
+          if (_draftStart != null || _draftEnd != null)
+            Positioned(
+              left: 6,
+              top: -24,
+              child: _RangeDragReadout(
+                startFrame: _visualStart,
+                endFrameExclusive: _visualEnd,
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return Positioned(
+      left: _visualStart * widget.pixelsPerFrame,
+      top: 1,
+      width: width,
+      height: AppDims.timelineTrackRowHeight - 2,
+      child: body,
+    );
+  }
+
+  void _beginRangeDrag() {
+    _dragStartFrame = widget.layerStart;
+    _dragEndFrame = widget.layerEnd;
+    _dragDeltaX = 0;
+    setState(() {
+      _draftStart = widget.layerStart;
+      _draftEnd = widget.layerEnd;
+    });
+  }
+
+  void _updateStartDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final nextStart = (_dragStartFrame + deltaFrames)
+        .clamp(0, _dragEndFrame - 1)
+        .toInt();
+    if (nextStart == _draftStart) {
+      return;
+    }
+    setState(() => _draftStart = nextStart);
+  }
+
+  void _updateEndDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final nextEnd = (_dragEndFrame + deltaFrames)
+        .clamp(_dragStartFrame + 1, widget.durationFrames)
+        .toInt();
+    if (nextEnd == _draftEnd) {
+      return;
+    }
+    setState(() => _draftEnd = nextEnd);
+  }
+
+  void _commitRangeDrag() {
+    final start = _visualStart;
+    final end = _visualEnd;
+    setState(() {
+      _draftStart = null;
+      _draftEnd = null;
+    });
+    if (start == widget.layerStart && end == widget.layerEnd) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setLayerFrameRange(
+            widget.layer,
+            startFrame: start,
+            endFrameExclusive: end,
+          ),
+    );
+  }
+
+  void _setFrameFromLocalX(double localX) {
+    final frame = (_visualStart + (localX / widget.pixelsPerFrame).floor())
+        .clamp(0, widget.durationFrames - 1)
+        .toInt();
+    unawaited(
+      ref.read(timelinePanelControllerProvider.notifier).setActiveFrame(frame),
+    );
+  }
+}
+
+class _RangeResizeHandle extends StatelessWidget {
+  const _RangeResizeHandle({
+    required this.handleKey,
+    required this.alignment,
+    required this.visible,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+  });
+
+  final Key handleKey;
+  final Alignment alignment;
+  final bool visible;
+  final VoidCallback onDragStart;
+  final ValueChanged<double> onDragUpdate;
+  final VoidCallback onDragEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final startAligned = alignment == Alignment.centerLeft;
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned(
+            key: handleKey,
+            left: startAligned ? 0 : null,
+            right: startAligned ? null : 0,
+            top: 0,
+            bottom: 0,
+            width: 20,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.resizeLeftRight,
+              child: widgets.Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (_) => onDragStart(),
+                onPointerMove: (event) => onDragUpdate(event.delta.dx),
+                onPointerUp: (_) => onDragEnd(),
+                onPointerCancel: (_) => onDragEnd(),
+                child: Align(
+                  alignment: startAligned
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: SizedBox(
+                    width: visible ? 4 : 3,
+                    height: AppDims.timelineTrackRowHeight - 3,
+                    child: ColoredBox(
+                      color: colors.primary.withValues(
+                        alpha: visible ? 0.9 : 0.58,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LayerRangeDecoration extends StatelessWidget {
+  const _LayerRangeDecoration({
+    required this.active,
+    required this.borderColor,
+  });
+
+  final bool active;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: active
+            ? colors.primary.withValues(alpha: 0.08)
+            : colors.trackItem.withValues(alpha: 0.08),
+        border: Border.all(color: borderColor, width: 1.2),
+        borderRadius: BorderRadius.circular(AppDims.radiusSm),
+      ),
+    );
+  }
+}
+
+class _RangeDragReadout extends StatelessWidget {
+  const _RangeDragReadout({
+    required this.startFrame,
+    required this.endFrameExclusive,
+  });
+
+  final int startFrame;
+  final int endFrameExclusive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final duration = endFrameExclusive - startFrame;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.tooltipBackground,
+        borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        border: Border.all(color: colors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Text(
+          'Start ${startFrame + 1}  End $endFrameExclusive  Duration $duration',
+        ).xSmall.foreground,
+      ),
+    );
+  }
+}
+
+class TimelineExposureBlock extends ConsumerStatefulWidget {
+  const TimelineExposureBlock({
+    required this.exposure,
+    required this.celLabel,
+    required this.layerStart,
+    required this.layerEnd,
+    required this.pixelsPerFrame,
+    required this.visualStart,
+    required this.visualLength,
+    required this.onScrubFrame,
+    super.key,
+  });
+
+  final EngineExposureSpanSnapshot exposure;
+  final String? celLabel;
+  final int layerStart;
+  final int layerEnd;
+  final double pixelsPerFrame;
+  final int visualStart;
+  final int visualLength;
+  final ValueChanged<int> onScrubFrame;
+
+  @override
+  ConsumerState<TimelineExposureBlock> createState() =>
+      TimelineExposureBlockState();
+}
+
+class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
+  bool _hovered = false;
+  int? _draftStart;
+  int? _draftEnd;
+  int _dragStartFrame = 0;
+  int _dragEndFrame = 0;
+  double _dragDeltaX = 0;
+
+  int get _visualStart => _draftStart ?? widget.visualStart;
+  int get _visualEnd => _draftEnd ?? widget.visualStart + widget.visualLength;
+  int get _visualLength => _visualEnd - _visualStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final blockColor = widget.exposure.isBlank
+        ? colors.timeline.withValues(alpha: 0.55)
+        : Color.lerp(colors.primary, colors.foreground, 0.28)!;
+    return Positioned(
+      left: _visualStart * widget.pixelsPerFrame,
+      top: 2,
+      width: (_visualLength * widget.pixelsPerFrame).clamp(3.0, 20000.0),
+      height: AppDims.timelineTrackRowHeight - 4,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  widget.onScrubFrame(
+                    _visualStart +
+                        (details.localPosition.dx / widget.pixelsPerFrame)
+                            .floor(),
+                  );
+                },
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: blockColor.withValues(
+                      alpha: widget.exposure.isBlank ? 0.36 : 0.72,
+                    ),
+                    border: Border.all(
+                      color: widget.exposure.isBlank
+                          ? colors.border.withValues(alpha: 0.7)
+                          : colors.primary.withValues(alpha: 0.78),
+                    ),
+                    borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                  ),
+                  child: _visualLength >= 4 && !widget.exposure.isBlank
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 9, right: 5),
+                            child: Text(
+                              widget.celLabel ?? '',
+                            ).xSmall.foreground,
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            _RangeResizeHandle(
+              handleKey: ValueKey(
+                'timeline-exposure-start-${widget.exposure.layerId}-${widget.exposure.start}',
+              ),
+              alignment: Alignment.centerLeft,
+              visible: _hovered || _draftStart != null || _draftEnd != null,
+              onDragStart: _beginExposureDrag,
+              onDragUpdate: _updateStartDrag,
+              onDragEnd: _commitExposureDrag,
+            ),
+            _RangeResizeHandle(
+              handleKey: ValueKey(
+                'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
+              ),
+              alignment: Alignment.centerRight,
+              visible: _hovered || _draftStart != null || _draftEnd != null,
+              onDragStart: _beginExposureDrag,
+              onDragUpdate: _updateEndDrag,
+              onDragEnd: _commitExposureDrag,
+            ),
+            if (_draftStart != null || _draftEnd != null)
+              Positioned(
+                left: 6,
+                top: -24,
+                child: _RangeDragReadout(
+                  startFrame: _visualStart,
+                  endFrameExclusive: _visualEnd,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _beginExposureDrag() {
+    _dragStartFrame = widget.visualStart;
+    _dragEndFrame = widget.visualStart + widget.visualLength;
+    _dragDeltaX = 0;
+    setState(() {
+      _draftStart = _dragStartFrame;
+      _draftEnd = _dragEndFrame;
+    });
+  }
+
+  void _updateStartDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final nextStart = (_dragStartFrame + deltaFrames)
+        .clamp(widget.layerStart, _dragEndFrame - 1)
+        .toInt();
+    if (nextStart == _draftStart) {
+      return;
+    }
+    setState(() => _draftStart = nextStart);
+  }
+
+  void _updateEndDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final nextEnd = (_dragEndFrame + deltaFrames)
+        .clamp(_dragStartFrame + 1, widget.layerEnd)
+        .toInt();
+    if (nextEnd == _draftEnd) {
+      return;
+    }
+    setState(() => _draftEnd = nextEnd);
+  }
+
+  void _commitExposureDrag() {
+    final start = _visualStart;
+    final end = _visualEnd;
+    setState(() {
+      _draftStart = null;
+      _draftEnd = null;
+    });
+    if (start == widget.visualStart &&
+        end == widget.visualStart + widget.visualLength) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setRasterExposureFrameRange(
+            exposure: widget.exposure,
+            startFrame: start,
+            endFrameExclusive: end,
+          ),
+    );
+  }
+}

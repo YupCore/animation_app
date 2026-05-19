@@ -1,0 +1,227 @@
+import 'dart:async';
+
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter/widgets.dart' as widgets;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
+
+class TimelineTrackViewport extends StatelessWidget {
+  const TimelineTrackViewport({required this.controller, super.key});
+
+  final widgets.ScrollController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return widgets.RawScrollbar(
+      controller: controller,
+      thumbVisibility: true,
+      trackVisibility: true,
+      thickness: 8,
+      radius: const widgets.Radius.circular(20),
+      thumbColor: colors.scrollbarThumb,
+      trackColor: colors.scrollbarBg,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            key: const ValueKey('timeline-tracks-v-scroll'),
+            controller: controller,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: const TimelineTracks(),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class TimelineTracks extends ConsumerWidget {
+  const TimelineTracks({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layers = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.layers),
+    );
+    final durationFrames = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.durationFrames),
+    );
+    final pixelsPerFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
+    );
+    final visualLayers = layers.reversed.toList(growable: false);
+    if (visualLayers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < visualLayers.length; index += 1) ...[
+          TimelineTrackRow(
+            layer: visualLayers[index],
+            durationFrames: durationFrames,
+            pixelsPerFrame: pixelsPerFrame,
+          ),
+          if (index != visualLayers.length - 1) const SizedBox(height: 4),
+        ],
+      ],
+    );
+  }
+}
+
+class TimelineTrackRow extends ConsumerWidget {
+  const TimelineTrackRow({
+    required this.layer,
+    required this.durationFrames,
+    required this.pixelsPerFrame,
+    super.key,
+  });
+
+  final EngineLayerSnapshot layer;
+  final int durationFrames;
+  final double pixelsPerFrame;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final active = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.activeLayerId == layer.id,
+      ),
+    );
+    final rasterTimeline = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.rasterLayerTimelinesByLayerId[layer.id],
+      ),
+    );
+    final celLabels = rasterTimeline == null
+        ? const <int, String>{}
+        : _celLabelsFor(rasterTimeline.exposures);
+    final layerStart = layer.startFrame.clamp(0, durationFrames - 1).toInt();
+    final layerEnd = layer.endFrameExclusive
+        .clamp(layerStart + 1, durationFrames)
+        .toInt();
+    return Container(
+      key: ValueKey('timeline-track-row-${layer.id}'),
+      height: AppDims.timelineTrackRowHeight,
+      color: colors.trackItem.withValues(alpha: active ? 0.86 : 0.54),
+      child: Stack(
+        children: [
+          if (rasterTimeline != null)
+            TimelineLayerRangeBlock(
+              key: ValueKey('timeline-layer-range-${layer.id}'),
+              layer: layer,
+              layerStart: layerStart,
+              layerEnd: layerEnd,
+              durationFrames: durationFrames,
+              pixelsPerFrame: pixelsPerFrame,
+              active: active,
+              bodyInteractive: false,
+            ),
+          if (rasterTimeline != null) ...[
+            for (final exposure in rasterTimeline.exposures)
+              if (_clippedExposureLength(exposure, layerStart, layerEnd) > 0)
+                TimelineExposureBlock(
+                  key: ValueKey(
+                    'timeline-exposure-${layer.id}-${exposure.start}',
+                  ),
+                  exposure: exposure,
+                  celLabel: celLabels[exposure.drawingId],
+                  layerStart: layerStart,
+                  layerEnd: layerEnd,
+                  pixelsPerFrame: pixelsPerFrame,
+                  visualStart: _clippedExposureStart(
+                    exposure,
+                    layerStart,
+                    layerEnd,
+                  ),
+                  visualLength: _clippedExposureLength(
+                    exposure,
+                    layerStart,
+                    layerEnd,
+                  ),
+                  onScrubFrame: (frame) =>
+                      _setActiveFrame(ref, frame, durationFrames),
+                ),
+          ] else
+            Positioned(
+              left: layerStart * pixelsPerFrame,
+              top: 3,
+              width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
+                3.0,
+                24000.0,
+              ),
+              height: AppDims.timelineTrackRowHeight - 6,
+              child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
+            ),
+          if (rasterTimeline == null)
+            TimelineLayerRangeBlock(
+              key: ValueKey('timeline-layer-range-${layer.id}'),
+              layer: layer,
+              layerStart: layerStart,
+              layerEnd: layerEnd,
+              durationFrames: durationFrames,
+              pixelsPerFrame: pixelsPerFrame,
+              active: active,
+              bodyInteractive: true,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+void _setActiveFrame(WidgetRef ref, int frame, int durationFrames) {
+  final boundedFrame = frame.clamp(0, durationFrames - 1).toInt();
+  unawaited(
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .setActiveFrame(boundedFrame),
+  );
+}
+
+int _clippedExposureStart(
+  EngineExposureSpanSnapshot exposure,
+  int layerStart,
+  int layerEnd,
+) {
+  return exposure.start.clamp(layerStart, layerEnd).toInt();
+}
+
+int _clippedExposureLength(
+  EngineExposureSpanSnapshot exposure,
+  int layerStart,
+  int layerEnd,
+) {
+  final start = _clippedExposureStart(exposure, layerStart, layerEnd);
+  final end = (exposure.start + exposure.length)
+      .clamp(layerStart, layerEnd)
+      .toInt();
+  return end - start;
+}
+
+Map<int, String> _celLabelsFor(List<EngineExposureSpanSnapshot> exposures) {
+  final labels = <int, String>{};
+  for (final exposure in exposures) {
+    if (exposure.isBlank || labels.containsKey(exposure.drawingId)) {
+      continue;
+    }
+    labels[exposure.drawingId] = _celLabel(labels.length);
+  }
+  return labels;
+}
+
+String _celLabel(int index) {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  if (index < letters.length) {
+    return letters[index];
+  }
+  return 'Cel ${index + 1}';
+}

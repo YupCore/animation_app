@@ -444,6 +444,10 @@ class _HarnessEngineService extends EngineService {
   updateCompositionSettingsCalls;
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
+  final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
+      <int, EngineRasterLayerTimelineSnapshot>{};
+  EngineOnionSkinSettingsSnapshot onionSkin =
+      EngineOnionSkinSettingsSnapshot.defaults;
   int activeLayerId;
   int activeFrame = 0;
   int nextLayerId;
@@ -680,7 +684,8 @@ class _HarnessEngineService extends EngineService {
       for (final layer in timelineLayers)
         if (layer.compositionId == compositionId &&
             layer.kind == EngineLayerKind.raster)
-          _defaultRasterTimeline(layer, composition.durationFrames),
+          rasterTimelineOverrides[layer.id] ??
+              _defaultRasterTimeline(layer, composition.durationFrames),
     ];
     return EngineCompositionTimelineSnapshot(
       compositionId: compositionId,
@@ -689,6 +694,7 @@ class _HarnessEngineService extends EngineService {
       durationFrames: composition.durationFrames,
       fpsNumerator: composition.fpsNumerator,
       fpsDenominator: composition.fpsDenominator,
+      onionSkin: onionSkin,
       rasterLayers: rasterLayers,
     );
   }
@@ -803,6 +809,29 @@ class _HarnessEngineService extends EngineService {
         postBehavior: postBehavior,
       ),
     );
+    final layer = timelineLayers.where(
+      (entry) => entry.compositionId == compositionId && entry.id == layerId,
+    );
+    if (layer.isEmpty) {
+      return;
+    }
+    final snapshot = state.projectSnapshot ?? defaultHarnessProjectSnapshot();
+    final composition = snapshot.compositions.firstWhere(
+      (entry) => entry.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    final current =
+        rasterTimelineOverrides[layerId] ??
+        _defaultRasterTimeline(layer.first, composition.durationFrames);
+    rasterTimelineOverrides[layerId] = EngineRasterLayerTimelineSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      creationMode: creationMode,
+      fixedExposureLength: fixedExposureLength,
+      preBehavior: preBehavior,
+      postBehavior: postBehavior,
+      exposures: current.exposures,
+    );
   }
 
   @override
@@ -829,6 +858,16 @@ class _HarnessEngineService extends EngineService {
         nextTintRgba: nextTintRgba,
         sampling: sampling,
       ),
+    );
+    onionSkin = EngineOnionSkinSettingsSnapshot(
+      enabled: enabled,
+      previousCount: previousCount,
+      nextCount: nextCount,
+      previousOpacity: previousOpacity,
+      nextOpacity: nextOpacity,
+      previousTintRgba: previousTintRgba,
+      nextTintRgba: nextTintRgba,
+      sampling: sampling,
     );
   }
 

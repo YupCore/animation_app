@@ -791,6 +791,16 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
+    _applyActiveRasterExposureOptions(
+      layerId: layerId,
+      creationMode: creationMode ?? timeline.creationMode,
+      fixedExposureLength: (fixedExposureLength ?? timeline.fixedExposureLength)
+          .clamp(1, 999)
+          .toInt(),
+      preBehavior: preBehavior ?? timeline.preBehavior,
+      postBehavior: postBehavior ?? timeline.postBehavior,
+    );
+
     try {
       await _refreshTimelineOnly(compositionId);
     } catch (error) {
@@ -816,6 +826,35 @@ class TimelinePanelController extends _$TimelinePanelController {
       fpsDenominator: timeline.fpsDenominator,
       onionSkin: timeline.onionSkin,
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
+      errorMessage: () => null,
+    );
+  }
+
+  void _applyActiveRasterExposureOptions({
+    required int layerId,
+    required EngineExposureCreationMode creationMode,
+    required int fixedExposureLength,
+    required EnginePrePostBehavior preBehavior,
+    required EnginePrePostBehavior postBehavior,
+  }) {
+    final timeline = state.rasterLayerTimelinesByLayerId[layerId];
+    if (timeline == null) {
+      return;
+    }
+    final timelines = Map<int, EngineRasterLayerTimelineSnapshot>.of(
+      state.rasterLayerTimelinesByLayerId,
+    );
+    timelines[layerId] = EngineRasterLayerTimelineSnapshot(
+      compositionId: timeline.compositionId,
+      layerId: timeline.layerId,
+      creationMode: creationMode,
+      fixedExposureLength: fixedExposureLength,
+      preBehavior: preBehavior,
+      postBehavior: postBehavior,
+      exposures: timeline.exposures,
+    );
+    state = state.copyWith(
+      rasterLayerTimelinesByLayerId: timelines,
       errorMessage: () => null,
     );
   }
@@ -874,21 +913,25 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final current = state.onionSkin;
+    final nextEnabled = enabled ?? current.enabled;
+    final nextPreviousCount = (previousCount ?? current.previousCount)
+        .clamp(0, 8)
+        .toInt();
+    final nextNextCount = (nextCount ?? current.nextCount).clamp(0, 8).toInt();
+    final nextSampling = sampling ?? current.sampling;
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setOnionSkinSettings(
             compositionId: compositionId,
-            enabled: enabled ?? current.enabled,
-            previousCount: (previousCount ?? current.previousCount)
-                .clamp(0, 8)
-                .toInt(),
-            nextCount: (nextCount ?? current.nextCount).clamp(0, 8).toInt(),
+            enabled: nextEnabled,
+            previousCount: nextPreviousCount,
+            nextCount: nextNextCount,
             previousOpacity: current.previousOpacity,
             nextOpacity: current.nextOpacity,
             previousTintRgba: current.previousTintRgba,
             nextTintRgba: current.nextTintRgba,
-            sampling: sampling ?? current.sampling,
+            sampling: nextSampling,
           );
     } catch (error) {
       state = state.copyWith(
@@ -896,6 +939,20 @@ class TimelinePanelController extends _$TimelinePanelController {
       );
       return;
     }
+
+    state = state.copyWith(
+      onionSkin: EngineOnionSkinSettingsSnapshot(
+        enabled: nextEnabled,
+        previousCount: nextPreviousCount,
+        nextCount: nextNextCount,
+        previousOpacity: current.previousOpacity,
+        nextOpacity: current.nextOpacity,
+        previousTintRgba: current.previousTintRgba,
+        nextTintRgba: current.nextTintRgba,
+        sampling: nextSampling,
+      ),
+      errorMessage: () => null,
+    );
 
     try {
       await _refreshTimelineOnly(compositionId);
