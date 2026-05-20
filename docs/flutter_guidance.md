@@ -491,6 +491,38 @@ High-frequency input such as brush strokes can be batched or coalesced if needed
 
 Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, smoothing, and tool-switch cancellation belongs in the existing small testable `ViewportInputSession`, not inline in the widget.
 
+## Editor Hotkeys
+
+AnimationAPP has an editor-wide hotkey system. Do not add one-off keyboard handlers for actions that should be reusable, rebindable, or scoped by editor window.
+
+Current hotkey files:
+
+```text
+lib/features/editor_shell/
+  application/editor_hotkey_controller.dart
+  application/hotkey_preferences_store.dart
+  domain/hotkey_models.dart
+  application/active_editor_window_controller.dart
+```
+
+Use this path for new keyboard commands:
+
+1. Add a `HotkeyCommandId` and default binding in `hotkey_models.dart`.
+2. Add an INI name for persistence/rebinding.
+3. Route execution in `EditorHotkeyController` to the existing feature controller or service.
+4. If the command belongs to timeline, viewport, toolbar, media, fx, properties, or tools, gate it through `activeEditorWindowControllerProvider`.
+5. Add tests for parsing/default merge behavior when the model changes, and widget/controller tests for dispatch behavior.
+
+Hotkey rules:
+
+- Global hotkeys belong at the editor shell focus boundary, not inside random panels.
+- Scoped hotkeys must check the active editor window. Duplicate bindings are allowed when their scopes cannot conflict.
+- Hotkeys must not fire while editable text fields have focus. Preserve the text-input guard when touching dispatch logic.
+- Destructive commands such as delete must be scoped to the intended active window.
+- User overrides live in `keybindings.ini`; on Windows this is `%APPDATA%\AnimationAPP\keybindings.ini`, with app-support fallback on other platforms.
+- Missing or partially invalid keybinding files should recover as much as possible, merge with defaults, and re-save a canonical file.
+- Widgets may still use local `KeyboardListener` handling for immediate low-level interaction state such as viewport pan/session keys, but editor commands should go through the hotkey controller.
+
 ## Timeline and Editor Performance
 
 Timeline, viewport, toolbar, and graph/editor panels will become high-rebuild-pressure areas.

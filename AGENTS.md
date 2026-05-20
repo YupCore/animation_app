@@ -22,6 +22,8 @@ python tools/rebuild_project_structure.py
 
 The current app is a Flutter editor shell backed by the Windows native texture path. The active Flutter feature areas are editor shell, toolbar, viewport, timeline, and right panel. Shared engine code lives under `lib/shared/engine` and includes `EngineService`, `EngineProjectSettings`, binary payload helpers, pointer input encoding, and brush settings bridge code.
 
+The editor shell also has a routed hotkey system under `lib/features/editor_shell`: `editor_hotkey_controller.dart`, `hotkey_preferences_store.dart`, and `hotkey_models.dart`. It supports editor-wide commands, active-window-scoped commands, text-input guards, and user overrides in `keybindings.ini`. When adding new editor actions, wire keyboard access through this system instead of local ad hoc `RawKeyboard`/`KeyboardListener` handlers.
+
 The active native model is no longer just a loose canvas. `EngineCore` has `ProjectDocument`, `ProjectSettings`, `Composition`, `Layer`, raster payload/runtime tables, effect stacks, onion skin settings, `CompositionRenderer`, `FrameCache`, `PaintEditSession`, GL pass helpers, and project/runtime payload IO. Treat these as current architecture, not speculative plan text.
 
 The current bridge operations include project creation/settings, save/load, viewport resize, binary brush settings/preset commands, and binary `pointerBatch` input. Older wording that mentions a direct `setBrushColor` channel method or a `pointer` method is stale.
@@ -132,7 +134,7 @@ Flutter owns:
 - App shell and window layout.
 - Editor panels, toolbar, media panel, timeline, viewport chrome, tabs, menus, dialogs, and inspector-style UI.
 - High-level editor state and commands.
-- Input capture and normalization before native dispatch.
+- Input capture, hotkey routing, active-editor-window policy, and normalization before native dispatch.
 - File picker UX and platform shell workflows.
 - Native texture hosting and viewport layout.
 

@@ -35,11 +35,52 @@ class FloatingEditorWindow extends StatefulWidget {
   State<FloatingEditorWindow> createState() => _FloatingEditorWindowState();
 }
 
-class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
+class _FloatingEditorWindowState extends State<FloatingEditorWindow>
+    with SingleTickerProviderStateMixin {
   static const double _titleBarHeight = 30;
 
   Offset? _offset;
   Size? _measuredSize;
+  late final AnimationController _entranceController;
+  late final Animation<double> _entranceCurve;
+
+  @override
+  void initState() {
+    super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 140),
+    );
+    _entranceCurve = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOutCubic,
+    );
+    if (!widget.shrinkWrapHeight) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _entranceController.forward();
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant FloatingEditorWindow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shrinkWrapHeight != oldWidget.shrinkWrapHeight) {
+      _measuredSize = null;
+      _entranceController.value = 0;
+      if (!widget.shrinkWrapHeight) {
+        _entranceController.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _entranceController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +88,29 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
       builder: (context, constraints) {
         final overlaySize = Size(constraints.maxWidth, constraints.maxHeight);
         final windowSize = _resolveSize(overlaySize);
+        final needsHiddenMeasurement =
+            widget.shrinkWrapHeight && _measuredSize == null;
+        if (needsHiddenMeasurement) {
+          return Stack(
+            children: [
+              Positioned(
+                left: widget.margin.left,
+                top: widget.margin.top,
+                width: windowSize.width,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: 0,
+                    child: _MeasuredSize(
+                      onChanged: _onWindowSizeChanged,
+                      child: _buildSurface(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
         final offset = _clampOffset(
           _offset ?? _centeredOffset(overlaySize, windowSize),
           overlaySize,
@@ -60,32 +124,53 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
               top: offset.dy,
               width: windowSize.width,
               height: widget.shrinkWrapHeight ? null : windowSize.height,
-              child: _MeasuredSize(
-                onChanged: _onWindowSizeChanged,
-                child: _WindowSurface(
-                  key: widget.surfaceKey,
-                  titleBarKey: widget.titleBarKey,
-                  title: widget.title,
-                  titleIcon: widget.titleIcon,
-                  titleBarHeight: _titleBarHeight,
-                  expand: !widget.shrinkWrapHeight,
-                  onClose: widget.onClose,
-                  onDrag: (delta) {
-                    setState(() {
-                      _offset = _clampOffset(
-                        (_offset ?? offset) + delta,
-                        overlaySize,
-                        windowSize,
-                      );
-                    });
-                  },
-                  child: widget.child,
+              child: FadeTransition(
+                opacity: _entranceCurve,
+                child: ScaleTransition(
+                  scale: Tween<double>(
+                    begin: 0.94,
+                    end: 1,
+                  ).animate(_entranceCurve),
+                  child: _MeasuredSize(
+                    onChanged: _onWindowSizeChanged,
+                    child: _buildSurface(
+                      surfaceKey: widget.surfaceKey,
+                      titleBarKey: widget.titleBarKey,
+                      onDrag: (delta) {
+                        setState(() {
+                          _offset = _clampOffset(
+                            (_offset ?? offset) + delta,
+                            overlaySize,
+                            windowSize,
+                          );
+                        });
+                      },
+                    ),
+                  ),
                 ),
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildSurface({
+    Key? surfaceKey,
+    Key? titleBarKey,
+    ValueChanged<Offset>? onDrag,
+  }) {
+    return _WindowSurface(
+      key: surfaceKey,
+      titleBarKey: titleBarKey,
+      title: widget.title,
+      titleIcon: widget.titleIcon,
+      titleBarHeight: _titleBarHeight,
+      expand: !widget.shrinkWrapHeight,
+      onClose: widget.onClose,
+      onDrag: onDrag ?? (_) {},
+      child: widget.child,
     );
   }
 
@@ -139,9 +224,17 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow> {
     if (_measuredSize == size) {
       return;
     }
+    final wasUnmeasured = _measuredSize == null;
     setState(() {
       _measuredSize = size;
     });
+    if (widget.shrinkWrapHeight && wasUnmeasured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _entranceController.forward();
+        }
+      });
+    }
   }
 }
 

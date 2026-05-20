@@ -104,6 +104,36 @@ void main() {
     expect(surfaceAfter.dy, lessThan(surfaceBefore.dy));
   });
 
+  testWidgets('project window entrance scales without changing center', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await pumpAnimationApp(tester, projectReady: false, initialized: true);
+
+    await tester.tap(find.byKey(const ValueKey('viewport-new-project')));
+    await tester.pump();
+
+    final surface = find.byKey(
+      const ValueKey('project-floating-window-surface'),
+    );
+    expect(surface, findsNothing);
+
+    await tester.pump();
+    expect(surface, findsOneWidget);
+    final centerAtEntrance = tester.getCenter(surface);
+
+    await tester.pump(const Duration(milliseconds: 70));
+    final centerDuringScale = tester.getCenter(surface);
+
+    await tester.pumpAndSettle();
+    final centerAfterScale = tester.getCenter(surface);
+
+    expect((centerDuringScale - centerAtEntrance).distance, lessThan(0.1));
+    expect((centerAfterScale - centerAtEntrance).distance, lessThan(0.1));
+  });
+
   testWidgets('disabled footage action does not open project window', (
     WidgetTester tester,
   ) async {
