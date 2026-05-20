@@ -63,7 +63,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
               onDragDelta: (delta) {
                 setState(() {
                   _trackNamesWidth = (_trackNamesWidth + delta).clamp(
-                    180.0,
+                    AppDims.timelineTrackNamesWidth,
                     520.0,
                   );
                 });

@@ -34,10 +34,10 @@ class TimelineScroller extends ConsumerWidget {
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
     );
-    final contentWidth = (durationFrames * pixelsPerFrame).clamp(
-      360.0,
-      24000.0,
-    );
+    final frameContentWidth = durationFrames * pixelsPerFrame;
+    final contentWidth =
+        AppDims.timelineFrameStartGutter +
+        frameContentWidth.clamp(360.0, 24000.0);
     final colors = ColorScheme.of(context);
     return widgets.Listener(
       onPointerSignal: (event) {
@@ -84,7 +84,9 @@ class TimelineScroller extends ConsumerWidget {
                               final local = box.globalToLocal(event.position);
                               _setActiveFrame(
                                 ref,
-                                (local.dx / pixelsPerFrame).floor(),
+                                ((local.dx - AppDims.timelineFrameStartGutter) /
+                                        pixelsPerFrame)
+                                    .floor(),
                                 durationFrames,
                               );
                             },
@@ -163,10 +165,11 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
 
   void _setFrameFromLocalX(double localX) {
     final state = ref.read(timelinePanelControllerProvider);
-    final frame = (localX / state.pixelsPerFrame)
-        .floor()
-        .clamp(0, state.durationFrames - 1)
-        .toInt();
+    final frame =
+        ((localX - AppDims.timelineFrameStartGutter) / state.pixelsPerFrame)
+            .floor()
+            .clamp(0, state.durationFrames - 1)
+            .toInt();
     if (_lastSentFrame == frame) {
       return;
     }
@@ -189,7 +192,8 @@ class TimelinePlayhead extends ConsumerWidget {
       timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
     );
     final colors = ColorScheme.of(context);
-    final left = activeFrame * pixelsPerFrame;
+    final left =
+        AppDims.timelineFrameStartGutter + activeFrame * pixelsPerFrame;
     return ClipRect(
       child: IgnorePointer(
         child: Stack(

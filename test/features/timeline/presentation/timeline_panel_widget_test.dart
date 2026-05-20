@@ -5,6 +5,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
+import 'package:animation_app/shared/ui/editor_icon_slot.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -82,7 +83,7 @@ void main() {
     final scrubSurface = find.byKey(const ValueKey('timeline-scrub-surface'));
     expect(
       tester.getTopLeft(rangeBar).dx - tester.getTopLeft(scrubSurface).dx,
-      144,
+      AppDims.timelineFrameStartGutter + 144,
     );
     expect(tester.getSize(rangeBar).width, 288);
 
@@ -204,7 +205,9 @@ void main() {
 
     final surface = find.byKey(const ValueKey('timeline-scrub-surface'));
     final origin = tester.getTopLeft(surface);
-    await tester.tapAt(origin + const Offset(86, 72));
+    await tester.tapAt(
+      origin + const Offset(AppDims.timelineFrameStartGutter + 86, 72),
+    );
     await tester.pumpAndSettle();
 
     expect(calls, hasLength(1));
@@ -248,7 +251,13 @@ void main() {
       tester,
       initialized: true,
       timelineLayers: [
-        _layer(id: 21, name: 'Paint 21', startFrame: 12, endFrameExclusive: 36),
+        _layer(
+          id: 21,
+          name: 'Paint 21',
+          kind: EngineLayerKind.composition,
+          startFrame: 6,
+          endFrameExclusive: 18,
+        ),
       ],
       layerFrameRangeCalls: calls,
     );
@@ -260,13 +269,16 @@ void main() {
       tester.getCenter(endHandle).dx,
       closeTo(tester.getTopRight(rangeBar).dx - 10, 0.1),
     );
-    await tester.drag(endHandle, const Offset(24, 0));
+    await tester.dragFrom(
+      tester.getTopLeft(endHandle) + const Offset(5, 8),
+      const Offset(24, 0),
+    );
     await tester.pumpAndSettle();
 
     expect(calls, hasLength(1));
     expect(calls.single.layerId, 21);
-    expect(calls.single.startFrame, 12);
-    expect(calls.single.endFrameExclusive, 38);
+    expect(calls.single.startFrame, 6);
+    expect(calls.single.endFrameExclusive, 20);
   });
 
   testWidgets('dragging exposure handles commits exposure range resize', (
@@ -518,7 +530,16 @@ void main() {
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
     );
 
-    for (final column in ['visibility', 'order', 'name', 'mode']) {
+    for (final column in [
+      'visibility',
+      'sound',
+      'lock',
+      'order',
+      'name',
+      'fx',
+      'mode',
+      'parent',
+    ]) {
       final header = find.byKey(ValueKey('timeline-layer-header-cell-$column'));
       final row = find.byKey(ValueKey('timeline-layer-cell-$column-21'));
       expect(header, findsOneWidget);
@@ -526,6 +547,27 @@ void main() {
       expect(tester.getTopLeft(header).dx, tester.getTopLeft(row).dx);
       expect(tester.getSize(header).width, tester.getSize(row).width);
     }
+
+    final visibilityCell = find.byKey(
+      const ValueKey('timeline-layer-cell-visibility-21'),
+    );
+    final visibilitySlot = find.descendant(
+      of: visibilityCell,
+      matching: find.byType(EditorIconSlot),
+    );
+    expect(visibilitySlot, findsOneWidget);
+    expect(
+      tester.getSize(visibilitySlot).width,
+      lessThan(tester.getSize(visibilityCell).width),
+    );
+    expect(find.text('Layer Name'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-cell-parent-21')),
+        matching: find.text('None'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('command bar stays above ruler and frame zero content', (
@@ -552,7 +594,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(exposure).dx,
-      greaterThanOrEqualTo(tester.getTopLeft(scrubSurface).dx),
+      tester.getTopLeft(scrubSurface).dx + AppDims.timelineFrameStartGutter,
     );
     expect(find.text('1'), findsWidgets);
     expect(find.text('0'), findsNothing);
@@ -607,6 +649,130 @@ void main() {
     expect(tester.getSize(nameCell).width, greaterThanOrEqualTo(72));
   });
 
+  testWidgets('dragging fx and parent column resize changes width', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [_layer(id: 21, name: 'Paint 21')],
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: shadcn.ShadcnApp(
+          theme: shadcn.ThemeData.dark(
+            colorScheme: shadcn.ColorSchemes.darkSlate,
+            platform: TargetPlatform.windows,
+          ),
+          home: const EditorComponentThemes(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 560,
+                height: 160,
+                child: TrackNamesPanel(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final parentCell = find.byKey(
+      const ValueKey('timeline-layer-header-cell-parent'),
+    );
+    final fxCell = find.byKey(const ValueKey('timeline-layer-header-cell-fx'));
+    final parentBefore = tester.getSize(parentCell).width;
+    final fxBefore = tester.getSize(fxCell).width;
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-layer-resize-fx')),
+      const Offset(18, 0),
+    );
+    await tester.pump();
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-layer-resize-parent')),
+      const Offset(18, 0),
+    );
+    await tester.pump();
+
+    expect(tester.getSize(fxCell).width, greaterThan(fxBefore));
+    expect(tester.getSize(parentCell).width, greaterThan(parentBefore));
+  });
+
+  testWidgets(
+    'dragging mode column expands right without stealing name width',
+    (WidgetTester tester) async {
+      final container = ProviderContainer.test(
+        overrides: [readyEngineServiceOverride(initialized: true)],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .applyActiveCompositionLayers(
+            EngineCompositionLayerList(
+              compositionId: 1,
+              activeLayerId: 21,
+              layers: [_layer(id: 21, name: 'Paint 21')],
+            ),
+          );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: shadcn.ShadcnApp(
+            theme: shadcn.ThemeData.dark(
+              colorScheme: shadcn.ColorSchemes.darkSlate,
+              platform: TargetPlatform.windows,
+            ),
+            home: const EditorComponentThemes(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 480,
+                  height: 160,
+                  child: TrackNamesPanel(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final nameCell = find.byKey(
+        const ValueKey('timeline-layer-header-cell-name'),
+      );
+      final modeCell = find.byKey(
+        const ValueKey('timeline-layer-header-cell-mode'),
+      );
+      final nameWidthBefore = tester.getSize(nameCell).width;
+      final modeLeftBefore = tester.getTopLeft(modeCell).dx;
+      final modeRightBefore = tester.getTopRight(modeCell).dx;
+
+      await tester.drag(
+        find.byKey(const ValueKey('timeline-layer-resize-mode')),
+        const Offset(36, 0),
+      );
+      await tester.pump();
+
+      expect(tester.getSize(nameCell).width, nameWidthBefore);
+      expect(tester.getTopLeft(modeCell).dx, modeLeftBefore);
+      expect(tester.getTopRight(modeCell).dx, greaterThan(modeRightBefore));
+    },
+  );
+
   testWidgets('dragging timeline split resize changes track-name width', (
     WidgetTester tester,
   ) async {
@@ -617,11 +783,7 @@ void main() {
     );
 
     final trackNames = find.byType(TrackNamesPanel);
-    final nameCell = find.byKey(
-      const ValueKey('timeline-layer-header-cell-name'),
-    );
     final before = tester.getSize(trackNames).width;
-    final nameWidthBefore = tester.getSize(nameCell).width;
 
     await tester.drag(
       find.byKey(const ValueKey('timeline-track-split-resize')),
@@ -630,7 +792,18 @@ void main() {
     await tester.pump();
 
     expect(tester.getSize(trackNames).width, greaterThan(before));
-    expect(tester.getSize(nameCell).width, greaterThan(nameWidthBefore));
+    expect(
+      find.byKey(const ValueKey('timeline-layer-trailing-fill-header')),
+      findsOneWidget,
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-track-split-resize')),
+      const Offset(-500, 0),
+    );
+    await tester.pump();
+
+    expect(tester.getSize(trackNames).width, AppDims.timelineTrackNamesWidth);
   });
 
   testWidgets('row selection calls native setActiveLayer', (
@@ -644,7 +817,9 @@ void main() {
       activeLayerCalls: calls,
     );
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-cell-order-21')),
+    );
     await tester.pumpAndSettle();
 
     expect(calls, hasLength(1));
@@ -892,23 +1067,25 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
   });
 
-  testWidgets('row delete button calls same native delete command', (
-    WidgetTester tester,
-  ) async {
-    final deleteCalls = <EngineDeleteLayerCall>[];
+  testWidgets('row delete column is not rendered', (WidgetTester tester) async {
     await pumpAnimationApp(
       tester,
       initialized: true,
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
-      deleteLayerCalls: deleteCalls,
     );
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-delete-21')));
-    await tester.pumpAndSettle();
-
-    expect(deleteCalls, hasLength(1));
-    expect(deleteCalls.single.layerId, 21);
-    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-header-cell-delete')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-cell-delete-21')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-delete-21')),
+      findsNothing,
+    );
   });
 
   testWidgets('drag reorder commits one native move command on drop', (
@@ -1210,6 +1387,80 @@ void main() {
     expect(tester.getSize(input).height, lessThanOrEqualTo(18));
   });
 
+  testWidgets('layer table scrollbar appears only after rows overflow', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+
+    Future<void> pumpLayers(List<EngineLayerSnapshot> layers) async {
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .applyActiveCompositionLayers(
+            EngineCompositionLayerList(
+              compositionId: 1,
+              activeLayerId: layers.first.id,
+              layers: layers,
+            ),
+          );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: shadcn.ShadcnApp(
+            theme: shadcn.ThemeData.dark(
+              colorScheme: shadcn.ColorSchemes.darkSlate,
+              platform: TargetPlatform.windows,
+            ),
+            home: const EditorComponentThemes(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 320,
+                  height: 120,
+                  child: TrackNamesPanel(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pumpLayers([_layer(id: 21, name: 'Paint 21')]);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-v-scrollbar')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-scrollbar-gutter-header')),
+      findsNothing,
+    );
+
+    await pumpLayers([
+      for (var index = 0; index < 4; index += 1)
+        _layer(id: 21 + index, name: 'Paint ${21 + index}', order: index),
+    ]);
+
+    final parentHeader = find.byKey(
+      const ValueKey('timeline-layer-header-cell-parent'),
+    );
+    final scrollbarGutter = find.byKey(
+      const ValueKey('timeline-layer-scrollbar-gutter-header'),
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-name-v-scrollbar')),
+      findsOneWidget,
+    );
+    expect(scrollbarGutter, findsOneWidget);
+    expect(
+      tester.getTopRight(parentHeader).dx,
+      lessThanOrEqualTo(tester.getTopLeft(scrollbarGutter).dx),
+    );
+  });
+
   testWidgets('row hover does not rebuild timeline shell or other panels', (
     WidgetTester tester,
   ) async {
@@ -1226,7 +1477,7 @@ void main() {
       await tester.pump();
       await gesture.moveTo(
         tester.getCenter(
-          find.byKey(const ValueKey('timeline-layer-delete-21')),
+          find.byKey(const ValueKey('timeline-layer-cell-parent-21')),
         ),
       );
     });

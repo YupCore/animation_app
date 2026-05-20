@@ -152,7 +152,9 @@ class TimelineTrackRow extends ConsumerWidget {
                 ),
           ] else
             Positioned(
-              left: layerStart * pixelsPerFrame,
+              left:
+                  AppDims.timelineFrameStartGutter +
+                  layerStart * pixelsPerFrame,
               top: 3,
               width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
                 3.0,

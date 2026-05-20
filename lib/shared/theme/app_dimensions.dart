@@ -21,7 +21,7 @@ class AppDims {
   static const double toolbarWidth = 150;
   static const double rightPanelSidebarWidth = 500;
   static const double timelinePanelHeight = 256;
-  static const double timelineTrackNamesWidth = 280;
+  static const double timelineTrackNamesWidth = 374;
 
   // Header/tab bars.
   static const double editorTabBarHeight = 33;
@@ -48,4 +48,5 @@ class AppDims {
   static const double timelineTimecodeHeight = 30;
   static const double timelineIconSlotHeight = 16;
   static const double timelineBlendModeWidth = 65;
+  static const double timelineFrameStartGutter = 12;
 }

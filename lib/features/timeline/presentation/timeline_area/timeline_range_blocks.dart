@@ -112,7 +112,9 @@ class TimelineLayerRangeBlockState
     );
 
     return Positioned(
-      left: _visualStart * widget.pixelsPerFrame,
+      left:
+          AppDims.timelineFrameStartGutter +
+          _visualStart * widget.pixelsPerFrame,
       top: 1,
       width: width,
       height: AppDims.timelineTrackRowHeight - 2,
@@ -346,7 +348,9 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
         ? colors.timeline.withValues(alpha: 0.55)
         : Color.lerp(colors.primary, colors.foreground, 0.28)!;
     return Positioned(
-      left: _visualStart * widget.pixelsPerFrame,
+      left:
+          AppDims.timelineFrameStartGutter +
+          _visualStart * widget.pixelsPerFrame,
       top: 2,
       width: (_visualLength * widget.pixelsPerFrame).clamp(3.0, 20000.0),
       height: AppDims.timelineTrackRowHeight - 4,
