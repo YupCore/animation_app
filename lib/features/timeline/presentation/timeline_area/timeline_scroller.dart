@@ -70,57 +70,34 @@ class TimelineScroller extends ConsumerWidget {
                   child: Stack(
                     children: [
                       Positioned.fill(child: TimelineGrid(metrics: metrics)),
-                      const Positioned.fill(child: TimelineScrubSurface()),
-                      Builder(
-                        builder: (context) {
-                          return widgets.Listener(
-                            behavior: HitTestBehavior.translucent,
-                            onPointerDown: (event) {
-                              final box =
-                                  context.findRenderObject() as RenderBox?;
-                              if (box == null) {
-                                return;
-                              }
-                              final local = box.globalToLocal(event.position);
-                              _setActiveFrame(
-                                ref,
-                                ((local.dx - AppDims.timelineFrameStartGutter) /
-                                        pixelsPerFrame)
-                                    .floor(),
-                                durationFrames,
-                              );
-                            },
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SizedBox(
-                                  height: AppDims.timelineTimecodeHeight,
-                                  child: TimelineRuler(metrics: metrics),
-                                ),
-                                ColoredBox(
-                                  color: colors.tracksHeader,
-                                  child: SizedBox(
-                                    height: AppDims.timelineTrackHeaderHeight,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: colors.border,
-                                          ),
-                                        ),
-                                      ),
+                      TimelineScrubSurface(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              height: AppDims.timelineTimecodeHeight,
+                              child: TimelineRuler(metrics: metrics),
+                            ),
+                            ColoredBox(
+                              color: colors.tracksHeader,
+                              child: SizedBox(
+                                height: AppDims.timelineTrackHeaderHeight,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(color: colors.border),
                                     ),
                                   ),
                                 ),
-                                Expanded(
-                                  child: TimelineTrackViewport(
-                                    controller: verticalScrollController,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
-                          );
-                        },
+                            Expanded(
+                              child: TimelineTrackViewport(
+                                controller: verticalScrollController,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const Positioned.fill(child: TimelinePlayhead()),
                     ],
@@ -136,7 +113,9 @@ class TimelineScroller extends ConsumerWidget {
 }
 
 class TimelineScrubSurface extends ConsumerStatefulWidget {
-  const TimelineScrubSurface({super.key});
+  const TimelineScrubSurface({required this.child, super.key});
+
+  final widgets.Widget child;
 
   @override
   ConsumerState<TimelineScrubSurface> createState() =>
@@ -144,23 +123,39 @@ class TimelineScrubSurface extends ConsumerStatefulWidget {
 }
 
 class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
+  int? _activePointer;
   int? _lastSentFrame;
 
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
       cursor: SystemMouseCursors.precise,
-      child: GestureDetector(
+      child: widgets.Listener(
         key: const ValueKey('timeline-scrub-surface'),
         behavior: HitTestBehavior.translucent,
-        onTapDown: (details) => _setFrameFromLocalX(details.localPosition.dx),
-        onHorizontalDragStart: (details) =>
-            _setFrameFromLocalX(details.localPosition.dx),
-        onHorizontalDragUpdate: (details) =>
-            _setFrameFromLocalX(details.localPosition.dx),
-        onHorizontalDragEnd: (_) => _lastSentFrame = null,
+        onPointerDown: (event) {
+          _activePointer = event.pointer;
+          _setFrameFromGlobalPosition(event.position);
+        },
+        onPointerMove: (event) {
+          if (event.pointer != _activePointer) {
+            return;
+          }
+          _setFrameFromGlobalPosition(event.position);
+        },
+        onPointerUp: _endScrub,
+        onPointerCancel: _endScrub,
+        child: widget.child,
       ),
     );
+  }
+
+  void _setFrameFromGlobalPosition(Offset globalPosition) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null) {
+      return;
+    }
+    _setFrameFromLocalX(box.globalToLocal(globalPosition).dx);
   }
 
   void _setFrameFromLocalX(double localX) {
@@ -177,6 +172,14 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
     unawaited(
       ref.read(timelinePanelControllerProvider.notifier).setActiveFrame(frame),
     );
+  }
+
+  void _endScrub(PointerEvent event) {
+    if (event.pointer != _activePointer) {
+      return;
+    }
+    _activePointer = null;
+    _lastSentFrame = null;
   }
 }
 
@@ -222,13 +225,4 @@ class TimelinePlayhead extends ConsumerWidget {
       ),
     );
   }
-}
-
-void _setActiveFrame(WidgetRef ref, int frame, int durationFrames) {
-  final boundedFrame = frame.clamp(0, durationFrames - 1).toInt();
-  unawaited(
-    ref
-        .read(timelinePanelControllerProvider.notifier)
-        .setActiveFrame(boundedFrame),
-  );
 }

@@ -217,6 +217,39 @@ void main() {
     expect(calls.single.frameIndex, 7);
   });
 
+  testWidgets('timeline playhead scrub follows mouse drag updates', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetActiveFrameCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      activeFrameCalls: calls,
+    );
+
+    final surface = find.byKey(const ValueKey('timeline-scrub-surface'));
+    final origin = tester.getTopLeft(surface);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+
+    await gesture.down(
+      origin + const Offset(AppDims.timelineFrameStartGutter + 22, 8),
+    );
+    await tester.pump();
+    await gesture.moveTo(
+      origin + const Offset(AppDims.timelineFrameStartGutter + 76, 8),
+    );
+    await tester.pump();
+    await gesture.moveTo(
+      origin + const Offset(AppDims.timelineFrameStartGutter + 116, 8),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(calls.map((call) => call.frameIndex), <int>[1, 6, 9]);
+  });
+
   testWidgets(
     'timeline zoom changes range width and frame grid labels extend',
     (WidgetTester tester) async {
