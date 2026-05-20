@@ -56,6 +56,44 @@ void main() {
     );
   });
 
+  test('scale range expands around center until timeline start anchors', () {
+    final centered = timelineScaleVisibleRange(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 160,
+        endFrame: 240,
+      ),
+      targetFrameSpan: 120,
+    );
+
+    expect(centered.startFrame, 140);
+    expect(centered.endFrame, 260);
+
+    final anchoredLeft = timelineScaleVisibleRange(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 12,
+        endFrame: 92,
+      ),
+      targetFrameSpan: 140,
+    );
+
+    expect(anchoredLeft.startFrame, 0);
+    expect(anchoredLeft.endFrame, 140);
+
+    final alreadyAnchoredLeft = timelineScaleVisibleRange(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 0,
+        endFrame: 80,
+      ),
+      targetFrameSpan: 140,
+    );
+
+    expect(alreadyAnchoredLeft.startFrame, 0);
+    expect(alreadyAnchoredLeft.endFrame, 140);
+  });
+
   test('scroll offset calculation clamps to content bounds', () {
     expect(
       timelineScrollOffsetForStartFrame(

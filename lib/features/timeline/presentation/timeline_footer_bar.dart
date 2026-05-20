@@ -81,7 +81,7 @@ class TimelineFooterBar extends StatelessWidget {
   }
 }
 
-class TimelineFooterScaleControl extends ConsumerWidget {
+class TimelineFooterScaleControl extends ConsumerStatefulWidget {
   const TimelineFooterScaleControl({
     required this.horizontalScrollController,
     required this.viewportWidth,
@@ -92,7 +92,18 @@ class TimelineFooterScaleControl extends ConsumerWidget {
   final double viewportWidth;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TimelineFooterScaleControl> createState() =>
+      _TimelineFooterScaleControlState();
+}
+
+class _TimelineFooterScaleControlState
+    extends ConsumerState<TimelineFooterScaleControl> {
+  TimelineVisibleFrameRange? _dragBaseRange;
+  double? _dragBasePixelsPerFrame;
+  int _scrollJumpSerial = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final timeline = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (state.durationFrames, state.pixelsPerFrame),
@@ -116,9 +127,16 @@ class TimelineFooterScaleControl extends ConsumerWidget {
               height: AppDims.timelineFooterHeight,
               child: TimelineFooterScaleSlider(
                 value: timeline.$2,
-                onChanged: (next) => ref
-                    .read(timelinePanelControllerProvider.notifier)
-                    .setPixelsPerFrame(next),
+                onChangeStart: () => _startScaleDrag(
+                  durationFrames: timeline.$1,
+                  pixelsPerFrame: timeline.$2,
+                ),
+                onChanged: (next) => _setTimelineScale(
+                  durationFrames: timeline.$1,
+                  pixelsPerFrame: timeline.$2,
+                  nextPixelsPerFrame: next,
+                ),
+                onChangeEnd: _endScaleDrag,
               ),
             ),
           ),
@@ -133,17 +151,111 @@ class TimelineFooterScaleControl extends ConsumerWidget {
       ),
     );
   }
+
+  void _startScaleDrag({
+    required int durationFrames,
+    required double pixelsPerFrame,
+  }) {
+    _dragBasePixelsPerFrame = pixelsPerFrame;
+    _dragBaseRange = _visibleRange(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+    );
+  }
+
+  void _setTimelineScale({
+    required int durationFrames,
+    required double pixelsPerFrame,
+    required double nextPixelsPerFrame,
+  }) {
+    if (durationFrames <= 0 || widget.viewportWidth <= 0) {
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setPixelsPerFrame(nextPixelsPerFrame);
+      return;
+    }
+    final baseRange =
+        _dragBaseRange ??
+        _visibleRange(
+          durationFrames: durationFrames,
+          pixelsPerFrame: pixelsPerFrame,
+        );
+    final basePixelsPerFrame = _dragBasePixelsPerFrame ?? pixelsPerFrame;
+    final targetSpan =
+        baseRange.frameSpan * basePixelsPerFrame / nextPixelsPerFrame;
+    final nextRange = timelineScaleVisibleRange(
+      durationFrames: durationFrames,
+      currentRange: baseRange,
+      targetFrameSpan: targetSpan,
+    );
+
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .setPixelsPerFrame(nextPixelsPerFrame);
+    _scheduleScrollToRangeStart(
+      durationFrames: durationFrames,
+      pixelsPerFrame: nextPixelsPerFrame,
+      startFrame: nextRange.startFrame,
+    );
+  }
+
+  TimelineVisibleFrameRange _visibleRange({
+    required int durationFrames,
+    required double pixelsPerFrame,
+  }) {
+    final scrollOffset = widget.horizontalScrollController.hasClients
+        ? widget.horizontalScrollController.offset
+        : 0.0;
+    return timelineVisibleFrameRange(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+      viewportWidth: widget.viewportWidth,
+      horizontalScrollOffset: scrollOffset,
+    );
+  }
+
+  void _scheduleScrollToRangeStart({
+    required int durationFrames,
+    required double pixelsPerFrame,
+    required double startFrame,
+  }) {
+    final serial = ++_scrollJumpSerial;
+    widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || serial != _scrollJumpSerial) {
+        return;
+      }
+      if (!widget.horizontalScrollController.hasClients) {
+        return;
+      }
+      final offset = timelineScrollOffsetForStartFrame(
+        durationFrames: durationFrames,
+        pixelsPerFrame: pixelsPerFrame,
+        viewportWidth: widget.viewportWidth,
+        startFrame: startFrame,
+      );
+      widget.horizontalScrollController.jumpTo(offset);
+    });
+  }
+
+  void _endScaleDrag() {
+    _dragBaseRange = null;
+    _dragBasePixelsPerFrame = null;
+  }
 }
 
 class TimelineFooterScaleSlider extends StatelessWidget {
   const TimelineFooterScaleSlider({
     required this.value,
+    required this.onChangeStart,
     required this.onChanged,
+    required this.onChangeEnd,
     super.key,
   });
 
   final double value;
+  final VoidCallback onChangeStart;
   final ValueChanged<double> onChanged;
+  final VoidCallback onChangeEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -172,9 +284,16 @@ class TimelineFooterScaleSlider extends StatelessWidget {
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (details) => setFromX(details.localPosition.dx),
+          onTapDown: (details) {
+            onChangeStart();
+            setFromX(details.localPosition.dx);
+            onChangeEnd();
+          },
+          onHorizontalDragStart: (_) => onChangeStart(),
           onHorizontalDragUpdate: (details) =>
               setFromX(details.localPosition.dx),
+          onHorizontalDragEnd: (_) => onChangeEnd(),
+          onHorizontalDragCancel: onChangeEnd,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Stack(

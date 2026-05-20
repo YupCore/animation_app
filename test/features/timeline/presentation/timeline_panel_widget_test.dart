@@ -298,6 +298,34 @@ void main() {
     expect(tester.getTopLeft(scrollThumb).dx, closeTo(scrollThumbLeft, 0.1));
   });
 
+  testWidgets('timeline footer scale anchors left edge at timeline start', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final leftHandle = find.byKey(
+      const ValueKey('timeline-zoom-navigator-left'),
+    );
+    final rightHandle = find.byKey(
+      const ValueKey('timeline-zoom-navigator-right'),
+    );
+    final scaleSlider = find.byKey(
+      const ValueKey('timeline-footer-scale-slider'),
+    );
+    final leftBefore = tester.getCenter(leftHandle).dx;
+    final rightBefore = tester.getCenter(rightHandle).dx;
+
+    await tester.drag(scaleSlider, const Offset(-40, 0));
+    await tester.pumpAndSettle();
+
+    expect(tester.getCenter(leftHandle).dx, closeTo(leftBefore, 1));
+    expect(tester.getCenter(rightHandle).dx, greaterThan(rightBefore));
+  });
+
   testWidgets('timeline zoom navigator handles zoom without scrubbing frame', (
     WidgetTester tester,
   ) async {
