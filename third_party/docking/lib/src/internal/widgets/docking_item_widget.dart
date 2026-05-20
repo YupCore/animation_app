@@ -113,6 +113,8 @@ class DockingItemWidgetState extends State<DockingItemWidget>
         viewBuilder: (context, tabData) => ItemContentWrapper(
             listener: _updateActiveDropPosition,
             layout: widget.layout,
+            dropAnchorsEnabled:
+                widget.draggable && widget.dragOverPosition.enable,
             dockingItem: widget.item,
             child: tabData.view!),
         onBeforeDropAccept: widget.draggable ? _onBeforeDropAccept : null);

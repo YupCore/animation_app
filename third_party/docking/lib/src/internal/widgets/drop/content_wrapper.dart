@@ -10,16 +10,22 @@ abstract class ContentWrapperBase extends StatelessWidget {
       {Key? key,
       required this.layout,
       required this.listener,
+      required this.dropAnchorsEnabled,
       required this.child})
       : super(key: key);
 
   final DockingLayout layout;
   final Widget child;
   final DropWidgetListener listener;
+  final bool dropAnchorsEnabled;
 
   @nonVirtual
   @override
   Widget build(BuildContext context) {
+    if (!dropAnchorsEnabled) {
+      return child;
+    }
+
     return LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
       List<Widget> children = [Positioned.fill(child: child)];
@@ -74,10 +80,15 @@ class ItemContentWrapper extends ContentWrapperBase {
   ItemContentWrapper(
       {required DockingLayout layout,
       required DropWidgetListener listener,
+      required bool dropAnchorsEnabled,
       required DockingItem dockingItem,
       required Widget child})
       : _dockingItem = dockingItem,
-        super(layout: layout, listener: listener, child: child);
+        super(
+            layout: layout,
+            listener: listener,
+            dropAnchorsEnabled: dropAnchorsEnabled,
+            child: child);
 
   final DockingItem _dockingItem;
 
@@ -96,10 +107,15 @@ class TabsContentWrapper extends ContentWrapperBase {
   TabsContentWrapper(
       {required DockingLayout layout,
       required DropWidgetListener listener,
+      required bool dropAnchorsEnabled,
       required DockingTabs dockingTabs,
       required Widget child})
       : _dockingTabs = dockingTabs,
-        super(layout: layout, listener: listener, child: child);
+        super(
+            layout: layout,
+            listener: listener,
+            dropAnchorsEnabled: dropAnchorsEnabled,
+            child: child);
 
   final DockingTabs _dockingTabs;
 
