@@ -1,3 +1,5 @@
+import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
@@ -1086,6 +1088,77 @@ void main() {
       find.byKey(const ValueKey('timeline-layer-delete-21')),
       findsNothing,
     );
+  });
+
+  testWidgets(
+    'Delete key deletes selected layer only when timeline is active',
+    (WidgetTester tester) async {
+      final deleteCalls = <EngineDeleteLayerCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+            deleteLayerCalls: deleteCalls,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await pumpAnimationApp(tester, container: container);
+
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-cell-order-21')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(activeEditorWindowControllerProvider),
+        EditorDockPanelId.timeline,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+
+      expect(deleteCalls, hasLength(1));
+      expect(deleteCalls.single.layerId, 21);
+      expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
+    },
+  );
+
+  testWidgets('Delete key ignores selected layer after toolbar is active', (
+    WidgetTester tester,
+  ) async {
+    final deleteCalls = <EngineDeleteLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          deleteLayerCalls: deleteCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-cell-order-21')),
+    );
+    await tester.pumpAndSettle();
+    final toolsFrame = find.byKey(const ValueKey('editor-window-frame-tools'));
+    await tester.tapAt(tester.getTopLeft(toolsFrame) + const Offset(8, 8));
+    await tester.pump();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.tools,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+
+    expect(deleteCalls, isEmpty);
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
   testWidgets('drag reorder commits one native move command on drop', (

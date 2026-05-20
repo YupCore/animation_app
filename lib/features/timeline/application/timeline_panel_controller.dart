@@ -266,6 +266,19 @@ class TimelinePanelController extends _$TimelinePanelController {
     await _refreshLayersAndTimelineAfter('delete layer', compositionId);
   }
 
+  Future<void> deleteActiveLayer() async {
+    final layerId = state.activeLayerId;
+    if (layerId == 0) {
+      return;
+    }
+    for (final layer in state.layers) {
+      if (layer.id == layerId) {
+        await deleteLayer(layer);
+        return;
+      }
+    }
+  }
+
   Future<void> moveLayerToIndex({
     required int layerId,
     required int targetIndex,

@@ -1,4 +1,6 @@
+import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
+import 'package:animation_app/features/editor_shell/presentation/active_editor_window_frame.dart';
 import 'package:animation_app/features/right_panel/presentation/right_fx_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
@@ -13,6 +15,7 @@ import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:docking/docking.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 typedef _DockPanelWidgetBuilder = Widget Function();
@@ -101,7 +104,12 @@ DockingLayout buildDockingLayout(
     itemsById[panel.id] = DockingItem(
       id: panel.id,
       name: panel.windowTitleBuilder(''),
-      widget: RepaintBoundary(child: panel.widgetBuilder()),
+      widget: RepaintBoundary(
+        child: ActiveEditorWindowFrame(
+          panelId: panel.id,
+          child: panel.widgetBuilder(),
+        ),
+      ),
       size: panel.defaultSize,
     );
   }
@@ -139,7 +147,12 @@ DockingArea _buildViewportDockArea(ViewportPanelState viewportState) {
   return DockingItem(
     id: 'viewport-active-composition',
     name: viewportState.activeCompositionTitle,
-    widget: const RepaintBoundary(child: ViewportPanel()),
+    widget: const RepaintBoundary(
+      child: ActiveEditorWindowFrame(
+        panelId: EditorDockPanelId.viewport,
+        child: ViewportPanel(),
+      ),
+    ),
     keepAlive: true,
   );
 }
@@ -225,7 +238,7 @@ bool _isInMultiTabGroup(DockingItem item) {
   return parent.childrenCount > 1;
 }
 
-class _DockTabLeading extends StatelessWidget {
+class _DockTabLeading extends ConsumerWidget {
   const _DockTabLeading({
     super.key,
     required this.panelId,
@@ -242,7 +255,7 @@ class _DockTabLeading extends StatelessWidget {
   final Widget Function(double size) iconBuilder;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final labelVisible = !multiTabMode || selected;
     final showTooltip = multiTabMode && !selected;
     final icon = SizedBox(width: 16, height: 16, child: iconBuilder(16));
@@ -267,11 +280,19 @@ class _DockTabLeading extends StatelessWidget {
       ],
     );
 
-    final wrappedContent = Container(
-      key: _dockTabContentKey(panelId),
-      alignment: Alignment.centerLeft,
-      constraints: const BoxConstraints(minHeight: 16),
-      child: content,
+    final wrappedContent = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        ref
+            .read(activeEditorWindowControllerProvider.notifier)
+            .activate(panelId);
+      },
+      child: Container(
+        key: _dockTabContentKey(panelId),
+        alignment: Alignment.centerLeft,
+        constraints: const BoxConstraints(minHeight: 16),
+        child: content,
+      ),
     );
     if (!showTooltip) {
       return wrappedContent;
