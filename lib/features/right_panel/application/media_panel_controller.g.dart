@@ -10,7 +10,7 @@ part of 'media_panel_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(mediaPanelController)
-const mediaPanelControllerProvider = MediaPanelControllerProvider._();
+final mediaPanelControllerProvider = MediaPanelControllerProvider._();
 
 final class MediaPanelControllerProvider
     extends
@@ -20,7 +20,7 @@ final class MediaPanelControllerProvider
           MediaPanelController
         >
     with $Provider<MediaPanelController> {
-  const MediaPanelControllerProvider._()
+  MediaPanelControllerProvider._()
     : super(
         from: null,
         argument: null,

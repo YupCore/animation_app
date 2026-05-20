@@ -10,11 +10,11 @@ part of 'timeline_panel_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(TimelinePanelController)
-const timelinePanelControllerProvider = TimelinePanelControllerProvider._();
+final timelinePanelControllerProvider = TimelinePanelControllerProvider._();
 
 final class TimelinePanelControllerProvider
     extends $NotifierProvider<TimelinePanelController, TimelinePanelState> {
-  const TimelinePanelControllerProvider._()
+  TimelinePanelControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -42,14 +42,13 @@ final class TimelinePanelControllerProvider
 }
 
 String _$timelinePanelControllerHash() =>
-    r'72053c775f74e649a5ce5acf7002ba742932ba2d';
+    r'7cdc8cbff0f749b58b1a96bd01ac0000869a5710';
 
 abstract class _$TimelinePanelController extends $Notifier<TimelinePanelState> {
   TimelinePanelState build();
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<TimelinePanelState, TimelinePanelState>;
     final element =
         ref.element
@@ -59,6 +58,6 @@ abstract class _$TimelinePanelController extends $Notifier<TimelinePanelState> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }

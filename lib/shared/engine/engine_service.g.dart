@@ -10,11 +10,11 @@ part of 'engine_service.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(EngineService)
-const engineServiceProvider = EngineServiceProvider._();
+final engineServiceProvider = EngineServiceProvider._();
 
 final class EngineServiceProvider
     extends $NotifierProvider<EngineService, EngineState> {
-  const EngineServiceProvider._()
+  EngineServiceProvider._()
     : super(
         from: null,
         argument: null,
@@ -41,14 +41,13 @@ final class EngineServiceProvider
   }
 }
 
-String _$engineServiceHash() => r'aed35cf18b812b0ffa9c557b50e96fa1d49d8405';
+String _$engineServiceHash() => r'c7b1433a5df8433bc9f28e46c46c74161bc31012';
 
 abstract class _$EngineService extends $Notifier<EngineState> {
   EngineState build();
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<EngineState, EngineState>;
     final element =
         ref.element
@@ -58,6 +57,6 @@ abstract class _$EngineService extends $Notifier<EngineState> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }

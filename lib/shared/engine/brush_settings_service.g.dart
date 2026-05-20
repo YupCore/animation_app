@@ -10,7 +10,7 @@ part of 'brush_settings_service.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(brushSettingsBridgeClient)
-const brushSettingsBridgeClientProvider = BrushSettingsBridgeClientProvider._();
+final brushSettingsBridgeClientProvider = BrushSettingsBridgeClientProvider._();
 
 final class BrushSettingsBridgeClientProvider
     extends
@@ -20,7 +20,7 @@ final class BrushSettingsBridgeClientProvider
           BrushSettingsBridgeClient
         >
     with $Provider<BrushSettingsBridgeClient> {
-  const BrushSettingsBridgeClientProvider._()
+  BrushSettingsBridgeClientProvider._()
     : super(
         from: null,
         argument: null,

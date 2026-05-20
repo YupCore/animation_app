@@ -11,20 +11,7 @@ void main() {
   testWidgets('guard ignores repeated picker requests while one is pending', (
     tester,
   ) async {
-    FilePicker? originalPicker;
-    try {
-      originalPicker = FilePicker.platform;
-    } catch (_) {
-      originalPicker = null;
-    }
     final fakePicker = _FakeFilePicker();
-    FilePicker.platform = fakePicker;
-    addTearDown(() {
-      final picker = originalPicker;
-      if (picker != null) {
-        FilePicker.platform = picker;
-      }
-    });
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (_) async => null,
@@ -36,7 +23,7 @@ void main() {
       );
     });
 
-    const client = FilePickerProjectFileDialogClient();
+    final client = FilePickerProjectFileDialogClient(picker: fakePicker);
     final first = client.pickOpenProjectPath();
     final second = client.pickSaveProjectPath();
     await tester.pump();
@@ -59,40 +46,29 @@ void main() {
   });
 }
 
-class _FakeFilePicker extends FilePicker {
+class _FakeFilePicker extends ProjectFilePicker {
   final Completer<FilePickerResult?> openCompleter =
       Completer<FilePickerResult?>();
   int pickFilesCalls = 0;
   int saveFileCalls = 0;
 
   @override
-  Future<FilePickerResult?> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileLoading,
-    bool allowCompression = true,
-    int compressionQuality = 30,
-    bool allowMultiple = false,
-    bool withData = false,
-    bool withReadStream = false,
-    bool lockParentWindow = false,
-    bool readSequential = false,
+  Future<FilePickerResult?> pickProjectFile({
+    required String dialogTitle,
+    required FileType type,
+    required List<String> allowedExtensions,
+    required bool allowMultiple,
   }) {
     pickFilesCalls++;
     return openCompleter.future;
   }
 
   @override
-  Future<String?> saveFile({
-    String? dialogTitle,
-    String? fileName,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Uint8List? bytes,
-    bool lockParentWindow = false,
+  Future<String?> saveProjectFile({
+    required String dialogTitle,
+    required String fileName,
+    required FileType type,
+    required List<String> allowedExtensions,
   }) {
     saveFileCalls++;
     return Future<String?>.value('D:/projects/save.animproj');

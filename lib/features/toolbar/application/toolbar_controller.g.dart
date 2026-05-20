@@ -10,11 +10,11 @@ part of 'toolbar_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(ToolbarController)
-const toolbarControllerProvider = ToolbarControllerProvider._();
+final toolbarControllerProvider = ToolbarControllerProvider._();
 
 final class ToolbarControllerProvider
     extends $NotifierProvider<ToolbarController, ToolbarState> {
-  const ToolbarControllerProvider._()
+  ToolbarControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -48,7 +48,6 @@ abstract class _$ToolbarController extends $Notifier<ToolbarState> {
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<ToolbarState, ToolbarState>;
     final element =
         ref.element
@@ -58,6 +57,6 @@ abstract class _$ToolbarController extends $Notifier<ToolbarState> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }

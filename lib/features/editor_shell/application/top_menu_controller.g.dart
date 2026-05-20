@@ -10,7 +10,7 @@ part of 'top_menu_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(topMenuController)
-const topMenuControllerProvider = TopMenuControllerProvider._();
+final topMenuControllerProvider = TopMenuControllerProvider._();
 
 final class TopMenuControllerProvider
     extends
@@ -20,7 +20,7 @@ final class TopMenuControllerProvider
           TopMenuController
         >
     with $Provider<TopMenuController> {
-  const TopMenuControllerProvider._()
+  TopMenuControllerProvider._()
     : super(
         from: null,
         argument: null,

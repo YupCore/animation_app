@@ -10,11 +10,11 @@ part of 'right_panel_brush_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(RightPanelBrushController)
-const rightPanelBrushControllerProvider = RightPanelBrushControllerProvider._();
+final rightPanelBrushControllerProvider = RightPanelBrushControllerProvider._();
 
 final class RightPanelBrushControllerProvider
     extends $NotifierProvider<RightPanelBrushController, RightPanelBrushState> {
-  const RightPanelBrushControllerProvider._()
+  RightPanelBrushControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -42,7 +42,7 @@ final class RightPanelBrushControllerProvider
 }
 
 String _$rightPanelBrushControllerHash() =>
-    r'50c225d020554a05aa4a34d3c2f12e55d81e039f';
+    r'5f07385efa15c2f2a08ffa54cad3a94562cb10fe';
 
 abstract class _$RightPanelBrushController
     extends $Notifier<RightPanelBrushState> {
@@ -50,7 +50,6 @@ abstract class _$RightPanelBrushController
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<RightPanelBrushState, RightPanelBrushState>;
     final element =
         ref.element
@@ -60,6 +59,6 @@ abstract class _$RightPanelBrushController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }

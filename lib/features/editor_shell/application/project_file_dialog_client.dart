@@ -11,15 +11,71 @@ abstract class ProjectFileDialogClient {
   Future<String?> pickOpenProjectPath();
 }
 
+abstract class ProjectFilePicker {
+  const ProjectFilePicker();
+
+  Future<String?> saveProjectFile({
+    required String dialogTitle,
+    required String fileName,
+    required FileType type,
+    required List<String> allowedExtensions,
+  });
+
+  Future<FilePickerResult?> pickProjectFile({
+    required String dialogTitle,
+    required FileType type,
+    required List<String> allowedExtensions,
+    required bool allowMultiple,
+  });
+}
+
+class StaticProjectFilePicker extends ProjectFilePicker {
+  const StaticProjectFilePicker();
+
+  @override
+  Future<String?> saveProjectFile({
+    required String dialogTitle,
+    required String fileName,
+    required FileType type,
+    required List<String> allowedExtensions,
+  }) {
+    return FilePicker.saveFile(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+      type: type,
+      allowedExtensions: allowedExtensions,
+    );
+  }
+
+  @override
+  Future<FilePickerResult?> pickProjectFile({
+    required String dialogTitle,
+    required FileType type,
+    required List<String> allowedExtensions,
+    required bool allowMultiple,
+  }) {
+    return FilePicker.pickFiles(
+      dialogTitle: dialogTitle,
+      type: type,
+      allowedExtensions: allowedExtensions,
+      allowMultiple: allowMultiple,
+    );
+  }
+}
+
 class FilePickerProjectFileDialogClient implements ProjectFileDialogClient {
-  const FilePickerProjectFileDialogClient();
+  const FilePickerProjectFileDialogClient({
+    this.picker = const StaticProjectFilePicker(),
+  });
+
+  final ProjectFilePicker picker;
 
   static bool _pickerActive = false;
 
   @override
   Future<String?> pickSaveProjectPath() {
     return _runGuardedPicker(
-      () => FilePicker.platform.saveFile(
+      () => picker.saveProjectFile(
         dialogTitle: 'Save Project',
         fileName: 'untitled.animproj',
         type: FileType.custom,
@@ -31,7 +87,7 @@ class FilePickerProjectFileDialogClient implements ProjectFileDialogClient {
   @override
   Future<String?> pickOpenProjectPath() async {
     return _runGuardedPicker(() async {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await picker.pickProjectFile(
         dialogTitle: 'Open Project',
         type: FileType.custom,
         allowedExtensions: ['animproj'],

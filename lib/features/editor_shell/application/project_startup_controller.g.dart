@@ -10,11 +10,11 @@ part of 'project_startup_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(ProjectStartupController)
-const projectStartupControllerProvider = ProjectStartupControllerProvider._();
+final projectStartupControllerProvider = ProjectStartupControllerProvider._();
 
 final class ProjectStartupControllerProvider
     extends $NotifierProvider<ProjectStartupController, ProjectStartupState> {
-  const ProjectStartupControllerProvider._()
+  ProjectStartupControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -42,7 +42,7 @@ final class ProjectStartupControllerProvider
 }
 
 String _$projectStartupControllerHash() =>
-    r'b889f49cd6776ef5f4182c8d0bf32812f9f36060';
+    r'7b87971d6f7940358efcfb33f046f48e924df170';
 
 abstract class _$ProjectStartupController
     extends $Notifier<ProjectStartupState> {
@@ -50,7 +50,6 @@ abstract class _$ProjectStartupController
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<ProjectStartupState, ProjectStartupState>;
     final element =
         ref.element
@@ -60,6 +59,6 @@ abstract class _$ProjectStartupController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }

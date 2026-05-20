@@ -10,11 +10,11 @@ part of 'editor_dock_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(EditorDockController)
-const editorDockControllerProvider = EditorDockControllerProvider._();
+final editorDockControllerProvider = EditorDockControllerProvider._();
 
 final class EditorDockControllerProvider
     extends $NotifierProvider<EditorDockController, EditorDockState> {
-  const EditorDockControllerProvider._()
+  EditorDockControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -49,7 +49,6 @@ abstract class _$EditorDockController extends $Notifier<EditorDockState> {
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<EditorDockState, EditorDockState>;
     final element =
         ref.element
@@ -59,6 +58,6 @@ abstract class _$EditorDockController extends $Notifier<EditorDockState> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }

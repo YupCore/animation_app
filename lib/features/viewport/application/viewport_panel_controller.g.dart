@@ -10,11 +10,11 @@ part of 'viewport_panel_controller.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(ViewportPanelController)
-const viewportPanelControllerProvider = ViewportPanelControllerProvider._();
+final viewportPanelControllerProvider = ViewportPanelControllerProvider._();
 
 final class ViewportPanelControllerProvider
     extends $NotifierProvider<ViewportPanelController, ViewportPanelState> {
-  const ViewportPanelControllerProvider._()
+  ViewportPanelControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -42,14 +42,13 @@ final class ViewportPanelControllerProvider
 }
 
 String _$viewportPanelControllerHash() =>
-    r'e5b4b175d4ae634be0048a3bcb70b55fedf51b83';
+    r'f8c8e21a1a4282e37cd519f14904f0def34f5f8a';
 
 abstract class _$ViewportPanelController extends $Notifier<ViewportPanelState> {
   ViewportPanelState build();
   @$mustCallSuper
   @override
   void runBuild() {
-    final created = build();
     final ref = this.ref as $Ref<ViewportPanelState, ViewportPanelState>;
     final element =
         ref.element
@@ -59,6 +58,6 @@ abstract class _$ViewportPanelController extends $Notifier<ViewportPanelState> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    element.handleCreate(ref, build);
   }
 }
