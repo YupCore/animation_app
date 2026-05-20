@@ -906,6 +906,7 @@ class _TimelineLayerTableRowState
     _nameFocusNode = FocusNode(
       debugLabel: 'timeline-layer-name-${widget.layer.id}',
     );
+    _nameFocusNode.addListener(_handleNameFocusChanged);
   }
 
   @override
@@ -928,6 +929,7 @@ class _TimelineLayerTableRowState
 
   @override
   void dispose() {
+    _nameFocusNode.removeListener(_handleNameFocusChanged);
     _nameController.dispose();
     _nameFocusNode.dispose();
     super.dispose();
@@ -1196,12 +1198,6 @@ class _TimelineLayerTableRowState
             ? constraints.maxWidth
             : _timelineLayerNameInputMinWidth;
         return Focus(
-          focusNode: _nameFocusNode,
-          onFocusChange: (focused) {
-            if (!focused) {
-              unawaited(_commitInlineRename());
-            }
-          },
           onKeyEvent: (_, event) {
             if (event is KeyDownEvent &&
                 event.logicalKey == LogicalKeyboardKey.escape) {
@@ -1216,6 +1212,7 @@ class _TimelineLayerTableRowState
               key: ValueKey('timeline-layer-name-input-${widget.layer.id}'),
               height: _timelineLayerNameInputHeight,
               child: TextField(
+                focusNode: _nameFocusNode,
                 controller: _nameController,
                 filled: true,
                 border: Border.all(color: colors.editorControlBorder),
@@ -1233,6 +1230,12 @@ class _TimelineLayerTableRowState
         );
       },
     );
+  }
+
+  void _handleNameFocusChanged() {
+    if (!_nameFocusNode.hasFocus) {
+      unawaited(_commitInlineRename());
+    }
   }
 
   void _startInlineRename() {

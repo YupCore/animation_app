@@ -1214,13 +1214,15 @@ void main() {
     expect(find.text('Hero Layer'), findsOneWidget);
   });
 
-  testWidgets('double-clicking layer name opens inline rename', (
+  testWidgets('double-clicking layer name focuses inline rename field', (
     WidgetTester tester,
   ) async {
+    final renameCalls = <EngineRenameLayerCall>[];
     await pumpAnimationApp(
       tester,
       initialized: true,
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      renameLayerCalls: renameCalls,
     );
 
     final layerName = find.text('Paint 21');
@@ -1229,10 +1231,16 @@ void main() {
     await tester.tap(layerName);
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('timeline-layer-name-input-21')),
-      findsOneWidget,
-    );
+    final input = find.byKey(const ValueKey('timeline-layer-name-input-21'));
+    expect(input, findsOneWidget);
+
+    await tester.enterText(input, 'Lineart');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(renameCalls, hasLength(1));
+    expect(renameCalls.single.layerId, 21);
+    expect(renameCalls.single.name, 'Lineart');
   });
 
   testWidgets('Escape cancels inline rename without native rename call', (
