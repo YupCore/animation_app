@@ -30,9 +30,17 @@ class TimelineScroller extends ConsumerWidget {
     final pixelsPerFrame = ref.watch(
       timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
     );
+    final fpsNumerator = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.fpsNumerator),
+    );
+    final fpsDenominator = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.fpsDenominator),
+    );
     final metrics = TimelineMetrics(
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
+      fpsNumerator: fpsNumerator,
+      fpsDenominator: fpsDenominator,
     );
     final frameContentWidth = durationFrames * pixelsPerFrame;
     final contentWidth =
