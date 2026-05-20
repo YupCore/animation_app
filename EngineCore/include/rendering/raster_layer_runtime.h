@@ -1,6 +1,7 @@
 #pragma once
 
 #include "project/project_document.h"
+#include "rendering/brush_tool_state.h"
 #include "rendering/paint_layer_runtime.h"
 
 #include <cstdint>
@@ -88,10 +89,16 @@ public:
 
     bool rebuild(ProjectDocument& document);
     bool ensureActive(ProjectDocument& document);
+    bool ensureActive(ProjectDocument& document, BrushToolState* brush_tool_state);
     bool ensureDrawingRuntime(
         const RasterLayerRuntimeKey& key,
         std::uint32_t width,
         std::uint32_t height);
+    bool ensureDrawingRuntime(
+        const RasterLayerRuntimeKey& key,
+        std::uint32_t width,
+        std::uint32_t height,
+        BrushToolState* brush_tool_state);
 
     PaintLayerRuntime* active(ProjectDocument& document);
     const PaintLayerRuntime* active(const ProjectDocument& document) const;

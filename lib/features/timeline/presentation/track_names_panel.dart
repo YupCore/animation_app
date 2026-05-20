@@ -222,11 +222,18 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                           key: ValueKey(
                                             'timeline-layer-drop-target-${visualLayers[index].compositionId}-${visualLayers[index].id}',
                                           ),
-                                          targetIndex:
+                                          visualIndex: index,
+                                          targetIndexBefore:
                                               _nativeInsertionIndexForVisualDrop(
                                                 index,
                                                 layers.length,
                                               ),
+                                          targetIndexAfter:
+                                              _nativeInsertionIndexForVisualDrop(
+                                                index,
+                                                layers.length,
+                                              ) -
+                                              1,
                                           child: _TimelineLayerTableRow(
                                             key: ValueKey(
                                               'timeline-layer-table-row-${visualLayers[index].compositionId}-${visualLayers[index].id}',
@@ -893,6 +900,125 @@ class _TimelineLayerTableRowState
   }
 }
 
+class _TimelineLayerDropTarget extends ConsumerStatefulWidget {
+  const _TimelineLayerDropTarget({
+    required this.visualIndex,
+    required this.targetIndexBefore,
+    required this.targetIndexAfter,
+    required this.child,
+    super.key,
+  });
+
+  final int visualIndex;
+  final int targetIndexBefore;
+  final int targetIndexAfter;
+  final Widget child;
+
+  @override
+  ConsumerState<_TimelineLayerDropTarget> createState() =>
+      _TimelineLayerDropTargetState();
+}
+
+class _TimelineLayerDropTargetState
+    extends ConsumerState<_TimelineLayerDropTarget> {
+  bool _hovered = false;
+  bool _hoverAfter = false;
+  int? _hoverTargetIndex;
+
+  int? _resolveTargetIndexForLayer(int layerId) {
+    final layers = ref.read(timelinePanelControllerProvider).layers;
+    final oldIndex = layers.indexWhere((layer) => layer.id == layerId);
+    if (oldIndex < 0 || layers.length < 2) {
+      return null;
+    }
+    final oldVisualIndex = layers.length - oldIndex - 1;
+    final movingDown = oldVisualIndex < widget.visualIndex;
+    final preferredTargetIndex = movingDown
+        ? widget.targetIndexAfter
+        : widget.targetIndexBefore;
+    final fallbackTargetIndex = movingDown
+        ? widget.targetIndexBefore
+        : widget.targetIndexAfter;
+
+    if (_canDropLayerAtIndex(layerId, preferredTargetIndex, layers)) {
+      return preferredTargetIndex;
+    }
+    if (_canDropLayerAtIndex(layerId, fallbackTargetIndex, layers)) {
+      return fallbackTargetIndex;
+    }
+    return null;
+  }
+
+  bool _updateHover(DragTargetDetails<int> details) {
+    final targetIndex = _resolveTargetIndexForLayer(details.data);
+    if (targetIndex == null) {
+      _clearHover();
+      return false;
+    }
+    final hoverAfter = targetIndex == widget.targetIndexAfter;
+    if (_hovered &&
+        _hoverAfter == hoverAfter &&
+        _hoverTargetIndex == targetIndex) {
+      return true;
+    }
+    setState(() {
+      _hovered = true;
+      _hoverAfter = hoverAfter;
+      _hoverTargetIndex = targetIndex;
+    });
+    return true;
+  }
+
+  void _clearHover() {
+    if (!_hovered && _hoverTargetIndex == null) {
+      return;
+    }
+    setState(() {
+      _hovered = false;
+      _hoverAfter = false;
+      _hoverTargetIndex = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DragTarget<int>(
+      onWillAcceptWithDetails: _updateHover,
+      onMove: _updateHover,
+      onLeave: (_) => _clearHover(),
+      onAcceptWithDetails: (details) {
+        final targetIndex =
+            _hoverTargetIndex ?? _resolveTargetIndexForLayer(details.data);
+        _clearHover();
+        if (targetIndex == null) {
+          return;
+        }
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .moveLayerToIndex(
+                layerId: details.data,
+                targetIndex: targetIndex,
+              ),
+        );
+      },
+      builder: (context, candidates, rejects) {
+        if (!_hovered) {
+          return widget.child;
+        }
+        final border = _hoverAfter
+            ? Border(bottom: BorderSide(color: colors.primary, width: 2))
+            : Border(top: BorderSide(color: colors.primary, width: 2));
+        return DecoratedBox(
+          decoration: BoxDecoration(border: border),
+          child: widget.child,
+        );
+      },
+    );
+  }
+}
+
 class _TimelineLayerDropSlot extends ConsumerStatefulWidget {
   const _TimelineLayerDropSlot({required this.targetIndex});
 
@@ -949,73 +1075,6 @@ class _TimelineLayerDropSlotState
                 ? colors.primary.withValues(alpha: 0.75)
                 : const Color(0x00000000),
           ),
-        );
-      },
-    );
-  }
-}
-
-class _TimelineLayerDropTarget extends ConsumerStatefulWidget {
-  const _TimelineLayerDropTarget({
-    required this.targetIndex,
-    required this.child,
-    super.key,
-  });
-
-  final int targetIndex;
-  final Widget child;
-
-  @override
-  ConsumerState<_TimelineLayerDropTarget> createState() =>
-      _TimelineLayerDropTargetState();
-}
-
-class _TimelineLayerDropTargetState
-    extends ConsumerState<_TimelineLayerDropTarget> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return DragTarget<int>(
-      onWillAcceptWithDetails: (details) {
-        final canDrop = _canDropLayerAtIndex(
-          details.data,
-          widget.targetIndex,
-          ref.read(timelinePanelControllerProvider).layers,
-        );
-        if (canDrop && !_hovered) {
-          setState(() => _hovered = true);
-        }
-        return canDrop;
-      },
-      onLeave: (_) {
-        if (_hovered) {
-          setState(() => _hovered = false);
-        }
-      },
-      onAcceptWithDetails: (details) {
-        if (_hovered) {
-          setState(() => _hovered = false);
-        }
-        unawaited(
-          ref
-              .read(timelinePanelControllerProvider.notifier)
-              .moveLayerToIndex(
-                layerId: details.data,
-                targetIndex: widget.targetIndex,
-              ),
-        );
-      },
-      builder: (context, candidates, rejects) {
-        if (!_hovered) {
-          return widget.child;
-        }
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: colors.primary, width: 2)),
-          ),
-          child: widget.child,
         );
       },
     );

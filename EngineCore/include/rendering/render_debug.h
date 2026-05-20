@@ -5,6 +5,7 @@
 namespace AnimationAPP {
 
 bool render_debug_enabled();
+bool input_debug_enabled();
 bool render_debug_texture_summary_enabled();
 bool render_debug_gl_verbose_enabled();
 void render_debug_initialize_gl_debug_output();

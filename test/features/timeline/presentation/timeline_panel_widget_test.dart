@@ -940,6 +940,40 @@ void main() {
     );
   });
 
+  testWidgets(
+    'drag reorder accepts drop on target row lower half (not only gap)',
+    (WidgetTester tester) async {
+      final moveCalls = <EngineMoveLayerCall>[];
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(id: 21, name: 'Paint 21', order: 0),
+          _layer(id: 22, name: 'Paint 22', order: 1),
+        ],
+        moveLayerCalls: moveCalls,
+      );
+
+      final rowToMove = find.byKey(const ValueKey('timeline-layer-row-22'));
+      final targetRow = find.byKey(const ValueKey('timeline-layer-row-21'));
+      final targetRect = tester.getRect(targetRow);
+      final gesture = await tester.startGesture(
+        tester.getCenter(rowToMove),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(Offset(targetRect.center.dx, targetRect.bottom - 2));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(moveCalls, hasLength(1));
+      expect(moveCalls.single.compositionId, 1);
+      expect(moveCalls.single.layerId, 22);
+      expect(moveCalls.single.beforeLayerId, 21);
+    },
+  );
+
   testWidgets('inline rename stays attached to layer after reorder refresh', (
     WidgetTester tester,
   ) async {

@@ -160,7 +160,7 @@ bool EngineCommandFixture::s_context_ready = false;
 
 } // namespace
 
-TEST_F(EngineCommandFixture, BrushSettingsCommandsUseActivePaintRuntime) {
+TEST_F(EngineCommandFixture, BrushSettingsCommandsUseGlobalBrushState) {
     create_engine();
 
     EngineProjectCreateParams create_params =
@@ -239,7 +239,59 @@ TEST_F(EngineCommandFixture, BrushSettingsCommandsUseActivePaintRuntime) {
     EXPECT_FLOAT_EQ(decoded.color.w, 1.0f);
 }
 
-TEST_F(EngineCommandFixture, BrushSettingsCommandsReportNoActiveRasterLayer) {
+TEST_F(EngineCommandFixture, BrushSettingsCommandsDoNotNeedActiveRasterLayer) {
+    create_engine();
+
+    EngineResponse get_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_GET,
+        nullptr,
+        0u);
+    ASSERT_EQ(get_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(get_response.payload, nullptr);
+    ASSERT_GT(get_response.payload_size, 0u);
+
+    AnimationAPP::BrushSettings settings;
+    std::string error;
+    ASSERT_TRUE(decode_payload(
+        get_response.payload,
+        get_response.payload_size,
+        &settings,
+        &error)) << error;
+    settings.name = "No Active Runtime Brush";
+    settings.size = AnimationAPP::ParameterSettings(
+        31.0f,
+        AnimationAPP::InputSource::Constant);
+    std::vector<std::uint8_t> payload;
+    ASSERT_TRUE(encode_payload(settings, &payload, &error)) << error;
+
+    EngineResponse set_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_SET,
+        payload.data(),
+        payload.size());
+    ASSERT_EQ(set_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineResponse after_set = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_GET,
+        nullptr,
+        0u);
+    ASSERT_EQ(after_set.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::BrushSettings decoded;
+    ASSERT_TRUE(decode_payload(
+        after_set.payload,
+        after_set.payload_size,
+        &decoded,
+        &error)) << error;
+    EXPECT_EQ(decoded.name, "No Active Runtime Brush");
+    EXPECT_FLOAT_EQ(decoded.size.baseValue, 31.0f);
+}
+
+TEST_F(EngineCommandFixture, BrushSettingsPersistAcrossDrawingSwitch) {
     create_engine();
 
     EngineProjectCreateParams create_params =
@@ -250,33 +302,76 @@ TEST_F(EngineCommandFixture, BrushSettingsCommandsReportNoActiveRasterLayer) {
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineResponse get_response = engine_post_command(
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
+    EngineResponse initial = engine_post_command(
         m_handle,
         ENGINE_COMMAND_BRUSH_SETTINGS_GET,
         nullptr,
         0u);
-    EXPECT_EQ(get_response.statusCode, -2);
-    ASSERT_NE(engine_last_error(), nullptr);
-    EXPECT_NE(
-        std::string(engine_last_error()).find("active brush settings are unavailable"),
-        std::string::npos);
+    ASSERT_EQ(initial.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
 
     AnimationAPP::BrushSettings settings;
-    settings.name = "No Runtime Brush";
-    std::vector<std::uint8_t> payload;
     std::string error;
-    ASSERT_TRUE(encode_payload(settings, &payload, &error)) << error;
+    ASSERT_TRUE(decode_payload(
+        initial.payload,
+        initial.payload_size,
+        &settings,
+        &error)) << error;
+    settings.name = "Cross Drawing Brush";
+    settings.size = AnimationAPP::ParameterSettings(
+        27.0f,
+        AnimationAPP::InputSource::Constant);
+    settings.color = glm::vec4(1.0f, 0.0f, 0.25f, 1.0f);
 
+    std::vector<std::uint8_t> payload;
+    ASSERT_TRUE(encode_payload(settings, &payload, &error)) << error;
     EngineResponse set_response = engine_post_command(
         m_handle,
         ENGINE_COMMAND_BRUSH_SETTINGS_SET,
         payload.data(),
         payload.size());
-    EXPECT_EQ(set_response.statusCode, 1);
-    ASSERT_NE(engine_last_error(), nullptr);
-    EXPECT_NE(
-        std::string(engine_last_error()).find("failed to apply brush settings"),
-        std::string::npos);
+    ASSERT_EQ(set_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 2),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 2), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineResponse after_switch = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_SETTINGS_GET,
+        nullptr,
+        0u);
+    ASSERT_EQ(after_switch.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    AnimationAPP::BrushSettings decoded;
+    ASSERT_TRUE(decode_payload(
+        after_switch.payload,
+        after_switch.payload_size,
+        &decoded,
+        &error)) << error;
+    EXPECT_EQ(decoded.name, "Cross Drawing Brush");
+    EXPECT_FLOAT_EQ(decoded.size.baseValue, 27.0f);
+    EXPECT_FLOAT_EQ(decoded.color.x, 1.0f);
+    EXPECT_FLOAT_EQ(decoded.color.y, 0.0f);
+    EXPECT_FLOAT_EQ(decoded.color.z, 0.25f);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {

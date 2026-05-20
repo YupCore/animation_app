@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <future>
@@ -16,6 +17,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "platform/log.h"
 
 // ---------------------------------------------------------------------------
 // WGL extension declarations (not in standard headers)
@@ -41,6 +44,23 @@ struct PresentationSize {
   int width = 1;
   int height = 1;
 };
+
+bool InputDebugEnabled() {
+#ifdef _WIN32
+  char* env_value = nullptr;
+  size_t env_len = 0;
+  const errno_t status =
+      _dupenv_s(&env_value, &env_len, "ANIMATIONAPP_INPUT_DEBUG");
+  if (status != 0 || env_value == nullptr) {
+    return false;
+  }
+  const bool enabled = AnimationAPP::envTruthy(env_value);
+  std::free(env_value);
+  return enabled;
+#else
+  return AnimationAPP::envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
+#endif
+}
 
 PresentationSize ClampPresentationSize(int width, int height) {
   width = (std::max)(1, width);
@@ -1179,6 +1199,7 @@ void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
 }
 
 void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
+  static const bool input_debug_enabled = InputDebugEnabled();
   std::lock_guard<std::mutex> lock(metrics_mutex_);
   const auto now = std::chrono::steady_clock::now();
   const auto elapsed_ms =
@@ -1186,6 +1207,21 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
           now - metrics_window_start_)
           .count();
   if (elapsed_ms < 1000) {
+    return;
+  }
+
+  if (!input_debug_enabled) {
+    pointer_events_window_.exchange(0);
+    pointer_move_coalesced_window_.exchange(0);
+    pointer_move_dropped_window_.exchange(0);
+    input_queue_depth_peak_.exchange(0);
+    state_command_bytes_window_.exchange(0);
+    buffer_copy_bytes_window_.exchange(0);
+    buffer_copy_time_us_window_.exchange(0);
+    buffer_copy_samples_window_.exchange(0);
+    readback_time_us_window_.exchange(0);
+    readback_samples_window_.exchange(0);
+    metrics_window_start_ = now;
     return;
   }
 

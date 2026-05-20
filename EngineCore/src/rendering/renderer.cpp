@@ -177,6 +177,7 @@ namespace AnimationAPP
         m_compositionRenderer.shutdown();
         ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
         m_frameCache.shutdown();
+        m_brushToolState.releaseGpuResourcesForContextLoss();
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
@@ -200,6 +201,9 @@ namespace AnimationAPP
             return;
         }
         IconLib::ReloadAllIcons();
+        if (!m_brushToolState.reloadResources()) {
+            ENGINE_LOG_ERROR("Renderer::onContextRestored - brush tool resources reload failed");
+        }
 
         ENGINE_LOG("Renderer::onContextRestored - recreating paint runtime targets/resources");
         m_rasterLayerRuntimes.recreateGpuResourcesForContextRestore();
@@ -631,7 +635,7 @@ namespace AnimationAPP
             return false;
         }
         if (composition.active_layer_id != 0u &&
-            !runtimes.ensureActive(document)) {
+            !runtimes.ensureActive(document, &m_brushToolState)) {
             return false;
         }
 
@@ -1092,7 +1096,8 @@ namespace AnimationAPP
                     if (!updated_runtimes.ensureDrawingRuntime(
                             exposure_key,
                             canonical.width,
-                            canonical.height)) {
+                            canonical.height,
+                            &m_brushToolState)) {
                         rollback();
                         return false;
                     }
@@ -1101,7 +1106,7 @@ namespace AnimationAPP
 
             if (m_projectDocument.active_composition_id == composition_id &&
                 composition->active_layer_id != 0u &&
-                !updated_runtimes.ensureActive(m_projectDocument)) {
+                !updated_runtimes.ensureActive(m_projectDocument, &m_brushToolState)) {
                 rollback();
                 return false;
             }
@@ -1234,7 +1239,7 @@ namespace AnimationAPP
                     exposure->drawing_id,
                 },
                 raster.width,
-                raster.height)) {
+                raster.height, &m_brushToolState)) {
             return false;
         }
 
@@ -1520,7 +1525,7 @@ namespace AnimationAPP
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
-                raster->height)) {
+                raster->height, &m_brushToolState)) {
             return false;
         }
         invalidateCompositionAndParents(composition_id);
@@ -1579,7 +1584,7 @@ namespace AnimationAPP
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id},
                 updated_raster->width,
-                updated_raster->height)) {
+                updated_raster->height, &m_brushToolState)) {
             return false;
         }
         RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
@@ -1863,35 +1868,36 @@ namespace AnimationAPP
         return active_runtime && load_paint_layer_runtime_png(*active_runtime, path);
     }
 
-    const BrushSettings* Renderer::getActiveBrushSettings() const
+    const BrushSettings* Renderer::getBrushSettings() const
     {
-        const PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
-        return active_runtime ? &active_runtime->getBrushSettings() : nullptr;
+        return &m_brushToolState.settings();
     }
 
     int Renderer::applyBrushSettings(const BrushSettings& settings)
     {
-        PaintLayerRuntime* active_runtime = getActivePaintLayerRuntime();
-        if (!active_runtime) {
-            return 1;
+        const int status = m_brushToolState.applySettings(settings);
+        if (status != 0) {
+            return status;
         }
-        return active_runtime->applyBrushSettings(settings);
+        PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
+        if (active_runtime && !active_runtime->refreshBrushToolState()) {
+            return 2;
+        }
+        m_brushPreviewDirty = true;
+        requestFrame();
+        return 0;
     }
 
     bool Renderer::loadBrushPreset(const std::string& preset_name)
     {
-        PaintLayerRuntime* active_runtime = getActivePaintLayerRuntime();
-        if (!active_runtime) {
-            return false;
-        }
         BrushSettings next_settings;
         if (!load_brush_preset_from_preferences(
                 preset_name,
-                active_runtime->getBrushSettings(),
+                m_brushToolState.settings(),
                 &next_settings)) {
             return false;
         }
-        return active_runtime->applyBrushSettings(next_settings) == 0;
+        return applyBrushSettings(next_settings) == 0;
     }
 
     void Renderer::setBrushSettings(const BrushSettings& settings)
@@ -2277,7 +2283,7 @@ namespace AnimationAPP
 
     bool Renderer::ensureActivePaintLayerRuntime()
     {
-        return m_rasterLayerRuntimes.ensureActive(m_projectDocument);
+        return m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState);
     }
 
     bool Renderer::ensureActivePaintLayerRuntimeForEdit()

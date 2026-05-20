@@ -7,6 +7,7 @@ import 'package:animation_app/features/viewport/application/viewport_input_sessi
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -26,21 +27,35 @@ class ViewportPanel extends ConsumerStatefulWidget {
 class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
   final ViewportInputSession _inputSession = ViewportInputSession();
+  late final EngineService _engine;
+  late final ViewportPanelController _viewportController;
   int? _lastOutputWidth;
   int? _lastOutputHeight;
   int? _pendingOutputWidth;
   int? _pendingOutputHeight;
   bool _outputResizeInFlight = false;
+  bool _disposed = false;
+  bool _engineInitialized = false;
+  bool _engineReadyForInput = false;
+  bool _activeLayerAcceptsInput = false;
+  int _activeCompositionId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _engine = ref.read(engineServiceProvider.notifier);
+    _viewportController = ref.read(viewportPanelControllerProvider.notifier);
+  }
 
   Future<void> _ensureEngineInitialized(int width, int height) async {
     if (width <= 0 || height <= 0) {
       return;
     }
-    if (ref.read(engineServiceProvider).initialized) {
+    if (_engineInitialized) {
       return;
     }
     try {
-      await ref.read(engineServiceProvider.notifier).init(width, height);
+      await _engine.init(width, height);
     } catch (_) {
       // Next frame retries; native resize/init errors are platform-visible.
     }
@@ -48,14 +63,13 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
 
   @override
   void dispose() {
+    _disposed = true;
     _focusNode.dispose();
     super.dispose();
   }
 
   Future<void> _ensureViewportOutputSize(int width, int height) async {
-    if (width <= 0 ||
-        height <= 0 ||
-        !ref.read(engineServiceProvider).initialized) {
+    if (width <= 0 || height <= 0 || !_engineInitialized) {
       return;
     }
     _pendingOutputWidth = width;
@@ -80,9 +94,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         }
 
         try {
-          await ref
-              .read(engineServiceProvider.notifier)
-              .resizeOutput(nextWidth, nextHeight);
+          await _engine.resizeOutput(nextWidth, nextHeight);
           _lastOutputWidth = nextWidth;
           _lastOutputHeight = nextHeight;
         } catch (_) {
@@ -102,6 +114,13 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     return _inputSession.handleKeyEvent(event)
         ? KeyEventResult.handled
         : KeyEventResult.ignored;
+  }
+
+  void _postPointer(EnginePointerEvent event) {
+    if (_disposed) {
+      return;
+    }
+    _engine.postPointerUnawaited(event);
   }
 
   @override
@@ -132,6 +151,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       viewportState.compositionWidth.toDouble(),
       viewportState.compositionHeight.toDouble(),
     );
+    _engineInitialized = engineInitialized;
+    _engineReadyForInput = engineInitialized && projectReady;
+    _activeLayerAcceptsInput = activeLayerAcceptsInput;
+    _activeCompositionId = viewportState.activeCompositionId;
 
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -139,12 +162,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         _inputSession.handleToolSelectionChange(
           previous: previous,
           next: next,
-          engineInitialized:
-              ref.read(engineServiceProvider).initialized &&
-              ref.read(engineServiceProvider).projectReady,
-          postPointer: ref
-              .read(engineServiceProvider.notifier)
-              .postPointerUnawaited,
+          engineInitialized: _engineReadyForInput,
+          postPointer: _postPointer,
         );
       },
     );
@@ -152,21 +171,15 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       timelinePanelControllerProvider.select(
         (state) => _activeLayerAcceptsInputForTimelineState(
           state,
-          ref.read(viewportPanelControllerProvider).activeCompositionId,
+          viewportState.activeCompositionId,
         ),
       ),
       (previous, next) {
         _inputSession.handleInputTargetChange(
-          activeCompositionId: ref
-              .read(viewportPanelControllerProvider)
-              .activeCompositionId,
+          activeCompositionId: _activeCompositionId,
           activeLayerAcceptsInput: next,
-          engineInitialized:
-              ref.read(engineServiceProvider).initialized &&
-              ref.read(engineServiceProvider).projectReady,
-          postPointer: ref
-              .read(engineServiceProvider.notifier)
-              .postPointerUnawaited,
+          engineInitialized: _engineReadyForInput,
+          postPointer: _postPointer,
         );
       },
     );
@@ -177,16 +190,9 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
       (previous, next) {
         _inputSession.handleInputTargetChange(
           activeCompositionId: next,
-          activeLayerAcceptsInput: _activeLayerAcceptsInputForTimelineState(
-            ref.read(timelinePanelControllerProvider),
-            next,
-          ),
-          engineInitialized:
-              ref.read(engineServiceProvider).initialized &&
-              ref.read(engineServiceProvider).projectReady,
-          postPointer: ref
-              .read(engineServiceProvider.notifier)
-              .postPointerUnawaited,
+          activeLayerAcceptsInput: _activeLayerAcceptsInput,
+          engineInitialized: _engineReadyForInput,
+          postPointer: _postPointer,
         );
       },
     );
@@ -236,21 +242,25 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
             ),
             behavior: HitTestBehavior.opaque,
             onPointerSignal: (event) {
+              if (_disposed) {
+                return;
+              }
               if (event is! PointerScrollEvent) {
                 return;
               }
-              final zoomFactor = ref
-                  .read(viewportPanelControllerProvider.notifier)
-                  .zoomFactorFromScrollDelta(event.scrollDelta.dy);
-              ref
-                  .read(viewportPanelControllerProvider.notifier)
-                  .zoomAt(
-                    anchor: event.localPosition,
-                    viewportSize: viewportSize,
-                    zoomFactor: zoomFactor,
-                  );
+              final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
+                event.scrollDelta.dy,
+              );
+              _viewportController.zoomAt(
+                anchor: event.localPosition,
+                viewportSize: viewportSize,
+                zoomFactor: zoomFactor,
+              );
             },
             onPointerDown: (event) {
+              if (_disposed) {
+                return;
+              }
               _focusNode.requestFocus();
               _inputSession.handlePointerDown(
                 event,
@@ -262,12 +272,13 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
-                postPointer: ref
-                    .read(engineServiceProvider.notifier)
-                    .postPointerUnawaited,
+                postPointer: _postPointer,
               );
             },
             onPointerMove: (event) {
+              if (_disposed) {
+                return;
+              }
               _inputSession.handlePointerMove(
                 event,
                 context: ViewportInputContext(
@@ -279,16 +290,18 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   metrics: metrics,
                 ),
                 panBy: (delta) {
-                  ref
-                      .read(viewportPanelControllerProvider.notifier)
-                      .panBy(delta: delta, viewportSize: viewportSize);
+                  _viewportController.panBy(
+                    delta: delta,
+                    viewportSize: viewportSize,
+                  );
                 },
-                postPointer: ref
-                    .read(engineServiceProvider.notifier)
-                    .postPointerUnawaited,
+                postPointer: _postPointer,
               );
             },
             onPointerHover: (event) {
+              if (_disposed) {
+                return;
+              }
               _inputSession.handlePointerHover(
                 event,
                 context: ViewportInputContext(
@@ -299,12 +312,13 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
-                postPointer: ref
-                    .read(engineServiceProvider.notifier)
-                    .postPointerUnawaited,
+                postPointer: _postPointer,
               );
             },
             onPointerUp: (event) {
+              if (_disposed) {
+                return;
+              }
               _inputSession.handlePointerUp(
                 event,
                 context: ViewportInputContext(
@@ -315,12 +329,13 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
-                postPointer: ref
-                    .read(engineServiceProvider.notifier)
-                    .postPointerUnawaited,
+                postPointer: _postPointer,
               );
             },
             onPointerCancel: (event) {
+              if (_disposed) {
+                return;
+              }
               _inputSession.handlePointerCancel(
                 event,
                 context: ViewportInputContext(
@@ -331,9 +346,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                   compositionSize: compositionSize,
                   metrics: metrics,
                 ),
-                postPointer: ref
-                    .read(engineServiceProvider.notifier)
-                    .postPointerUnawaited,
+                postPointer: _postPointer,
               );
             },
             child: _ViewportCompositionDropTarget(

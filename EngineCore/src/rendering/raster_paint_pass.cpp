@@ -109,6 +109,14 @@ void BrushDrawCache::invalidate() {
     cached_mask_composite_op = -1;
 }
 
+void RasterPaintPass::setBrushRuntimeResources(
+    const BrushRuntimeResources* brush_runtime_resources) {
+    m_brush_runtime_resources = brush_runtime_resources;
+    if (m_draw_cache) {
+        m_draw_cache->invalidate();
+    }
+}
+
 bool RasterPaintPass::initialize(
     BrushProgramSet* programs,
     RasterPaintTargets* targets,

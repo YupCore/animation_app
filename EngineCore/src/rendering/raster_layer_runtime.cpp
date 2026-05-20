@@ -27,7 +27,8 @@ bool raster_layer_entry_is_valid(const Composition& composition, const Layer& la
 bool ensure_runtime_dimensions(
     RasterLayerRuntimeState* runtime,
     std::uint32_t width,
-    std::uint32_t height) {
+    std::uint32_t height,
+    BrushToolState* brush_tool_state) {
     if (!runtime) {
         return false;
     }
@@ -42,6 +43,10 @@ bool ensure_runtime_dimensions(
         runtime->width != width ||
         runtime->height != height;
     if (!needs_init) {
+        if (runtime->paint_runtime && brush_tool_state &&
+            !runtime->paint_runtime->setBrushToolState(brush_tool_state)) {
+            return false;
+        }
         return runtime->paint_runtime && runtime->paint_runtime->isValid();
     }
 
@@ -54,6 +59,10 @@ bool ensure_runtime_dimensions(
             static_cast<int>(width),
             static_cast<int>(height))) {
         ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to initialize paint runtime");
+        return false;
+    }
+    if (!runtime->paint_runtime->setBrushToolState(brush_tool_state)) {
+        ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to bind brush tool state");
         return false;
     }
     runtime->width = width;
@@ -267,11 +276,25 @@ bool RasterLayerRuntimeTable::ensureDrawingRuntime(
     const RasterLayerRuntimeKey& key,
     std::uint32_t width,
     std::uint32_t height) {
+    return ensureDrawingRuntime(key, width, height, nullptr);
+}
+
+bool RasterLayerRuntimeTable::ensureDrawingRuntime(
+    const RasterLayerRuntimeKey& key,
+    std::uint32_t width,
+    std::uint32_t height,
+    BrushToolState* brush_tool_state) {
     RasterLayerRuntimeState* runtime = find(key);
-    return ensure_runtime_dimensions(runtime, width, height);
+    return ensure_runtime_dimensions(runtime, width, height, brush_tool_state);
 }
 
 bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
+    return ensureActive(document, nullptr);
+}
+
+bool RasterLayerRuntimeTable::ensureActive(
+    ProjectDocument& document,
+    BrushToolState* brush_tool_state) {
     const std::size_t expected_binding_count = count_raster_runtime_entries(document);
     if ((m_bindings.empty() || m_bindings.size() != expected_binding_count) &&
         !rebuild(document)) {
@@ -330,7 +353,11 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
         }
     }
 
-    return ensureDrawingRuntime(key, active_raster.width, active_raster.height);
+    return ensureDrawingRuntime(
+        key,
+        active_raster.width,
+        active_raster.height,
+        brush_tool_state);
 }
 
 PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {

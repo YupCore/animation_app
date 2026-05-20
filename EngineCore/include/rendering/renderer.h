@@ -8,6 +8,7 @@
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/paint_edit_session.h"
+#include "rendering/brush_tool_state.h"
 #include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
@@ -63,7 +64,7 @@ public:
     bool handlePointer(const EnginePointerEvent& event);
 
     void setBrushSettings(const BrushSettings& settings);
-    const BrushSettings* getActiveBrushSettings() const;
+    const BrushSettings* getBrushSettings() const;
     int applyBrushSettings(const BrushSettings& settings);
     bool loadBrushPreset(const std::string& preset_name);
 
@@ -191,6 +192,7 @@ private:
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
     ViewportOverlay m_viewportOverlay;
+    BrushToolState m_brushToolState;
 
     PaintEditSession m_paintEditSession;
     bool  m_frameDirty      = false;

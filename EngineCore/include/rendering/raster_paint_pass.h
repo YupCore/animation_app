@@ -45,6 +45,7 @@ public:
         Mesh* soft_mask_segment_mesh);
     void shutdown();
     void resetDrawCache();
+    void setBrushRuntimeResources(const BrushRuntimeResources* brush_runtime_resources);
 
     // Contract: brush stamp draw into current scratch target. Sets framebuffer
     // sRGB off and additive coverage/color blending before drawing; brush, mask,

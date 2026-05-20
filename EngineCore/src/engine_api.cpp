@@ -614,10 +614,10 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
 
     switch (type) {
         case ENGINE_COMMAND_BRUSH_SETTINGS_GET: {
-            const AnimationAPP::BrushSettings* settings = renderer->getActiveBrushSettings();
+            const AnimationAPP::BrushSettings* settings = renderer->getBrushSettings();
             if (!settings) {
                 response.statusCode = -2;
-                SetLastError("engine_post_command: active brush settings are unavailable");
+                SetLastError("engine_post_command: brush settings are unavailable");
                 return response;
             }
             if (!set_payload(*settings, "engine_post_command: failed to encode brush settings")) {
@@ -685,10 +685,10 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 return response;
             }
 
-            const AnimationAPP::BrushSettings* settings = renderer->getActiveBrushSettings();
+            const AnimationAPP::BrushSettings* settings = renderer->getBrushSettings();
             if (!settings) {
                 response.statusCode = -2;
-                SetLastError("engine_post_command: active brush settings are unavailable after preset load");
+                SetLastError("engine_post_command: brush settings are unavailable after preset load");
                 return response;
             }
             if (!set_payload(*settings, "engine_post_command: failed to encode loaded brush settings")) {

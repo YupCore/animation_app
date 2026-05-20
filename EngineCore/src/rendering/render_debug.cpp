@@ -11,19 +11,6 @@ namespace AnimationAPP {
 
 namespace {
 
-bool env_truthy(const char* value) {
-    if (!value || value[0] == '\0') {
-        return false;
-    }
-    return std::strcmp(value, "1") == 0 ||
-           std::strcmp(value, "true") == 0 ||
-           std::strcmp(value, "TRUE") == 0 ||
-           std::strcmp(value, "yes") == 0 ||
-           std::strcmp(value, "YES") == 0 ||
-           std::strcmp(value, "on") == 0 ||
-           std::strcmp(value, "ON") == 0;
-}
-
 const char* gl_error_name(GLenum error) {
     switch (error) {
     case GL_INVALID_ENUM:
@@ -176,21 +163,26 @@ void APIENTRY gl_debug_message_callback(
 } // namespace
 
 bool render_debug_enabled() {
-    static const bool enabled = env_truthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG"));
+    static const bool enabled = envTruthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG"));
+    return enabled;
+}
+
+bool input_debug_enabled() {
+    static const bool enabled = envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
     return enabled;
 }
 
 bool render_debug_texture_summary_enabled() {
     static const bool enabled =
         render_debug_enabled() &&
-        env_truthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG_TEXTURES"));
+        envTruthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG_TEXTURES"));
     return enabled;
 }
 
 bool render_debug_gl_verbose_enabled() {
     static const bool enabled =
         render_debug_enabled() &&
-        env_truthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG_GL_VERBOSE"));
+        envTruthy(std::getenv("ANIMATIONAPP_RENDER_DEBUG_GL_VERBOSE"));
     return enabled;
 }
 

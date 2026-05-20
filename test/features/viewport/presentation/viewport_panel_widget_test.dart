@@ -366,6 +366,37 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('stale viewport pointer callback after unmount is ignored', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(pointerEvents: pointerEvents);
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    final listener = tester.widget<Listener>(
+      find.byKey(const ValueKey('viewport-input-listener-1')),
+    );
+    listener.onPointerDown?.call(
+      const PointerDownEvent(pointer: 7, position: Offset(240, 160)),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    Object? staleCallbackError;
+    try {
+      listener.onPointerCancel?.call(
+        const PointerCancelEvent(pointer: 7, position: Offset(240, 160)),
+      );
+    } catch (error) {
+      staleCallbackError = error;
+    }
+
+    expect(staleCallbackError, isNull);
+    expect(pointerEvents.map((event) => event.type), [
+      EnginePointerEventType.down,
+    ]);
+  });
 }
 
 Future<void> _pumpMediaAndViewport(

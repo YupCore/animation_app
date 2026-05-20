@@ -1,9 +1,13 @@
 import 'dart:developer' as developer;
+import 'dart:io';
 
 class BridgeTransportMetrics {
   BridgeTransportMetrics._();
 
   static const _category = 'bridge.transport';
+  static final bool _enabled = _envTruthy(
+    Platform.environment['ANIMATIONAPP_INPUT_DEBUG'],
+  );
   static final BridgeTransportMetrics instance = BridgeTransportMetrics._();
 
   int _pointerEventsWindow = 0;
@@ -11,11 +15,17 @@ class BridgeTransportMetrics {
   DateTime _windowStartedAt = DateTime.now();
 
   void recordPointerEvent() {
+    if (!_enabled) {
+      return;
+    }
     _pointerEventsWindow += 1;
     _flushIfWindowElapsed();
   }
 
   void recordStateCommandBytes(int bytes) {
+    if (!_enabled) {
+      return;
+    }
     _stateCommandBytesWindow += bytes;
     _flushIfWindowElapsed();
   }
@@ -39,5 +49,20 @@ class BridgeTransportMetrics {
     _pointerEventsWindow = 0;
     _stateCommandBytesWindow = 0;
     _windowStartedAt = now;
+  }
+
+  static bool _envTruthy(String? value) {
+    if (value == null || value.isEmpty) {
+      return false;
+    }
+    switch (value.toLowerCase()) {
+      case '1':
+      case 'true':
+      case 'yes':
+      case 'on':
+        return true;
+      default:
+        return false;
+    }
   }
 }

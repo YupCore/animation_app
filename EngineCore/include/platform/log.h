@@ -18,8 +18,7 @@ inline void setLogCallback(LogCallback cb) {
     getLogCallback() = cb;
 }
 
-inline bool engineLogFileEnabled() {
-    const char* value = std::getenv("ANIMATIONAPP_RENDER_DEBUG_LOG_FILE");
+inline bool envTruthy(const char* value) {
     return value && value[0] != '\0' &&
            (std::strcmp(value, "1") == 0 ||
             std::strcmp(value, "true") == 0 ||
@@ -28,6 +27,11 @@ inline bool engineLogFileEnabled() {
             std::strcmp(value, "YES") == 0 ||
             std::strcmp(value, "on") == 0 ||
             std::strcmp(value, "ON") == 0);
+}
+
+inline bool engineLogFileEnabled() {
+    const char* value = std::getenv("ANIMATIONAPP_RENDER_DEBUG_LOG_FILE");
+    return envTruthy(value);
 }
 
 inline FILE* engineLogFile() {

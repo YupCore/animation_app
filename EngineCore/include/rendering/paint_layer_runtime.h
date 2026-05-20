@@ -4,8 +4,8 @@
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/typed_uniform_buffer.h"
 #include "brush_engine/brush.h"
-#include "brush_engine/brush_runtime_resources.h"
 #include "brush_engine/stroke_pipeline.h"
+#include "rendering/brush_tool_state.h"
 #include "rendering/brush_program_set.h"
 #include "rendering/brush_tip_preview.h"
 #include "rendering/raster_paint_pass.h"
@@ -120,6 +120,8 @@ public:
         int height,
         bool pixels_top_to_bottom);
 
+    bool setBrushToolState(BrushToolState* brush_tool_state);
+    bool refreshBrushToolState();
     int applyBrushSettings(const BrushSettings& settings);
     void setCanvasSampleUnderlay(const Framebuffer* underlay);
     void clearCanvasSampleUnderlay();
@@ -156,8 +158,7 @@ public:
 
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
-    BrushSettings& getBrushSettings() { return m_brushSettings; }
-    const BrushSettings& getBrushSettings() const { return m_brushSettings; }
+    const BrushSettings& getBrushSettings() const { return brushSettings(); }
     glm::vec2 getLastPointPos() const {
         if (!m_strokeState.currentStroke.empty()) {
             return m_strokeState.currentStroke.back().position;
@@ -172,7 +173,7 @@ public:
     bool isDrawing() const { return m_isDrawing; }
     bool needsContinuousRendering() const {
         return m_isDrawing &&
-               (m_brushSettings.airbrush.enabled || m_brushSettings.dabsPerSecond > 0.0f);
+               (brushSettings().airbrush.enabled || brushSettings().dabsPerSecond > 0.0f);
     }
 
 private:
@@ -185,8 +186,8 @@ private:
 
     std::unique_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
 
-    BrushSettings m_brushSettings;
-    BrushRuntimeResources m_brushRuntimeResources;
+    std::unique_ptr<BrushToolState> m_ownedBrushToolState;
+    BrushToolState* m_brushToolState = nullptr;
     const Framebuffer* m_canvasSampleUnderlay = nullptr;
 
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
@@ -247,6 +248,11 @@ private:
     bool usesColorScratch() const;
     bool samplesPaintLayerColor() const;
     bool usesSweptSoftMask() const;
+    BrushToolState& brushToolState();
+    const BrushToolState& brushToolState() const;
+    const BrushSettings& brushSettings() const;
+    BrushRuntimeResources& brushRuntimeResources();
+    const BrushRuntimeResources& brushRuntimeResources() const;
 };
 
 } // namespace AnimationAPP
