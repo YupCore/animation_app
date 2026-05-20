@@ -100,7 +100,7 @@ class _TimelineFooterScaleControlState
     extends ConsumerState<TimelineFooterScaleControl> {
   TimelineVisibleFrameRange? _dragBaseRange;
   double? _dragBasePixelsPerFrame;
-  int _scrollJumpSerial = 0;
+  bool _dragAnchoredLeft = false;
 
   @override
   Widget build(BuildContext context) {
@@ -161,6 +161,7 @@ class _TimelineFooterScaleControlState
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
     );
+    _dragAnchoredLeft = (_dragBaseRange?.startFrame ?? 0) <= 0.0001;
   }
 
   void _setTimelineScale({
@@ -183,16 +184,20 @@ class _TimelineFooterScaleControlState
     final basePixelsPerFrame = _dragBasePixelsPerFrame ?? pixelsPerFrame;
     final targetSpan =
         baseRange.frameSpan * basePixelsPerFrame / nextPixelsPerFrame;
-    final nextRange = timelineScaleVisibleRange(
+    var nextRange = timelineScaleVisibleRange(
       durationFrames: durationFrames,
       currentRange: baseRange,
       targetFrameSpan: targetSpan,
+      anchorLeft: _dragAnchoredLeft,
     );
+    if (nextRange.startFrame <= 0.0001) {
+      _dragAnchoredLeft = true;
+    }
 
     ref
         .read(timelinePanelControllerProvider.notifier)
         .setPixelsPerFrame(nextPixelsPerFrame);
-    _scheduleScrollToRangeStart(
+    _jumpScrollToRangeStart(
       durationFrames: durationFrames,
       pixelsPerFrame: nextPixelsPerFrame,
       startFrame: nextRange.startFrame,
@@ -214,32 +219,27 @@ class _TimelineFooterScaleControlState
     );
   }
 
-  void _scheduleScrollToRangeStart({
+  void _jumpScrollToRangeStart({
     required int durationFrames,
     required double pixelsPerFrame,
     required double startFrame,
   }) {
-    final serial = ++_scrollJumpSerial;
-    widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || serial != _scrollJumpSerial) {
-        return;
-      }
-      if (!widget.horizontalScrollController.hasClients) {
-        return;
-      }
-      final offset = timelineScrollOffsetForStartFrame(
-        durationFrames: durationFrames,
-        pixelsPerFrame: pixelsPerFrame,
-        viewportWidth: widget.viewportWidth,
-        startFrame: startFrame,
-      );
-      widget.horizontalScrollController.jumpTo(offset);
-    });
+    if (!widget.horizontalScrollController.hasClients) {
+      return;
+    }
+    final offset = timelineScrollOffsetForStartFrame(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+      viewportWidth: widget.viewportWidth,
+      startFrame: startFrame,
+    );
+    widget.horizontalScrollController.jumpTo(offset);
   }
 
   void _endScaleDrag() {
     _dragBaseRange = null;
     _dragBasePixelsPerFrame = null;
+    _dragAnchoredLeft = false;
   }
 }
 

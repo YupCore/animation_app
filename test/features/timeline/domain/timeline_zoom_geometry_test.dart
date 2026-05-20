@@ -92,6 +92,19 @@ void main() {
 
     expect(alreadyAnchoredLeft.startFrame, 0);
     expect(alreadyAnchoredLeft.endFrame, 140);
+
+    final latchedLeft = timelineScaleVisibleRange(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 160,
+        endFrame: 240,
+      ),
+      targetFrameSpan: 80,
+      anchorLeft: true,
+    );
+
+    expect(latchedLeft.startFrame, 0);
+    expect(latchedLeft.endFrame, 80);
   });
 
   test('scroll offset calculation clamps to content bounds', () {

@@ -66,13 +66,14 @@ TimelineVisibleFrameRange timelineScaleVisibleRange({
   required int durationFrames,
   required TimelineVisibleFrameRange currentRange,
   required double targetFrameSpan,
+  bool anchorLeft = false,
 }) {
   if (durationFrames <= 0) {
     return const TimelineVisibleFrameRange(startFrame: 0, endFrame: 0);
   }
   final duration = durationFrames.toDouble();
   final span = targetFrameSpan.clamp(1.0, duration);
-  if (currentRange.startFrame <= 0.0001) {
+  if (anchorLeft || currentRange.startFrame <= 0.0001) {
     return TimelineVisibleFrameRange(startFrame: 0, endFrame: span);
   }
 
