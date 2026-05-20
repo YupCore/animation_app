@@ -99,7 +99,12 @@ class TimelineRulerPainter extends CustomPainter {
         maxLines: 1,
         textDirection: TextDirection.ltr,
       )..layout();
-      final x = startGutter + metrics.xForFrame(frame) + 3;
+      final tickX = startGutter + metrics.xForFrame(frame) + 0.5;
+      final x = _centeredLabelX(
+        tickX: tickX,
+        labelWidth: painter.width,
+        rulerWidth: size.width,
+      );
       if (x < lastTimeRight + 8 || x + painter.width > size.width) {
         continue;
       }
@@ -122,7 +127,18 @@ class TimelineRulerPainter extends CustomPainter {
         maxLines: 1,
         textDirection: TextDirection.ltr,
       )..layout();
-      final x = startGutter + metrics.xForFrame(frame) + 2;
+      final tickX = startGutter + metrics.xForFrame(frame) + 0.5;
+      final x = frame % metrics.timeMajorTickEvery == 0
+          ? _rightOfTickLabelX(
+              tickX: tickX,
+              labelWidth: painter.width,
+              rulerWidth: size.width,
+            )
+          : _centeredLabelX(
+              tickX: tickX,
+              labelWidth: painter.width,
+              rulerWidth: size.width,
+            );
       if (x < lastFrameRight + 3 || x + painter.width > size.width) {
         continue;
       }
@@ -143,6 +159,22 @@ class TimelineRulerPainter extends CustomPainter {
         oldDelegate.timeTickColor != timeTickColor ||
         oldDelegate.frameTickColor != frameTickColor;
   }
+}
+
+double _centeredLabelX({
+  required double tickX,
+  required double labelWidth,
+  required double rulerWidth,
+}) {
+  return (tickX - labelWidth / 2).clamp(0.0, rulerWidth - labelWidth);
+}
+
+double _rightOfTickLabelX({
+  required double tickX,
+  required double labelWidth,
+  required double rulerWidth,
+}) {
+  return (tickX + 4).clamp(0.0, rulerWidth - labelWidth);
 }
 
 class TimelineGrid extends StatelessWidget {
