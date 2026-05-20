@@ -1232,6 +1232,62 @@ void main() {
     expect(deleteCalls.single.layerId, 21);
   });
 
+  testWidgets('Space toggles playback from viewport and timeline only', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.byKey(const ValueKey('viewport-input-listener-1')));
+    await tester.pump();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.viewport,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isTrue,
+    );
+
+    final toolsFrame = find.byKey(const ValueKey('editor-window-frame-tools'));
+    await tester.tapAt(tester.getTopLeft(toolsFrame) + const Offset(8, 8));
+    await tester.pump();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.tools,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('dock-tab-content-timeline')));
+    await tester.pump();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.timeline,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isFalse,
+    );
+  });
+
   testWidgets('empty timeline click focuses timeline and clears selection', (
     WidgetTester tester,
   ) async {

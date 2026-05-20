@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -142,6 +143,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   }
 
   KeyEventResult _onKeyEvent(KeyEvent event) {
+    final hotkeyResult = ref.read(editorHotkeyDispatcherProvider).handle(event);
+    if (hotkeyResult == KeyEventResult.handled) {
+      return hotkeyResult;
+    }
     return _inputSession.handleKeyEvent(event)
         ? KeyEventResult.handled
         : KeyEventResult.ignored;

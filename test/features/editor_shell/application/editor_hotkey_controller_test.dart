@@ -292,6 +292,62 @@ void main() {
     expect(visibilityCalls.single.visible, isFalse);
   });
 
+  testWidgets('Space toggles playback only in timeline or viewport windows', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          const EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 0,
+            layers: [],
+          ),
+          timeline: const EngineCompositionTimelineSnapshot(
+            compositionId: 1,
+            activeLayerId: 0,
+            activeFrame: 0,
+            durationFrames: 10,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+            rasterLayers: [],
+          ),
+        );
+    await _pumpHotkeyHost(tester, container);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.properties);
+    await _sendShortcut(tester, LogicalKeyboardKey.space);
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isFalse,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(tester, LogicalKeyboardKey.space);
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isTrue,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.timeline);
+    await _sendShortcut(tester, LogicalKeyboardKey.space);
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isFalse,
+    );
+  });
+
   testWidgets('timeline Ctrl+arrow shortcuts require active timeline window', (
     tester,
   ) async {

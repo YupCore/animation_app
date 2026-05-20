@@ -9,6 +9,7 @@ enum HotkeyCommandId {
   newComposition,
   projectSettings,
   newPaintLayer,
+  timelineTogglePlayback,
   selectToolSelection,
   selectToolTransform,
   selectToolCrop,
@@ -162,6 +163,7 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     alt: true,
   ),
   HotkeyCommandId.newPaintLayer: HotkeyBinding(key: 'P', ctrl: true, alt: true),
+  HotkeyCommandId.timelineTogglePlayback: HotkeyBinding(key: 'Space'),
   HotkeyCommandId.selectToolSelection: HotkeyBinding(key: 'V'),
   HotkeyCommandId.selectToolTransform: HotkeyBinding(key: 'W'),
   HotkeyCommandId.selectToolCrop: HotkeyBinding(key: 'C'),
@@ -251,6 +253,7 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'newComposition': HotkeyCommandId.newComposition,
   'projectSettings': HotkeyCommandId.projectSettings,
   'newPaintLayer': HotkeyCommandId.newPaintLayer,
+  'timelineTogglePlayback': HotkeyCommandId.timelineTogglePlayback,
   'selectToolSelection': HotkeyCommandId.selectToolSelection,
   'selectToolTransform': HotkeyCommandId.selectToolTransform,
   'selectToolCrop': HotkeyCommandId.selectToolCrop,
@@ -362,6 +365,9 @@ String normalizedKeyForEvent(KeyEvent event) {
   if (logicalKey == LogicalKeyboardKey.delete) {
     return 'Delete';
   }
+  if (logicalKey == LogicalKeyboardKey.space) {
+    return 'Space';
+  }
   if (logicalKey == LogicalKeyboardKey.equal) {
     return 'Equal';
   }
@@ -416,6 +422,9 @@ String _normalizeToken(String token) {
     case 'del':
     case 'delete':
       return 'Delete';
+    case 'space':
+    case 'spacebar':
+      return 'Space';
     case '0':
     case 'digit0':
       return '0';
@@ -501,6 +510,7 @@ const Set<String> _validHotkeyKeys = {
   'Up',
   'Down',
   'Delete',
+  'Space',
   'Equal',
   'Minus',
   'BracketLeft',

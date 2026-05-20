@@ -132,6 +132,11 @@ class EditorHotkeyDispatcher {
         unawaited(
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.newLayer),
         );
+      case HotkeyCommandId.timelineTogglePlayback:
+        if (!_timelineActive && !_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref.read(timelinePanelControllerProvider.notifier).togglePlayback();
       case HotkeyCommandId.selectToolSelection:
         if (_timelineActive) {
           return KeyEventResult.ignored;
