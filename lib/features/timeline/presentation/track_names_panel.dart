@@ -22,6 +22,7 @@ const double _timelineVisibilityColumnMinWidth = 22;
 const double _timelineOrderColumnMinWidth = 24;
 const double _timelineNameColumnMinWidth = 72;
 const double _timelineModeColumnMinWidth = 36;
+const Color _timelineReorderAccent = Color(0xFF2F8CFF);
 
 class _TimelineLayerColumnWidths {
   const _TimelineLayerColumnWidths({
@@ -134,20 +135,32 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
       timelinePanelControllerProvider.select((state) => state.layers),
     );
     final visualLayers = _visualLayerStack(layers);
-    final widths = _TimelineLayerColumnWidths(
-      visibility: _visibilityWidth,
-      sound: _soundWidth,
-      lock: _lockWidth,
-      order: _orderWidth,
-      name: _nameWidth,
-      delete: _deleteWidth,
-      fx: _fxWidth,
-      mode: _modeWidth,
-    );
-    final tableWidth = widths.total;
-
     return LayoutBuilder(
       builder: (context, constraints) {
+        final baseWidths = _TimelineLayerColumnWidths(
+          visibility: _visibilityWidth,
+          sound: _soundWidth,
+          lock: _lockWidth,
+          order: _orderWidth,
+          name: _nameWidth,
+          delete: _deleteWidth,
+          fx: _fxWidth,
+          mode: _modeWidth,
+        );
+        final tableWidth = baseWidths.total < constraints.maxWidth
+            ? constraints.maxWidth
+            : baseWidths.total;
+        final widths = _TimelineLayerColumnWidths(
+          visibility: baseWidths.visibility,
+          sound: baseWidths.sound,
+          lock: baseWidths.lock,
+          order: baseWidths.order,
+          name: baseWidths.name + tableWidth - baseWidths.total,
+          delete: baseWidths.delete,
+          fx: baseWidths.fx,
+          mode: baseWidths.mode,
+        );
+
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(
@@ -260,9 +273,17 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                               layers.length,
                                             ),
                                       ),
-                                      SizedBox(
-                                        height: bodyConstraints.maxHeight,
-                                        child: const _TimelineEmptyLayerArea(),
+                                      _TimelineLayerTailDropTarget(
+                                        targetIndex:
+                                            _nativeInsertionIndexForVisualDrop(
+                                              visualLayers.length,
+                                              layers.length,
+                                            ),
+                                        child: SizedBox(
+                                          height: bodyConstraints.maxHeight,
+                                          child:
+                                              const _TimelineEmptyLayerArea(),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -755,22 +776,33 @@ class _TimelineLayerTableRowState
   }
 
   Widget _buildDragFeedback(ColorScheme colors) {
-    return SizedBox(
-      width: widget.tableWidth,
-      height: AppDims.timelineTrackRowHeight,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Color.lerp(colors.trackItem, colors.primary, 0.35)!,
-          border: Border.all(color: colors.primary.withValues(alpha: 0.65)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              widget.layer.name,
-              overflow: TextOverflow.ellipsis,
-            ).xSmall.singleLine.ellipsis.foreground,
+    return Opacity(
+      opacity: 0.92,
+      child: SizedBox(
+        key: ValueKey('timeline-layer-drag-feedback-${widget.layer.id}'),
+        width: widget.tableWidth,
+        height: AppDims.timelineTrackRowHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.trackItem.withValues(alpha: 0.68),
+            border: Border.all(color: _timelineReorderAccent, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: _timelineReorderAccent.withValues(alpha: 0.28),
+                blurRadius: 8,
+                spreadRadius: 0.5,
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPad),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                widget.layer.name,
+                overflow: TextOverflow.ellipsis,
+              ).xSmall.singleLine.ellipsis.foreground,
+            ),
           ),
         ),
       ),
@@ -982,7 +1014,6 @@ class _TimelineLayerDropTargetState
 
   @override
   Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
     return DragTarget<int>(
       onWillAcceptWithDetails: _updateHover,
       onMove: _updateHover,
@@ -1007,11 +1038,8 @@ class _TimelineLayerDropTargetState
         if (!_hovered) {
           return widget.child;
         }
-        final border = _hoverAfter
-            ? Border(bottom: BorderSide(color: colors.primary, width: 2))
-            : Border(top: BorderSide(color: colors.primary, width: 2));
-        return DecoratedBox(
-          decoration: BoxDecoration(border: border),
+        return _TimelineReorderDropLine(
+          after: _hoverAfter,
           child: widget.child,
         );
       },
@@ -1035,7 +1063,6 @@ class _TimelineLayerDropSlotState
 
   @override
   Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
     return DragTarget<int>(
       onWillAcceptWithDetails: (details) {
         final canDrop = _canDropLayerAtIndex(
@@ -1070,13 +1097,152 @@ class _TimelineLayerDropSlotState
         return SizedBox(
           key: ValueKey('timeline-layer-drop-slot-${widget.targetIndex}'),
           height: 4,
-          child: ColoredBox(
-            color: _hovered
-                ? colors.primary.withValues(alpha: 0.75)
-                : const Color(0x00000000),
-          ),
+          child: _hovered
+              ? const _TimelineReorderSlotLine()
+              : const SizedBox.shrink(),
         );
       },
+    );
+  }
+}
+
+class _TimelineLayerTailDropTarget extends ConsumerStatefulWidget {
+  const _TimelineLayerTailDropTarget({
+    required this.targetIndex,
+    required this.child,
+  });
+
+  final int targetIndex;
+  final Widget child;
+
+  @override
+  ConsumerState<_TimelineLayerTailDropTarget> createState() =>
+      _TimelineLayerTailDropTargetState();
+}
+
+class _TimelineLayerTailDropTargetState
+    extends ConsumerState<_TimelineLayerTailDropTarget> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) {
+        final canDrop = _canDropLayerAtIndex(
+          details.data,
+          widget.targetIndex,
+          ref.read(timelinePanelControllerProvider).layers,
+        );
+        if (canDrop && !_hovered) {
+          setState(() => _hovered = true);
+        }
+        return canDrop;
+      },
+      onLeave: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      onAcceptWithDetails: (details) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .moveLayerToIndex(
+                layerId: details.data,
+                targetIndex: widget.targetIndex,
+              ),
+        );
+      },
+      builder: (context, candidates, rejects) {
+        if (!_hovered) {
+          return widget.child;
+        }
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.child,
+            const Positioned(
+              left: 0,
+              right: 0,
+              top: -1,
+              child: IgnorePointer(
+                child: _TimelineReorderLine(
+                  key: ValueKey('timeline-layer-tail-drop-line'),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TimelineReorderDropLine extends StatelessWidget {
+  const _TimelineReorderDropLine({required this.after, required this.child});
+
+  final bool after;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          left: 0,
+          right: 0,
+          top: after ? null : -1,
+          bottom: after ? -1 : null,
+          child: IgnorePointer(
+            child: _TimelineReorderLine(
+              key: ValueKey(
+                after
+                    ? 'timeline-layer-drop-line-after'
+                    : 'timeline-layer-drop-line-before',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TimelineReorderSlotLine extends StatelessWidget {
+  const _TimelineReorderSlotLine();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: _TimelineReorderLine(
+        key: ValueKey('timeline-layer-drop-slot-line'),
+      ),
+    );
+  }
+}
+
+class _TimelineReorderLine extends StatelessWidget {
+  const _TimelineReorderLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 2,
+      decoration: BoxDecoration(
+        color: _timelineReorderAccent,
+        boxShadow: [
+          BoxShadow(
+            color: _timelineReorderAccent.withValues(alpha: 0.45),
+            blurRadius: 6,
+            spreadRadius: 0.5,
+          ),
+        ],
+      ),
     );
   }
 }

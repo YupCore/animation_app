@@ -617,7 +617,11 @@ void main() {
     );
 
     final trackNames = find.byType(TrackNamesPanel);
+    final nameCell = find.byKey(
+      const ValueKey('timeline-layer-header-cell-name'),
+    );
     final before = tester.getSize(trackNames).width;
+    final nameWidthBefore = tester.getSize(nameCell).width;
 
     await tester.drag(
       find.byKey(const ValueKey('timeline-track-split-resize')),
@@ -626,6 +630,7 @@ void main() {
     await tester.pump();
 
     expect(tester.getSize(trackNames).width, greaterThan(before));
+    expect(tester.getSize(nameCell).width, greaterThan(nameWidthBefore));
   });
 
   testWidgets('row selection calls native setActiveLayer', (
@@ -964,6 +969,16 @@ void main() {
       await tester.pump();
       await gesture.moveTo(Offset(targetRect.center.dx, targetRect.bottom - 2));
       await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('timeline-layer-drag-feedback-22')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-layer-drop-line-after')),
+        findsOneWidget,
+      );
+
       await gesture.up();
       await tester.pumpAndSettle();
 
@@ -973,6 +988,46 @@ void main() {
       expect(moveCalls.single.beforeLayerId, 21);
     },
   );
+
+  testWidgets('drag reorder accepts drop in empty tail below layers', (
+    WidgetTester tester,
+  ) async {
+    final moveCalls = <EngineMoveLayerCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21', order: 0),
+        _layer(id: 22, name: 'Paint 22', order: 1),
+        _layer(id: 23, name: 'Paint 23', order: 2),
+      ],
+      moveLayerCalls: moveCalls,
+    );
+
+    final rowToMove = find.byKey(const ValueKey('timeline-layer-row-22'));
+    final bottomRow = find.byKey(const ValueKey('timeline-layer-row-21'));
+    final bottomRect = tester.getRect(bottomRow);
+    final gesture = await tester.startGesture(
+      tester.getCenter(rowToMove),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await gesture.moveTo(Offset(bottomRect.center.dx, bottomRect.bottom + 18));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-tail-drop-line')),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(moveCalls, hasLength(1));
+    expect(moveCalls.single.compositionId, 1);
+    expect(moveCalls.single.layerId, 22);
+    expect(moveCalls.single.beforeLayerId, 21);
+  });
 
   testWidgets('inline rename stays attached to layer after reorder refresh', (
     WidgetTester tester,

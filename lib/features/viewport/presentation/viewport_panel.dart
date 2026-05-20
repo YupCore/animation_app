@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
@@ -24,7 +25,8 @@ class ViewportPanel extends ConsumerStatefulWidget {
   ConsumerState<ViewportPanel> createState() => _ViewportPanelState();
 }
 
-class _ViewportPanelState extends ConsumerState<ViewportPanel> {
+class _ViewportPanelState extends ConsumerState<ViewportPanel>
+    with WidgetsBindingObserver {
   final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
   final ViewportInputSession _inputSession = ViewportInputSession();
   late final EngineService _engine;
@@ -43,6 +45,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _engine = ref.read(engineServiceProvider.notifier);
     _viewportController = ref.read(viewportPanelControllerProvider.notifier);
   }
@@ -64,8 +67,36 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
   @override
   void dispose() {
     _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _focusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        _cancelTransientInput();
+      case AppLifecycleState.resumed:
+        break;
+    }
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (event.state == ViewFocusState.unfocused) {
+      _cancelTransientInput();
+    }
+  }
+
+  void _cancelTransientInput() {
+    _inputSession.cancelTransientInput(
+      engineInitialized: _engineReadyForInput,
+      postPointer: _postPointer,
+    );
   }
 
   Future<void> _ensureViewportOutputSize(int width, int height) async {
@@ -199,6 +230,11 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
 
     return Focus(
       focusNode: _focusNode,
+      onFocusChange: (hasFocus) {
+        if (!hasFocus) {
+          _cancelTransientInput();
+        }
+      },
       onKeyEvent: (_, event) => _onKeyEvent(event),
       child: LayoutBuilder(
         builder: (context, constraints) {

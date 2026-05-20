@@ -174,6 +174,74 @@ void main() {
     );
   });
 
+  test('cancel transient input clears held space pan mode', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(tool: ToolId.brush, engineInitialized: true);
+
+    session.handleKeyEvent(
+      const KeyDownEvent(
+        physicalKey: PhysicalKeyboardKey.space,
+        logicalKey: LogicalKeyboardKey.space,
+        timeStamp: Duration.zero,
+      ),
+    );
+    session.cancelTransientInput(
+      engineInitialized: false,
+      postPointer: posted.add,
+    );
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 1,
+        position: Offset(10, 10),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [EnginePointerEventType.down]);
+  });
+
+  test('cancel transient input cancels active stroke once', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(tool: ToolId.brush, engineInitialized: true);
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 3,
+        position: Offset(50, 50),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+    session.cancelTransientInput(
+      engineInitialized: true,
+      postPointer: posted.add,
+    );
+    session.cancelTransientInput(
+      engineInitialized: true,
+      postPointer: posted.add,
+    );
+    session.handlePointerMove(
+      const PointerMoveEvent(
+        pointer: 3,
+        position: Offset(60, 60),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      panBy: (_) {},
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.cancel,
+    ]);
+  });
+
   test('tool switch sends cancel once for active stroke', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];

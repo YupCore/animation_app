@@ -87,6 +87,29 @@ class ViewportInputSession {
     return false;
   }
 
+  void cancelTransientInput({
+    required bool engineInitialized,
+    required ViewportPointerPost postPointer,
+  }) {
+    if (_forwardedEngineStrokeActive && engineInitialized) {
+      postPointer(
+        const EnginePointerEvent(
+          type: EnginePointerEventType.cancel,
+          kind: EnginePointerKind.mouse,
+          x: 0,
+          y: 0,
+        ),
+      );
+    }
+    _forwardedEngineStrokeActive = false;
+    _strokePointer = null;
+    _strokeCompositionId = null;
+    _panPointer = null;
+    _lastPanPosition = Offset.zero;
+    _smoothedCanvasPoint = null;
+    _spaceHeld = false;
+  }
+
   void handleToolSelectionChange({
     required ToolId? previous,
     required ToolId next,
