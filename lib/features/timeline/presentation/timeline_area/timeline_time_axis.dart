@@ -224,19 +224,28 @@ class TimelineGridPainter extends CustomPainter {
     final timeMajorPaint = Paint()
       ..color = timeMajorColor
       ..strokeWidth = 1.5;
-    for (
-      var frame = 0;
-      frame <= metrics.durationFrames;
-      frame += metrics.minorTickEvery
-    ) {
-      final x = startGutter + metrics.xForFrame(frame) + 0.5;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), minorPaint);
+    if (metrics.minorTickEvery < metrics.majorTickEvery) {
+      for (
+        var frame = 0;
+        frame <= metrics.durationFrames;
+        frame += metrics.minorTickEvery
+      ) {
+        if (frame % metrics.majorTickEvery == 0 ||
+            frame % metrics.timeMajorTickEvery == 0) {
+          continue;
+        }
+        final x = startGutter + metrics.xForFrame(frame) + 0.5;
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), minorPaint);
+      }
     }
     for (
       var frame = 0;
       frame <= metrics.durationFrames;
       frame += metrics.majorTickEvery
     ) {
+      if (frame % metrics.timeMajorTickEvery == 0) {
+        continue;
+      }
       final x = startGutter + metrics.xForFrame(frame) + 0.5;
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), frameMajorPaint);
     }

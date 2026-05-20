@@ -54,6 +54,36 @@ void main() {
       ),
       TimelinePanelState.minPixelsPerFrame,
     );
+    expect(
+      timelinePixelsPerFrameForRange(
+        durationFrames: 4200,
+        visibleStartFrame: 0,
+        visibleEndFrame: 4200,
+        viewportWidth: 852,
+        minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
+          durationFrames: 4200,
+          viewportWidth: 852,
+        ),
+      ),
+      0.2,
+    );
+  });
+
+  test('adaptive minimum pixels per frame can fit long timelines', () {
+    expect(
+      timelineMinPixelsPerFrameForViewport(
+        durationFrames: 600,
+        viewportWidth: 1200,
+      ),
+      1.98,
+    );
+    expect(
+      timelineMinPixelsPerFrameForViewport(
+        durationFrames: 4200,
+        viewportWidth: 852,
+      ),
+      0.2,
+    );
   });
 
   test('scale range expands around center until timeline start anchors', () {

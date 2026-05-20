@@ -104,7 +104,7 @@ class ProjectStartupController extends _$ProjectStartupController {
     state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref
-          .read(engineServiceProvider.notifier)
+          .read(editorProjectSessionControllerProvider)
           .updateProjectSettings(settings);
       state = state.copyWith(
         busy: false,

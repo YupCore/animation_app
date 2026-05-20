@@ -109,6 +109,10 @@ class _TimelineFooterScaleControlState
         (state) => (state.durationFrames, state.pixelsPerFrame),
       ),
     );
+    final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
+      durationFrames: timeline.$1,
+      viewportWidth: widget.viewportWidth,
+    );
     final colors = ColorScheme.of(context);
     return Padding(
       padding: const EdgeInsets.only(left: 7),
@@ -127,6 +131,7 @@ class _TimelineFooterScaleControlState
               height: AppDims.timelineFooterHeight,
               child: TimelineFooterScaleSlider(
                 value: timeline.$2,
+                minValue: minPixelsPerFrame,
                 onChangeStart: () => _startScaleDrag(
                   durationFrames: timeline.$1,
                   pixelsPerFrame: timeline.$2,
@@ -169,10 +174,17 @@ class _TimelineFooterScaleControlState
     required double pixelsPerFrame,
     required double nextPixelsPerFrame,
   }) {
+    final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
+      durationFrames: durationFrames,
+      viewportWidth: widget.viewportWidth,
+    );
     if (durationFrames <= 0 || widget.viewportWidth <= 0) {
       ref
           .read(timelinePanelControllerProvider.notifier)
-          .setPixelsPerFrame(nextPixelsPerFrame);
+          .setPixelsPerFrame(
+            nextPixelsPerFrame,
+            minPixelsPerFrame: minPixelsPerFrame,
+          );
       return;
     }
     final baseRange =
@@ -196,7 +208,10 @@ class _TimelineFooterScaleControlState
 
     ref
         .read(timelinePanelControllerProvider.notifier)
-        .setPixelsPerFrame(nextPixelsPerFrame);
+        .setPixelsPerFrame(
+          nextPixelsPerFrame,
+          minPixelsPerFrame: minPixelsPerFrame,
+        );
     _jumpScrollToRangeStart(
       durationFrames: durationFrames,
       pixelsPerFrame: nextPixelsPerFrame,
@@ -246,6 +261,7 @@ class _TimelineFooterScaleControlState
 class TimelineFooterScaleSlider extends StatelessWidget {
   const TimelineFooterScaleSlider({
     required this.value,
+    required this.minValue,
     required this.onChangeStart,
     required this.onChanged,
     required this.onChangeEnd,
@@ -253,6 +269,7 @@ class TimelineFooterScaleSlider extends StatelessWidget {
   });
 
   final double value;
+  final double minValue;
   final VoidCallback onChangeStart;
   final ValueChanged<double> onChanged;
   final VoidCallback onChangeEnd;
@@ -261,10 +278,12 @@ class TimelineFooterScaleSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     const thumbSize = 8.0;
     final colors = ColorScheme.of(context);
+    final min = minValue.clamp(
+      TimelinePanelState.absoluteMinPixelsPerFrame,
+      TimelinePanelState.maxPixelsPerFrame,
+    );
     final normalized =
-        (value - TimelinePanelState.minPixelsPerFrame) /
-        (TimelinePanelState.maxPixelsPerFrame -
-            TimelinePanelState.minPixelsPerFrame);
+        (value - min) / (TimelinePanelState.maxPixelsPerFrame - min);
     return LayoutBuilder(
       builder: (context, constraints) {
         final usableWidth = (constraints.maxWidth - thumbSize).clamp(
@@ -274,12 +293,7 @@ class TimelineFooterScaleSlider extends StatelessWidget {
 
         void setFromX(double x) {
           final t = ((x - thumbSize / 2) / usableWidth).clamp(0.0, 1.0);
-          onChanged(
-            TimelinePanelState.minPixelsPerFrame +
-                t *
-                    (TimelinePanelState.maxPixelsPerFrame -
-                        TimelinePanelState.minPixelsPerFrame),
-          );
+          onChanged(min + t * (TimelinePanelState.maxPixelsPerFrame - min));
         }
 
         return GestureDetector(

@@ -74,10 +74,20 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
       visibleStartFrame: startFrame,
       visibleEndFrame: endFrame,
       viewportWidth: viewportWidth,
+      minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
+        durationFrames: durationFrames,
+        viewportWidth: viewportWidth,
+      ),
     );
     ref
         .read(timelinePanelControllerProvider.notifier)
-        .setPixelsPerFrame(pixelsPerFrame);
+        .setPixelsPerFrame(
+          pixelsPerFrame,
+          minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
+            durationFrames: durationFrames,
+            viewportWidth: viewportWidth,
+          ),
+        );
     _scheduleTimelineScrollToStartFrame(
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,

@@ -918,13 +918,41 @@ namespace AnimationAPP
             return false;
         }
 
-        if (m_projectDocument.settings.width == settings.width &&
+        const std::uint32_t default_composition_id =
+            m_projectDocument.default_composition_id;
+        const Composition* default_composition =
+            find_composition_by_id(m_projectDocument, default_composition_id);
+        if (!default_composition) {
+            return false;
+        }
+
+        const bool project_settings_unchanged =
+            m_projectDocument.settings.width == settings.width &&
             m_projectDocument.settings.height == settings.height &&
             m_projectDocument.settings.fps_num == settings.fps_num &&
             m_projectDocument.settings.fps_den == settings.fps_den &&
             m_projectDocument.settings.duration_frames == settings.duration_frames &&
-            m_projectDocument.settings.bg_rgba == settings.bg_rgba) {
+            m_projectDocument.settings.bg_rgba == settings.bg_rgba;
+        const bool default_composition_unchanged =
+            default_composition->width == settings.width &&
+            default_composition->height == settings.height &&
+            default_composition->fps_num == settings.fps_num &&
+            default_composition->fps_den == settings.fps_den &&
+            default_composition->duration_frames == settings.duration_frames &&
+            default_composition->bg_rgba == settings.bg_rgba;
+        if (project_settings_unchanged && default_composition_unchanged) {
             return true;
+        }
+
+        CompositionCreateParams composition_settings;
+        composition_settings.width = settings.width;
+        composition_settings.height = settings.height;
+        composition_settings.fps_num = settings.fps_num;
+        composition_settings.fps_den = settings.fps_den;
+        composition_settings.duration_frames = settings.duration_frames;
+        composition_settings.bg_rgba = settings.bg_rgba;
+        if (!updateCompositionSettings(default_composition_id, composition_settings)) {
+            return false;
         }
 
         m_projectDocument.settings = settings;

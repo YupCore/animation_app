@@ -59,4 +59,42 @@ void main() {
     expect(metrics.timeLabelForFrame(4500), '01:15s');
     expect(metrics.timeLabelForFrame(4597), '01:16:37');
   });
+
+  test('frame ticks thin out when zoomed out', () {
+    const zoomedOut = TimelineMetrics(
+      durationFrames: 4200,
+      pixelsPerFrame: 0.2,
+      fpsNumerator: 60,
+      fpsDenominator: 1,
+    );
+    const defaultZoom = TimelineMetrics(
+      durationFrames: 600,
+      pixelsPerFrame: 4,
+      fpsNumerator: 60,
+      fpsDenominator: 1,
+    );
+    const zoomedIn = TimelineMetrics(
+      durationFrames: 120,
+      pixelsPerFrame: 48,
+      fpsNumerator: 60,
+      fpsDenominator: 1,
+    );
+
+    expect(zoomedOut.majorTickEvery, greaterThan(defaultZoom.majorTickEvery));
+    expect(defaultZoom.majorTickEvery, greaterThan(zoomedIn.majorTickEvery));
+    expect(
+      zoomedOut.majorTickEvery * zoomedOut.pixelsPerFrame,
+      greaterThanOrEqualTo(28),
+    );
+    expect(
+      defaultZoom.majorTickEvery * defaultZoom.pixelsPerFrame,
+      greaterThanOrEqualTo(28),
+    );
+    expect(zoomedIn.majorTickEvery, 1);
+    expect(zoomedOut.minorTickEvery, lessThan(zoomedOut.majorTickEvery));
+    expect(
+      zoomedOut.minorTickEvery * zoomedOut.pixelsPerFrame,
+      greaterThanOrEqualTo(8),
+    );
+  });
 }

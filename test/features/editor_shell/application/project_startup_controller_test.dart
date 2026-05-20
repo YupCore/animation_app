@@ -3,6 +3,7 @@ import 'package:animation_app/features/editor_shell/application/project_startup_
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
@@ -244,45 +245,44 @@ void main() {
     },
   );
 
-  test(
-    'updateProjectSettings updates engine defaults without resizing viewport',
-    () async {
-      final engine = _FakeEngineService(
-        initialized: true,
-        projectSettings: const EngineProjectSettings.defaults(),
-      );
-      final container = ProviderContainer.test(
-        overrides: [engineServiceProvider.overrideWith(() => engine)],
-      );
-      addTearDown(container.dispose);
+  test('updateProjectSettings reapplies active composition settings', () async {
+    final engine = _FakeEngineService(
+      initialized: true,
+      projectSettings: const EngineProjectSettings.defaults(),
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
 
-      const settings = EngineProjectSettings(
-        width: 1440,
-        height: 900,
-        fpsNumerator: 30,
-        fpsDenominator: 1,
-        durationFrames: 360,
-        backgroundR: 0.2,
-        backgroundG: 0.3,
-        backgroundB: 0.4,
-        backgroundA: 1.0,
-      );
+    const settings = EngineProjectSettings(
+      width: 1440,
+      height: 900,
+      fpsNumerator: 30,
+      fpsDenominator: 1,
+      durationFrames: 360,
+      backgroundR: 0.2,
+      backgroundG: 0.3,
+      backgroundB: 0.4,
+      backgroundA: 1.0,
+    );
 
-      await container
-          .read(projectStartupControllerProvider.notifier)
-          .updateProjectSettings(settings);
+    await container
+        .read(projectStartupControllerProvider.notifier)
+        .updateProjectSettings(settings);
 
-      expect(engine.updatedSettings, <EngineProjectSettings>[settings]);
-      final viewport = container.read(viewportPanelControllerProvider);
-      expect(viewport.compositionWidth, 1920);
-      expect(viewport.compositionHeight, 1080);
-      expect(container.read(projectStartupControllerProvider).busy, isFalse);
-      expect(
-        container.read(projectStartupControllerProvider).errorMessage,
-        isNull,
-      );
-    },
-  );
+    expect(engine.updatedSettings, <EngineProjectSettings>[settings]);
+    expect(engine.snapshotQueries, 1);
+    final viewport = container.read(viewportPanelControllerProvider);
+    expect(viewport.compositionWidth, 1440);
+    expect(viewport.compositionHeight, 900);
+    expect(container.read(timelinePanelControllerProvider).durationFrames, 360);
+    expect(container.read(projectStartupControllerProvider).busy, isFalse);
+    expect(
+      container.read(projectStartupControllerProvider).errorMessage,
+      isNull,
+    );
+  });
 
   test('updateProjectSettings failure leaves viewport unchanged', () async {
     final engine = _FakeEngineService(
@@ -362,6 +362,8 @@ class _FakeEngineService extends EngineService {
       <_RenameCompositionCall>[];
   final List<String> loadedPaths = <String>[];
   final List<int> layerQueries = <int>[];
+  int snapshotQueries = 0;
+  EngineProjectSettings? _pendingProjectSettings;
 
   @override
   EngineState build() => EngineState(
@@ -412,7 +414,46 @@ class _FakeEngineService extends EngineService {
       throw failure;
     }
     updatedSettings.add(settings);
+    _pendingProjectSettings = settings;
     state = state.copyWith(projectSettings: () => settings);
+  }
+
+  @override
+  Future<EngineProjectSnapshot> getProjectSnapshot() async {
+    snapshotQueries += 1;
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      throw StateError('No project snapshot.');
+    }
+    final settings = _pendingProjectSettings;
+    if (settings == null) {
+      return snapshot;
+    }
+    final nextSnapshot = EngineProjectSnapshot(
+      defaultCompositionId: snapshot.defaultCompositionId,
+      activeCompositionId: snapshot.activeCompositionId,
+      compositions: [
+        for (final composition in snapshot.compositions)
+          if (composition.id == snapshot.defaultCompositionId)
+            EngineCompositionSnapshot(
+              id: composition.id,
+              name: composition.name,
+              width: settings.width,
+              height: settings.height,
+              fpsNumerator: settings.fpsNumerator,
+              fpsDenominator: settings.fpsDenominator,
+              durationFrames: settings.durationFrames,
+              backgroundR: settings.backgroundR,
+              backgroundG: settings.backgroundG,
+              backgroundB: settings.backgroundB,
+              backgroundA: settings.backgroundA,
+            )
+          else
+            composition,
+      ],
+    );
+    state = state.copyWith(projectSnapshot: () => nextSnapshot);
+    return nextSnapshot;
   }
 
   @override
@@ -594,6 +635,27 @@ class _FakeEngineService extends EngineService {
       compositionId: compositionId,
       activeLayerId: 0,
       layers: const <EngineLayerSnapshot>[],
+    );
+  }
+
+  @override
+  Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
+    int compositionId,
+  ) async {
+    final snapshot = state.projectSnapshot;
+    final composition = snapshot?.compositions.firstWhere(
+      (entry) => entry.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    return EngineCompositionTimelineSnapshot(
+      compositionId: compositionId,
+      activeLayerId: 0,
+      activeFrame: 0,
+      durationFrames: composition?.durationFrames ?? 600,
+      fpsNumerator: composition?.fpsNumerator ?? 60,
+      fpsDenominator: composition?.fpsDenominator ?? 1,
+      onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+      rasterLayers: const [],
     );
   }
 }

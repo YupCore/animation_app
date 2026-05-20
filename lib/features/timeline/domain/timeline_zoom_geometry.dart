@@ -2,7 +2,6 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 
 const double timelineMinFrameContentWidth = 360;
-const double timelineMaxFrameContentWidth = 24000;
 const double timelineScrollbarMinThumbWidth = 32;
 
 class TimelineVisibleFrameRange {
@@ -34,10 +33,24 @@ double timelineContentWidth({
 }) {
   final frameContentWidth = durationFrames * pixelsPerFrame;
   return AppDims.timelineFrameStartGutter +
-      frameContentWidth.clamp(
-        timelineMinFrameContentWidth,
-        timelineMaxFrameContentWidth,
-      );
+      frameContentWidth.clamp(timelineMinFrameContentWidth, double.infinity);
+}
+
+double timelineMinPixelsPerFrameForViewport({
+  required int durationFrames,
+  required double viewportWidth,
+}) {
+  if (durationFrames <= 0 || viewportWidth <= 0) {
+    return TimelinePanelState.minPixelsPerFrame;
+  }
+  final fitPixelsPerFrame =
+      (viewportWidth - AppDims.timelineFrameStartGutter) / durationFrames;
+  return fitPixelsPerFrame
+      .clamp(
+        TimelinePanelState.absoluteMinPixelsPerFrame,
+        TimelinePanelState.minPixelsPerFrame,
+      )
+      .toDouble();
 }
 
 TimelineVisibleFrameRange timelineVisibleFrameRange({
@@ -94,9 +107,16 @@ double timelinePixelsPerFrameForRange({
   required double visibleStartFrame,
   required double visibleEndFrame,
   required double viewportWidth,
+  double minPixelsPerFrame = TimelinePanelState.minPixelsPerFrame,
 }) {
+  final minPixels = minPixelsPerFrame
+      .clamp(
+        TimelinePanelState.absoluteMinPixelsPerFrame,
+        TimelinePanelState.maxPixelsPerFrame,
+      )
+      .toDouble();
   if (durationFrames <= 0 || viewportWidth <= 0) {
-    return TimelinePanelState.minPixelsPerFrame;
+    return minPixels;
   }
   final boundedStart = visibleStartFrame.clamp(0.0, durationFrames.toDouble());
   final boundedEnd = visibleEndFrame.clamp(
@@ -111,10 +131,7 @@ double timelinePixelsPerFrameForRange({
       ? viewportWidth - AppDims.timelineFrameStartGutter
       : viewportWidth;
   return (availableWidth / span)
-      .clamp(
-        TimelinePanelState.minPixelsPerFrame,
-        TimelinePanelState.maxPixelsPerFrame,
-      )
+      .clamp(minPixels, TimelinePanelState.maxPixelsPerFrame)
       .toDouble();
 }
 

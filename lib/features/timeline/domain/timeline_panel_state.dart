@@ -2,6 +2,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
 class TimelinePanelState {
+  static const double absoluteMinPixelsPerFrame = 0.001;
   static const double minPixelsPerFrame = 4;
   static const double maxPixelsPerFrame = 48;
   static const double defaultPixelsPerFrame = 12;

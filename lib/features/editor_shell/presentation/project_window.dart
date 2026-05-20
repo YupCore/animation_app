@@ -2,6 +2,7 @@ import 'package:animation_app/features/editor_shell/application/project_startup_
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/ui/floating_editor_window.dart';
@@ -60,7 +61,10 @@ class ProjectWindowHost extends ConsumerWidget {
       ProjectWindowKind.createComposition => transparentCompositionSettingsFrom(
         sourceCompositionForNewComposition(projectSnapshot!),
       ),
-      ProjectWindowKind.settings => currentSettings!,
+      ProjectWindowKind.settings => _settingsForDefaultComposition(
+        projectSnapshot,
+        fallback: currentSettings!,
+      ),
     };
 
     return Positioned.fill(
@@ -137,4 +141,19 @@ class ProjectWindowHost extends ConsumerWidget {
       ),
     );
   }
+}
+
+EngineProjectSettings _settingsForDefaultComposition(
+  EngineProjectSnapshot? snapshot, {
+  required EngineProjectSettings fallback,
+}) {
+  if (snapshot == null) {
+    return fallback;
+  }
+  for (final composition in snapshot.compositions) {
+    if (composition.id == snapshot.defaultCompositionId) {
+      return compositionSettingsFromSnapshot(composition);
+    }
+  }
+  return fallback;
 }

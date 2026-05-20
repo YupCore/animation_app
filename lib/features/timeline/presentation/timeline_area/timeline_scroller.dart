@@ -52,6 +52,11 @@ class TimelineScroller extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, viewportConstraints) {
         final viewportWidth = viewportConstraints.maxWidth;
+        _clampHorizontalScrollAfterLayout(
+          horizontalScrollController,
+          contentWidth,
+          viewportWidth,
+        );
         return widgets.Listener(
           onPointerSignal: (event) {
             if (event is PointerScrollEvent &&
@@ -142,6 +147,29 @@ class TimelineScroller extends ConsumerWidget {
   }
 }
 
+void _clampHorizontalScrollAfterLayout(
+  widgets.ScrollController horizontalScrollController,
+  double contentWidth,
+  double viewportWidth,
+) {
+  if (viewportWidth <= 0) {
+    return;
+  }
+  widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!horizontalScrollController.hasClients) {
+      return;
+    }
+    final maxScroll = (contentWidth - viewportWidth).clamp(
+      0.0,
+      double.infinity,
+    );
+    final offset = horizontalScrollController.offset;
+    if (offset > maxScroll) {
+      horizontalScrollController.jumpTo(maxScroll);
+    }
+  });
+}
+
 void _zoomTimelineAroundViewportCenter({
   required WidgetRef ref,
   required widgets.ScrollController horizontalScrollController,
@@ -156,6 +184,10 @@ void _zoomTimelineAroundViewportCenter({
         .setPixelsPerFrame(nextPixelsPerFrame);
     return;
   }
+  final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
+    durationFrames: durationFrames,
+    viewportWidth: viewportWidth,
+  );
   final scrollOffset = horizontalScrollController.hasClients
       ? horizontalScrollController.offset
       : 0.0;
@@ -167,7 +199,10 @@ void _zoomTimelineAroundViewportCenter({
   );
   ref
       .read(timelinePanelControllerProvider.notifier)
-      .setPixelsPerFrame(nextPixelsPerFrame);
+      .setPixelsPerFrame(
+        nextPixelsPerFrame,
+        minPixelsPerFrame: minPixelsPerFrame,
+      );
   widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!horizontalScrollController.hasClients) {
       return;

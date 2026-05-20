@@ -105,8 +105,14 @@ class EditorProjectSessionController {
     );
     final nextSnapshot = await _engine.getProjectSnapshot();
     if (nextSnapshot.activeCompositionId == compositionId) {
-      await applyProjectSnapshot(nextSnapshot, refreshLayers: false);
+      await applyProjectSnapshot(nextSnapshot);
     }
+  }
+
+  Future<void> updateProjectSettings(EngineProjectSettings settings) async {
+    await _engine.updateProjectSettings(settings);
+    final snapshot = await _engine.getProjectSnapshot();
+    await applyProjectSnapshot(snapshot);
   }
 
   Future<void> renameComposition({

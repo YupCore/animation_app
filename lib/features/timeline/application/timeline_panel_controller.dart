@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -407,12 +408,16 @@ class TimelinePanelController extends _$TimelinePanelController {
     await _commitActiveFrame(state.activeFrame + delta);
   }
 
-  void setPixelsPerFrame(double pixelsPerFrame) {
+  void setPixelsPerFrame(double pixelsPerFrame, {double? minPixelsPerFrame}) {
+    final minPixels =
+        (minPixelsPerFrame ?? TimelinePanelState.minPixelsPerFrame)
+            .clamp(
+              TimelinePanelState.absoluteMinPixelsPerFrame,
+              TimelinePanelState.maxPixelsPerFrame,
+            )
+            .toDouble();
     final next = pixelsPerFrame
-        .clamp(
-          TimelinePanelState.minPixelsPerFrame,
-          TimelinePanelState.maxPixelsPerFrame,
-        )
+        .clamp(minPixels, TimelinePanelState.maxPixelsPerFrame)
         .toDouble();
     if ((next - state.pixelsPerFrame).abs() < 0.001) {
       return;
@@ -431,7 +436,13 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (visibleWidth <= 0 || state.durationFrames <= 0) {
       return;
     }
-    setPixelsPerFrame(visibleWidth / state.durationFrames);
+    setPixelsPerFrame(
+      visibleWidth / state.durationFrames,
+      minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
+        durationFrames: state.durationFrames,
+        viewportWidth: visibleWidth,
+      ),
+    );
   }
 
   void setPlaybackActive(bool active) {

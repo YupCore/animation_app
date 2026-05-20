@@ -12,6 +12,8 @@ class TimelineMetrics {
   final int fpsDenominator;
 
   static const double _minimumTimeLabelGap = 150;
+  static const double _minimumFrameLabelGap = 28;
+  static const double _minimumFrameGridGap = 8;
 
   double xForFrame(int frame) => frame * pixelsPerFrame;
 
@@ -35,23 +37,11 @@ class TimelineMetrics {
   }
 
   int get minorTickEvery {
-    if (pixelsPerFrame >= 4) {
-      return 1;
-    }
-    return 2;
+    return _niceFrameStepForPixelGap(_minimumFrameGridGap);
   }
 
   int get majorTickEvery {
-    if (pixelsPerFrame >= 10) {
-      return 1;
-    }
-    if (pixelsPerFrame >= 7) {
-      return 2;
-    }
-    if (pixelsPerFrame >= 4) {
-      return 5;
-    }
-    return 10;
+    return _niceFrameStepForPixelGap(_minimumFrameLabelGap);
   }
 
   int get timeMajorTickEvery {
@@ -115,4 +105,30 @@ class TimelineMetrics {
   }
 
   double get rulerLabelWidth => majorTickEvery * pixelsPerFrame;
+
+  int _niceFrameStepForPixelGap(double minimumPixelGap) {
+    final safePixelsPerFrame = pixelsPerFrame <= 0 ? 1 : pixelsPerFrame;
+    final targetFrames = (minimumPixelGap / safePixelsPerFrame).ceil();
+    final candidates = <int>[
+      1,
+      2,
+      5,
+      10,
+      20,
+      50,
+      100,
+      200,
+      500,
+      1000,
+      2000,
+      5000,
+      10000,
+    ];
+    for (final candidate in candidates) {
+      if (candidate >= targetFrames) {
+        return candidate;
+      }
+    }
+    return candidates.last;
+  }
 }

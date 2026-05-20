@@ -1873,7 +1873,7 @@ TEST_F(EngineCommandFixture, ResizeRejectsOversizedPresentationBuffer) {
     EXPECT_NE(engine_last_error(), nullptr);
 }
 
-TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsOnly) {
+TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsAndRootComposition) {
     create_engine();
 
     EngineProjectCreateParams create_params =
@@ -1913,9 +1913,27 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsOnly) {
     EXPECT_FLOAT_EQ(snapshot.background_rgba[1], 0.3f);
     EXPECT_FLOAT_EQ(snapshot.background_rgba[2], 0.4f);
     EXPECT_FLOAT_EQ(snapshot.background_rgba[3], 1.0f);
+
+    EngineProjectSnapshot project_snapshot = engine_project_snapshot_defaults_v1();
+    EngineCompositionSummary compositions[1] = {
+        engine_composition_summary_defaults_v1()};
+    ASSERT_EQ(
+        engine_get_project_snapshot(m_handle, &project_snapshot, compositions, 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(project_snapshot.composition_count, 1u);
+    EXPECT_EQ(compositions[0].width, 80u);
+    EXPECT_EQ(compositions[0].height, 50u);
+    EXPECT_EQ(compositions[0].fps_numerator, 30u);
+    EXPECT_EQ(compositions[0].fps_denominator, 1u);
+    EXPECT_EQ(compositions[0].duration_frames, 20u);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[0], 0.2f);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[1], 0.3f);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[2], 0.4f);
+    EXPECT_FLOAT_EQ(compositions[0].background_rgba[3], 1.0f);
 }
 
-TEST_F(EngineCommandFixture, ProjectSettingsUpdateDoesNotMutateActiveComposition) {
+TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesRootButNotDetachedActiveComposition) {
     create_engine();
 
     EngineProjectCreateParams create_params =
@@ -1961,9 +1979,9 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateDoesNotMutateActiveComposition
     const AnimationAPP::Composition* root =
         AnimationAPP::find_composition_by_id(loaded, 1u);
     ASSERT_NE(root, nullptr);
-    EXPECT_EQ(root->width, 96u);
-    EXPECT_EQ(root->height, 64u);
-    EXPECT_EQ(root->duration_frames, 48u);
+    EXPECT_EQ(root->width, 80u);
+    EXPECT_EQ(root->height, 50u);
+    EXPECT_EQ(root->duration_frames, 20u);
     const AnimationAPP::Composition* active =
         AnimationAPP::find_composition_by_id(loaded, composition_id);
     ASSERT_NE(active, nullptr);

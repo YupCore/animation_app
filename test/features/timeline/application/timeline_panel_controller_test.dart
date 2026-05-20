@@ -314,7 +314,7 @@ void main() {
     expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 4);
 
     controller.fitTimelineToWidth(1200);
-    expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 4);
+    expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 2);
 
     controller.fitTimelineToWidth(12000);
     expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 20);
