@@ -18,6 +18,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   static const Duration _debounceDelay = Duration(milliseconds: 75);
   static const String _defaultPaintPresetName = 'HardRound';
   static const String _hiddenSmudgePresetName = 'Smudge';
+  static const double _sizeStep = 2.0;
+  static const double _unitStep = 0.05;
 
   bool _loading = false;
   ActiveBrushToolSlot _activeToolSlot = ActiveBrushToolSlot.paint;
@@ -187,6 +189,54 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     _debounceTimer = Timer(_debounceDelay, () {
       unawaited(_flushDebouncedSettings());
     });
+  }
+
+  Future<void> stepSize(int direction) {
+    if (direction == 0) {
+      return Future.value();
+    }
+    return updateSetting(
+      (current) => current.copyWith(
+        size: current.size.copyWith(
+          baseValue: (current.size.baseValue + direction * _sizeStep)
+              .clamp(1.0, 500.0)
+              .toDouble(),
+        ),
+      ),
+      applyMode: BrushApplyMode.debounced,
+    );
+  }
+
+  Future<void> stepHardness(int direction) {
+    if (direction == 0) {
+      return Future.value();
+    }
+    return updateSetting(
+      (current) => current.copyWith(
+        hardness: current.hardness.copyWith(
+          baseValue: (current.hardness.baseValue + direction * _unitStep)
+              .clamp(0.0, 1.0)
+              .toDouble(),
+        ),
+      ),
+      applyMode: BrushApplyMode.debounced,
+    );
+  }
+
+  Future<void> stepOpacity(int direction) {
+    if (direction == 0) {
+      return Future.value();
+    }
+    return updateSetting(
+      (current) => current.copyWith(
+        opacity: current.opacity.copyWith(
+          baseValue: (current.opacity.baseValue + direction * _unitStep)
+              .clamp(0.0, 1.0)
+              .toDouble(),
+        ),
+      ),
+      applyMode: BrushApplyMode.debounced,
+    );
   }
 
   Future<void> syncPrimaryColor(EditorColor color) async {

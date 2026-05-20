@@ -117,35 +117,11 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    if (_primaryFocusIsEditableText()) {
+    if (editorPrimaryFocusIsTextInput()) {
       return KeyEventResult.ignored;
     }
     return ref.read(editorHotkeyDispatcherProvider).handle(event);
   }
-}
-
-bool _primaryFocusIsEditableText() {
-  final context = FocusManager.instance.primaryFocus?.context;
-  if (context == null) {
-    return false;
-  }
-  if (context.widget is EditableText) {
-    return true;
-  }
-  var found = false;
-  void visit(Element element) {
-    if (found) {
-      return;
-    }
-    if (element.widget is EditableText) {
-      found = true;
-      return;
-    }
-    element.visitChildElements(visit);
-  }
-
-  context.visitChildElements(visit);
-  return found;
 }
 
 String _viewportDockSignature(ViewportPanelState state) {

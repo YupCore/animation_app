@@ -2,15 +2,49 @@ import 'package:flutter/services.dart';
 
 enum HotkeyCommandId {
   quitEditor,
+  newProject,
+  openProject,
   saveProject,
+  saveProjectAs,
   newComposition,
   projectSettings,
   newPaintLayer,
+  selectToolSelection,
+  selectToolTransform,
+  selectToolCrop,
+  selectToolBrush,
+  selectToolPen,
+  selectToolEraser,
+  selectToolColorPicker,
+  selectToolPaintBucket,
+  selectToolShape,
+  selectToolText,
+  selectToolLasso,
+  selectToolHand,
+  selectToolZoom,
+  viewportZoomFit,
+  viewportZoomActualSize,
+  viewportZoomIn,
+  viewportZoomOut,
+  brushSizeDown,
+  brushSizeUp,
+  brushHardnessDown,
+  brushHardnessUp,
+  brushOpacityDown,
+  brushOpacityUp,
   timelineFrameLeft,
   timelineFrameRight,
   timelineLayerUp,
   timelineLayerDown,
   timelineDeleteLayer,
+  timelineToggleLayerVisibility,
+  toggleToolsPanel,
+  toggleViewportPanel,
+  toggleTimelinePanel,
+  togglePropertiesPanel,
+  toggleMediaPanel,
+  toggleEffectsPanel,
+  resetLayout,
 }
 
 class HotkeyBinding {
@@ -110,7 +144,14 @@ class HotkeyBinding {
 
 const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
   HotkeyCommandId.quitEditor: HotkeyBinding(key: 'Q', ctrl: true),
+  HotkeyCommandId.newProject: HotkeyBinding(key: 'N', ctrl: true, shift: true),
+  HotkeyCommandId.openProject: HotkeyBinding(key: 'O', ctrl: true),
   HotkeyCommandId.saveProject: HotkeyBinding(key: 'S', ctrl: true),
+  HotkeyCommandId.saveProjectAs: HotkeyBinding(
+    key: 'S',
+    ctrl: true,
+    shift: true,
+  ),
   HotkeyCommandId.newComposition: HotkeyBinding(key: 'N', ctrl: true),
   HotkeyCommandId.projectSettings: HotkeyBinding(
     key: 'K',
@@ -118,24 +159,119 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     alt: true,
   ),
   HotkeyCommandId.newPaintLayer: HotkeyBinding(key: 'P', ctrl: true, alt: true),
-  HotkeyCommandId.timelineFrameLeft: HotkeyBinding(key: 'Left', ctrl: true),
-  HotkeyCommandId.timelineFrameRight: HotkeyBinding(key: 'Right', ctrl: true),
-  HotkeyCommandId.timelineLayerUp: HotkeyBinding(key: 'Up', ctrl: true),
-  HotkeyCommandId.timelineLayerDown: HotkeyBinding(key: 'Down', ctrl: true),
+  HotkeyCommandId.selectToolSelection: HotkeyBinding(key: 'V'),
+  HotkeyCommandId.selectToolTransform: HotkeyBinding(key: 'W'),
+  HotkeyCommandId.selectToolCrop: HotkeyBinding(key: 'C'),
+  HotkeyCommandId.selectToolBrush: HotkeyBinding(key: 'B'),
+  HotkeyCommandId.selectToolPen: HotkeyBinding(key: 'P'),
+  HotkeyCommandId.selectToolEraser: HotkeyBinding(key: 'E'),
+  HotkeyCommandId.selectToolColorPicker: HotkeyBinding(key: 'I'),
+  HotkeyCommandId.selectToolPaintBucket: HotkeyBinding(key: 'G'),
+  HotkeyCommandId.selectToolShape: HotkeyBinding(key: 'U'),
+  HotkeyCommandId.selectToolText: HotkeyBinding(key: 'T'),
+  HotkeyCommandId.selectToolLasso: HotkeyBinding(key: 'L'),
+  HotkeyCommandId.selectToolHand: HotkeyBinding(key: 'H'),
+  HotkeyCommandId.selectToolZoom: HotkeyBinding(key: 'Z'),
+  HotkeyCommandId.viewportZoomFit: HotkeyBinding(key: '0', ctrl: true),
+  HotkeyCommandId.viewportZoomActualSize: HotkeyBinding(key: '1', ctrl: true),
+  HotkeyCommandId.viewportZoomIn: HotkeyBinding(key: 'Equal', ctrl: true),
+  HotkeyCommandId.viewportZoomOut: HotkeyBinding(key: 'Minus', ctrl: true),
+  HotkeyCommandId.brushSizeDown: HotkeyBinding(key: 'BracketLeft'),
+  HotkeyCommandId.brushSizeUp: HotkeyBinding(key: 'BracketRight'),
+  HotkeyCommandId.brushHardnessDown: HotkeyBinding(
+    key: 'BracketLeft',
+    shift: true,
+  ),
+  HotkeyCommandId.brushHardnessUp: HotkeyBinding(
+    key: 'BracketRight',
+    shift: true,
+  ),
+  HotkeyCommandId.brushOpacityDown: HotkeyBinding(
+    key: 'BracketLeft',
+    alt: true,
+  ),
+  HotkeyCommandId.brushOpacityUp: HotkeyBinding(key: 'BracketRight', alt: true),
   HotkeyCommandId.timelineDeleteLayer: HotkeyBinding(key: 'Delete'),
+  HotkeyCommandId.timelineToggleLayerVisibility: HotkeyBinding(key: 'V'),
+  HotkeyCommandId.toggleToolsPanel: HotkeyBinding(
+    key: '1',
+    ctrl: true,
+    alt: true,
+  ),
+  HotkeyCommandId.toggleViewportPanel: HotkeyBinding(
+    key: '2',
+    ctrl: true,
+    alt: true,
+  ),
+  HotkeyCommandId.toggleTimelinePanel: HotkeyBinding(
+    key: '3',
+    ctrl: true,
+    alt: true,
+  ),
+  HotkeyCommandId.togglePropertiesPanel: HotkeyBinding(
+    key: '4',
+    ctrl: true,
+    alt: true,
+  ),
+  HotkeyCommandId.toggleMediaPanel: HotkeyBinding(
+    key: '5',
+    ctrl: true,
+    alt: true,
+  ),
+  HotkeyCommandId.toggleEffectsPanel: HotkeyBinding(
+    key: '6',
+    ctrl: true,
+    alt: true,
+  ),
+  HotkeyCommandId.resetLayout: HotkeyBinding(key: '0', ctrl: true, alt: true),
 };
 
 const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'quitEditor': HotkeyCommandId.quitEditor,
+  'newProject': HotkeyCommandId.newProject,
+  'openProject': HotkeyCommandId.openProject,
   'saveProject': HotkeyCommandId.saveProject,
+  'saveProjectAs': HotkeyCommandId.saveProjectAs,
   'newComposition': HotkeyCommandId.newComposition,
   'projectSettings': HotkeyCommandId.projectSettings,
   'newPaintLayer': HotkeyCommandId.newPaintLayer,
+  'selectToolSelection': HotkeyCommandId.selectToolSelection,
+  'selectToolTransform': HotkeyCommandId.selectToolTransform,
+  'selectToolCrop': HotkeyCommandId.selectToolCrop,
+  'selectToolBrush': HotkeyCommandId.selectToolBrush,
+  'selectToolPen': HotkeyCommandId.selectToolPen,
+  'selectToolEraser': HotkeyCommandId.selectToolEraser,
+  'selectToolColorPicker': HotkeyCommandId.selectToolColorPicker,
+  'selectToolPaintBucket': HotkeyCommandId.selectToolPaintBucket,
+  'selectToolShape': HotkeyCommandId.selectToolShape,
+  'selectToolText': HotkeyCommandId.selectToolText,
+  'selectToolLasso': HotkeyCommandId.selectToolLasso,
+  'selectToolHand': HotkeyCommandId.selectToolHand,
+  'selectToolZoom': HotkeyCommandId.selectToolZoom,
+  'viewportZoomFit': HotkeyCommandId.viewportZoomFit,
+  'viewportZoomActualSize': HotkeyCommandId.viewportZoomActualSize,
+  'viewportZoomIn': HotkeyCommandId.viewportZoomIn,
+  'viewportZoomOut': HotkeyCommandId.viewportZoomOut,
+  'brushSizeDown': HotkeyCommandId.brushSizeDown,
+  'brushSizeUp': HotkeyCommandId.brushSizeUp,
+  'brushHardnessDown': HotkeyCommandId.brushHardnessDown,
+  'brushHardnessUp': HotkeyCommandId.brushHardnessUp,
+  'brushOpacityDown': HotkeyCommandId.brushOpacityDown,
+  'brushOpacityUp': HotkeyCommandId.brushOpacityUp,
   'timelineFrameLeft': HotkeyCommandId.timelineFrameLeft,
   'timelineFrameRight': HotkeyCommandId.timelineFrameRight,
   'timelineLayerUp': HotkeyCommandId.timelineLayerUp,
   'timelineLayerDown': HotkeyCommandId.timelineLayerDown,
   'timelineDeleteLayer': HotkeyCommandId.timelineDeleteLayer,
+  'timelineToggleLayerVisibility':
+      HotkeyCommandId.timelineToggleLayerVisibility,
+  'toggleToolsPanel': HotkeyCommandId.toggleToolsPanel,
+  'toggleViewportPanel': HotkeyCommandId.toggleViewportPanel,
+  'toggleTimelinePanel': HotkeyCommandId.toggleTimelinePanel,
+  'togglePropertiesPanel': HotkeyCommandId.togglePropertiesPanel,
+  'toggleMediaPanel': HotkeyCommandId.toggleMediaPanel,
+  'toggleEffectsPanel': HotkeyCommandId.toggleEffectsPanel,
+  'resetLayout': HotkeyCommandId.resetLayout,
 };
 
 Map<HotkeyCommandId, HotkeyBinding> parseHotkeyIni(String source) {
@@ -197,6 +333,18 @@ String normalizedKeyForEvent(KeyEvent event) {
   if (logicalKey == LogicalKeyboardKey.delete) {
     return 'Delete';
   }
+  if (logicalKey == LogicalKeyboardKey.equal) {
+    return 'Equal';
+  }
+  if (logicalKey == LogicalKeyboardKey.minus) {
+    return 'Minus';
+  }
+  if (logicalKey == LogicalKeyboardKey.bracketLeft) {
+    return 'BracketLeft';
+  }
+  if (logicalKey == LogicalKeyboardKey.bracketRight) {
+    return 'BracketRight';
+  }
 
   final keyLabel = logicalKey.keyLabel.trim();
   if (keyLabel.length == 1) {
@@ -239,6 +387,44 @@ String _normalizeToken(String token) {
     case 'del':
     case 'delete':
       return 'Delete';
+    case '0':
+    case 'digit0':
+      return '0';
+    case '1':
+    case 'digit1':
+      return '1';
+    case '2':
+    case 'digit2':
+      return '2';
+    case '3':
+    case 'digit3':
+      return '3';
+    case '4':
+    case 'digit4':
+      return '4';
+    case '5':
+    case 'digit5':
+      return '5';
+    case '6':
+    case 'digit6':
+      return '6';
+    case '=':
+    case '+':
+    case 'equal':
+    case 'equals':
+    case 'plus':
+      return 'Equal';
+    case '-':
+    case 'minus':
+      return 'Minus';
+    case '[':
+    case 'bracketleft':
+    case 'leftbracket':
+      return 'BracketLeft';
+    case ']':
+    case 'bracketright':
+    case 'rightbracket':
+      return 'BracketRight';
     default:
       return compact.length == 1 ? compact.toUpperCase() : compact;
   }

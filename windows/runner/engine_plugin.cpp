@@ -2059,7 +2059,7 @@ void EnginePlugin::HandleLifecycleCall(
     uint32_t layer_id = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "setActiveLayer", &composition_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "layerId", "setActiveLayer", &layer_id, &parse_error)) {
+        !ReadRequiredUint32AllowZero(*args, "layerId", "setActiveLayer", &layer_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }

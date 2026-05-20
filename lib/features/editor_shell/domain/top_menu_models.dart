@@ -78,6 +78,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.newProject,
           label: 'New Project...',
+          shortcut: 'Ctrl+Shift+N',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.newProject,
             engineInitialized: engineInitialized,
@@ -88,6 +89,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.openProject,
           label: 'Open...',
+          shortcut: 'Ctrl+O',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.openProject,
             engineInitialized: engineInitialized,
@@ -170,6 +172,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.toggleToolsPanel,
           label: 'Tools',
+          shortcut: 'Ctrl+Alt+1',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleToolsPanel,
             engineInitialized: engineInitialized,
@@ -180,6 +183,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.toggleViewportPanel,
           label: 'Viewport',
+          shortcut: 'Ctrl+Alt+2',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleViewportPanel,
             engineInitialized: engineInitialized,
@@ -190,6 +194,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.toggleTimelinePanel,
           label: 'Timeline',
+          shortcut: 'Ctrl+Alt+3',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleTimelinePanel,
             engineInitialized: engineInitialized,
@@ -200,6 +205,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.togglePropertiesPanel,
           label: 'Properties',
+          shortcut: 'Ctrl+Alt+4',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.togglePropertiesPanel,
             engineInitialized: engineInitialized,
@@ -210,6 +216,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.toggleMediaPanel,
           label: 'Media',
+          shortcut: 'Ctrl+Alt+5',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleMediaPanel,
             engineInitialized: engineInitialized,
@@ -220,6 +227,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.toggleEffectsPanel,
           label: 'Effects',
+          shortcut: 'Ctrl+Alt+6',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleEffectsPanel,
             engineInitialized: engineInitialized,
@@ -231,6 +239,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.resetLayout,
           label: 'Reset Layout',
+          shortcut: 'Ctrl+Alt+0',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.resetLayout,
             engineInitialized: engineInitialized,

@@ -15,8 +15,17 @@ class ViewportPanelController extends _$ViewportPanelController {
   static const double fitSnapFraction = 0.035;
   static const double actualSizeSnapFraction = 0.035;
 
+  Size? _lastViewportSize;
+
   @override
   ViewportPanelState build() => ViewportPanelState.initial();
+
+  void rememberViewportSize(Size size) {
+    if (size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    _lastViewportSize = size;
+  }
 
   void applyProjectSnapshot(EngineProjectSnapshot snapshot) {
     var activeComposition = snapshot.compositions.firstWhere(
@@ -75,6 +84,34 @@ class ViewportPanelController extends _$ViewportPanelController {
       return;
     }
     state = state.copyWith(transform: ViewportTransformState.initial());
+  }
+
+  void setActualSize() {
+    final transform = state.transform;
+    if (transform.zoomMode == ViewportZoomMode.manual &&
+        transform.manualScale == 1.0 &&
+        transform.pan == Offset.zero) {
+      return;
+    }
+    state = state.copyWith(
+      transform: transform.copyWith(
+        zoomMode: ViewportZoomMode.manual,
+        manualScale: 1.0,
+        pan: Offset.zero,
+      ),
+    );
+  }
+
+  void zoomAtViewportCenter(double zoomFactor) {
+    final viewportSize = _lastViewportSize;
+    if (viewportSize == null) {
+      return;
+    }
+    zoomAt(
+      anchor: Offset(viewportSize.width * 0.5, viewportSize.height * 0.5),
+      viewportSize: viewportSize,
+      zoomFactor: zoomFactor,
+    );
   }
 
   void zoomAt({

@@ -1,13 +1,17 @@
 import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/editor_shell/application/hotkey_preferences_store.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/hotkey_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,21 +78,45 @@ class EditorHotkeyDispatcher {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-
-    final command = _commandFor(event);
-    if (command == null) {
+    if (editorPrimaryFocusIsTextInput()) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyRepeatEvent && !_commandRepeats(command)) {
-      return KeyEventResult.handled;
-    }
 
+    var matched = false;
+    for (final command in _commandsFor(event)) {
+      matched = true;
+      if (event is KeyRepeatEvent && !_commandRepeats(command)) {
+        return KeyEventResult.handled;
+      }
+      final result = _dispatch(command);
+      if (result == KeyEventResult.handled) {
+        return result;
+      }
+    }
+    return matched ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  KeyEventResult _dispatch(HotkeyCommandId command) {
     switch (command) {
       case HotkeyCommandId.quitEditor:
         unawaited(_ref.read(editorAppExitClientProvider).quitEditor());
+      case HotkeyCommandId.newProject:
+        unawaited(
+          _ref.read(topMenuControllerProvider).run(TopMenuActionId.newProject),
+        );
+      case HotkeyCommandId.openProject:
+        unawaited(
+          _ref.read(topMenuControllerProvider).run(TopMenuActionId.openProject),
+        );
       case HotkeyCommandId.saveProject:
         unawaited(
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.saveProject),
+        );
+      case HotkeyCommandId.saveProjectAs:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.saveProjectAs),
         );
       case HotkeyCommandId.newComposition:
         _ref
@@ -103,6 +131,103 @@ class EditorHotkeyDispatcher {
       case HotkeyCommandId.newPaintLayer:
         unawaited(
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.newLayer),
+        );
+      case HotkeyCommandId.selectToolSelection:
+        if (_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(_selectTool(ToolId.cursor));
+      case HotkeyCommandId.selectToolTransform:
+        unawaited(_selectTool(ToolId.transform));
+      case HotkeyCommandId.selectToolCrop:
+        unawaited(_selectTool(ToolId.crop));
+      case HotkeyCommandId.selectToolBrush:
+        unawaited(_selectTool(ToolId.brush));
+      case HotkeyCommandId.selectToolPen:
+        unawaited(_selectTool(ToolId.penTool));
+      case HotkeyCommandId.selectToolEraser:
+        unawaited(_selectTool(ToolId.eraser));
+      case HotkeyCommandId.selectToolColorPicker:
+        unawaited(_selectTool(ToolId.colorPicker));
+      case HotkeyCommandId.selectToolPaintBucket:
+        unawaited(_selectTool(ToolId.paintBucket));
+      case HotkeyCommandId.selectToolShape:
+        unawaited(_selectTool(ToolId.shapeRect));
+      case HotkeyCommandId.selectToolText:
+        unawaited(_selectTool(ToolId.textLetter));
+      case HotkeyCommandId.selectToolLasso:
+        unawaited(_selectTool(ToolId.lasso));
+      case HotkeyCommandId.selectToolHand:
+        unawaited(_selectTool(ToolId.handMovingRight));
+      case HotkeyCommandId.selectToolZoom:
+        unawaited(_selectTool(ToolId.magnifyingGlass));
+      case HotkeyCommandId.viewportZoomFit:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref.read(viewportPanelControllerProvider.notifier).resetView();
+      case HotkeyCommandId.viewportZoomActualSize:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref.read(viewportPanelControllerProvider.notifier).setActualSize();
+      case HotkeyCommandId.viewportZoomIn:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .zoomAtViewportCenter(1.18);
+      case HotkeyCommandId.viewportZoomOut:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .zoomAtViewportCenter(1 / 1.18);
+      case HotkeyCommandId.brushSizeDown:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref.read(rightPanelBrushControllerProvider.notifier).stepSize(-1),
+        );
+      case HotkeyCommandId.brushSizeUp:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref.read(rightPanelBrushControllerProvider.notifier).stepSize(1),
+        );
+      case HotkeyCommandId.brushHardnessDown:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref
+              .read(rightPanelBrushControllerProvider.notifier)
+              .stepHardness(-1),
+        );
+      case HotkeyCommandId.brushHardnessUp:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref.read(rightPanelBrushControllerProvider.notifier).stepHardness(1),
+        );
+      case HotkeyCommandId.brushOpacityDown:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref.read(rightPanelBrushControllerProvider.notifier).stepOpacity(-1),
+        );
+      case HotkeyCommandId.brushOpacityUp:
+        if (!_viewportActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref.read(rightPanelBrushControllerProvider.notifier).stepOpacity(1),
         );
       case HotkeyCommandId.timelineFrameLeft:
         if (!_timelineActive) {
@@ -149,6 +274,55 @@ class EditorHotkeyDispatcher {
               .read(timelinePanelControllerProvider.notifier)
               .deleteActiveLayer(),
         );
+      case HotkeyCommandId.timelineToggleLayerVisibility:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref
+              .read(timelinePanelControllerProvider.notifier)
+              .toggleActiveLayerVisibility(),
+        );
+      case HotkeyCommandId.toggleToolsPanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.toggleToolsPanel),
+        );
+      case HotkeyCommandId.toggleViewportPanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.toggleViewportPanel),
+        );
+      case HotkeyCommandId.toggleTimelinePanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.toggleTimelinePanel),
+        );
+      case HotkeyCommandId.togglePropertiesPanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.togglePropertiesPanel),
+        );
+      case HotkeyCommandId.toggleMediaPanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.toggleMediaPanel),
+        );
+      case HotkeyCommandId.toggleEffectsPanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.toggleEffectsPanel),
+        );
+      case HotkeyCommandId.resetLayout:
+        unawaited(
+          _ref.read(topMenuControllerProvider).run(TopMenuActionId.resetLayout),
+        );
     }
     return KeyEventResult.handled;
   }
@@ -157,21 +331,84 @@ class EditorHotkeyDispatcher {
       _ref.read(activeEditorWindowControllerProvider) ==
       EditorDockPanelId.timeline;
 
-  HotkeyCommandId? _commandFor(KeyEvent event) {
+  bool get _viewportActive =>
+      _ref.read(activeEditorWindowControllerProvider) ==
+      EditorDockPanelId.viewport;
+
+  Future<void> _selectTool(ToolId tool) {
+    return _ref.read(editorToolCoordinatorProvider).selectTool(tool);
+  }
+
+  Iterable<HotkeyCommandId> _commandsFor(KeyEvent event) sync* {
     final bindings = _ref.read(editorHotkeyControllerProvider);
     for (final entry in bindings.entries) {
       if (entry.value.matches(event, HardwareKeyboard.instance)) {
-        return entry.key;
+        yield entry.key;
       }
     }
-    return null;
   }
 
   bool _commandRepeats(HotkeyCommandId command) {
     return switch (command) {
       HotkeyCommandId.timelineFrameLeft ||
-      HotkeyCommandId.timelineFrameRight => true,
+      HotkeyCommandId.timelineFrameRight ||
+      HotkeyCommandId.viewportZoomIn ||
+      HotkeyCommandId.viewportZoomOut ||
+      HotkeyCommandId.brushSizeDown ||
+      HotkeyCommandId.brushSizeUp ||
+      HotkeyCommandId.brushHardnessDown ||
+      HotkeyCommandId.brushHardnessUp ||
+      HotkeyCommandId.brushOpacityDown ||
+      HotkeyCommandId.brushOpacityUp => true,
       _ => false,
     };
   }
+}
+
+bool editorPrimaryFocusIsTextInput() {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context == null) {
+    return false;
+  }
+  if (_contextIsEditableText(context)) {
+    return true;
+  }
+
+  var foundEditableAncestor = false;
+  context.visitAncestorElements((element) {
+    if (_contextIsEditableText(element)) {
+      foundEditableAncestor = true;
+      return false;
+    }
+    return true;
+  });
+  if (foundEditableAncestor) {
+    return true;
+  }
+
+  return _contextHasEditableTextDescendant(context);
+}
+
+bool _contextIsEditableText(BuildContext context) {
+  return context.widget is EditableText;
+}
+
+bool _contextHasEditableTextDescendant(BuildContext context) {
+  if (context is! Element) {
+    return false;
+  }
+  var found = false;
+  void visit(Element element) {
+    if (found) {
+      return;
+    }
+    if (_contextIsEditableText(element)) {
+      found = true;
+      return;
+    }
+    element.visitChildElements(visit);
+  }
+
+  context.visitChildElements(visit);
+  return found;
 }

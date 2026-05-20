@@ -681,6 +681,19 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  Future<void> toggleActiveLayerVisibility() async {
+    final layerId = state.activeLayerId;
+    if (layerId == 0) {
+      return;
+    }
+    for (final layer in state.layers) {
+      if (layer.id == layerId) {
+        await toggleLayerVisibility(layer);
+        return;
+      }
+    }
+  }
+
   Future<void> setActiveLayerFrameRange({
     required int startFrame,
     required int endFrameExclusive,

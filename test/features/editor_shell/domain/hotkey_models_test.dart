@@ -12,6 +12,14 @@ void main() {
       HotkeyBinding.parse('Ctrl+ArrowLeft'),
       const HotkeyBinding(key: 'Left', ctrl: true),
     );
+    expect(
+      HotkeyBinding.parse('Shift+['),
+      const HotkeyBinding(key: 'BracketLeft', shift: true),
+    );
+    expect(
+      HotkeyBinding.parse('Ctrl+Equal'),
+      const HotkeyBinding(key: 'Equal', ctrl: true),
+    );
     expect(HotkeyBinding.parse('Ctrl+Alt'), isNull);
     expect(HotkeyBinding.parse('Ctrl+S+P'), isNull);
   });
@@ -20,7 +28,7 @@ void main() {
     final overrides = parseHotkeyIni('''
 [bindings]
 saveProject=Ctrl+Shift+S
-timelineFrameRight=Ctrl+Right
+viewportZoomIn=Ctrl+Equal
 unknownCommand=Ctrl+U
 newPaintLayer=bad+value+P
 ''');
@@ -31,8 +39,8 @@ newPaintLayer=bad+value+P
       const HotkeyBinding(key: 'S', ctrl: true, shift: true),
     );
     expect(
-      bindings[HotkeyCommandId.timelineFrameRight],
-      defaultHotkeyBindings[HotkeyCommandId.timelineFrameRight],
+      bindings[HotkeyCommandId.viewportZoomIn],
+      const HotkeyBinding(key: 'Equal', ctrl: true),
     );
     expect(
       bindings[HotkeyCommandId.newPaintLayer],

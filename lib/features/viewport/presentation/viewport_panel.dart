@@ -242,6 +242,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
             constraints.maxWidth,
             constraints.maxHeight,
           );
+          _viewportController.rememberViewportSize(viewportSize);
           final metrics = computeViewportDisplayMetrics(
             viewportSize: viewportSize,
             compositionSize: compositionSize,

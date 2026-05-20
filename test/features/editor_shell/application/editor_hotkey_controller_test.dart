@@ -1,9 +1,15 @@
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
+import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +51,26 @@ void main() {
     );
   });
 
+  testWidgets('Ctrl+Shift+N opens the create project window', (tester) async {
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await _pumpHotkeyHost(tester, container);
+
+    await _sendShortcut(
+      tester,
+      LogicalKeyboardKey.keyN,
+      ctrl: true,
+      shift: true,
+    );
+
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      ProjectWindowKind.create,
+    );
+  });
+
   testWidgets('Ctrl+Alt+P creates a paint layer', (tester) async {
     final createCalls = <EngineCreateRasterLayerCall>[];
     final container = ProviderContainer(
@@ -64,17 +90,166 @@ void main() {
     expect(createCalls.single.compositionId, 1);
   });
 
-  testWidgets('timeline frame hotkeys require active timeline window', (
+  testWidgets('tool shortcuts select tools outside timeline visibility scope', (
     tester,
   ) async {
-    final frameCalls = <EngineSetActiveFrameCall>[];
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: false)],
+    );
+    addTearDown(container.dispose);
+    await _pumpHotkeyHost(tester, container);
+
+    await _sendShortcut(tester, LogicalKeyboardKey.keyB);
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.brush,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyV);
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.cursor,
+    );
+  });
+
+  testWidgets('tool shortcuts are ignored while editable text has focus', (
+    tester,
+  ) async {
+    final textController = TextEditingController();
+    final textFocusNode = FocusNode();
+    addTearDown(textController.dispose);
+    addTearDown(textFocusNode.dispose);
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: false)],
+    );
+    addTearDown(container.dispose);
+    await _pumpHotkeyHost(
+      tester,
+      container,
+      child: EditableText(
+        controller: textController,
+        focusNode: textFocusNode,
+        style: const TextStyle(fontSize: 12),
+        cursorColor: const Color(0xffffffff),
+        backgroundCursorColor: const Color(0xff000000),
+      ),
+    );
+
+    textFocusNode.requestFocus();
+    await tester.pump();
+    await _sendShortcut(tester, LogicalKeyboardKey.keyT);
+
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.cursor,
+    );
+  });
+
+  testWidgets('viewport shortcuts require active viewport window', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: false)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .rememberViewportSize(const Size(800, 600));
+    await _pumpHotkeyHost(tester, container);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.timeline);
+    await _sendShortcut(tester, LogicalKeyboardKey.equal, ctrl: true);
+    expect(
+      container.read(viewportPanelControllerProvider).transform.zoomMode,
+      ViewportZoomMode.fit,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(tester, LogicalKeyboardKey.equal, ctrl: true);
+    expect(
+      container.read(viewportPanelControllerProvider).transform.zoomMode,
+      ViewportZoomMode.manual,
+    );
+
+    await _sendShortcut(tester, LogicalKeyboardKey.digit1, ctrl: true);
+    final transform = container.read(viewportPanelControllerProvider).transform;
+    expect(transform.zoomMode, ViewportZoomMode.manual);
+    expect(transform.manualScale, 1.0);
+  });
+
+  testWidgets('brush adjustment shortcuts require active viewport window', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: false)],
+    );
+    addTearDown(container.dispose);
+    await _pumpHotkeyHost(tester, container);
+    final initial = container.read(rightPanelBrushControllerProvider).settings;
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.timeline);
+    await _sendShortcut(tester, LogicalKeyboardKey.bracketRight);
+    expect(
+      container.read(rightPanelBrushControllerProvider).settings.size.baseValue,
+      initial.size.baseValue,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(tester, LogicalKeyboardKey.bracketRight);
+    await _sendShortcut(tester, LogicalKeyboardKey.bracketLeft, shift: true);
+    await _sendShortcut(tester, LogicalKeyboardKey.bracketLeft, alt: true);
+
+    final settings = container.read(rightPanelBrushControllerProvider).settings;
+    expect(settings.size.baseValue, initial.size.baseValue + 2.0);
+    expect(settings.hardness.baseValue, initial.hardness.baseValue - 0.05);
+    expect(settings.opacity.baseValue, initial.opacity.baseValue - 0.05);
+  });
+
+  testWidgets('panel shortcuts toggle layout panels', (tester) async {
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await _pumpHotkeyHost(tester, container);
+
+    expect(
+      container.read(editorDockControllerProvider).timelineVisible,
+      isTrue,
+    );
+    await _sendShortcut(
+      tester,
+      LogicalKeyboardKey.digit3,
+      ctrl: true,
+      alt: true,
+    );
+    expect(
+      container.read(editorDockControllerProvider).timelineVisible,
+      isFalse,
+    );
+  });
+
+  testWidgets('timeline visibility shortcut requires active timeline window', (
+    tester,
+  ) async {
+    final visibilityCalls = <EngineSetLayerVisibleCall>[];
     final layer = _layer(id: 12);
     final container = ProviderContainer(
       overrides: [
         readyEngineServiceOverride(
           initialized: true,
           timelineLayers: [layer],
-          activeFrameCalls: frameCalls,
+          visibilityCalls: visibilityCalls,
         ),
       ],
     );
@@ -103,33 +278,32 @@ void main() {
     container
         .read(activeEditorWindowControllerProvider.notifier)
         .activate(EditorDockPanelId.viewport);
-    await _sendShortcut(tester, LogicalKeyboardKey.arrowRight, ctrl: true);
-    expect(frameCalls, isEmpty);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyV);
+    expect(visibilityCalls, isEmpty);
 
     container
         .read(activeEditorWindowControllerProvider.notifier)
         .activate(EditorDockPanelId.timeline);
-    await _sendShortcut(tester, LogicalKeyboardKey.arrowRight, ctrl: true);
-    await _sendShortcut(tester, LogicalKeyboardKey.arrowLeft, ctrl: true);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyV);
 
-    expect(frameCalls, hasLength(2));
-    expect(frameCalls[0].compositionId, 1);
-    expect(frameCalls[0].frameIndex, 1);
-    expect(frameCalls[1].compositionId, 1);
-    expect(frameCalls[1].frameIndex, 0);
+    expect(visibilityCalls, hasLength(1));
+    expect(visibilityCalls.single.compositionId, 1);
+    expect(visibilityCalls.single.layerId, 12);
+    expect(visibilityCalls.single.visible, isFalse);
   });
 }
 
 Future<void> _pumpHotkeyHost(
   WidgetTester tester,
-  ProviderContainer container,
-) async {
+  ProviderContainer container, {
+  Widget child = const SizedBox(width: 100, height: 100),
+}) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const Directionality(
+      child: Directionality(
         textDirection: TextDirection.ltr,
-        child: _HotkeyHost(),
+        child: _HotkeyHost(child: child),
       ),
     ),
   );
@@ -141,6 +315,7 @@ Future<void> _sendShortcut(
   LogicalKeyboardKey key, {
   bool ctrl = false,
   bool alt = false,
+  bool shift = false,
 }) async {
   if (ctrl) {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -148,7 +323,13 @@ Future<void> _sendShortcut(
   if (alt) {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
   }
+  if (shift) {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  }
   await tester.sendKeyEvent(key);
+  if (shift) {
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  }
   if (alt) {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
   }
@@ -159,7 +340,9 @@ Future<void> _sendShortcut(
 }
 
 class _HotkeyHost extends ConsumerWidget {
-  const _HotkeyHost();
+  const _HotkeyHost({required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -167,7 +350,7 @@ class _HotkeyHost extends ConsumerWidget {
       autofocus: true,
       onKeyEvent: (_, event) =>
           ref.read(editorHotkeyDispatcherProvider).handle(event),
-      child: const SizedBox(width: 100, height: 100),
+      child: child,
     );
   }
 }
