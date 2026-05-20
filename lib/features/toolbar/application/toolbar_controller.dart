@@ -27,12 +27,10 @@ class ToolbarController extends _$ToolbarController {
     state = state.copyWith(activeSlot: slot);
   }
 
-  void setSlotColor(
-    ColorSlot slot,
-    EditorColor color, {
-    bool commit = false,
-  }) {
-    final previous = slot == ColorSlot.primary ? state.primary : state.secondary;
+  void setSlotColor(ColorSlot slot, EditorColor color, {bool commit = false}) {
+    final previous = slot == ColorSlot.primary
+        ? state.primary
+        : state.secondary;
     if (previous == color) {
       if (!commit) {
         return;
@@ -54,7 +52,9 @@ class ToolbarController extends _$ToolbarController {
       return;
     }
 
-    state = nextState.copyWith(lastUsed: _pushHistory(nextState.lastUsed, color));
+    state = nextState.copyWith(
+      lastUsed: _pushHistory(nextState.lastUsed, color),
+    );
   }
 
   void applyToActiveSlot(EditorColor color, {bool commit = true}) {
@@ -68,10 +68,7 @@ class ToolbarController extends _$ToolbarController {
     state = state.copyWith(primary: state.secondary, secondary: state.primary);
   }
 
-  List<EditorColor> _pushHistory(
-    List<EditorColor> current,
-    EditorColor color,
-  ) {
+  List<EditorColor> _pushHistory(List<EditorColor> current, EditorColor color) {
     final colorArgb = color.argb;
 
     if (current.isNotEmpty && current.first.argb == colorArgb) {

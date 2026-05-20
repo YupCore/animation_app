@@ -1,6 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'media_panel_controller.g.dart';
@@ -27,7 +27,7 @@ class MediaPanelController {
 
   Future<void> updateCompositionSettings({
     required int compositionId,
-    required EngineProjectSettings settings,
+    required EngineCompositionSettings settings,
   }) async {
     await _ref
         .read(editorProjectSessionControllerProvider)

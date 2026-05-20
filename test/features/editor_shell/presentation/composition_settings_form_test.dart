@@ -1,12 +1,12 @@
-import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/features/editor_shell/presentation/composition_settings_form.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
-  testWidgets('project settings form submits optional project name', (
+  testWidgets('composition settings form submits optional project name', (
     tester,
   ) async {
     String? submittedName;
@@ -17,8 +17,8 @@ void main() {
           child: SizedBox(
             width: 720,
             height: 620,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings.defaults(),
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings.defaults(),
               submitLabel: 'Create',
               showProjectName: true,
               onCancel: () {},
@@ -43,19 +43,19 @@ void main() {
     expect(submittedName, 'Demo');
   });
 
-  testWidgets('project settings form submits picker alpha', (tester) async {
+  testWidgets('composition settings form submits picker alpha', (tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    EngineProjectSettings? submitted;
+    EngineCompositionSettings? submitted;
 
     await tester.pumpWidget(
       ShadcnApp(
         home: Center(
           child: SizedBox(
             width: 720,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings(
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings(
                 width: 1920,
                 height: 1080,
                 fpsNumerator: 60,
@@ -105,10 +105,10 @@ void main() {
     expect(submitted!.backgroundA, closeTo(128 / 255.0, 0.001));
   });
 
-  testWidgets('project settings form submits timecode as frames', (
+  testWidgets('composition settings form submits timecode as frames', (
     tester,
   ) async {
-    EngineProjectSettings? submitted;
+    EngineCompositionSettings? submitted;
 
     await tester.pumpWidget(
       ShadcnApp(
@@ -116,8 +116,8 @@ void main() {
           child: SizedBox(
             width: 720,
             height: 620,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings(
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings(
                 width: 1920,
                 height: 1080,
                 fpsNumerator: 24,
@@ -152,10 +152,8 @@ void main() {
     expect(submitted!.durationFrames, 252);
   });
 
-  testWidgets('project settings form uses draggable numeric inputs', (
-    tester,
-  ) async {
-    EngineProjectSettings? submitted;
+  testWidgets('advanced tab submits exact fractional fps', (tester) async {
+    EngineCompositionSettings? submitted;
 
     await tester.pumpWidget(
       ShadcnApp(
@@ -163,8 +161,123 @@ void main() {
           child: SizedBox(
             width: 720,
             height: 620,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings(
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings(
+                width: 1920,
+                height: 1080,
+                fpsNumerator: 24,
+                fpsDenominator: 1,
+                durationFrames: 240,
+                backgroundR: 0.0,
+                backgroundG: 0.0,
+                backgroundB: 0.0,
+                backgroundA: 1.0,
+              ),
+              submitLabel: 'Create',
+              onCancel: () {},
+              onSubmit: (settings, _) async {
+                submitted = settings;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
+
+    final numeratorInput = find.descendant(
+      of: find.byKey(const ValueKey('project-fps-numerator-field')),
+      matching: find.byType(TextField),
+    );
+    final denominatorInput = find.descendant(
+      of: find.byKey(const ValueKey('project-fps-denominator-field')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(numeratorInput, '24000');
+    await tester.pump();
+    await tester.enterText(denominatorInput, '1001');
+    await tester.pump();
+
+    await tester.tap(find.text('Basic'));
+    await tester.pumpAndSettle();
+    final fpsInput = find.descendant(
+      of: find.byKey(const ValueKey('project-fps-field')),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(fpsInput).controller!.text, '23.976');
+
+    await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isNotNull);
+    expect(submitted!.fpsNumerator, 24000);
+    expect(submitted!.fpsDenominator, 1001);
+  });
+
+  testWidgets(
+    'basic decimal fps keeps advanced numerator and denominator synced',
+    (tester) async {
+      await tester.pumpWidget(
+        ShadcnApp(
+          home: Center(
+            child: SizedBox(
+              width: 720,
+              height: 620,
+              child: CompositionSettingsForm(
+                initialSettings: const EngineCompositionSettings.defaults(),
+                submitLabel: 'Apply',
+                onCancel: () {},
+                onSubmit: (_, _) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final fpsInput = find.descendant(
+        of: find.byKey(const ValueKey('project-fps-field')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(fpsInput, '29.97');
+      await tester.pump();
+
+      await tester.tap(find.text('Advanced'));
+      await tester.pumpAndSettle();
+
+      final numeratorInput = find.descendant(
+        of: find.byKey(const ValueKey('project-fps-numerator-field')),
+        matching: find.byType(TextField),
+      );
+      final denominatorInput = find.descendant(
+        of: find.byKey(const ValueKey('project-fps-denominator-field')),
+        matching: find.byType(TextField),
+      );
+
+      expect(tester.widget<TextField>(numeratorInput).controller!.text, '2997');
+      expect(
+        tester.widget<TextField>(denominatorInput).controller!.text,
+        '100',
+      );
+    },
+  );
+
+  testWidgets('composition settings form uses draggable numeric inputs', (
+    tester,
+  ) async {
+    EngineCompositionSettings? submitted;
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: SizedBox(
+            width: 720,
+            height: 620,
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings(
                 width: 1920,
                 height: 1080,
                 fpsNumerator: 60,
@@ -203,10 +316,10 @@ void main() {
     expect(submitted!.width, 1930);
   });
 
-  testWidgets('project settings form rejects invalid timecode frame', (
+  testWidgets('composition settings form rejects invalid timecode frame', (
     tester,
   ) async {
-    EngineProjectSettings? submitted;
+    EngineCompositionSettings? submitted;
 
     await tester.pumpWidget(
       ShadcnApp(
@@ -214,8 +327,8 @@ void main() {
           child: SizedBox(
             width: 720,
             height: 620,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings(
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings(
                 width: 1920,
                 height: 1080,
                 fpsNumerator: 24,
@@ -257,8 +370,8 @@ void main() {
           child: SizedBox(
             width: 720,
             height: 620,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings.defaults(),
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings.defaults(),
               submitLabel: 'Apply',
               onCancel: () {},
               onSubmit: (_, _) async {},
@@ -298,8 +411,8 @@ void main() {
           child: SizedBox(
             width: 720,
             height: 620,
-            child: ProjectSettingsForm(
-              initialSettings: const EngineProjectSettings.defaults(),
+            child: CompositionSettingsForm(
+              initialSettings: const EngineCompositionSettings.defaults(),
               submitLabel: 'Apply',
               onCancel: () {},
               onSubmit: (_, _) async {},

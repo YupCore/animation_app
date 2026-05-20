@@ -21,7 +21,7 @@ namespace {
 
 static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size drifted");
 static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
-static_assert(sizeof(EngineCompositionCreateParams) == 40, "Composition create params wire size drifted");
+static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settings params wire size drifted");
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 192, "Layer summary wire size drifted");
@@ -179,105 +179,11 @@ EngineStatus DecodeInputBatchV2(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus ValidateProjectCreateParams(
-    const EngineProjectCreateParams* params,
-    AnimationAPP::ProjectSettings* out_settings,
-    const char* context) {
-    const std::string prefix =
-        context ? std::string(context) : "engine_create_project";
-    if (!params) {
-        SetLastError(prefix + ": null params");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->struct_size < sizeof(EngineProjectCreateParams)) {
-        SetLastError(prefix + ": unsupported params struct_size");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->version != ENGINE_PROJECT_CREATE_PARAMS_VERSION_1) {
-        SetLastError(prefix + ": unsupported params version");
-        return ENGINE_STATUS_UNSUPPORTED;
-    }
-    if (params->width == 0u || params->height == 0u) {
-        SetLastError(prefix + ": width and height must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->fps_numerator == 0u || params->fps_denominator == 0u) {
-        SetLastError(prefix + ": fps numerator/denominator must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->duration_frames == 0u) {
-        SetLastError(prefix + ": duration_frames must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    for (int i = 0; i < 4; ++i) {
-        if (!std::isfinite(params->background_rgba[i])) {
-            SetLastError(prefix + ": background color components must be finite");
-            return ENGINE_STATUS_INVALID_ARGUMENT;
-        }
-    }
-    if (!out_settings) {
-        SetLastError(prefix + ": output settings are missing");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    out_settings->width = params->width;
-    out_settings->height = params->height;
-    out_settings->fps_num = params->fps_numerator;
-    out_settings->fps_den = params->fps_denominator;
-    out_settings->duration_frames = params->duration_frames;
-    out_settings->bg_rgba = {
-        params->background_rgba[0],
-        params->background_rgba[1],
-        params->background_rgba[2],
-        params->background_rgba[3],
-    };
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus ValidateCompositionCreateParams(
-    const EngineCompositionCreateParams* params,
-    AnimationAPP::CompositionCreateParams* out_params,
-    const char* context) {
-    const std::string prefix =
-        context ? std::string(context) : "engine_create_composition";
-    if (!params) {
-        SetLastError(prefix + ": null params");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->struct_size < sizeof(EngineCompositionCreateParams)) {
-        SetLastError(prefix + ": unsupported params struct_size");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->version != ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1) {
-        SetLastError(prefix + ": unsupported params version");
-        return ENGINE_STATUS_UNSUPPORTED;
-    }
-    if (params->width == 0u || params->height == 0u) {
-        SetLastError(prefix + ": width and height must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->duration_frames == 0u) {
-        SetLastError(prefix + ": duration_frames must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
-        SetLastError(prefix + ": reserved fields must be zero");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (!out_params) {
-        SetLastError(prefix + ": output params are missing");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    out_params->width = params->width;
-    out_params->height = params->height;
-    out_params->duration_frames = params->duration_frames;
-    return ENGINE_STATUS_OK;
-}
-
 EngineStatus ValidateCompositionSettingsParams(
     const EngineCompositionSettingsParams* params,
     AnimationAPP::CompositionCreateParams* out_params,
-    const char* context) {
+    const char* context,
+    bool require_composition_id = true) {
     const std::string prefix =
         context ? std::string(context) : "engine_update_composition_settings";
     if (!params) {
@@ -292,7 +198,7 @@ EngineStatus ValidateCompositionSettingsParams(
         SetLastError(prefix + ": unsupported params version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
-    if (params->composition_id == 0u) {
+    if (require_composition_id && params->composition_id == 0u) {
         SetLastError(prefix + ": composition_id must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -508,22 +414,6 @@ AnimationAPP::PrePostBehavior ToPrePostBehavior(std::uint32_t mode) {
         default:
             return AnimationAPP::PrePostBehavior::None;
     }
-}
-
-void WriteProjectSettingsSnapshot(
-    const AnimationAPP::ProjectSettings& settings,
-    EngineProjectCreateParams* out_params) {
-    EngineProjectCreateParams snapshot = engine_project_create_params_defaults_v1();
-    snapshot.width = settings.width;
-    snapshot.height = settings.height;
-    snapshot.fps_numerator = settings.fps_num;
-    snapshot.fps_denominator = settings.fps_den;
-    snapshot.duration_frames = settings.duration_frames;
-    snapshot.background_rgba[0] = settings.bg_rgba[0];
-    snapshot.background_rgba[1] = settings.bg_rgba[1];
-    snapshot.background_rgba[2] = settings.bg_rgba[2];
-    snapshot.background_rgba[3] = settings.bg_rgba[3];
-    *out_params = snapshot;
 }
 
 template <typename TValue>
@@ -885,7 +775,7 @@ EngineStatus engine_load(void* handle, const char* path) {
     return engine_load_project(handle, path);
 }
 
-EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params) {
+EngineStatus engine_create_project(void* handle, const EngineCompositionSettingsParams* params) {
     if (!handle) {
         SetLastError("engine_create_project: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -897,11 +787,12 @@ EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    AnimationAPP::ProjectSettings settings;
-    const EngineStatus validation_status = ValidateProjectCreateParams(
+    AnimationAPP::CompositionCreateParams settings;
+    const EngineStatus validation_status = ValidateCompositionSettingsParams(
         params,
         &settings,
-        "engine_create_project");
+        "engine_create_project",
+        false);
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -911,31 +802,6 @@ EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     renderer->requestFrame();
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_get_project_settings(void* handle, EngineProjectCreateParams* out_params) {
-    if (!handle) {
-        SetLastError("engine_get_project_settings: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (!out_params) {
-        SetLastError("engine_get_project_settings: null output params");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (out_params->struct_size < sizeof(EngineProjectCreateParams)) {
-        SetLastError("engine_get_project_settings: unsupported output struct_size");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) {
-        SetLastError("engine_get_project_settings: invalid renderer handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-
-    WriteProjectSettingsSnapshot(renderer->projectSettings(), out_params);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -984,30 +850,6 @@ EngineStatus engine_get_project_snapshot(
             out_compositions,
             composition_capacity)) {
         SetLastError("engine_get_project_snapshot: renderer failed to write project snapshot");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_update_project_settings(void* handle, const EngineProjectCreateParams* params) {
-    if (!handle) {
-        SetLastError("engine_update_project_settings: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-
-    AnimationAPP::ProjectSettings settings;
-    const EngineStatus validation_status = ValidateProjectCreateParams(
-        params,
-        &settings,
-        "engine_update_project_settings");
-    if (validation_status != ENGINE_STATUS_OK) {
-        return validation_status;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->updateProjectSettings(settings)) {
-        SetLastError("engine_update_project_settings: renderer failed to update project settings");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
@@ -1097,7 +939,7 @@ EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags)
 
 EngineStatus engine_create_composition(
     void* handle,
-    const EngineCompositionCreateParams* params,
+    const EngineCompositionSettingsParams* params,
     uint32_t* out_composition_id) {
     if (!handle) {
         SetLastError("engine_create_composition: null engine handle");
@@ -1110,10 +952,11 @@ EngineStatus engine_create_composition(
     *out_composition_id = 0u;
 
     AnimationAPP::CompositionCreateParams native_params;
-    const EngineStatus validation_status = ValidateCompositionCreateParams(
+    const EngineStatus validation_status = ValidateCompositionSettingsParams(
         params,
         &native_params,
-        "engine_create_composition");
+        "engine_create_composition",
+        false);
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }

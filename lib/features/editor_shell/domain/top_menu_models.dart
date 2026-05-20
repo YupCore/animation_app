@@ -26,7 +26,7 @@ enum TopMenuActionId {
   openProject,
   saveProject,
   saveProjectAs,
-  projectSettings,
+  compositionSettings,
   newComposition,
   newLayer,
   toggleToolsPanel,
@@ -50,7 +50,7 @@ bool isTopMenuActionEnabled(
       return engineInitialized;
     case TopMenuActionId.saveProject:
     case TopMenuActionId.saveProjectAs:
-    case TopMenuActionId.projectSettings:
+    case TopMenuActionId.compositionSettings:
     case TopMenuActionId.newComposition:
       return engineInitialized && projectReady;
     case TopMenuActionId.newLayer:
@@ -122,11 +122,11 @@ List<TopMenuGroup> buildTopMenuGroups({
         ),
         const TopMenuItem(divider: true),
         TopMenuItem(
-          action: TopMenuActionId.projectSettings,
-          label: 'Project Settings...',
+          action: TopMenuActionId.compositionSettings,
+          label: 'Composition Settings...',
           shortcut: 'Ctrl+Alt+K',
           enabled: isTopMenuActionEnabled(
-            TopMenuActionId.projectSettings,
+            TopMenuActionId.compositionSettings,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
             hasActiveComposition: hasActiveComposition,

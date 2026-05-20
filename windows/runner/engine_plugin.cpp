@@ -337,70 +337,22 @@ static bool ReadRequiredRgba(const flutter::EncodableMap& map,
   return true;
 }
 
-static bool ParseProjectCreateParams(const flutter::EncodableMap& map,
-                                     const char* context,
-                                     EngineProjectCreateParams* out_params,
-                                     std::string* error) {
-  EngineProjectCreateParams params =
-      engine_project_create_params_defaults_v1();
-  if (!ReadRequiredUint32(map, "width", context, &params.width, error) ||
-      !ReadRequiredUint32(map, "height", context, &params.height, error) ||
-      !ReadRequiredUint32(map, "fpsNumerator", context, &params.fps_numerator, error) ||
-      !ReadRequiredUint32(map, "fpsDenominator", context, &params.fps_denominator, error) ||
-      !ReadRequiredUint32(map, "durationFrames", context, &params.duration_frames, error)) {
-    return false;
-  }
-
-  const auto background_it = map.find(flutter::EncodableValue("backgroundRgba"));
-  if (background_it == map.end()) {
-    *error = std::string(context) + " missing field: backgroundRgba";
-    return false;
-  }
-  const auto* background =
-      std::get_if<flutter::EncodableList>(&background_it->second);
-  if (!background || background->size() != 4u) {
-    *error = std::string(context) + " backgroundRgba must have 4 numbers";
-    return false;
-  }
-  for (size_t i = 0; i < 4u; ++i) {
-    double component = 0.0;
-    if (!ReadNumber((*background)[i], &component)) {
-      *error = std::string(context) + " backgroundRgba entries must be numbers";
-      return false;
-    }
-    params.background_rgba[i] = static_cast<float>(component);
-  }
-
-  *out_params = params;
-  return true;
-}
-
-static bool ParseCompositionCreateParams(
-    const flutter::EncodableMap& map,
-    const char* context,
-    EngineCompositionCreateParams* out_params,
-    std::string* error) {
-  EngineCompositionCreateParams params =
-      engine_composition_create_params_defaults_v1();
-  if (!ReadRequiredUint32(map, "width", context, &params.width, error) ||
-      !ReadRequiredUint32(map, "height", context, &params.height, error) ||
-      !ReadRequiredUint32(map, "durationFrames", context, &params.duration_frames, error)) {
-    return false;
-  }
-
-  *out_params = params;
-  return true;
-}
-
 static bool ParseCompositionSettingsParams(
     const flutter::EncodableMap& map,
     const char* context,
     EngineCompositionSettingsParams* out_params,
-    std::string* error) {
+    std::string* error,
+    bool require_composition_id = true) {
   EngineCompositionSettingsParams params =
       engine_composition_settings_params_defaults_v1();
-  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
-      !ReadRequiredUint32(map, "width", context, &params.width, error) ||
+  if (require_composition_id &&
+      !ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error)) {
+    return false;
+  }
+  if (!require_composition_id) {
+    params.composition_id = 0u;
+  }
+  if (!ReadRequiredUint32(map, "width", context, &params.width, error) ||
       !ReadRequiredUint32(map, "height", context, &params.height, error) ||
       !ReadRequiredUint32(map, "fpsNumerator", context, &params.fps_numerator, error) ||
       !ReadRequiredUint32(map, "fpsDenominator", context, &params.fps_denominator, error) ||
@@ -536,39 +488,6 @@ static bool ParseExposureFrameRangeParams(
   }
   *out_params = params;
   return true;
-}
-
-static flutter::EncodableMap ProjectSettingsMap(
-    const EngineProjectCreateParams& settings) {
-  flutter::EncodableList background{
-      flutter::EncodableValue(static_cast<double>(settings.background_rgba[0])),
-      flutter::EncodableValue(static_cast<double>(settings.background_rgba[1])),
-      flutter::EncodableValue(static_cast<double>(settings.background_rgba[2])),
-      flutter::EncodableValue(static_cast<double>(settings.background_rgba[3])),
-  };
-  return flutter::EncodableMap{
-      {flutter::EncodableValue("width"),
-       flutter::EncodableValue(static_cast<int64_t>(settings.width))},
-      {flutter::EncodableValue("height"),
-       flutter::EncodableValue(static_cast<int64_t>(settings.height))},
-      {flutter::EncodableValue("fpsNumerator"),
-       flutter::EncodableValue(static_cast<int64_t>(settings.fps_numerator))},
-      {flutter::EncodableValue("fpsDenominator"),
-       flutter::EncodableValue(static_cast<int64_t>(settings.fps_denominator))},
-      {flutter::EncodableValue("durationFrames"),
-       flutter::EncodableValue(static_cast<int64_t>(settings.duration_frames))},
-      {flutter::EncodableValue("backgroundRgba"), flutter::EncodableValue(background)},
-  };
-}
-
-static flutter::EncodableMap LifecycleProjectResult(
-    const EngineProjectCreateParams& settings) {
-  return flutter::EncodableMap{
-      {flutter::EncodableValue("statusCode"),
-       flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-      {flutter::EncodableValue("settings"),
-       flutter::EncodableValue(ProjectSettingsMap(settings))},
-  };
 }
 
 static std::string BoundedCString(const char* text, std::size_t capacity) {
@@ -912,13 +831,14 @@ static EngineStatus ReadCompositionTimelineFromEngine(
 }
 
 static flutter::EncodableMap LifecycleProjectResult(
-    const EngineProjectCreateParams& settings,
     const EngineProjectSnapshot& snapshot,
     const std::vector<EngineCompositionSummary>& compositions) {
-  flutter::EncodableMap result = LifecycleProjectResult(settings);
-  result[flutter::EncodableValue("projectSnapshot")] =
-      flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions));
-  return result;
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("statusCode"),
+       flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+      {flutter::EncodableValue("projectSnapshot"),
+       flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+  };
 }
 
 }  // namespace
@@ -1600,28 +1520,28 @@ void EnginePlugin::HandleLifecycleCall(
     if (!args) { result->Error("BAD_ARGS", "createProject expects a map"); return; }
     if (!engine_) { result->Error("CREATE_PROJECT_FAILED", "missing engine instance"); return; }
 
-    EngineProjectCreateParams params{};
+    EngineCompositionSettingsParams params{};
     std::string parse_error;
-    if (!ParseProjectCreateParams(*args, "createProject", &params, &parse_error)) {
+    if (!ParseCompositionSettingsParams(
+            *args,
+            "createProject",
+            &params,
+            &parse_error,
+            false)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
 
     EngineStatus status = ENGINE_STATUS_OK;
-    EngineProjectCreateParams settings = engine_project_create_params_defaults_v1();
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, &params, &status, &settings, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, &params, &status, &snapshot, &compositions]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
         }
         status = engine_create_project(engine_, &params);
-        if (status == ENGINE_STATUS_OK) {
-          settings = engine_project_create_params_defaults_v1();
-          status = engine_get_project_settings(engine_, &settings);
-        }
         if (status == ENGINE_STATUS_OK) {
           status = ReadProjectSnapshotFromEngine(
               engine_,
@@ -1643,57 +1563,21 @@ void EnginePlugin::HandleLifecycleCall(
     }
 
     result->Success(flutter::EncodableValue(
-        LifecycleProjectResult(settings, snapshot, compositions)));
-
-  } else if (name == "updateProjectSettings") {
-    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "updateProjectSettings expects a map"); return; }
-    if (!engine_) { result->Error("UPDATE_PROJECT_SETTINGS_FAILED", "missing engine instance"); return; }
-
-    EngineProjectCreateParams params{};
-    std::string parse_error;
-    if (!ParseProjectCreateParams(*args, "updateProjectSettings", &params, &parse_error)) {
-      result->Error("BAD_ARGS", parse_error);
-      return;
-    }
-
-    EngineStatus status = ENGINE_STATUS_OK;
-    EngineProjectCreateParams settings = engine_project_create_params_defaults_v1();
-    try {
-      RunEngineTaskSync([this, &params, &status, &settings]() {
-        if (!engine_) {
-          status = ENGINE_STATUS_INVALID_HANDLE;
-          return;
-        }
-        status = engine_update_project_settings(engine_, &params);
-        if (status == ENGINE_STATUS_OK) {
-          settings = engine_project_create_params_defaults_v1();
-          status = engine_get_project_settings(engine_, &settings);
-        }
-      });
-    } catch (const std::exception& e) {
-      result->Error("UPDATE_PROJECT_SETTINGS_FAILED", e.what());
-      return;
-    }
-    if (status != ENGINE_STATUS_OK) {
-      FinishEngineStatusError(
-          result.get(),
-          "UPDATE_PROJECT_SETTINGS_FAILED",
-          "engine_update_project_settings",
-          status);
-      return;
-    }
-
-    result->Success(flutter::EncodableValue(LifecycleProjectResult(settings)));
+        LifecycleProjectResult(snapshot, compositions)));
 
   } else if (name == "createComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "createComposition expects a map"); return; }
     if (!engine_) { result->Error("CREATE_COMPOSITION_FAILED", "missing engine instance"); return; }
 
-    EngineCompositionCreateParams params{};
+    EngineCompositionSettingsParams params{};
     std::string parse_error;
-    if (!ParseCompositionCreateParams(*args, "createComposition", &params, &parse_error)) {
+    if (!ParseCompositionSettingsParams(
+            *args,
+            "createComposition",
+            &params,
+            &parse_error,
+            false)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
@@ -2640,18 +2524,13 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
 
-    EngineProjectCreateParams settings = engine_project_create_params_defaults_v1();
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, path, &status, &settings, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, path, &status, &snapshot, &compositions]() {
         if (engine_) {
           status = engine_load(engine_, path.c_str());
-          if (status == ENGINE_STATUS_OK) {
-            settings = engine_project_create_params_defaults_v1();
-            status = engine_get_project_settings(engine_, &settings);
-          }
           if (status == ENGINE_STATUS_OK) {
             status = ReadProjectSnapshotFromEngine(
                 engine_,
@@ -2675,7 +2554,7 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     result->Success(flutter::EncodableValue(
-        LifecycleProjectResult(settings, snapshot, compositions)));
+        LifecycleProjectResult(snapshot, compositions)));
 
   } else if (name == "engineCommand") {
      

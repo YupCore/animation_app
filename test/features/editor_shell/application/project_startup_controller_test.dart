@@ -6,14 +6,20 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('project window state allows one active create or settings window', () {
-    final container = ProviderContainer.test();
+    final engine = _FakeEngineService(
+      initialized: true,
+      initialSettings: const EngineCompositionSettings.defaults(),
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
     addTearDown(container.dispose);
 
     final controller = container.read(
@@ -29,7 +35,7 @@ void main() {
     controller.openSettingsWindow();
     expect(
       container.read(projectStartupControllerProvider).activeWindow,
-      ProjectWindowKind.settings,
+      ProjectWindowKind.compositionSettings,
     );
 
     controller.closeProjectWindow();
@@ -48,7 +54,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      const settings = EngineProjectSettings(
+      const settings = EngineCompositionSettings(
         width: 1280,
         height: 720,
         fpsNumerator: 24,
@@ -64,7 +70,7 @@ void main() {
           .read(projectStartupControllerProvider.notifier)
           .createProject(settings);
 
-      expect(engine.createdSettings, <EngineProjectSettings>[settings]);
+      expect(engine.createdSettings, <EngineCompositionSettings>[settings]);
       final viewport = container.read(viewportPanelControllerProvider);
       expect(viewport.compositionWidth, 1280);
       expect(viewport.compositionHeight, 720);
@@ -88,7 +94,7 @@ void main() {
     await container
         .read(projectStartupControllerProvider.notifier)
         .createProject(
-          const EngineProjectSettings.defaults(),
+          const EngineCompositionSettings.defaults(),
           projectName: 'Demo',
         );
 
@@ -109,14 +115,14 @@ void main() {
     () async {
       final engine = _FakeEngineService(
         initialized: true,
-        projectSettings: const EngineProjectSettings.defaults(),
+        initialSettings: const EngineCompositionSettings.defaults(),
       );
       final container = ProviderContainer.test(
         overrides: [engineServiceProvider.overrideWith(() => engine)],
       );
       addTearDown(container.dispose);
 
-      const settings = EngineProjectSettings(
+      const settings = EngineCompositionSettings(
         width: 640,
         height: 360,
         fpsNumerator: 24,
@@ -132,14 +138,8 @@ void main() {
           .read(projectStartupControllerProvider.notifier)
           .createComposition(settings, compositionName: 'Scene A');
 
-      expect(engine.createdCompositions, [
-        const _CreateCompositionCall(
-          width: 640,
-          height: 360,
-          durationFrames: 120,
-        ),
-      ]);
-      expect(engine.updatedCompositionSettings, [const (2, settings)]);
+      expect(engine.createdCompositions, [settings]);
+      expect(engine.updatedCompositionSettings, isEmpty);
       expect(engine.renamedCompositions, [
         const _RenameCompositionCall(compositionId: 2, name: 'Scene A'),
       ]);
@@ -190,7 +190,7 @@ void main() {
     await expectLater(
       container
           .read(projectStartupControllerProvider.notifier)
-          .createProject(const EngineProjectSettings.defaults()),
+          .createProject(const EngineCompositionSettings.defaults()),
       throwsA(isA<StateError>()),
     );
 
@@ -206,7 +206,7 @@ void main() {
   test(
     'openProjectWithDialog loads picked path and applies loaded settings',
     () async {
-      final loadedSettings = const EngineProjectSettings(
+      final loadedSettings = const EngineCompositionSettings(
         width: 2048,
         height: 1024,
         fpsNumerator: 30,
@@ -245,83 +245,92 @@ void main() {
     },
   );
 
-  test('updateProjectSettings reapplies active composition settings', () async {
-    final engine = _FakeEngineService(
-      initialized: true,
-      projectSettings: const EngineProjectSettings.defaults(),
-    );
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => engine)],
-    );
-    addTearDown(container.dispose);
+  test(
+    'updateDefaultCompositionSettings reapplies root composition settings',
+    () async {
+      final engine = _FakeEngineService(
+        initialized: true,
+        initialSettings: const EngineCompositionSettings.defaults(),
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
 
-    const settings = EngineProjectSettings(
-      width: 1440,
-      height: 900,
-      fpsNumerator: 30,
-      fpsDenominator: 1,
-      durationFrames: 360,
-      backgroundR: 0.2,
-      backgroundG: 0.3,
-      backgroundB: 0.4,
-      backgroundA: 1.0,
-    );
+      const settings = EngineCompositionSettings(
+        width: 1440,
+        height: 900,
+        fpsNumerator: 30,
+        fpsDenominator: 1,
+        durationFrames: 360,
+        backgroundR: 0.2,
+        backgroundG: 0.3,
+        backgroundB: 0.4,
+        backgroundA: 1.0,
+      );
 
-    await container
-        .read(projectStartupControllerProvider.notifier)
-        .updateProjectSettings(settings);
-
-    expect(engine.updatedSettings, <EngineProjectSettings>[settings]);
-    expect(engine.snapshotQueries, 1);
-    final viewport = container.read(viewportPanelControllerProvider);
-    expect(viewport.compositionWidth, 1440);
-    expect(viewport.compositionHeight, 900);
-    expect(container.read(timelinePanelControllerProvider).durationFrames, 360);
-    expect(container.read(projectStartupControllerProvider).busy, isFalse);
-    expect(
-      container.read(projectStartupControllerProvider).errorMessage,
-      isNull,
-    );
-  });
-
-  test('updateProjectSettings failure leaves viewport unchanged', () async {
-    final engine = _FakeEngineService(
-      initialized: true,
-      projectSettings: const EngineProjectSettings.defaults(),
-      updateFailure: StateError('native update failed'),
-    );
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => engine)],
-    );
-    addTearDown(container.dispose);
-
-    await expectLater(
-      container
+      await container
           .read(projectStartupControllerProvider.notifier)
-          .updateProjectSettings(
-            const EngineProjectSettings(
-              width: 1440,
-              height: 900,
-              fpsNumerator: 30,
-              fpsDenominator: 1,
-              durationFrames: 360,
-              backgroundR: 0.2,
-              backgroundG: 0.3,
-              backgroundB: 0.4,
-              backgroundA: 1.0,
-            ),
-          ),
-      throwsA(isA<StateError>()),
-    );
+          .updateDefaultCompositionSettings(settings);
 
-    final viewport = container.read(viewportPanelControllerProvider);
-    expect(viewport.compositionWidth, 1920);
-    expect(viewport.compositionHeight, 1080);
-    expect(
-      container.read(projectStartupControllerProvider).errorMessage,
-      contains('native update failed'),
-    );
-  });
+      expect(engine.updatedCompositionSettings, [const (1, settings)]);
+      expect(engine.snapshotQueries, 1);
+      final viewport = container.read(viewportPanelControllerProvider);
+      expect(viewport.compositionWidth, 1440);
+      expect(viewport.compositionHeight, 900);
+      expect(
+        container.read(timelinePanelControllerProvider).durationFrames,
+        360,
+      );
+      expect(container.read(projectStartupControllerProvider).busy, isFalse);
+      expect(
+        container.read(projectStartupControllerProvider).errorMessage,
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'updateDefaultCompositionSettings failure leaves viewport unchanged',
+    () async {
+      final engine = _FakeEngineService(
+        initialized: true,
+        initialSettings: const EngineCompositionSettings.defaults(),
+        updateFailure: StateError('native update failed'),
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      await expectLater(
+        container
+            .read(projectStartupControllerProvider.notifier)
+            .updateDefaultCompositionSettings(
+              const EngineCompositionSettings(
+                width: 1440,
+                height: 900,
+                fpsNumerator: 30,
+                fpsDenominator: 1,
+                durationFrames: 360,
+                backgroundR: 0.2,
+                backgroundG: 0.3,
+                backgroundB: 0.4,
+                backgroundA: 1.0,
+              ),
+            ),
+        throwsA(isA<StateError>()),
+      );
+
+      final viewport = container.read(viewportPanelControllerProvider);
+      expect(viewport.compositionWidth, 1920);
+      expect(viewport.compositionHeight, 1080);
+      expect(
+        container.read(projectStartupControllerProvider).errorMessage,
+        contains('native update failed'),
+      );
+    },
+  );
 }
 
 class _FakeProjectFileDialogClient implements ProjectFileDialogClient {
@@ -342,41 +351,39 @@ class _FakeEngineService extends EngineService {
     this.createFailure,
     this.updateFailure,
     this.loadedSettings,
-    this.projectSettings,
+    this.initialSettings,
   });
 
   final bool initialized;
   final Object? createFailure;
   final Object? updateFailure;
-  final EngineProjectSettings? loadedSettings;
-  final EngineProjectSettings? projectSettings;
-  final List<EngineProjectSettings> createdSettings = <EngineProjectSettings>[];
-  final List<EngineProjectSettings> updatedSettings = <EngineProjectSettings>[];
-  final List<_CreateCompositionCall> createdCompositions =
-      <_CreateCompositionCall>[];
-  final List<(int compositionId, EngineProjectSettings settings)>
+  final EngineCompositionSettings? loadedSettings;
+  final EngineCompositionSettings? initialSettings;
+  final List<EngineCompositionSettings> createdSettings =
+      <EngineCompositionSettings>[];
+  final List<EngineCompositionSettings> createdCompositions =
+      <EngineCompositionSettings>[];
+  final List<(int compositionId, EngineCompositionSettings settings)>
   updatedCompositionSettings =
-      <(int compositionId, EngineProjectSettings settings)>[];
+      <(int compositionId, EngineCompositionSettings settings)>[];
   final List<int> activeCompositionIds = <int>[];
   final List<_RenameCompositionCall> renamedCompositions =
       <_RenameCompositionCall>[];
   final List<String> loadedPaths = <String>[];
   final List<int> layerQueries = <int>[];
   int snapshotQueries = 0;
-  EngineProjectSettings? _pendingProjectSettings;
 
   @override
   EngineState build() => EngineState(
     initialized: initialized,
     textureId: initialized ? 1 : -1,
-    projectSettings: projectSettings,
-    projectSnapshot: projectSettings == null
+    projectSnapshot: initialSettings == null
         ? null
-        : _snapshotFromSettings(projectSettings!),
+        : _snapshotFromSettings(initialSettings!),
   );
 
   @override
-  Future<void> createProject(EngineProjectSettings settings) async {
+  Future<void> createProject(EngineCompositionSettings settings) async {
     final failure = createFailure;
     if (failure != null) {
       throw failure;
@@ -384,7 +391,6 @@ class _FakeEngineService extends EngineService {
     createdSettings.add(settings);
     state = state.copyWith(
       currentFilePath: () => null,
-      projectSettings: () => settings,
       projectSnapshot: () => EngineProjectSnapshot(
         defaultCompositionId: 1,
         activeCompositionId: 1,
@@ -408,52 +414,13 @@ class _FakeEngineService extends EngineService {
   }
 
   @override
-  Future<void> updateProjectSettings(EngineProjectSettings settings) async {
-    final failure = updateFailure;
-    if (failure != null) {
-      throw failure;
-    }
-    updatedSettings.add(settings);
-    _pendingProjectSettings = settings;
-    state = state.copyWith(projectSettings: () => settings);
-  }
-
-  @override
   Future<EngineProjectSnapshot> getProjectSnapshot() async {
     snapshotQueries += 1;
     final snapshot = state.projectSnapshot;
     if (snapshot == null) {
       throw StateError('No project snapshot.');
     }
-    final settings = _pendingProjectSettings;
-    if (settings == null) {
-      return snapshot;
-    }
-    final nextSnapshot = EngineProjectSnapshot(
-      defaultCompositionId: snapshot.defaultCompositionId,
-      activeCompositionId: snapshot.activeCompositionId,
-      compositions: [
-        for (final composition in snapshot.compositions)
-          if (composition.id == snapshot.defaultCompositionId)
-            EngineCompositionSnapshot(
-              id: composition.id,
-              name: composition.name,
-              width: settings.width,
-              height: settings.height,
-              fpsNumerator: settings.fpsNumerator,
-              fpsDenominator: settings.fpsDenominator,
-              durationFrames: settings.durationFrames,
-              backgroundR: settings.backgroundR,
-              backgroundG: settings.backgroundG,
-              backgroundB: settings.backgroundB,
-              backgroundA: settings.backgroundA,
-            )
-          else
-            composition,
-      ],
-    );
-    state = state.copyWith(projectSnapshot: () => nextSnapshot);
-    return nextSnapshot;
+    return snapshot;
   }
 
   @override
@@ -496,18 +463,8 @@ class _FakeEngineService extends EngineService {
   }
 
   @override
-  Future<int> createComposition({
-    required int width,
-    required int height,
-    required int durationFrames,
-  }) async {
-    createdCompositions.add(
-      _CreateCompositionCall(
-        width: width,
-        height: height,
-        durationFrames: durationFrames,
-      ),
-    );
+  Future<int> createComposition(EngineCompositionSettings settings) async {
+    createdCompositions.add(settings);
     final snapshot = state.projectSnapshot;
     if (snapshot == null) {
       throw StateError('No active project.');
@@ -526,15 +483,15 @@ class _FakeEngineService extends EngineService {
           EngineCompositionSnapshot(
             id: compositionId,
             name: 'Composition $compositionId',
-            width: width,
-            height: height,
-            fpsNumerator: 60,
-            fpsDenominator: 1,
-            durationFrames: durationFrames,
-            backgroundR: 1,
-            backgroundG: 1,
-            backgroundB: 1,
-            backgroundA: 1,
+            width: settings.width,
+            height: settings.height,
+            fpsNumerator: settings.fpsNumerator,
+            fpsDenominator: settings.fpsDenominator,
+            durationFrames: settings.durationFrames,
+            backgroundR: settings.backgroundR,
+            backgroundG: settings.backgroundG,
+            backgroundB: settings.backgroundB,
+            backgroundA: settings.backgroundA,
           ),
         ],
       ),
@@ -545,8 +502,12 @@ class _FakeEngineService extends EngineService {
   @override
   Future<void> updateCompositionSettings({
     required int compositionId,
-    required EngineProjectSettings settings,
+    required EngineCompositionSettings settings,
   }) async {
+    final failure = updateFailure;
+    if (failure != null) {
+      throw failure;
+    }
     updatedCompositionSettings.add((compositionId, settings));
     final snapshot = state.projectSnapshot;
     if (snapshot == null) {
@@ -601,7 +562,6 @@ class _FakeEngineService extends EngineService {
     final settings = loadedSettings;
     state = state.copyWith(
       currentFilePath: () => path,
-      projectSettings: () => settings,
       projectSnapshot: settings == null
           ? null
           : () => EngineProjectSnapshot(
@@ -680,30 +640,9 @@ class _RenameCompositionCall {
   int get hashCode => Object.hash(compositionId, name);
 }
 
-class _CreateCompositionCall {
-  const _CreateCompositionCall({
-    required this.width,
-    required this.height,
-    required this.durationFrames,
-  });
-
-  final int width;
-  final int height;
-  final int durationFrames;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _CreateCompositionCall &&
-        other.width == width &&
-        other.height == height &&
-        other.durationFrames == durationFrames;
-  }
-
-  @override
-  int get hashCode => Object.hash(width, height, durationFrames);
-}
-
-EngineProjectSnapshot _snapshotFromSettings(EngineProjectSettings settings) {
+EngineProjectSnapshot _snapshotFromSettings(
+  EngineCompositionSettings settings,
+) {
   return EngineProjectSnapshot(
     defaultCompositionId: 1,
     activeCompositionId: 1,

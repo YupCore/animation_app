@@ -18,7 +18,8 @@ void main() {
       tiltRadians: 0.5,
       buttons: 5,
       modifiers: 3,
-      inputFlags: enginePointerInputFlagHasOrientationRadians |
+      inputFlags:
+          enginePointerInputFlagHasOrientationRadians |
           enginePointerInputFlagHasTiltRadians,
     );
 

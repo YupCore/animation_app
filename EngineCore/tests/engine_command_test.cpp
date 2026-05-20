@@ -163,8 +163,8 @@ bool EngineCommandFixture::s_context_ready = false;
 TEST_F(EngineCommandFixture, BrushSettingsCommandsUseGlobalBrushState) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -294,8 +294,8 @@ TEST_F(EngineCommandFixture, BrushSettingsCommandsDoNotNeedActiveRasterLayer) {
 TEST_F(EngineCommandFixture, BrushSettingsPersistAcrossDrawingSwitch) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -384,8 +384,8 @@ TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {
     EXPECT_EQ(initial.height, 32);
     EXPECT_EQ(initial.rendered, 0);
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -402,8 +402,8 @@ TEST_F(EngineCommandFixture, RenderFrameIdlesUntilProjectIsCreated) {
 TEST_F(EngineCommandFixture, RenderFrameSeparatesRenderTickFromDirtyState) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -431,16 +431,16 @@ TEST_F(EngineCommandFixture, RenderFrameSeparatesRenderTickFromDirtyState) {
 TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 16u;
     composition_params.duration_frames = 12u;
@@ -486,8 +486,8 @@ TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation)
 TEST_F(EngineCommandFixture, RenderFrameUsesActiveCompositionNotDefaultComposition) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 1u;
@@ -498,8 +498,8 @@ TEST_F(EngineCommandFixture, RenderFrameUsesActiveCompositionNotDefaultCompositi
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 32u;
     composition_params.height = 32u;
     composition_params.duration_frames = 1u;
@@ -561,16 +561,16 @@ TEST_F(EngineCommandFixture, RenderFrameUsesActiveCompositionNotDefaultCompositi
 TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 16u;
     composition_params.duration_frames = 12u;
@@ -651,8 +651,8 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
 TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 12u;
@@ -729,8 +729,8 @@ TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
 TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 12u;
@@ -806,8 +806,8 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
 TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 12u;
@@ -869,8 +869,8 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
 TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 12u;
@@ -932,8 +932,8 @@ TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
 TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 12u;
@@ -997,15 +997,15 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
 TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams detached_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams detached_params =
+        engine_composition_settings_params_defaults_v1();
     detached_params.width = 16u;
     detached_params.height = 16u;
     detached_params.duration_frames = 12u;
@@ -1042,8 +1042,8 @@ TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds)
 TEST_F(EngineCommandFixture, RenameCompositionUpdatesSnapshot) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
@@ -1080,8 +1080,8 @@ TEST_F(EngineCommandFixture, RenameCompositionUpdatesSnapshot) {
 TEST_F(EngineCommandFixture, ProjectSnapshotReturnsRootComposition) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 24u;
     create_params.fps_numerator = 24u;
@@ -1128,15 +1128,15 @@ TEST_F(EngineCommandFixture, ProjectSnapshotReturnsRootComposition) {
 TEST_F(EngineCommandFixture, ProjectSnapshotListsDetachedCompositionAndDefault) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 9u;
     composition_params.duration_frames = 12u;
@@ -1187,15 +1187,15 @@ TEST_F(EngineCommandFixture, ProjectSnapshotListsDetachedCompositionAndDefault) 
 TEST_F(EngineCommandFixture, LoadProjectSnapshotPreservesSavedActiveComposition) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 16u;
     composition_params.duration_frames = 12u;
@@ -1233,16 +1233,16 @@ TEST_F(EngineCommandFixture, LoadProjectSnapshotPreservesSavedActiveComposition)
 TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 16u;
     composition_params.duration_frames = 12u;
@@ -1288,8 +1288,8 @@ TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
 TEST_F(EngineCommandFixture, HiddenActiveRasterLayerIgnoresPointerStroke) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -1365,16 +1365,16 @@ TEST_F(EngineCommandFixture, HiddenActiveRasterLayerIgnoresPointerStroke) {
 TEST_F(EngineCommandFixture, HiddenActiveLayerDoesNotBlockOpeningComposition) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 16u;
     composition_params.duration_frames = 12u;
@@ -1426,8 +1426,8 @@ TEST_F(EngineCommandFixture, HiddenActiveLayerDoesNotBlockOpeningComposition) {
 TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -1457,8 +1457,8 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_NE(raster_layer_id, 0u);
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 16u;
     composition_params.height = 16u;
     composition_params.duration_frames = 12u;
@@ -1593,8 +1593,8 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
 TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -1659,8 +1659,8 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
 TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsClean) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -1761,8 +1761,8 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -1816,8 +1816,8 @@ TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
 TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -1873,11 +1873,11 @@ TEST_F(EngineCommandFixture, ResizeRejectsOversizedPresentationBuffer) {
     EXPECT_NE(engine_last_error(), nullptr);
 }
 
-TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsAndRootComposition) {
+TEST_F(EngineCommandFixture, CompositionSettingsUpdateChangesRootComposition) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 96u;
     create_params.height = 64u;
     create_params.fps_numerator = 24u;
@@ -1885,8 +1885,9 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsAndRootCo
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineProjectCreateParams update_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams update_params =
+        engine_composition_settings_params_defaults_v1();
+    update_params.composition_id = 1u;
     update_params.width = 80u;
     update_params.height = 50u;
     update_params.fps_numerator = 30u;
@@ -1896,23 +1897,9 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsAndRootCo
     update_params.background_rgba[2] = 0.4f;
     update_params.background_rgba[3] = 1.0f;
     ASSERT_EQ(
-        engine_update_project_settings(m_handle, &update_params),
+        engine_update_composition_settings(m_handle, &update_params),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-
-    EngineProjectCreateParams snapshot =
-        engine_project_create_params_defaults_v1();
-    ASSERT_EQ(engine_get_project_settings(m_handle, &snapshot), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    EXPECT_EQ(snapshot.width, 80u);
-    EXPECT_EQ(snapshot.height, 50u);
-    EXPECT_EQ(snapshot.fps_numerator, 30u);
-    EXPECT_EQ(snapshot.fps_denominator, 1u);
-    EXPECT_EQ(snapshot.duration_frames, 20u);
-    EXPECT_FLOAT_EQ(snapshot.background_rgba[0], 0.2f);
-    EXPECT_FLOAT_EQ(snapshot.background_rgba[1], 0.3f);
-    EXPECT_FLOAT_EQ(snapshot.background_rgba[2], 0.4f);
-    EXPECT_FLOAT_EQ(snapshot.background_rgba[3], 1.0f);
 
     EngineProjectSnapshot project_snapshot = engine_project_snapshot_defaults_v1();
     EngineCompositionSummary compositions[1] = {
@@ -1933,76 +1920,19 @@ TEST_F(EngineCommandFixture, ProjectSettingsUpdateStoresProjectDefaultsAndRootCo
     EXPECT_FLOAT_EQ(compositions[0].background_rgba[3], 1.0f);
 }
 
-TEST_F(EngineCommandFixture, ProjectSettingsUpdateMutatesRootButNotDetachedActiveComposition) {
-    create_engine();
-
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
-    create_params.width = 96u;
-    create_params.height = 64u;
-    create_params.duration_frames = 48u;
-    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
-    composition_params.width = 30u;
-    composition_params.height = 20u;
-    composition_params.duration_frames = 10u;
-    std::uint32_t composition_id = 0u;
-    ASSERT_EQ(
-        engine_create_composition(m_handle, &composition_params, &composition_id),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(engine_set_active_composition(m_handle, composition_id), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-
-    EngineProjectCreateParams update_params =
-        engine_project_create_params_defaults_v1();
-    update_params.width = 80u;
-    update_params.height = 50u;
-    update_params.duration_frames = 20u;
-    ASSERT_EQ(
-        engine_update_project_settings(m_handle, &update_params),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-
-    const std::string save_path =
-        m_docs_path + "/project_settings_defaults_only.animapp";
-    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    AnimationAPP::ProjectDocument loaded;
-    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
-
-    EXPECT_EQ(loaded.settings.width, 80u);
-    EXPECT_EQ(loaded.settings.height, 50u);
-    const AnimationAPP::Composition* root =
-        AnimationAPP::find_composition_by_id(loaded, 1u);
-    ASSERT_NE(root, nullptr);
-    EXPECT_EQ(root->width, 80u);
-    EXPECT_EQ(root->height, 50u);
-    EXPECT_EQ(root->duration_frames, 20u);
-    const AnimationAPP::Composition* active =
-        AnimationAPP::find_composition_by_id(loaded, composition_id);
-    ASSERT_NE(active, nullptr);
-    EXPECT_EQ(active->width, 30u);
-    EXPECT_EQ(active->height, 20u);
-    EXPECT_EQ(active->duration_frames, 10u);
-}
-
 TEST_F(EngineCommandFixture, CompositionSettingsUpdateChangesOnlyRequestedComposition) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 96u;
     create_params.height = 64u;
     create_params.duration_frames = 48u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 30u;
     composition_params.height = 20u;
     composition_params.duration_frames = 10u;
@@ -2060,15 +1990,15 @@ TEST_F(EngineCommandFixture, CompositionSettingsUpdateChangesOnlyRequestedCompos
 TEST_F(EngineCommandFixture, CompositionSettingsRejectInvalidBeforeMutatingDocument) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     ASSERT_EQ(
         engine_create_project(m_handle, &create_params),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams composition_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams composition_params =
+        engine_composition_settings_params_defaults_v1();
     composition_params.width = 30u;
     composition_params.height = 20u;
     composition_params.duration_frames = 10u;
@@ -2105,8 +2035,8 @@ TEST_F(EngineCommandFixture, CompositionSettingsRejectInvalidBeforeMutatingDocum
 TEST_F(EngineCommandFixture, CompositionSettingsRejectSizeChangeWithRasterLayers) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     ASSERT_EQ(
         engine_create_project(m_handle, &create_params),
         ENGINE_STATUS_OK)
@@ -2133,8 +2063,8 @@ TEST_F(EngineCommandFixture, CompositionSettingsRejectSizeChangeWithRasterLayers
 TEST_F(EngineCommandFixture, ChildCompositionSettingsInvalidateParentRender) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 1u;
@@ -2145,8 +2075,8 @@ TEST_F(EngineCommandFixture, ChildCompositionSettingsInvalidateParentRender) {
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineCompositionCreateParams child_params =
-        engine_composition_create_params_defaults_v1();
+    EngineCompositionSettingsParams child_params =
+        engine_composition_settings_params_defaults_v1();
     child_params.width = 32u;
     child_params.height = 32u;
     child_params.duration_frames = 1u;
@@ -2201,69 +2131,11 @@ TEST_F(EngineCommandFixture, ChildCompositionSettingsInvalidateParentRender) {
     EXPECT_GT(pixels[center_index + 1u], 200u);
 }
 
-TEST_F(EngineCommandFixture, ProjectResolutionChangeLeavesRasterPayloadSizeUntouched) {
+TEST_F(EngineCommandFixture, CompositionSettingsFpsUpdatePreservesBrushSettings) {
     create_engine();
 
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
-    create_params.width = 96u;
-    create_params.height = 64u;
-    create_params.duration_frames = 12u;
-    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-
-    EngineLayerCreateParams raster_layer_params =
-        engine_layer_create_params_defaults_v1();
-    raster_layer_params.composition_id = 1u;
-    std::uint32_t raster_layer_id = 0u;
-    ASSERT_EQ(
-        engine_create_raster_layer(
-            m_handle,
-            &raster_layer_params,
-            &raster_layer_id),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_NE(raster_layer_id, 0u);
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(m_handle);
-    AnimationAPP::PaintLayerRuntime* runtime =
-        renderer->getActivePaintLayerRuntime();
-    ASSERT_NE(runtime, nullptr);
-    EXPECT_EQ(runtime->getWidth(), 96);
-    EXPECT_EQ(runtime->getHeight(), 64);
-
-    EngineProjectCreateParams update_params =
-        engine_project_create_params_defaults_v1();
-    update_params.width = 80u;
-    update_params.height = 50u;
-    update_params.duration_frames = 12u;
-    ASSERT_EQ(
-        engine_update_project_settings(m_handle, &update_params),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-
-    EngineProjectCreateParams snapshot =
-        engine_project_create_params_defaults_v1();
-    ASSERT_EQ(engine_get_project_settings(m_handle, &snapshot), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    EXPECT_EQ(snapshot.width, 80u);
-    EXPECT_EQ(snapshot.height, 50u);
-
-    runtime = renderer->getActivePaintLayerRuntime();
-    ASSERT_NE(runtime, nullptr);
-    EXPECT_EQ(runtime->getWidth(), 96);
-    EXPECT_EQ(runtime->getHeight(), 64);
-
-    const std::string save_path = m_docs_path + "/project_resolution_change.animapp";
-    EXPECT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-}
-
-TEST_F(EngineCommandFixture, ProjectSettingsSizeUpdatePreservesActivePaintRuntime) {
-    create_engine();
-
-    EngineProjectCreateParams create_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
     create_params.duration_frames = 24u;
@@ -2309,13 +2181,15 @@ TEST_F(EngineCommandFixture, ProjectSettingsSizeUpdatePreservesActivePaintRuntim
     ASSERT_EQ(set_response.statusCode, 0)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineProjectCreateParams update_params =
-        engine_project_create_params_defaults_v1();
-    update_params.width = 1280u;
-    update_params.height = 720u;
+    EngineCompositionSettingsParams update_params =
+        engine_composition_settings_params_defaults_v1();
+    update_params.composition_id = 1u;
+    update_params.width = 32u;
+    update_params.height = 32u;
+    update_params.duration_frames = 24u;
     update_params.fps_numerator = 24u;
     ASSERT_EQ(
-        engine_update_project_settings(m_handle, &update_params),
+        engine_update_composition_settings(m_handle, &update_params),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -2336,15 +2210,21 @@ TEST_F(EngineCommandFixture, ProjectSettingsSizeUpdatePreservesActivePaintRuntim
     EXPECT_EQ(decoded.name, "Runtime Preserve Brush");
 }
 
-TEST_F(EngineCommandFixture, ProjectSettingsUpdateRejectsInvalidDuration) {
+TEST_F(EngineCommandFixture, CompositionSettingsUpdateRejectsInvalidDuration) {
     create_engine();
 
-    EngineProjectCreateParams update_params =
-        engine_project_create_params_defaults_v1();
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams update_params =
+        engine_composition_settings_params_defaults_v1();
+    update_params.composition_id = 1u;
     update_params.duration_frames = 0u;
 
     EXPECT_EQ(
-        engine_update_project_settings(m_handle, &update_params),
+        engine_update_composition_settings(m_handle, &update_params),
         ENGINE_STATUS_INVALID_ARGUMENT);
     ASSERT_NE(engine_last_error(), nullptr);
     EXPECT_NE(

@@ -1,7 +1,7 @@
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -20,8 +20,12 @@ class ProjectStartupController extends _$ProjectStartupController {
   }
 
   void openSettingsWindow() {
+    final engineState = ref.read(engineServiceProvider);
+    if (!engineState.initialized || !engineState.projectReady) {
+      return;
+    }
     state = state.copyWith(
-      activeWindow: () => ProjectWindowKind.settings,
+      activeWindow: () => ProjectWindowKind.compositionSettings,
       errorMessage: () => null,
     );
   }
@@ -52,7 +56,7 @@ class ProjectStartupController extends _$ProjectStartupController {
   }
 
   Future<void> createProject(
-    EngineProjectSettings settings, {
+    EngineCompositionSettings settings, {
     String projectName = '',
   }) async {
     if (state.busy) {
@@ -75,7 +79,7 @@ class ProjectStartupController extends _$ProjectStartupController {
   }
 
   Future<void> createComposition(
-    EngineProjectSettings settings, {
+    EngineCompositionSettings settings, {
     String compositionName = '',
   }) async {
     if (state.busy) {
@@ -97,7 +101,9 @@ class ProjectStartupController extends _$ProjectStartupController {
     }
   }
 
-  Future<void> updateProjectSettings(EngineProjectSettings settings) async {
+  Future<void> updateDefaultCompositionSettings(
+    EngineCompositionSettings settings,
+  ) async {
     if (state.busy) {
       return;
     }
@@ -105,7 +111,7 @@ class ProjectStartupController extends _$ProjectStartupController {
     try {
       await ref
           .read(editorProjectSessionControllerProvider)
-          .updateProjectSettings(settings);
+          .updateDefaultCompositionSettings(settings);
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,

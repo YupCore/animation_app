@@ -2,7 +2,7 @@ import 'package:animation_app/app.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter/widgets.dart';
@@ -299,7 +299,7 @@ class EngineUpdateCompositionSettingsCall {
   });
 
   final int compositionId;
-  final EngineProjectSettings settings;
+  final EngineCompositionSettings settings;
 }
 
 Future<void> pumpAnimationApp(
@@ -456,9 +456,6 @@ class _HarnessEngineService extends EngineService {
   EngineState build() => EngineState(
     initialized: initialized,
     textureId: initialized ? 1 : -1,
-    projectSettings: projectReady
-        ? const EngineProjectSettings.defaults()
-        : null,
     projectSnapshot: projectReady
         ? projectSnapshotOverride ?? defaultHarnessProjectSnapshot()
         : null,
@@ -575,16 +572,12 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<int> createComposition({
-    required int width,
-    required int height,
-    required int durationFrames,
-  }) async {
+  Future<int> createComposition(EngineCompositionSettings settings) async {
     createCompositionCalls?.add(
       EngineCreateCompositionCall(
-        width: width,
-        height: height,
-        durationFrames: durationFrames,
+        width: settings.width,
+        height: settings.height,
+        durationFrames: settings.durationFrames,
       ),
     );
     final snapshot = state.projectSnapshot;
@@ -604,15 +597,15 @@ class _HarnessEngineService extends EngineService {
           EngineCompositionSnapshot(
             id: nextId,
             name: 'Composition $nextId',
-            width: width,
-            height: height,
-            fpsNumerator: 60,
-            fpsDenominator: 1,
-            durationFrames: durationFrames,
-            backgroundR: 1.0,
-            backgroundG: 1.0,
-            backgroundB: 1.0,
-            backgroundA: 1.0,
+            width: settings.width,
+            height: settings.height,
+            fpsNumerator: settings.fpsNumerator,
+            fpsDenominator: settings.fpsDenominator,
+            durationFrames: settings.durationFrames,
+            backgroundR: settings.backgroundR,
+            backgroundG: settings.backgroundG,
+            backgroundB: settings.backgroundB,
+            backgroundA: settings.backgroundA,
           ),
         ],
       ),
@@ -623,7 +616,7 @@ class _HarnessEngineService extends EngineService {
   @override
   Future<void> updateCompositionSettings({
     required int compositionId,
-    required EngineProjectSettings settings,
+    required EngineCompositionSettings settings,
   }) async {
     updateCompositionSettingsCalls?.add(
       EngineUpdateCompositionSettingsCall(
@@ -1185,7 +1178,7 @@ EngineProjectSnapshot _copyProjectSnapshot(
 EngineCompositionSnapshot _copyComposition(
   EngineCompositionSnapshot composition, {
   String? name,
-  EngineProjectSettings? settings,
+  EngineCompositionSettings? settings,
 }) {
   return EngineCompositionSnapshot(
     id: composition.id,

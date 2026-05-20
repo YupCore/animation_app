@@ -9,7 +9,7 @@ import 'bridge_transport_metrics.dart';
 import 'engine_input.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_project_snapshot.dart';
-import 'engine_project_settings.dart';
+import 'engine_composition_settings.dart';
 import 'engine_timeline_snapshot.dart';
 
 part 'engine_service.g.dart';
@@ -62,14 +62,12 @@ class EngineState {
   final bool initialized;
   final int textureId;
   final String? currentFilePath;
-  final EngineProjectSettings? projectSettings;
   final EngineProjectSnapshot? projectSnapshot;
 
   const EngineState({
     required this.initialized,
     required this.textureId,
     this.currentFilePath,
-    this.projectSettings,
     this.projectSnapshot,
   });
 
@@ -77,16 +75,15 @@ class EngineState {
     : initialized = false,
       textureId = -1,
       currentFilePath = null,
-      projectSettings = null,
       projectSnapshot = null;
 
-  bool get projectReady => projectSettings != null;
+  bool get projectReady =>
+      projectSnapshot != null && projectSnapshot!.compositions.isNotEmpty;
 
   EngineState copyWith({
     bool? initialized,
     int? textureId,
     String? Function()? currentFilePath,
-    EngineProjectSettings? Function()? projectSettings,
     EngineProjectSnapshot? Function()? projectSnapshot,
   }) => EngineState(
     initialized: initialized ?? this.initialized,
@@ -94,9 +91,6 @@ class EngineState {
     currentFilePath: currentFilePath != null
         ? currentFilePath()
         : this.currentFilePath,
-    projectSettings: projectSettings != null
-        ? projectSettings()
-        : this.projectSettings,
     projectSnapshot: projectSnapshot != null
         ? projectSnapshot()
         : this.projectSnapshot,
@@ -130,7 +124,9 @@ class EngineService extends _$EngineService {
     Map<String, Object?>? payload,
   ]) async {
     final result = await _lifecycle.invokeMethod<Object>(operation, payload);
-    final status = EngineProjectSettings.statusCodeFromLifecycleResult(result);
+    final status = EngineCompositionSettings.statusCodeFromLifecycleResult(
+      result,
+    );
     _throwIfEngineStatusFailed(operation, status);
     return result;
   }
@@ -215,40 +211,24 @@ class EngineService extends _$EngineService {
   Future<void> load(String path) async {
     if (!state.initialized) return;
     final result = await _invokeLifecycleResult('load', {'path': path});
-    final settings = EngineProjectSettings.tryReadFromLifecycleResult(result);
     final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
     state = state.copyWith(
       currentFilePath: () => path,
-      projectSettings: settings == null ? null : () => settings,
       projectSnapshot: snapshot == null ? null : () => snapshot,
     );
   }
 
-  Future<void> createProject(EngineProjectSettings settings) async {
+  Future<void> createProject(EngineCompositionSettings settings) async {
     _requireInitialized();
     final result = await _invokeLifecycleResult(
       'createProject',
       settings.toMethodChannelPayload(),
     );
-    final returnedSettings =
-        EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
     final snapshot = EngineProjectSnapshot.tryReadFromLifecycleResult(result);
     state = state.copyWith(
       currentFilePath: () => null,
-      projectSettings: () => returnedSettings,
       projectSnapshot: snapshot == null ? null : () => snapshot,
     );
-  }
-
-  Future<void> updateProjectSettings(EngineProjectSettings settings) async {
-    _requireProjectReady();
-    final result = await _invokeLifecycleResult(
-      'updateProjectSettings',
-      settings.toMethodChannelPayload(),
-    );
-    final returnedSettings =
-        EngineProjectSettings.tryReadFromLifecycleResult(result) ?? settings;
-    state = state.copyWith(projectSettings: () => returnedSettings);
   }
 
   Future<EngineProjectSnapshot> getProjectSnapshot() async {
@@ -259,17 +239,12 @@ class EngineService extends _$EngineService {
     return snapshot;
   }
 
-  Future<int> createComposition({
-    required int width,
-    required int height,
-    required int durationFrames,
-  }) async {
+  Future<int> createComposition(EngineCompositionSettings settings) async {
     _requireProjectReady();
-    final result = await _invokeLifecycleResult('createComposition', {
-      'width': width,
-      'height': height,
-      'durationFrames': durationFrames,
-    });
+    final result = await _invokeLifecycleResult(
+      'createComposition',
+      settings.toMethodChannelPayload(),
+    );
     _applyProjectSnapshotFromResult(result);
     return _readRequiredResponseId(
       result,
@@ -280,7 +255,7 @@ class EngineService extends _$EngineService {
 
   Future<void> updateCompositionSettings({
     required int compositionId,
-    required EngineProjectSettings settings,
+    required EngineCompositionSettings settings,
   }) async {
     _requireProjectReady();
     final payload = settings.toMethodChannelPayload()

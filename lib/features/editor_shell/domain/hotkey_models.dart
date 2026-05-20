@@ -7,7 +7,7 @@ enum HotkeyCommandId {
   saveProject,
   saveProjectAs,
   newComposition,
-  projectSettings,
+  compositionSettings,
   newPaintLayer,
   timelineTogglePlayback,
   selectToolSelection,
@@ -157,7 +157,7 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     shift: true,
   ),
   HotkeyCommandId.newComposition: HotkeyBinding(key: 'N', ctrl: true),
-  HotkeyCommandId.projectSettings: HotkeyBinding(
+  HotkeyCommandId.compositionSettings: HotkeyBinding(
     key: 'K',
     ctrl: true,
     alt: true,
@@ -251,7 +251,7 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'saveProject': HotkeyCommandId.saveProject,
   'saveProjectAs': HotkeyCommandId.saveProjectAs,
   'newComposition': HotkeyCommandId.newComposition,
-  'projectSettings': HotkeyCommandId.projectSettings,
+  'compositionSettings': HotkeyCommandId.compositionSettings,
   'newPaintLayer': HotkeyCommandId.newPaintLayer,
   'timelineTogglePlayback': HotkeyCommandId.timelineTogglePlayback,
   'selectToolSelection': HotkeyCommandId.selectToolSelection,

@@ -1,4 +1,4 @@
-enum ProjectWindowKind { create, createComposition, settings }
+enum ProjectWindowKind { create, createComposition, compositionSettings }
 
 class ProjectStartupState {
   const ProjectStartupState({

@@ -1,9 +1,9 @@
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
-import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
+import 'package:animation_app/features/editor_shell/presentation/composition_settings_form.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/ui/floating_editor_window.dart';
 import 'package:flutter/material.dart' as m;
@@ -11,7 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' show ColorScheme;
 
-const _defaultCreateSettings = EngineProjectSettings(
+const _defaultCreateSettings = EngineCompositionSettings(
   width: 1920,
   height: 1080,
   fpsNumerator: 60,
@@ -41,13 +41,11 @@ class ProjectWindowHost extends ConsumerWidget {
     final projectReady = ref.watch(
       engineServiceProvider.select((state) => state.projectReady),
     );
-    final currentSettings = ref.watch(
-      engineServiceProvider.select((state) => state.projectSettings),
-    );
     final projectSnapshot = ref.watch(
       engineServiceProvider.select((state) => state.projectSnapshot),
     );
-    if (activeWindow == ProjectWindowKind.settings && currentSettings == null) {
+    if (activeWindow == ProjectWindowKind.compositionSettings &&
+        (projectSnapshot == null || projectSnapshot.compositions.isEmpty)) {
       return const SizedBox.shrink();
     }
     if (activeWindow == ProjectWindowKind.createComposition &&
@@ -61,9 +59,8 @@ class ProjectWindowHost extends ConsumerWidget {
       ProjectWindowKind.createComposition => transparentCompositionSettingsFrom(
         sourceCompositionForNewComposition(projectSnapshot!),
       ),
-      ProjectWindowKind.settings => _settingsForDefaultComposition(
-        projectSnapshot,
-        fallback: currentSettings!,
+      ProjectWindowKind.compositionSettings => _settingsForDefaultComposition(
+        projectSnapshot!,
       ),
     };
 
@@ -73,7 +70,7 @@ class ProjectWindowHost extends ConsumerWidget {
         title: switch (activeWindow) {
           ProjectWindowKind.create => 'New Project',
           ProjectWindowKind.createComposition => 'New Composition',
-          ProjectWindowKind.settings => 'Project Settings',
+          ProjectWindowKind.compositionSettings => 'Composition Settings',
         },
         titleIcon: Builder(
           builder: (context) => m.Icon(
@@ -93,7 +90,7 @@ class ProjectWindowHost extends ConsumerWidget {
               .read(projectStartupControllerProvider.notifier)
               .closeProjectWindow();
         },
-        child: ProjectSettingsForm(
+        child: CompositionSettingsForm(
           initialSettings: initialSettings,
           showProjectName:
               activeWindow == ProjectWindowKind.create ||
@@ -101,7 +98,7 @@ class ProjectWindowHost extends ConsumerWidget {
           submitLabel: switch (activeWindow) {
             ProjectWindowKind.create => 'Create Project',
             ProjectWindowKind.createComposition => 'Create Composition',
-            ProjectWindowKind.settings => 'Apply Settings',
+            ProjectWindowKind.compositionSettings => 'Apply Settings',
           },
           showPresets: true,
           busy: startupState.busy,
@@ -130,8 +127,8 @@ class ProjectWindowHost extends ConsumerWidget {
                     settings,
                     compositionName: projectName,
                   );
-                case ProjectWindowKind.settings:
-                  await controller.updateProjectSettings(settings);
+                case ProjectWindowKind.compositionSettings:
+                  await controller.updateDefaultCompositionSettings(settings);
               }
             } catch (_) {
               // Controller owns the visible error state.
@@ -143,17 +140,13 @@ class ProjectWindowHost extends ConsumerWidget {
   }
 }
 
-EngineProjectSettings _settingsForDefaultComposition(
-  EngineProjectSnapshot? snapshot, {
-  required EngineProjectSettings fallback,
-}) {
-  if (snapshot == null) {
-    return fallback;
-  }
+EngineCompositionSettings _settingsForDefaultComposition(
+  EngineProjectSnapshot snapshot,
+) {
   for (final composition in snapshot.compositions) {
     if (composition.id == snapshot.defaultCompositionId) {
       return compositionSettingsFromSnapshot(composition);
     }
   }
-  return fallback;
+  return compositionSettingsFromSnapshot(snapshot.compositions.first);
 }

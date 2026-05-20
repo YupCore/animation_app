@@ -600,7 +600,7 @@ namespace AnimationAPP
         return preview.visible;
     }
 
-    bool Renderer::createProject(const ProjectSettings& settings)
+    bool Renderer::createProject(const CompositionCreateParams& settings)
     {
         if (settings.width == 0u ||
             settings.height == 0u ||
@@ -646,11 +646,6 @@ namespace AnimationAPP
         m_hasActiveProject = true;
         m_frameCache.invalidateAll();
         return true;
-    }
-
-    const ProjectSettings& Renderer::projectSettings() const
-    {
-        return m_projectDocument.settings;
     }
 
     bool Renderer::getProjectSnapshot(
@@ -902,60 +897,6 @@ namespace AnimationAPP
             }
             ++raster_index;
         }
-        return true;
-    }
-
-    bool Renderer::updateProjectSettings(const ProjectSettings& settings)
-    {
-        if (!m_hasActiveProject) {
-            return false;
-        }
-        if (settings.width == 0u ||
-            settings.height == 0u ||
-            settings.fps_num == 0u ||
-            settings.fps_den == 0u ||
-            settings.duration_frames == 0u) {
-            return false;
-        }
-
-        const std::uint32_t default_composition_id =
-            m_projectDocument.default_composition_id;
-        const Composition* default_composition =
-            find_composition_by_id(m_projectDocument, default_composition_id);
-        if (!default_composition) {
-            return false;
-        }
-
-        const bool project_settings_unchanged =
-            m_projectDocument.settings.width == settings.width &&
-            m_projectDocument.settings.height == settings.height &&
-            m_projectDocument.settings.fps_num == settings.fps_num &&
-            m_projectDocument.settings.fps_den == settings.fps_den &&
-            m_projectDocument.settings.duration_frames == settings.duration_frames &&
-            m_projectDocument.settings.bg_rgba == settings.bg_rgba;
-        const bool default_composition_unchanged =
-            default_composition->width == settings.width &&
-            default_composition->height == settings.height &&
-            default_composition->fps_num == settings.fps_num &&
-            default_composition->fps_den == settings.fps_den &&
-            default_composition->duration_frames == settings.duration_frames &&
-            default_composition->bg_rgba == settings.bg_rgba;
-        if (project_settings_unchanged && default_composition_unchanged) {
-            return true;
-        }
-
-        CompositionCreateParams composition_settings;
-        composition_settings.width = settings.width;
-        composition_settings.height = settings.height;
-        composition_settings.fps_num = settings.fps_num;
-        composition_settings.fps_den = settings.fps_den;
-        composition_settings.duration_frames = settings.duration_frames;
-        composition_settings.bg_rgba = settings.bg_rgba;
-        if (!updateCompositionSettings(default_composition_id, composition_settings)) {
-            return false;
-        }
-
-        m_projectDocument.settings = settings;
         return true;
     }
 
@@ -2346,15 +2287,6 @@ namespace AnimationAPP
     {
         m_projectDocument = make_default_project_document();
 
-        const ProjectSettings& settings = m_projectDocument.settings;
-        if (settings.width == 0u ||
-            settings.height == 0u ||
-            settings.fps_num == 0u ||
-            settings.fps_den == 0u ||
-            settings.duration_frames == 0u) {
-            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - invalid project settings");
-            return false;
-        }
         if (m_projectDocument.compositions.empty()) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - missing compositions");
             return false;
@@ -2368,11 +2300,6 @@ namespace AnimationAPP
         }
         if (active_composition->width == 0u || active_composition->height == 0u) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active composition has invalid size");
-            return false;
-        }
-        if (active_composition->width != settings.width ||
-            active_composition->height != settings.height) {
-            ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - composition size must match project settings");
             return false;
         }
         if (active_composition->duration_frames == 0u) {

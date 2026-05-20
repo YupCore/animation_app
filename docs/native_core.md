@@ -13,10 +13,10 @@ Native code should not rot into AI-generated ceremony. A creative engine needs s
 - `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes binary input batches, translates ABI calls, and calls native systems.
 - `Renderer` owns the current `ProjectDocument`, raster runtime table, paint edit session, frame cache, composition renderer, present pass, and final offscreen presentation FBO.
 - `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
-- Project state is represented by `ProjectDocument`, `ProjectSettings`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs.
+- Project state is represented by `ProjectDocument`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs. Width, height, fps, duration, and background are composition fields only; do not add duplicate project-level format state.
 - Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
 - Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ReadbackBuffer`, and direct GL resource wrappers.
-- Current bridge-visible project commands include create/update settings, save/load, binary brush settings/preset commands, and versioned binary pointer input batches. The C ABI also has `engine_import_image`, but the current Flutter method channel does not expose an import-image method yet.
+- Current bridge-visible project commands include project creation from composition settings, composition settings updates, save/load, binary brush settings/preset commands, and versioned binary pointer input batches. The C ABI also has `engine_import_image`, but the current Flutter method channel does not expose an import-image method yet.
 - `EngineCore/tests` has core tests and Windows GL integration tests.
 - ImGui is still vendored, built, and may be used by `Renderer` for debug overlays and in-viewport tooling. It is not the production editor UI.
 

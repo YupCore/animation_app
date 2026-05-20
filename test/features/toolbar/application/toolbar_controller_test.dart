@@ -10,9 +10,14 @@ void main() {
     test('selectTool updates selected tool', () {
       final container = ProviderContainer.test();
 
-      container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);
+      container
+          .read(toolbarControllerProvider.notifier)
+          .selectTool(ToolId.brush);
 
-      expect(container.read(toolbarControllerProvider).selectedTool, ToolId.brush);
+      expect(
+        container.read(toolbarControllerProvider).selectedTool,
+        ToolId.brush,
+      );
     });
 
     test('swapPrimarySecondary swaps colors', () {

@@ -4,7 +4,6 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1131,9 +1130,6 @@ class _TimelineEngineService extends EngineService {
   EngineState build() => EngineState(
     initialized: initialized,
     textureId: initialized ? 1 : -1,
-    projectSettings: projectReady
-        ? const EngineProjectSettings.defaults()
-        : null,
     projectSnapshot: projectReady
         ? projectSnapshot ?? _twoCompositionSnapshot()
         : null,

@@ -137,7 +137,7 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     params.log_callback = nullptr;
     ASSERT_TRUE(renderer.initEngine(&params));
 
-    AnimationAPP::ProjectSettings settings{};
+    AnimationAPP::CompositionCreateParams settings{};
     settings.width = 8u;
     settings.height = 8u;
     settings.fps_num = 24u;
@@ -212,7 +212,7 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     params.log_callback = nullptr;
     ASSERT_TRUE(renderer.initEngine(&params));
 
-    AnimationAPP::ProjectSettings settings{};
+    AnimationAPP::CompositionCreateParams settings{};
     settings.width = 8u;
     settings.height = 8u;
     settings.fps_num = 24u;
@@ -279,7 +279,7 @@ TEST_F(WglRendererFixture, EngineImportImageReportsExplicitFailureStatus) {
     params.log_callback = nullptr;
     ASSERT_TRUE(renderer.initEngine(&params));
 
-    AnimationAPP::ProjectSettings settings{};
+    AnimationAPP::CompositionCreateParams settings{};
     settings.width = 8u;
     settings.height = 8u;
     settings.fps_num = 24u;

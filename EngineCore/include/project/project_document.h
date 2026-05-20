@@ -1,7 +1,6 @@
 #pragma once
 
 #include "project/composition.h"
-#include "project/project_settings.h"
 
 #include <array>
 #include <cstdint>
@@ -17,15 +16,13 @@ namespace AnimationAPP {
 struct ProjectDocument {
   friend zpp::serializer::access;
 
-  ProjectSettings settings;
   std::vector<Composition> compositions;
   std::uint32_t default_composition_id = 0u;
   std::uint32_t active_composition_id = 0u;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
-    archive(self.settings,
-            self.compositions,
+    archive(self.compositions,
             self.default_composition_id,
             self.active_composition_id);
   }
@@ -40,7 +37,7 @@ struct CompositionCreateParams {
   std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-ProjectDocument make_project_document(const ProjectSettings& settings);
+ProjectDocument make_project_document(const CompositionCreateParams& params);
 ProjectDocument make_default_project_document();
 Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id);
 const Composition* find_composition_by_id(

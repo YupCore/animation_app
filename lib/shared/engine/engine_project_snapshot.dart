@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-import 'engine_project_settings.dart';
+import 'engine_composition_settings.dart';
 
 class EngineCompositionSnapshot {
   const EngineCompositionSnapshot({
@@ -32,7 +32,7 @@ class EngineCompositionSnapshot {
   factory EngineCompositionSnapshot.fromMethodChannelMap(
     Map<dynamic, dynamic> map,
   ) {
-    final settings = EngineProjectSettings.fromMethodChannelMap(map);
+    final settings = EngineCompositionSettings.fromMethodChannelMap(map);
     final id = map['id'];
     final name = map['name'];
     if (id is! int || id <= 0) {

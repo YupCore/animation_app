@@ -159,4 +159,3 @@ class _GlowIconButton extends StatelessWidget {
     );
   }
 }
-

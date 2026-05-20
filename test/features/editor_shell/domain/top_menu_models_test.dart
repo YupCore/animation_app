@@ -61,7 +61,7 @@ void main() {
     expect(actionStates[TopMenuActionId.openProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
-    expect(actionStates[TopMenuActionId.projectSettings], isFalse);
+    expect(actionStates[TopMenuActionId.compositionSettings], isFalse);
     expect(actionStates[TopMenuActionId.newComposition], isFalse);
     expect(actionStates[TopMenuActionId.newLayer], isFalse);
     expect(actionStates[TopMenuActionId.toggleToolsPanel], isTrue);
@@ -95,7 +95,7 @@ void main() {
     expect(actionStates[TopMenuActionId.openProject], isTrue);
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
-    expect(actionStates[TopMenuActionId.projectSettings], isFalse);
+    expect(actionStates[TopMenuActionId.compositionSettings], isFalse);
     expect(actionStates[TopMenuActionId.newComposition], isFalse);
     expect(actionStates[TopMenuActionId.newLayer], isFalse);
   });

@@ -62,7 +62,7 @@ class TopMenuController {
         await _saveWithDialog();
       case TopMenuActionId.saveProjectAs:
         await _saveAsWithDialog();
-      case TopMenuActionId.projectSettings:
+      case TopMenuActionId.compositionSettings:
         _ref
             .read(projectStartupControllerProvider.notifier)
             .openSettingsWindow();

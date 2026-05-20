@@ -1,7 +1,7 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,7 +18,7 @@ class EditorProjectSessionController {
   EngineService get _engine => _ref.read(engineServiceProvider.notifier);
 
   Future<void> createProject(
-    EngineProjectSettings settings, {
+    EngineCompositionSettings settings, {
     String projectName = '',
   }) async {
     await _engine.createProject(settings);
@@ -59,22 +59,14 @@ class EditorProjectSessionController {
   }
 
   Future<int?> createComposition(
-    EngineProjectSettings settings, {
+    EngineCompositionSettings settings, {
     String compositionName = '',
   }) async {
     final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
     if (snapshot == null || snapshot.compositions.isEmpty) {
       return null;
     }
-    var compositionId = await _engine.createComposition(
-      width: settings.width,
-      height: settings.height,
-      durationFrames: settings.durationFrames,
-    );
-    await _engine.updateCompositionSettings(
-      compositionId: compositionId,
-      settings: settings,
-    );
+    var compositionId = await _engine.createComposition(settings);
     final trimmedName = compositionName.trim();
     if (trimmedName.isNotEmpty) {
       await _engine.renameComposition(
@@ -93,7 +85,7 @@ class EditorProjectSessionController {
 
   Future<void> updateCompositionSettings({
     required int compositionId,
-    required EngineProjectSettings settings,
+    required EngineCompositionSettings settings,
   }) async {
     final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
     if (!_hasComposition(snapshot, compositionId)) {
@@ -109,10 +101,17 @@ class EditorProjectSessionController {
     }
   }
 
-  Future<void> updateProjectSettings(EngineProjectSettings settings) async {
-    await _engine.updateProjectSettings(settings);
-    final snapshot = await _engine.getProjectSnapshot();
-    await applyProjectSnapshot(snapshot);
+  Future<void> updateDefaultCompositionSettings(
+    EngineCompositionSettings settings,
+  ) async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (snapshot == null || snapshot.compositions.isEmpty) {
+      return;
+    }
+    await updateCompositionSettings(
+      compositionId: snapshot.defaultCompositionId,
+      settings: settings,
+    );
   }
 
   Future<void> renameComposition({
@@ -201,10 +200,10 @@ EngineCompositionSnapshot sourceCompositionForNewComposition(
   return snapshot.compositions.first;
 }
 
-EngineProjectSettings compositionSettingsFromSnapshot(
+EngineCompositionSettings compositionSettingsFromSnapshot(
   EngineCompositionSnapshot composition,
 ) {
-  return EngineProjectSettings(
+  return EngineCompositionSettings(
     width: composition.width,
     height: composition.height,
     fpsNumerator: composition.fpsNumerator,
@@ -217,10 +216,10 @@ EngineProjectSettings compositionSettingsFromSnapshot(
   );
 }
 
-EngineProjectSettings transparentCompositionSettingsFrom(
+EngineCompositionSettings transparentCompositionSettingsFrom(
   EngineCompositionSnapshot composition,
 ) {
-  return EngineProjectSettings(
+  return EngineCompositionSettings(
     width: composition.width,
     height: composition.height,
     fpsNumerator: composition.fpsNumerator,

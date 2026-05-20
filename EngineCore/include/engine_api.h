@@ -109,9 +109,7 @@ typedef struct {
     void  (*log_callback)(int level, const char* msg);
 } EngineInitParams;
 
-#define ENGINE_PROJECT_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS (1u << 0)
-#define ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1 1u
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
@@ -154,33 +152,6 @@ typedef enum {
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
-    uint32_t width;
-    uint32_t height;
-    uint32_t fps_numerator;
-    uint32_t fps_denominator;
-    uint32_t duration_frames;
-    float background_rgba[4];
-} EngineProjectCreateParams;
-
-static inline EngineProjectCreateParams engine_project_create_params_defaults_v1(void) {
-    EngineProjectCreateParams params = {0};
-    params.struct_size = (uint32_t)sizeof(EngineProjectCreateParams);
-    params.version = ENGINE_PROJECT_CREATE_PARAMS_VERSION_1;
-    params.width = 1920u;
-    params.height = 1080u;
-    params.fps_numerator = 60u;
-    params.fps_denominator = 1u;
-    params.duration_frames = 600u;
-    params.background_rgba[0] = 1.0f;
-    params.background_rgba[1] = 1.0f;
-    params.background_rgba[2] = 1.0f;
-    params.background_rgba[3] = 1.0f;
-    return params;
-}
-
-typedef struct {
-    uint32_t struct_size;
-    uint32_t version;
     uint32_t composition_id;
     uint32_t width;
     uint32_t height;
@@ -207,30 +178,6 @@ static inline EngineCompositionSettingsParams engine_composition_settings_params
     params.background_rgba[1] = 1.0f;
     params.background_rgba[2] = 1.0f;
     params.background_rgba[3] = 1.0f;
-    params.reserved0 = 0u;
-    params.reserved1 = 0u;
-    params.reserved2 = 0u;
-    return params;
-}
-
-typedef struct {
-    uint32_t struct_size;
-    uint32_t version;
-    uint32_t width;
-    uint32_t height;
-    uint32_t duration_frames;
-    uint32_t reserved0;
-    uint64_t reserved1;
-    uint64_t reserved2;
-} EngineCompositionCreateParams;
-
-static inline EngineCompositionCreateParams engine_composition_create_params_defaults_v1(void) {
-    EngineCompositionCreateParams params = {0};
-    params.struct_size = (uint32_t)sizeof(EngineCompositionCreateParams);
-    params.version = ENGINE_COMPOSITION_CREATE_PARAMS_VERSION_1;
-    params.width = 1920u;
-    params.height = 1080u;
-    params.duration_frames = 600u;
     params.reserved0 = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
@@ -729,14 +676,12 @@ void         engine_post_key(void* handle, const EngineKeyEvent* event);
 
 EngineStatus engine_save(void* handle, const char* path);
 EngineStatus engine_load(void* handle, const char* path);
-EngineStatus engine_create_project(void* handle, const EngineProjectCreateParams* params);
-EngineStatus engine_get_project_settings(void* handle, EngineProjectCreateParams* out_params);
+EngineStatus engine_create_project(void* handle, const EngineCompositionSettingsParams* params);
 EngineStatus engine_get_project_snapshot(void* handle, EngineProjectSnapshot* out_snapshot, EngineCompositionSummary* out_compositions, uint32_t composition_capacity);
-EngineStatus engine_update_project_settings(void* handle, const EngineProjectCreateParams* params);
 EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
 EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);
-EngineStatus engine_create_composition(void* handle, const EngineCompositionCreateParams* params, uint32_t* out_composition_id);
+EngineStatus engine_create_composition(void* handle, const EngineCompositionSettingsParams* params, uint32_t* out_composition_id);
 EngineStatus engine_update_composition_settings(void* handle, const EngineCompositionSettingsParams* params);
 EngineStatus engine_rename_composition(void* handle, uint32_t composition_id, const char* name);
 EngineStatus engine_delete_composition(void* handle, uint32_t composition_id);

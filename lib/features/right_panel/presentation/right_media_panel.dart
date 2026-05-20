@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
-import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
+import 'package:animation_app/features/editor_shell/presentation/composition_settings_form.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -426,7 +426,7 @@ class _CompositionSettingsPopoverState
             ),
           ],
         ),
-        child: ProjectSettingsForm(
+        child: CompositionSettingsForm(
           initialSettings: compositionSettingsFromSnapshot(widget.composition),
           submitLabel: 'Apply Settings',
           cancelLabel: 'Close',

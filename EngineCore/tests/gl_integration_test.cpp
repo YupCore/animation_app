@@ -3048,12 +3048,12 @@ TEST_F(WglOpenGLFixture, CompositionLayerRendersChildPixels) {
     constexpr int kSize = 8;
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
-    document.settings.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     AnimationAPP::Composition* root = AnimationAPP::find_default_composition(document);
     ASSERT_NE(root, nullptr);
     const std::uint32_t root_id = root->id;
     root->width = kSize;
     root->height = kSize;
+    root->bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
 
@@ -3112,12 +3112,12 @@ TEST_F(WglOpenGLFixture, NestedCompositionLayerRendersGrandchildPixels) {
     constexpr int kSize = 8;
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
-    document.settings.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     AnimationAPP::Composition* root = AnimationAPP::find_default_composition(document);
     ASSERT_NE(root, nullptr);
     const std::uint32_t root_id = root->id;
     root->width = kSize;
     root->height = kSize;
+    root->bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
 
@@ -3187,12 +3187,12 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     constexpr int kRootHeight = 8;
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
-    document.settings.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     AnimationAPP::Composition* root = AnimationAPP::find_default_composition(document);
     ASSERT_NE(root, nullptr);
     const std::uint32_t root_id = root->id;
     root->width = kRootWidth;
     root->height = kRootHeight;
+    root->bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
 
@@ -3276,12 +3276,12 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     constexpr int kSize = 8;
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
-    document.settings.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     AnimationAPP::Composition* root = AnimationAPP::find_default_composition(document);
     ASSERT_NE(root, nullptr);
     const std::uint32_t root_id = root->id;
     root->width = kSize;
     root->height = kSize;
+    root->bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
     root->duration_frames = 1u;
     root->onion_skin.enabled = false;
 
@@ -4136,15 +4136,13 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     ASSERT_LT(sourceBottomDark, sourceTopDark / 4);
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
-    document.settings.width = kSize;
-    document.settings.height = kSize;
-    document.settings.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
         document,
         document.active_composition_id);
     ASSERT_NE(composition, nullptr);
     composition->width = kSize;
     composition->height = kSize;
+    composition->bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
     ASSERT_NE(AnimationAPP::create_raster_layer(
         document,
         composition->id,
@@ -4608,25 +4606,23 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
 
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
-    source_document.settings.width = static_cast<std::uint32_t>(kWidth);
-    source_document.settings.height = static_cast<std::uint32_t>(kHeight);
-    source_document.settings.fps_num = 24u;
-    source_document.settings.fps_den = 1u;
-    source_document.settings.duration_frames = 120u;
-    source_document.settings.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
 
     AnimationAPP::Composition* source_composition =
         AnimationAPP::find_composition_by_id(
             source_document,
             source_document.active_composition_id);
     ASSERT_NE(source_composition, nullptr);
+    source_composition->width = static_cast<std::uint32_t>(kWidth);
+    source_composition->height = static_cast<std::uint32_t>(kHeight);
+    source_composition->fps_num = 24u;
+    source_composition->fps_den = 1u;
+    source_composition->duration_frames = 120u;
+    source_composition->bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
     ASSERT_NE(AnimationAPP::create_raster_layer(
                   source_document,
                   source_composition->id,
                   AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
-    source_composition->width = static_cast<std::uint32_t>(kWidth);
-    source_composition->height = static_cast<std::uint32_t>(kHeight);
     ASSERT_EQ(source_composition->layers.size(), 1u);
     ASSERT_EQ(source_composition->raster_layers.size(), 1u);
     source_composition->raster_layers[0].width = static_cast<std::uint32_t>(kWidth);
@@ -4745,14 +4741,14 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
         sink_io,
         project_path.string().c_str()));
 
-    EXPECT_EQ(loaded_document.settings.width, static_cast<std::uint32_t>(kWidth));
-    EXPECT_EQ(loaded_document.settings.height, static_cast<std::uint32_t>(kHeight));
     ASSERT_EQ(loaded_payloads.size(), 1u);
     const AnimationAPP::Composition* loaded_composition =
         AnimationAPP::find_composition_by_id(
             loaded_document,
             loaded_document.active_composition_id);
     ASSERT_NE(loaded_composition, nullptr);
+    EXPECT_EQ(loaded_composition->width, static_cast<std::uint32_t>(kWidth));
+    EXPECT_EQ(loaded_composition->height, static_cast<std::uint32_t>(kHeight));
 
     auto restored_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     const AnimationAPP::ImageRgba8& restored_image = std::get<3>(loaded_payloads[0]);
@@ -5300,7 +5296,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     params.log_callback = nullptr;
     ASSERT_TRUE(renderer.initEngine(&params));
 
-    AnimationAPP::ProjectSettings settings{};
+    AnimationAPP::CompositionCreateParams settings{};
     settings.width = kSize;
     settings.height = kSize;
     settings.fps_num = 24u;
@@ -5410,7 +5406,7 @@ TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     params.log_callback = nullptr;
     ASSERT_TRUE(renderer.initEngine(&params));
 
-    AnimationAPP::ProjectSettings settings{};
+    AnimationAPP::CompositionCreateParams settings{};
     settings.width = kSize;
     settings.height = kSize;
     settings.fps_num = 24u;
@@ -5429,111 +5425,6 @@ TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     EXPECT_LT(pixels[index + 1u], 16u);
     EXPECT_LT(pixels[index + 2u], 16u);
     EXPECT_EQ(pixels[index + 3u], 255u);
-}
-
-TEST_F(WglOpenGLFixture, ProjectSettingsUpdateDoesNotChangeActiveRasterInputBounds) {
-    if (!supportsShaders() || !supportsFramebuffers()) {
-        GTEST_SKIP() << "Required GL APIs unavailable";
-    }
-
-    constexpr int kLayerSize = 32;
-    constexpr int kProjectWidth = 64;
-
-    AnimationAPP::Renderer renderer;
-    const std::string assets_base = shaderAssetsBasePath();
-    const std::string docs_base = std::filesystem::temp_directory_path().string();
-
-    EngineInitParams params{};
-    params.viewport_width = kProjectWidth;
-    params.viewport_height = kLayerSize;
-    params.assets_path = assets_base.c_str();
-    params.docs_path = docs_base.c_str();
-    params.log_callback = nullptr;
-    ASSERT_TRUE(renderer.initEngine(&params));
-
-    AnimationAPP::ProjectSettings settings{};
-    settings.width = kLayerSize;
-    settings.height = kLayerSize;
-    settings.fps_num = 24u;
-    settings.fps_den = 1u;
-    settings.duration_frames = 48u;
-    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
-    ASSERT_TRUE(renderer.createProject(settings));
-    std::uint32_t raster_layer_id = 0u;
-    ASSERT_TRUE(renderer.createRasterLayer(
-        1u,
-        AnimationAPP::ExposureCreationMode::HoldUntilNext,
-        &raster_layer_id));
-    ASSERT_NE(raster_layer_id, 0u);
-
-    settings.width = kProjectWidth;
-    ASSERT_TRUE(renderer.updateProjectSettings(settings));
-
-    AnimationAPP::BrushSettings brush;
-    brush.name = "Project Settings Input Brush";
-    brush.type = AnimationAPP::BrushType::Standard;
-    brush.blendMode = AnimationAPP::BlendMode::Normal;
-    brush.size = AnimationAPP::ParameterSettings(
-        32.0f,
-        AnimationAPP::InputSource::Constant);
-    brush.opacity = AnimationAPP::ParameterSettings(
-        1.0f,
-        AnimationAPP::InputSource::Constant);
-    brush.flow = AnimationAPP::ParameterSettings(
-        1.0f,
-        AnimationAPP::InputSource::Constant);
-    brush.hardness = AnimationAPP::ParameterSettings(
-        1.0f,
-        AnimationAPP::InputSource::Constant);
-    brush.spacing = AnimationAPP::ParameterSettings(
-        0.05f,
-        AnimationAPP::InputSource::Constant);
-    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
-    brush.color = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
-    renderer.setBrushSettings(brush);
-
-    auto pointer = engine_pointer_event_v2_defaults();
-    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
-    pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
-    pointer.pressure = 1.0f;
-    pointer.x = 56.0f;
-    pointer.y = 16.0f;
-    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
-    ASSERT_TRUE(renderer.handlePointer(pointer));
-    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
-    ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
-
-    AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
-    ASSERT_NE(runtime, nullptr);
-    std::vector<std::uint8_t> pixels;
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&pixels));
-    auto pixel_at = [&](int x, int y) -> std::array<std::uint8_t, 4> {
-        const std::size_t index =
-            static_cast<std::size_t>((y * kLayerSize + x) * 4);
-        return {
-            pixels[index],
-            pixels[index + 1u],
-            pixels[index + 2u],
-            pixels[index + 3u],
-        };
-    };
-
-    const std::array<std::uint8_t, 4> missed_edge = pixel_at(28, 16);
-    EXPECT_LT(missed_edge[3], 8u);
-
-    pointer.x = 16.0f;
-    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
-    ASSERT_TRUE(renderer.handlePointer(pointer));
-    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
-    ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
-
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&pixels));
-    const std::array<std::uint8_t, 4> painted_center = pixel_at(16, 16);
-    EXPECT_GT(painted_center[1], 180u);
-    EXPECT_GT(painted_center[3], 180u);
 }
 
 TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
@@ -5555,7 +5446,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     params.log_callback = nullptr;
     ASSERT_TRUE(renderer.initEngine(&params));
 
-    AnimationAPP::ProjectSettings settings{};
+    AnimationAPP::CompositionCreateParams settings{};
     settings.width = kSize;
     settings.height = kSize;
     settings.fps_num = 24u;

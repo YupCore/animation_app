@@ -7,7 +7,7 @@ import 'package:animation_app/features/editor_shell/domain/project_startup_state
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -134,7 +134,7 @@ void main() {
     );
   });
 
-  test('project settings action opens settings project window', () async {
+  test('Composition Settings action opens settings project window', () async {
     final engine = _FakeEngineService(initialized: true, projectReady: true);
     final container = ProviderContainer(
       overrides: [engineServiceProvider.overrideWith(() => engine)],
@@ -143,11 +143,11 @@ void main() {
 
     await container
         .read(topMenuControllerProvider)
-        .run(TopMenuActionId.projectSettings);
+        .run(TopMenuActionId.compositionSettings);
 
     expect(
       container.read(projectStartupControllerProvider).activeWindow,
-      ProjectWindowKind.settings,
+      ProjectWindowKind.compositionSettings,
     );
   });
 
@@ -236,7 +236,7 @@ void main() {
         isFalse,
       );
       expect(
-        controller.isActionEnabled(TopMenuActionId.projectSettings),
+        controller.isActionEnabled(TopMenuActionId.compositionSettings),
         isFalse,
       );
       expect(
@@ -248,7 +248,7 @@ void main() {
       await controller.run(TopMenuActionId.newProject);
       await controller.run(TopMenuActionId.saveProject);
       await controller.run(TopMenuActionId.saveProjectAs);
-      await controller.run(TopMenuActionId.projectSettings);
+      await controller.run(TopMenuActionId.compositionSettings);
       await controller.run(TopMenuActionId.newComposition);
 
       expect(dialogs.openPickCalls, 0);
@@ -327,8 +327,8 @@ class _FakeEngineService extends EngineService {
   final List<(int compositionId, int layerId)> activeLayerCalls =
       <(int, int)>[];
   final List<int> layerQueryCompositionIds = <int>[];
-  final List<EngineProjectSettings> createdCompositionSettings =
-      <EngineProjectSettings>[];
+  final List<EngineCompositionSettings> createdCompositionSettings =
+      <EngineCompositionSettings>[];
   final List<int> updatedCompositionIds = <int>[];
   final List<int> activeCompositionIds = <int>[];
   final List<int> defaultCompositionIds = <int>[];
@@ -343,9 +343,6 @@ class _FakeEngineService extends EngineService {
     initialized: initialized,
     textureId: initialized ? 1 : -1,
     currentFilePath: currentFilePath,
-    projectSettings: projectReady
-        ? const EngineProjectSettings.defaults()
-        : null,
     projectSnapshot: projectReady ? (_snapshot ??= _projectSnapshot()) : null,
   );
 
@@ -354,7 +351,6 @@ class _FakeEngineService extends EngineService {
     loadedPaths.add(path);
     state = state.copyWith(
       currentFilePath: () => path,
-      projectSettings: () => const EngineProjectSettings.defaults(),
       projectSnapshot: () => _projectSnapshot(),
     );
   }
@@ -366,24 +362,8 @@ class _FakeEngineService extends EngineService {
   }
 
   @override
-  Future<int> createComposition({
-    required int width,
-    required int height,
-    required int durationFrames,
-  }) async {
-    createdCompositionSettings.add(
-      EngineProjectSettings(
-        width: width,
-        height: height,
-        fpsNumerator: 60,
-        fpsDenominator: 1,
-        durationFrames: durationFrames,
-        backgroundR: 1.0,
-        backgroundG: 1.0,
-        backgroundB: 1.0,
-        backgroundA: 1.0,
-      ),
-    );
+  Future<int> createComposition(EngineCompositionSettings settings) async {
+    createdCompositionSettings.add(settings);
     final compositionId = _nextCompositionId++;
     final snapshot = state.projectSnapshot ?? _projectSnapshot();
     _snapshot = EngineProjectSnapshot(
@@ -394,15 +374,15 @@ class _FakeEngineService extends EngineService {
         EngineCompositionSnapshot(
           id: compositionId,
           name: 'Composition $compositionId',
-          width: width,
-          height: height,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          durationFrames: durationFrames,
-          backgroundR: 1.0,
-          backgroundG: 1.0,
-          backgroundB: 1.0,
-          backgroundA: 1.0,
+          width: settings.width,
+          height: settings.height,
+          fpsNumerator: settings.fpsNumerator,
+          fpsDenominator: settings.fpsDenominator,
+          durationFrames: settings.durationFrames,
+          backgroundR: settings.backgroundR,
+          backgroundG: settings.backgroundG,
+          backgroundB: settings.backgroundB,
+          backgroundA: settings.backgroundA,
         ),
       ],
     );
@@ -413,7 +393,7 @@ class _FakeEngineService extends EngineService {
   @override
   Future<void> updateCompositionSettings({
     required int compositionId,
-    required EngineProjectSettings settings,
+    required EngineCompositionSettings settings,
   }) async {
     updatedCompositionIds.add(compositionId);
   }

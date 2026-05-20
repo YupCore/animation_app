@@ -276,12 +276,13 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     raster.height = 6u;
     composition->width = raster.width;
     composition->height = raster.height;
-    source_document.settings.width = raster.width;
-    source_document.settings.height = raster.height;
-    source_document.settings.fps_num = 24u;
-    source_document.settings.fps_den = 1u;
-    source_document.settings.duration_frames = 96u;
-    source_document.settings.bg_rgba = {0.2f, 0.3f, 0.4f, 1.0f};
+    composition->fps_num = 24u;
+    composition->fps_den = 1u;
+    composition->duration_frames = 96u;
+    composition->bg_rgba = {0.2f, 0.3f, 0.4f, 1.0f};
+    layer->frame_range.end_frame_exclusive = 96;
+    ASSERT_FALSE(raster.exposures.empty());
+    raster.exposures.front().length = 96;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;
@@ -306,19 +307,18 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     ASSERT_TRUE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
-    ASSERT_EQ(loaded_document.settings.width, source_document.settings.width);
-    ASSERT_EQ(loaded_document.settings.height, source_document.settings.height);
-    ASSERT_EQ(loaded_document.settings.fps_num, source_document.settings.fps_num);
-    ASSERT_EQ(loaded_document.settings.fps_den, source_document.settings.fps_den);
-    ASSERT_EQ(
-        loaded_document.settings.duration_frames,
-        source_document.settings.duration_frames);
     ASSERT_EQ(loaded_document.active_composition_id, source_document.active_composition_id);
     const AnimationAPP::Composition* loaded_composition =
         AnimationAPP::find_composition_by_id(
             loaded_document,
             loaded_document.active_composition_id);
     ASSERT_NE(loaded_composition, nullptr);
+    ASSERT_EQ(loaded_composition->width, composition->width);
+    ASSERT_EQ(loaded_composition->height, composition->height);
+    ASSERT_EQ(loaded_composition->fps_num, composition->fps_num);
+    ASSERT_EQ(loaded_composition->fps_den, composition->fps_den);
+    ASSERT_EQ(loaded_composition->duration_frames, composition->duration_frames);
+    ASSERT_EQ(loaded_composition->bg_rgba, composition->bg_rgba);
     ASSERT_EQ(loaded_composition->active_layer_id, composition->active_layer_id);
 
     ASSERT_EQ(sink_context.payloads.size(), 1u);
@@ -428,10 +428,6 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldLinkedAndBlankExposureDrawings
         AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 8;
-    source_document.settings.width = 8u;
-    source_document.settings.height = 6u;
-    source_document.settings.duration_frames = 8u;
-
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
@@ -598,8 +594,6 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     raster.exposures.push_back({0, 6, 0u});
     composition->width = raster.width;
     composition->height = raster.height;
-    source_document.settings.width = raster.width;
-    source_document.settings.height = raster.height;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;
@@ -657,9 +651,6 @@ TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
     composition->height = raster.height;
     composition->duration_frames = 6u;
     layer->frame_range.end_frame_exclusive = 6;
-    source_document.settings.width = raster.width;
-    source_document.settings.height = raster.height;
-    source_document.settings.duration_frames = 6u;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;

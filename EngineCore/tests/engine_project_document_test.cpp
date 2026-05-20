@@ -64,22 +64,16 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
 
-  EXPECT_GT(document.settings.width, 0u);
-  EXPECT_GT(document.settings.height, 0u);
-  EXPECT_GT(document.settings.fps_num, 0u);
-  EXPECT_GT(document.settings.fps_den, 0u);
-  EXPECT_GT(document.settings.duration_frames, 0u);
-
   ASSERT_EQ(document.compositions.size(), 1u);
   EXPECT_EQ(document.default_composition_id, 1u);
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
-  EXPECT_EQ(composition->width, document.settings.width);
-  EXPECT_EQ(composition->height, document.settings.height);
-  EXPECT_EQ(composition->fps_num, document.settings.fps_num);
-  EXPECT_EQ(composition->fps_den, document.settings.fps_den);
-  EXPECT_EQ(composition->bg_rgba, document.settings.bg_rgba);
+  EXPECT_GT(composition->width, 0u);
+  EXPECT_GT(composition->height, 0u);
+  EXPECT_GT(composition->fps_num, 0u);
+  EXPECT_GT(composition->fps_den, 0u);
+  EXPECT_GT(composition->duration_frames, 0u);
   EXPECT_EQ(composition->active_layer_id, 0u);
 
   EXPECT_TRUE(composition->layers.empty());
@@ -111,11 +105,6 @@ TEST(EngineProjectDocumentTest, EmptyCompositionSerializationRoundTrip) {
   ASSERT_TRUE(Decode(payload.data(), payload.size(), decoded, &error))
       << error;
 
-  EXPECT_EQ(decoded.settings.width, source.settings.width);
-  EXPECT_EQ(decoded.settings.height, source.settings.height);
-  EXPECT_EQ(decoded.settings.fps_num, source.settings.fps_num);
-  EXPECT_EQ(decoded.settings.fps_den, source.settings.fps_den);
-  EXPECT_EQ(decoded.settings.duration_frames, source.settings.duration_frames);
   ASSERT_EQ(decoded.compositions.size(), source.compositions.size());
   EXPECT_EQ(decoded.active_composition_id, source.active_composition_id);
   EXPECT_EQ(decoded.default_composition_id, source.default_composition_id);

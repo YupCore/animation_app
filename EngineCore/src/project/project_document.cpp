@@ -423,17 +423,8 @@ bool resolve_drawing_for_frame(
   return false;
 }
 
-ProjectDocument make_project_document(const ProjectSettings& settings) {
+ProjectDocument make_project_document(const CompositionCreateParams& params) {
   ProjectDocument document;
-  document.settings = settings;
-
-  CompositionCreateParams params;
-  params.width = settings.width;
-  params.height = settings.height;
-  params.fps_num = settings.fps_num;
-  params.fps_den = settings.fps_den;
-  params.duration_frames = settings.duration_frames;
-  params.bg_rgba = settings.bg_rgba;
   if (!composition_params_valid(params)) {
     return document;
   }
@@ -459,8 +450,14 @@ ProjectDocument make_project_document(const ProjectSettings& settings) {
 }
 
 ProjectDocument make_default_project_document() {
-  ProjectSettings settings;
-  return make_project_document(settings);
+  CompositionCreateParams params;
+  params.width = 1920u;
+  params.height = 1080u;
+  params.fps_num = 60u;
+  params.fps_den = 1u;
+  params.duration_frames = 600u;
+  params.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+  return make_project_document(params);
 }
 
 Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id) {

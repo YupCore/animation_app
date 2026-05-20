@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
-class EngineProjectSettings {
-  const EngineProjectSettings({
+class EngineCompositionSettings {
+  const EngineCompositionSettings({
     required this.width,
     required this.height,
     required this.fpsNumerator,
@@ -13,7 +13,7 @@ class EngineProjectSettings {
     required this.backgroundA,
   });
 
-  const EngineProjectSettings.defaults()
+  const EngineCompositionSettings.defaults()
     : width = 1920,
       height = 1080,
       fpsNumerator = 60,
@@ -52,15 +52,17 @@ class EngineProjectSettings {
     };
   }
 
-  factory EngineProjectSettings.fromMethodChannelMap(
+  factory EngineCompositionSettings.fromMethodChannelMap(
     Map<dynamic, dynamic> map,
   ) {
     final background = map['backgroundRgba'];
     if (background is! List || background.length != 4) {
-      throw const FormatException('project settings missing backgroundRgba');
+      throw const FormatException(
+        'Composition Settings missing backgroundRgba',
+      );
     }
 
-    return EngineProjectSettings(
+    return EngineCompositionSettings(
       width: _readPositiveInt(map, 'width'),
       height: _readPositiveInt(map, 'height'),
       fpsNumerator: _readPositiveInt(map, 'fpsNumerator'),
@@ -71,17 +73,6 @@ class EngineProjectSettings {
       backgroundB: _readFiniteDouble(background[2], 'backgroundRgba[2]'),
       backgroundA: _readFiniteDouble(background[3], 'backgroundRgba[3]'),
     );
-  }
-
-  static EngineProjectSettings? tryReadFromLifecycleResult(Object? result) {
-    if (result is! Map) {
-      return null;
-    }
-    final settings = result['settings'];
-    if (settings is! Map) {
-      return null;
-    }
-    return EngineProjectSettings.fromMethodChannelMap(settings);
   }
 
   static int statusCodeFromLifecycleResult(Object? result) {
@@ -110,7 +101,7 @@ class EngineProjectSettings {
 
   @override
   bool operator ==(Object other) {
-    return other is EngineProjectSettings &&
+    return other is EngineCompositionSettings &&
         other.width == width &&
         other.height == height &&
         other.fpsNumerator == fpsNumerator &&
@@ -139,7 +130,7 @@ class EngineProjectSettings {
 int _readPositiveInt(Map<dynamic, dynamic> map, String key) {
   final value = map[key];
   if (value is! int || value <= 0) {
-    throw FormatException('project settings field $key must be > 0');
+    throw FormatException('Composition Settings field $key must be > 0');
   }
   return value;
 }
@@ -151,7 +142,7 @@ double _readFiniteDouble(Object? value, String key) {
     _ => double.nan,
   };
   if (!parsed.isFinite) {
-    throw FormatException('project settings field $key must be finite');
+    throw FormatException('Composition Settings field $key must be finite');
   }
   return parsed;
 }

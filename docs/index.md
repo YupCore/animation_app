@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (223): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (224): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (128): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `lib/` (111): Flutter editor shell, feature modules, shared engine service, UI tokens
-- `docs/` (53): repo guidance and generated project index
-- `test/` (36): Flutter widget and controller tests
+- `docs/` (54): repo guidance and generated project index
+- `test/` (41): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (223)
+- `EngineCore/` (224)
   - `include/` (63)
-    - `rendering/` (33)
+    - `rendering/` (34)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -54,6 +54,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_program_set.h`
       - `brush_tip_preview.h`
       - `brush_tip_preview_pass.h`
+      - `brush_tool_state.h`
       - `composition_renderer.h`
       - `effect_pass.h`
       - `frame_cache.h`
@@ -62,8 +63,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `onion_skin_pass.h`
       - `paint_edit_session.h`
       - `paint_layer_runtime.h`
-      - `present_pass.h`
-      - `...` (+0 dirs, +9 files)
+      - `...` (+0 dirs, +10 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -72,14 +72,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `parameter_curve.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
-    - `project/` (7)
+    - `project/` (6)
       - `composition.h`
       - `effect.h`
       - `frame_range.h`
       - `frame_time.h`
       - `layer.h`
       - `project_document.h`
-      - `project_settings.h`
     - `io/` (5)
       - `animated_brush_tip_loader.h`
       - `paint_layer_runtime_io.h`
@@ -119,8 +118,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `...` (+0 dirs, +5 files)
     - `textures/` (1)
       - `noise.png`
-  - `src/` (42)
-    - `rendering/` (26)
+  - `src/` (43)
+    - `rendering/` (27)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -133,6 +132,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `uniform_buffer.cpp`
       - `brush_program_set.cpp`
       - `brush_tip_preview_pass.cpp`
+      - `brush_tool_state.cpp`
       - `composition_renderer.cpp`
       - `effect_pass.cpp`
       - `frame_cache.cpp`
@@ -142,8 +142,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `paint_layer_runtime.cpp`
       - `present_pass.cpp`
       - `raster_layer_runtime.cpp`
-      - `raster_paint_pass.cpp`
-      - `...` (+0 dirs, +5 files)
+      - `...` (+0 dirs, +6 files)
     - `brush_engine/` (5)
       - `brush_preset_store.cpp`
       - `brush_runtime_resources.cpp`
@@ -220,6 +219,137 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
+- `lib/` (128)
+  - `features/` (88)
+    - `right_panel/` (36)
+      - `presentation/` (30)
+        - `brush_sections/` (13)
+          - `...` (0 dirs, 13 files)
+        - `brush_controls/` (10)
+          - `...` (0 dirs, 10 files)
+        - `blur_tool_properties_panel.dart`
+        - `brush_properties_panel.dart`
+        - `right_fx_panel.dart`
+        - `right_media_panel.dart`
+        - `right_sidebar.dart`
+        - `smudge_tool_properties_panel.dart`
+        - `source_tool_shared_sections.dart`
+      - `application/` (3)
+        - `media_panel_controller.dart`
+        - `right_panel_brush_controller.dart`
+        - `right_panel_controller.dart`
+      - `domain/` (3)
+        - `right_panel_brush_state.dart`
+        - `right_panel_state.dart`
+        - `tool_properties_kind.dart`
+    - `editor_shell/` (22)
+      - `application/` (10)
+        - `active_editor_window_controller.dart`
+        - `editor_color_coordinator.dart`
+        - `editor_dock_controller.dart`
+        - `editor_hotkey_controller.dart`
+        - `editor_project_session_controller.dart`
+        - `editor_tool_coordinator.dart`
+        - `hotkey_preferences_store.dart`
+        - `project_file_dialog_client.dart`
+        - `project_startup_controller.dart`
+        - `top_menu_controller.dart`
+      - `presentation/` (8)
+        - `active_editor_window_frame.dart`
+        - `composition_settings_form.dart`
+        - `docked_editor_layout.dart`
+        - `docked_editor_shell.dart`
+        - `docked_editor_theme.dart`
+        - `main_window.dart`
+        - `project_window.dart`
+        - `top_panel.dart`
+      - `domain/` (4)
+        - `editor_dock_models.dart`
+        - `hotkey_models.dart`
+        - `project_startup_state.dart`
+        - `top_menu_models.dart`
+    - `timeline/` (17)
+      - `presentation/` (13)
+        - `timeline_area/` (9)
+          - `...` (0 dirs, 9 files)
+        - `timeline_area.dart`
+        - `timeline_footer_bar.dart`
+        - `timeline_panel.dart`
+        - `track_names_panel.dart`
+      - `domain/` (3)
+        - `timeline_metrics.dart`
+        - `timeline_panel_state.dart`
+        - `timeline_zoom_geometry.dart`
+      - `application/` (1)
+        - `timeline_panel_controller.dart`
+    - `toolbar/` (8)
+      - `domain/` (4)
+        - `color_state.dart`
+        - `editor_color.dart`
+        - `toolbar_models.dart`
+        - `toolbar_state.dart`
+      - `presentation/` (3)
+        - `editor_color_adapter.dart`
+        - `toolbar.dart`
+        - `toolbar_sections.dart`
+      - `application/` (1)
+        - `toolbar_controller.dart`
+    - `viewport/` (5)
+      - `application/` (2)
+        - `viewport_input_session.dart`
+        - `viewport_panel_controller.dart`
+      - `domain/` (2)
+        - `viewport_panel_state.dart`
+        - `viewport_transform.dart`
+      - `presentation/` (1)
+        - `viewport_panel.dart`
+  - `shared/` (38)
+    - `engine/` (20)
+      - `brush_settings/` (9)
+        - `brush_color.dart`
+        - `brush_decode.dart`
+        - `brush_dynamics.dart`
+        - `brush_enums.dart`
+        - `brush_masking.dart`
+        - `brush_parameter.dart`
+        - `brush_settings.dart`
+        - `brush_settings_codec.dart`
+        - `brush_settings_keys.dart`
+      - `binary/` (2)
+        - `binary_reader.dart`
+        - `binary_writer.dart`
+      - `bridge_transport_metrics.dart`
+      - `brush_settings.dart`
+      - `brush_settings_service.dart`
+      - `engine_composition_settings.dart`
+      - `engine_input.dart`
+      - `engine_layer_snapshot.dart`
+      - `engine_project_snapshot.dart`
+      - `engine_service.dart`
+      - `engine_timeline_snapshot.dart`
+    - `ui/` (12)
+      - `color_picker/` (3)
+        - `color_picker_panel.dart`
+        - `color_text_inputs.dart`
+        - `eye_dropper_button.dart`
+      - `app_icon_button.dart`
+      - `app_tooltip.dart`
+      - `drag_input_field.dart`
+      - `editor_icon_slot.dart`
+      - `editor_panel_header.dart`
+      - `editor_switch.dart`
+      - `editor_tab_button.dart`
+      - `floating_editor_window.dart`
+      - `section_label.dart`
+    - `theme/` (6)
+      - `app_colors.dart`
+      - `app_dimensions.dart`
+      - `app_typography.dart`
+      - `editor_component_themes.dart`
+      - `editor_scale.dart`
+      - `icons.dart`
+  - `main.dart`
+  - `app.dart`
 - `third_party/` (124)
   - `tabbed_view/` (73)
     - `lib/` (71)
@@ -283,128 +413,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `lib/` (111)
-  - `features/` (71)
-    - `right_panel/` (36)
-      - `presentation/` (30)
-        - `brush_sections/` (13)
-          - `...` (0 dirs, 13 files)
-        - `brush_controls/` (10)
-          - `...` (0 dirs, 10 files)
-        - `blur_tool_properties_panel.dart`
-        - `brush_properties_panel.dart`
-        - `right_fx_panel.dart`
-        - `right_media_panel.dart`
-        - `right_sidebar.dart`
-        - `smudge_tool_properties_panel.dart`
-        - `source_tool_shared_sections.dart`
-      - `application/` (3)
-        - `media_panel_controller.dart`
-        - `right_panel_brush_controller.dart`
-        - `right_panel_controller.dart`
-      - `domain/` (3)
-        - `right_panel_brush_state.dart`
-        - `right_panel_state.dart`
-        - `tool_properties_kind.dart`
-    - `editor_shell/` (17)
-      - `application/` (7)
-        - `editor_color_coordinator.dart`
-        - `editor_dock_controller.dart`
-        - `editor_project_session_controller.dart`
-        - `editor_tool_coordinator.dart`
-        - `project_file_dialog_client.dart`
-        - `project_startup_controller.dart`
-        - `top_menu_controller.dart`
-      - `presentation/` (7)
-        - `docked_editor_layout.dart`
-        - `docked_editor_shell.dart`
-        - `docked_editor_theme.dart`
-        - `main_window.dart`
-        - `project_settings_form.dart`
-        - `project_window.dart`
-        - `top_panel.dart`
-      - `domain/` (3)
-        - `editor_dock_models.dart`
-        - `project_startup_state.dart`
-        - `top_menu_models.dart`
-    - `toolbar/` (8)
-      - `domain/` (4)
-        - `color_state.dart`
-        - `editor_color.dart`
-        - `toolbar_models.dart`
-        - `toolbar_state.dart`
-      - `presentation/` (3)
-        - `editor_color_adapter.dart`
-        - `toolbar.dart`
-        - `toolbar_sections.dart`
-      - `application/` (1)
-        - `toolbar_controller.dart`
-    - `timeline/` (5)
-      - `presentation/` (3)
-        - `timeline_area.dart`
-        - `timeline_panel.dart`
-        - `track_names_panel.dart`
-      - `application/` (1)
-        - `timeline_panel_controller.dart`
-      - `domain/` (1)
-        - `timeline_panel_state.dart`
-    - `viewport/` (5)
-      - `application/` (2)
-        - `viewport_input_session.dart`
-        - `viewport_panel_controller.dart`
-      - `domain/` (2)
-        - `viewport_panel_state.dart`
-        - `viewport_transform.dart`
-      - `presentation/` (1)
-        - `viewport_panel.dart`
-  - `shared/` (38)
-    - `engine/` (20)
-      - `brush_settings/` (9)
-        - `brush_color.dart`
-        - `brush_decode.dart`
-        - `brush_dynamics.dart`
-        - `brush_enums.dart`
-        - `brush_masking.dart`
-        - `brush_parameter.dart`
-        - `brush_settings.dart`
-        - `brush_settings_codec.dart`
-        - `brush_settings_keys.dart`
-      - `binary/` (2)
-        - `binary_reader.dart`
-        - `binary_writer.dart`
-      - `bridge_transport_metrics.dart`
-      - `brush_settings.dart`
-      - `brush_settings_service.dart`
-      - `engine_input.dart`
-      - `engine_layer_snapshot.dart`
-      - `engine_project_settings.dart`
-      - `engine_project_snapshot.dart`
-      - `engine_service.dart`
-      - `engine_timeline_snapshot.dart`
-    - `ui/` (12)
-      - `color_picker/` (3)
-        - `color_picker_panel.dart`
-        - `color_text_inputs.dart`
-        - `eye_dropper_button.dart`
-      - `app_icon_button.dart`
-      - `app_tooltip.dart`
-      - `drag_input_field.dart`
-      - `editor_icon_slot.dart`
-      - `editor_panel_header.dart`
-      - `editor_switch.dart`
-      - `editor_tab_button.dart`
-      - `floating_editor_window.dart`
-      - `section_label.dart`
-    - `theme/` (6)
-      - `app_colors.dart`
-      - `app_dimensions.dart`
-      - `app_typography.dart`
-      - `editor_component_themes.dart`
-      - `editor_scale.dart`
-      - `icons.dart`
-  - `main.dart`
-  - `app.dart`
-- `docs/` (53)
+- `docs/` (54)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -447,21 +456,24 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `paint_layer_animation_fix_plan.md`
   - `paint_layer_animation_plan.md`
   - `paint_layer_animation_progress.md`
-  - `...` (+0 dirs, +1 files)
-- `test/` (36)
-  - `features/` (27)
-    - `editor_shell/` (9)
-      - `application/` (5)
+  - `...` (+0 dirs, +2 files)
+- `test/` (41)
+  - `features/` (32)
+    - `editor_shell/` (12)
+      - `application/` (7)
         - `editor_color_coordinator_test.dart`
+        - `editor_hotkey_controller_test.dart`
         - `editor_tool_coordinator_test.dart`
+        - `hotkey_preferences_store_test.dart`
         - `project_file_dialog_client_test.dart`
         - `project_startup_controller_test.dart`
         - `top_menu_controller_test.dart`
       - `presentation/` (3)
+        - `composition_settings_form_test.dart`
         - `docked_editor_shell_widget_test.dart`
         - `editor_rebuild_churn_test.dart`
-        - `project_settings_form_test.dart`
-      - `domain/` (1)
+      - `domain/` (2)
+        - `hotkey_models_test.dart`
         - `top_menu_models_test.dart`
     - `right_panel/` (8)
       - `presentation/` (6)
@@ -483,17 +495,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform_test.dart`
       - `presentation/` (1)
         - `viewport_panel_widget_test.dart`
+    - `timeline/` (4)
+      - `domain/` (2)
+        - `timeline_metrics_test.dart`
+        - `timeline_zoom_geometry_test.dart`
+      - `application/` (1)
+        - `timeline_panel_controller_test.dart`
+      - `presentation/` (1)
+        - `timeline_panel_widget_test.dart`
     - `toolbar/` (3)
       - `presentation/` (2)
         - `color_text_inputs_test.dart`
         - `toolbar_widget_test.dart`
       - `application/` (1)
         - `toolbar_controller_test.dart`
-    - `timeline/` (2)
-      - `application/` (1)
-        - `timeline_panel_controller_test.dart`
-      - `presentation/` (1)
-        - `timeline_panel_widget_test.dart`
   - `shared/` (5)
     - `engine/` (4)
       - `binary_codec_test.dart`

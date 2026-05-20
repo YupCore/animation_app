@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:animation_app/shared/engine/engine_project_settings.dart';
+import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
@@ -21,14 +21,14 @@ const _compositionPresets =
         String id,
         String label,
         String description,
-        EngineProjectSettings settings,
+        EngineCompositionSettings settings,
       })
     >[
       (
         id: 'hd_1080_24',
         label: 'HD 1080p / 24 fps',
         description: '1920 x 1080, cinematic timing',
-        settings: EngineProjectSettings(
+        settings: EngineCompositionSettings(
           width: 1920,
           height: 1080,
           fpsNumerator: 24,
@@ -44,7 +44,7 @@ const _compositionPresets =
         id: 'hd_1080_30',
         label: 'HD 1080p / 30 fps',
         description: '1920 x 1080, general video',
-        settings: EngineProjectSettings(
+        settings: EngineCompositionSettings(
           width: 1920,
           height: 1080,
           fpsNumerator: 30,
@@ -60,7 +60,7 @@ const _compositionPresets =
         id: 'hd_1080_60',
         label: 'HD 1080p / 60 fps',
         description: '1920 x 1080, smooth motion',
-        settings: EngineProjectSettings(
+        settings: EngineCompositionSettings(
           width: 1920,
           height: 1080,
           fpsNumerator: 60,
@@ -76,7 +76,7 @@ const _compositionPresets =
         id: 'uhd_4k_30',
         label: 'UHD 4K / 30 fps',
         description: '3840 x 2160, high detail',
-        settings: EngineProjectSettings(
+        settings: EngineCompositionSettings(
           width: 3840,
           height: 2160,
           fpsNumerator: 30,
@@ -92,7 +92,7 @@ const _compositionPresets =
         id: 'square_1080_24',
         label: 'Square 1080 / 24 fps',
         description: '1080 x 1080, social loops',
-        settings: EngineProjectSettings(
+        settings: EngineCompositionSettings(
           width: 1080,
           height: 1080,
           fpsNumerator: 24,
@@ -108,7 +108,7 @@ const _compositionPresets =
         id: 'vertical_1080_30',
         label: 'Vertical 1080 / 30 fps',
         description: '1080 x 1920, portrait output',
-        settings: EngineProjectSettings(
+        settings: EngineCompositionSettings(
           width: 1080,
           height: 1920,
           fpsNumerator: 30,
@@ -122,8 +122,8 @@ const _compositionPresets =
       ),
     ];
 
-class ProjectSettingsForm extends StatefulWidget {
-  const ProjectSettingsForm({
+class CompositionSettingsForm extends StatefulWidget {
+  const CompositionSettingsForm({
     required this.initialSettings,
     required this.submitLabel,
     required this.onSubmit,
@@ -139,7 +139,7 @@ class ProjectSettingsForm extends StatefulWidget {
     super.key,
   });
 
-  final EngineProjectSettings initialSettings;
+  final EngineCompositionSettings initialSettings;
   final String initialProjectName;
   final String submitLabel;
   final String cancelLabel;
@@ -150,25 +150,29 @@ class ProjectSettingsForm extends StatefulWidget {
   final bool showProjectName;
   final Object? popoverRegionGroupId;
   final Future<void> Function(
-    EngineProjectSettings settings,
+    EngineCompositionSettings settings,
     String projectName,
   )
   onSubmit;
   final VoidCallback onCancel;
 
   @override
-  State<ProjectSettingsForm> createState() => _ProjectSettingsFormState();
+  State<CompositionSettingsForm> createState() =>
+      _CompositionSettingsFormState();
 }
 
-class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
+class _CompositionSettingsFormState extends State<CompositionSettingsForm> {
   late final TextEditingController _projectNameController;
   late final TextEditingController _widthController;
   late final TextEditingController _heightController;
   late final TextEditingController _fpsController;
+  late final TextEditingController _fpsNumeratorController;
+  late final TextEditingController _fpsDenominatorController;
   late final TextEditingController _durationController;
   late ColorDerivative _backgroundColor;
   late String _selectedPresetId;
   bool _advancedSelected = false;
+  bool _syncingFpsControllers = false;
   String? _draftError;
 
   @override
@@ -180,12 +184,14 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     _widthController = TextEditingController();
     _heightController = TextEditingController();
     _fpsController = TextEditingController();
+    _fpsNumeratorController = TextEditingController();
+    _fpsDenominatorController = TextEditingController();
     _durationController = TextEditingController();
     _writeSettings(widget.initialSettings);
   }
 
   @override
-  void didUpdateWidget(covariant ProjectSettingsForm oldWidget) {
+  void didUpdateWidget(covariant CompositionSettingsForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialProjectName != widget.initialProjectName &&
         !widget.showProjectName) {
@@ -203,6 +209,8 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     _widthController.dispose();
     _heightController.dispose();
     _fpsController.dispose();
+    _fpsNumeratorController.dispose();
+    _fpsDenominatorController.dispose();
     _durationController.dispose();
     super.dispose();
   }
@@ -229,12 +237,12 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
           child: Row(
             children: [
-              _ProjectTabButton(
+              _CompositionTabButton(
                 label: 'Basic',
                 selected: !_advancedSelected,
                 onPressed: () => setState(() => _advancedSelected = false),
               ),
-              _ProjectTabButton(
+              _CompositionTabButton(
                 label: 'Advanced',
                 selected: _advancedSelected,
                 onPressed: () => setState(() => _advancedSelected = true),
@@ -246,8 +254,12 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           child: _advancedSelected
-              ? const _AdvancedProjectSettingsTab()
-              : _BasicProjectSettingsTab(
+              ? _AdvancedCompositionSettingsTab(
+                  fpsNumeratorController: _fpsNumeratorController,
+                  fpsDenominatorController: _fpsDenominatorController,
+                  onEdited: _syncFpsFromAdvanced,
+                )
+              : _BasicCompositionSettingsTab(
                   projectNameController: _projectNameController,
                   widthController: _widthController,
                   heightController: _heightController,
@@ -257,6 +269,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
                   showProjectName: widget.showProjectName,
                   onProjectNameEdited: _clearDraftError,
                   onEdited: _markCustom,
+                  onFpsEdited: _syncFpsFromBasic,
                   onFpsSelected: _setQuickFps,
                   onBackgroundChanging: _setBackgroundColor,
                   onBackgroundChanged: _setBackgroundColor,
@@ -289,7 +302,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: _ProjectActions(
+            child: _CompositionActions(
               submitLabel: widget.submitLabel,
               cancelLabel: widget.cancelLabel,
               enabled: widget.enabled,
@@ -303,10 +316,10 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     );
   }
 
-  void _writeSettings(EngineProjectSettings settings) {
+  void _writeSettings(EngineCompositionSettings settings) {
     _widthController.text = settings.width.toString();
     _heightController.text = settings.height.toString();
-    _fpsController.text = settings.fpsNumerator.toString();
+    _writeFpsControllers(settings.fpsNumerator, settings.fpsDenominator);
     _durationController.text = _formatDurationTimecode(settings);
     _backgroundColor = _colorFromSettings(settings);
     _selectedPresetId = _presetForSettings(settings) ?? _customPresetId;
@@ -321,7 +334,7 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     setState(() {
       _widthController.text = settings.width.toString();
       _heightController.text = settings.height.toString();
-      _fpsController.text = settings.fpsNumerator.toString();
+      _writeFpsControllers(settings.fpsNumerator, settings.fpsDenominator);
       _durationController.text = _formatDurationTimecode(settings);
       _backgroundColor = _colorFromSettings(settings);
       _selectedPresetId = presetId;
@@ -355,10 +368,60 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
 
   void _setQuickFps(int fps) {
     setState(() {
-      _fpsController.text = fps.toString();
+      _writeFpsControllers(fps, 1);
       _selectedPresetId = _customPresetId;
       _draftError = null;
     });
+  }
+
+  void _syncFpsFromBasic(String value) {
+    if (_syncingFpsControllers) {
+      return;
+    }
+    final parsed = _parseFpsValue(value);
+    setState(() {
+      if (parsed != null) {
+        _writeAdvancedFpsControllers(parsed.numerator, parsed.denominator);
+      }
+      _selectedPresetId = _customPresetId;
+      _draftError = null;
+    });
+  }
+
+  void _syncFpsFromAdvanced() {
+    if (_syncingFpsControllers) {
+      return;
+    }
+    final numerator = _readPositiveInt(_fpsNumeratorController.text);
+    final denominator = _readPositiveInt(_fpsDenominatorController.text);
+    setState(() {
+      if (numerator != null && denominator != null) {
+        _writeBasicFpsController(numerator, denominator);
+      }
+      _selectedPresetId = _customPresetId;
+      _draftError = null;
+    });
+  }
+
+  void _writeFpsControllers(int numerator, int denominator) {
+    _syncingFpsControllers = true;
+    _fpsNumeratorController.text = numerator.toString();
+    _fpsDenominatorController.text = denominator.toString();
+    _fpsController.text = _formatFpsValue(numerator, denominator);
+    _syncingFpsControllers = false;
+  }
+
+  void _writeAdvancedFpsControllers(int numerator, int denominator) {
+    _syncingFpsControllers = true;
+    _fpsNumeratorController.text = numerator.toString();
+    _fpsDenominatorController.text = denominator.toString();
+    _syncingFpsControllers = false;
+  }
+
+  void _writeBasicFpsController(int numerator, int denominator) {
+    _syncingFpsControllers = true;
+    _fpsController.text = _formatFpsValue(numerator, denominator);
+    _syncingFpsControllers = false;
   }
 
   Future<void> _submit() async {
@@ -369,18 +432,25 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     await widget.onSubmit(settings, _projectNameController.text.trim());
   }
 
-  EngineProjectSettings? _readDraftSettings({required bool showError}) {
+  EngineCompositionSettings? _readDraftSettings({required bool showError}) {
     final width = _readPositiveInt(_widthController.text);
     final height = _readPositiveInt(_heightController.text);
-    final fps = _readPositiveInt(_fpsController.text);
-    if (width == null || height == null || fps == null) {
+    final basicFps = _parseFpsValue(_fpsController.text);
+    final fpsNumerator = _readPositiveInt(_fpsNumeratorController.text);
+    final fpsDenominator = _readPositiveInt(_fpsDenominatorController.text);
+    if (width == null ||
+        height == null ||
+        basicFps == null ||
+        fpsNumerator == null ||
+        fpsDenominator == null) {
       if (showError) {
         setState(() {
-          _draftError = 'Use positive whole numbers for format settings.';
+          _draftError = 'Use positive numbers for format settings.';
         });
       }
       return null;
     }
+    final fps = _roundedFps(fpsNumerator, fpsDenominator);
     final duration = _parseDurationTimecode(_durationController.text, fps);
     if (duration == null) {
       if (showError) {
@@ -395,11 +465,11 @@ class _ProjectSettingsFormState extends State<ProjectSettingsForm> {
     if (showError) {
       setState(() => _draftError = null);
     }
-    return EngineProjectSettings(
+    return EngineCompositionSettings(
       width: width,
       height: height,
-      fpsNumerator: fps,
-      fpsDenominator: 1,
+      fpsNumerator: fpsNumerator,
+      fpsDenominator: fpsDenominator,
       durationFrames: duration,
       backgroundR: _backgroundColor.red / 255.0,
       backgroundG: _backgroundColor.green / 255.0,
@@ -420,7 +490,7 @@ class _PresetSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ProjectFieldRow(
+    return _CompositionFieldRow(
       label: 'Preset',
       child: Select<String>(
         filled: true,
@@ -473,8 +543,12 @@ class _PresetLabel extends StatelessWidget {
   }
 }
 
-class _ProjectFieldRow extends StatelessWidget {
-  const _ProjectFieldRow({required this.label, required this.child, super.key});
+class _CompositionFieldRow extends StatelessWidget {
+  const _CompositionFieldRow({
+    required this.label,
+    required this.child,
+    super.key,
+  });
 
   final String label;
   final Widget child;
@@ -500,10 +574,11 @@ class _ProjectFieldRow extends StatelessWidget {
   }
 }
 
-class _ProjectTextInput extends StatelessWidget {
-  const _ProjectTextInput({
+class _CompositionTextInput extends StatelessWidget {
+  const _CompositionTextInput({
     required this.controller,
     required this.onEdited,
+    this.onTextChanged,
     this.suffix,
     this.inputFormatters,
     this.keyboardType = TextInputType.text,
@@ -513,6 +588,7 @@ class _ProjectTextInput extends StatelessWidget {
 
   final TextEditingController controller;
   final VoidCallback onEdited;
+  final ValueChanged<String>? onTextChanged;
   final String? suffix;
   final List<TextInputFormatter>? inputFormatters;
   final TextInputType keyboardType;
@@ -534,7 +610,7 @@ class _ProjectTextInput extends StatelessWidget {
     final field = draggable
         ? DragInputField(
             controller: controller,
-            onChanged: (_) => onEdited(),
+            onChanged: _handleChanged,
             min: 1,
             step: 1,
             wholeNumbers: true,
@@ -555,7 +631,7 @@ class _ProjectTextInput extends StatelessWidget {
             inputFormatters: inputFormatters,
             keyboardType: keyboardType,
             style: textStyle,
-            onChanged: (_) => onEdited(),
+            onChanged: _handleChanged,
           );
     return SizedBox(
       height: 28,
@@ -580,10 +656,15 @@ class _ProjectTextInput extends StatelessWidget {
       ),
     );
   }
+
+  void _handleChanged(String value) {
+    onEdited();
+    onTextChanged?.call(value);
+  }
 }
 
-class _ProjectTabButton extends StatelessWidget {
-  const _ProjectTabButton({
+class _CompositionTabButton extends StatelessWidget {
+  const _CompositionTabButton({
     required this.label,
     required this.selected,
     required this.onPressed,
@@ -622,8 +703,8 @@ class _ProjectTabButton extends StatelessWidget {
   }
 }
 
-class _BasicProjectSettingsTab extends StatelessWidget {
-  const _BasicProjectSettingsTab({
+class _BasicCompositionSettingsTab extends StatelessWidget {
+  const _BasicCompositionSettingsTab({
     required this.projectNameController,
     required this.widthController,
     required this.heightController,
@@ -633,6 +714,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
     required this.showProjectName,
     required this.onProjectNameEdited,
     required this.onEdited,
+    required this.onFpsEdited,
     required this.onFpsSelected,
     required this.onBackgroundChanging,
     required this.onBackgroundChanged,
@@ -648,6 +730,7 @@ class _BasicProjectSettingsTab extends StatelessWidget {
   final bool showProjectName;
   final VoidCallback onProjectNameEdited;
   final VoidCallback onEdited;
+  final ValueChanged<String> onFpsEdited;
   final ValueChanged<int> onFpsSelected;
   final ValueChanged<ColorDerivative> onBackgroundChanging;
   final ValueChanged<ColorDerivative> onBackgroundChanged;
@@ -655,25 +738,28 @@ class _BasicProjectSettingsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parsedFps = int.tryParse(fpsController.text.trim());
+    final parsedFps = _parseFpsValue(fpsController.text.trim());
+    final quickFps = parsedFps != null && parsedFps.denominator == 1
+        ? parsedFps.numerator
+        : null;
     return Column(
       key: const ValueKey('project-basic-settings-tab'),
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 9,
       children: [
         if (showProjectName)
-          _ProjectFieldRow(
+          _CompositionFieldRow(
             key: const ValueKey('project-name-field'),
             label: 'Name',
-            child: _ProjectTextInput(
+            child: _CompositionTextInput(
               controller: projectNameController,
               onEdited: onProjectNameEdited,
             ),
           ),
-        _ProjectFieldRow(
+        _CompositionFieldRow(
           key: const ValueKey('project-width-field'),
           label: 'Width',
-          child: _ProjectTextInput(
+          child: _CompositionTextInput(
             controller: widthController,
             suffix: 'px',
             keyboardType: TextInputType.number,
@@ -682,10 +768,10 @@ class _BasicProjectSettingsTab extends StatelessWidget {
             draggable: true,
           ),
         ),
-        _ProjectFieldRow(
+        _CompositionFieldRow(
           key: const ValueKey('project-height-field'),
           label: 'Height',
-          child: _ProjectTextInput(
+          child: _CompositionTextInput(
             controller: heightController,
             suffix: 'px',
             keyboardType: TextInputType.number,
@@ -694,37 +780,42 @@ class _BasicProjectSettingsTab extends StatelessWidget {
             draggable: true,
           ),
         ),
-        _ProjectFieldRow(
+        _CompositionFieldRow(
           key: const ValueKey('project-fps-field'),
           label: 'Frame Rate',
           child: Row(
             spacing: 6,
             children: [
               Expanded(
-                child: _ProjectTextInput(
+                child: _CompositionTextInput(
                   controller: fpsController,
                   suffix: 'fps',
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
                   onEdited: onEdited,
+                  onTextChanged: onFpsEdited,
                   draggable: true,
                 ),
               ),
               _ProjectQuickFpsButtons(
-                currentFps: parsedFps,
+                currentFps: quickFps,
                 onSelected: onFpsSelected,
               ),
             ],
           ),
         ),
-        _ProjectFieldRow(
+        _CompositionFieldRow(
           key: const ValueKey('project-duration-field'),
           label: 'Duration',
           child: Row(
             spacing: 8,
             children: [
               Expanded(
-                child: _ProjectTextInput(
+                child: _CompositionTextInput(
                   controller: durationController,
                   monospace: true,
                   keyboardType: TextInputType.datetime,
@@ -747,9 +838,9 @@ class _BasicProjectSettingsTab extends StatelessWidget {
             ],
           ),
         ),
-        _ProjectFieldRow(
+        _CompositionFieldRow(
           label: 'Background Color',
-          child: _ProjectBackgroundPicker(
+          child: _CompositionBackgroundPicker(
             color: backgroundColor,
             onChanging: onBackgroundChanging,
             onChanged: onBackgroundChanged,
@@ -833,20 +924,53 @@ class _QuickFpsButton extends StatelessWidget {
   }
 }
 
-class _AdvancedProjectSettingsTab extends StatelessWidget {
-  const _AdvancedProjectSettingsTab();
+class _AdvancedCompositionSettingsTab extends StatelessWidget {
+  const _AdvancedCompositionSettingsTab({
+    required this.fpsNumeratorController,
+    required this.fpsDenominatorController,
+    required this.onEdited,
+  });
+
+  final TextEditingController fpsNumeratorController;
+  final TextEditingController fpsDenominatorController;
+  final VoidCallback onEdited;
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      key: ValueKey('project-advanced-settings-tab'),
-      height: 28,
+    return Column(
+      key: const ValueKey('project-advanced-settings-tab'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 9,
+      children: [
+        _CompositionFieldRow(
+          key: const ValueKey('project-fps-numerator-field'),
+          label: 'FPS Numerator',
+          child: _CompositionTextInput(
+            controller: fpsNumeratorController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onEdited: onEdited,
+            draggable: true,
+          ),
+        ),
+        _CompositionFieldRow(
+          key: const ValueKey('project-fps-denominator-field'),
+          label: 'FPS Denominator',
+          child: _CompositionTextInput(
+            controller: fpsDenominatorController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onEdited: onEdited,
+            draggable: true,
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _ProjectActions extends StatelessWidget {
-  const _ProjectActions({
+class _CompositionActions extends StatelessWidget {
+  const _CompositionActions({
     required this.submitLabel,
     required this.cancelLabel,
     required this.enabled,
@@ -884,8 +1008,8 @@ class _ProjectActions extends StatelessWidget {
   }
 }
 
-class _ProjectBackgroundPicker extends StatefulWidget {
-  const _ProjectBackgroundPicker({
+class _CompositionBackgroundPicker extends StatefulWidget {
+  const _CompositionBackgroundPicker({
     required this.color,
     required this.onChanging,
     required this.onChanged,
@@ -898,11 +1022,12 @@ class _ProjectBackgroundPicker extends StatefulWidget {
   final Object? regionGroupId;
 
   @override
-  State<_ProjectBackgroundPicker> createState() =>
-      _ProjectBackgroundPickerState();
+  State<_CompositionBackgroundPicker> createState() =>
+      _CompositionBackgroundPickerState();
 }
 
-class _ProjectBackgroundPickerState extends State<_ProjectBackgroundPicker> {
+class _CompositionBackgroundPickerState
+    extends State<_CompositionBackgroundPicker> {
   final Object _pickerRegionGroupId = Object();
 
   final GlobalKey<OverlayHandlerStateMixin> _pickerOverlayKey =
@@ -1084,7 +1209,79 @@ int? _readPositiveInt(String raw) {
   return value;
 }
 
-EngineProjectSettings? _settingsForPreset(String presetId) {
+({int numerator, int denominator})? _parseFpsValue(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty) {
+    return null;
+  }
+  if (!text.contains('.')) {
+    final value = _readPositiveInt(text);
+    return value == null ? null : (numerator: value, denominator: 1);
+  }
+
+  final parts = text.split('.');
+  if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
+    return null;
+  }
+  final whole = int.tryParse(parts[0]);
+  final fraction = int.tryParse(parts[1]);
+  if (whole == null || fraction == null || whole < 0 || fraction < 0) {
+    return null;
+  }
+  final scale = _pow10(parts[1].length);
+  final numerator = whole * scale + fraction;
+  if (numerator <= 0) {
+    return null;
+  }
+  final divisor = _gcd(numerator, scale);
+  return (numerator: numerator ~/ divisor, denominator: scale ~/ divisor);
+}
+
+String _formatFpsValue(int numerator, int denominator) {
+  if (denominator <= 0) {
+    return numerator.toString();
+  }
+  if (numerator % denominator == 0) {
+    return (numerator ~/ denominator).toString();
+  }
+  final value = numerator / denominator;
+  var text = value.toStringAsFixed(3);
+  while (text.contains('.') && text.endsWith('0')) {
+    text = text.substring(0, text.length - 1);
+  }
+  if (text.endsWith('.')) {
+    text = text.substring(0, text.length - 1);
+  }
+  return text;
+}
+
+int _roundedFps(int numerator, int denominator) {
+  if (denominator <= 0) {
+    return 1;
+  }
+  return (numerator / denominator).round().clamp(1, 999);
+}
+
+int _pow10(int exponent) {
+  var value = 1;
+  for (var i = 0; i < exponent; i += 1) {
+    value *= 10;
+  }
+  return value;
+}
+
+int _gcd(int a, int b) {
+  var x = a.abs();
+  var y = b.abs();
+  while (y != 0) {
+    final remainder = x % y;
+    x = y;
+    y = remainder;
+  }
+  return x == 0 ? 1 : x;
+}
+
+EngineCompositionSettings? _settingsForPreset(String presetId) {
   for (final preset in _compositionPresets) {
     if (preset.id == presetId) {
       return preset.settings;
@@ -1093,7 +1290,7 @@ EngineProjectSettings? _settingsForPreset(String presetId) {
   return null;
 }
 
-String? _presetForSettings(EngineProjectSettings settings) {
+String? _presetForSettings(EngineCompositionSettings settings) {
   for (final preset in _compositionPresets) {
     if (preset.settings == settings) {
       return preset.id;
@@ -1114,8 +1311,8 @@ String _presetLabel(String presetId) {
   return 'Custom';
 }
 
-String _formatDurationTimecode(EngineProjectSettings settings) {
-  final fps = settings.framesPerSecond.round().clamp(1, 999);
+String _formatDurationTimecode(EngineCompositionSettings settings) {
+  final fps = _roundedFps(settings.fpsNumerator, settings.fpsDenominator);
   final totalFrames = settings.durationFrames;
   final totalSeconds = totalFrames ~/ fps;
   final frame = totalFrames % fps;
@@ -1158,7 +1355,7 @@ int? _parseDurationTimecode(String raw, int fps) {
   return totalFrames > 0 ? totalFrames : null;
 }
 
-ColorDerivative _colorFromSettings(EngineProjectSettings settings) {
+ColorDerivative _colorFromSettings(EngineCompositionSettings settings) {
   int channel(double value) => (value.clamp(0.0, 1.0) * 255.0).round();
   return ColorDerivative.fromColor(
     Color.fromRGBO(

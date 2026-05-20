@@ -74,8 +74,7 @@ public:
     int& getViewportHeight() { return m_viewportHeight; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
-    bool createProject(const ProjectSettings& settings);
-    const ProjectSettings& projectSettings() const;
+    bool createProject(const CompositionCreateParams& settings);
     bool getProjectSnapshot(
         EngineProjectSnapshot* out_snapshot,
         EngineCompositionSummary* out_compositions,
@@ -92,7 +91,6 @@ public:
         std::uint32_t layer_capacity,
         EngineExposureSpanSummary* out_exposures,
         std::uint32_t exposure_capacity) const;
-    bool updateProjectSettings(const ProjectSettings& settings);
     bool updateCompositionSettings(
         std::uint32_t composition_id,
         const CompositionCreateParams& settings);

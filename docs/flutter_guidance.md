@@ -400,7 +400,7 @@ lib/shared/engine/
   brush_settings.dart
   brush_settings_service.dart
   engine_input.dart
-  engine_project_settings.dart
+  engine_composition_settings.dart
   engine_service.dart
   brush_settings/
 ```
@@ -411,7 +411,9 @@ Current lifecycle channel operations include:
 - `resize`
 - `dispose`
 - `createProject`
-- `updateProjectSettings`
+- `createComposition`
+- `updateCompositionSettings`
+- `getProjectSnapshot`
 - `save`
 - `load`
 - `engineCommand`
@@ -427,7 +429,7 @@ Current binary engine commands include:
 - `brushPresetList`
 - `brushPresetLoad`
 
-Current state object is `EngineState` with `initialized`, `textureId`, `currentFilePath`, and `projectSettings`. `projectReady` is derived from `projectSettings != null`.
+Current state object is `EngineState` with `initialized`, `textureId`, `currentFilePath`, and `projectSnapshot`. `projectReady` is derived from a non-empty snapshot. Composition format data lives in `EngineCompositionSettings` and composition snapshots, never in a separate project-level settings object.
 
 Keep this bridge narrow. If adding new native commands, prefer explicit typed methods on `EngineService` and explicit payload fields. Do not pass giant untyped command maps across the app.
 
@@ -443,13 +445,13 @@ Bridge services should be honest about failure:
 Current viewport behavior:
 
 - `ViewportPanel` owns layout-size detection because it must initialize/resize native presentation output.
-- `ViewportPanel` computes display metrics from `ViewportTransform` and `EngineProjectSettings`, then maps Flutter-local coordinates into composition/document pixels before posting input.
+- `ViewportPanel` computes display metrics from `ViewportTransform` and `EngineCompositionSettings`, then maps Flutter-local coordinates into composition/document pixels before posting input.
 - Flutter captures pointer events with `Listener`.
 - Flutter normalizes pointer kind, pointer id, timestamp, pressure, tilt/orientation, buttons, and coordinates.
 - `ViewportInputSession` owns active stroke pointer, pan pointer, zoomed-out smoothing, space-pan state, and tool-switch stroke cancellation.
 - `engineServiceProvider.select((state) => state.textureId)` provides the texture id directly.
 - `Texture(textureId: textureId)` displays the native frame.
-- Empty project state shows viewport actions for open/new project while native output is initialized but no project settings are loaded.
+- Empty project state shows viewport actions for open/new project while native output is initialized but no Composition Settings are loaded.
 
 Flutter owns:
 

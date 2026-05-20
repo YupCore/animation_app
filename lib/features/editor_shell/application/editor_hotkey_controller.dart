@@ -122,11 +122,11 @@ class EditorHotkeyDispatcher {
         _ref
             .read(projectStartupControllerProvider.notifier)
             .openCreateCompositionWindow();
-      case HotkeyCommandId.projectSettings:
+      case HotkeyCommandId.compositionSettings:
         unawaited(
           _ref
               .read(topMenuControllerProvider)
-              .run(TopMenuActionId.projectSettings),
+              .run(TopMenuActionId.compositionSettings),
         );
       case HotkeyCommandId.newPaintLayer:
         unawaited(

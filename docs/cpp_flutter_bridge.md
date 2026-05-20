@@ -15,7 +15,7 @@ For native renderer, brush, GL, asset, serialization, or engine architecture wor
 - `EngineCore/include/engine_api.h` exposes the C ABI.
 - `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes versioned input batches, translates ABI calls, and calls native systems.
 - The current viewport path renders into an offscreen FBO, reads pixels through `engine_render_frame`, and presents a `PixelBufferTexture` to Flutter.
-- Project lifecycle now crosses the bridge through `EngineProjectSettings` / `EngineProjectCreateParams` for `createProject`, `updateProjectSettings`, `save`, and `load`.
+- Project lifecycle now crosses the bridge through `EngineCompositionSettings` / `EngineCompositionSettingsParams` for `createProject`, `createComposition`, `updateCompositionSettings`, `save`, and `load`. Lifecycle responses refresh `projectSnapshot`; they do not return a separate top-level project format settings object.
 - Brush settings and brush presets use the binary `engineCommand` method and `EngineResponse` payloads, not a direct `setBrushColor` method.
 - Pointer input uses binary `pointerBatch` payloads encoded by `EnginePointerInputBatchV2`; `pointer` is stale wording.
 
@@ -56,7 +56,7 @@ Current pointer contract:
 Resize contract terms:
 
 - `resizeOutput` means viewport/output resize only.
-- Project/composition size changes go through explicit project settings commands, not viewport resize.
+- Project/composition size changes go through explicit Composition Settings commands, not viewport resize.
 - Do not treat these as synonyms.
 
 ## Minimum Useful Bridge Rule
@@ -153,7 +153,7 @@ Better bridge API:
 ```cpp
 EngineStatus engine_create_project(
     void* engine,
-    const EngineProjectCreateParams* params);
+    const EngineCompositionSettingsParams* params);
 ```
 
 Use a struct when the payload is naturally grouped or likely to grow:
@@ -209,7 +209,9 @@ Current lifecycle channel operations include:
 - `resize`
 - `dispose`
 - `createProject`
-- `updateProjectSettings`
+- `createComposition`
+- `updateCompositionSettings`
+- `getProjectSnapshot`
 - `save`
 - `load`
 - `engineCommand`
@@ -236,12 +238,12 @@ Rules:
 - Flutter dock panel or app window resize changes renderer viewport and presentation buffers only.
 - Do not resize `ProjectDocument`, `Composition`, `RasterLayer`, or `PaintLayerRuntime` from `engine_resize`, `Renderer::setViewport`, or the Windows plugin resize path.
 - Composition/document raster size is independent from viewport/output size.
-- New projects default through `EngineProjectCreateParams` / `EngineProjectSettings` to `1920x1080`, 60 fps, 600 frames, white background unless Flutter supplies explicit settings.
+- New projects create their root/default composition through `EngineCompositionSettingsParams` / `EngineCompositionSettings`. Format/timeline values belong to compositions only.
 - Repeated viewport resize must never re-sample committed stroke pixels into the document raster.
 - During Windows pixel-buffer resize, keep the previous presentation frame valid until a new resized frame is rendered.
 - Do not transiently return `nullptr` to Flutter's texture callback solely because resize is in progress.
 
-If composition resize behavior changes, keep it behind explicit project/document semantics. Do not overload viewport resize.
+If composition resize behavior changes, keep it behind explicit composition semantics. Do not overload viewport resize.
 
 ## Input Boundary
 
