@@ -33,7 +33,7 @@ class TimelineTrackViewport extends StatelessWidget {
             controller: controller,
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: const TimelineTracks(),
+              child: TimelineTracks(minHeight: constraints.maxHeight),
             ),
           );
         },
@@ -43,7 +43,9 @@ class TimelineTrackViewport extends StatelessWidget {
 }
 
 class TimelineTracks extends ConsumerWidget {
-  const TimelineTracks({super.key});
+  const TimelineTracks({required this.minHeight, super.key});
+
+  final double minHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,20 +60,40 @@ class TimelineTracks extends ConsumerWidget {
     );
     final visualLayers = layers.reversed.toList(growable: false);
     if (visualLayers.isEmpty) {
-      return const SizedBox.shrink();
+      return GestureDetector(
+        key: const ValueKey('timeline-tracks-empty-area'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .clearActiveLayer(),
+          );
+        },
+        child: SizedBox(width: double.infinity, height: minHeight),
+      );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < visualLayers.length; index += 1) ...[
-          TimelineTrackRow(
-            layer: visualLayers[index],
-            durationFrames: durationFrames,
-            pixelsPerFrame: pixelsPerFrame,
-          ),
-          if (index != visualLayers.length - 1) const SizedBox(height: 4),
+    return GestureDetector(
+      key: const ValueKey('timeline-tracks-empty-tail'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        unawaited(
+          ref.read(timelinePanelControllerProvider.notifier).clearActiveLayer(),
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < visualLayers.length; index += 1) ...[
+            TimelineTrackRow(
+              layer: visualLayers[index],
+              durationFrames: durationFrames,
+              pixelsPerFrame: pixelsPerFrame,
+            ),
+            if (index != visualLayers.length - 1) const SizedBox(height: 4),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -108,73 +130,81 @@ class TimelineTrackRow extends ConsumerWidget {
     final layerEnd = layer.endFrameExclusive
         .clamp(layerStart + 1, durationFrames)
         .toInt();
-    return Container(
+    return GestureDetector(
       key: ValueKey('timeline-track-row-${layer.id}'),
-      height: AppDims.timelineTrackRowHeight,
-      color: colors.trackItem.withValues(alpha: active ? 0.86 : 0.54),
-      child: Stack(
-        children: [
-          if (rasterTimeline != null)
-            TimelineLayerRangeBlock(
-              key: ValueKey('timeline-layer-range-${layer.id}'),
-              layer: layer,
-              layerStart: layerStart,
-              layerEnd: layerEnd,
-              durationFrames: durationFrames,
-              pixelsPerFrame: pixelsPerFrame,
-              active: active,
-              bodyInteractive: false,
-            ),
-          if (rasterTimeline != null) ...[
-            for (final exposure in rasterTimeline.exposures)
-              if (_clippedExposureLength(exposure, layerStart, layerEnd) > 0)
-                TimelineExposureBlock(
-                  key: ValueKey(
-                    'timeline-exposure-${layer.id}-${exposure.start}',
-                  ),
-                  exposure: exposure,
-                  celLabel: celLabels[exposure.drawingId],
-                  layerStart: layerStart,
-                  layerEnd: layerEnd,
-                  pixelsPerFrame: pixelsPerFrame,
-                  visualStart: _clippedExposureStart(
-                    exposure,
-                    layerStart,
-                    layerEnd,
-                  ),
-                  visualLength: _clippedExposureLength(
-                    exposure,
-                    layerStart,
-                    layerEnd,
-                  ),
-                  onScrubFrame: (frame) =>
-                      _setActiveFrame(ref, frame, durationFrames),
-                ),
-          ] else
-            Positioned(
-              left:
-                  AppDims.timelineFrameStartGutter +
-                  layerStart * pixelsPerFrame,
-              top: 3,
-              width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
-                3.0,
-                24000.0,
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        unawaited(
+          ref.read(timelinePanelControllerProvider.notifier).selectLayer(layer),
+        );
+      },
+      child: Container(
+        height: AppDims.timelineTrackRowHeight,
+        color: colors.trackItem.withValues(alpha: active ? 0.86 : 0.54),
+        child: Stack(
+          children: [
+            if (rasterTimeline != null)
+              TimelineLayerRangeBlock(
+                key: ValueKey('timeline-layer-range-${layer.id}'),
+                layer: layer,
+                layerStart: layerStart,
+                layerEnd: layerEnd,
+                durationFrames: durationFrames,
+                pixelsPerFrame: pixelsPerFrame,
+                active: active,
+                bodyInteractive: false,
               ),
-              height: AppDims.timelineTrackRowHeight - 6,
-              child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
-            ),
-          if (rasterTimeline == null)
-            TimelineLayerRangeBlock(
-              key: ValueKey('timeline-layer-range-${layer.id}'),
-              layer: layer,
-              layerStart: layerStart,
-              layerEnd: layerEnd,
-              durationFrames: durationFrames,
-              pixelsPerFrame: pixelsPerFrame,
-              active: active,
-              bodyInteractive: true,
-            ),
-        ],
+            if (rasterTimeline != null) ...[
+              for (final exposure in rasterTimeline.exposures)
+                if (_clippedExposureLength(exposure, layerStart, layerEnd) > 0)
+                  TimelineExposureBlock(
+                    key: ValueKey(
+                      'timeline-exposure-${layer.id}-${exposure.start}',
+                    ),
+                    exposure: exposure,
+                    celLabel: celLabels[exposure.drawingId],
+                    layerStart: layerStart,
+                    layerEnd: layerEnd,
+                    pixelsPerFrame: pixelsPerFrame,
+                    visualStart: _clippedExposureStart(
+                      exposure,
+                      layerStart,
+                      layerEnd,
+                    ),
+                    visualLength: _clippedExposureLength(
+                      exposure,
+                      layerStart,
+                      layerEnd,
+                    ),
+                    onScrubFrame: (frame) =>
+                        _setActiveFrame(ref, frame, durationFrames),
+                  ),
+            ] else
+              Positioned(
+                left:
+                    AppDims.timelineFrameStartGutter +
+                    layerStart * pixelsPerFrame,
+                top: 3,
+                width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
+                  3.0,
+                  24000.0,
+                ),
+                height: AppDims.timelineTrackRowHeight - 6,
+                child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
+              ),
+            if (rasterTimeline == null)
+              TimelineLayerRangeBlock(
+                key: ValueKey('timeline-layer-range-${layer.id}'),
+                layer: layer,
+                layerStart: layerStart,
+                layerEnd: layerEnd,
+                durationFrames: durationFrames,
+                pixelsPerFrame: pixelsPerFrame,
+                active: active,
+                bodyInteractive: true,
+              ),
+          ],
+        ),
       ),
     );
   }

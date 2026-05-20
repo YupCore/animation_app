@@ -92,9 +92,7 @@ class _CompositionEmptyArea extends ConsumerWidget {
       items: [
         MenuButton(
           onPressed: (context) {
-            unawaited(
-              ref.read(mediaPanelControllerProvider).createComposition(),
-            );
+            ref.read(mediaPanelControllerProvider).createComposition();
           },
           child: const Text('New Composition'),
         ),
@@ -103,7 +101,7 @@ class _CompositionEmptyArea extends ConsumerWidget {
         key: const ValueKey('media-composition-empty-area'),
         behavior: HitTestBehavior.opaque,
         onDoubleTap: () {
-          unawaited(ref.read(mediaPanelControllerProvider).createComposition());
+          ref.read(mediaPanelControllerProvider).createComposition();
         },
         child: ColoredBox(color: colors.panel),
       ),

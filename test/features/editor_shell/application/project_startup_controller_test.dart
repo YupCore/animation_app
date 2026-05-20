@@ -103,6 +103,79 @@ void main() {
     expect(engine.layerQueries, [1]);
   });
 
+  test(
+    'createComposition creates, renames, opens, and refreshes timeline',
+    () async {
+      final engine = _FakeEngineService(
+        initialized: true,
+        projectSettings: const EngineProjectSettings.defaults(),
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      const settings = EngineProjectSettings(
+        width: 640,
+        height: 360,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        durationFrames: 120,
+        backgroundR: 0,
+        backgroundG: 0,
+        backgroundB: 0,
+        backgroundA: 0,
+      );
+
+      await container
+          .read(projectStartupControllerProvider.notifier)
+          .createComposition(settings, compositionName: 'Scene A');
+
+      expect(engine.createdCompositions, [
+        const _CreateCompositionCall(
+          width: 640,
+          height: 360,
+          durationFrames: 120,
+        ),
+      ]);
+      expect(engine.updatedCompositionSettings, [const (2, settings)]);
+      expect(engine.renamedCompositions, [
+        const _RenameCompositionCall(compositionId: 2, name: 'Scene A'),
+      ]);
+      expect(engine.activeCompositionIds, [2]);
+      expect(
+        container.read(viewportPanelControllerProvider).activeCompositionId,
+        2,
+      );
+      expect(
+        container.read(viewportPanelControllerProvider).activeCompositionTitle,
+        'Scene A',
+      );
+      expect(engine.layerQueries, [2]);
+      expect(
+        container.read(projectStartupControllerProvider).activeWindow,
+        isNull,
+      );
+    },
+  );
+
+  test('openCreateCompositionWindow requires a ready project', () {
+    final engine = _FakeEngineService(initialized: true);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    container
+        .read(projectStartupControllerProvider.notifier)
+        .openCreateCompositionWindow();
+
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      isNull,
+    );
+  });
+
   test('createProject failure leaves viewport unchanged', () async {
     final engine = _FakeEngineService(
       initialized: true,
@@ -279,6 +352,12 @@ class _FakeEngineService extends EngineService {
   final EngineProjectSettings? projectSettings;
   final List<EngineProjectSettings> createdSettings = <EngineProjectSettings>[];
   final List<EngineProjectSettings> updatedSettings = <EngineProjectSettings>[];
+  final List<_CreateCompositionCall> createdCompositions =
+      <_CreateCompositionCall>[];
+  final List<(int compositionId, EngineProjectSettings settings)>
+  updatedCompositionSettings =
+      <(int compositionId, EngineProjectSettings settings)>[];
+  final List<int> activeCompositionIds = <int>[];
   final List<_RenameCompositionCall> renamedCompositions =
       <_RenameCompositionCall>[];
   final List<String> loadedPaths = <String>[];
@@ -289,6 +368,9 @@ class _FakeEngineService extends EngineService {
     initialized: initialized,
     textureId: initialized ? 1 : -1,
     projectSettings: projectSettings,
+    projectSnapshot: projectSettings == null
+        ? null
+        : _snapshotFromSettings(projectSettings!),
   );
 
   @override
@@ -373,6 +455,106 @@ class _FakeEngineService extends EngineService {
   }
 
   @override
+  Future<int> createComposition({
+    required int width,
+    required int height,
+    required int durationFrames,
+  }) async {
+    createdCompositions.add(
+      _CreateCompositionCall(
+        width: width,
+        height: height,
+        durationFrames: durationFrames,
+      ),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      throw StateError('No active project.');
+    }
+    final compositionId =
+        snapshot.compositions
+            .map((composition) => composition.id)
+            .reduce((left, right) => left > right ? left : right) +
+        1;
+    state = state.copyWith(
+      projectSnapshot: () => EngineProjectSnapshot(
+        defaultCompositionId: snapshot.defaultCompositionId,
+        activeCompositionId: snapshot.activeCompositionId,
+        compositions: [
+          ...snapshot.compositions,
+          EngineCompositionSnapshot(
+            id: compositionId,
+            name: 'Composition $compositionId',
+            width: width,
+            height: height,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            durationFrames: durationFrames,
+            backgroundR: 1,
+            backgroundG: 1,
+            backgroundB: 1,
+            backgroundA: 1,
+          ),
+        ],
+      ),
+    );
+    return compositionId;
+  }
+
+  @override
+  Future<void> updateCompositionSettings({
+    required int compositionId,
+    required EngineProjectSettings settings,
+  }) async {
+    updatedCompositionSettings.add((compositionId, settings));
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      return;
+    }
+    state = state.copyWith(
+      projectSnapshot: () => EngineProjectSnapshot(
+        defaultCompositionId: snapshot.defaultCompositionId,
+        activeCompositionId: snapshot.activeCompositionId,
+        compositions: [
+          for (final composition in snapshot.compositions)
+            if (composition.id == compositionId)
+              EngineCompositionSnapshot(
+                id: composition.id,
+                name: composition.name,
+                width: settings.width,
+                height: settings.height,
+                fpsNumerator: settings.fpsNumerator,
+                fpsDenominator: settings.fpsDenominator,
+                durationFrames: settings.durationFrames,
+                backgroundR: settings.backgroundR,
+                backgroundG: settings.backgroundG,
+                backgroundB: settings.backgroundB,
+                backgroundA: settings.backgroundA,
+              )
+            else
+              composition,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<void> setActiveComposition(int compositionId) async {
+    activeCompositionIds.add(compositionId);
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null) {
+      return;
+    }
+    state = state.copyWith(
+      projectSnapshot: () => EngineProjectSnapshot(
+        defaultCompositionId: snapshot.defaultCompositionId,
+        activeCompositionId: compositionId,
+        compositions: snapshot.compositions,
+      ),
+    );
+  }
+
+  @override
   Future<void> load(String path) async {
     loadedPaths.add(path);
     final settings = loadedSettings;
@@ -434,4 +616,49 @@ class _RenameCompositionCall {
 
   @override
   int get hashCode => Object.hash(compositionId, name);
+}
+
+class _CreateCompositionCall {
+  const _CreateCompositionCall({
+    required this.width,
+    required this.height,
+    required this.durationFrames,
+  });
+
+  final int width;
+  final int height;
+  final int durationFrames;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _CreateCompositionCall &&
+        other.width == width &&
+        other.height == height &&
+        other.durationFrames == durationFrames;
+  }
+
+  @override
+  int get hashCode => Object.hash(width, height, durationFrames);
+}
+
+EngineProjectSnapshot _snapshotFromSettings(EngineProjectSettings settings) {
+  return EngineProjectSnapshot(
+    defaultCompositionId: 1,
+    activeCompositionId: 1,
+    compositions: [
+      EngineCompositionSnapshot(
+        id: 1,
+        name: 'Composition 1',
+        width: settings.width,
+        height: settings.height,
+        fpsNumerator: settings.fpsNumerator,
+        fpsDenominator: settings.fpsDenominator,
+        durationFrames: settings.durationFrames,
+        backgroundR: settings.backgroundR,
+        backgroundG: settings.backgroundG,
+        backgroundB: settings.backgroundB,
+        backgroundA: settings.backgroundA,
+      ),
+    ],
+  );
 }

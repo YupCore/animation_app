@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/presentation/project_settings_form.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
@@ -36,23 +37,38 @@ class ProjectWindowHost extends ConsumerWidget {
     final engineInitialized = ref.watch(
       engineServiceProvider.select((state) => state.initialized),
     );
+    final projectReady = ref.watch(
+      engineServiceProvider.select((state) => state.projectReady),
+    );
     final currentSettings = ref.watch(
       engineServiceProvider.select((state) => state.projectSettings),
+    );
+    final projectSnapshot = ref.watch(
+      engineServiceProvider.select((state) => state.projectSnapshot),
     );
     if (activeWindow == ProjectWindowKind.settings && currentSettings == null) {
       return const SizedBox.shrink();
     }
+    if (activeWindow == ProjectWindowKind.createComposition &&
+        (projectSnapshot == null || projectSnapshot.compositions.isEmpty)) {
+      return const SizedBox.shrink();
+    }
 
     final startupState = ref.watch(projectStartupControllerProvider);
-    final initialSettings = activeWindow == ProjectWindowKind.create
-        ? _defaultCreateSettings
-        : currentSettings!;
+    final initialSettings = switch (activeWindow) {
+      ProjectWindowKind.create => _defaultCreateSettings,
+      ProjectWindowKind.createComposition => transparentCompositionSettingsFrom(
+        sourceCompositionForNewComposition(projectSnapshot!),
+      ),
+      ProjectWindowKind.settings => currentSettings!,
+    };
 
     return Positioned.fill(
       child: FloatingEditorWindow(
         key: const ValueKey('project-floating-window'),
         title: switch (activeWindow) {
           ProjectWindowKind.create => 'New Project',
+          ProjectWindowKind.createComposition => 'New Composition',
           ProjectWindowKind.settings => 'Project Settings',
         },
         titleIcon: Builder(
@@ -75,14 +91,19 @@ class ProjectWindowHost extends ConsumerWidget {
         },
         child: ProjectSettingsForm(
           initialSettings: initialSettings,
-          showProjectName: activeWindow == ProjectWindowKind.create,
+          showProjectName:
+              activeWindow == ProjectWindowKind.create ||
+              activeWindow == ProjectWindowKind.createComposition,
           submitLabel: switch (activeWindow) {
             ProjectWindowKind.create => 'Create Project',
+            ProjectWindowKind.createComposition => 'Create Composition',
             ProjectWindowKind.settings => 'Apply Settings',
           },
           showPresets: true,
           busy: startupState.busy,
-          enabled: engineInitialized,
+          enabled: activeWindow == ProjectWindowKind.createComposition
+              ? engineInitialized && projectReady
+              : engineInitialized,
           errorMessage: startupState.errorMessage,
           onCancel: () {
             ref
@@ -99,6 +120,11 @@ class ProjectWindowHost extends ConsumerWidget {
                   await controller.createProject(
                     settings,
                     projectName: projectName,
+                  );
+                case ProjectWindowKind.createComposition:
+                  await controller.createComposition(
+                    settings,
+                    compositionName: projectName,
                   );
                 case ProjectWindowKind.settings:
                   await controller.updateProjectSettings(settings);

@@ -1,0 +1,65 @@
+import 'package:animation_app/features/editor_shell/domain/hotkey_models.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('HotkeyBinding parses modifiers and normalizes keys', () {
+    expect(
+      HotkeyBinding.parse('ctrl + alt + k'),
+      const HotkeyBinding(key: 'K', ctrl: true, alt: true),
+    );
+    expect(
+      HotkeyBinding.parse('Ctrl+ArrowLeft'),
+      const HotkeyBinding(key: 'Left', ctrl: true),
+    );
+    expect(HotkeyBinding.parse('Ctrl+Alt'), isNull);
+    expect(HotkeyBinding.parse('Ctrl+S+P'), isNull);
+  });
+
+  test('parseHotkeyIni merges valid overrides with defaults', () {
+    final overrides = parseHotkeyIni('''
+[bindings]
+saveProject=Ctrl+Shift+S
+timelineFrameRight=Ctrl+Right
+unknownCommand=Ctrl+U
+newPaintLayer=bad+value+P
+''');
+    final bindings = mergeHotkeyBindings(overrides);
+
+    expect(
+      bindings[HotkeyCommandId.saveProject],
+      const HotkeyBinding(key: 'S', ctrl: true, shift: true),
+    );
+    expect(
+      bindings[HotkeyCommandId.timelineFrameRight],
+      defaultHotkeyBindings[HotkeyCommandId.timelineFrameRight],
+    );
+    expect(
+      bindings[HotkeyCommandId.newPaintLayer],
+      defaultHotkeyBindings[HotkeyCommandId.newPaintLayer],
+    );
+  });
+
+  test('normalizedKeyForEvent treats numpad arrows as arrows', () {
+    expect(
+      normalizedKeyForEvent(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.numpad4,
+          logicalKey: LogicalKeyboardKey.numpad4,
+          timeStamp: Duration.zero,
+        ),
+      ),
+      'Left',
+    );
+    expect(
+      normalizedKeyForEvent(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.numpad6,
+          logicalKey: LogicalKeyboardKey.numpad6,
+          timeStamp: Duration.zero,
+        ),
+      ),
+      'Right',
+    );
+  });
+}

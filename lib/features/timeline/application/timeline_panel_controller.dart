@@ -279,6 +279,42 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
+  Future<void> clearActiveLayer() async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null ||
+        compositionId <= 0 ||
+        state.activeLayerId == 0) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveLayer(compositionId: compositionId, layerId: 0);
+      if (state.activeCompositionId == compositionId) {
+        state = state.copyWith(activeLayerId: 0, errorMessage: () => null);
+      }
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Clear layer failed: $error');
+    }
+  }
+
+  Future<void> moveActiveLayerVisual(int delta) async {
+    if (delta == 0 || state.activeLayerId == 0 || state.layers.length < 2) {
+      return;
+    }
+    final oldIndex = state.layers.indexWhere(
+      (layer) => layer.id == state.activeLayerId,
+    );
+    if (oldIndex < 0) {
+      return;
+    }
+    final targetIndex = delta < 0 ? oldIndex + 2 : oldIndex - 1;
+    await moveLayerToIndex(
+      layerId: state.activeLayerId,
+      targetIndex: targetIndex,
+    );
+  }
+
   Future<void> moveLayerToIndex({
     required int layerId,
     required int targetIndex,
@@ -362,6 +398,13 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   Future<void> setActiveFrame(int frameIndex) async {
     await _commitActiveFrame(frameIndex);
+  }
+
+  Future<void> stepActiveFrame(int delta) async {
+    if (delta == 0 || state.durationFrames <= 0) {
+      return;
+    }
+    await _commitActiveFrame(state.activeFrame + delta);
   }
 
   void setPixelsPerFrame(double pixelsPerFrame) {

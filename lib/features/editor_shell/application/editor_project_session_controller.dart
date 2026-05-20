@@ -55,8 +55,18 @@ class EditorProjectSessionController {
       return null;
     }
     final source = sourceCompositionForNewComposition(snapshot);
-    final settings = compositionSettingsFromSnapshot(source);
-    final compositionId = await _engine.createComposition(
+    return createComposition(transparentCompositionSettingsFrom(source));
+  }
+
+  Future<int?> createComposition(
+    EngineProjectSettings settings, {
+    String compositionName = '',
+  }) async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (snapshot == null || snapshot.compositions.isEmpty) {
+      return null;
+    }
+    var compositionId = await _engine.createComposition(
       width: settings.width,
       height: settings.height,
       durationFrames: settings.durationFrames,
@@ -65,7 +75,19 @@ class EditorProjectSessionController {
       compositionId: compositionId,
       settings: settings,
     );
-    await _engine.getProjectSnapshot();
+    final trimmedName = compositionName.trim();
+    if (trimmedName.isNotEmpty) {
+      await _engine.renameComposition(
+        compositionId: compositionId,
+        name: trimmedName,
+      );
+    }
+    await _engine.setActiveComposition(compositionId);
+    final nextSnapshot = await _currentSnapshot('createComposition');
+    if (!_hasComposition(nextSnapshot, compositionId)) {
+      compositionId = nextSnapshot.activeCompositionId;
+    }
+    await applyProjectSnapshot(nextSnapshot);
     return compositionId;
   }
 
@@ -186,6 +208,22 @@ EngineProjectSettings compositionSettingsFromSnapshot(
     backgroundG: composition.backgroundG,
     backgroundB: composition.backgroundB,
     backgroundA: composition.backgroundA,
+  );
+}
+
+EngineProjectSettings transparentCompositionSettingsFrom(
+  EngineCompositionSnapshot composition,
+) {
+  return EngineProjectSettings(
+    width: composition.width,
+    height: composition.height,
+    fpsNumerator: composition.fpsNumerator,
+    fpsDenominator: composition.fpsDenominator,
+    durationFrames: composition.durationFrames,
+    backgroundR: 0,
+    backgroundG: 0,
+    backgroundB: 0,
+    backgroundA: 0,
   );
 }
 

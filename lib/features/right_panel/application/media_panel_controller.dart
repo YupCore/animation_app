@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -18,10 +19,10 @@ class MediaPanelController {
         .openComposition(compositionId);
   }
 
-  Future<int?> createComposition() async {
-    return _ref
-        .read(editorProjectSessionControllerProvider)
-        .createCompositionFromActive();
+  void createComposition() {
+    _ref
+        .read(projectStartupControllerProvider.notifier)
+        .openCreateCompositionWindow();
   }
 
   Future<void> updateCompositionSettings({

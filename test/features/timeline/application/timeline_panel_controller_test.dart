@@ -192,6 +192,38 @@ void main() {
     );
   });
 
+  test('stepActiveFrame moves one frame and clamps to bounds', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 3,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+        rasterLayers: [],
+      ),
+    );
+
+    await controller.stepActiveFrame(-1);
+    await controller.stepActiveFrame(1);
+    await controller.stepActiveFrame(20);
+
+    expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
+    expect(container.read(timelinePanelControllerProvider).activeFrame, 2);
+  });
+
   test(
     'setActiveFrame marks commit in flight until native scrub resolves',
     () async {
@@ -916,6 +948,60 @@ void main() {
 
     expect(fakeEngine.moveCalls, isEmpty);
     expect(fakeEngine.layerQueries, isEmpty);
+  });
+
+  test('moveActiveLayerVisual moves selected layer in visible order', () async {
+    final layers = [
+      _layer(id: 10, order: 0),
+      _layer(id: 11, order: 1),
+      _layer(id: 12, order: 2),
+    ];
+    final fakeEngine = _TimelineEngineService(layers: layers);
+    fakeEngine.activeLayerId = 11;
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 11,
+        layers: layers,
+      ),
+    );
+
+    await controller.moveActiveLayerVisual(-1);
+    await controller.moveActiveLayerVisual(1);
+
+    expect(fakeEngine.moveCalls, [const (1, 11, 0), const (1, 11, 12)]);
+    expect(
+      container
+          .read(timelinePanelControllerProvider)
+          .layers
+          .map((layer) => layer.id),
+      [10, 11, 12],
+    );
+  });
+
+  test('clearActiveLayer clears native active layer with id zero', () async {
+    final layer = _layer(id: 12);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.clearActiveLayer();
+
+    expect(fakeEngine.activeLayerCalls, [const (1, 0)]);
+    expect(container.read(timelinePanelControllerProvider).activeLayerId, 0);
   });
 
   test('consumeInlineRenameRequest clears matching one-shot request', () async {

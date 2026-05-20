@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
-import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_layout.dart';
@@ -37,6 +36,9 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
     _lastDockState = initialState;
     _lastViewportSignature = _viewportDockSignature(initialViewportState);
     _layout = buildDockingLayout(initialState, initialViewportState);
+    unawaited(
+      ref.read(editorHotkeyControllerProvider.notifier).loadOverrides(),
+    );
   }
 
   @override
@@ -112,21 +114,13 @@ class _DockedEditorShellState extends ConsumerState<DockedEditorShell> {
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.delete) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
     if (_primaryFocusIsEditableText()) {
       return KeyEventResult.ignored;
     }
-    final activeWindow = ref.read(activeEditorWindowControllerProvider);
-    if (activeWindow != EditorDockPanelId.timeline) {
-      return KeyEventResult.ignored;
-    }
-    unawaited(
-      ref.read(timelinePanelControllerProvider.notifier).deleteActiveLayer(),
-    );
-    return KeyEventResult.handled;
+    return ref.read(editorHotkeyDispatcherProvider).handle(event);
   }
 }
 

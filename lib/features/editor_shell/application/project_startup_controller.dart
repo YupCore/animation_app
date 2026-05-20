@@ -26,6 +26,17 @@ class ProjectStartupController extends _$ProjectStartupController {
     );
   }
 
+  void openCreateCompositionWindow() {
+    final engineState = ref.read(engineServiceProvider);
+    if (!engineState.initialized || !engineState.projectReady) {
+      return;
+    }
+    state = state.copyWith(
+      activeWindow: () => ProjectWindowKind.createComposition,
+      errorMessage: () => null,
+    );
+  }
+
   void closeProjectWindow() {
     if (state.busy) {
       return;
@@ -52,6 +63,29 @@ class ProjectStartupController extends _$ProjectStartupController {
       await ref
           .read(editorProjectSessionControllerProvider)
           .createProject(settings, projectName: projectName);
+      state = state.copyWith(
+        busy: false,
+        activeWindow: () => null,
+        errorMessage: () => null,
+      );
+    } catch (error) {
+      state = state.copyWith(busy: false, errorMessage: () => error.toString());
+      rethrow;
+    }
+  }
+
+  Future<void> createComposition(
+    EngineProjectSettings settings, {
+    String compositionName = '',
+  }) async {
+    if (state.busy) {
+      return;
+    }
+    state = state.copyWith(busy: true, errorMessage: () => null);
+    try {
+      await ref
+          .read(editorProjectSessionControllerProvider)
+          .createComposition(settings, compositionName: compositionName);
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,

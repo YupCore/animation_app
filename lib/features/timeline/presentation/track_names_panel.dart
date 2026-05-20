@@ -575,9 +575,17 @@ class _TimelineEmptyLayerArea extends ConsumerWidget {
     return ContextMenu(
       enabled: canCreate,
       items: [_newLayerMenuButton(ref, enabled: canCreate)],
-      child: const SizedBox(
-        key: ValueKey('timeline-empty-layer-area'),
-        width: double.infinity,
+      child: GestureDetector(
+        key: const ValueKey('timeline-empty-layer-area'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .clearActiveLayer(),
+          );
+        },
+        child: const SizedBox(width: double.infinity),
       ),
     );
   }

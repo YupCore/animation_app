@@ -1161,6 +1161,72 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('empty timeline click focuses timeline and clears selection', (
+    WidgetTester tester,
+  ) async {
+    final activeLayerCalls = <EngineSetActiveLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          activeLayerCalls: activeLayerCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final toolsFrame = find.byKey(const ValueKey('editor-window-frame-tools'));
+    await tester.tapAt(tester.getTopLeft(toolsFrame) + const Offset(8, 8));
+    await tester.pump();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.tools,
+    );
+    expect(container.read(timelinePanelControllerProvider).activeLayerId, 21);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-empty-layer-area')));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.timeline,
+    );
+    expect(activeLayerCalls.last.layerId, 0);
+    expect(container.read(timelinePanelControllerProvider).activeLayerId, 0);
+  });
+
+  testWidgets('clicking the actual timeline track selects its layer', (
+    WidgetTester tester,
+  ) async {
+    final activeLayerCalls = <EngineSetActiveLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          activeLayerCalls: activeLayerCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await container
+        .read(timelinePanelControllerProvider.notifier)
+        .clearActiveLayer();
+    await tester.pumpAndSettle();
+
+    final trackRow = find.byKey(const ValueKey('timeline-track-row-21'));
+    await tester.tapAt(tester.getTopLeft(trackRow) + const Offset(20, 8));
+    await tester.pumpAndSettle();
+
+    expect(activeLayerCalls.last.layerId, 21);
+    expect(container.read(timelinePanelControllerProvider).activeLayerId, 21);
+  });
+
   testWidgets('drag reorder commits one native move command on drop', (
     WidgetTester tester,
   ) async {

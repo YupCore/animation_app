@@ -167,27 +167,27 @@ void main() {
     expect(engine.layerQueryCompositionIds, <int>[1]);
   });
 
-  test(
-    'new composition action creates composition without opening or rooting it',
-    () async {
-      final engine = _FakeEngineService(initialized: true, projectReady: true);
-      final container = ProviderContainer(
-        overrides: [engineServiceProvider.overrideWith(() => engine)],
-      );
-      addTearDown(container.dispose);
+  test('new composition action opens create composition window', () async {
+    final engine = _FakeEngineService(initialized: true, projectReady: true);
+    final container = ProviderContainer(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
 
-      await container
-          .read(topMenuControllerProvider)
-          .run(TopMenuActionId.newComposition);
+    await container
+        .read(topMenuControllerProvider)
+        .run(TopMenuActionId.newComposition);
 
-      expect(engine.createdCompositionSettings, hasLength(1));
-      expect(engine.createdCompositionSettings.single.width, 1920);
-      expect(engine.updatedCompositionIds, <int>[2]);
-      expect(engine.activeCompositionIds, isEmpty);
-      expect(engine.defaultCompositionIds, isEmpty);
-      expect(engine.snapshotQueryCalls, 1);
-    },
-  );
+    expect(
+      container.read(projectStartupControllerProvider).activeWindow,
+      ProjectWindowKind.createComposition,
+    );
+    expect(engine.createdCompositionSettings, isEmpty);
+    expect(engine.updatedCompositionIds, isEmpty);
+    expect(engine.activeCompositionIds, isEmpty);
+    expect(engine.defaultCompositionIds, isEmpty);
+    expect(engine.snapshotQueryCalls, 0);
+  });
 
   test('cancelled pickers do not call engine', () async {
     final engine = _FakeEngineService(initialized: true, projectReady: true);

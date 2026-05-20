@@ -1,4 +1,6 @@
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -454,7 +456,7 @@ void main() {
   );
 
   testWidgets(
-    'empty media area context menu creates composition without opening or rooting it',
+    'empty media area context menu opens the create composition window',
     (WidgetTester tester) async {
       final createCalls = <EngineCreateCompositionCall>[];
       final updateCalls = <EngineUpdateCompositionSettingsCall>[];
@@ -483,14 +485,14 @@ void main() {
       await tester.tap(find.text('New Composition'));
       await tester.pumpAndSettle();
 
-      expect(createCalls, hasLength(1));
-      expect(createCalls.single.width, 1920);
-      expect(createCalls.single.height, 1080);
-      expect(updateCalls, hasLength(1));
-      expect(updateCalls.single.compositionId, 3);
+      expect(
+        container.read(projectStartupControllerProvider).activeWindow,
+        ProjectWindowKind.createComposition,
+      );
+      expect(createCalls, isEmpty);
+      expect(updateCalls, isEmpty);
       expect(activeCalls, isEmpty);
       expect(defaultCalls, isEmpty);
-      expect(find.text('Composition 3'), findsOneWidget);
 
       final snapshot = container.read(engineServiceProvider).projectSnapshot;
       expect(snapshot?.defaultCompositionId, 1);

@@ -122,6 +122,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.projectSettings,
           label: 'Project Settings...',
+          shortcut: 'Ctrl+Alt+K',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.projectSettings,
             engineInitialized: engineInitialized,
@@ -137,6 +138,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.newComposition,
           label: 'New Composition',
+          shortcut: 'Ctrl+N',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.newComposition,
             engineInitialized: engineInitialized,
@@ -152,6 +154,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         TopMenuItem(
           action: TopMenuActionId.newLayer,
           label: 'New Layer',
+          shortcut: 'Ctrl+Alt+P',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.newLayer,
             engineInitialized: engineInitialized,
