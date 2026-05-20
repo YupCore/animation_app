@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_footer_bar.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -10,7 +11,7 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart'
-    hide Expanded, Positioned, Row, Stack;
+    hide Column, Expanded, Positioned, Row, Stack;
 
 class TimelinePanel extends StatefulWidget {
   const TimelinePanel({super.key});
@@ -20,6 +21,8 @@ class TimelinePanel extends StatefulWidget {
 }
 
 class _TimelinePanelState extends State<TimelinePanel> {
+  static const double _splitHandleWidth = 7;
+
   late final ScrollController _trackNamesVerticalController;
   late final ScrollController _tracksVerticalController;
   late final ScrollController _timelineHorizontalController;
@@ -50,30 +53,42 @@ class _TimelinePanelState extends State<TimelinePanel> {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        Column(
           children: [
-            SizedBox(
-              width: _trackNamesWidth,
-              child: TrackNamesPanel(
-                verticalScrollController: _trackNamesVerticalController,
-              ),
-            ),
-            _TimelineSplitResizeHandle(
-              onDragDelta: (delta) {
-                setState(() {
-                  _trackNamesWidth = (_trackNamesWidth + delta).clamp(
-                    AppDims.timelineTrackNamesWidth,
-                    520.0,
-                  );
-                });
-              },
-            ),
             Expanded(
-              child: TimelineArea(
-                verticalScrollController: _tracksVerticalController,
-                horizontalScrollController: _timelineHorizontalController,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: _trackNamesWidth,
+                    child: TrackNamesPanel(
+                      verticalScrollController: _trackNamesVerticalController,
+                    ),
+                  ),
+                  _TimelineSplitResizeHandle(
+                    width: _splitHandleWidth,
+                    onDragDelta: (delta) {
+                      setState(() {
+                        _trackNamesWidth = (_trackNamesWidth + delta).clamp(
+                          AppDims.timelineTrackNamesWidth,
+                          520.0,
+                        );
+                      });
+                    },
+                  ),
+                  Expanded(
+                    child: TimelineArea(
+                      verticalScrollController: _tracksVerticalController,
+                      horizontalScrollController: _timelineHorizontalController,
+                    ),
+                  ),
+                ],
               ),
+            ),
+            TimelineFooterBar(
+              trackNamesWidth: _trackNamesWidth,
+              splitHandleWidth: _splitHandleWidth,
+              horizontalScrollController: _timelineHorizontalController,
             ),
           ],
         ),
@@ -119,8 +134,12 @@ class _TimelinePanelState extends State<TimelinePanel> {
 }
 
 class _TimelineSplitResizeHandle extends StatelessWidget {
-  const _TimelineSplitResizeHandle({required this.onDragDelta});
+  const _TimelineSplitResizeHandle({
+    required this.width,
+    required this.onDragDelta,
+  });
 
+  final double width;
   final ValueChanged<double> onDragDelta;
 
   @override
@@ -133,7 +152,7 @@ class _TimelineSplitResizeHandle extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onHorizontalDragUpdate: (details) => onDragDelta(details.delta.dx),
         child: SizedBox(
-          width: 7,
+          width: width,
           child: Center(
             child: SizedBox(
               width: 1,

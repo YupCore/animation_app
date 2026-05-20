@@ -250,33 +250,103 @@ void main() {
     expect(calls.map((call) => call.frameIndex), <int>[1, 6, 9]);
   });
 
-  testWidgets(
-    'timeline zoom changes range width and frame grid labels extend',
-    (WidgetTester tester) async {
-      await pumpAnimationApp(
-        tester,
-        initialized: true,
-        timelineLayers: [_layer(id: 21, name: 'Paint 21')],
-      );
+  testWidgets('timeline footer scale changes zoom and old controls are gone', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
 
-      final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
-      final before = tester.getSize(rangeBar).width;
+    final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+    final before = tester.getSize(rangeBar).width;
 
-      expect(find.byKey(const ValueKey('timeline-frame-grid')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('timeline-ruler-labels')),
-        findsOneWidget,
-      );
+    expect(find.byKey(const ValueKey('timeline-frame-grid')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-ruler-labels')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-footer-bar')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('timeline-footer-scale-slider')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('timeline-zoom-out')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-zoom-in')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-zoom-fit')), findsNothing);
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('timeline-zoom-in')),
-      );
-      await tester.tap(find.byKey(const ValueKey('timeline-zoom-in')));
-      await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-footer-scale-slider')),
+      const Offset(80, 0),
+    );
+    await tester.pumpAndSettle();
 
-      expect(tester.getSize(rangeBar).width, greaterThan(before));
-    },
-  );
+    expect(tester.getSize(rangeBar).width, greaterThan(before));
+  });
+
+  testWidgets('timeline zoom navigator handles zoom without scrubbing frame', (
+    WidgetTester tester,
+  ) async {
+    final activeFrameCalls = <EngineSetActiveFrameCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          activeFrameCalls: activeFrameCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final before = container
+        .read(timelinePanelControllerProvider)
+        .pixelsPerFrame;
+    expect(
+      find.byKey(const ValueKey('timeline-zoom-navigator')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-zoom-navigator-right')),
+      findsOneWidget,
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-zoom-navigator-right')),
+      const Offset(-70, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(timelinePanelControllerProvider).pixelsPerFrame,
+      greaterThan(before),
+    );
+    expect(activeFrameCalls, isEmpty);
+  });
+
+  testWidgets('timeline footer scrollbar drag pans horizontal timeline', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final thumb = find.byKey(
+      const ValueKey('timeline-horizontal-scrollbar-thumb'),
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-horizontal-scrollbar')),
+      findsOneWidget,
+    );
+    expect(thumb, findsOneWidget);
+
+    final before = tester.getTopLeft(thumb).dx;
+    await tester.drag(thumb, const Offset(90, 0));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(thumb).dx, greaterThan(before));
+  });
 
   testWidgets('dragging layer range handles commits resized duration', (
     WidgetTester tester,
@@ -1733,6 +1803,12 @@ void main() {
   testWidgets('layer table scrollbar appears only after rows overflow', (
     WidgetTester tester,
   ) async {
+    const panelHeight =
+        AppDims.timelineCommandBarHeight +
+        AppDims.timelineNavigatorHeight +
+        AppDims.timelineTimecodeHeight +
+        AppDims.timelineTrackHeaderHeight +
+        (AppDims.timelineTrackRowHeight * 2);
     final container = ProviderContainer.test(
       overrides: [readyEngineServiceOverride(initialized: true)],
     );
@@ -1761,7 +1837,7 @@ void main() {
                 alignment: Alignment.topLeft,
                 child: SizedBox(
                   width: 320,
-                  height: 120,
+                  height: panelHeight,
                   child: TrackNamesPanel(),
                 ),
               ),

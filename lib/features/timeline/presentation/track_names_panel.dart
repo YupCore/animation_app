@@ -121,7 +121,12 @@ class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
               setState(() => _searchQuery = '');
             },
           ),
-          const SizedBox(height: AppDims.timelineTimecodeHeight),
+          const SizedBox(
+            key: ValueKey('timeline-layer-ruler-spacer'),
+            height:
+                AppDims.timelineNavigatorHeight +
+                AppDims.timelineTimecodeHeight,
+          ),
           Expanded(
             child: _TimelineLayerTable(
               verticalScrollController: widget.verticalScrollController,

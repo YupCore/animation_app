@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_metrics.dart';
+import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_time_axis.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_tracks_view.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_zoom_navigator.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/gestures.dart';
@@ -42,82 +44,142 @@ class TimelineScroller extends ConsumerWidget {
       fpsNumerator: fpsNumerator,
       fpsDenominator: fpsDenominator,
     );
-    final frameContentWidth = durationFrames * pixelsPerFrame;
-    final contentWidth =
-        AppDims.timelineFrameStartGutter +
-        frameContentWidth.clamp(360.0, 24000.0);
+    final contentWidth = timelineContentWidth(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+    );
     final colors = ColorScheme.of(context);
-    return widgets.Listener(
-      onPointerSignal: (event) {
-        if (event is PointerScrollEvent &&
-            HardwareKeyboard.instance.isControlPressed) {
-          final factor = event.scrollDelta.dy < 0 ? 1.12 : 1 / 1.12;
-          ref
-              .read(timelinePanelControllerProvider.notifier)
-              .zoomTimelineBy(factor);
-        }
-      },
-      child: widgets.RawScrollbar(
-        controller: horizontalScrollController,
-        thumbVisibility: true,
-        trackVisibility: true,
-        thickness: 8,
-        radius: const widgets.Radius.circular(20),
-        thumbColor: colors.scrollbarThumb,
-        trackColor: colors.scrollbarBg,
-        child: SingleChildScrollView(
-          key: const ValueKey('timeline-horizontal-scroll'),
-          controller: horizontalScrollController,
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: contentWidth,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SizedBox(
-                  height: constraints.maxHeight,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: TimelineGrid(metrics: metrics)),
-                      TimelineScrubSurface(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              height: AppDims.timelineTimecodeHeight,
-                              child: TimelineRuler(metrics: metrics),
-                            ),
-                            ColoredBox(
-                              color: colors.tracksHeader,
-                              child: SizedBox(
-                                height: AppDims.timelineTrackHeaderHeight,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(color: colors.border),
+    return LayoutBuilder(
+      builder: (context, viewportConstraints) {
+        final viewportWidth = viewportConstraints.maxWidth;
+        return widgets.Listener(
+          onPointerSignal: (event) {
+            if (event is PointerScrollEvent &&
+                HardwareKeyboard.instance.isControlPressed) {
+              final factor = event.scrollDelta.dy < 0 ? 1.12 : 1 / 1.12;
+              _zoomTimelineAroundViewportCenter(
+                ref: ref,
+                horizontalScrollController: horizontalScrollController,
+                durationFrames: durationFrames,
+                viewportWidth: viewportWidth,
+                currentPixelsPerFrame: pixelsPerFrame,
+                nextPixelsPerFrame: pixelsPerFrame * factor,
+              );
+            }
+          },
+          child: Column(
+            children: [
+              SizedBox(
+                height: AppDims.timelineNavigatorHeight,
+                child: TimelineZoomNavigator(
+                  horizontalScrollController: horizontalScrollController,
+                  viewportWidth: viewportWidth,
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const ValueKey('timeline-horizontal-scroll'),
+                  controller: horizontalScrollController,
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: contentWidth,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return SizedBox(
+                          height: constraints.maxHeight,
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: TimelineGrid(metrics: metrics),
+                              ),
+                              TimelineScrubSurface(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    SizedBox(
+                                      height: AppDims.timelineTimecodeHeight,
+                                      child: TimelineRuler(metrics: metrics),
                                     ),
-                                  ),
+                                    ColoredBox(
+                                      color: colors.tracksHeader,
+                                      child: SizedBox(
+                                        height:
+                                            AppDims.timelineTrackHeaderHeight,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            border: Border(
+                                              bottom: BorderSide(
+                                                color: colors.border,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: TimelineTrackViewport(
+                                        controller: verticalScrollController,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: TimelineTrackViewport(
-                                controller: verticalScrollController,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Positioned.fill(child: TimelinePlayhead()),
-                    ],
+                              const Positioned.fill(child: TimelinePlayhead()),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+            ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
+}
+
+void _zoomTimelineAroundViewportCenter({
+  required WidgetRef ref,
+  required widgets.ScrollController horizontalScrollController,
+  required int durationFrames,
+  required double viewportWidth,
+  required double currentPixelsPerFrame,
+  required double nextPixelsPerFrame,
+}) {
+  if (durationFrames <= 0 || viewportWidth <= 0) {
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .setPixelsPerFrame(nextPixelsPerFrame);
+    return;
+  }
+  final scrollOffset = horizontalScrollController.hasClients
+      ? horizontalScrollController.offset
+      : 0.0;
+  final range = timelineVisibleFrameRange(
+    durationFrames: durationFrames,
+    pixelsPerFrame: currentPixelsPerFrame,
+    viewportWidth: viewportWidth,
+    horizontalScrollOffset: scrollOffset,
+  );
+  ref
+      .read(timelinePanelControllerProvider.notifier)
+      .setPixelsPerFrame(nextPixelsPerFrame);
+  widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!horizontalScrollController.hasClients) {
+      return;
+    }
+    final offset = timelineScrollOffsetForCenteredFrame(
+      durationFrames: durationFrames,
+      pixelsPerFrame: nextPixelsPerFrame,
+      viewportWidth: viewportWidth,
+      centerFrame: range.centerFrame,
+    );
+    horizontalScrollController.jumpTo(offset);
+  });
 }
 
 class TimelineScrubSurface extends ConsumerStatefulWidget {
@@ -192,7 +254,9 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
 }
 
 class TimelinePlayhead extends ConsumerWidget {
-  const TimelinePlayhead({super.key});
+  const TimelinePlayhead({this.topOffset = 0, super.key});
+
+  final double topOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -211,14 +275,14 @@ class TimelinePlayhead extends ConsumerWidget {
           children: [
             Positioned(
               left: left,
-              top: 0,
+              top: topOffset,
               bottom: 0,
               width: 2,
               child: ColoredBox(color: colors.primary),
             ),
             Positioned(
               left: left - 5,
-              top: 0,
+              top: topOffset,
               width: 12,
               height: 12,
               child: DecoratedBox(
