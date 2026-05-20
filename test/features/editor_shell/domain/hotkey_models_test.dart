@@ -22,6 +22,7 @@ void main() {
     );
     expect(HotkeyBinding.parse('Ctrl+Alt'), isNull);
     expect(HotkeyBinding.parse('Ctrl+S+P'), isNull);
+    expect(HotkeyBinding.parse('Ctrl+NoSuchKey'), isNull);
   });
 
   test('parseHotkeyIni merges valid overrides with defaults', () {
@@ -69,5 +70,20 @@ newPaintLayer=bad+value+P
       ),
       'Right',
     );
+  });
+
+  test('encodeHotkeyIni writes a complete canonical binding file', () {
+    final source = encodeHotkeyIni({
+      HotkeyCommandId.saveProject: const HotkeyBinding(
+        key: 'S',
+        ctrl: true,
+        shift: true,
+      ),
+    });
+
+    expect(source, startsWith('[bindings]\n'));
+    expect(source, contains('saveProject=Ctrl+Shift+S\n'));
+    expect(source, contains('newComposition=Ctrl+N\n'));
+    expect(parseHotkeyIni(source).keys.toSet(), HotkeyCommandId.values.toSet());
   });
 }

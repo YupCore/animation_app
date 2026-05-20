@@ -172,7 +172,7 @@ class EngineService extends _$EngineService {
   Future<int> init(int width, int height) async {
     if (state.initialized) return state.textureId;
 
-    final docs = await getApplicationDocumentsDirectory();
+    final prefsBasePath = await _nativePreferencesBasePath();
     final exeDir = p.dirname(Platform.resolvedExecutable);
     final assetsPath = p.join(exeDir, 'assets') + Platform.pathSeparator;
 
@@ -180,7 +180,7 @@ class EngineService extends _$EngineService {
       'width': width,
       'height': height,
       'assetsPath': assetsPath,
-      'docsPath': docs.path,
+      'docsPath': prefsBasePath,
     });
 
     final textureId = id ?? -1;
@@ -188,6 +188,17 @@ class EngineService extends _$EngineService {
       state = EngineState(initialized: true, textureId: textureId);
     }
     return textureId;
+  }
+
+  Future<String> _nativePreferencesBasePath() async {
+    if (Platform.isWindows) {
+      final appData = Platform.environment['APPDATA'];
+      if (appData != null && appData.trim().isNotEmpty) {
+        return appData;
+      }
+    }
+    final supportDir = await getApplicationSupportDirectory();
+    return supportDir.path;
   }
 
   Future<void> resizeOutput(int width, int height) async {

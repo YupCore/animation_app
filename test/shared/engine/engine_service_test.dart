@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_settings.dart';
@@ -85,6 +87,10 @@ void main() {
           call.method == 'getApplicationDocumentsDirectory') {
         return r'D:\tmp\docs';
       }
+      if (call.method == 'getApplicationSupportPath' ||
+          call.method == 'getApplicationSupportDirectory') {
+        return r'D:\tmp\support';
+      }
       return null;
     });
   });
@@ -107,6 +113,31 @@ void main() {
       expect(response.failure?.type, EngineCommandFailureType.notInitialized);
     },
   );
+
+  test('init passes app data as native preferences base path', () async {
+    Map<Object?, Object?>? initPayload;
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      if (call.method == 'init') {
+        initPayload = Map<Object?, Object?>.from(call.arguments! as Map);
+        return 99;
+      }
+      return null;
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    await container.read(engineServiceProvider.notifier).init(640, 480);
+
+    final windowsAppData = Platform.environment['APPDATA'];
+    final expectedPrefsBase =
+        Platform.isWindows &&
+            windowsAppData != null &&
+            windowsAppData.trim().isNotEmpty
+        ? windowsAppData
+        : r'D:\tmp\support';
+    expect(initPayload?['docsPath'], expectedPrefsBase);
+  });
 
   test('save/load update path only after native success', () async {
     var failSave = false;

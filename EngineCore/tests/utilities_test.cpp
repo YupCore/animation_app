@@ -16,7 +16,7 @@ TEST(UtilitiesTest, PackRotationWrapsAnglesInsteadOfClamping)
         AnimationAPP::Utilities::packRotation(0.25f));
 }
 
-TEST(UtilitiesTest, PrefDirLivesUnderAnimationAppAndKeepsTrailingSeparator)
+TEST(UtilitiesTest, PrefDirLivesUnderInjectedAppDataAndKeepsTrailingSeparator)
 {
     namespace fs = std::filesystem;
 
@@ -35,6 +35,16 @@ TEST(UtilitiesTest, PrefDirLivesUnderAnimationAppAndKeepsTrailingSeparator)
 
     EXPECT_EQ(actual, expected);
     EXPECT_TRUE(fs::exists(root / "AnimationAPP" / "brushes"));
+
+    std::string expected_cache = (root / "AnimationAPP" / "brush_cache").string();
+    std::replace(expected_cache.begin(), expected_cache.end(), '\\', '/');
+    expected_cache += '/';
+
+    const std::string actual_cache =
+        AnimationAPP::Utilities::getPrefDir("brush_cache/");
+
+    EXPECT_EQ(actual_cache, expected_cache);
+    EXPECT_TRUE(fs::exists(root / "AnimationAPP" / "brush_cache"));
 
     AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
     fs::remove_all(root);

@@ -105,7 +105,7 @@ typedef struct {
     int   viewport_width;
     int   viewport_height;
     const char* assets_path;   // absolute path to the engine assets folder
-    const char* docs_path;     // absolute path to user documents / prefs folder
+    const char* docs_path;     // absolute base path for app preferences/cache
     void  (*log_callback)(int level, const char* msg);
 } EngineInitParams;
 

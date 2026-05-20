@@ -100,6 +100,9 @@ class HotkeyBinding {
     if (key == null) {
       return null;
     }
+    if (!_validHotkeyKeys.contains(key)) {
+      return null;
+    }
     return HotkeyBinding(
       key: key,
       ctrl: ctrl,
@@ -230,6 +233,15 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
   HotkeyCommandId.resetLayout: HotkeyBinding(key: '0', ctrl: true, alt: true),
 };
 
+String hotkeyCommandIniName(HotkeyCommandId command) {
+  for (final entry in hotkeyCommandIniNames.entries) {
+    if (entry.value == command) {
+      return entry.key;
+    }
+  }
+  throw ArgumentError.value(command, 'command', 'Unknown hotkey command');
+}
+
 const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'quitEditor': HotkeyCommandId.quitEditor,
   'newProject': HotkeyCommandId.newProject,
@@ -313,6 +325,19 @@ Map<HotkeyCommandId, HotkeyBinding> mergeHotkeyBindings(
   Map<HotkeyCommandId, HotkeyBinding> overrides,
 ) {
   return {...defaultHotkeyBindings, ...overrides};
+}
+
+String encodeHotkeyIni(Map<HotkeyCommandId, HotkeyBinding> bindings) {
+  final merged = mergeHotkeyBindings(bindings);
+  final buffer = StringBuffer()..writeln('[bindings]');
+  for (final command in HotkeyCommandId.values) {
+    final binding = merged[command] ?? defaultHotkeyBindings[command];
+    if (binding == null) {
+      continue;
+    }
+    buffer.writeln('${hotkeyCommandIniName(command)}=$binding');
+  }
+  return buffer.toString();
 }
 
 String normalizedKeyForEvent(KeyEvent event) {
@@ -433,3 +458,51 @@ String _normalizeToken(String token) {
       return compact.length == 1 ? compact.toUpperCase() : compact;
   }
 }
+
+const Set<String> _validHotkeyKeys = {
+  'A',
+  'B',
+  'C',
+  'D',
+  'E',
+  'F',
+  'G',
+  'H',
+  'I',
+  'J',
+  'K',
+  'L',
+  'M',
+  'N',
+  'O',
+  'P',
+  'Q',
+  'R',
+  'S',
+  'T',
+  'U',
+  'V',
+  'W',
+  'X',
+  'Y',
+  'Z',
+  '0',
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  'Left',
+  'Right',
+  'Up',
+  'Down',
+  'Delete',
+  'Equal',
+  'Minus',
+  'BracketLeft',
+  'BracketRight',
+};

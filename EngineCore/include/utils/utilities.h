@@ -75,7 +75,7 @@ namespace AnimationAPP
         }
 
         // ====================================================================
-        // Preferences / documents directory
+        // Preferences / app data directory
         // ====================================================================
 
         inline std::string getPrefDir(const std::string& subDir = "")
