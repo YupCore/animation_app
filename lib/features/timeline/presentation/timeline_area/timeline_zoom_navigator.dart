@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
-class TimelineZoomNavigator extends ConsumerWidget {
+class TimelineZoomNavigator extends ConsumerStatefulWidget {
   const TimelineZoomNavigator({
     required this.horizontalScrollController,
     required this.viewportWidth,
@@ -17,39 +17,44 @@ class TimelineZoomNavigator extends ConsumerWidget {
   final double viewportWidth;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TimelineZoomNavigator> createState() =>
+      _TimelineZoomNavigatorState();
+}
+
+class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
+  int _scrollJumpSerial = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final timeline = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (state.durationFrames, state.pixelsPerFrame),
       ),
     );
     return widgets.AnimatedBuilder(
-      animation: horizontalScrollController,
+      animation: widget.horizontalScrollController,
       builder: (context, _) {
-        final scrollOffset = horizontalScrollController.hasClients
-            ? horizontalScrollController.offset
+        final scrollOffset = widget.horizontalScrollController.hasClients
+            ? widget.horizontalScrollController.offset
             : 0.0;
         return _TimelineZoomNavigatorSurface(
           durationFrames: timeline.$1,
           pixelsPerFrame: timeline.$2,
-          viewportWidth: viewportWidth,
+          viewportWidth: widget.viewportWidth,
           scrollOffset: scrollOffset,
           onShowRange: (startFrame, endFrame) {
             _showTimelineRange(
-              ref: ref,
-              horizontalScrollController: horizontalScrollController,
               durationFrames: timeline.$1,
-              viewportWidth: viewportWidth,
+              viewportWidth: widget.viewportWidth,
               startFrame: startFrame,
               endFrame: endFrame,
             );
           },
           onPanRange: (startFrame) {
             _jumpTimelineScrollToStartFrame(
-              horizontalScrollController: horizontalScrollController,
               durationFrames: timeline.$1,
               pixelsPerFrame: timeline.$2,
-              viewportWidth: viewportWidth,
+              viewportWidth: widget.viewportWidth,
               startFrame: startFrame,
             );
           },
@@ -57,9 +62,70 @@ class TimelineZoomNavigator extends ConsumerWidget {
       },
     );
   }
+
+  void _showTimelineRange({
+    required int durationFrames,
+    required double viewportWidth,
+    required double startFrame,
+    required double endFrame,
+  }) {
+    final pixelsPerFrame = timelinePixelsPerFrameForRange(
+      durationFrames: durationFrames,
+      visibleStartFrame: startFrame,
+      visibleEndFrame: endFrame,
+      viewportWidth: viewportWidth,
+    );
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .setPixelsPerFrame(pixelsPerFrame);
+    _scheduleTimelineScrollToStartFrame(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+      viewportWidth: viewportWidth,
+      startFrame: startFrame,
+    );
+  }
+
+  void _scheduleTimelineScrollToStartFrame({
+    required int durationFrames,
+    required double pixelsPerFrame,
+    required double viewportWidth,
+    required double startFrame,
+  }) {
+    final serial = ++_scrollJumpSerial;
+    widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || serial != _scrollJumpSerial) {
+        return;
+      }
+      _jumpTimelineScrollToStartFrame(
+        durationFrames: durationFrames,
+        pixelsPerFrame: pixelsPerFrame,
+        viewportWidth: viewportWidth,
+        startFrame: startFrame,
+      );
+    });
+  }
+
+  void _jumpTimelineScrollToStartFrame({
+    required int durationFrames,
+    required double pixelsPerFrame,
+    required double viewportWidth,
+    required double startFrame,
+  }) {
+    if (!widget.horizontalScrollController.hasClients) {
+      return;
+    }
+    final offset = timelineScrollOffsetForStartFrame(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+      viewportWidth: viewportWidth,
+      startFrame: startFrame,
+    );
+    widget.horizontalScrollController.jumpTo(offset);
+  }
 }
 
-class _TimelineZoomNavigatorSurface extends StatelessWidget {
+class _TimelineZoomNavigatorSurface extends StatefulWidget {
   const _TimelineZoomNavigatorSurface({
     required this.durationFrames,
     required this.pixelsPerFrame,
@@ -77,27 +143,57 @@ class _TimelineZoomNavigatorSurface extends StatelessWidget {
   final ValueChanged<double> onPanRange;
 
   @override
+  State<_TimelineZoomNavigatorSurface> createState() =>
+      _TimelineZoomNavigatorSurfaceState();
+}
+
+class _TimelineZoomNavigatorSurfaceState
+    extends State<_TimelineZoomNavigatorSurface> {
+  static const double _horizontalInset = 6;
+
+  _TimelineNavigatorDragSession? _drag;
+  TimelineVisibleFrameRange? _dragDisplayRange;
+
+  @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final range = timelineVisibleFrameRange(
-          durationFrames: durationFrames,
-          pixelsPerFrame: pixelsPerFrame,
-          viewportWidth: viewportWidth,
-          horizontalScrollOffset: scrollOffset,
+        final trackWidth = (width - _horizontalInset * 2).clamp(
+          1.0,
+          double.infinity,
         );
-        final totalFrames = durationFrames <= 0
+        final currentRange = timelineVisibleFrameRange(
+          durationFrames: widget.durationFrames,
+          pixelsPerFrame: widget.pixelsPerFrame,
+          viewportWidth: widget.viewportWidth,
+          horizontalScrollOffset: widget.scrollOffset,
+        );
+        final range = _dragDisplayRange ?? currentRange;
+        final totalFrames = widget.durationFrames <= 0
             ? 1.0
-            : durationFrames.toDouble();
-        final left = (range.startFrame / totalFrames * width).clamp(0.0, width);
-        final right = (range.endFrame / totalFrames * width).clamp(left, width);
+            : widget.durationFrames.toDouble();
+        final left =
+            _horizontalInset +
+            (range.startFrame / totalFrames * trackWidth).clamp(
+              0.0,
+              trackWidth,
+            );
+        final right =
+            _horizontalInset +
+            (range.endFrame / totalFrames * trackWidth).clamp(
+              left - _horizontalInset,
+              trackWidth,
+            );
         final rangeWidth = (right - left).clamp(0.0, width);
-        final minSpan = (viewportWidth / TimelinePanelState.maxPixelsPerFrame)
-            .clamp(1.0, totalFrames);
+        final minSpan =
+            (widget.viewportWidth / TimelinePanelState.maxPixelsPerFrame).clamp(
+              1.0,
+              totalFrames,
+            );
 
-        double frameDelta(double deltaX) => deltaX / width * totalFrames;
+        double frameDelta(double deltaX) => deltaX / trackWidth * totalFrames;
 
         return MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -111,7 +207,11 @@ class _TimelineZoomNavigatorSurface extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 3),
               child: Stack(
                 children: [
-                  Positioned.fill(
+                  Positioned(
+                    left: _horizontalInset,
+                    right: _horizontalInset,
+                    top: 0,
+                    bottom: 0,
                     child: Align(
                       alignment: Alignment.center,
                       child: Container(
@@ -132,12 +232,27 @@ class _TimelineZoomNavigatorSurface extends StatelessWidget {
                     child: GestureDetector(
                       key: const ValueKey('timeline-zoom-navigator-range'),
                       behavior: HitTestBehavior.opaque,
+                      onHorizontalDragStart: (_) => _startDrag(range),
                       onHorizontalDragUpdate: (details) {
+                        final drag = _updateDrag(details.delta.dx);
+                        if (drag == null) {
+                          return;
+                        }
                         final nextStart =
-                            (range.startFrame + frameDelta(details.delta.dx))
-                                .clamp(0.0, totalFrames - range.frameSpan);
-                        onPanRange(nextStart);
+                            (drag.startFrame + frameDelta(drag.deltaX)).clamp(
+                              0.0,
+                              totalFrames - drag.frameSpan,
+                            );
+                        _setDragDisplayRange(
+                          TimelineVisibleFrameRange(
+                            startFrame: nextStart,
+                            endFrame: nextStart + drag.frameSpan,
+                          ),
+                        );
+                        widget.onPanRange(nextStart);
                       },
+                      onHorizontalDragEnd: (_) => _endDrag(),
+                      onHorizontalDragCancel: _endDrag,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: colors.primary.withValues(alpha: 0.24),
@@ -150,35 +265,65 @@ class _TimelineZoomNavigatorSurface extends StatelessWidget {
                     ),
                   ),
                   Positioned(
-                    left: (left - 4).clamp(0.0, width - 7),
+                    left: (left - 5).clamp(0.0, width - 10),
                     top: 0,
                     bottom: 0,
-                    width: 8,
+                    width: 10,
                     child: _TimelineNavigatorHandle(
                       key: const ValueKey('timeline-zoom-navigator-left'),
                       cursor: SystemMouseCursors.resizeLeftRight,
+                      onDragStart: (_) => _startDrag(range),
                       onDragUpdate: (details) {
+                        final drag = _updateDrag(details.delta.dx);
+                        if (drag == null) {
+                          return;
+                        }
                         final nextStart =
-                            (range.startFrame + frameDelta(details.delta.dx))
-                                .clamp(0.0, range.endFrame - minSpan);
-                        onShowRange(nextStart, range.endFrame);
+                            (drag.startFrame + frameDelta(drag.deltaX)).clamp(
+                              0.0,
+                              drag.endFrame - minSpan,
+                            );
+                        _setDragDisplayRange(
+                          TimelineVisibleFrameRange(
+                            startFrame: nextStart,
+                            endFrame: drag.endFrame,
+                          ),
+                        );
+                        widget.onShowRange(nextStart, drag.endFrame);
                       },
+                      onDragEnd: (_) => _endDrag(),
+                      onDragCancel: _endDrag,
                     ),
                   ),
                   Positioned(
-                    left: (right - 4).clamp(0.0, width - 7),
+                    left: (right - 5).clamp(0.0, width - 10),
                     top: 0,
                     bottom: 0,
-                    width: 8,
+                    width: 10,
                     child: _TimelineNavigatorHandle(
                       key: const ValueKey('timeline-zoom-navigator-right'),
                       cursor: SystemMouseCursors.resizeLeftRight,
+                      onDragStart: (_) => _startDrag(range),
                       onDragUpdate: (details) {
+                        final drag = _updateDrag(details.delta.dx);
+                        if (drag == null) {
+                          return;
+                        }
                         final nextEnd =
-                            (range.endFrame + frameDelta(details.delta.dx))
-                                .clamp(range.startFrame + minSpan, totalFrames);
-                        onShowRange(range.startFrame, nextEnd);
+                            (drag.endFrame + frameDelta(drag.deltaX)).clamp(
+                              drag.startFrame + minSpan,
+                              totalFrames,
+                            );
+                        _setDragDisplayRange(
+                          TimelineVisibleFrameRange(
+                            startFrame: drag.startFrame,
+                            endFrame: nextEnd,
+                          ),
+                        );
+                        widget.onShowRange(drag.startFrame, nextEnd);
                       },
+                      onDragEnd: (_) => _endDrag(),
+                      onDragCancel: _endDrag,
                     ),
                   ),
                 ],
@@ -189,17 +334,50 @@ class _TimelineZoomNavigatorSurface extends StatelessWidget {
       },
     );
   }
+
+  void _startDrag(TimelineVisibleFrameRange range) {
+    _drag = _TimelineNavigatorDragSession(
+      startFrame: range.startFrame,
+      endFrame: range.endFrame,
+    );
+    _setDragDisplayRange(range);
+  }
+
+  _TimelineNavigatorDragSession? _updateDrag(double deltaX) {
+    final drag = _drag;
+    if (drag == null) {
+      return null;
+    }
+    final next = drag.copyWith(deltaX: drag.deltaX + deltaX);
+    _drag = next;
+    return next;
+  }
+
+  void _setDragDisplayRange(TimelineVisibleFrameRange range) {
+    setState(() => _dragDisplayRange = range);
+  }
+
+  void _endDrag() {
+    _drag = null;
+    setState(() => _dragDisplayRange = null);
+  }
 }
 
 class _TimelineNavigatorHandle extends StatelessWidget {
   const _TimelineNavigatorHandle({
     required this.cursor,
+    required this.onDragStart,
     required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onDragCancel,
     super.key,
   });
 
   final MouseCursor cursor;
+  final GestureDragStartCallback onDragStart;
   final GestureDragUpdateCallback onDragUpdate;
+  final GestureDragEndCallback onDragEnd;
+  final GestureDragCancelCallback onDragCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +386,10 @@ class _TimelineNavigatorHandle extends StatelessWidget {
       cursor: cursor,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: onDragStart,
         onHorizontalDragUpdate: onDragUpdate,
+        onHorizontalDragEnd: onDragEnd,
+        onHorizontalDragCancel: onDragCancel,
         child: Center(
           child: SizedBox(
             width: 5,
@@ -226,49 +407,24 @@ class _TimelineNavigatorHandle extends StatelessWidget {
   }
 }
 
-void _showTimelineRange({
-  required WidgetRef ref,
-  required widgets.ScrollController horizontalScrollController,
-  required int durationFrames,
-  required double viewportWidth,
-  required double startFrame,
-  required double endFrame,
-}) {
-  final pixelsPerFrame = timelinePixelsPerFrameForRange(
-    durationFrames: durationFrames,
-    visibleStartFrame: startFrame,
-    visibleEndFrame: endFrame,
-    viewportWidth: viewportWidth,
-  );
-  ref
-      .read(timelinePanelControllerProvider.notifier)
-      .setPixelsPerFrame(pixelsPerFrame);
-  widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
-    _jumpTimelineScrollToStartFrame(
-      horizontalScrollController: horizontalScrollController,
-      durationFrames: durationFrames,
-      pixelsPerFrame: pixelsPerFrame,
-      viewportWidth: viewportWidth,
-      startFrame: startFrame,
-    );
+class _TimelineNavigatorDragSession {
+  const _TimelineNavigatorDragSession({
+    required this.startFrame,
+    required this.endFrame,
+    this.deltaX = 0,
   });
-}
 
-void _jumpTimelineScrollToStartFrame({
-  required widgets.ScrollController horizontalScrollController,
-  required int durationFrames,
-  required double pixelsPerFrame,
-  required double viewportWidth,
-  required double startFrame,
-}) {
-  if (!horizontalScrollController.hasClients) {
-    return;
+  final double startFrame;
+  final double endFrame;
+  final double deltaX;
+
+  double get frameSpan => endFrame - startFrame;
+
+  _TimelineNavigatorDragSession copyWith({double? deltaX}) {
+    return _TimelineNavigatorDragSession(
+      startFrame: startFrame,
+      endFrame: endFrame,
+      deltaX: deltaX ?? this.deltaX,
+    );
   }
-  final offset = timelineScrollOffsetForStartFrame(
-    durationFrames: durationFrames,
-    pixelsPerFrame: pixelsPerFrame,
-    viewportWidth: viewportWidth,
-    startFrame: startFrame,
-  );
-  horizontalScrollController.jumpTo(offset);
 }

@@ -273,13 +273,29 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-zoom-in')), findsNothing);
     expect(find.byKey(const ValueKey('timeline-zoom-fit')), findsNothing);
 
-    await tester.drag(
-      find.byKey(const ValueKey('timeline-footer-scale-slider')),
-      const Offset(80, 0),
+    final scaleSlider = find.byKey(
+      const ValueKey('timeline-footer-scale-slider'),
     );
+    await tester.drag(scaleSlider, const Offset(80, 0));
     await tester.pumpAndSettle();
 
     expect(tester.getSize(rangeBar).width, greaterThan(before));
+
+    final scaleThumb = find.byKey(
+      const ValueKey('timeline-footer-scale-thumb'),
+    );
+    expect(scaleThumb, findsOneWidget);
+    final sliderRect = tester.getRect(scaleSlider);
+    final thumbRect = tester.getRect(scaleThumb);
+    expect(thumbRect.left, greaterThanOrEqualTo(sliderRect.left));
+    expect(thumbRect.right, lessThanOrEqualTo(sliderRect.right));
+
+    final scrollThumb = find.byKey(
+      const ValueKey('timeline-horizontal-scrollbar-thumb'),
+    );
+    final scrollThumbLeft = tester.getTopLeft(scrollThumb).dx;
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.getTopLeft(scrollThumb).dx, closeTo(scrollThumbLeft, 0.1));
   });
 
   testWidgets('timeline zoom navigator handles zoom without scrubbing frame', (
@@ -321,6 +337,34 @@ void main() {
       greaterThan(before),
     );
     expect(activeFrameCalls, isEmpty);
+  });
+
+  testWidgets('timeline zoom navigator right handle keeps left edge pinned', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final leftHandle = find.byKey(
+      const ValueKey('timeline-zoom-navigator-left'),
+    );
+    final rightHandle = find.byKey(
+      const ValueKey('timeline-zoom-navigator-right'),
+    );
+    expect(leftHandle, findsOneWidget);
+    expect(rightHandle, findsOneWidget);
+
+    final leftBefore = tester.getCenter(leftHandle).dx;
+    final rightBefore = tester.getCenter(rightHandle).dx;
+
+    await tester.drag(rightHandle, const Offset(-24, 0));
+    await tester.pumpAndSettle();
+
+    expect(tester.getCenter(leftHandle).dx, closeTo(leftBefore, 1));
+    expect(tester.getCenter(rightHandle).dx, lessThan(rightBefore));
   });
 
   testWidgets('timeline footer scrollbar drag pans horizontal timeline', (

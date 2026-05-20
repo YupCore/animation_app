@@ -116,16 +116,9 @@ class TimelineFooterScaleControl extends ConsumerWidget {
               height: AppDims.timelineFooterHeight,
               child: TimelineFooterScaleSlider(
                 value: timeline.$2,
-                onChanged: (next) {
-                  _setTimelineScaleAroundCenter(
-                    ref: ref,
-                    horizontalScrollController: horizontalScrollController,
-                    durationFrames: timeline.$1,
-                    viewportWidth: viewportWidth,
-                    pixelsPerFrame: timeline.$2,
-                    nextPixelsPerFrame: next,
-                  );
-                },
+                onChanged: (next) => ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .setPixelsPerFrame(next),
               ),
             ),
           ),
@@ -154,6 +147,7 @@ class TimelineFooterScaleSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const thumbSize = 8.0;
     final colors = ColorScheme.of(context);
     final normalized =
         (value - TimelinePanelState.minPixelsPerFrame) /
@@ -161,8 +155,13 @@ class TimelineFooterScaleSlider extends StatelessWidget {
             TimelinePanelState.minPixelsPerFrame);
     return LayoutBuilder(
       builder: (context, constraints) {
+        final usableWidth = (constraints.maxWidth - thumbSize).clamp(
+          1.0,
+          double.infinity,
+        );
+
         void setFromX(double x) {
-          final t = (x / constraints.maxWidth).clamp(0.0, 1.0);
+          final t = ((x - thumbSize / 2) / usableWidth).clamp(0.0, 1.0);
           onChanged(
             TimelinePanelState.minPixelsPerFrame +
                 t *
@@ -181,17 +180,22 @@ class TimelineFooterScaleSlider extends StatelessWidget {
             child: Stack(
               alignment: Alignment.centerLeft,
               children: [
-                Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: colors.editorSliderTrack,
-                    borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                Positioned(
+                  left: thumbSize / 2,
+                  right: thumbSize / 2,
+                  child: Container(
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: colors.editorSliderTrack,
+                      borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                    ),
                   ),
                 ),
                 Positioned(
-                  left: (normalized.clamp(0.0, 1.0) * constraints.maxWidth) - 4,
+                  left: normalized.clamp(0.0, 1.0) * usableWidth,
                   child: SizedBox.square(
-                    dimension: 8,
+                    key: const ValueKey('timeline-footer-scale-thumb'),
+                    dimension: thumbSize,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.editorSliderThumb,
@@ -249,7 +253,7 @@ class TimelineFooterScrollbar extends ConsumerWidget {
   }
 }
 
-class _TimelineFooterScrollbarSurface extends StatelessWidget {
+class _TimelineFooterScrollbarSurface extends StatefulWidget {
   const _TimelineFooterScrollbarSurface({
     required this.contentWidth,
     required this.viewportWidth,
@@ -263,17 +267,27 @@ class _TimelineFooterScrollbarSurface extends StatelessWidget {
   final ValueChanged<double> onScrollOffset;
 
   @override
+  State<_TimelineFooterScrollbarSurface> createState() =>
+      _TimelineFooterScrollbarSurfaceState();
+}
+
+class _TimelineFooterScrollbarSurfaceState
+    extends State<_TimelineFooterScrollbarSurface> {
+  double? _dragStartScrollOffset;
+  double _dragDeltaX = 0;
+
+  @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final geometry = timelineScrollbarGeometry(
-          contentWidth: contentWidth,
-          viewportWidth: viewportWidth,
-          scrollOffset: scrollOffset,
+          contentWidth: widget.contentWidth,
+          viewportWidth: widget.viewportWidth,
+          scrollOffset: widget.scrollOffset,
           trackWidth: constraints.maxWidth,
         );
-        final maxScroll = (contentWidth - viewportWidth).clamp(
+        final maxScroll = (widget.contentWidth - widget.viewportWidth).clamp(
           0.0,
           double.infinity,
         );
@@ -290,7 +304,7 @@ class _TimelineFooterScrollbarSurface extends StatelessWidget {
                   0.0,
                   travel,
                 );
-            onScrollOffset(targetLeft / travel * maxScroll);
+            widget.onScrollOffset(targetLeft / travel * maxScroll);
           },
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
@@ -314,13 +328,23 @@ class _TimelineFooterScrollbarSurface extends StatelessWidget {
                   child: GestureDetector(
                     key: const ValueKey('timeline-horizontal-scrollbar-thumb'),
                     behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: (_) {
+                      _dragStartScrollOffset = widget.scrollOffset;
+                      _dragDeltaX = 0;
+                    },
                     onHorizontalDragUpdate: (details) {
                       if (travel <= 0 || maxScroll <= 0) {
                         return;
                       }
-                      final delta = details.delta.dx / travel * maxScroll;
-                      onScrollOffset(scrollOffset + delta);
+                      final startOffset =
+                          _dragStartScrollOffset ?? widget.scrollOffset;
+                      _dragDeltaX += details.delta.dx;
+                      widget.onScrollOffset(
+                        startOffset + _dragDeltaX / travel * maxScroll,
+                      );
                     },
+                    onHorizontalDragEnd: (_) => _clearScrollbarDrag(),
+                    onHorizontalDragCancel: _clearScrollbarDrag,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.scrollbarThumb,
@@ -335,6 +359,11 @@ class _TimelineFooterScrollbarSurface extends StatelessWidget {
         );
       },
     );
+  }
+
+  void _clearScrollbarDrag() {
+    _dragStartScrollOffset = null;
+    _dragDeltaX = 0;
   }
 }
 
@@ -364,40 +393,6 @@ class _TimelineMountainPainter extends CustomPainter {
   bool shouldRepaint(covariant _TimelineMountainPainter oldDelegate) {
     return oldDelegate.color != color || oldDelegate.tall != tall;
   }
-}
-
-void _setTimelineScaleAroundCenter({
-  required WidgetRef ref,
-  required widgets.ScrollController horizontalScrollController,
-  required int durationFrames,
-  required double viewportWidth,
-  required double pixelsPerFrame,
-  required double nextPixelsPerFrame,
-}) {
-  final scrollOffset = horizontalScrollController.hasClients
-      ? horizontalScrollController.offset
-      : 0.0;
-  final range = timelineVisibleFrameRange(
-    durationFrames: durationFrames,
-    pixelsPerFrame: pixelsPerFrame,
-    viewportWidth: viewportWidth,
-    horizontalScrollOffset: scrollOffset,
-  );
-  ref
-      .read(timelinePanelControllerProvider.notifier)
-      .setPixelsPerFrame(nextPixelsPerFrame);
-  widgets.WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!horizontalScrollController.hasClients) {
-      return;
-    }
-    final offset = timelineScrollOffsetForCenteredFrame(
-      durationFrames: durationFrames,
-      pixelsPerFrame: nextPixelsPerFrame,
-      viewportWidth: viewportWidth,
-      centerFrame: range.centerFrame,
-    );
-    horizontalScrollController.jumpTo(offset);
-  });
 }
 
 void _jumpTimelineScroll(
