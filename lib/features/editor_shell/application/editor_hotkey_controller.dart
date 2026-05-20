@@ -391,29 +391,8 @@ bool editorPrimaryFocusIsTextInput() {
     return true;
   }
 
-  return _contextHasEditableTextDescendant(context);
+  return false;
 }
 
-bool _contextIsEditableText(BuildContext context) {
-  return context.widget is EditableText;
-}
-
-bool _contextHasEditableTextDescendant(BuildContext context) {
-  if (context is! Element) {
-    return false;
-  }
-  var found = false;
-  void visit(Element element) {
-    if (found) {
-      return;
-    }
-    if (_contextIsEditableText(element)) {
-      found = true;
-      return;
-    }
-    element.visitChildElements(visit);
-  }
-
-  context.visitChildElements(visit);
-  return found;
-}
+bool _contextIsEditableText(BuildContext context) =>
+    context.widget is EditableText;

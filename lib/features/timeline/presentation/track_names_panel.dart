@@ -30,6 +30,7 @@ const double _timelineVerticalScrollbarGutterWidth = 14;
 const double _timelineLayerIconButtonGap = 3;
 const double _timelineLayerHeaderSeparatorInset = 3;
 const double _timelineColumnResizeHandleWidth = 10;
+const double _timelineLayerSearchHeight = 20;
 const Color _timelineReorderAccent = Color(0xFF2F8CFF);
 
 double get _timelineLayerHeaderSeparatorHeight =>
@@ -74,10 +75,30 @@ class _TimelineLayerColumnWidths {
       scrollbarGutter;
 }
 
-class TrackNamesPanel extends StatelessWidget {
+class TrackNamesPanel extends widgets.StatefulWidget {
   const TrackNamesPanel({this.verticalScrollController, super.key});
 
   final ScrollController? verticalScrollController;
+
+  @override
+  widgets.State<TrackNamesPanel> createState() => _TrackNamesPanelState();
+}
+
+class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
+  late final widgets.TextEditingController _searchController;
+  String _searchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = widgets.TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,14 +112,121 @@ class TrackNamesPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: AppDims.timelineCommandBarHeight),
-          const _TimelineTimecode(),
+          _TimelineLayerTopBar(
+            searchController: _searchController,
+            searchQuery: _searchQuery,
+            onSearchChanged: (value) => setState(() => _searchQuery = value),
+            onClearSearch: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
+          ),
           Expanded(
             child: _TimelineLayerTable(
-              verticalScrollController: verticalScrollController,
+              verticalScrollController: widget.verticalScrollController,
+              searchQuery: _searchQuery,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TimelineLayerTopBar extends StatelessWidget {
+  const _TimelineLayerTopBar({
+    required this.searchController,
+    required this.searchQuery,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+  });
+
+  final widgets.TextEditingController searchController;
+  final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DecoratedBox(
+      key: const ValueKey('timeline-layer-top-bar'),
+      decoration: BoxDecoration(
+        color: colors.trackNames,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: SizedBox(
+        height: AppDims.timelineCommandBarHeight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+          child: Row(
+            children: [
+              const SizedBox(width: 104, child: _TimelineTimecode()),
+              const SizedBox(width: AppDims.gapMd),
+              Expanded(
+                child: SizedBox(
+                  height: _timelineLayerSearchHeight,
+                  child: Stack(
+                    children: [
+                      TextField(
+                        key: const ValueKey('timeline-layer-search-field'),
+                        controller: searchController,
+                        filled: true,
+                        border: Border.all(color: colors.editorControlBorder),
+                        borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                        padding: EdgeInsets.fromLTRB(
+                          22,
+                          1,
+                          searchQuery.trim().isEmpty ? 6 : 22,
+                          2,
+                        ),
+                        style: TextStyle(
+                          color: colors.foreground,
+                          fontSize: 11,
+                        ),
+                        cursorColor: colors.primary,
+                        cursorHeight: 12,
+                        maxLines: 1,
+                        placeholder: Text('Search layers').xSmall.muted,
+                        onChanged: onSearchChanged,
+                      ),
+                      Positioned(
+                        left: 6,
+                        top: 0,
+                        bottom: 0,
+                        child: IgnorePointer(
+                          child: Icon(
+                            LucideIcons.search,
+                            size: 13,
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ),
+                      if (searchQuery.trim().isNotEmpty)
+                        Positioned(
+                          right: 2,
+                          top: 0,
+                          bottom: 0,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onClearSearch,
+                            child: SizedBox.square(
+                              dimension: _timelineLayerSearchHeight,
+                              child: Icon(
+                                LucideIcons.x,
+                                size: 13,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -126,18 +254,25 @@ class _TimelineTimecode extends ConsumerWidget {
         '00:${(seconds ~/ 60).toString().padLeft(2, '0')}:'
         '${(seconds % 60).toString().padLeft(2, '0')}:'
         '${frames.toString().padLeft(2, '0')}';
-    return Container(
-      height: AppDims.timelineTimecodeHeight,
-      alignment: Alignment.center,
-      child: Text(label).medium.small.foreground,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        label,
+        key: const ValueKey('timeline-left-timecode'),
+        overflow: TextOverflow.ellipsis,
+      ).medium.small.foreground,
     );
   }
 }
 
 class _TimelineLayerTable extends ConsumerStatefulWidget {
-  const _TimelineLayerTable({required this.verticalScrollController});
+  const _TimelineLayerTable({
+    required this.verticalScrollController,
+    required this.searchQuery,
+  });
 
   final ScrollController? verticalScrollController;
+  final String searchQuery;
 
   @override
   ConsumerState<_TimelineLayerTable> createState() =>
@@ -176,6 +311,11 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
       timelinePanelControllerProvider.select((state) => state.layers),
     );
     final visualLayers = _visualLayerStack(layers);
+    final visibleRows = _visibleLayerRows(
+      visualLayers: visualLayers,
+      searchQuery: widget.searchQuery,
+    );
+    final searchActive = widget.searchQuery.trim().isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
         final baseWidths = _TimelineLayerColumnWidths(
@@ -191,7 +331,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
           scrollbarGutter: 0,
         );
         final needsVerticalScroll = _needsTimelineLayerVerticalScroll(
-          layerCount: layers.length,
+          layerCount: visibleRows.length,
           viewportHeight:
               constraints.maxHeight - AppDims.timelineTrackHeaderHeight,
         );
@@ -296,6 +436,10 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                       child: _TimelineEmptyLayerArea(),
                                     ),
                                   )
+                                : visibleRows.isEmpty
+                                ? _TimelineNoLayerSearchResults(
+                                    query: widget.searchQuery,
+                                  )
                                 : _TimelineCompositionDropTarget(
                                     child: Column(
                                       crossAxisAlignment:
@@ -303,67 +447,97 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                       children: [
                                         for (
                                           var index = 0;
-                                          index < visualLayers.length;
+                                          index < visibleRows.length;
                                           index += 1
                                         ) ...[
-                                          _TimelineLayerDropTarget(
-                                            key: ValueKey(
-                                              'timeline-layer-drop-target-${visualLayers[index].compositionId}-${visualLayers[index].id}',
-                                            ),
-                                            visualIndex: index,
-                                            targetIndexBefore:
-                                                _nativeInsertionIndexForVisualDrop(
-                                                  index,
-                                                  layers.length,
-                                                ),
-                                            targetIndexAfter:
-                                                _nativeInsertionIndexForVisualDrop(
-                                                  index,
-                                                  layers.length,
-                                                ) -
-                                                1,
-                                            child: _TimelineLayerTableRow(
+                                          if (searchActive)
+                                            _TimelineLayerTableRow(
                                               key: ValueKey(
-                                                'timeline-layer-table-row-${visualLayers[index].compositionId}-${visualLayers[index].id}',
+                                                'timeline-layer-table-row-${visibleRows[index].layer.compositionId}-${visibleRows[index].layer.id}',
                                               ),
-                                              layer: visualLayers[index],
-                                              displayOrder: index + 1,
+                                              layer: visibleRows[index].layer,
+                                              displayOrder: visibleRows[index]
+                                                  .displayOrder,
                                               widths: widths,
                                               tableWidth: tableWidth,
+                                            )
+                                          else
+                                            _TimelineLayerDropTarget(
+                                              key: ValueKey(
+                                                'timeline-layer-drop-target-${visibleRows[index].layer.compositionId}-${visibleRows[index].layer.id}',
+                                              ),
+                                              visualIndex: visibleRows[index]
+                                                  .visualIndex,
+                                              targetIndexBefore:
+                                                  _nativeInsertionIndexForVisualDrop(
+                                                    visibleRows[index]
+                                                        .visualIndex,
+                                                    layers.length,
+                                                  ),
+                                              targetIndexAfter:
+                                                  _nativeInsertionIndexForVisualDrop(
+                                                    visibleRows[index]
+                                                        .visualIndex,
+                                                    layers.length,
+                                                  ) -
+                                                  1,
+                                              child: _TimelineLayerTableRow(
+                                                key: ValueKey(
+                                                  'timeline-layer-table-row-${visibleRows[index].layer.compositionId}-${visibleRows[index].layer.id}',
+                                                ),
+                                                layer: visibleRows[index].layer,
+                                                displayOrder: visibleRows[index]
+                                                    .displayOrder,
+                                                widths: widths,
+                                                tableWidth: tableWidth,
+                                              ),
                                             ),
-                                          ),
-                                          if (index != visualLayers.length - 1)
+                                          if (!searchActive &&
+                                              index != visibleRows.length - 1)
                                             _TimelineLayerDropSlot(
                                               targetIndex:
                                                   _nativeInsertionIndexForVisualDrop(
-                                                    index + 1,
+                                                    visibleRows[index]
+                                                            .visualIndex +
+                                                        1,
                                                     layers.length,
                                                   ),
                                             ),
                                         ],
-                                        _TimelineLayerDropSlot(
-                                          targetIndex:
-                                              _nativeInsertionIndexForVisualDrop(
-                                                visualLayers.length,
-                                                layers.length,
+                                        if (!searchActive) ...[
+                                          _TimelineLayerDropSlot(
+                                            targetIndex:
+                                                _nativeInsertionIndexForVisualDrop(
+                                                  visibleRows.length,
+                                                  layers.length,
+                                                ),
+                                          ),
+                                          _TimelineLayerTailDropTarget(
+                                            targetIndex:
+                                                _nativeInsertionIndexForVisualDrop(
+                                                  visibleRows.length,
+                                                  layers.length,
+                                                ),
+                                            child: SizedBox(
+                                              height: _timelineLayerTailHeight(
+                                                layerCount: visibleRows.length,
+                                                viewportHeight:
+                                                    bodyConstraints.maxHeight,
                                               ),
-                                        ),
-                                        _TimelineLayerTailDropTarget(
-                                          targetIndex:
-                                              _nativeInsertionIndexForVisualDrop(
-                                                visualLayers.length,
-                                                layers.length,
-                                              ),
-                                          child: SizedBox(
+                                              child:
+                                                  const _TimelineEmptyLayerArea(),
+                                            ),
+                                          ),
+                                        ] else
+                                          SizedBox(
                                             height: _timelineLayerTailHeight(
-                                              layerCount: layers.length,
+                                              layerCount: visibleRows.length,
                                               viewportHeight:
                                                   bodyConstraints.maxHeight,
                                             ),
                                             child:
                                                 const _TimelineEmptyLayerArea(),
                                           ),
-                                        ),
                                       ],
                                     ),
                                   ),
@@ -586,6 +760,30 @@ class _TimelineEmptyLayerArea extends ConsumerWidget {
           );
         },
         child: const SizedBox(width: double.infinity),
+      ),
+    );
+  }
+}
+
+class _TimelineNoLayerSearchResults extends StatelessWidget {
+  const _TimelineNoLayerSearchResults({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('timeline-layer-search-empty'),
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+          child: Text(
+            'No layers match "$query"',
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.muted,
+        ),
       ),
     );
   }
@@ -1494,6 +1692,44 @@ bool _canDropLayerAtIndex(
 
 List<EngineLayerSnapshot> _visualLayerStack(List<EngineLayerSnapshot> layers) {
   return layers.reversed.toList(growable: false);
+}
+
+class _VisibleTimelineLayer {
+  const _VisibleTimelineLayer({
+    required this.layer,
+    required this.visualIndex,
+    required this.displayOrder,
+  });
+
+  final EngineLayerSnapshot layer;
+  final int visualIndex;
+  final int displayOrder;
+}
+
+List<_VisibleTimelineLayer> _visibleLayerRows({
+  required List<EngineLayerSnapshot> visualLayers,
+  required String searchQuery,
+}) {
+  final normalizedQuery = searchQuery.trim().toLowerCase();
+  final rows = <_VisibleTimelineLayer>[];
+  for (var visualIndex = 0; visualIndex < visualLayers.length; visualIndex++) {
+    final layer = visualLayers[visualIndex];
+    final displayOrder = visualIndex + 1;
+    if (normalizedQuery.isNotEmpty &&
+        !layer.name.toLowerCase().contains(normalizedQuery) &&
+        !layer.id.toString().contains(normalizedQuery) &&
+        !displayOrder.toString().contains(normalizedQuery)) {
+      continue;
+    }
+    rows.add(
+      _VisibleTimelineLayer(
+        layer: layer,
+        visualIndex: visualIndex,
+        displayOrder: displayOrder,
+      ),
+    );
+  }
+  return rows;
 }
 
 int _nativeInsertionIndexForVisualDrop(int visualIndex, int layerCount) {

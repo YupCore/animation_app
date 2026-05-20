@@ -605,6 +605,83 @@ void main() {
     );
   });
 
+  testWidgets('timeline layer header places timecode and search compactly', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final topBar = find.byKey(const ValueKey('timeline-layer-top-bar'));
+    final timecode = find.byKey(const ValueKey('timeline-left-timecode'));
+    final search = find.byKey(const ValueKey('timeline-layer-search-field'));
+    final spacer = find.byKey(const ValueKey('timeline-layer-ruler-spacer'));
+    final header = find.byKey(
+      const ValueKey('timeline-layer-header-cell-name'),
+    );
+
+    expect(topBar, findsOneWidget);
+    expect(timecode, findsOneWidget);
+    expect(search, findsOneWidget);
+    expect(spacer, findsOneWidget);
+    expect(header, findsOneWidget);
+    expect(
+      tester.getTopLeft(timecode).dx,
+      lessThan(tester.getTopLeft(search).dx),
+    );
+    expect(
+      tester.getTopLeft(timecode).dx - tester.getTopLeft(topBar).dx,
+      lessThan(16),
+    );
+    expect(tester.getTopLeft(header).dy, tester.getBottomLeft(spacer).dy);
+  });
+
+  testWidgets('timeline layer search filters visible layer rows', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Paint 21'),
+        _layer(id: 22, name: 'Lineart'),
+      ],
+    );
+
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-layer-row-22')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-layer-search-field')),
+      'line',
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-layer-row-22')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-search-empty')),
+      findsNothing,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-layer-search-field')),
+      'missing',
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('timeline-layer-row-22')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-search-empty')),
+      findsOneWidget,
+    );
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+  });
+
   testWidgets('command bar stays above ruler and frame zero content', (
     WidgetTester tester,
   ) async {

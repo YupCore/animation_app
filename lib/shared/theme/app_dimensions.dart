@@ -45,7 +45,7 @@ class AppDims {
   static const double timelineCommandBarHeight = 32;
   static const double timelineTrackRowHeight = 18;
   static const double timelineTrackHeaderHeight = 20;
-  static const double timelineTimecodeHeight = 30;
+  static const double timelineTimecodeHeight = 22;
   static const double timelineIconSlotHeight = 16;
   static const double timelineBlendModeWidth = 65;
   static const double timelineFrameStartGutter = 12;
