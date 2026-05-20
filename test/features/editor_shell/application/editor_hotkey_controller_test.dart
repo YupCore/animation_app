@@ -291,6 +291,64 @@ void main() {
     expect(visibilityCalls.single.layerId, 12);
     expect(visibilityCalls.single.visible, isFalse);
   });
+
+  testWidgets('timeline Ctrl+arrow shortcuts require active timeline window', (
+    tester,
+  ) async {
+    final frameCalls = <EngineSetActiveFrameCall>[];
+    final moveCalls = <EngineMoveLayerCall>[];
+    final layers = [_layer(id: 10), _layer(id: 11), _layer(id: 12)];
+    final container = ProviderContainer(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: layers,
+          activeFrameCalls: frameCalls,
+          moveLayerCalls: moveCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 11,
+            layers: layers,
+          ),
+          timeline: const EngineCompositionTimelineSnapshot(
+            compositionId: 1,
+            activeLayerId: 11,
+            activeFrame: 0,
+            durationFrames: 10,
+            fpsNumerator: 60,
+            fpsDenominator: 1,
+            onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+            rasterLayers: [],
+          ),
+        );
+    await _pumpHotkeyHost(tester, container);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(tester, LogicalKeyboardKey.arrowRight, ctrl: true);
+    expect(frameCalls, isEmpty);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.timeline);
+    await _sendShortcut(tester, LogicalKeyboardKey.arrowRight, ctrl: true);
+    await _sendShortcut(tester, LogicalKeyboardKey.arrowLeft, ctrl: true);
+    await _sendShortcut(tester, LogicalKeyboardKey.arrowUp, ctrl: true);
+    await tester.pumpAndSettle();
+
+    expect(frameCalls.map((call) => call.frameIndex), [1, 0]);
+    expect(moveCalls, hasLength(1));
+    expect(moveCalls.single.layerId, 11);
+    expect(moveCalls.single.beforeLayerId, 0);
+  });
 }
 
 Future<void> _pumpHotkeyHost(

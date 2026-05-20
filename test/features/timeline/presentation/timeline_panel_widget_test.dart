@@ -1161,6 +1161,44 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('timeline tab click restores timeline keyboard focus', (
+    WidgetTester tester,
+  ) async {
+    final deleteCalls = <EngineDeleteLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          deleteLayerCalls: deleteCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-cell-order-21')),
+    );
+    await tester.pumpAndSettle();
+    final toolsFrame = find.byKey(const ValueKey('editor-window-frame-tools'));
+    await tester.tapAt(tester.getTopLeft(toolsFrame) + const Offset(8, 8));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('dock-tab-content-timeline')));
+    await tester.pump();
+
+    expect(
+      container.read(activeEditorWindowControllerProvider),
+      EditorDockPanelId.timeline,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+
+    expect(deleteCalls, hasLength(1));
+    expect(deleteCalls.single.layerId, 21);
+  });
+
   testWidgets('empty timeline click focuses timeline and clears selection', (
     WidgetTester tester,
   ) async {

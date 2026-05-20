@@ -238,7 +238,7 @@ bool _isInMultiTabGroup(DockingItem item) {
   return parent.childrenCount > 1;
 }
 
-class _DockTabLeading extends ConsumerWidget {
+class _DockTabLeading extends ConsumerStatefulWidget {
   const _DockTabLeading({
     super.key,
     required this.panelId,
@@ -255,10 +255,29 @@ class _DockTabLeading extends ConsumerWidget {
   final Widget Function(double size) iconBuilder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final labelVisible = !multiTabMode || selected;
-    final showTooltip = multiTabMode && !selected;
-    final icon = SizedBox(width: 16, height: 16, child: iconBuilder(16));
+  ConsumerState<_DockTabLeading> createState() => _DockTabLeadingState();
+}
+
+class _DockTabLeadingState extends ConsumerState<_DockTabLeading> {
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = FocusNode(debugLabel: 'dock-tab-${widget.panelId.name}');
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labelVisible = !widget.multiTabMode || widget.selected;
+    final showTooltip = widget.multiTabMode && !widget.selected;
+    final icon = SizedBox(width: 16, height: 16, child: widget.iconBuilder(16));
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -270,8 +289,8 @@ class _DockTabLeading extends ConsumerWidget {
               ? Padding(
                   padding: const EdgeInsets.only(left: AppDims.gapSm),
                   child: Text(
-                    title,
-                    key: _dockTabLabelKey(panelId),
+                    widget.title,
+                    key: _dockTabLabelKey(widget.panelId),
                     style: context.tabLabelTextStyle.copyWith(fontSize: 11),
                   ),
                 )
@@ -280,25 +299,29 @@ class _DockTabLeading extends ConsumerWidget {
       ],
     );
 
-    final wrappedContent = Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) {
-        ref
-            .read(activeEditorWindowControllerProvider.notifier)
-            .activate(panelId);
-      },
-      child: Container(
-        key: _dockTabContentKey(panelId),
-        alignment: Alignment.centerLeft,
-        constraints: const BoxConstraints(minHeight: 16),
-        child: content,
+    final wrappedContent = Focus(
+      focusNode: _focusNode,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          ref
+              .read(activeEditorWindowControllerProvider.notifier)
+              .activate(widget.panelId);
+          _focusNode.requestFocus();
+        },
+        child: Container(
+          key: _dockTabContentKey(widget.panelId),
+          alignment: Alignment.centerLeft,
+          constraints: const BoxConstraints(minHeight: 16),
+          child: content,
+        ),
       ),
     );
     if (!showTooltip) {
       return wrappedContent;
     }
     return AppTooltip(
-      message: title,
+      message: widget.title,
       alignment: Alignment.topCenter,
       anchorAlignment: Alignment.bottomCenter,
       child: wrappedContent,

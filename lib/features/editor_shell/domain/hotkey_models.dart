@@ -191,6 +191,10 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     alt: true,
   ),
   HotkeyCommandId.brushOpacityUp: HotkeyBinding(key: 'BracketRight', alt: true),
+  HotkeyCommandId.timelineFrameLeft: HotkeyBinding(key: 'Left', ctrl: true),
+  HotkeyCommandId.timelineFrameRight: HotkeyBinding(key: 'Right', ctrl: true),
+  HotkeyCommandId.timelineLayerUp: HotkeyBinding(key: 'Up', ctrl: true),
+  HotkeyCommandId.timelineLayerDown: HotkeyBinding(key: 'Down', ctrl: true),
   HotkeyCommandId.timelineDeleteLayer: HotkeyBinding(key: 'Delete'),
   HotkeyCommandId.timelineToggleLayerVisibility: HotkeyBinding(key: 'V'),
   HotkeyCommandId.toggleToolsPanel: HotkeyBinding(
