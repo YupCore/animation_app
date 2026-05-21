@@ -461,20 +461,49 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
-  Future<void> precomposeSelectedLayers() async {
+  void openPrecomposeDialog() {
+    if (state.selectedLayerIds.length < 2) {
+      return;
+    }
+    state = state.copyWith(
+      precomposeDialogOpen: true,
+      precomposeDialogRequestId: state.precomposeDialogRequestId + 1,
+      errorMessage: () => null,
+    );
+  }
+
+  void closePrecomposeDialog() {
+    if (!state.precomposeDialogOpen) {
+      return;
+    }
+    state = state.copyWith(precomposeDialogOpen: false);
+  }
+
+  Future<bool> precomposeSelectedLayers({
+    required String name,
+    bool openComposition = false,
+  }) async {
     final compositionId = state.activeCompositionId;
     if (compositionId == null || compositionId <= 0) {
-      return;
+      return false;
+    }
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      state = state.copyWith(
+        errorMessage: () => 'Precompose layers failed: name is required.',
+      );
+      return false;
     }
     final selectedLayerIds = [
       for (final layer in state.layers)
         if (state.selectedLayerIds.contains(layer.id)) layer.id,
     ];
     if (selectedLayerIds.length < 2) {
-      return;
+      return false;
     }
 
     state = state.copyWith(loading: true);
+    late final int newCompositionId;
     late final int layerId;
     try {
       final result = await ref
@@ -482,14 +511,53 @@ class TimelinePanelController extends _$TimelinePanelController {
           .precomposeLayers(
             compositionId: compositionId,
             layerIds: selectedLayerIds,
+            name: trimmedName,
           );
+      newCompositionId = result.$1;
       layerId = result.$2;
     } catch (error) {
       state = state.copyWith(
         loading: false,
         errorMessage: () => 'Precompose layers failed: $error',
       );
-      return;
+      return false;
+    }
+
+    if (openComposition) {
+      try {
+        final engine = ref.read(engineServiceProvider.notifier);
+        await engine.setActiveComposition(newCompositionId);
+        final snapshot =
+            ref.read(engineServiceProvider).projectSnapshot ??
+            await engine.getProjectSnapshot();
+        ref
+            .read(viewportPanelControllerProvider.notifier)
+            .applyProjectSnapshot(snapshot);
+        state = state.copyWith(
+          activeCompositionId: () => newCompositionId,
+          activeLayerId: 0,
+          selectedLayerIds: const {},
+          layers: const <EngineLayerSnapshot>[],
+          rasterLayerTimelinesByLayerId:
+              const <int, EngineRasterLayerTimelineSnapshot>{},
+        );
+      } catch (error) {
+        state = state.copyWith(
+          loading: false,
+          errorMessage: () => 'Open precomposition failed: $error',
+        );
+        return false;
+      }
+
+      final refreshed = await _refreshLayersAndTimelineAfter(
+        'open precomposition',
+        newCompositionId,
+      );
+      if (!refreshed) {
+        return false;
+      }
+      closePrecomposeDialog();
+      return true;
     }
 
     final refreshed = await _refreshLayersAndTimelineAfter(
@@ -497,7 +565,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       compositionId,
     );
     if (!refreshed) {
-      return;
+      return false;
     }
     if (state.activeCompositionId == compositionId &&
         state.layers.any((layer) => layer.id == layerId)) {
@@ -507,6 +575,8 @@ class TimelinePanelController extends _$TimelinePanelController {
         errorMessage: () => null,
       );
     }
+    closePrecomposeDialog();
+    return true;
   }
 
   Future<void> setActiveFrame(int frameIndex) async {
@@ -893,6 +963,8 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.layers.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&
+        !state.precomposeDialogOpen &&
+        state.precomposeDialogRequestId == 0 &&
         !state.playbackActive &&
         !state.loading &&
         state.errorMessage == null) {

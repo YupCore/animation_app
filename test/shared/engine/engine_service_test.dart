@@ -799,7 +799,7 @@ void main() {
                 },
                 <String, Object>{
                   'id': 3,
-                  'name': 'Precomp 3',
+                  'name': 'Nested Ink',
                   ...const EngineCompositionSettings.defaults()
                       .toMethodChannelPayload(),
                 },
@@ -942,6 +942,7 @@ void main() {
     final precomposeResult = await service.precomposeLayers(
       compositionId: compositionId,
       layerIds: [rasterLayerId, compositionLayerId],
+      name: 'Nested Ink',
     );
     await service.setActiveComposition(compositionId);
     await service.setActiveLayer(
@@ -1091,6 +1092,7 @@ void main() {
     expect(payloads['createCompositionLayer']?['sourceCompositionId'], 2);
     expect(payloads['precomposeLayers']?['compositionId'], 2);
     expect(payloads['precomposeLayers']?['layerIds'], [4, 5]);
+    expect(payloads['precomposeLayers']?['name'], 'Nested Ink');
     expect(payloads['setActiveLayer']?['compositionId'], 2);
     expect(payloads['setActiveLayer']?['layerId'], 4);
     expect(payloads['setActiveFrame']?['compositionId'], 2);

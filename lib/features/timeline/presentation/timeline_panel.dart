@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
+import 'package:animation_app/features/timeline/presentation/precompose_dialog.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_footer_bar.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
@@ -110,6 +111,7 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
               ),
               const _TimelineRowsBootstrap(),
               _TimelineErrorBanner(leftOffset: _trackNamesWidth),
+              const TimelinePrecomposeDialogHost(),
             ],
           ),
         );

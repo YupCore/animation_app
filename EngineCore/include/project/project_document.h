@@ -132,6 +132,7 @@ bool precompose_layers(
     std::uint32_t parent_composition_id,
     const std::uint32_t* layer_ids,
     std::size_t layer_count,
+    const std::string& name,
     PrecomposeLayersResult* out_result);
 bool composition_reference_would_cycle(
     const ProjectDocument& document,

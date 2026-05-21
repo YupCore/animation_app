@@ -688,7 +688,7 @@ EngineStatus engine_delete_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_default_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
-EngineStatus engine_precompose_layers(void* handle, uint32_t composition_id, const uint32_t* layer_ids, uint32_t layer_count, uint32_t* out_composition_id, uint32_t* out_layer_id);
+EngineStatus engine_precompose_layers(void* handle, uint32_t composition_id, const uint32_t* layer_ids, uint32_t layer_count, const char* name, uint32_t* out_composition_id, uint32_t* out_layer_id);
 EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);

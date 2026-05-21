@@ -47,6 +47,73 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('precompose dialog asks for name and defaults to staying put', (
+    WidgetTester tester,
+  ) async {
+    final precomposeCalls = <EnginePrecomposeLayersCall>[];
+    final layers = [
+      _layer(id: 21, name: 'Paint 21'),
+      _layer(id: 22, name: 'Paint 22'),
+    ];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: layers,
+          precomposeLayerCalls: precomposeCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 21,
+        layers: layers,
+      ),
+    );
+    await controller.toggleLayerMultiSelection(layers[1]);
+    expect(container.read(timelinePanelControllerProvider).selectedLayerIds, {
+      21,
+      22,
+    });
+    controller.openPrecomposeDialog();
+    expect(
+      container.read(timelinePanelControllerProvider).precomposeDialogOpen,
+      isTrue,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+
+    expect(
+      find.byKey(const ValueKey('timeline-precompose-dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('Pre-compose'), findsOneWidget);
+    expect(find.text('New composition name:'), findsOneWidget);
+    expect(find.text('Open new composition'), findsOneWidget);
+    expect(find.text('Pre-comp 1'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('precompose-name-field')),
+      'Ink Precomp',
+    );
+    await tester.tap(find.byKey(const ValueKey('precompose-submit')));
+    await tester.pump();
+
+    expect(precomposeCalls, hasLength(1));
+    expect(precomposeCalls.single.compositionId, 1);
+    expect(precomposeCalls.single.layerIds, [21, 22]);
+    expect(precomposeCalls.single.name, 'Ink Precomp');
+    expect(
+      container.read(timelinePanelControllerProvider).activeCompositionId,
+      1,
+    );
+  });
+
   testWidgets('timeline renders exposure blocks for raster spans', (
     WidgetTester tester,
   ) async {

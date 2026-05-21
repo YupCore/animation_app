@@ -244,6 +244,7 @@ TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewCompos
       root->id,
       selected_layers,
       2u,
+      "Lineart Pre-comp",
       &result));
 
   ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
@@ -254,12 +255,14 @@ TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewCompos
   ASSERT_EQ(root->layers.size(), 2u);
   EXPECT_EQ(root->layers[0].name, "Bottom");
   EXPECT_EQ(root->layers[1].kind, AnimationAPP::LayerKind::Composition);
+  EXPECT_EQ(root->layers[1].name, "Lineart Pre-comp");
   EXPECT_EQ(root->layers[1].source_composition_id, result.composition_id);
   EXPECT_EQ(root->active_layer_id, result.layer_id);
 
   AnimationAPP::Composition* precomp =
       AnimationAPP::find_composition_by_id(document, result.composition_id);
   ASSERT_NE(precomp, nullptr);
+  EXPECT_EQ(precomp->name, "Lineart Pre-comp");
   ASSERT_EQ(precomp->layers.size(), 2u);
   EXPECT_EQ(precomp->layers[0].name, "Middle");
   EXPECT_EQ(precomp->layers[1].name, "Top");

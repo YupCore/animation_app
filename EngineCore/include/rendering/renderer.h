@@ -113,6 +113,7 @@ public:
         std::uint32_t parent_composition_id,
         const std::uint32_t* layer_ids,
         std::size_t layer_count,
+        const std::string& name,
         std::uint32_t* out_composition_id,
         std::uint32_t* out_layer_id);
     bool setActiveComposition(std::uint32_t composition_id);

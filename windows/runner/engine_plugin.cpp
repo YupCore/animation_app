@@ -1924,9 +1924,11 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     std::vector<uint32_t> layer_ids;
+    std::string composition_name;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "precomposeLayers", &composition_id, &parse_error) ||
-        !ReadRequiredUint32List(*args, "layerIds", "precomposeLayers", &layer_ids, &parse_error)) {
+        !ReadRequiredUint32List(*args, "layerIds", "precomposeLayers", &layer_ids, &parse_error) ||
+        !ReadRequiredNonEmptyString(*args, "name", "precomposeLayers", &composition_name, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
@@ -1937,7 +1939,7 @@ void EnginePlugin::HandleLifecycleCall(
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, composition_id, &layer_ids, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &layer_ids, &composition_name, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -1947,6 +1949,7 @@ void EnginePlugin::HandleLifecycleCall(
             composition_id,
             layer_ids.data(),
             static_cast<uint32_t>(layer_ids.size()),
+            composition_name.c_str(),
             &new_composition_id,
             &new_layer_id);
         if (status != ENGINE_STATUS_OK) {

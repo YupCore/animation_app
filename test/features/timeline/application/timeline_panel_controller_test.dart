@@ -675,12 +675,13 @@ void main() {
       await controller.toggleLayerMultiSelection(layers[0]);
       await controller.toggleLayerMultiSelection(layers[2]);
 
-      await controller.precomposeSelectedLayers();
+      await controller.precomposeSelectedLayers(name: 'Pre-comp 1');
 
       final state = container.read(timelinePanelControllerProvider);
       expect(fakeEngine.precomposeCalls, hasLength(1));
       expect(fakeEngine.precomposeCalls.single.compositionId, 1);
       expect(fakeEngine.precomposeCalls.single.layerIds, [10, 12]);
+      expect(fakeEngine.precomposeCalls.single.name, 'Pre-comp 1');
       expect(state.activeLayerId, 100);
       expect(state.selectedLayerIds, {100});
       expect(state.layers, hasLength(2));
@@ -1175,7 +1176,8 @@ class _TimelineEngineService extends EngineService {
   final List<int> createRasterLayerCalls = [];
   final List<(int compositionId, int sourceCompositionId)>
   createCompositionLayerCalls = [];
-  final List<({int compositionId, List<int> layerIds})> precomposeCalls = [];
+  final List<({int compositionId, List<int> layerIds, String name})>
+  precomposeCalls = [];
   final List<(int compositionId, int layerId, String name)> renameCalls = [];
   final List<(int compositionId, int layerId)> deleteCalls = [];
   final List<(int compositionId, int layerId, int beforeLayerId)> moveCalls =
@@ -1502,8 +1504,13 @@ class _TimelineEngineService extends EngineService {
   Future<(int compositionId, int layerId)> precomposeLayers({
     required int compositionId,
     required List<int> layerIds,
+    required String name,
   }) async {
-    precomposeCalls.add((compositionId: compositionId, layerIds: layerIds));
+    precomposeCalls.add((
+      compositionId: compositionId,
+      layerIds: layerIds,
+      name: name,
+    ));
     final newCompositionId = 3;
     final layerId = nextLayerId++;
     layers = _normalizeOrders([
@@ -1514,7 +1521,7 @@ class _TimelineEngineService extends EngineService {
         id: layerId,
         order: layers.length,
         kind: EngineLayerKind.composition,
-        name: 'Precomp $newCompositionId',
+        name: name,
         visible: true,
         locked: false,
         fxCount: 0,

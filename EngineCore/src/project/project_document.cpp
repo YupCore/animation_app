@@ -1024,8 +1024,10 @@ bool precompose_layers(
     std::uint32_t parent_composition_id,
     const std::uint32_t* layer_ids,
     std::size_t layer_count,
+    const std::string& name,
     PrecomposeLayersResult* out_result) {
-  if (!layer_ids || layer_count < 2u || !out_result) {
+  if (!layer_ids || layer_count < 2u || !composition_name_valid(name) ||
+      !out_result) {
     return false;
   }
   *out_result = PrecomposeLayersResult{};
@@ -1072,7 +1074,7 @@ bool precompose_layers(
 
   Composition precomp;
   precomp.id = new_composition_id;
-  precomp.name = "Precomp " + std::to_string(new_composition_id);
+  precomp.name = name;
   precomp.width = parent->width;
   precomp.height = parent->height;
   precomp.fps_num = parent->fps_num;

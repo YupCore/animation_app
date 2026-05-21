@@ -1243,6 +1243,7 @@ namespace AnimationAPP
         std::uint32_t parent_composition_id,
         const std::uint32_t* layer_ids,
         std::size_t layer_count,
+        const std::string& name,
         std::uint32_t* out_composition_id,
         std::uint32_t* out_layer_id)
     {
@@ -1263,6 +1264,7 @@ namespace AnimationAPP
                 parent_composition_id,
                 layer_ids,
                 layer_count,
+                name,
                 &precompose_result)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);

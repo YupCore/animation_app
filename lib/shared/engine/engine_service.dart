@@ -321,10 +321,15 @@ class EngineService extends _$EngineService {
   Future<(int compositionId, int layerId)> precomposeLayers({
     required int compositionId,
     required List<int> layerIds,
+    required String name,
   }) async {
     _requireProjectReady();
     if (compositionId <= 0) {
       throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
+    }
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'must contain text');
     }
     if (layerIds.length < 2 || layerIds.any((layerId) => layerId <= 0)) {
       throw ArgumentError.value(
@@ -336,6 +341,7 @@ class EngineService extends _$EngineService {
     final result = await _invokeLifecycleResult('precomposeLayers', {
       'compositionId': compositionId,
       'layerIds': layerIds,
+      'name': trimmedName,
     });
     _applyProjectSnapshotFromResult(result);
     return (

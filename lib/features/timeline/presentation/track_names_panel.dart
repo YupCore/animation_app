@@ -1054,11 +1054,9 @@ class _TimelineLayerTableRowState
             ),
           ),
           onPressed: (context) {
-            unawaited(
-              ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  .precomposeSelectedLayers(),
-            );
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .openPrecomposeDialog();
           },
           child: const Text('Pre-compose Selected'),
         ),

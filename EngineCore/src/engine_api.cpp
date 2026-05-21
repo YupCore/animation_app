@@ -1147,6 +1147,7 @@ EngineStatus engine_precompose_layers(
     uint32_t composition_id,
     const uint32_t* layer_ids,
     uint32_t layer_count,
+    const char* name,
     uint32_t* out_composition_id,
     uint32_t* out_layer_id) {
     if (!handle) {
@@ -1157,6 +1158,11 @@ EngineStatus engine_precompose_layers(
         SetLastError("engine_precompose_layers: invalid composition or layer ids");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
+    if (!HasNonWhitespaceText(name)) {
+        SetLastError("engine_precompose_layers: name must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    const std::string composition_name(name);
     if (!out_composition_id || !out_layer_id) {
         SetLastError("engine_precompose_layers: null output id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
@@ -1169,6 +1175,7 @@ EngineStatus engine_precompose_layers(
             composition_id,
             layer_ids,
             layer_count,
+            composition_name,
             out_composition_id,
             out_layer_id)) {
         SetLastError("engine_precompose_layers: renderer failed to precompose layers");
