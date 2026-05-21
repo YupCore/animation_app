@@ -1,32 +1,37 @@
 import 'dart:async';
 
-import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_footer_bar.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart'
     hide Column, Expanded, Positioned, Row, Stack;
 
-class TimelinePanel extends StatefulWidget {
+class TimelinePanel extends ConsumerStatefulWidget {
   const TimelinePanel({super.key});
 
   @override
-  State<TimelinePanel> createState() => _TimelinePanelState();
+  ConsumerState<TimelinePanel> createState() => _TimelinePanelState();
 }
 
-class _TimelinePanelState extends State<TimelinePanel> {
+class _TimelinePanelState extends ConsumerState<TimelinePanel> {
   static const double _splitHandleWidth = 7;
 
   late final ScrollController _trackNamesVerticalController;
   late final ScrollController _tracksVerticalController;
   late final ScrollController _timelineHorizontalController;
   bool _syncingVerticalScroll = false;
+  int _wheelZoomRevision = 0;
   double _trackNamesWidth = AppDims.timelineTrackNamesWidth;
 
   @override
@@ -51,51 +56,158 @@ class _TimelinePanelState extends State<TimelinePanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Column(
-          children: [
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerSignal: (event) =>
+              _handlePointerSignal(event, panelWidth: constraints.maxWidth),
+          child: Stack(
+            children: [
+              Column(
                 children: [
-                  SizedBox(
-                    width: _trackNamesWidth,
-                    child: TrackNamesPanel(
-                      verticalScrollController: _trackNamesVerticalController,
-                    ),
-                  ),
-                  _TimelineSplitResizeHandle(
-                    width: _splitHandleWidth,
-                    onDragDelta: (delta) {
-                      setState(() {
-                        _trackNamesWidth = (_trackNamesWidth + delta).clamp(
-                          AppDims.timelineTrackNamesWidth,
-                          520.0,
-                        );
-                      });
-                    },
-                  ),
                   Expanded(
-                    child: TimelineArea(
-                      verticalScrollController: _tracksVerticalController,
-                      horizontalScrollController: _timelineHorizontalController,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: _trackNamesWidth,
+                          child: TrackNamesPanel(
+                            verticalScrollController:
+                                _trackNamesVerticalController,
+                          ),
+                        ),
+                        _TimelineSplitResizeHandle(
+                          width: _splitHandleWidth,
+                          onDragDelta: (delta) {
+                            setState(() {
+                              _trackNamesWidth = (_trackNamesWidth + delta)
+                                  .clamp(
+                                    AppDims.timelineTrackNamesWidth,
+                                    520.0,
+                                  );
+                            });
+                          },
+                        ),
+                        Expanded(
+                          child: TimelineArea(
+                            verticalScrollController: _tracksVerticalController,
+                            horizontalScrollController:
+                                _timelineHorizontalController,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                  TimelineFooterBar(
+                    trackNamesWidth: _trackNamesWidth,
+                    splitHandleWidth: _splitHandleWidth,
+                    horizontalScrollController: _timelineHorizontalController,
                   ),
                 ],
               ),
-            ),
-            TimelineFooterBar(
-              trackNamesWidth: _trackNamesWidth,
-              splitHandleWidth: _splitHandleWidth,
-              horizontalScrollController: _timelineHorizontalController,
-            ),
-          ],
-        ),
-        const _TimelineRowsBootstrap(),
-        _TimelineErrorBanner(leftOffset: _trackNamesWidth),
-      ],
+              const _TimelineRowsBootstrap(),
+              _TimelineErrorBanner(leftOffset: _trackNamesWidth),
+            ],
+          ),
+        );
+      },
     );
+  }
+
+  void _handlePointerSignal(
+    PointerSignalEvent event, {
+    required double panelWidth,
+  }) {
+    if (event is! PointerScrollEvent ||
+        !HardwareKeyboard.instance.isControlPressed) {
+      return;
+    }
+    final timeline = ref.read(timelinePanelControllerProvider);
+    final trackViewportWidth =
+        panelWidth - _trackNamesWidth - _splitHandleWidth;
+    if (trackViewportWidth <= 0) {
+      return;
+    }
+
+    final factor = event.scrollDelta.dy < 0 ? 1.12 : 1 / 1.12;
+    _zoomTimelineAtAnchor(
+      durationFrames: timeline.durationFrames,
+      currentPixelsPerFrame: timeline.pixelsPerFrame,
+      nextPixelsPerFrame: timeline.pixelsPerFrame * factor,
+      viewportWidth: trackViewportWidth,
+      anchorFraction:
+          ((event.localPosition.dx - _trackNamesWidth - _splitHandleWidth) /
+                  trackViewportWidth)
+              .clamp(0.0, 1.0)
+              .toDouble(),
+    );
+  }
+
+  void _zoomTimelineAtAnchor({
+    required int durationFrames,
+    required double currentPixelsPerFrame,
+    required double nextPixelsPerFrame,
+    required double viewportWidth,
+    required double anchorFraction,
+  }) {
+    final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
+      durationFrames: durationFrames,
+      viewportWidth: viewportWidth,
+    );
+    final clampedNextPixelsPerFrame = nextPixelsPerFrame
+        .clamp(minPixelsPerFrame, TimelinePanelState.maxPixelsPerFrame)
+        .toDouble();
+    if ((clampedNextPixelsPerFrame - currentPixelsPerFrame).abs() < 0.001) {
+      return;
+    }
+    if (durationFrames <= 0 || viewportWidth <= 0) {
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setPixelsPerFrame(
+            clampedNextPixelsPerFrame,
+            minPixelsPerFrame: minPixelsPerFrame,
+          );
+      return;
+    }
+
+    final scrollOffset = _timelineHorizontalController.hasClients
+        ? _timelineHorizontalController.offset
+        : 0.0;
+    final range = timelineVisibleFrameRange(
+      durationFrames: durationFrames,
+      pixelsPerFrame: currentPixelsPerFrame,
+      viewportWidth: viewportWidth,
+      horizontalScrollOffset: scrollOffset,
+    );
+    final nextRange = timelineZoomVisibleRangeAtAnchor(
+      durationFrames: durationFrames,
+      currentRange: range,
+      targetFrameSpan:
+          range.frameSpan * currentPixelsPerFrame / clampedNextPixelsPerFrame,
+      anchorFraction: anchorFraction,
+    );
+    final revision = ++_wheelZoomRevision;
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .setPixelsPerFrame(
+          clampedNextPixelsPerFrame,
+          minPixelsPerFrame: minPixelsPerFrame,
+        );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          revision != _wheelZoomRevision ||
+          !_timelineHorizontalController.hasClients) {
+        return;
+      }
+      final offset = timelineScrollOffsetForStartFrame(
+        durationFrames: durationFrames,
+        pixelsPerFrame: clampedNextPixelsPerFrame,
+        viewportWidth: viewportWidth,
+        startFrame: nextRange.startFrame,
+      );
+      _timelineHorizontalController.jumpTo(offset);
+    });
   }
 
   void _syncTrackNamesScroll() {

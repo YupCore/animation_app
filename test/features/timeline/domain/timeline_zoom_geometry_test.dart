@@ -137,6 +137,75 @@ void main() {
     expect(latchedLeft.endFrame, 80);
   });
 
+  test('cursor anchored zoom allocates range change by anchor position', () {
+    final leftAnchored = timelineZoomVisibleRangeAtAnchor(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 100,
+        endFrame: 200,
+      ),
+      targetFrameSpan: 50,
+      anchorFraction: 0,
+    );
+
+    expect(leftAnchored.startFrame, 100);
+    expect(leftAnchored.endFrame, 150);
+
+    final centered = timelineZoomVisibleRangeAtAnchor(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 100,
+        endFrame: 200,
+      ),
+      targetFrameSpan: 50,
+      anchorFraction: 0.5,
+    );
+
+    expect(centered.startFrame, 125);
+    expect(centered.endFrame, 175);
+
+    final rightAnchored = timelineZoomVisibleRangeAtAnchor(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 100,
+        endFrame: 200,
+      ),
+      targetFrameSpan: 50,
+      anchorFraction: 1,
+    );
+
+    expect(rightAnchored.startFrame, 150);
+    expect(rightAnchored.endFrame, 200);
+  });
+
+  test('cursor anchored zoom clamps at timeline bounds', () {
+    final leftBound = timelineZoomVisibleRangeAtAnchor(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 0,
+        endFrame: 100,
+      ),
+      targetFrameSpan: 150,
+      anchorFraction: 0.25,
+    );
+
+    expect(leftBound.startFrame, 0);
+    expect(leftBound.endFrame, 150);
+
+    final rightBound = timelineZoomVisibleRangeAtAnchor(
+      durationFrames: 600,
+      currentRange: const TimelineVisibleFrameRange(
+        startFrame: 500,
+        endFrame: 600,
+      ),
+      targetFrameSpan: 150,
+      anchorFraction: 0.75,
+    );
+
+    expect(rightBound.startFrame, 450);
+    expect(rightBound.endFrame, 600);
+  });
+
   test('scroll offset calculation clamps to content bounds', () {
     expect(
       timelineScrollOffsetForStartFrame(

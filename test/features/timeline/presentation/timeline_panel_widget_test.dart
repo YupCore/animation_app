@@ -1,6 +1,7 @@
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -324,6 +325,57 @@ void main() {
 
     expect(tester.getCenter(leftHandle).dx, closeTo(leftBefore, 1));
     expect(tester.getCenter(rightHandle).dx, greaterThan(rightBefore));
+  });
+
+  testWidgets('ctrl wheel zoom over layer names anchors from left side', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final leftHandle = find.byKey(
+      const ValueKey('timeline-zoom-navigator-left'),
+    );
+    final rightHandle = find.byKey(
+      const ValueKey('timeline-zoom-navigator-right'),
+    );
+    final scrollThumb = find.byKey(
+      const ValueKey('timeline-horizontal-scrollbar-thumb'),
+    );
+    expect(find.byType(TimelinePanel), findsOneWidget);
+    expect(leftHandle, findsOneWidget);
+    expect(rightHandle, findsOneWidget);
+
+    final leftBefore = tester.getCenter(leftHandle).dx;
+    final rightBefore = tester.getCenter(rightHandle).dx;
+    final signalPosition = tester.getCenter(find.byType(TrackNamesPanel));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: signalPosition,
+        scrollDelta: const Offset(0, -80),
+      ),
+    );
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: signalPosition,
+        scrollDelta: const Offset(0, -80),
+      ),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.getCenter(leftHandle).dx, closeTo(leftBefore, 1));
+    expect(tester.getCenter(rightHandle).dx, lessThan(rightBefore));
+
+    final scrollThumbLeft = tester.getTopLeft(scrollThumb).dx;
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.getTopLeft(scrollThumb).dx, closeTo(scrollThumbLeft, 0.1));
   });
 
   testWidgets('timeline zoom navigator handles zoom without scrubbing frame', (

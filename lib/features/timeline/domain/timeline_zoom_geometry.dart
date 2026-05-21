@@ -102,6 +102,33 @@ TimelineVisibleFrameRange timelineScaleVisibleRange({
   return TimelineVisibleFrameRange(startFrame: start, endFrame: end);
 }
 
+TimelineVisibleFrameRange timelineZoomVisibleRangeAtAnchor({
+  required int durationFrames,
+  required TimelineVisibleFrameRange currentRange,
+  required double targetFrameSpan,
+  required double anchorFraction,
+}) {
+  if (durationFrames <= 0) {
+    return const TimelineVisibleFrameRange(startFrame: 0, endFrame: 0);
+  }
+  final duration = durationFrames.toDouble();
+  final span = targetFrameSpan.clamp(1.0, duration);
+  final anchorT = anchorFraction.clamp(0.0, 1.0).toDouble();
+  final anchorFrame =
+      currentRange.startFrame + currentRange.frameSpan * anchorT;
+
+  var start = anchorFrame - span * anchorT;
+  var end = start + span;
+  if (start < 0) {
+    start = 0;
+    end = span;
+  } else if (end > duration) {
+    end = duration;
+    start = duration - span;
+  }
+  return TimelineVisibleFrameRange(startFrame: start, endFrame: end);
+}
+
 double timelinePixelsPerFrameForRange({
   required int durationFrames,
   required double visibleStartFrame,
