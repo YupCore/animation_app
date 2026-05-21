@@ -20,6 +20,7 @@ void main() {
     final source = await file.readAsString();
     expect(source, contains('quitEditor=Ctrl+Q\n'));
     expect(source, contains('timelineFrameRight=Ctrl+Right\n'));
+    expect(source, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
   });
 
   test(
@@ -55,6 +56,7 @@ viewportZoomIn=Ctrl+Equal
       expect(repaired, contains('saveProject=Ctrl+Shift+S\n'));
       expect(repaired, contains('newPaintLayer=Ctrl+Alt+P\n'));
       expect(repaired, contains('timelineDeleteLayer=Delete\n'));
+      expect(repaired, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
       expect(repaired, isNot(contains('bad+value+P')));
       expect(repaired, isNot(contains('unknownCommand')));
     },

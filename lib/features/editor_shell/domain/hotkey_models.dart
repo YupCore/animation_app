@@ -39,6 +39,7 @@ enum HotkeyCommandId {
   timelineLayerDown,
   timelineDeleteLayer,
   timelineToggleLayerVisibility,
+  timelinePrecomposeSelected,
   toggleToolsPanel,
   toggleViewportPanel,
   toggleTimelinePanel,
@@ -202,6 +203,11 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
   HotkeyCommandId.timelineLayerDown: HotkeyBinding(key: 'Down', ctrl: true),
   HotkeyCommandId.timelineDeleteLayer: HotkeyBinding(key: 'Delete'),
   HotkeyCommandId.timelineToggleLayerVisibility: HotkeyBinding(key: 'V'),
+  HotkeyCommandId.timelinePrecomposeSelected: HotkeyBinding(
+    key: 'C',
+    ctrl: true,
+    shift: true,
+  ),
   HotkeyCommandId.toggleToolsPanel: HotkeyBinding(
     key: '1',
     ctrl: true,
@@ -284,6 +290,7 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'timelineDeleteLayer': HotkeyCommandId.timelineDeleteLayer,
   'timelineToggleLayerVisibility':
       HotkeyCommandId.timelineToggleLayerVisibility,
+  'timelinePrecomposeSelected': HotkeyCommandId.timelinePrecomposeSelected,
   'toggleToolsPanel': HotkeyCommandId.toggleToolsPanel,
   'toggleViewportPanel': HotkeyCommandId.toggleViewportPanel,
   'toggleTimelinePanel': HotkeyCommandId.toggleTimelinePanel,

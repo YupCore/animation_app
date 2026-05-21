@@ -288,6 +288,13 @@ class EditorHotkeyDispatcher {
               .read(timelinePanelControllerProvider.notifier)
               .toggleActiveLayerVisibility(),
         );
+      case HotkeyCommandId.timelinePrecomposeSelected:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(timelinePanelControllerProvider.notifier)
+            .openPrecomposeDialog();
       case HotkeyCommandId.toggleToolsPanel:
         unawaited(
           _ref

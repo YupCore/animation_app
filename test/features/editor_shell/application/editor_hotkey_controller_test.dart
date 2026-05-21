@@ -292,6 +292,68 @@ void main() {
     expect(visibilityCalls.single.visible, isFalse);
   });
 
+  testWidgets('timeline precompose shortcut opens dialog only in timeline', (
+    tester,
+  ) async {
+    final layers = [_layer(id: 12), _layer(id: 13)];
+    final container = ProviderContainer(
+      overrides: [
+        readyEngineServiceOverride(initialized: true, timelineLayers: layers),
+      ],
+    );
+    addTearDown(container.dispose);
+    final timelineController = container.read(
+      timelinePanelControllerProvider.notifier,
+    );
+    timelineController.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: layers,
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 10,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+        rasterLayers: [],
+      ),
+    );
+    await timelineController.toggleLayerMultiSelection(layers[1]);
+    await _pumpHotkeyHost(tester, container);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(
+      tester,
+      LogicalKeyboardKey.keyC,
+      ctrl: true,
+      shift: true,
+    );
+    expect(
+      container.read(timelinePanelControllerProvider).precomposeDialogOpen,
+      isFalse,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.timeline);
+    await _sendShortcut(
+      tester,
+      LogicalKeyboardKey.keyC,
+      ctrl: true,
+      shift: true,
+    );
+    expect(
+      container.read(timelinePanelControllerProvider).precomposeDialogOpen,
+      isTrue,
+    );
+  });
+
   testWidgets('Space toggles playback only in timeline or viewport windows', (
     tester,
   ) async {

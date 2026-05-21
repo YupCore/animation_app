@@ -50,6 +50,7 @@ Minimum:
 - [x] Tool shortcuts
 - [x] Viewport zoom/brush size/brush hardness/brush opacity shortcuts
 - [x] Timeline layer toggle shortcuts
+- [x] Timeline precompose shortcut (`Ctrl+Shift+C`)
 - [ ] User-facing keybinding editor
 - [ ] Command palette
 - [ ] Workspace/layout presets

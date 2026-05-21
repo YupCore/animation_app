@@ -48,6 +48,10 @@ newPaintLayer=bad+value+P
       bindings[HotkeyCommandId.newPaintLayer],
       defaultHotkeyBindings[HotkeyCommandId.newPaintLayer],
     );
+    expect(
+      bindings[HotkeyCommandId.timelinePrecomposeSelected],
+      const HotkeyBinding(key: 'C', ctrl: true, shift: true),
+    );
   });
 
   test('normalizedKeyForEvent treats numpad arrows as arrows', () {
@@ -86,6 +90,7 @@ newPaintLayer=bad+value+P
     expect(source, contains('saveProject=Ctrl+Shift+S\n'));
     expect(source, contains('newComposition=Ctrl+N\n'));
     expect(source, contains('timelineTogglePlayback=Space\n'));
+    expect(source, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
     expect(parseHotkeyIni(source).keys.toSet(), HotkeyCommandId.values.toSet());
   });
 }
