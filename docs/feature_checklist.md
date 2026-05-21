@@ -1,60 +1,115 @@
 # Serious MVP checklist
 
+This is both product direction and a current-state inventory. Checked items are wired enough to use or test in the current app; unchecked items are future work. When a system is partly present but not user-complete, leave it unchecked and note the partial state.
+
+Current wired slice:
+
+- Project creation, save/load, root/default compositions, and composition-only format settings.
+- Shared New Project/New Composition/Composition Settings form with exact FPS numerator/denominator support in the Advanced tab.
+- Raster paint layers and composition/precomp layers with layer selection, rename, reorder, delete, visibility, frame exposure commands, onion controls, and native save/load of raster payloads.
+- Timeline playhead, scrubbing, playback, layer rows/tracks, layer search, AE-style ruler labels, top zoom navigator, footer scrollbar, mountain scale control, and cursor-anchored Ctrl+wheel zoom.
+- Editor-wide hotkey dispatcher with active-window scoping, editable-text guards, and `%APPDATA%\AnimationAPP\keybindings.ini` defaults/repair behavior.
+- Native rendering through the Windows Flutter texture path, brush settings/presets, frame cache, onion skin rendering, effect-stack/runtime architecture, and brush preset/cache paths under `%APPDATA%\AnimationAPP\`.
+
 ## 0. Project + Composition Model
 
 The user needs to create a project and precomps.
 
 Minimum:
 
-- [ ] Create Project
-- [ ] Set Resolution
-- [ ] Set Framerate
-- [ ] Set Length
-- [ ] Create a precomp out of other layers
+- [x] Create Project
+- [x] Save Project
+- [x] Load Project
+- [x] Set Resolution
+- [x] Set Framerate
+- [x] Set exact fractional framerate
+- [x] Set Length
+- [x] Set transparent/background color
+- [x] Create/open a new composition
+- [x] Edit root/default composition settings
+- [x] Edit non-root composition settings
+- [x] Place a composition as a precomp layer in another composition
+- [ ] Precompose selected existing layers into a new composition
 - [ ] Precomp render cache
+- [ ] Recent projects
 
-## 1. Timeline
+## 1. Editor Shell + Input
+
+The user needs predictable focus, shortcuts, and window behavior.
+
+Minimum:
+
+- [x] Docked editor shell
+- [x] Active editor window concept
+- [x] Active-window visual feedback
+- [x] Editor-wide hotkey dispatcher
+- [x] Scoped timeline/viewport hotkeys
+- [x] Ignore hotkeys while editable text has focus
+- [x] Load/merge/repair `keybindings.ini`
+- [x] Quit/save/new/project-settings/new-paint-layer hotkeys
+- [x] Tool shortcuts
+- [x] Viewport zoom/brush size/brush hardness/brush opacity shortcuts
+- [x] Timeline layer toggle shortcuts
+- [ ] User-facing keybinding editor
+- [ ] Command palette
+- [ ] Workspace/layout presets
+
+## 2. Timeline
 
 The user needs to arrange things over time.
 
 Minimum:
 
-- [ ] Playhead
-- [ ] Time ruler
-- [ ] Layer strips/clips
-- [ ] Trim start/end
+- [x] Playhead
+- [x] Time ruler
+- [x] Frame ruler
+- [x] Layer rows
+- [x] Layer strips/clips
+- [x] Trim start/end
 - [ ] Move clips in time
-- [ ] Scrub
-- [ ] Play/pause
+- [x] Scrub
+- [x] Drag playhead with mouse
+- [x] Play/pause
+- [x] Space play/pause scoped to timeline/viewport
+- [x] Layer search
+- [x] Horizontal timeline gutter before frame 0
+- [x] AE-style top visible-range navigator
+- [x] AE-style footer scrollbar
+- [x] Mountain scale control
+- [x] Ctrl+wheel cursor-anchored zoom
 - [ ] Work area / preview range
+- [ ] Timeline virtualization for very long projects
 
-Do **not** start with a full AE timeline. Just make clips/layers exist over time.
-
-## 2. Layers
+## 3. Layers
 
 The app needs a stack of visual/audio elements.
 
 Minimum:
 
-- [ ] Add/remove layer
-- [ ] Reorder layers
-- [ ] Rename layer
-- [ ] Visibility toggle
+- [x] Add/remove layer
+- [x] Reorder layers
+- [x] Rename layer
+- [x] Select/clear selected layer
+- [x] Visibility toggle
+- [x] Parent column placeholder
 - [ ] Lock toggle
 - [ ] Opacity
-- [ ] Blend mode
+- [ ] Blend mode UI beyond Normal
 - [ ] Basic transform per layer
+- [ ] Layer parenting
+- [ ] Solo/shy switches
 
 Base layer types:
 
-- [ ] Drawing layer
+- [x] Drawing layer
 - [ ] Image layer
 - [ ] Video layer
 - [ ] Audio layer
 - [ ] Text layer
 - [ ] Shape layer
+- [x] Composition/precomp layer
 
-## 3. Keyframes
+## 4. Keyframes
 
 The user needs to animate properties.
 
@@ -70,7 +125,7 @@ Minimum:
 
 This is enough to make motion graphics possible.
 
-## 4. Graph / easing
+## 5. Graph / easing
 
 The user needs motion that does not look robotic.
 
@@ -85,24 +140,28 @@ Minimum:
 
 You do not need a monster graph editor early. Just enough to edit easing handles.
 
-## 5. Drawing layers
+## 6. Drawing layers
 
-This is where your brush engine plugs in.
+This is where the brush engine plugs in.
 
 Minimum:
 
-- [ ] Raster paint layer
-- [ ] Brush tool
-- [ ] Eraser tool
+- [x] Raster paint layer
+- [x] Brush tool
+- [x] Eraser tool shortcut and tool route
+- [ ] Eraser behavior polish
 - [ ] Fill tool
-- [ ] Brush presets
+- [x] Brush settings bridge
+- [x] Brush presets
+- [x] Brush preset/cache storage under app data
 - [ ] Alpha lock / protect transparency
 - [ ] Per-layer undo for strokes
-- [ ] Save/load painted content
+- [x] Save/load painted content
+- [ ] Brush cursor/preview polish
 
-Since your brush engine is already powerful, the main job is making it behave well inside the timeline/layer system.
+Since the brush engine is already powerful, the main job is making it behave well inside the timeline/layer system.
 
-## 6. Masks
+## 7. Masks
 
 The user needs to hide/reveal parts of layers.
 
@@ -118,7 +177,7 @@ Minimum:
 
 Masks are non-negotiable for serious compositing.
 
-## 7. Selections
+## 8. Selections
 
 The user needs local editing.
 
@@ -135,18 +194,21 @@ Minimum:
 
 For v1, lasso + rectangle + transform selection is already enough.
 
-## 8. Onion skin
+## 9. Onion Skin
 
 The user needs frame-by-frame animation.
 
 Minimum:
 
-- [ ] Previous frame overlay
-- [ ] Next frame overlay
-- [ ] Onion skin opacity
-- [ ] Onion skin frame count
-- [ ] Different tint for previous/next frames
-- [ ] Frame exposure/hold system
+- [x] Previous frame overlay
+- [x] Next frame overlay
+- [x] Onion skin enable/disable
+- [x] Onion skin opacity in native/settings snapshot
+- [x] Onion skin frame count
+- [x] Onion skin sampling mode in native/settings snapshot
+- [x] Different tint for previous/next frames in native/settings snapshot
+- [x] Frame exposure/hold system
+- [ ] Full onion skin UI for opacity/tint/sampling
 
 Basic model:
 
@@ -157,15 +219,15 @@ Frame 8: drawing
 
 Frames hold until the next drawing frame.
 
-This gives you real cel animation without needing a huge system.
+This gives real cel animation without needing a huge system.
 
-## 9. Blend modes
+## 10. Blend Modes
 
 The user needs real compositing.
 
 Minimum group:
 
-- [ ] Normal
+- [x] Normal
 - [ ] Multiply
 - [ ] Screen
 - [ ] Overlay
@@ -184,7 +246,7 @@ Minimum group:
 
 You can add the full Photoshop list gradually. Start with the modes people actually use constantly.
 
-## 10. Effect stack
+## 11. Effect Stack
 
 The user needs non-destructive effects.
 
@@ -209,9 +271,15 @@ Base effects:
 - [ ] Noise/grain
 - [ ] Transform effect
 
+Partial native state:
+
+- [x] Native effect-stack/runtime architecture exists
+- [x] Native effect edit participates in frame-cache render keys
+- [ ] Flutter effect stack UI
+
 The important part is not the number of effects. The important part is the **effect stack architecture**.
 
-## 11. Text / shapes
+## 12. Text / Shapes
 
 The user needs basic motion-graphics objects.
 
@@ -240,7 +308,7 @@ Shape minimum:
 
 For v1, text and shapes do not need to be insanely advanced. They just need to exist and be animatable.
 
-## 12. Audio waveform
+## 13. Audio Waveform
 
 The user needs timing.
 
@@ -257,15 +325,17 @@ Minimum:
 
 You do not need fancy audio editing. You need waveform + sync.
 
-## 13. Preview cache
+## 14. Preview Cache
 
 The user needs playback that does not feel awful.
 
 Minimum:
 
-- [ ] Render current frame
-- [ ] Cache rendered frames
-- [ ] Invalidate cache when layer/effect/keyframe changes
+- [x] Render current frame
+- [x] Cache rendered frames
+- [x] Reuse cached frame when render key is unchanged
+- [x] Invalidate cache for raster/effect render-key changes
+- [ ] Invalidate cache for keyframe changes
 - [ ] Preview at full/half/quarter resolution
 - [ ] Show dropped frames or preview FPS
 - [ ] Clear cache button
@@ -278,7 +348,7 @@ Layer changed? Invalidate affected frame range.
 
 Do not over-engineer at first.
 
-## 14. Export pipeline
+## 15. Export Pipeline
 
 The user needs to get the result out.
 
@@ -303,21 +373,17 @@ Base presets:
 - [ ] 4K, maybe Pro-only later
 - [ ] Custom
 
-Do it in this order:
+## Suggested Build Order From Here
 
-1. Project + composition model
-2. Layers
-3. Timeline
-4. Transforms
-5. Keyframes
-6. Drawing layers
-7. Eraser/fill/selections
-8. Onion skin
-9. Blend modes
-10. Masks
-11. Text/shapes
-12. Effect stack
-13. Audio waveform
-14. Preview cache
-15. Export
-16. Graph/easing polish
+1. Finish layer transforms and transform-property storage.
+2. Add transform keyframes.
+3. Add timeline clip move-in-time behavior.
+4. Add real layer blend modes.
+5. Finish drawing workflow gaps: eraser polish, fill, stroke undo, brush cursor.
+6. Add masks and selections.
+7. Add text/shapes.
+8. Build effect stack UI on top of the native effect architecture.
+9. Add audio waveform and playback sync.
+10. Improve preview cache controls and diagnostics.
+11. Add export.
+12. Add graph/easing polish.

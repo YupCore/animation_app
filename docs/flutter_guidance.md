@@ -451,7 +451,7 @@ Current viewport behavior:
 - `ViewportInputSession` owns active stroke pointer, pan pointer, zoomed-out smoothing, space-pan state, and tool-switch stroke cancellation.
 - `engineServiceProvider.select((state) => state.textureId)` provides the texture id directly.
 - `Texture(textureId: textureId)` displays the native frame.
-- Empty project state shows viewport actions for open/new project while native output is initialized but no Composition Settings are loaded.
+- Empty project state shows viewport actions for open/new project while native output is initialized but no project/composition snapshot is loaded.
 
 Flutter owns:
 
@@ -492,6 +492,40 @@ Preserve when available:
 High-frequency input such as brush strokes can be batched or coalesced if needed. Do not flood the native boundary with redundant events if it hurts responsiveness.
 
 Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, smoothing, and tool-switch cancellation belongs in the existing small testable `ViewportInputSession`, not inline in the widget.
+
+## Composition Settings UI
+
+`CompositionSettingsForm` is the shared form for New Project, New Composition, and Composition Settings. Do not create a separate "project format settings" path.
+
+Current rules:
+
+- A project is a container. Width, height, fps, duration, and background live on compositions only.
+- File -> Composition Settings edits the default/root composition through `updateCompositionSettings`.
+- New Project creates its root/default composition from submitted `EngineCompositionSettings` and opens it.
+- New Composition asks for settings first, creates the composition, then opens it.
+- Basic FPS is the user-friendly field. Advanced FPS exposes exact `fpsNumerator` and `fpsDenominator`.
+- Keep Basic and Advanced FPS fields synchronized. Submitting must preserve exact Advanced values such as `24000/1001`.
+- New compositions default to transparent background `(0, 0, 0, 0)` unless the caller intentionally supplies another color.
+
+## Timeline Input And Zoom
+
+The current timeline is split into:
+
+- `TrackNamesPanel`: layer table, search, layer rows, column resize, inline rename, layer selection.
+- `TimelineArea` / `TimelineScroller`: track grid, ruler, playhead, scrub surface, exposure/layer ranges.
+- `TimelineZoomNavigator`: top visible-range navigator above the ruler.
+- `TimelineFooterBar`: footer scrollbar plus mountain-style scale control.
+- `timeline_zoom_geometry.dart`: shared math for visible frame ranges, pixels-per-frame conversion, scroll offsets, scrollbar geometry, and cursor-anchored zoom.
+
+Rules:
+
+- Put timeline zoom/scroll calculations in `timeline_zoom_geometry.dart` and test them there. Widget code should wire input and controllers, not invent separate math.
+- The top navigator and footer controls both represent the same visible frame range. Keep them visually and mathematically synchronized.
+- Ctrl+wheel zoom is cursor-anchored across the whole timeline panel, including layer names. It uses `PointerSignalResolver` to consume the wheel event so nested scroll views do not also scroll.
+- Do not apply zoom now and scroll-correct on a later frame unless there is no synchronous alternative. Delayed correction causes visible jitter and can revive stale scroll bounds.
+- Timeline scrub/playhead dragging lives in `TimelineScrubSurface`. Top navigator dragging must not scrub the playhead.
+- Layer-name vertical scroll and track vertical scroll are synchronized by `TimelinePanel`; do not add independent unsynchronized scroll controllers.
+- Horizontal timeline scrollbar is custom UI in the footer. Do not reintroduce `RawScrollbar` for the horizontal timeline path.
 
 ## Editor Hotkeys
 

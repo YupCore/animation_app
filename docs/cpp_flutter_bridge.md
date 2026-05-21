@@ -16,6 +16,7 @@ For native renderer, brush, GL, asset, serialization, or engine architecture wor
 - `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes versioned input batches, translates ABI calls, and calls native systems.
 - The current viewport path renders into an offscreen FBO, reads pixels through `engine_render_frame`, and presents a `PixelBufferTexture` to Flutter.
 - Project lifecycle now crosses the bridge through `EngineCompositionSettings` / `EngineCompositionSettingsParams` for `createProject`, `createComposition`, `updateCompositionSettings`, `save`, and `load`. Lifecycle responses refresh `projectSnapshot`; they do not return a separate top-level project format settings object.
+- Composition FPS is represented as `fpsNumerator` / `fpsDenominator` across Dart snapshots and native ABI params. UI may expose this as a simple FPS field, but bridge code must preserve the exact rational values supplied by Advanced Composition Settings.
 - Brush settings and brush presets use the binary `engineCommand` method and `EngineResponse` payloads, not a direct `setBrushColor` method.
 - Pointer input uses binary `pointerBatch` payloads encoded by `EnginePointerInputBatchV2`; `pointer` is stale wording.
 
@@ -238,6 +239,7 @@ Rules:
 - Flutter dock panel or app window resize changes renderer viewport and presentation buffers only.
 - Do not resize `ProjectDocument`, `Composition`, `RasterLayer`, or `PaintLayerRuntime` from `engine_resize`, `Renderer::setViewport`, or the Windows plugin resize path.
 - Composition/document raster size is independent from viewport/output size.
+- Project documents do not contain a separate durable project-level format settings object. If code needs width, height, fps, duration, or background, it must read a composition snapshot or composition settings payload.
 - New projects create their root/default composition through `EngineCompositionSettingsParams` / `EngineCompositionSettings`. Format/timeline values belong to compositions only.
 - Repeated viewport resize must never re-sample committed stroke pixels into the document raster.
 - During Windows pixel-buffer resize, keep the previous presentation frame valid until a new resized frame is rendered.

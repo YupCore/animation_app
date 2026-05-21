@@ -17,6 +17,7 @@ Native code should not rot into AI-generated ceremony. A creative engine needs s
 - Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
 - Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ReadbackBuffer`, and direct GL resource wrappers.
 - Current bridge-visible project commands include project creation from composition settings, composition settings updates, save/load, binary brush settings/preset commands, and versioned binary pointer input batches. The C ABI also has `engine_import_image`, but the current Flutter method channel does not expose an import-image method yet.
+- Native brush presets and brush asset cache use the app preference root through `Utilities::getPrefDir(...)`. On Windows this should resolve under `%APPDATA%\AnimationAPP\`, currently `brushes/` and `brush_cache/`.
 - `EngineCore/tests` has core tests and Windows GL integration tests.
 - ImGui is still vendored, built, and may be used by `Renderer` for debug overlays and in-viewport tooling. It is not the production editor UI.
 
@@ -121,7 +122,7 @@ Renderer
   - Project ownership, frame orchestration, pass ordering, presentation readback.
 
 ProjectDocument / Composition / Layer
-  - Durable project settings, active composition/layer IDs, layer stack, timing, effects, onion skin settings.
+  - Durable project container, default/active composition IDs, composition format, layer stack, timing, effects, onion skin settings.
 
 RasterLayerRuntimeTable / PaintLayerRuntime
   - Derived raster GPU resources, frame exposures, paint destinations, payload/runtime binding.
@@ -418,6 +419,7 @@ Do not build production panels in ImGui. Do not describe ImGui as the current ed
 - Project/document/layer/effect state is durable and serializable.
 - GPU resources are derived from project/assets and can be recreated.
 - Brush presets are data, not UI state.
+- Native brush presets and cache files belong under the app preference directory (`%APPDATA%\AnimationAPP\` on Windows), not Documents or random working directories.
 - Asset decode/load belongs behind explicit native asset APIs, not renderer side quests.
 - Human-readable project metadata can use JSON.
 - Compact caches/previews can use binary formats later.

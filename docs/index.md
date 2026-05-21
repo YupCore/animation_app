@@ -13,7 +13,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `EngineCore/` (224): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (128): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `docs/` (54): repo guidance and generated project index
+- `docs/` (45): repo guidance and generated project index
 - `test/` (41): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
@@ -413,7 +413,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `docs/` (54)
+- `docs/` (45)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -447,16 +447,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
-  - `flutter_ui_wiring_plan.md`
-  - `flutter_ui_wiring_progress.md`
   - `index.md`
-  - `native_composition_viewport_completion_plan.md`
-  - `native_composition_viewport_progress.md`
   - `native_core.md`
-  - `paint_layer_animation_fix_plan.md`
-  - `paint_layer_animation_plan.md`
-  - `paint_layer_animation_progress.md`
-  - `...` (+0 dirs, +2 files)
 - `test/` (41)
   - `features/` (32)
     - `editor_shell/` (12)

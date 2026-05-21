@@ -24,9 +24,15 @@ The current app is a Flutter editor shell backed by the Windows native texture p
 
 The editor shell also has a routed hotkey system under `lib/features/editor_shell`: `editor_hotkey_controller.dart`, `hotkey_preferences_store.dart`, and `hotkey_models.dart`. It supports editor-wide commands, active-window-scoped commands, text-input guards, and user overrides in `keybindings.ini`. When adding new editor actions, wire keyboard access through this system instead of local ad hoc `RawKeyboard`/`KeyboardListener` handlers.
 
+Composition creation and editing use the shared `CompositionSettingsForm`, not separate project settings UI. New Project, New Composition, and File -> Composition Settings all edit composition format data. Basic FPS is the friendly field; Advanced exposes exact `fpsNumerator` / `fpsDenominator`. Keep these fields synchronized and preserve transparent `(0,0,0,0)` as the default background for newly created compositions.
+
+The timeline has an AE-style split UI with the layer-name table on the left, track area on the right, a top zoom navigator/ruler, and a footer scrollbar plus mountain scale control. Zoom and scroll math lives in `lib/features/timeline/domain/timeline_zoom_geometry.dart`; do not duplicate it inside widgets. Ctrl+wheel zoom is cursor-anchored and consumes pointer signals through Flutter's `PointerSignalResolver` so nested scroll views do not fight the zoom.
+
 The active native model is no longer just a loose canvas. `EngineCore` has `ProjectDocument`, `Composition`, `Layer`, raster payload/runtime tables, effect stacks, onion skin settings, `CompositionRenderer`, `FrameCache`, `PaintEditSession`, GL pass helpers, and project/runtime payload IO. Width, height, fps, duration, and background live only on compositions; a project is just a container with default/active composition IDs.
 
 The current bridge operations include project creation, composition settings, save/load, viewport resize, binary brush settings/preset commands, and binary `pointerBatch` input. Older wording that mentions a direct `setBrushColor` channel method, project-level format settings, or a `pointer` method is stale.
+
+Editor app data should stay under the app support area, not scattered through user folders. Current Windows paths use `%APPDATA%\AnimationAPP\` for `keybindings.ini`, native brush presets, and native brush asset cache (`brushes/`, `brush_cache/`).
 
 ## Required Reading Before Large Changes
 
