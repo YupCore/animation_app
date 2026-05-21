@@ -211,6 +211,38 @@ static bool ReadRequiredUint32AllowZero(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredUint32List(const flutter::EncodableMap& map,
+                                   const char* key,
+                                   const char* context,
+                                   std::vector<uint32_t>* out,
+                                   std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  const auto* values = std::get_if<flutter::EncodableList>(&it->second);
+  if (!values || values->empty()) {
+    *error = std::string(context) + " field must be a non-empty integer list: " + key;
+    return false;
+  }
+
+  out->clear();
+  out->reserve(values->size());
+  for (const flutter::EncodableValue& value : *values) {
+    double number = 0.0;
+    if (!ReadNumber(value, &number) ||
+        number < 1.0 ||
+        number > static_cast<double>((std::numeric_limits<uint32_t>::max)()) ||
+        number != static_cast<double>(static_cast<uint32_t>(number))) {
+      *error = std::string(context) + " list entries must be positive integers: " + key;
+      return false;
+    }
+    out->push_back(static_cast<uint32_t>(number));
+  }
+  return true;
+}
+
 static bool ReadRequiredInt64AllowZero(const flutter::EncodableMap& map,
                                        const char* key,
                                        const char* context,
@@ -1883,6 +1915,69 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("layerId"),
          flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
+  } else if (name == "precomposeLayers") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "precomposeLayers expects a map"); return; }
+    if (!engine_) { result->Error("PRECOMPOSE_LAYERS_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    std::vector<uint32_t> layer_ids;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "precomposeLayers", &composition_id, &parse_error) ||
+        !ReadRequiredUint32List(*args, "layerIds", "precomposeLayers", &layer_ids, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t new_composition_id = 0u;
+    uint32_t new_layer_id = 0u;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    try {
+      RunEngineTaskSync([this, composition_id, &layer_ids, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_precompose_layers(
+            engine_,
+            composition_id,
+            layer_ids.data(),
+            static_cast<uint32_t>(layer_ids.size()),
+            &new_composition_id,
+            &new_layer_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions);
+      });
+    } catch (const std::exception& e) {
+      result->Error("PRECOMPOSE_LAYERS_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "PRECOMPOSE_LAYERS_FAILED",
+          "engine_precompose_layers",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("compositionId"),
+         flutter::EncodableValue(static_cast<int64_t>(new_composition_id))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(new_layer_id))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
     }));
 
   } else if (name == "setActiveComposition") {

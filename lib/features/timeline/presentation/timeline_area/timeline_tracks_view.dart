@@ -6,6 +6,8 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
@@ -118,6 +120,11 @@ class TimelineTrackRow extends ConsumerWidget {
         (state) => state.activeLayerId == layer.id,
       ),
     );
+    final selected = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.selectedLayerIds.contains(layer.id),
+      ),
+    );
     final rasterTimeline = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.rasterLayerTimelinesByLayerId[layer.id],
@@ -130,84 +137,111 @@ class TimelineTrackRow extends ConsumerWidget {
     final layerEnd = layer.endFrameExclusive
         .clamp(layerStart + 1, durationFrames)
         .toInt();
-    return GestureDetector(
-      key: ValueKey('timeline-track-row-${layer.id}'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        unawaited(
-          ref.read(timelinePanelControllerProvider.notifier).selectLayer(layer),
-        );
+    return Listener(
+      onPointerDown: (event) {
+        if (_isShiftSecondaryPointerDown(event)) {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .toggleLayerMultiSelection(layer),
+          );
+        }
       },
-      child: Container(
-        height: AppDims.timelineTrackRowHeight,
-        color: colors.trackItem.withValues(alpha: active ? 0.86 : 0.54),
-        child: Stack(
-          children: [
-            if (rasterTimeline != null)
-              TimelineLayerRangeBlock(
-                key: ValueKey('timeline-layer-range-${layer.id}'),
-                layer: layer,
-                layerStart: layerStart,
-                layerEnd: layerEnd,
-                durationFrames: durationFrames,
-                pixelsPerFrame: pixelsPerFrame,
-                active: active,
-                bodyInteractive: false,
-              ),
-            if (rasterTimeline != null) ...[
-              for (final exposure in rasterTimeline.exposures)
-                if (_clippedExposureLength(exposure, layerStart, layerEnd) > 0)
-                  TimelineExposureBlock(
-                    key: ValueKey(
-                      'timeline-exposure-${layer.id}-${exposure.start}',
-                    ),
-                    exposure: exposure,
-                    celLabel: celLabels[exposure.drawingId],
-                    layerStart: layerStart,
-                    layerEnd: layerEnd,
-                    pixelsPerFrame: pixelsPerFrame,
-                    visualStart: _clippedExposureStart(
-                      exposure,
-                      layerStart,
-                      layerEnd,
-                    ),
-                    visualLength: _clippedExposureLength(
-                      exposure,
-                      layerStart,
-                      layerEnd,
-                    ),
-                    onScrubFrame: (frame) =>
-                        _setActiveFrame(ref, frame, durationFrames),
-                  ),
-            ] else
-              Positioned(
-                left:
-                    AppDims.timelineFrameStartGutter +
-                    layerStart * pixelsPerFrame,
-                top: 3,
-                width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
-                  3.0,
-                  24000.0,
+      child: GestureDetector(
+        key: ValueKey('timeline-track-row-${layer.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .selectLayer(layer),
+          );
+        },
+        child: Container(
+          height: AppDims.timelineTrackRowHeight,
+          color: colors.trackItem.withValues(
+            alpha: active ? 0.86 : (selected ? 0.68 : 0.54),
+          ),
+          child: Stack(
+            children: [
+              if (rasterTimeline != null)
+                TimelineLayerRangeBlock(
+                  key: ValueKey('timeline-layer-range-${layer.id}'),
+                  layer: layer,
+                  layerStart: layerStart,
+                  layerEnd: layerEnd,
+                  durationFrames: durationFrames,
+                  pixelsPerFrame: pixelsPerFrame,
+                  active: active,
+                  bodyInteractive: false,
                 ),
-                height: AppDims.timelineTrackRowHeight - 6,
-                child: ColoredBox(color: colors.muted.withValues(alpha: 0.32)),
-              ),
-            if (rasterTimeline == null)
-              TimelineLayerRangeBlock(
-                key: ValueKey('timeline-layer-range-${layer.id}'),
-                layer: layer,
-                layerStart: layerStart,
-                layerEnd: layerEnd,
-                durationFrames: durationFrames,
-                pixelsPerFrame: pixelsPerFrame,
-                active: active,
-                bodyInteractive: true,
-              ),
-          ],
+              if (rasterTimeline != null) ...[
+                for (final exposure in rasterTimeline.exposures)
+                  if (_clippedExposureLength(exposure, layerStart, layerEnd) >
+                      0)
+                    TimelineExposureBlock(
+                      key: ValueKey(
+                        'timeline-exposure-${layer.id}-${exposure.start}',
+                      ),
+                      exposure: exposure,
+                      celLabel: celLabels[exposure.drawingId],
+                      layerStart: layerStart,
+                      layerEnd: layerEnd,
+                      pixelsPerFrame: pixelsPerFrame,
+                      visualStart: _clippedExposureStart(
+                        exposure,
+                        layerStart,
+                        layerEnd,
+                      ),
+                      visualLength: _clippedExposureLength(
+                        exposure,
+                        layerStart,
+                        layerEnd,
+                      ),
+                      onScrubFrame: (frame) =>
+                          _setActiveFrame(ref, frame, durationFrames),
+                    ),
+              ] else
+                Positioned(
+                  left:
+                      AppDims.timelineFrameStartGutter +
+                      layerStart * pixelsPerFrame,
+                  top: 3,
+                  width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
+                    3.0,
+                    24000.0,
+                  ),
+                  height: AppDims.timelineTrackRowHeight - 6,
+                  child: ColoredBox(
+                    color: colors.muted.withValues(alpha: 0.32),
+                  ),
+                ),
+              if (rasterTimeline == null)
+                TimelineLayerRangeBlock(
+                  key: ValueKey('timeline-layer-range-${layer.id}'),
+                  layer: layer,
+                  layerStart: layerStart,
+                  layerEnd: layerEnd,
+                  durationFrames: durationFrames,
+                  pixelsPerFrame: pixelsPerFrame,
+                  active: active,
+                  bodyInteractive: true,
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+bool _isShiftSecondaryPointerDown(PointerDownEvent event) {
+  if ((event.buttons & kSecondaryMouseButton) == 0) {
+    return false;
+  }
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.shiftLeft) ||
+      keys.contains(LogicalKeyboardKey.shiftRight);
 }
 
 void _setActiveFrame(WidgetRef ref, int frame, int durationFrames) {

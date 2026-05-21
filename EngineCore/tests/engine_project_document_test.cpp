@@ -206,6 +206,71 @@ TEST(EngineProjectDocumentTest, CompositionLayerRejectsCycles) {
             nullptr);
 }
 
+TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewComposition) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* root =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(root, nullptr);
+  root->duration_frames = 48u;
+
+  AnimationAPP::Layer* bottom = AnimationAPP::create_raster_layer(
+      document,
+      root->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(bottom, nullptr);
+  bottom->name = "Bottom";
+  const std::uint32_t bottom_id = bottom->id;
+  AnimationAPP::Layer* middle = AnimationAPP::create_raster_layer(
+      document,
+      root->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(middle, nullptr);
+  middle->name = "Middle";
+  const std::uint32_t middle_id = middle->id;
+  AnimationAPP::Layer* top = AnimationAPP::create_raster_layer(
+      document,
+      root->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(top, nullptr);
+  top->name = "Top";
+  const std::uint32_t top_id = top->id;
+
+  EXPECT_NE(bottom_id, middle_id);
+  const std::uint32_t selected_layers[] = {middle_id, top_id};
+  AnimationAPP::PrecomposeLayersResult result;
+  ASSERT_TRUE(AnimationAPP::precompose_layers(
+      document,
+      root->id,
+      selected_layers,
+      2u,
+      &result));
+
+  ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
+  ASSERT_NE(result.composition_id, 0u);
+  ASSERT_NE(result.layer_id, 0u);
+  root = AnimationAPP::find_default_composition(document);
+  ASSERT_NE(root, nullptr);
+  ASSERT_EQ(root->layers.size(), 2u);
+  EXPECT_EQ(root->layers[0].name, "Bottom");
+  EXPECT_EQ(root->layers[1].kind, AnimationAPP::LayerKind::Composition);
+  EXPECT_EQ(root->layers[1].source_composition_id, result.composition_id);
+  EXPECT_EQ(root->active_layer_id, result.layer_id);
+
+  AnimationAPP::Composition* precomp =
+      AnimationAPP::find_composition_by_id(document, result.composition_id);
+  ASSERT_NE(precomp, nullptr);
+  ASSERT_EQ(precomp->layers.size(), 2u);
+  EXPECT_EQ(precomp->layers[0].name, "Middle");
+  EXPECT_EQ(precomp->layers[1].name, "Top");
+  EXPECT_EQ(precomp->width, root->width);
+  EXPECT_EQ(precomp->height, root->height);
+  EXPECT_FLOAT_EQ(precomp->bg_rgba[3], 0.0f);
+  EXPECT_EQ(result.raster_runtime_remaps.size(), 2u);
+  EXPECT_EQ(result.raster_runtime_remaps[0].old_composition_id, root->id);
+  EXPECT_EQ(result.raster_runtime_remaps[0].new_composition_id, precomp->id);
+}
+
 TEST(EngineProjectDocumentTest, DeleteCompositionRejectsDefaultAndRemovesReferences) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

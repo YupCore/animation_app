@@ -9,6 +9,7 @@ class TimelinePanelState {
 
   final int? activeCompositionId;
   final int activeLayerId;
+  final Set<int> selectedLayerIds;
   final int activeFrame;
   final int durationFrames;
   final int fpsNumerator;
@@ -28,6 +29,7 @@ class TimelinePanelState {
   const TimelinePanelState({
     required this.activeCompositionId,
     required this.activeLayerId,
+    required this.selectedLayerIds,
     required this.activeFrame,
     required this.durationFrames,
     required this.fpsNumerator,
@@ -47,6 +49,7 @@ class TimelinePanelState {
   factory TimelinePanelState.initial() => const TimelinePanelState(
     activeCompositionId: null,
     activeLayerId: 0,
+    selectedLayerIds: {},
     activeFrame: 0,
     durationFrames: 600,
     fpsNumerator: 60,
@@ -66,6 +69,7 @@ class TimelinePanelState {
   TimelinePanelState copyWith({
     int? Function()? activeCompositionId,
     int? activeLayerId,
+    Set<int>? selectedLayerIds,
     int? activeFrame,
     int? durationFrames,
     int? fpsNumerator,
@@ -86,6 +90,7 @@ class TimelinePanelState {
           ? activeCompositionId()
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
+      selectedLayerIds: selectedLayerIds ?? this.selectedLayerIds,
       activeFrame: activeFrame ?? this.activeFrame,
       durationFrames: durationFrames ?? this.durationFrames,
       fpsNumerator: fpsNumerator ?? this.fpsNumerator,

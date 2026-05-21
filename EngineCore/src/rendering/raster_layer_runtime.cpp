@@ -199,6 +199,36 @@ const RasterLayerRuntimeState* RasterLayerRuntimeTable::find(
     return nullptr;
 }
 
+bool RasterLayerRuntimeTable::transferRuntimeFrom(
+    RasterLayerRuntimeTable& source,
+    const RasterLayerRuntimeKey& source_key,
+    const RasterLayerRuntimeKey& destination_key) {
+    RasterLayerRuntimeState* destination = find(destination_key);
+    if (!destination) {
+        return false;
+    }
+    RasterLayerRuntimeState* source_state = source.find(source_key);
+    if (!source_state) {
+        return true;
+    }
+    destination->width = source_state->width;
+    destination->height = source_state->height;
+    destination->paint_runtime = std::move(source_state->paint_runtime);
+    return true;
+}
+
+void RasterLayerRuntimeTable::transferMatchingRuntimesFrom(
+    RasterLayerRuntimeTable& source) {
+    for (const RasterLayerBinding& source_binding : source.m_bindings) {
+        const RasterLayerRuntimeKey key{
+            source_binding.composition_id,
+            source_binding.layer_id,
+            source_binding.drawing_id,
+        };
+        (void)transferRuntimeFrom(source, key, key);
+    }
+}
+
 bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
     std::vector<RasterLayerRuntimeState> rebuilt_runtime_states;
     std::vector<RasterLayerBinding> rebuilt_bindings;

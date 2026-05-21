@@ -43,6 +43,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = state.copyWith(
       activeCompositionId: () => compositionId,
       activeLayerId: keepCurrentRows ? state.activeLayerId : 0,
+      selectedLayerIds: keepCurrentRows ? state.selectedLayerIds : const {},
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       rasterLayerTimelinesByLayerId: keepCurrentRows
           ? state.rasterLayerTimelinesByLayerId
@@ -79,9 +80,21 @@ class TimelinePanelController extends _$TimelinePanelController {
         sameComposition &&
         state.inlineRenameLayerId != 0 &&
         layerList.layers.any((layer) => layer.id == state.inlineRenameLayerId);
+    final availableLayerIds = {for (final layer in layerList.layers) layer.id};
+    final activeLayerId = timeline?.activeLayerId ?? layerList.activeLayerId;
+    final selectedLayerIds = sameComposition
+        ? {
+            for (final layerId in state.selectedLayerIds)
+              if (availableLayerIds.contains(layerId)) layerId,
+          }
+        : <int>{};
+    if (activeLayerId != 0 && availableLayerIds.contains(activeLayerId)) {
+      selectedLayerIds.add(activeLayerId);
+    }
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
-      activeLayerId: timeline?.activeLayerId ?? layerList.activeLayerId,
+      activeLayerId: activeLayerId,
+      selectedLayerIds: selectedLayerIds,
       durationFrames: timeline?.durationFrames ?? state.durationFrames,
       activeFrame: _clampFrame(
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
@@ -292,7 +305,11 @@ class TimelinePanelController extends _$TimelinePanelController {
           .read(engineServiceProvider.notifier)
           .setActiveLayer(compositionId: compositionId, layerId: 0);
       if (state.activeCompositionId == compositionId) {
-        state = state.copyWith(activeLayerId: 0, errorMessage: () => null);
+        state = state.copyWith(
+          activeLayerId: 0,
+          selectedLayerIds: const {},
+          errorMessage: () => null,
+        );
       }
     } catch (error) {
       state = state.copyWith(errorMessage: () => 'Clear layer failed: $error');
@@ -389,11 +406,106 @@ class TimelinePanelController extends _$TimelinePanelController {
           state.layers.any((entry) => entry.id == layer.id)) {
         state = state.copyWith(
           activeLayerId: layer.id,
+          selectedLayerIds: {layer.id},
           errorMessage: () => null,
         );
       }
     } catch (error) {
       state = state.copyWith(errorMessage: () => 'Select layer failed: $error');
+    }
+  }
+
+  Future<void> toggleLayerMultiSelection(EngineLayerSnapshot layer) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    final selectedLayerIds = Set<int>.of(state.selectedLayerIds);
+    if (!selectedLayerIds.remove(layer.id)) {
+      selectedLayerIds.add(layer.id);
+    }
+    final nextActiveLayerId = selectedLayerIds.contains(layer.id)
+        ? layer.id
+        : selectedLayerIds.contains(state.activeLayerId)
+        ? state.activeLayerId
+        : (selectedLayerIds.isEmpty ? 0 : selectedLayerIds.first);
+    if (state.activeCompositionId == compositionId) {
+      state = state.copyWith(
+        activeLayerId: nextActiveLayerId,
+        selectedLayerIds: selectedLayerIds,
+        errorMessage: () => null,
+      );
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveLayer(
+            compositionId: compositionId,
+            layerId: nextActiveLayerId,
+          );
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((entry) => entry.id == nextActiveLayerId)) {
+        state = state.copyWith(
+          activeLayerId: nextActiveLayerId,
+          selectedLayerIds: selectedLayerIds,
+          errorMessage: () => null,
+        );
+      }
+    } catch (error) {
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((entry) => entry.id == layer.id)) {
+        state = state.copyWith(
+          errorMessage: () => 'Select layer failed: $error',
+        );
+      }
+    }
+  }
+
+  Future<void> precomposeSelectedLayers() async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final selectedLayerIds = [
+      for (final layer in state.layers)
+        if (state.selectedLayerIds.contains(layer.id)) layer.id,
+    ];
+    if (selectedLayerIds.length < 2) {
+      return;
+    }
+
+    state = state.copyWith(loading: true);
+    late final int layerId;
+    try {
+      final result = await ref
+          .read(engineServiceProvider.notifier)
+          .precomposeLayers(
+            compositionId: compositionId,
+            layerIds: selectedLayerIds,
+          );
+      layerId = result.$2;
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Precompose layers failed: $error',
+      );
+      return;
+    }
+
+    final refreshed = await _refreshLayersAndTimelineAfter(
+      'precompose layers',
+      compositionId,
+    );
+    if (!refreshed) {
+      return;
+    }
+    if (state.activeCompositionId == compositionId &&
+        state.layers.any((layer) => layer.id == layerId)) {
+      state = state.copyWith(
+        activeLayerId: layerId,
+        selectedLayerIds: {layerId},
+        errorMessage: () => null,
+      );
     }
   }
 
@@ -777,6 +889,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     _stopPlaybackTimer();
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
+        state.selectedLayerIds.isEmpty &&
         state.layers.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&

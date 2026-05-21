@@ -318,6 +318,32 @@ class EngineService extends _$EngineService {
     return _readRequiredResponseId(result, 'createCompositionLayer', 'layerId');
   }
 
+  Future<(int compositionId, int layerId)> precomposeLayers({
+    required int compositionId,
+    required List<int> layerIds,
+  }) async {
+    _requireProjectReady();
+    if (compositionId <= 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
+    }
+    if (layerIds.length < 2 || layerIds.any((layerId) => layerId <= 0)) {
+      throw ArgumentError.value(
+        layerIds,
+        'layerIds',
+        'must contain at least two positive layer ids',
+      );
+    }
+    final result = await _invokeLifecycleResult('precomposeLayers', {
+      'compositionId': compositionId,
+      'layerIds': layerIds,
+    });
+    _applyProjectSnapshotFromResult(result);
+    return (
+      _readRequiredResponseId(result, 'precomposeLayers', 'compositionId'),
+      _readRequiredResponseId(result, 'precomposeLayers', 'layerId'),
+    );
+  }
+
   Future<void> setActiveComposition(int compositionId) async {
     _requireInitialized();
     final result = await _invokeLifecycleResult('setActiveComposition', {

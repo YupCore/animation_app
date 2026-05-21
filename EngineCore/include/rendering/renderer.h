@@ -17,6 +17,7 @@
 #include "rendering/viewport_overlay.h"
 
 #include <chrono>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -107,6 +108,12 @@ public:
     bool createCompositionLayer(
         std::uint32_t parent_composition_id,
         std::uint32_t source_composition_id,
+        std::uint32_t* out_layer_id);
+    bool precomposeLayers(
+        std::uint32_t parent_composition_id,
+        const std::uint32_t* layer_ids,
+        std::size_t layer_count,
+        std::uint32_t* out_composition_id,
         std::uint32_t* out_layer_id);
     bool setActiveComposition(std::uint32_t composition_id);
     bool setActiveLayer(std::uint32_t composition_id, std::uint32_t layer_id);

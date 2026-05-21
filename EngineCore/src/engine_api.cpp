@@ -1142,6 +1142,43 @@ EngineStatus engine_create_composition_layer(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_precompose_layers(
+    void* handle,
+    uint32_t composition_id,
+    const uint32_t* layer_ids,
+    uint32_t layer_count,
+    uint32_t* out_composition_id,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_precompose_layers: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || !layer_ids || layer_count < 2u) {
+        SetLastError("engine_precompose_layers: invalid composition or layer ids");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_composition_id || !out_layer_id) {
+        SetLastError("engine_precompose_layers: null output id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_composition_id = 0u;
+    *out_layer_id = 0u;
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->precomposeLayers(
+            composition_id,
+            layer_ids,
+            layer_count,
+            out_composition_id,
+            out_layer_id)) {
+        SetLastError("engine_precompose_layers: renderer failed to precompose layers");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    renderer->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_set_active_composition(
     void* handle,
     uint32_t composition_id) {

@@ -3,6 +3,7 @@
 #include "project/composition.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -35,6 +36,21 @@ struct CompositionCreateParams {
   std::uint32_t fps_den = 1u;
   std::uint32_t duration_frames = 1u;
   std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+struct RasterRuntimeRemap {
+  std::uint32_t old_composition_id = 0u;
+  std::uint32_t old_layer_id = 0u;
+  DrawingId old_drawing_id = kInvalidDrawingId;
+  std::uint32_t new_composition_id = 0u;
+  std::uint32_t new_layer_id = 0u;
+  DrawingId new_drawing_id = kInvalidDrawingId;
+};
+
+struct PrecomposeLayersResult {
+  std::uint32_t composition_id = 0u;
+  std::uint32_t layer_id = 0u;
+  std::vector<RasterRuntimeRemap> raster_runtime_remaps;
 };
 
 ProjectDocument make_project_document(const CompositionCreateParams& params);
@@ -111,6 +127,12 @@ Layer* create_composition_layer(
     ProjectDocument& document,
     std::uint32_t parent_composition_id,
     std::uint32_t source_composition_id);
+bool precompose_layers(
+    ProjectDocument& document,
+    std::uint32_t parent_composition_id,
+    const std::uint32_t* layer_ids,
+    std::size_t layer_count,
+    PrecomposeLayersResult* out_result);
 bool composition_reference_would_cycle(
     const ProjectDocument& document,
     std::uint32_t parent_composition_id,

@@ -1019,6 +1019,170 @@ Layer* create_composition_layer(
   return &parent->layers.back();
 }
 
+bool precompose_layers(
+    ProjectDocument& document,
+    std::uint32_t parent_composition_id,
+    const std::uint32_t* layer_ids,
+    std::size_t layer_count,
+    PrecomposeLayersResult* out_result) {
+  if (!layer_ids || layer_count < 2u || !out_result) {
+    return false;
+  }
+  *out_result = PrecomposeLayersResult{};
+
+  Composition* parent = find_composition_by_id(document, parent_composition_id);
+  if (!parent || parent->width == 0u || parent->height == 0u ||
+      parent->duration_frames == 0u) {
+    return false;
+  }
+
+  std::vector<std::uint32_t> selected_ids;
+  selected_ids.reserve(layer_count);
+  for (std::size_t index = 0u; index < layer_count; ++index) {
+    const std::uint32_t layer_id = layer_ids[index];
+    if (layer_id == 0u ||
+        std::find(selected_ids.begin(), selected_ids.end(), layer_id) !=
+            selected_ids.end() ||
+        !find_layer_by_id(*parent, layer_id)) {
+      return false;
+    }
+    selected_ids.push_back(layer_id);
+  }
+
+  const std::uint32_t new_composition_id = next_composition_id(document);
+  const std::uint32_t precomp_layer_id = next_layer_id(*parent);
+  const FrameIndex parent_duration =
+      static_cast<FrameIndex>(parent->duration_frames);
+  FrameIndex selected_start = parent_duration;
+  FrameIndex selected_end = 0;
+  for (const Layer& layer : parent->layers) {
+    if (std::find(selected_ids.begin(), selected_ids.end(), layer.id) ==
+        selected_ids.end()) {
+      continue;
+    }
+    selected_start = std::min(selected_start, layer.frame_range.start_frame);
+    selected_end = std::max(selected_end, layer.frame_range.end_frame_exclusive);
+  }
+  selected_start = std::max<FrameIndex>(0, selected_start);
+  selected_end = std::min(parent_duration, selected_end);
+  if (selected_end <= selected_start) {
+    selected_start = 0;
+    selected_end = parent_duration;
+  }
+
+  Composition precomp;
+  precomp.id = new_composition_id;
+  precomp.name = "Precomp " + std::to_string(new_composition_id);
+  precomp.width = parent->width;
+  precomp.height = parent->height;
+  precomp.fps_num = parent->fps_num;
+  precomp.fps_den = parent->fps_den;
+  precomp.duration_frames = parent->duration_frames;
+  precomp.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+  precomp.active_frame = parent->active_frame;
+  precomp.active_layer_id = selected_ids.front();
+  precomp.onion_skin = parent->onion_skin;
+  precomp.render_revision = 1u;
+  precomp.structure_revision = 1u;
+
+  Layer precomp_layer;
+  precomp_layer.id = precomp_layer_id;
+  precomp_layer.name = precomp.name;
+  precomp_layer.kind = LayerKind::Composition;
+  precomp_layer.visible = true;
+  precomp_layer.opacity = 1.0f;
+  precomp_layer.frame_range.start_frame = selected_start;
+  precomp_layer.frame_range.end_frame_exclusive = selected_end;
+  precomp_layer.raster_layer_index = kInvalidRasterLayerIndex;
+  precomp_layer.source_composition_id = new_composition_id;
+  precomp_layer.transform.anchor = {
+      static_cast<float>(precomp.width) * 0.5f,
+      static_cast<float>(precomp.height) * 0.5f};
+  precomp_layer.render_revision = 1u;
+  precomp_layer.transform_revision = 1u;
+  precomp_layer.content_revision = 1u;
+  precomp_layer.mask_stack_revision = 1u;
+
+  std::vector<Layer> next_parent_layers;
+  std::vector<RasterLayer> next_parent_rasters;
+  next_parent_layers.reserve(parent->layers.size() - layer_count + 1u);
+  next_parent_rasters.reserve(parent->raster_layers.size());
+
+  bool inserted_precomp_layer = false;
+  for (const Layer& layer : parent->layers) {
+    const bool selected =
+        std::find(selected_ids.begin(), selected_ids.end(), layer.id) !=
+        selected_ids.end();
+    if (selected) {
+      if (!inserted_precomp_layer) {
+        next_parent_layers.push_back(precomp_layer);
+        inserted_precomp_layer = true;
+      }
+
+      Layer moved_layer = layer;
+      if (moved_layer.kind == LayerKind::Raster) {
+        if (moved_layer.raster_layer_index >= parent->raster_layers.size()) {
+          return false;
+        }
+        RasterLayer moved_raster =
+            parent->raster_layers[moved_layer.raster_layer_index];
+        if (moved_raster.layer_id != moved_layer.id) {
+          return false;
+        }
+        std::vector<DrawingId> drawing_ids;
+        if (!collect_raster_drawing_ids(moved_raster, &drawing_ids)) {
+          return false;
+        }
+        for (const DrawingId drawing_id : drawing_ids) {
+          out_result->raster_runtime_remaps.push_back(
+              RasterRuntimeRemap{
+                  parent_composition_id,
+                  moved_layer.id,
+                  drawing_id,
+                  new_composition_id,
+                  moved_layer.id,
+                  drawing_id});
+        }
+        moved_layer.raster_layer_index =
+            static_cast<std::uint32_t>(precomp.raster_layers.size());
+        precomp.raster_layers.push_back(std::move(moved_raster));
+      }
+      precomp.layers.push_back(std::move(moved_layer));
+      continue;
+    }
+
+    Layer kept_layer = layer;
+    if (kept_layer.kind == LayerKind::Raster) {
+      if (kept_layer.raster_layer_index >= parent->raster_layers.size()) {
+        return false;
+      }
+      RasterLayer kept_raster = parent->raster_layers[kept_layer.raster_layer_index];
+      if (kept_raster.layer_id != kept_layer.id) {
+        return false;
+      }
+      kept_layer.raster_layer_index =
+          static_cast<std::uint32_t>(next_parent_rasters.size());
+      next_parent_rasters.push_back(std::move(kept_raster));
+    }
+    next_parent_layers.push_back(std::move(kept_layer));
+  }
+
+  if (!inserted_precomp_layer || precomp.layers.size() != layer_count) {
+    return false;
+  }
+
+  parent->layers = std::move(next_parent_layers);
+  parent->raster_layers = std::move(next_parent_rasters);
+  parent->active_layer_id = precomp_layer_id;
+  ++parent->render_revision;
+  ++parent->structure_revision;
+
+  document.compositions.push_back(std::move(precomp));
+  out_result->composition_id = new_composition_id;
+  out_result->layer_id = precomp_layer_id;
+  return validate_raster_layer_schema(document);
+}
+
 bool resolve_raster_drawing_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,

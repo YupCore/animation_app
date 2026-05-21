@@ -623,6 +623,73 @@ void main() {
     },
   );
 
+  test('shift secondary selection toggles multiple layer ids', () async {
+    final layers = [_layer(id: 10), _layer(id: 11), _layer(id: 12)];
+    final fakeEngine = _TimelineEngineService(layers: layers);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 0,
+        layers: layers,
+      ),
+    );
+
+    await controller.toggleLayerMultiSelection(layers[0]);
+    await controller.toggleLayerMultiSelection(layers[2]);
+
+    var state = container.read(timelinePanelControllerProvider);
+    expect(state.selectedLayerIds, {10, 12});
+    expect(state.activeLayerId, 12);
+    expect(fakeEngine.activeLayerCalls, [const (1, 10), const (1, 12)]);
+
+    await controller.toggleLayerMultiSelection(layers[2]);
+
+    state = container.read(timelinePanelControllerProvider);
+    expect(state.selectedLayerIds, {10});
+    expect(state.activeLayerId, 10);
+    expect(fakeEngine.activeLayerCalls.last, const (1, 10));
+  });
+
+  test(
+    'precomposeSelectedLayers calls native and selects resulting comp layer',
+    () async {
+      final layers = [_layer(id: 10), _layer(id: 11), _layer(id: 12)];
+      final fakeEngine = _TimelineEngineService(layers: layers);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 0,
+          layers: layers,
+        ),
+      );
+      await controller.toggleLayerMultiSelection(layers[0]);
+      await controller.toggleLayerMultiSelection(layers[2]);
+
+      await controller.precomposeSelectedLayers();
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.precomposeCalls, hasLength(1));
+      expect(fakeEngine.precomposeCalls.single.compositionId, 1);
+      expect(fakeEngine.precomposeCalls.single.layerIds, [10, 12]);
+      expect(state.activeLayerId, 100);
+      expect(state.selectedLayerIds, {100});
+      expect(state.layers, hasLength(2));
+      expect(state.layers.last.kind, EngineLayerKind.composition);
+      expect(state.layers.last.sourceCompositionId, 3);
+      expect(state.errorMessage, isNull);
+    },
+  );
+
   test(
     'createCompositionLayerFromMedia rejects root and self sources',
     () async {
@@ -1108,6 +1175,7 @@ class _TimelineEngineService extends EngineService {
   final List<int> createRasterLayerCalls = [];
   final List<(int compositionId, int sourceCompositionId)>
   createCompositionLayerCalls = [];
+  final List<({int compositionId, List<int> layerIds})> precomposeCalls = [];
   final List<(int compositionId, int layerId, String name)> renameCalls = [];
   final List<(int compositionId, int layerId)> deleteCalls = [];
   final List<(int compositionId, int layerId, int beforeLayerId)> moveCalls =
@@ -1428,6 +1496,38 @@ class _TimelineEngineService extends EngineService {
     ];
     activeLayerId = layerId;
     return layerId;
+  }
+
+  @override
+  Future<(int compositionId, int layerId)> precomposeLayers({
+    required int compositionId,
+    required List<int> layerIds,
+  }) async {
+    precomposeCalls.add((compositionId: compositionId, layerIds: layerIds));
+    final newCompositionId = 3;
+    final layerId = nextLayerId++;
+    layers = _normalizeOrders([
+      for (final layer in layers)
+        if (!layerIds.contains(layer.id)) layer,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: layers.length,
+        kind: EngineLayerKind.composition,
+        name: 'Precomp $newCompositionId',
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: newCompositionId,
+        startFrame: 0,
+        endFrameExclusive: (projectSnapshot ?? _twoCompositionSnapshot())
+            .compositions
+            .firstWhere((composition) => composition.id == compositionId)
+            .durationFrames,
+      ),
+    ]);
+    activeLayerId = layerId;
+    return (newCompositionId, layerId);
   }
 
   @override

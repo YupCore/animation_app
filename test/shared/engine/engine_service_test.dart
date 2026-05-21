@@ -775,6 +775,37 @@ void main() {
           return <String, Object>{'statusCode': 0, 'layerId': 4};
         case 'createCompositionLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 5};
+        case 'precomposeLayers':
+          return <String, Object>{
+            'statusCode': 0,
+            'compositionId': 3,
+            'layerId': 6,
+            'projectSnapshot': <String, Object>{
+              'defaultCompositionId': 2,
+              'activeCompositionId': 2,
+              'compositionCount': 3,
+              'compositions': <Object>[
+                <String, Object>{
+                  'id': 1,
+                  'name': 'Composition 1',
+                  ...const EngineCompositionSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 2,
+                  'name': 'Comp Two',
+                  ...const EngineCompositionSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+                <String, Object>{
+                  'id': 3,
+                  'name': 'Precomp 3',
+                  ...const EngineCompositionSettings.defaults()
+                      .toMethodChannelPayload(),
+                },
+              ],
+            },
+          };
         case 'getCompositionLayers':
           return <String, Object>{
             'statusCode': 0,
@@ -908,6 +939,10 @@ void main() {
       compositionId: 1,
       sourceCompositionId: compositionId,
     );
+    final precomposeResult = await service.precomposeLayers(
+      compositionId: compositionId,
+      layerIds: [rasterLayerId, compositionLayerId],
+    );
     await service.setActiveComposition(compositionId);
     await service.setActiveLayer(
       compositionId: compositionId,
@@ -989,6 +1024,7 @@ void main() {
     expect(compositionId, 2);
     expect(rasterLayerId, 4);
     expect(compositionLayerId, 5);
+    expect(precomposeResult, const (3, 6));
     expect(layers.compositionId, compositionId);
     expect(layers.layers.single.kind, EngineLayerKind.raster);
     expect(layers.layers.single.name, 'Ink');
@@ -1008,6 +1044,7 @@ void main() {
         'renameComposition',
         'createRasterLayer',
         'createCompositionLayer',
+        'precomposeLayers',
         'setActiveComposition',
         'setActiveLayer',
         'setActiveFrame',
@@ -1052,6 +1089,8 @@ void main() {
     expect(payloads['createRasterLayer']?['sourceCompositionId'], 0);
     expect(payloads['createCompositionLayer']?['compositionId'], 1);
     expect(payloads['createCompositionLayer']?['sourceCompositionId'], 2);
+    expect(payloads['precomposeLayers']?['compositionId'], 2);
+    expect(payloads['precomposeLayers']?['layerIds'], [4, 5]);
     expect(payloads['setActiveLayer']?['compositionId'], 2);
     expect(payloads['setActiveLayer']?['layerId'], 4);
     expect(payloads['setActiveFrame']?['compositionId'], 2);

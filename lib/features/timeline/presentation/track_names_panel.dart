@@ -973,6 +973,11 @@ class _TimelineLayerTableRowState
         (state) => state.activeLayerId == widget.layer.id,
       ),
     );
+    final selected = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.selectedLayerIds.contains(widget.layer.id),
+      ),
+    );
     final inlineRenameRequest = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (state.inlineRenameLayerId, state.inlineRenameRequestId),
@@ -997,6 +1002,8 @@ class _TimelineLayerTableRowState
     }
     final rowColor = active
         ? Color.lerp(colors.trackItem, colors.primary, 0.28)!
+        : selected
+        ? Color.lerp(colors.trackItem, colors.primary, 0.16)!
         : _hovered
         ? Color.lerp(colors.trackItem, colors.foreground, 0.06)!
         : colors.trackItem;
@@ -1004,24 +1011,31 @@ class _TimelineLayerTableRowState
       timelinePanelControllerProvider.notifier,
     );
 
-    final row = MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Draggable<int>(
-        data: widget.layer.id,
-        axis: Axis.vertical,
-        feedback: _buildDragFeedback(colors),
-        childWhenDragging: Opacity(
-          opacity: 0.35,
-          child: _buildRow(colors, rowColor),
-        ),
-        child: GestureDetector(
-          key: ValueKey('timeline-layer-row-${widget.layer.id}'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            unawaited(timelineController.selectLayer(widget.layer));
-          },
-          child: _buildRow(colors, rowColor),
+    final row = Listener(
+      onPointerDown: (event) {
+        if (_isShiftSecondaryPointerDown(event)) {
+          unawaited(timelineController.toggleLayerMultiSelection(widget.layer));
+        }
+      },
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Draggable<int>(
+          data: widget.layer.id,
+          axis: Axis.vertical,
+          feedback: _buildDragFeedback(colors),
+          childWhenDragging: Opacity(
+            opacity: 0.35,
+            child: _buildRow(colors, rowColor),
+          ),
+          child: GestureDetector(
+            key: ValueKey('timeline-layer-row-${widget.layer.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              unawaited(timelineController.selectLayer(widget.layer));
+            },
+            child: _buildRow(colors, rowColor),
+          ),
         ),
       ),
     );
@@ -1032,6 +1046,21 @@ class _TimelineLayerTableRowState
         MenuButton(
           onPressed: (context) => _startInlineRename(),
           child: const Text('Rename'),
+        ),
+        MenuButton(
+          enabled: ref.watch(
+            timelinePanelControllerProvider.select(
+              (state) => state.selectedLayerIds.length >= 2,
+            ),
+          ),
+          onPressed: (context) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .precomposeSelectedLayers(),
+            );
+          },
+          child: const Text('Pre-compose Selected'),
         ),
         MenuButton(
           onPressed: (context) {
@@ -1319,6 +1348,15 @@ class _TimelineLayerTableRowState
     _nameFocusNode.unfocus();
     setState(() => _editingName = false);
   }
+}
+
+bool _isShiftSecondaryPointerDown(PointerDownEvent event) {
+  if ((event.buttons & kSecondaryMouseButton) == 0) {
+    return false;
+  }
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.shiftLeft) ||
+      keys.contains(LogicalKeyboardKey.shiftRight);
 }
 
 class _TimelineLayerDropTarget extends ConsumerStatefulWidget {

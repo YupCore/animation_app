@@ -104,6 +104,11 @@ public:
     const PaintLayerRuntime* active(const ProjectDocument& document) const;
     RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key);
     const RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key) const;
+    bool transferRuntimeFrom(
+        RasterLayerRuntimeTable& source,
+        const RasterLayerRuntimeKey& source_key,
+        const RasterLayerRuntimeKey& destination_key);
+    void transferMatchingRuntimesFrom(RasterLayerRuntimeTable& source);
 
     RasterLayerRuntimeLookup lookup() const;
     std::size_t bindingCount() const { return m_bindings.size(); }

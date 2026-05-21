@@ -6,7 +6,7 @@ Current wired slice:
 
 - Project creation, save/load, root/default compositions, and composition-only format settings.
 - Shared New Project/New Composition/Composition Settings form with exact FPS numerator/denominator support in the Advanced tab.
-- Raster paint layers and composition/precomp layers with layer selection, rename, reorder, delete, visibility, frame exposure commands, onion controls, and native save/load of raster payloads.
+- Raster paint layers and composition/precomp layers with layer selection, Shift+right-click multi-select, rename, reorder, delete, visibility, frame exposure commands, onion controls, precompose-selected-layers, and native save/load of raster payloads.
 - Timeline playhead, scrubbing, playback, layer rows/tracks, layer search, AE-style ruler labels, top zoom navigator, footer scrollbar, mountain scale control, and cursor-anchored Ctrl+wheel zoom.
 - Editor-wide hotkey dispatcher with active-window scoping, editable-text guards, and `%APPDATA%\AnimationAPP\keybindings.ini` defaults/repair behavior.
 - Native rendering through the Windows Flutter texture path, brush settings/presets, frame cache, onion skin rendering, effect-stack/runtime architecture, and brush preset/cache paths under `%APPDATA%\AnimationAPP\`.
@@ -29,7 +29,7 @@ Minimum:
 - [x] Edit root/default composition settings
 - [x] Edit non-root composition settings
 - [x] Place a composition as a precomp layer in another composition
-- [ ] Precompose selected existing layers into a new composition
+- [x] Precompose selected existing layers into a new composition
 - [ ] Precomp render cache
 - [ ] Recent projects
 
@@ -90,6 +90,7 @@ Minimum:
 - [x] Reorder layers
 - [x] Rename layer
 - [x] Select/clear selected layer
+- [x] Multi-select layers with Shift+right-click
 - [x] Visibility toggle
 - [x] Parent column placeholder
 - [ ] Lock toggle

@@ -1239,6 +1239,81 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::precomposeLayers(
+        std::uint32_t parent_composition_id,
+        const std::uint32_t* layer_ids,
+        std::size_t layer_count,
+        std::uint32_t* out_composition_id,
+        std::uint32_t* out_layer_id)
+    {
+        if (!m_hasActiveProject || !out_composition_id || !out_layer_id) {
+            return false;
+        }
+        *out_composition_id = 0u;
+        *out_layer_id = 0u;
+
+        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        PaintEditSession previous_edit_session = std::move(m_paintEditSession);
+        const bool previous_frame_dirty = m_frameDirty;
+
+        PrecomposeLayersResult precompose_result;
+        if (!AnimationAPP::precompose_layers(
+                m_projectDocument,
+                parent_composition_id,
+                layer_ids,
+                layer_count,
+                &precompose_result)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+            return false;
+        }
+
+        RasterLayerRuntimeTable updated_runtimes;
+        if (!updated_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+            return false;
+        }
+
+        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
+        for (const RasterRuntimeRemap& remap :
+             precompose_result.raster_runtime_remaps) {
+            if (!updated_runtimes.transferRuntimeFrom(
+                    previous_runtimes,
+                    RasterLayerRuntimeKey{
+                        remap.old_composition_id,
+                        remap.old_layer_id,
+                        remap.old_drawing_id,
+                    },
+                    RasterLayerRuntimeKey{
+                        remap.new_composition_id,
+                        remap.new_layer_id,
+                        remap.new_drawing_id,
+                    })) {
+                m_projectDocument = std::move(previous_document);
+                m_rasterLayerRuntimes = std::move(previous_runtimes);
+                m_paintEditSession = std::move(previous_edit_session);
+                m_frameDirty = previous_frame_dirty;
+                return false;
+            }
+        }
+
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        resetEditPreviewState();
+        invalidateCompositionAndParents(parent_composition_id);
+        m_frameCache.invalidateComposition(precompose_result.composition_id);
+        requestFrame();
+
+        *out_composition_id = precompose_result.composition_id;
+        *out_layer_id = precompose_result.layer_id;
+        return true;
+    }
+
     bool Renderer::setActiveComposition(std::uint32_t composition_id)
     {
         if (!m_hasActiveProject) {
