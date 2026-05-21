@@ -1,4 +1,5 @@
 #include "engine_api.h"
+#include "core/engine_defaults.h"
 
 #include <gtest/gtest.h>
 
@@ -17,6 +18,59 @@ TEST(EngineProjectCreateTest, DefaultsProvideVersionedStructContract) {
     EXPECT_FLOAT_EQ(params.background_rgba[1], 1.0f);
     EXPECT_FLOAT_EQ(params.background_rgba[2], 1.0f);
     EXPECT_FLOAT_EQ(params.background_rgba[3], 1.0f);
+}
+
+TEST(EngineProjectCreateTest, AbiDefaultsMatchNativeDefaultsContract) {
+    const EngineCompositionSettingsParams composition =
+        engine_composition_settings_params_defaults_v1();
+    const EngineOnionSkinSettingsParams onion =
+        engine_onion_skin_settings_defaults_v1();
+    const EngineRasterLayerTimeline raster =
+        engine_raster_layer_timeline_defaults_v1();
+    const EnginePaintLayerExposureOptionsParams exposure =
+        engine_paint_layer_exposure_options_defaults_v1();
+    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV1;
+
+    EXPECT_EQ(defaults.version, AnimationAPP::EngineDefaults::kContractVersion);
+    EXPECT_EQ(defaults.new_project_composition.width,
+              AnimationAPP::EngineDefaults::kCompositionWidth);
+    EXPECT_EQ(defaults.new_project_composition.height,
+              AnimationAPP::EngineDefaults::kCompositionHeight);
+    EXPECT_EQ(composition.width, defaults.new_project_composition.width);
+    EXPECT_EQ(composition.height, defaults.new_project_composition.height);
+    EXPECT_EQ(composition.fps_numerator,
+              defaults.new_project_composition.fps_numerator);
+    EXPECT_EQ(composition.fps_denominator,
+              defaults.new_project_composition.fps_denominator);
+    EXPECT_EQ(composition.duration_frames,
+              defaults.new_project_composition.duration_frames);
+    EXPECT_FLOAT_EQ(composition.background_rgba[0],
+                    defaults.new_project_composition.background_rgba[0]);
+    EXPECT_FLOAT_EQ(composition.background_rgba[1],
+                    defaults.new_project_composition.background_rgba[1]);
+    EXPECT_FLOAT_EQ(composition.background_rgba[2],
+                    defaults.new_project_composition.background_rgba[2]);
+    EXPECT_FLOAT_EQ(composition.background_rgba[3],
+                    defaults.new_project_composition.background_rgba[3]);
+
+    EXPECT_EQ(onion.enabled, defaults.onion_skin.enabled);
+    EXPECT_EQ(onion.previous_count, defaults.onion_skin.previous_count);
+    EXPECT_EQ(onion.next_count, defaults.onion_skin.next_count);
+    EXPECT_EQ(onion.sampling, defaults.onion_skin.sampling);
+    EXPECT_EQ(onion.color_mode, defaults.onion_skin.color_mode);
+    EXPECT_EQ(onion.opacity_levels_enabled,
+              defaults.onion_skin.opacity_levels_enabled);
+    EXPECT_FLOAT_EQ(onion.opacity_start, defaults.onion_skin.opacity_start);
+    EXPECT_FLOAT_EQ(onion.opacity_step, defaults.onion_skin.opacity_step);
+
+    EXPECT_EQ(raster.creation_mode, defaults.exposure.creation_mode);
+    EXPECT_EQ(raster.fixed_exposure_length, defaults.exposure.fixed_exposure_length);
+    EXPECT_EQ(raster.pre_behavior, defaults.exposure.pre_behavior);
+    EXPECT_EQ(raster.post_behavior, defaults.exposure.post_behavior);
+    EXPECT_EQ(exposure.creation_mode, defaults.exposure.creation_mode);
+    EXPECT_EQ(exposure.fixed_exposure_length, defaults.exposure.fixed_exposure_length);
+    EXPECT_EQ(exposure.pre_behavior, defaults.exposure.pre_behavior);
+    EXPECT_EQ(exposure.post_behavior, defaults.exposure.post_behavior);
 }
 
 TEST(EngineProjectCreateTest, CompositionSettingsDefaultsProvideVersionedStructContract) {

@@ -344,120 +344,137 @@ class BrushSettings {
 
   factory BrushSettings.fromMap(Map<String, dynamic> map) {
     final source = map.cast<Object?, Object?>();
+    final fallback = BrushSettings.defaults();
+    ParameterSettings readBrushParameter(
+      Object key,
+      ParameterSettings fallbackParameter,
+    ) {
+      return ParameterSettings.fromDynamic(
+        source[key],
+        fallbackValue: fallbackParameter.baseValue,
+      );
+    }
+
     return BrushSettings(
-      name: readString(source, BrushSettingsBridgeKeys.name, 'Default Brush'),
+      name: readString(source, BrushSettingsBridgeKeys.name, fallback.name),
       blendMode: readEnumValue(
         BrushBlendMode.values,
         source[BrushSettingsBridgeKeys.blendMode],
         (value) => value.value,
-        BrushBlendMode.normal,
+        fallback.blendMode,
       ),
       type: readEnumValue(
         BrushType.values,
         source[BrushSettingsBridgeKeys.type],
         (value) => value.value,
-        BrushType.standard,
+        fallback.type,
       ),
       textureScale: readDouble(
         source,
         BrushSettingsBridgeKeys.textureScale,
-        1.0,
+        fallback.textureScale,
       ),
-      brushTipUri: readString(source, BrushSettingsBridgeKeys.brushTipUri, ''),
-      maskUri: readString(source, BrushSettingsBridgeKeys.maskUri, ''),
-      size: readParameter(
+      brushTipUri: readString(
         source,
-        BrushSettingsBridgeKeys.size,
-        fallbackValue: 20.0,
+        BrushSettingsBridgeKeys.brushTipUri,
+        fallback.brushTipUri,
       ),
-      opacity: readParameter(
+      maskUri: readString(
         source,
+        BrushSettingsBridgeKeys.maskUri,
+        fallback.maskUri,
+      ),
+      size: readBrushParameter(BrushSettingsBridgeKeys.size, fallback.size),
+      opacity: readBrushParameter(
         BrushSettingsBridgeKeys.opacity,
-        fallbackValue: 1.0,
+        fallback.opacity,
       ),
-      flow: readParameter(
-        source,
-        BrushSettingsBridgeKeys.flow,
-        fallbackValue: 1.0,
-      ),
-      hardness: readParameter(
-        source,
+      flow: readBrushParameter(BrushSettingsBridgeKeys.flow, fallback.flow),
+      hardness: readBrushParameter(
         BrushSettingsBridgeKeys.hardness,
-        fallbackValue: 1.0,
+        fallback.hardness,
       ),
-      sharpness: readParameter(
-        source,
+      sharpness: readBrushParameter(
         BrushSettingsBridgeKeys.sharpness,
-        fallbackValue: 8.0,
+        fallback.sharpness,
       ),
-      spacing: readParameter(
-        source,
+      spacing: readBrushParameter(
         BrushSettingsBridgeKeys.spacing,
-        fallbackValue: 0.1,
+        fallback.spacing,
       ),
-      ratio: readParameter(
-        source,
-        BrushSettingsBridgeKeys.ratio,
-        fallbackValue: 1.0,
-      ),
-      softness: readParameter(
-        source,
+      ratio: readBrushParameter(BrushSettingsBridgeKeys.ratio, fallback.ratio),
+      softness: readBrushParameter(
         BrushSettingsBridgeKeys.softness,
-        fallbackValue: 0.0,
+        fallback.softness,
       ),
       dabShape: readEnumValue(
         DabShape.values,
         source[BrushSettingsBridgeKeys.dabShape],
         (value) => value.value,
-        DabShape.ellipse,
+        fallback.dabShape,
       ),
-      hfade: readDouble(source, BrushSettingsBridgeKeys.hfade, 1.0),
-      vfade: readDouble(source, BrushSettingsBridgeKeys.vfade, 1.0),
-      density: readDouble(source, BrushSettingsBridgeKeys.density, 1.0),
-      randomness: readDouble(source, BrushSettingsBridgeKeys.randomness, 0.0),
+      hfade: readDouble(source, BrushSettingsBridgeKeys.hfade, fallback.hfade),
+      vfade: readDouble(source, BrushSettingsBridgeKeys.vfade, fallback.vfade),
+      density: readDouble(
+        source,
+        BrushSettingsBridgeKeys.density,
+        fallback.density,
+      ),
+      randomness: readDouble(
+        source,
+        BrushSettingsBridgeKeys.randomness,
+        fallback.randomness,
+      ),
       superellipsePower: readDouble(
         source,
         BrushSettingsBridgeKeys.superellipsePower,
-        2.0,
+        fallback.superellipsePower,
       ),
-      spikeCount: readDouble(source, BrushSettingsBridgeKeys.spikeCount, 5.0),
-      spikeDepth: readDouble(source, BrushSettingsBridgeKeys.spikeDepth, 0.5),
+      spikeCount: readDouble(
+        source,
+        BrushSettingsBridgeKeys.spikeCount,
+        fallback.spikeCount,
+      ),
+      spikeDepth: readDouble(
+        source,
+        BrushSettingsBridgeKeys.spikeDepth,
+        fallback.spikeDepth,
+      ),
       dabsPerBasicRadius: readDouble(
         source,
         BrushSettingsBridgeKeys.dabsPerBasicRadius,
-        0.0,
+        fallback.dabsPerBasicRadius,
       ),
       dabsPerActualRadius: readDouble(
         source,
         BrushSettingsBridgeKeys.dabsPerActualRadius,
-        0.0,
+        fallback.dabsPerActualRadius,
       ),
       dabsPerSecond: readDouble(
         source,
         BrushSettingsBridgeKeys.dabsPerSecond,
-        0.0,
+        fallback.dabsPerSecond,
       ),
       rotationSmoothingSeconds: readDouble(
         source,
         BrushSettingsBridgeKeys.rotationSmoothingSeconds,
-        0.0,
+        fallback.rotationSmoothingSeconds,
       ),
       sharpnessThreshold: readDouble(
         source,
         BrushSettingsBridgeKeys.sharpnessThreshold,
-        0.0,
+        fallback.sharpnessThreshold,
       ),
-      angle: readDouble(source, BrushSettingsBridgeKeys.angle, 0.0),
+      angle: readDouble(source, BrushSettingsBridgeKeys.angle, fallback.angle),
       rotationMode: readEnumValue(
         RotationMode.values,
         source[BrushSettingsBridgeKeys.rotationMode],
         (value) => value.value,
-        RotationMode.fixed,
+        fallback.rotationMode,
       ),
-      rotationAmount: readParameter(
-        source,
+      rotationAmount: readBrushParameter(
         BrushSettingsBridgeKeys.rotationAmount,
-        fallbackValue: 1.0,
+        fallback.rotationAmount,
       ),
       scatter: ScatterSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.scatter],
@@ -491,7 +508,11 @@ class BrushSettings {
         source[BrushSettingsBridgeKeys.precision],
       ),
       color: BrushColor.fromDynamic(source[BrushSettingsBridgeKeys.color]),
-      smoothing: readDouble(source, BrushSettingsBridgeKeys.smoothing, 0.0),
+      smoothing: readDouble(
+        source,
+        BrushSettingsBridgeKeys.smoothing,
+        fallback.smoothing,
+      ),
       sizeFade: FadeSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.sizeFade],
       ),
@@ -501,6 +522,8 @@ class BrushSettings {
     );
   }
 
+  /// Codec/UI placeholder only. Product brush defaults come from the native
+  /// brush state via `brushSettingsGet`.
   factory BrushSettings.defaults() => const BrushSettings();
 }
 

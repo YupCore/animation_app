@@ -10,6 +10,8 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../test_helpers/engine_defaults_fixture.dart';
+
 void main() {
   test(
     'syncPrimaryColor updates local brush color even before engine init',
@@ -60,7 +62,7 @@ void main() {
     expect(state.lastError, isNotNull);
   });
 
-  test('initialize hides named Smudge preset from UI state', () async {
+  test('initialize hides internal Smudge/Blur presets from UI state', () async {
     final engine = _FakeEngineService(
       onInvoke: (type, _) {
         if (type == EngineCommandType.brushSettingsGet) {
@@ -73,6 +75,7 @@ void main() {
           writer.writeList([
             'Hard Round',
             'Smudge',
+            'Blur',
             'Ink',
           ], writer.writeStringUtf8);
           return EngineResponse(statusCode: 0, payload: writer.toBytes());
@@ -389,11 +392,24 @@ void main() {
   );
 
   test(
-    'smudge tool applies transparent circular settings and restores paint',
+    'smudge tool loads hidden preset, applies transparent settings, and restores paint',
     () async {
       final appliedPayloads = <Uint8List>[];
+      final loadedPresetNames = <String>[];
       final engine = _FakeEngineService(
         onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            loadedPresetNames.add(BinaryReader(payload!).readStringUtf8());
+            final writer = BinaryWriter();
+            const BrushSettings(
+              name: 'Smudge',
+              type: BrushType.smudge,
+              size: ParameterSettings(baseValue: 31.0),
+              smudge: SmudgeSettings(pickup: ParameterSettings(baseValue: 0.7)),
+              color: BrushColor(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+            ).writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
           if (type == EngineCommandType.brushSettingsSet) {
             appliedPayloads.add(payload!);
           }
@@ -417,10 +433,14 @@ void main() {
       await controller.activateSmudgeTool();
 
       final smudgeState = container.read(rightPanelBrushControllerProvider);
+      expect(loadedPresetNames, ['Smudge']);
       expect(smudgeState.settings.type, BrushType.smudge);
       expect(smudgeState.settings.color.a, 0.0);
-      expect(smudgeState.settings.dabShape, DabShape.ellipse);
-      expect(smudgeState.settings.ratio.baseValue, 1.0);
+      expect(smudgeState.settings.size.baseValue, closeTo(31.0, 0.0001));
+      expect(
+        smudgeState.settings.smudge.pickup.baseValue,
+        closeTo(0.7, 0.0001),
+      );
       expect(smudgeState.settings.brushTipUri, isEmpty);
       expect(smudgeState.settings.maskUri, isEmpty);
 
@@ -448,11 +468,26 @@ void main() {
   );
 
   test(
-    'blur tool applies transparent blur settings and keeps its own cache',
+    'blur tool loads hidden preset, applies transparent settings, and keeps its own cache',
     () async {
       final appliedPayloads = <Uint8List>[];
+      final loadedPresetNames = <String>[];
       final engine = _FakeEngineService(
         onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            loadedPresetNames.add(BinaryReader(payload!).readStringUtf8());
+            final writer = BinaryWriter();
+            const BrushSettings(
+              name: 'Blur',
+              type: BrushType.blur,
+              blur: BlurSettings(
+                strength: ParameterSettings(baseValue: 0.62),
+                radius: ParameterSettings(baseValue: 0.28),
+              ),
+              color: BrushColor(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+            ).writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
           if (type == EngineCommandType.brushSettingsSet) {
             appliedPayloads.add(payload!);
           }
@@ -476,10 +511,11 @@ void main() {
       await controller.activateBlurTool();
 
       final blurState = container.read(rightPanelBrushControllerProvider);
+      expect(loadedPresetNames, ['Blur']);
       expect(blurState.settings.type, BrushType.blur);
       expect(blurState.settings.color.a, 0.0);
-      expect(blurState.settings.blur.strength.baseValue, closeTo(0.75, 0.0001));
-      expect(blurState.settings.blur.radius.baseValue, closeTo(0.45, 0.0001));
+      expect(blurState.settings.blur.strength.baseValue, closeTo(0.62, 0.0001));
+      expect(blurState.settings.blur.radius.baseValue, closeTo(0.28, 0.0001));
 
       await controller.updateSetting(
         (current) => current.copyWith(
@@ -505,6 +541,53 @@ void main() {
       expect(appliedBlur.color.a, 0.0);
     },
   );
+
+  test(
+    'smudge fallback does not inherit current paint brush settings',
+    () async {
+      final appliedPayloads = <Uint8List>[];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            return const EngineResponse(statusCode: 1);
+          }
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.applySettings(
+        BrushSettings.defaults().copyWith(
+          size: const ParameterSettings(baseValue: 93.0),
+          hardness: const ParameterSettings(baseValue: 0.12),
+          spacing: const ParameterSettings(baseValue: 0.19),
+          smoothing: 0.73,
+        ),
+      );
+      await controller.activateSmudgeTool();
+
+      final smudgeState = container.read(rightPanelBrushControllerProvider);
+      expect(smudgeState.settings.type, BrushType.smudge);
+      expect(smudgeState.settings.size.baseValue, closeTo(42.0, 0.0001));
+      expect(smudgeState.settings.hardness.baseValue, closeTo(0.35, 0.0001));
+      expect(smudgeState.settings.spacing.baseValue, closeTo(0.025, 0.0001));
+      expect(smudgeState.settings.smoothing, closeTo(0.0, 0.0001));
+
+      final appliedSmudge = BrushSettings.readFrom(
+        BinaryReader(appliedPayloads.last),
+      );
+      expect(appliedSmudge.size.baseValue, closeTo(42.0, 0.0001));
+    },
+  );
 }
 
 class _FakeEngineService extends EngineService {
@@ -517,7 +600,11 @@ class _FakeEngineService extends EngineService {
   onInvoke;
 
   @override
-  EngineState build() => const EngineState(initialized: true, textureId: 1);
+  EngineState build() => const EngineState(
+    initialized: true,
+    textureId: 1,
+    engineDefaults: defaultEngineDefaultsFixture,
+  );
 
   @override
   Future<EngineResponse> getBrushSettingsCommand() async =>

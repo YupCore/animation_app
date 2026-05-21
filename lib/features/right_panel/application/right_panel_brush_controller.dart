@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/right_panel/domain/right_panel_brush_state.dart';
+import 'package:animation_app/shared/engine/brush_preset_names.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/engine/brush_settings_service.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -16,8 +17,10 @@ enum ActiveBrushToolSlot { paint, smudge, blur }
 @Riverpod(keepAlive: true)
 class RightPanelBrushController extends _$RightPanelBrushController {
   static const Duration _debounceDelay = Duration(milliseconds: 75);
-  static const String _defaultPaintPresetName = 'HardRound';
-  static const String _hiddenSmudgePresetName = 'Smudge';
+  static const String _defaultPaintPresetName =
+      EngineBrushPresetNames.hardRound;
+  static const String _hiddenSmudgePresetName = EngineBrushPresetNames.smudge;
+  static const String _hiddenBlurPresetName = EngineBrushPresetNames.blur;
   static const double _sizeStep = 2.0;
   static const double _unitStep = 0.05;
 
@@ -269,7 +272,11 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     }
     _activeToolSlot = ActiveBrushToolSlot.smudge;
     final next =
-        _smudgeToolSettings ?? _defaultSmudgeToolSettings(state.settings);
+        _smudgeToolSettings ??
+        await _loadToolSettings(
+          slot: ActiveBrushToolSlot.smudge,
+          presetName: _hiddenSmudgePresetName,
+        );
     _smudgeToolSettings = next;
     await applySettings(next);
   }
@@ -282,7 +289,12 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       _cacheActiveSettings(state.settings);
     }
     _activeToolSlot = ActiveBrushToolSlot.blur;
-    final next = _blurToolSettings ?? _defaultBlurToolSettings(state.settings);
+    final next =
+        _blurToolSettings ??
+        await _loadToolSettings(
+          slot: ActiveBrushToolSlot.blur,
+          presetName: _hiddenBlurPresetName,
+        );
     _blurToolSettings = next;
     await applySettings(next);
   }
@@ -368,7 +380,10 @@ class RightPanelBrushController extends _$RightPanelBrushController {
 
   List<String> _visibleBrushPresetNames(List<String> names) {
     return List.unmodifiable(
-      names.where((name) => name != _hiddenSmudgePresetName),
+      names.where(
+        (name) =>
+            name != _hiddenSmudgePresetName && name != _hiddenBlurPresetName,
+      ),
     );
   }
 
@@ -405,108 +420,81 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   String _normalizePresetIdentity(String value) =>
       value.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 
-  BrushSettings _defaultSmudgeToolSettings(BrushSettings base) {
-    return base.copyWith(
-      name: 'Smudge Tool',
-      type: BrushType.smudge,
-      blendMode: BrushBlendMode.normal,
-      textureScale: 1.0,
-      brushTipUri: '',
-      maskUri: '',
-      size: const ParameterSettings(baseValue: 42.0),
-      opacity: const ParameterSettings(baseValue: 1.0),
-      flow: const ParameterSettings(baseValue: 1.0),
-      hardness: const ParameterSettings(baseValue: 0.75),
-      sharpness: const ParameterSettings(baseValue: 8.0),
-      spacing: const ParameterSettings(baseValue: 0.025),
-      ratio: const ParameterSettings(baseValue: 1.0),
-      softness: const ParameterSettings(baseValue: 0.0),
-      dabShape: DabShape.ellipse,
-      hfade: 1.0,
-      vfade: 1.0,
-      density: 1.0,
-      randomness: 0.0,
-      superellipsePower: 2.0,
-      spikeCount: 5.0,
-      spikeDepth: 0.5,
-      dabsPerBasicRadius: 0.0,
-      dabsPerActualRadius: 0.0,
-      dabsPerSecond: 0.0,
-      rotationSmoothingSeconds: 0.0,
-      sharpnessThreshold: 0.0,
-      angle: 0.0,
-      rotationMode: RotationMode.fixed,
-      rotationAmount: const ParameterSettings(baseValue: 1.0),
-      scatter: const ScatterSettings(),
-      mirror: const MirrorSettings(),
-      accumulationMode: AccumulationMode.normal,
-      maskingBrush: const MaskingBrushSettings(),
-      colorDynamics: const ColorDynamics(),
-      colorMix: const ColorMixSettings(),
-      smudge: const SmudgeSettings(
-        mode: SmudgeMode.smear,
-        pickup: ParameterSettings(baseValue: 0.9),
-        length: ParameterSettings(baseValue: 0.45),
-        radius: ParameterSettings(baseValue: 0.5),
-        colorBlend: ParameterSettings(baseValue: 0.0),
-      ),
-      airbrush: const AirbrushSettings(),
-      precision: const PrecisionSettings(antiAliasing: 1.0),
-      color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
-      smoothing: 0.0,
-      sizeFade: const FadeSettings(),
-      opacityFade: const FadeSettings(),
-    );
+  Future<BrushSettings> _loadToolSettings({
+    required ActiveBrushToolSlot slot,
+    required String presetName,
+  }) async {
+    final fallback = _fallbackToolSettings(slot);
+    if (!ref.read(engineServiceProvider).initialized) {
+      return fallback;
+    }
+    try {
+      final loaded = await _service.loadPresetByName(presetName);
+      if (loaded == null) {
+        return fallback;
+      }
+      return _normalizeToolSettings(slot, loaded);
+    } catch (_) {
+      return fallback;
+    }
   }
 
-  BrushSettings _defaultBlurToolSettings(BrushSettings base) {
-    return base.copyWith(
-      name: 'Blur Tool',
-      type: BrushType.blur,
-      blendMode: BrushBlendMode.normal,
-      textureScale: 1.0,
-      brushTipUri: '',
-      maskUri: '',
-      size: const ParameterSettings(baseValue: 42.0),
-      opacity: const ParameterSettings(baseValue: 1.0),
-      flow: const ParameterSettings(baseValue: 1.0),
-      hardness: const ParameterSettings(baseValue: 0.65),
-      sharpness: const ParameterSettings(baseValue: 8.0),
-      spacing: const ParameterSettings(baseValue: 0.025),
-      ratio: const ParameterSettings(baseValue: 1.0),
-      softness: const ParameterSettings(baseValue: 0.0),
-      dabShape: DabShape.ellipse,
-      hfade: 1.0,
-      vfade: 1.0,
-      density: 1.0,
-      randomness: 0.0,
-      superellipsePower: 2.0,
-      spikeCount: 5.0,
-      spikeDepth: 0.5,
-      dabsPerBasicRadius: 0.0,
-      dabsPerActualRadius: 0.0,
-      dabsPerSecond: 0.0,
-      rotationSmoothingSeconds: 0.0,
-      sharpnessThreshold: 0.0,
-      angle: 0.0,
-      rotationMode: RotationMode.fixed,
-      rotationAmount: const ParameterSettings(baseValue: 1.0),
-      scatter: const ScatterSettings(),
-      mirror: const MirrorSettings(),
-      accumulationMode: AccumulationMode.normal,
-      maskingBrush: const MaskingBrushSettings(),
-      colorDynamics: const ColorDynamics(),
-      colorMix: const ColorMixSettings(),
-      blur: const BlurSettings(
-        strength: ParameterSettings(baseValue: 0.75),
-        radius: ParameterSettings(baseValue: 0.45),
+  BrushSettings _fallbackToolSettings(ActiveBrushToolSlot slot) {
+    final defaults = ref.read(engineServiceProvider).engineDefaults;
+    if (defaults != null) {
+      return switch (slot) {
+        ActiveBrushToolSlot.smudge => _normalizeToolSettings(
+          slot,
+          defaults.smudgeToolSettings,
+        ),
+        ActiveBrushToolSlot.blur => _normalizeToolSettings(
+          slot,
+          defaults.blurToolSettings,
+        ),
+        ActiveBrushToolSlot.paint => state.settings,
+      };
+    }
+    return switch (slot) {
+      ActiveBrushToolSlot.smudge => _normalizeToolSettings(
+        slot,
+        const BrushSettings(
+          name: 'Smudge Tool',
+          type: BrushType.smudge,
+          color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+        ),
       ),
-      airbrush: const AirbrushSettings(),
-      precision: const PrecisionSettings(antiAliasing: 1.0),
-      color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
-      smoothing: 0.0,
-      sizeFade: const FadeSettings(),
-      opacityFade: const FadeSettings(),
-    );
+      ActiveBrushToolSlot.blur => _normalizeToolSettings(
+        slot,
+        const BrushSettings(
+          name: 'Blur Tool',
+          type: BrushType.blur,
+          color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+        ),
+      ),
+      ActiveBrushToolSlot.paint => state.settings,
+    };
+  }
+
+  BrushSettings _normalizeToolSettings(
+    ActiveBrushToolSlot slot,
+    BrushSettings settings,
+  ) {
+    return switch (slot) {
+      ActiveBrushToolSlot.smudge => settings.copyWith(
+        name: 'Smudge Tool',
+        type: BrushType.smudge,
+        brushTipUri: '',
+        maskUri: '',
+        color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+      ),
+      ActiveBrushToolSlot.blur => settings.copyWith(
+        name: 'Blur Tool',
+        type: BrushType.blur,
+        brushTipUri: '',
+        maskUri: '',
+        color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+      ),
+      ActiveBrushToolSlot.paint => settings,
+    };
   }
 }

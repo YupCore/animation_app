@@ -537,14 +537,17 @@ static std::string BoundedCString(const char* text, std::size_t capacity) {
   return std::string(text, length);
 }
 
+static flutter::EncodableList RgbaList(const float rgba[4]) {
+  return flutter::EncodableList{
+      flutter::EncodableValue(static_cast<double>(rgba[0])),
+      flutter::EncodableValue(static_cast<double>(rgba[1])),
+      flutter::EncodableValue(static_cast<double>(rgba[2])),
+      flutter::EncodableValue(static_cast<double>(rgba[3])),
+  };
+}
+
 static flutter::EncodableMap CompositionSummaryMap(
     const EngineCompositionSummary& summary) {
-  flutter::EncodableList background{
-      flutter::EncodableValue(static_cast<double>(summary.background_rgba[0])),
-      flutter::EncodableValue(static_cast<double>(summary.background_rgba[1])),
-      flutter::EncodableValue(static_cast<double>(summary.background_rgba[2])),
-      flutter::EncodableValue(static_cast<double>(summary.background_rgba[3])),
-  };
   return flutter::EncodableMap{
       {flutter::EncodableValue("id"),
        flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
@@ -562,7 +565,8 @@ static flutter::EncodableMap CompositionSummaryMap(
        flutter::EncodableValue(static_cast<int64_t>(summary.fps_denominator))},
       {flutter::EncodableValue("durationFrames"),
        flutter::EncodableValue(static_cast<int64_t>(summary.duration_frames))},
-      {flutter::EncodableValue("backgroundRgba"), flutter::EncodableValue(background)},
+      {flutter::EncodableValue("backgroundRgba"),
+       flutter::EncodableValue(RgbaList(summary.background_rgba))},
   };
 }
 
@@ -1539,8 +1543,7 @@ void EnginePlugin::HandleLifecycleCall(
       result->Success(flutter::EncodableValue(tid));
     }
 
-  } 
-  else if (name == "resize") {
+  } else if (name == "resize") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "resize expects a map"); return; }
     if (!engine_) { result->Error("RESIZE_FAILED", "missing engine instance"); return; }

@@ -4,9 +4,12 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../test_helpers/engine_defaults_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +19,18 @@ void main() {
 
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  void setLifecycleHandler(Future<Object?> Function(MethodCall call) handler) {
+    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      if (call.method == 'engineCommand') {
+        final args = Map<Object?, Object?>.from(call.arguments! as Map);
+        if (args['type'] == EngineCommandType.engineDefaultsGet.value) {
+          return defaultEngineDefaultsCommandResponseFixture();
+        }
+      }
+      return handler(call);
+    });
+  }
 
   test('Composition Settings defaults use opaque white background', () {
     expect(
@@ -116,7 +131,7 @@ void main() {
 
   test('init passes app data as native preferences base path', () async {
     Map<Object?, Object?>? initPayload;
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       if (call.method == 'init') {
         initPayload = Map<Object?, Object?>.from(call.arguments! as Map);
         return 99;
@@ -137,13 +152,26 @@ void main() {
         ? windowsAppData
         : r'D:\tmp\support';
     expect(initPayload?['docsPath'], expectedPrefsBase);
+    final defaults = container.read(engineServiceProvider).engineDefaults;
+    expect(defaults, isNotNull);
+    expect(defaults!.newProjectComposition.width, 1920);
+    expect(defaults.newProjectComposition.height, 1080);
+    expect(defaults.newCompositionBackgroundRgba, <double>[0, 0, 0, 0]);
+    expect(defaults.fixedExposureLength, 2);
+    expect(defaults.smudgeToolSettings.type, BrushType.smudge);
+    expect(defaults.smudgeToolSettings.size.baseValue, closeTo(42.0, 0.0001));
+    expect(defaults.blurToolSettings.type, BrushType.blur);
+    expect(
+      defaults.blurToolSettings.blur.strength.baseValue,
+      closeTo(0.75, 0.0001),
+    );
   });
 
   test('save/load update path only after native success', () async {
     var failSave = false;
     var failLoad = false;
 
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 99;
@@ -212,7 +240,7 @@ void main() {
       var saveStatus = 0;
       var loadStatus = 0;
 
-      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      setLifecycleHandler((call) async {
         switch (call.method) {
           case 'init':
             return 99;
@@ -267,7 +295,7 @@ void main() {
   test(
     'listBrushPresetsCommand exposes typed platform failure details',
     () async {
-      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      setLifecycleHandler((call) async {
         switch (call.method) {
           case 'init':
             return 7;
@@ -301,7 +329,7 @@ void main() {
 
   test('resizeOutput calls lifecycle resize only after init', () async {
     final methods = <String>[];
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       methods.add(call.method);
       if (call.method == 'init') {
         return 3;
@@ -323,7 +351,7 @@ void main() {
 
   test('resizeOutput throws when engine status is nonzero', () async {
     var resizeStatus = 0;
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       if (call.method == 'init') {
         return 3;
       }
@@ -349,7 +377,7 @@ void main() {
     'createProject sends typed payload and stores returned settings',
     () async {
       Map<dynamic, dynamic>? createPayload;
-      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      setLifecycleHandler((call) async {
         switch (call.method) {
           case 'init':
             return 3;
@@ -408,7 +436,7 @@ void main() {
   );
 
   test('createProject failure does not update active project state', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -435,7 +463,7 @@ void main() {
   });
 
   test('load stores returned project snapshot after native success', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -476,7 +504,7 @@ void main() {
   });
 
   test('createProject stores returned project snapshot', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -517,7 +545,7 @@ void main() {
   });
 
   test('getProjectSnapshot parses explicit lifecycle snapshot', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -576,7 +604,7 @@ void main() {
   });
 
   test('setActiveComposition stores returned native snapshot', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -653,7 +681,7 @@ void main() {
   test('composition and layer commands use typed lifecycle payloads', () async {
     final calls = <String>[];
     final payloads = <String, Map<dynamic, dynamic>>{};
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       calls.add(call.method);
       if (call.arguments is Map<dynamic, dynamic>) {
         payloads[call.method] = call.arguments as Map<dynamic, dynamic>;
@@ -1197,7 +1225,7 @@ void main() {
   });
 
   test('setActiveFrame rejects nonzero engine status', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -1228,7 +1256,7 @@ void main() {
 
   test('deleteComposition sends typed payload and updates snapshot', () async {
     Map<dynamic, dynamic>? deletePayload;
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;
@@ -1296,7 +1324,7 @@ void main() {
     'getCompositionLayers parses valid lists and rejects malformed responses',
     () async {
       var malformed = false;
-      messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+      setLifecycleHandler((call) async {
         switch (call.method) {
           case 'init':
             return 3;
@@ -1356,7 +1384,7 @@ void main() {
   );
 
   test('createComposition rejects invalid native response', () async {
-    messenger.setMockMethodCallHandler(lifecycleChannel, (call) async {
+    setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
           return 3;

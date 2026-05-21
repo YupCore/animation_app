@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/engine_defaults.h"
 #include "project/frame_time.h"
 #include "project/layer.h"
 
@@ -18,16 +19,20 @@ namespace AnimationAPP {
 struct OnionSkinSettings {
   friend zpp::serializer::access;
 
-  bool enabled = false;
-  std::uint32_t previous_count = 2u;
-  std::uint32_t next_count = 2u;
-  OnionSkinColorMode color_mode = OnionSkinColorMode::Monochrome;
-  bool opacity_levels_enabled = true;
-  float opacity_start = 0.8f;
-  float opacity_step = 0.4f;
-  std::array<float, 4> previous_tint_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
-  std::array<float, 4> next_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
-  OnionSkinSampling sampling = OnionSkinSampling::ByDistinctDrawing;
+  bool enabled = EngineDefaults::kOnionEnabled;
+  std::uint32_t previous_count = EngineDefaults::kOnionPreviousCount;
+  std::uint32_t next_count = EngineDefaults::kOnionNextCount;
+  OnionSkinColorMode color_mode =
+      static_cast<OnionSkinColorMode>(EngineDefaults::kOnionColorMode);
+  bool opacity_levels_enabled = EngineDefaults::kOnionOpacityLevelsEnabled;
+  float opacity_start = EngineDefaults::kOnionOpacityStart;
+  float opacity_step = EngineDefaults::kOnionOpacityStep;
+  std::array<float, 4> previous_tint_rgba =
+      EngineDefaults::kOnionPreviousTintRgba;
+  std::array<float, 4> next_tint_rgba =
+      EngineDefaults::kOnionNextTintRgba;
+  OnionSkinSampling sampling =
+      static_cast<OnionSkinSampling>(EngineDefaults::kOnionSampling);
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
@@ -61,10 +66,10 @@ struct Composition {
   std::string name;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
-  std::uint32_t fps_num = 60u;
-  std::uint32_t fps_den = 1u;
-  std::uint32_t duration_frames = 1u;
-  std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+  std::uint32_t fps_num = EngineDefaults::kCompositionFpsNumerator;
+  std::uint32_t fps_den = EngineDefaults::kCompositionFpsDenominator;
+  std::uint32_t duration_frames = EngineDefaults::kCompositionDurationFrames;
+  std::array<float, 4> bg_rgba = EngineDefaults::kProjectBackgroundRgba;
   FrameTime active_frame;
   std::uint32_t active_layer_id = 0u;
   OnionSkinSettings onion_skin;

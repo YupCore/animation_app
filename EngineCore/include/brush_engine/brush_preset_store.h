@@ -25,6 +25,8 @@ bool decode_brush_preset_payload(
     BrushSettings* out_settings);
 
 BrushSettings make_default_brush_settings();
+BrushSettings make_smudge_tool_brush_settings();
+BrushSettings make_blur_tool_brush_settings();
 void ensure_default_brush_presets_in_preferences();
 
 std::vector<std::string> list_brush_presets_in_preferences();

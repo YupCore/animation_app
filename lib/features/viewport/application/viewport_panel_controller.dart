@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'viewport_panel_controller.g.dart';
@@ -18,7 +19,20 @@ class ViewportPanelController extends _$ViewportPanelController {
   Size? _lastViewportSize;
 
   @override
-  ViewportPanelState build() => ViewportPanelState.initial();
+  ViewportPanelState build() {
+    final initial = ViewportPanelState.initial();
+    final snapshot = ref.read(engineServiceProvider).projectSnapshot;
+    if (snapshot == null || snapshot.compositions.isEmpty) {
+      return initial;
+    }
+    final activeComposition = _activeCompositionFromSnapshot(snapshot);
+    return initial.copyWith(
+      activeCompositionId: activeComposition.id,
+      activeCompositionTitle: activeComposition.name,
+      compositionWidth: activeComposition.width,
+      compositionHeight: activeComposition.height,
+    );
+  }
 
   void rememberViewportSize(Size size) {
     if (size.width <= 0 || size.height <= 0) {
@@ -28,16 +42,7 @@ class ViewportPanelController extends _$ViewportPanelController {
   }
 
   void applyProjectSnapshot(EngineProjectSnapshot snapshot) {
-    var activeComposition = snapshot.compositions.firstWhere(
-      (composition) => composition.id == snapshot.activeCompositionId,
-      orElse: () => snapshot.compositions.first,
-    );
-    if (activeComposition.id != snapshot.activeCompositionId) {
-      activeComposition = snapshot.compositions.firstWhere(
-        (composition) => composition.id == snapshot.defaultCompositionId,
-        orElse: () => activeComposition,
-      );
-    }
+    final activeComposition = _activeCompositionFromSnapshot(snapshot);
     final resetTransform =
         state.activeCompositionId != activeComposition.id ||
         state.compositionWidth != activeComposition.width ||
@@ -192,4 +197,20 @@ class ViewportPanelController extends _$ViewportPanelController {
   double zoomFactorFromScrollDelta(double scrollDeltaDy) {
     return math.exp(-scrollDeltaDy * 0.0015);
   }
+}
+
+EngineCompositionSnapshot _activeCompositionFromSnapshot(
+  EngineProjectSnapshot snapshot,
+) {
+  var activeComposition = snapshot.compositions.firstWhere(
+    (composition) => composition.id == snapshot.activeCompositionId,
+    orElse: () => snapshot.compositions.first,
+  );
+  if (activeComposition.id != snapshot.activeCompositionId) {
+    activeComposition = snapshot.compositions.firstWhere(
+      (composition) => composition.id == snapshot.defaultCompositionId,
+      orElse: () => activeComposition,
+    );
+  }
+  return activeComposition;
 }

@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/engine/brush_preset_names.dart';
 
 class RightPanelBrushState {
   const RightPanelBrushState({
@@ -20,7 +21,7 @@ class RightPanelBrushState {
   factory RightPanelBrushState.initial() => RightPanelBrushState(
     settings: BrushSettings.defaults(),
     presetNames: const [],
-    selectedPresetName: 'HardRound',
+    selectedPresetName: EngineBrushPresetNames.hardRound,
     loadedFromEngine: false,
     busy: false,
     lastError: null,

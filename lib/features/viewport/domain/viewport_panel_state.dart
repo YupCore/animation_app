@@ -48,10 +48,10 @@ class ViewportPanelState {
   });
 
   factory ViewportPanelState.initial() => const ViewportPanelState(
-    activeCompositionId: 1,
-    activeCompositionTitle: 'Composition 1',
-    compositionWidth: 1920,
-    compositionHeight: 1080,
+    activeCompositionId: 0,
+    activeCompositionTitle: '',
+    compositionWidth: 0,
+    compositionHeight: 0,
     transform: ViewportTransformState(
       zoomMode: ViewportZoomMode.fit,
       manualScale: 1.0,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/engine_defaults.h"
 #include "project/effect.h"
 #include "project/frame_range.h"
 
@@ -165,10 +166,14 @@ struct RasterLayer {
   std::uint32_t layer_id = 0u;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
-  ExposureCreationMode creation_mode = ExposureCreationMode::HoldUntilNext;
-  std::uint32_t fixed_exposure_length = 2u;
-  PrePostBehavior pre_behavior = PrePostBehavior::None;
-  PrePostBehavior post_behavior = PrePostBehavior::None;
+  ExposureCreationMode creation_mode =
+      static_cast<ExposureCreationMode>(EngineDefaults::kExposureCreationMode);
+  std::uint32_t fixed_exposure_length =
+      EngineDefaults::kFixedExposureLength;
+  PrePostBehavior pre_behavior =
+      static_cast<PrePostBehavior>(EngineDefaults::kPreBehavior);
+  PrePostBehavior post_behavior =
+      static_cast<PrePostBehavior>(EngineDefaults::kPostBehavior);
   std::uint64_t drawing_token = 1u;
   std::vector<ExposureSpan> exposures;
 

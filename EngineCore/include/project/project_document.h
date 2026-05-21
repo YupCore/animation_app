@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/engine_defaults.h"
 #include "project/composition.h"
 
 #include <array>
@@ -30,12 +31,12 @@ struct ProjectDocument {
 };
 
 struct CompositionCreateParams {
-  std::uint32_t width = 0u;
-  std::uint32_t height = 0u;
-  std::uint32_t fps_num = 60u;
-  std::uint32_t fps_den = 1u;
-  std::uint32_t duration_frames = 1u;
-  std::array<float, 4> bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+  std::uint32_t width = EngineDefaults::kCompositionWidth;
+  std::uint32_t height = EngineDefaults::kCompositionHeight;
+  std::uint32_t fps_num = EngineDefaults::kCompositionFpsNumerator;
+  std::uint32_t fps_den = EngineDefaults::kCompositionFpsDenominator;
+  std::uint32_t duration_frames = EngineDefaults::kCompositionDurationFrames;
+  std::array<float, 4> bg_rgba = EngineDefaults::kProjectBackgroundRgba;
 };
 
 struct RasterRuntimeRemap {

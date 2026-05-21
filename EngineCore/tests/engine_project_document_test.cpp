@@ -1,3 +1,4 @@
+#include "core/engine_defaults.h"
 #include "project/project_document.h"
 
 #include <gtest/gtest.h>
@@ -69,11 +70,18 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
       document, document.active_composition_id);
   ASSERT_NE(composition, nullptr);
-  EXPECT_GT(composition->width, 0u);
-  EXPECT_GT(composition->height, 0u);
-  EXPECT_GT(composition->fps_num, 0u);
-  EXPECT_GT(composition->fps_den, 0u);
-  EXPECT_GT(composition->duration_frames, 0u);
+  EXPECT_EQ(composition->width,
+            AnimationAPP::EngineDefaults::kCompositionWidth);
+  EXPECT_EQ(composition->height,
+            AnimationAPP::EngineDefaults::kCompositionHeight);
+  EXPECT_EQ(composition->fps_num,
+            AnimationAPP::EngineDefaults::kCompositionFpsNumerator);
+  EXPECT_EQ(composition->fps_den,
+            AnimationAPP::EngineDefaults::kCompositionFpsDenominator);
+  EXPECT_EQ(composition->duration_frames,
+            AnimationAPP::EngineDefaults::kCompositionDurationFrames);
+  EXPECT_EQ(composition->bg_rgba,
+            AnimationAPP::EngineDefaults::kProjectBackgroundRgba);
   EXPECT_EQ(composition->active_layer_id, 0u);
 
   EXPECT_TRUE(composition->layers.empty());

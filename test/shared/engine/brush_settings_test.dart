@@ -150,6 +150,7 @@ void main() {
     final settings = BrushSettings.fromMap(<String, dynamic>{});
 
     expect(settings.size.baseValue, 20.0);
+    expect(settings.size.source, InputSource.constant);
     expect(settings.opacity.baseValue, 1.0);
     expect(settings.spacing.baseValue, 0.1);
     expect(settings.textureScale, 1.0);

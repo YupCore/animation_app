@@ -41,6 +41,41 @@ BrushSettings make_default_brush_settings() {
     return settings;
 }
 
+BrushSettings make_smudge_tool_brush_settings() {
+    BrushSettings settings;
+    settings.name = "Smudge";
+    settings.type = BrushType::Smudge;
+    settings.size = ParameterSettings(42.0f, InputSource::Pressure);
+    settings.size.minFactor = 0.3f;
+    settings.opacity = ParameterSettings(0.85f, InputSource::Pressure);
+    settings.flow = ParameterSettings(0.95f, InputSource::Constant);
+    settings.hardness = ParameterSettings(0.35f, InputSource::Constant);
+    settings.spacing = ParameterSettings(0.025f, InputSource::Constant);
+    settings.smudge.pickup = ParameterSettings(0.82f, InputSource::Pressure);
+    settings.smudge.mode = SmudgeMode::Blender;
+    settings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
+    settings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
+    settings.smudge.colorBlend = ParameterSettings(0.0f, InputSource::Constant);
+    settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    return settings;
+}
+
+BrushSettings make_blur_tool_brush_settings() {
+    BrushSettings settings;
+    settings.name = "Blur";
+    settings.type = BrushType::Blur;
+    settings.size = ParameterSettings(42.0f, InputSource::Pressure);
+    settings.size.minFactor = 0.3f;
+    settings.opacity = ParameterSettings(1.0f, InputSource::Constant);
+    settings.flow = ParameterSettings(1.0f, InputSource::Constant);
+    settings.hardness = ParameterSettings(0.65f, InputSource::Constant);
+    settings.spacing = ParameterSettings(0.025f, InputSource::Constant);
+    settings.blur.strength = ParameterSettings(0.75f, InputSource::Constant);
+    settings.blur.radius = ParameterSettings(0.45f, InputSource::Constant);
+    settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    return settings;
+}
+
 void ensure_default_brush_presets_in_preferences() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -245,22 +280,8 @@ void ensure_default_brush_presets_in_preferences() {
         settings.randomness = 0.0f;
         save_brush_preset_to_preferences("Dry Marker", settings);
 
-        settings = BrushSettings();
-        settings.name = "Smudge";
-        settings.type = BrushType::Smudge;
-        settings.size = ParameterSettings(42.0f, InputSource::Pressure);
-        settings.size.minFactor = 0.3f;
-        settings.opacity = ParameterSettings(0.85f, InputSource::Pressure);
-        settings.flow = ParameterSettings(0.95f, InputSource::Constant);
-        settings.hardness = ParameterSettings(0.35f, InputSource::Constant);
-        settings.spacing = ParameterSettings(0.025f, InputSource::Constant);
-        settings.smudge.pickup = ParameterSettings(0.82f, InputSource::Pressure);
-        settings.smudge.mode = SmudgeMode::Blender;
-        settings.smudge.length = ParameterSettings(0.45f, InputSource::Pressure);
-        settings.smudge.radius = ParameterSettings(0.5f, InputSource::Constant);
-        settings.smudge.colorBlend = ParameterSettings(0.0f, InputSource::Constant);
-        settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        save_brush_preset_to_preferences("Smudge", settings);
+        save_brush_preset_to_preferences("Smudge", make_smudge_tool_brush_settings());
+        save_brush_preset_to_preferences("Blur", make_blur_tool_brush_settings());
     });
 }
 

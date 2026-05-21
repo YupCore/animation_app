@@ -1,6 +1,7 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_layout.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_sections_registry.dart';
+import 'package:animation_app/shared/engine/brush_preset_names.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -103,7 +104,7 @@ class _PresetRow extends ConsumerWidget {
 
 String _presetLabel(String presetName) {
   switch (presetName) {
-    case 'HardRound':
+    case EngineBrushPresetNames.hardRound:
       return 'Hard Round';
     case 'SoftRound':
       return 'Soft Round';

@@ -176,6 +176,19 @@ class EngineOnionSkinSettingsSnapshot {
     sampling: EngineOnionSkinSampling.byDistinctDrawing,
   );
 
+  static const neutral = EngineOnionSkinSettingsSnapshot(
+    enabled: false,
+    previousCount: 0,
+    nextCount: 0,
+    colorMode: EngineOnionSkinColorMode.monochrome,
+    opacityLevelsEnabled: false,
+    opacityStart: 0,
+    opacityStep: 0,
+    previousTintRgba: <double>[0.0, 0.0, 0.0, 0.0],
+    nextTintRgba: <double>[0.0, 0.0, 0.0, 0.0],
+    sampling: EngineOnionSkinSampling.byTimelineFrame,
+  );
+
   factory EngineOnionSkinSettingsSnapshot.fromMethodChannelMap(
     Map<dynamic, dynamic> map,
   ) {
@@ -391,7 +404,7 @@ class EngineCompositionTimelineSnapshot {
     required this.durationFrames,
     required this.fpsNumerator,
     required this.fpsDenominator,
-    this.onionSkin = EngineOnionSkinSettingsSnapshot.defaults,
+    this.onionSkin = EngineOnionSkinSettingsSnapshot.neutral,
     required this.rasterLayers,
   });
 

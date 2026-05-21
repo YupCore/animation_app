@@ -11,18 +11,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' show ColorScheme;
 
-const _defaultCreateSettings = EngineCompositionSettings(
-  width: 1920,
-  height: 1080,
-  fpsNumerator: 60,
-  fpsDenominator: 1,
-  durationFrames: 600,
-  backgroundR: 1.0,
-  backgroundG: 1.0,
-  backgroundB: 1.0,
-  backgroundA: 1.0,
-);
-
 class ProjectWindowHost extends ConsumerWidget {
   const ProjectWindowHost({super.key});
 
@@ -44,6 +32,12 @@ class ProjectWindowHost extends ConsumerWidget {
     final projectSnapshot = ref.watch(
       engineServiceProvider.select((state) => state.projectSnapshot),
     );
+    final engineDefaults = ref.watch(
+      engineServiceProvider.select((state) => state.engineDefaults),
+    );
+    if (engineDefaults == null) {
+      return const SizedBox.shrink();
+    }
     if (activeWindow == ProjectWindowKind.compositionSettings &&
         (projectSnapshot == null || projectSnapshot.compositions.isEmpty)) {
       return const SizedBox.shrink();
@@ -55,9 +49,10 @@ class ProjectWindowHost extends ConsumerWidget {
 
     final startupState = ref.watch(projectStartupControllerProvider);
     final initialSettings = switch (activeWindow) {
-      ProjectWindowKind.create => _defaultCreateSettings,
+      ProjectWindowKind.create => engineDefaults.newProjectComposition,
       ProjectWindowKind.createComposition => transparentCompositionSettingsFrom(
         sourceCompositionForNewComposition(projectSnapshot!),
+        defaults: engineDefaults,
       ),
       ProjectWindowKind.compositionSettings => _settingsForDefaultComposition(
         projectSnapshot!,

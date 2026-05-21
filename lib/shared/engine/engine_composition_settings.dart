@@ -13,6 +13,8 @@ class EngineCompositionSettings {
     required this.backgroundA,
   });
 
+  /// Bridge/test fixture fallback only. Product defaults come from native
+  /// `EngineDefaults`, loaded through `EngineService.init()`.
   const EngineCompositionSettings.defaults()
     : width = 1920,
       height = 1080,

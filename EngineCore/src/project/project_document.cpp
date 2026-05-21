@@ -451,12 +451,6 @@ ProjectDocument make_project_document(const CompositionCreateParams& params) {
 
 ProjectDocument make_default_project_document() {
   CompositionCreateParams params;
-  params.width = 1920u;
-  params.height = 1080u;
-  params.fps_num = 60u;
-  params.fps_den = 1u;
-  params.duration_frames = 600u;
-  params.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
   return make_project_document(params);
 }
 
@@ -944,9 +938,12 @@ Layer* create_raster_layer(
   raster_layer.width = composition->width;
   raster_layer.height = composition->height;
   raster_layer.creation_mode = creation_mode;
-  raster_layer.fixed_exposure_length = 2u;
-  raster_layer.pre_behavior = PrePostBehavior::None;
-  raster_layer.post_behavior = PrePostBehavior::None;
+  raster_layer.fixed_exposure_length =
+      EngineDefaults::kFixedExposureLength;
+  raster_layer.pre_behavior =
+      static_cast<PrePostBehavior>(EngineDefaults::kPreBehavior);
+  raster_layer.post_behavior =
+      static_cast<PrePostBehavior>(EngineDefaults::kPostBehavior);
   raster_layer.drawing_token = 1u;
   raster_layer.exposures.push_back(
       {composition->active_frame.frame_index,
@@ -1080,7 +1077,7 @@ bool precompose_layers(
   precomp.fps_num = parent->fps_num;
   precomp.fps_den = parent->fps_den;
   precomp.duration_frames = parent->duration_frames;
-  precomp.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+  precomp.bg_rgba = EngineDefaults::kNewCompositionBackgroundRgba;
   precomp.active_frame = parent->active_frame;
   precomp.active_layer_id = selected_ids.front();
   precomp.onion_skin = parent->onion_skin;

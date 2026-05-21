@@ -5,6 +5,7 @@
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 
+#include <array>
 #include <cmath>
 #include <cctype>
 #include <string>
@@ -36,6 +37,43 @@ std::mutex g_last_error_mutex;
 std::string g_last_error;
 thread_local std::vector<std::uint8_t> g_command_response_scratch;
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
+
+struct EngineDefaultsCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = AnimationAPP::EngineDefaults::kContractVersion;
+    AnimationAPP::EngineDefaults::CompositionDefaults new_project_composition;
+    std::array<float, 4> new_composition_background_rgba;
+    AnimationAPP::EngineDefaults::OnionSkinDefaults onion_skin;
+    AnimationAPP::EngineDefaults::ExposureDefaults exposure;
+    AnimationAPP::BrushSettings smudge_tool;
+    AnimationAPP::BrushSettings blur_tool;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.new_project_composition,
+                self.new_composition_background_rgba,
+                self.onion_skin,
+                self.exposure,
+                self.smudge_tool,
+                self.blur_tool);
+    }
+};
+
+EngineDefaultsCommandPayloadV1 MakeEngineDefaultsCommandPayloadV1() {
+    EngineDefaultsCommandPayloadV1 payload;
+    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV1;
+    payload.version = defaults.version;
+    payload.new_project_composition = defaults.new_project_composition;
+    payload.new_composition_background_rgba =
+        defaults.new_composition_background_rgba;
+    payload.onion_skin = defaults.onion_skin;
+    payload.exposure = defaults.exposure;
+    payload.smudge_tool = AnimationAPP::make_smudge_tool_brush_settings();
+    payload.blur_tool = AnimationAPP::make_blur_tool_brush_settings();
+    return payload;
+}
 
 bool IsPresentationSizeAllowed(int width, int height) {
     if (width <= 0 || height <= 0) {
@@ -582,6 +620,16 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 return response;
             }
             if (!set_payload(*settings, "engine_post_command: failed to encode loaded brush settings")) {
+                return response;
+            }
+            response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_DEFAULTS_GET: {
+            const EngineDefaultsCommandPayloadV1 defaults =
+                MakeEngineDefaultsCommandPayloadV1();
+            if (!set_payload(defaults,
+                             "engine_post_command: failed to encode engine defaults")) {
                 return response;
             }
             response.statusCode = 0;

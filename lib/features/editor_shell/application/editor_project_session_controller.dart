@@ -1,5 +1,6 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_defaults.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -55,7 +56,10 @@ class EditorProjectSessionController {
       return null;
     }
     final source = sourceCompositionForNewComposition(snapshot);
-    return createComposition(transparentCompositionSettingsFrom(source));
+    final defaults = _ref.read(engineServiceProvider).engineDefaults;
+    return createComposition(
+      transparentCompositionSettingsFrom(source, defaults: defaults),
+    );
   }
 
   Future<int?> createComposition(
@@ -217,18 +221,20 @@ EngineCompositionSettings compositionSettingsFromSnapshot(
 }
 
 EngineCompositionSettings transparentCompositionSettingsFrom(
-  EngineCompositionSnapshot composition,
-) {
+  EngineCompositionSnapshot composition, {
+  EngineDefaults? defaults,
+}) {
+  final background = defaults?.newCompositionBackgroundRgba;
   return EngineCompositionSettings(
     width: composition.width,
     height: composition.height,
     fpsNumerator: composition.fpsNumerator,
     fpsDenominator: composition.fpsDenominator,
     durationFrames: composition.durationFrames,
-    backgroundR: 0,
-    backgroundG: 0,
-    backgroundB: 0,
-    backgroundA: 0,
+    backgroundR: background?[0] ?? 0,
+    backgroundG: background?[1] ?? 0,
+    backgroundB: background?[2] ?? 0,
+    backgroundA: background?[3] ?? 0,
   );
 }
 

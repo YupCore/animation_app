@@ -5,7 +5,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'binary/binary_reader.dart';
 import 'bridge_transport_metrics.dart';
+import 'engine_defaults.dart';
 import 'engine_input.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_project_snapshot.dart';
@@ -19,7 +21,8 @@ enum EngineCommandType {
   brushSettingsGet(0),
   brushSettingsSet(1),
   brushPresetList(2),
-  brushPresetLoad(3);
+  brushPresetLoad(3),
+  engineDefaultsGet(4);
 
   const EngineCommandType(this.value);
   final int value;
@@ -63,19 +66,22 @@ class EngineState {
   final int textureId;
   final String? currentFilePath;
   final EngineProjectSnapshot? projectSnapshot;
+  final EngineDefaults? engineDefaults;
 
   const EngineState({
     required this.initialized,
     required this.textureId,
     this.currentFilePath,
     this.projectSnapshot,
+    this.engineDefaults,
   });
 
   const EngineState.initial()
     : initialized = false,
       textureId = -1,
       currentFilePath = null,
-      projectSnapshot = null;
+      projectSnapshot = null,
+      engineDefaults = null;
 
   bool get projectReady =>
       projectSnapshot != null && projectSnapshot!.compositions.isNotEmpty;
@@ -85,6 +91,7 @@ class EngineState {
     int? textureId,
     String? Function()? currentFilePath,
     EngineProjectSnapshot? Function()? projectSnapshot,
+    EngineDefaults? Function()? engineDefaults,
   }) => EngineState(
     initialized: initialized ?? this.initialized,
     textureId: textureId ?? this.textureId,
@@ -94,6 +101,9 @@ class EngineState {
     projectSnapshot: projectSnapshot != null
         ? projectSnapshot()
         : this.projectSnapshot,
+    engineDefaults: engineDefaults != null
+        ? engineDefaults()
+        : this.engineDefaults,
   );
 }
 
@@ -181,9 +191,58 @@ class EngineService extends _$EngineService {
 
     final textureId = id ?? -1;
     if (textureId != -1) {
-      state = EngineState(initialized: true, textureId: textureId);
+      final defaults = await _loadEngineDefaults();
+      state = EngineState(
+        initialized: true,
+        textureId: textureId,
+        engineDefaults: defaults,
+      );
     }
     return textureId;
+  }
+
+  Future<EngineDefaults> getEngineDefaults() async {
+    final defaults = await _loadEngineDefaults();
+    state = state.copyWith(engineDefaults: () => defaults);
+    return defaults;
+  }
+
+  Future<EngineDefaults> _loadEngineDefaults() async {
+    final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
+      'engineCommand',
+      {
+        'type': EngineCommandType.engineDefaultsGet.value,
+        'payload': Uint8List(0),
+      },
+    );
+    if (result == null) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine returned a null defaults response.',
+      );
+    }
+    final statusCode = result['statusCode'];
+    if (statusCode is! int) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine defaults response missing integer statusCode.',
+        details: result,
+      );
+    }
+    if (statusCode != 0) {
+      throw PlatformException(
+        code: 'ENGINE_DEFAULTS_STATUS_$statusCode',
+        message: 'Engine defaults command failed with status=$statusCode',
+      );
+    }
+    final payload = result['payload'];
+    if (payload is! Uint8List) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine defaults command returned no payload.',
+      );
+    }
+    return EngineDefaults.readFrom(BinaryReader(payload));
   }
 
   Future<String> _nativePreferencesBasePath() async {

@@ -9,6 +9,8 @@
 #include <string.h>
 #endif
 
+#include "core/engine_defaults.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -172,18 +174,20 @@ typedef struct {
 
 static inline EngineCompositionSettingsParams engine_composition_settings_params_defaults_v1(void) {
     EngineCompositionSettingsParams params = {0};
+    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV1;
+    const auto& composition = defaults.new_project_composition;
     params.struct_size = (uint32_t)sizeof(EngineCompositionSettingsParams);
     params.version = ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1;
     params.composition_id = 0u;
-    params.width = 1920u;
-    params.height = 1080u;
-    params.fps_numerator = 60u;
-    params.fps_denominator = 1u;
-    params.duration_frames = 600u;
-    params.background_rgba[0] = 1.0f;
-    params.background_rgba[1] = 1.0f;
-    params.background_rgba[2] = 1.0f;
-    params.background_rgba[3] = 1.0f;
+    params.width = composition.width;
+    params.height = composition.height;
+    params.fps_numerator = composition.fps_numerator;
+    params.fps_denominator = composition.fps_denominator;
+    params.duration_frames = composition.duration_frames;
+    params.background_rgba[0] = composition.background_rgba[0];
+    params.background_rgba[1] = composition.background_rgba[1];
+    params.background_rgba[2] = composition.background_rgba[2];
+    params.background_rgba[3] = composition.background_rgba[3];
     params.reserved0 = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
@@ -356,25 +360,26 @@ typedef struct {
 
 static inline EngineOnionSkinSettingsParams engine_onion_skin_settings_defaults_v1(void) {
     EngineOnionSkinSettingsParams params = {0};
+    const auto& onion = AnimationAPP::EngineDefaults::kDefaultsV1.onion_skin;
     params.struct_size = (uint32_t)sizeof(EngineOnionSkinSettingsParams);
     params.version = ENGINE_ONION_SKIN_SETTINGS_VERSION_1;
     params.composition_id = 0u;
-    params.enabled = 0u;
-    params.previous_count = 2u;
-    params.next_count = 2u;
-    params.color_mode = (uint32_t)ENGINE_ONION_SKIN_MONOCHROME;
-    params.opacity_levels_enabled = 1u;
-    params.opacity_start = 0.8f;
-    params.opacity_step = 0.4f;
-    params.previous_tint_rgba[0] = 0.0f;
-    params.previous_tint_rgba[1] = 0.0f;
-    params.previous_tint_rgba[2] = 1.0f;
-    params.previous_tint_rgba[3] = 1.0f;
-    params.next_tint_rgba[0] = 1.0f;
-    params.next_tint_rgba[1] = 0.0f;
-    params.next_tint_rgba[2] = 0.0f;
-    params.next_tint_rgba[3] = 1.0f;
-    params.sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
+    params.enabled = onion.enabled;
+    params.previous_count = onion.previous_count;
+    params.next_count = onion.next_count;
+    params.color_mode = onion.color_mode;
+    params.opacity_levels_enabled = onion.opacity_levels_enabled;
+    params.opacity_start = onion.opacity_start;
+    params.opacity_step = onion.opacity_step;
+    params.previous_tint_rgba[0] = onion.previous_tint_rgba[0];
+    params.previous_tint_rgba[1] = onion.previous_tint_rgba[1];
+    params.previous_tint_rgba[2] = onion.previous_tint_rgba[2];
+    params.previous_tint_rgba[3] = onion.previous_tint_rgba[3];
+    params.next_tint_rgba[0] = onion.next_tint_rgba[0];
+    params.next_tint_rgba[1] = onion.next_tint_rgba[1];
+    params.next_tint_rgba[2] = onion.next_tint_rgba[2];
+    params.next_tint_rgba[3] = onion.next_tint_rgba[3];
+    params.sampling = onion.sampling;
     params.reserved0 = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
@@ -408,6 +413,7 @@ typedef struct {
 
 static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(void) {
     EngineCompositionTimeline timeline = {0};
+    const auto& onion = AnimationAPP::EngineDefaults::kDefaultsV1.onion_skin;
     timeline.struct_size = (uint32_t)sizeof(EngineCompositionTimeline);
     timeline.version = ENGINE_COMPOSITION_TIMELINE_VERSION_1;
     timeline.composition_id = 0u;
@@ -418,22 +424,22 @@ static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(
     timeline.fps_denominator = 0u;
     timeline.raster_layer_count = 0u;
     timeline.exposure_count = 0u;
-    timeline.onion_enabled = 0u;
-    timeline.onion_previous_count = 2u;
-    timeline.onion_next_count = 2u;
-    timeline.onion_sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
-    timeline.onion_color_mode = (uint32_t)ENGINE_ONION_SKIN_MONOCHROME;
-    timeline.onion_opacity_levels_enabled = 1u;
-    timeline.onion_opacity_start = 0.8f;
-    timeline.onion_opacity_step = 0.4f;
-    timeline.onion_previous_tint_rgba[0] = 0.0f;
-    timeline.onion_previous_tint_rgba[1] = 0.0f;
-    timeline.onion_previous_tint_rgba[2] = 1.0f;
-    timeline.onion_previous_tint_rgba[3] = 1.0f;
-    timeline.onion_next_tint_rgba[0] = 1.0f;
-    timeline.onion_next_tint_rgba[1] = 0.0f;
-    timeline.onion_next_tint_rgba[2] = 0.0f;
-    timeline.onion_next_tint_rgba[3] = 1.0f;
+    timeline.onion_enabled = onion.enabled;
+    timeline.onion_previous_count = onion.previous_count;
+    timeline.onion_next_count = onion.next_count;
+    timeline.onion_sampling = onion.sampling;
+    timeline.onion_color_mode = onion.color_mode;
+    timeline.onion_opacity_levels_enabled = onion.opacity_levels_enabled;
+    timeline.onion_opacity_start = onion.opacity_start;
+    timeline.onion_opacity_step = onion.opacity_step;
+    timeline.onion_previous_tint_rgba[0] = onion.previous_tint_rgba[0];
+    timeline.onion_previous_tint_rgba[1] = onion.previous_tint_rgba[1];
+    timeline.onion_previous_tint_rgba[2] = onion.previous_tint_rgba[2];
+    timeline.onion_previous_tint_rgba[3] = onion.previous_tint_rgba[3];
+    timeline.onion_next_tint_rgba[0] = onion.next_tint_rgba[0];
+    timeline.onion_next_tint_rgba[1] = onion.next_tint_rgba[1];
+    timeline.onion_next_tint_rgba[2] = onion.next_tint_rgba[2];
+    timeline.onion_next_tint_rgba[3] = onion.next_tint_rgba[3];
     timeline.reserved0 = 0u;
     timeline.reserved1 = 0u;
     return timeline;
@@ -456,14 +462,15 @@ typedef struct {
 
 static inline EngineRasterLayerTimeline engine_raster_layer_timeline_defaults_v1(void) {
     EngineRasterLayerTimeline layer = {0};
+    const auto& exposure = AnimationAPP::EngineDefaults::kDefaultsV1.exposure;
     layer.struct_size = (uint32_t)sizeof(EngineRasterLayerTimeline);
     layer.version = ENGINE_RASTER_LAYER_TIMELINE_VERSION_1;
     layer.composition_id = 0u;
     layer.layer_id = 0u;
-    layer.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
-    layer.fixed_exposure_length = 1u;
-    layer.pre_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
-    layer.post_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
+    layer.creation_mode = exposure.creation_mode;
+    layer.fixed_exposure_length = exposure.fixed_exposure_length;
+    layer.pre_behavior = exposure.pre_behavior;
+    layer.post_behavior = exposure.post_behavior;
     layer.exposure_start_index = 0u;
     layer.exposure_count = 0u;
     layer.reserved0 = 0u;
@@ -512,14 +519,15 @@ typedef struct {
 
 static inline EnginePaintLayerExposureOptionsParams engine_paint_layer_exposure_options_defaults_v1(void) {
     EnginePaintLayerExposureOptionsParams params = {0};
+    const auto& exposure = AnimationAPP::EngineDefaults::kDefaultsV1.exposure;
     params.struct_size = (uint32_t)sizeof(EnginePaintLayerExposureOptionsParams);
     params.version = ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1;
     params.composition_id = 0u;
     params.layer_id = 0u;
-    params.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
-    params.fixed_exposure_length = 1u;
-    params.pre_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
-    params.post_behavior = (uint32_t)ENGINE_PRE_POST_NONE;
+    params.creation_mode = exposure.creation_mode;
+    params.fixed_exposure_length = exposure.fixed_exposure_length;
+    params.pre_behavior = exposure.pre_behavior;
+    params.post_behavior = exposure.post_behavior;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
     return params;
@@ -666,6 +674,7 @@ typedef enum {
     ENGINE_COMMAND_BRUSH_SETTINGS_SET = 1,
     ENGINE_COMMAND_BRUSH_PRESET_LIST = 2,
     ENGINE_COMMAND_BRUSH_PRESET_LOAD = 3,
+    ENGINE_COMMAND_DEFAULTS_GET = 4,
 } EngineCommandType;
 
 typedef struct {

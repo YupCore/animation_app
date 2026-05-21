@@ -1,4 +1,5 @@
 import 'package:animation_app/app.dart';
+import 'package:animation_app/shared/engine/engine_defaults.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -9,6 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
+
+import 'engine_defaults_fixture.dart';
 
 Override readyEngineServiceOverride({
   bool projectReady = true,
@@ -469,7 +472,7 @@ class _HarnessEngineService extends EngineService {
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
       <int, EngineRasterLayerTimelineSnapshot>{};
   EngineOnionSkinSettingsSnapshot onionSkin =
-      EngineOnionSkinSettingsSnapshot.defaults;
+      defaultEngineDefaultsFixture.onionSkin;
   int activeLayerId;
   int activeFrame = 0;
   int nextLayerId;
@@ -481,6 +484,7 @@ class _HarnessEngineService extends EngineService {
     projectSnapshot: projectReady
         ? projectSnapshotOverride ?? defaultHarnessProjectSnapshot()
         : null,
+    engineDefaults: initialized ? defaultHarnessEngineDefaults() : null,
   );
 
   @override
@@ -1204,10 +1208,10 @@ EngineRasterLayerTimelineSnapshot _defaultRasterTimeline(
   return EngineRasterLayerTimelineSnapshot(
     compositionId: layer.compositionId,
     layerId: layer.id,
-    creationMode: EngineExposureCreationMode.holdUntilNext,
-    fixedExposureLength: 2,
-    preBehavior: EnginePrePostBehavior.none,
-    postBehavior: EnginePrePostBehavior.none,
+    creationMode: defaultEngineDefaultsFixture.exposureCreationMode,
+    fixedExposureLength: defaultEngineDefaultsFixture.fixedExposureLength,
+    preBehavior: defaultEngineDefaultsFixture.preBehavior,
+    postBehavior: defaultEngineDefaultsFixture.postBehavior,
     exposures: [
       EngineExposureSpanSnapshot(
         compositionId: layer.compositionId,
@@ -1231,25 +1235,30 @@ List<EngineLayerSnapshot> _normalizeLayerOrders(
 }
 
 EngineProjectSnapshot defaultHarnessProjectSnapshot() {
-  return const EngineProjectSnapshot(
+  final composition = defaultEngineDefaultsFixture.newProjectComposition;
+  return EngineProjectSnapshot(
     defaultCompositionId: 1,
     activeCompositionId: 1,
     compositions: [
       EngineCompositionSnapshot(
         id: 1,
         name: 'Composition 1',
-        width: 1920,
-        height: 1080,
-        fpsNumerator: 60,
-        fpsDenominator: 1,
-        durationFrames: 600,
-        backgroundR: 1.0,
-        backgroundG: 1.0,
-        backgroundB: 1.0,
-        backgroundA: 1.0,
+        width: composition.width,
+        height: composition.height,
+        fpsNumerator: composition.fpsNumerator,
+        fpsDenominator: composition.fpsDenominator,
+        durationFrames: composition.durationFrames,
+        backgroundR: composition.backgroundR,
+        backgroundG: composition.backgroundG,
+        backgroundB: composition.backgroundB,
+        backgroundA: composition.backgroundA,
       ),
     ],
   );
+}
+
+EngineDefaults defaultHarnessEngineDefaults() {
+  return defaultEngineDefaultsFixture;
 }
 
 EngineProjectSnapshot _copyProjectSnapshot(

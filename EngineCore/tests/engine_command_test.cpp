@@ -12,6 +12,7 @@
 #include <serializer.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -105,6 +106,29 @@ bool load_saved_project_document(
     return AnimationAPP::load_project_runtime_payloads(path, out_document, &payloads);
 }
 
+struct EngineDefaultsCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = 0u;
+    AnimationAPP::EngineDefaults::CompositionDefaults new_project_composition;
+    std::array<float, 4> new_composition_background_rgba;
+    AnimationAPP::EngineDefaults::OnionSkinDefaults onion_skin;
+    AnimationAPP::EngineDefaults::ExposureDefaults exposure;
+    AnimationAPP::BrushSettings smudge_tool;
+    AnimationAPP::BrushSettings blur_tool;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.new_project_composition,
+                self.new_composition_background_rgba,
+                self.onion_skin,
+                self.exposure,
+                self.smudge_tool,
+                self.blur_tool);
+    }
+};
+
 class EngineCommandFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -159,6 +183,54 @@ std::unique_ptr<AnimationAPP::WglTestContext> EngineCommandFixture::s_context;
 bool EngineCommandFixture::s_context_ready = false;
 
 } // namespace
+
+TEST_F(EngineCommandFixture, EngineDefaultsCommandReturnsVersionedSnapshot) {
+    create_engine();
+
+    EngineResponse response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_DEFAULTS_GET,
+        nullptr,
+        0u);
+
+    ASSERT_EQ(response.statusCode, 0) << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(response.payload, nullptr);
+    ASSERT_GT(response.payload_size, 0u);
+
+    EngineDefaultsCommandPayloadV1ForTest defaults;
+    std::string decode_error;
+    ASSERT_TRUE(
+        decode_payload(
+            response.payload,
+            response.payload_size,
+            &defaults,
+            &decode_error))
+        << decode_error;
+
+    EXPECT_EQ(defaults.version, AnimationAPP::EngineDefaults::kContractVersion);
+    EXPECT_EQ(defaults.new_project_composition.width,
+              AnimationAPP::EngineDefaults::kCompositionWidth);
+    EXPECT_EQ(defaults.new_project_composition.height,
+              AnimationAPP::EngineDefaults::kCompositionHeight);
+    EXPECT_EQ(defaults.new_project_composition.fps_numerator,
+              AnimationAPP::EngineDefaults::kCompositionFpsNumerator);
+    EXPECT_EQ(defaults.new_project_composition.fps_denominator,
+              AnimationAPP::EngineDefaults::kCompositionFpsDenominator);
+    EXPECT_EQ(defaults.new_project_composition.duration_frames,
+              AnimationAPP::EngineDefaults::kCompositionDurationFrames);
+    for (int index = 0; index < 4; ++index) {
+        EXPECT_FLOAT_EQ(defaults.new_project_composition.background_rgba[index],
+                        AnimationAPP::EngineDefaults::kProjectBackgroundRgba[index]);
+        EXPECT_FLOAT_EQ(defaults.new_composition_background_rgba[index],
+                        AnimationAPP::EngineDefaults::kNewCompositionBackgroundRgba[index]);
+    }
+    EXPECT_EQ(defaults.exposure.fixed_exposure_length,
+              AnimationAPP::EngineDefaults::kFixedExposureLength);
+    EXPECT_EQ(defaults.smudge_tool.type, AnimationAPP::BrushType::Smudge);
+    EXPECT_FLOAT_EQ(defaults.smudge_tool.size.baseValue, 42.0f);
+    EXPECT_EQ(defaults.blur_tool.type, AnimationAPP::BrushType::Blur);
+    EXPECT_FLOAT_EQ(defaults.blur_tool.blur.strength.baseValue, 0.75f);
+}
 
 TEST_F(EngineCommandFixture, BrushSettingsCommandsUseGlobalBrushState) {
     create_engine();
