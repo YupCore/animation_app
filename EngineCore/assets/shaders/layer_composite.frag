@@ -13,16 +13,7 @@ uniform vec4 uDestinationColor;
 uniform int uTintMode;
 uniform vec4 uTint;
 
-vec4 alphaOverStraight(vec3 srcRgb, float srcAlpha, vec4 dst) {
-    float outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha);
-    if (outAlpha <= 1e-6) {
-        return vec4(0.0);
-    }
-    vec3 outRgb = (
-        srcRgb * srcAlpha +
-        dst.rgb * dst.a * (1.0 - srcAlpha)) / outAlpha;
-    return vec4(clamp(outRgb, 0.0, 1.0), outAlpha);
-}
+#include "alpha_common.glsl"
 
 void main() {
     vec4 destination = uUseDestination

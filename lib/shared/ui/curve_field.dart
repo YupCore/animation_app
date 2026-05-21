@@ -12,37 +12,75 @@ const double _pointRadius = 4;
 const double _activePointRadius = 5.5;
 const double _pointStrokeWidth = 2;
 const double _plotInset = _activePointRadius + _pointStrokeWidth + 1;
+const double _boundsTopGutter = 14;
+const double _boundsBottomGutter = 16;
+const double _boundsLabelPadding = 6;
+const double _boundsLabelFontSize = 10;
 
-class BrushCurveField extends StatefulWidget {
-  const BrushCurveField({
+class CurveFieldBounds {
+  const CurveFieldBounds({
+    this.xMin = 0.0,
+    this.xMax = 1.0,
+    this.yMax = 1.0,
+    this.decimals = 1,
+  });
+
+  final double xMin;
+  final double xMax;
+  final double yMax;
+  final int decimals;
+
+  String format(double value) => value.toStringAsFixed(decimals);
+
+  @override
+  bool operator ==(Object other) {
+    return other is CurveFieldBounds &&
+        other.xMin == xMin &&
+        other.xMax == xMax &&
+        other.yMax == yMax &&
+        other.decimals == decimals;
+  }
+
+  @override
+  int get hashCode => Object.hash(xMin, xMax, yMax, decimals);
+}
+
+class CurveField extends StatefulWidget {
+  const CurveField({
     required this.fieldId,
     required this.value,
     required this.interpolation,
     required this.onInterpolationChanged,
     required this.onChanged,
     required this.onChangeCommitted,
+    this.label = 'Curve',
+    this.bounds = const CurveFieldBounds(),
+    this.fieldKey,
     super.key,
   });
 
   final String fieldId;
+  final String label;
   final List<CurvePoint> value;
   final CurveInterpolation interpolation;
   final ValueChanged<CurveInterpolation> onInterpolationChanged;
   final ValueChanged<List<CurvePoint>> onChanged;
   final ValueChanged<List<CurvePoint>> onChangeCommitted;
+  final CurveFieldBounds bounds;
+  final Key? fieldKey;
 
   @override
-  State<BrushCurveField> createState() => _BrushCurveFieldState();
+  State<CurveField> createState() => _CurveFieldState();
 }
 
-class _BrushCurveFieldState extends State<BrushCurveField> {
+class _CurveFieldState extends State<CurveField> {
   List<CurvePoint>? _draft;
   int? _activeIndex;
 
   List<CurvePoint> get _points => _draft ?? _normalizeCurvePoints(widget.value);
 
   @override
-  void didUpdateWidget(covariant BrushCurveField oldWidget) {
+  void didUpdateWidget(covariant CurveField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_draft != null &&
         _samePoints(_draft!, _normalizeCurvePoints(widget.value))) {
@@ -61,7 +99,7 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
           children: [
             Expanded(
               child: Text(
-                'Curve',
+                widget.label,
                 style: TextStyle(
                   color: colors.mutedForeground,
                   fontSize: 11,
@@ -124,7 +162,7 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               return GestureDetector(
-                key: Key('brush-${widget.fieldId}-curve'),
+                key: widget.fieldKey ?? Key('curve-${widget.fieldId}'),
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (details) => _selectOrAddPoint(
                   details.localPosition,
@@ -145,6 +183,7 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
                     points: _points,
                     interpolation: widget.interpolation,
                     activeIndex: _activeIndex,
+                    bounds: widget.bounds,
                     colors: colors,
                   ),
                   child: const SizedBox.expand(),
@@ -278,7 +317,14 @@ class _BrushCurveFieldState extends State<BrushCurveField> {
 
 Rect _curvePlotRect(Size size) {
   final inset = math.min(_plotInset, math.min(size.width, size.height) / 2);
-  return (Offset.zero & size).deflate(inset);
+  final left = inset;
+  final top = math.max(inset, _boundsTopGutter);
+  final right = size.width - inset;
+  final bottom = size.height - math.max(inset, _boundsBottomGutter);
+  if (right <= left || bottom <= top) {
+    return (Offset.zero & size).deflate(inset);
+  }
+  return Rect.fromLTRB(left, top, right, bottom);
 }
 
 List<CurvePoint> _normalizeCurvePoints(List<CurvePoint> points) {
@@ -331,12 +377,14 @@ class _CurvePainter extends CustomPainter {
     required this.points,
     required this.interpolation,
     required this.activeIndex,
+    required this.bounds,
     required this.colors,
   });
 
   final List<CurvePoint> points;
   final CurveInterpolation interpolation;
   final int? activeIndex;
+  final CurveFieldBounds bounds;
   final ColorScheme colors;
 
   @override
@@ -359,6 +407,9 @@ class _CurvePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 2;
+    final shade = Paint()
+      ..color = colors.primary.scaleAlpha(0.13)
+      ..style = PaintingStyle.fill;
     final pointFill = Paint()
       ..color = colors.panel
       ..style = PaintingStyle.fill;
@@ -382,7 +433,9 @@ class _CurvePainter extends CustomPainter {
     }
 
     final offsets = [for (final point in points) _pointOffset(point, plot)];
-    canvas.drawPath(_curvePath(points, interpolation, plot), curve);
+    final curvePath = _curvePath(points, interpolation, plot);
+    canvas.drawPath(_curveShadePath(curvePath, offsets, plot), shade);
+    canvas.drawPath(curvePath, curve);
 
     for (var i = 0; i < offsets.length; i++) {
       final isActive = i == activeIndex;
@@ -401,6 +454,7 @@ class _CurvePainter extends CustomPainter {
       ),
       border,
     );
+    _paintBounds(canvas, size, plot);
   }
 
   @override
@@ -408,8 +462,66 @@ class _CurvePainter extends CustomPainter {
     return oldDelegate.points != points ||
         oldDelegate.interpolation != interpolation ||
         oldDelegate.activeIndex != activeIndex ||
+        oldDelegate.bounds != bounds ||
         oldDelegate.colors != colors;
   }
+
+  void _paintBounds(Canvas canvas, Size size, Rect plot) {
+    final style = TextStyle(
+      color: colors.mutedForeground.scaleAlpha(0.82),
+      fontSize: _boundsLabelFontSize,
+      height: 1,
+      fontWeight: FontWeight.w700,
+    );
+    _paintLabel(
+      canvas,
+      bounds.format(bounds.yMax),
+      Offset(plot.left, _boundsLabelPadding),
+      style,
+    );
+    _paintLabel(
+      canvas,
+      bounds.format(bounds.xMin),
+      Offset(
+        plot.left,
+        size.height - _boundsLabelPadding - _boundsLabelFontSize,
+      ),
+      style,
+    );
+    final maxLabel = bounds.format(bounds.xMax);
+    final maxPainter = _labelPainter(maxLabel, style)..layout();
+    maxPainter.paint(
+      canvas,
+      Offset(
+        plot.right - maxPainter.width,
+        size.height - _boundsLabelPadding - _boundsLabelFontSize,
+      ),
+    );
+  }
+
+  void _paintLabel(Canvas canvas, String text, Offset offset, TextStyle style) {
+    final painter = _labelPainter(text, style)..layout();
+    painter.paint(canvas, offset);
+  }
+
+  TextPainter _labelPainter(String text, TextStyle style) {
+    return TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    );
+  }
+}
+
+Path _curveShadePath(Path curvePath, List<Offset> offsets, Rect plot) {
+  final path = Path.from(curvePath);
+  if (offsets.isEmpty) {
+    return path;
+  }
+  path
+    ..lineTo(offsets.last.dx, plot.bottom)
+    ..lineTo(offsets.first.dx, plot.bottom)
+    ..close();
+  return path;
 }
 
 Path _curvePath(

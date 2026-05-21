@@ -806,19 +806,10 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
     const auto root = engineCoreRoot();
     const std::string brushVert = readTextFile(root / "assets" / "shaders" / "brush.vert");
     const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
-    const std::string brushCoverageFrag =
-        readTextFile(root / "assets" / "shaders" / "brush_coverage.frag");
-    const std::string brushColorFrag =
-        readTextFile(root / "assets" / "shaders" / "brush_color.frag");
-    const std::string brushFilterFrag =
-        readTextFile(root / "assets" / "shaders" / "brush_filter.frag");
     const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
     const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "stroke_composite.frag");
     ASSERT_FALSE(brushVert.empty());
     ASSERT_FALSE(brushFrag.empty());
-    ASSERT_FALSE(brushCoverageFrag.empty());
-    ASSERT_FALSE(brushColorFrag.empty());
-    ASSERT_FALSE(brushFilterFrag.empty());
     ASSERT_FALSE(compositeVert.empty());
     ASSERT_FALSE(compositeFrag.empty());
 
@@ -986,12 +977,6 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
     const auto root = engineCoreRoot();
     const std::string brushVert = readTextFile(root / "assets" / "shaders" / "brush.vert");
     const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
-    const std::string brushCoverageFrag =
-        readTextFile(root / "assets" / "shaders" / "brush_coverage.frag");
-    const std::string brushColorFrag =
-        readTextFile(root / "assets" / "shaders" / "brush_color.frag");
-    const std::string brushFilterFrag =
-        readTextFile(root / "assets" / "shaders" / "brush_filter.frag");
     const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
     const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "stroke_composite.frag");
     const std::string filterApplyFrag = readTextFile(root / "assets" / "shaders" / "filter_apply.frag");
@@ -1000,9 +985,6 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
 
     ASSERT_FALSE(brushVert.empty());
     ASSERT_FALSE(brushFrag.empty());
-    ASSERT_FALSE(brushCoverageFrag.empty());
-    ASSERT_FALSE(brushColorFrag.empty());
-    ASSERT_FALSE(brushFilterFrag.empty());
     ASSERT_FALSE(compositeVert.empty());
     ASSERT_FALSE(compositeFrag.empty());
     ASSERT_FALSE(filterApplyFrag.empty());
@@ -1020,23 +1002,22 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
         int tool;
         int smudgeMode;
         int outputFilter;
-        const std::string* fragmentSource;
     };
     const BrushVariantCase variants[] = {
-        {"brush_variant_coverage", 0, 0, 0, 0, 0, &brushCoverageFrag},
-        {"brush_variant_color", 1, 0, 0, 0, 0, &brushColorFrag},
-        {"brush_variant_color_mix", 1, 1, 0, 0, 0, &brushColorFrag},
-        {"brush_variant_smudge_smear", 1, 1, 1, 0, 1, &brushFilterFrag},
-        {"brush_variant_smudge_blender", 1, 1, 1, 2, 1, &brushFilterFrag},
-        {"brush_variant_smudge_krita_smear", 1, 1, 1, 3, 1, &brushFilterFrag},
-        {"brush_variant_smudge_krita_dull", 1, 1, 1, 4, 1, &brushFilterFrag},
-        {"brush_variant_blur", 1, 1, 2, 0, 1, &brushFilterFrag},
+        {"brush_variant_coverage", 0, 0, 0, 0, 0},
+        {"brush_variant_color", 1, 0, 0, 0, 0},
+        {"brush_variant_color_mix", 1, 1, 0, 0, 0},
+        {"brush_variant_smudge_smear", 1, 1, 1, 0, 1},
+        {"brush_variant_smudge_blender", 1, 1, 1, 2, 1},
+        {"brush_variant_smudge_krita_smear", 1, 1, 1, 3, 1},
+        {"brush_variant_smudge_krita_dull", 1, 1, 1, 4, 1},
+        {"brush_variant_blur", 1, 1, 2, 0, 1},
     };
     for (const BrushVariantCase& variant : variants) {
         AnimationAPP::Shader variantShader;
         variantShader.setName(variant.name);
         const std::string variantFrag = staticBrushFragmentSource(
-            *variant.fragmentSource,
+            brushFrag,
             variant.outputColor,
             variant.samplesCanvas,
             variant.tool,

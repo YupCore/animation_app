@@ -95,9 +95,7 @@ bool load_brush_shader_variant(
         brush_uniforms,
     BrushShaderVariant variant,
     const std::string& vertex_source,
-    const std::string& coverage_fragment_source,
-    const std::string& color_fragment_source,
-    const std::string& filter_fragment_source,
+    const std::string& fragment_source,
     BrushProgramSet& program_set) {
     const int variant_index = static_cast<int>(variant);
     if (variant_index < 0 || variant_index >= BrushProgramSet::kBrushShaderVariantCount) {
@@ -110,8 +108,6 @@ bool load_brush_shader_variant(
     int tool = 0;
     int smudge_mode = 0;
     const char* name = "BrushCoverage";
-    const std::string* fragment_source = &coverage_fragment_source;
-    const char* fragment_source_name = "assets/shaders/brush_coverage.frag";
 
     switch (variant) {
     case BrushShaderVariant::Coverage:
@@ -120,15 +116,11 @@ bool load_brush_shader_variant(
     case BrushShaderVariant::Color:
         name = "BrushColor";
         output_color = 1;
-        fragment_source = &color_fragment_source;
-        fragment_source_name = "assets/shaders/brush_color.frag";
         break;
     case BrushShaderVariant::ColorMix:
         name = "BrushColorMix";
         output_color = 1;
         samples_canvas = 1;
-        fragment_source = &color_fragment_source;
-        fragment_source_name = "assets/shaders/brush_color.frag";
         break;
     case BrushShaderVariant::SmudgeSmear:
         name = "BrushSmudgeSmear";
@@ -137,8 +129,6 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 0;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
     case BrushShaderVariant::SmudgeBlender:
         name = "BrushSmudgeBlender";
@@ -147,8 +137,6 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 2;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
     case BrushShaderVariant::SmudgeKritaSmear:
         name = "BrushSmudgeKritaSmear";
@@ -157,8 +145,6 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 3;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
     case BrushShaderVariant::SmudgeKritaDull:
         name = "BrushSmudgeKritaDull";
@@ -167,8 +153,6 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 4;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
     case BrushShaderVariant::Blur:
         name = "BrushBlur";
@@ -176,8 +160,6 @@ bool load_brush_shader_variant(
         output_filter = 1;
         samples_canvas = 1;
         tool = 2;
-        fragment_source = &filter_fragment_source;
-        fragment_source_name = "assets/shaders/brush_filter.frag";
         break;
     case BrushShaderVariant::SoftMaskSegment:
         name = "BrushSoftMaskSegment";
@@ -186,7 +168,7 @@ bool load_brush_shader_variant(
         return false;
     }
 
-    const std::size_t fragment_version_end = fragment_source->find('\n');
+    const std::size_t fragment_version_end = fragment_source.find('\n');
     const std::size_t vertex_version_end = vertex_source.find('\n');
     if (fragment_version_end == std::string::npos ||
         vertex_version_end == std::string::npos) {
@@ -216,11 +198,11 @@ bool load_brush_shader_variant(
     variant_vertex_source.append(vertex_source, vertex_version_end + 1, std::string::npos);
 
     std::string variant_fragment_source;
-    variant_fragment_source.reserve(fragment_source->size() + defines.size());
-    variant_fragment_source.append(*fragment_source, 0, fragment_version_end + 1);
+    variant_fragment_source.reserve(fragment_source.size() + defines.size());
+    variant_fragment_source.append(fragment_source, 0, fragment_version_end + 1);
     variant_fragment_source += defines;
     variant_fragment_source.append(
-        *fragment_source,
+        fragment_source,
         fragment_version_end + 1,
         std::string::npos);
 
@@ -229,7 +211,7 @@ bool load_brush_shader_variant(
     shader.setName(name);
     shader.setSourceNames(
         std::string("assets/shaders/brush.vert+") + name,
-        std::string(fragment_source_name) + "+" + name);
+        std::string("assets/shaders/brush.frag+") + name);
     if (!shader.loadFromSource(variant_vertex_source, variant_fragment_source)) {
         return false;
     }
@@ -264,18 +246,14 @@ bool BrushProgramSet::initialize() {
     std::string composite_frag_src;
     std::string filter_apply_frag_src;
     std::string source_over_frag_src;
-    std::string brush_coverage_frag_src;
-    std::string brush_color_frag_src;
-    std::string brush_filter_frag_src;
+    std::string brush_frag_src;
 
     if (!Utilities::LoadString("assets/shaders/composite.vert", composite_vert_src) ||
         !Utilities::LoadString("assets/shaders/stroke_composite.frag", composite_frag_src) ||
         !Utilities::LoadString("assets/shaders/filter_apply.frag", filter_apply_frag_src) ||
         !Utilities::LoadString("assets/shaders/source_over.frag", source_over_frag_src) ||
         !Utilities::LoadString("assets/shaders/brush.vert", brush_vert_src) ||
-        !Utilities::LoadString("assets/shaders/brush_coverage.frag", brush_coverage_frag_src) ||
-        !Utilities::LoadString("assets/shaders/brush_color.frag", brush_color_frag_src) ||
-        !Utilities::LoadString("assets/shaders/brush_filter.frag", brush_filter_frag_src)) {
+        !Utilities::LoadString("assets/shaders/brush.frag", brush_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to load shader source files");
         return false;
     }
@@ -291,9 +269,7 @@ bool BrushProgramSet::initialize() {
                 brush_uniforms,
                 static_cast<BrushShaderVariant>(i),
                 brush_vert_src,
-                brush_coverage_frag_src,
-                brush_color_frag_src,
-                brush_filter_frag_src,
+                brush_frag_src,
                 *this)) {
             ENGINE_LOG("BrushProgramSet::initialize - Failed to compile brush shader variant %d", i);
             return false;

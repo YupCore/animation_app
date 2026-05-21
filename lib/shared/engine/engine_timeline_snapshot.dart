@@ -165,14 +165,14 @@ class EngineOnionSkinSettingsSnapshot {
 
   static const defaults = EngineOnionSkinSettingsSnapshot(
     enabled: false,
-    previousCount: 1,
-    nextCount: 1,
+    previousCount: 2,
+    nextCount: 2,
     colorMode: EngineOnionSkinColorMode.monochrome,
     opacityLevelsEnabled: true,
     opacityStart: 0.5,
     opacityStep: 0.1,
-    previousTintRgba: <double>[0.05, 0.1, 1.0, 1.0],
-    nextTintRgba: <double>[0.0, 1.0, 0.0, 1.0],
+    previousTintRgba: <double>[0.0, 0.0, 1.0, 1.0],
+    nextTintRgba: <double>[1.0, 0.0, 0.0, 1.0],
     sampling: EngineOnionSkinSampling.byDistinctDrawing,
   );
 

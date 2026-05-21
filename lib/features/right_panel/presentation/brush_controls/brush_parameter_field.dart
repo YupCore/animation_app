@@ -1,10 +1,10 @@
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_curve_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/curve_field.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class BrushParameterField extends StatelessWidget {
@@ -66,8 +66,9 @@ class BrushParameterField extends StatelessWidget {
                 ? (next) => onChangeCommitted!(value.copyWith(minFactor: next))
                 : null,
           ),
-          BrushCurveField(
+          CurveField(
             fieldId: fieldId,
+            fieldKey: Key('brush-$fieldId-curve'),
             value: value.curve,
             interpolation: value.interpolation,
             onInterpolationChanged: (next) {

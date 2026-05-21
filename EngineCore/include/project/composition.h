@@ -19,14 +19,14 @@ struct OnionSkinSettings {
   friend zpp::serializer::access;
 
   bool enabled = false;
-  std::uint32_t previous_count = 1u;
-  std::uint32_t next_count = 1u;
+  std::uint32_t previous_count = 2u;
+  std::uint32_t next_count = 2u;
   OnionSkinColorMode color_mode = OnionSkinColorMode::Monochrome;
   bool opacity_levels_enabled = true;
   float opacity_start = 0.5f;
   float opacity_step = 0.1f;
-  std::array<float, 4> previous_tint_rgba = {0.05f, 0.1f, 1.0f, 1.0f};
-  std::array<float, 4> next_tint_rgba = {0.0f, 1.0f, 0.0f, 1.0f};
+  std::array<float, 4> previous_tint_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
+  std::array<float, 4> next_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
   OnionSkinSampling sampling = OnionSkinSampling::ByDistinctDrawing;
 
   template <typename Archive, typename Self>
