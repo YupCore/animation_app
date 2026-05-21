@@ -86,6 +86,33 @@ void main() {
     );
   });
 
+  test('adaptive minimum pixels per frame keeps short timelines in bounds', () {
+    const viewportWidth = 1360.0;
+    final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
+      durationFrames: 300,
+      viewportWidth: viewportWidth,
+    );
+
+    expect(minPixelsPerFrame, closeTo(4.493333333333333, 0.0001));
+    expect(
+      timelineContentWidth(
+        durationFrames: 300,
+        pixelsPerFrame: minPixelsPerFrame,
+      ),
+      closeTo(viewportWidth, 0.0001),
+    );
+  });
+
+  test('adaptive minimum pixels per frame respects maximum zoom bound', () {
+    expect(
+      timelineMinPixelsPerFrameForViewport(
+        durationFrames: 10,
+        viewportWidth: 1200,
+      ),
+      TimelinePanelState.maxPixelsPerFrame,
+    );
+  });
+
   test('scale range expands around center until timeline start anchors', () {
     final centered = timelineScaleVisibleRange(
       durationFrames: 600,

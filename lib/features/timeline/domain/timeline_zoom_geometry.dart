@@ -48,7 +48,7 @@ double timelineMinPixelsPerFrameForViewport({
   return fitPixelsPerFrame
       .clamp(
         TimelinePanelState.absoluteMinPixelsPerFrame,
-        TimelinePanelState.minPixelsPerFrame,
+        TimelinePanelState.maxPixelsPerFrame,
       )
       .toDouble();
 }
