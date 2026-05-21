@@ -19,7 +19,9 @@ void main() {
     expect(await file.exists(), isTrue);
     final source = await file.readAsString();
     expect(source, contains('quitEditor=Ctrl+Q\n'));
+    expect(source, contains('selectToolSelection=A\n'));
     expect(source, contains('timelineFrameRight=Ctrl+Right\n'));
+    expect(source, contains('timelineToggleLayerVisibility=V\n'));
     expect(source, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
   });
 

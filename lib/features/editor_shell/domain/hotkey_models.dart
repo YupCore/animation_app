@@ -165,7 +165,7 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
   ),
   HotkeyCommandId.newPaintLayer: HotkeyBinding(key: 'P', ctrl: true, alt: true),
   HotkeyCommandId.timelineTogglePlayback: HotkeyBinding(key: 'Space'),
-  HotkeyCommandId.selectToolSelection: HotkeyBinding(key: 'V'),
+  HotkeyCommandId.selectToolSelection: HotkeyBinding(key: 'A'),
   HotkeyCommandId.selectToolTransform: HotkeyBinding(key: 'W'),
   HotkeyCommandId.selectToolCrop: HotkeyBinding(key: 'C'),
   HotkeyCommandId.selectToolBrush: HotkeyBinding(key: 'B'),

@@ -138,9 +138,6 @@ class EditorHotkeyDispatcher {
         }
         _ref.read(timelinePanelControllerProvider.notifier).togglePlayback();
       case HotkeyCommandId.selectToolSelection:
-        if (_timelineActive) {
-          return KeyEventResult.ignored;
-        }
         unawaited(_selectTool(ToolId.cursor));
       case HotkeyCommandId.selectToolTransform:
         unawaited(_selectTool(ToolId.transform));
@@ -280,9 +277,6 @@ class EditorHotkeyDispatcher {
               .deleteActiveLayer(),
         );
       case HotkeyCommandId.timelineToggleLayerVisibility:
-        if (!_timelineActive) {
-          return KeyEventResult.ignored;
-        }
         unawaited(
           _ref
               .read(timelinePanelControllerProvider.notifier)

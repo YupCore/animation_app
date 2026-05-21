@@ -90,7 +90,7 @@ void main() {
     expect(createCalls.single.compositionId, 1);
   });
 
-  testWidgets('tool shortcuts select tools outside timeline visibility scope', (
+  testWidgets('tool shortcuts select tools with selection on A', (
     tester,
   ) async {
     final container = ProviderContainer(
@@ -105,10 +105,7 @@ void main() {
       ToolId.brush,
     );
 
-    container
-        .read(activeEditorWindowControllerProvider.notifier)
-        .activate(EditorDockPanelId.viewport);
-    await _sendShortcut(tester, LogicalKeyboardKey.keyV);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyA);
     expect(
       container.read(toolbarControllerProvider).selectedTool,
       ToolId.cursor,
@@ -239,7 +236,7 @@ void main() {
     );
   });
 
-  testWidgets('timeline visibility shortcut requires active timeline window', (
+  testWidgets('visibility shortcut is global for the active layer', (
     tester,
   ) async {
     final visibilityCalls = <EngineSetLayerVisibleCall>[];
@@ -279,8 +276,11 @@ void main() {
         .read(activeEditorWindowControllerProvider.notifier)
         .activate(EditorDockPanelId.viewport);
     await _sendShortcut(tester, LogicalKeyboardKey.keyV);
-    expect(visibilityCalls, isEmpty);
+    expect(visibilityCalls, hasLength(1));
+    expect(visibilityCalls.single.compositionId, 1);
+    expect(visibilityCalls.single.layerId, 12);
 
+    visibilityCalls.clear();
     container
         .read(activeEditorWindowControllerProvider.notifier)
         .activate(EditorDockPanelId.timeline);
@@ -289,7 +289,6 @@ void main() {
     expect(visibilityCalls, hasLength(1));
     expect(visibilityCalls.single.compositionId, 1);
     expect(visibilityCalls.single.layerId, 12);
-    expect(visibilityCalls.single.visible, isFalse);
   });
 
   testWidgets('timeline precompose shortcut opens dialog only in timeline', (

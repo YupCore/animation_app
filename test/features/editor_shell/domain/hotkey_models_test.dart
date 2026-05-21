@@ -89,7 +89,9 @@ newPaintLayer=bad+value+P
     expect(source, startsWith('[bindings]\n'));
     expect(source, contains('saveProject=Ctrl+Shift+S\n'));
     expect(source, contains('newComposition=Ctrl+N\n'));
+    expect(source, contains('selectToolSelection=A\n'));
     expect(source, contains('timelineTogglePlayback=Space\n'));
+    expect(source, contains('timelineToggleLayerVisibility=V\n'));
     expect(source, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
     expect(parseHotkeyIni(source).keys.toSet(), HotkeyCommandId.values.toSet());
   });
