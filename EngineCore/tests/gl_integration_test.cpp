@@ -2530,6 +2530,97 @@ TEST_F(WglOpenGLFixture, TintedLayerCompositePassAppliesTranslationTransform) {
     EXPECT_GT(shifted_pixel[3], 247u);
 }
 
+TEST_F(WglOpenGLFixture, OnionSkinCompositeModesUseExpectedSourceAndTintRgb) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    AnimationAPP::Framebuffer target;
+    ASSERT_TRUE(target.create(
+        "onion_mode_target",
+        4,
+        4,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create(
+        "onion_mode_source",
+        4,
+        4,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    source.clear(0.0f, 1.0f, 0.0f, 1.0f);
+
+    AnimationAPP::LayerCompositeState state;
+    state.source_width = 4u;
+    state.source_height = 4u;
+    state.opacity = 1.0f;
+    state.composition_to_layer = glm::mat3(1.0f);
+
+    auto render_mode = [&](AnimationAPP::OnionSkinColorMode mode) {
+        target.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        EXPECT_TRUE(composite_pass.compositeOnionRasterLayerOverColor(
+            state,
+            source.getColorTexture()->getID(),
+            glm::vec4(0.0f, 0.0f, 1.0f, 1.0f),
+            static_cast<int>(mode),
+            glm::vec4(0.0f),
+            target));
+        return target.getColorTexture()->read(2, 2, 1, 1);
+    };
+
+    std::vector<unsigned char> pixel =
+        render_mode(AnimationAPP::OnionSkinColorMode::Color);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 8u);
+    EXPECT_GT(pixel[1], 247u);
+    EXPECT_LT(pixel[2], 8u);
+    EXPECT_GT(pixel[3], 247u);
+
+    pixel = render_mode(AnimationAPP::OnionSkinColorMode::HalfColor);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 8u);
+    EXPECT_NEAR(static_cast<int>(pixel[1]), 55, 8);
+    EXPECT_NEAR(static_cast<int>(pixel[2]), 55, 8);
+    EXPECT_GT(pixel[3], 247u);
+
+    pixel = render_mode(AnimationAPP::OnionSkinColorMode::Monochrome);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 8u);
+    EXPECT_LT(pixel[1], 8u);
+    EXPECT_GT(pixel[2], 247u);
+    EXPECT_GT(pixel[3], 247u);
+
+    state.opacity = 0.8f;
+    target.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(composite_pass.compositeOnionRasterLayerOverColor(
+        state,
+        source.getColorTexture()->getID(),
+        glm::vec4(0.0f, 0.0f, 1.0f, 1.0f),
+        static_cast<int>(AnimationAPP::OnionSkinColorMode::Monochrome),
+        glm::vec4(1.0f),
+        target));
+    pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_NEAR(static_cast<int>(pixel[0]), static_cast<int>(pixel[1]), 2);
+    EXPECT_LT(pixel[0], 24u);
+    EXPECT_LT(pixel[1], 24u);
+    EXPECT_GT(pixel[2], 247u);
+    EXPECT_GT(pixel[3], 247u);
+}
+
 TEST_F(WglOpenGLFixture, CompositionRendererFailsOnMissingVisibleRuntime) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -3805,12 +3896,11 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
         readTexturePixel(output->getColorTexture()->getID(), kSize / 2, kSize / 2);
     ASSERT_EQ(pixel.size(), 4u);
 
-    EXPECT_GT(pixel[0], 110u);
-    EXPECT_LT(pixel[0], 150u);
-    EXPECT_GT(pixel[1], 40u);
-    EXPECT_LT(pixel[1], 90u);
-    EXPECT_GT(pixel[2], 170u);
-    EXPECT_LT(pixel[2], 220u);
+    EXPECT_GT(pixel[0], 45u);
+    EXPECT_LT(pixel[0], 70u);
+    EXPECT_LT(pixel[1], 25u);
+    EXPECT_GT(pixel[2], 120u);
+    EXPECT_LT(pixel[2], 150u);
 }
 
 TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {

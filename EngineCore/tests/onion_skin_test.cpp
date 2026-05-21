@@ -185,6 +185,40 @@ TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldRunsInPlanExample) {
     EXPECT_EQ(next[1], 30u);
 }
 
+TEST(OnionSkinTest, DistinctDrawingSamplingDoesNotReturnSameDrawingOnBothSides) {
+    AnimationAPP::RasterLayer raster;
+    raster.layer_id = 1u;
+    raster.width = 8u;
+    raster.height = 8u;
+    raster.exposures = {
+        {0, 5, 10u},  // A
+        {5, 11, 20u}, // B
+        {16, 14, 30u}, // C
+        {30, 5, 10u}, // A again, linked/reused
+    };
+
+    AnimationAPP::OnionSkinSettings settings;
+    settings.enabled = true;
+    settings.previous_count = 2u;
+    settings.next_count = 2u;
+    settings.sampling = AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
+
+    std::vector<AnimationAPP::DrawingId> previous;
+    std::vector<AnimationAPP::DrawingId> next;
+    ASSERT_TRUE(AnimationAPP::collect_raster_drawings_for_onion_skin(
+        raster,
+        AnimationAPP::FrameTime{8},
+        35,
+        settings,
+        &previous,
+        &next));
+
+    ASSERT_EQ(previous.size(), 1u);
+    EXPECT_EQ(previous[0], 10u);
+    ASSERT_EQ(next.size(), 1u);
+    EXPECT_EQ(next[0], 30u);
+}
+
 TEST(OnionSkinTest, TimelineFrameSamplingSkipsDuplicateAndCurrentDrawingIds) {
     AnimationAPP::RasterLayer raster;
     raster.layer_id = 1u;

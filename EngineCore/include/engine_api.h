@@ -364,8 +364,8 @@ static inline EngineOnionSkinSettingsParams engine_onion_skin_settings_defaults_
     params.next_count = 2u;
     params.color_mode = (uint32_t)ENGINE_ONION_SKIN_MONOCHROME;
     params.opacity_levels_enabled = 1u;
-    params.opacity_start = 0.5f;
-    params.opacity_step = 0.1f;
+    params.opacity_start = 0.8f;
+    params.opacity_step = 0.4f;
     params.previous_tint_rgba[0] = 0.0f;
     params.previous_tint_rgba[1] = 0.0f;
     params.previous_tint_rgba[2] = 1.0f;
@@ -424,8 +424,8 @@ static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(
     timeline.onion_sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
     timeline.onion_color_mode = (uint32_t)ENGINE_ONION_SKIN_MONOCHROME;
     timeline.onion_opacity_levels_enabled = 1u;
-    timeline.onion_opacity_start = 0.5f;
-    timeline.onion_opacity_step = 0.1f;
+    timeline.onion_opacity_start = 0.8f;
+    timeline.onion_opacity_step = 0.4f;
     timeline.onion_previous_tint_rgba[0] = 0.0f;
     timeline.onion_previous_tint_rgba[1] = 0.0f;
     timeline.onion_previous_tint_rgba[2] = 1.0f;

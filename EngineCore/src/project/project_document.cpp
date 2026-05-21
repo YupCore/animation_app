@@ -1225,6 +1225,7 @@ bool push_onion_drawing_if_useful(
     const RasterLayer& raster_layer,
     FrameTime frame,
     DrawingId current_drawing_id,
+    const std::vector<DrawingId>* excluded_drawings,
     std::vector<DrawingId>* drawings) {
   if (!drawings) {
     return false;
@@ -1241,6 +1242,13 @@ bool push_onion_drawing_if_useful(
   }
   if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
       drawings->end()) {
+    return false;
+  }
+  if (excluded_drawings &&
+      std::find(
+          excluded_drawings->begin(),
+          excluded_drawings->end(),
+          drawing_id) != excluded_drawings->end()) {
     return false;
   }
 
@@ -1266,6 +1274,7 @@ void collect_timeline_frame_onion_drawings(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
+        nullptr,
         out_previous_drawings);
   }
 
@@ -1279,6 +1288,7 @@ void collect_timeline_frame_onion_drawings(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
+        out_previous_drawings,
         out_next_drawings);
   }
 }
@@ -1299,6 +1309,7 @@ void collect_distinct_drawing_onion_drawings(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
+        nullptr,
         out_previous_drawings);
   }
 
@@ -1310,6 +1321,7 @@ void collect_distinct_drawing_onion_drawings(
         raster_layer,
         FrameTime{frame_index},
         current_drawing_id,
+        out_previous_drawings,
         out_next_drawings);
   }
 }

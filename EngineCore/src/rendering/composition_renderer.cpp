@@ -190,11 +190,11 @@ int onion_tint_mode_for(OnionSkinColorMode mode) {
         case OnionSkinColorMode::Color:
             return 0;
         case OnionSkinColorMode::HalfColor:
-            return 2;
-        case OnionSkinColorMode::Monochrome:
             return 1;
+        case OnionSkinColorMode::Monochrome:
+            return 2;
     }
-    return 1;
+    return 2;
 }
 
 float onion_opacity_for_depth(const OnionSkinSettings& settings, std::size_t depth) {

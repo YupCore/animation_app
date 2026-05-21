@@ -15,6 +15,39 @@ uniform vec4 uTint;
 
 #include "alpha_common.glsl"
 
+const int TINT_MODE_LINEAR_COLOR = -1;
+const int TINT_MODE_COLOR = 0;
+const int TINT_MODE_HALF_COLOR = 1;
+const int TINT_MODE_MONOCHROME = 2;
+
+float linearToSrgbChannel(float c) {
+    c = clamp(c, 0.0, 1.0);
+    return c <= 0.0031308
+        ? 12.92 * c
+        : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+vec3 linearToSrgb(vec3 c) {
+    return vec3(
+        linearToSrgbChannel(c.r),
+        linearToSrgbChannel(c.g),
+        linearToSrgbChannel(c.b));
+}
+
+float srgbToLinearChannel(float c) {
+    c = clamp(c, 0.0, 1.0);
+    return c <= 0.04045
+        ? c / 12.92
+        : pow((c + 0.055) / 1.055, 2.4);
+}
+
+vec3 srgbToLinear(vec3 c) {
+    return vec3(
+        srgbToLinearChannel(c.r),
+        srgbToLinearChannel(c.g),
+        srgbToLinearChannel(c.b));
+}
+
 void main() {
     vec4 destination = uUseDestination
         ? texture(uDestinationTexture, fragmentUv)
@@ -33,13 +66,21 @@ void main() {
     vec2 uv = (layer_pixel.xy + vec2(0.5)) / uLayerSize;
     vec4 source = texture(uLayerTexture, uv);
     source.a = clamp(source.a * uOpacity, 0.0, 1.0);
-    vec3 source_rgb = source.rgb;
-    if (uTintMode == 1) {
-        source_rgb = uTint.rgb;
-        source.a = clamp(source.a * uTint.a, 0.0, 1.0);
-    } else if (uTintMode == 2) {
+    if (uTintMode == TINT_MODE_LINEAR_COLOR) {
+        FragColor = alphaOverStraight(source.rgb, source.a, destination);
+        return;
+    }
+
+    vec3 destination_srgb = linearToSrgb(destination.rgb);
+    vec3 source_rgb = linearToSrgb(source.rgb);
+    if (uTintMode == TINT_MODE_HALF_COLOR) {
         source_rgb = mix(source_rgb, uTint.rgb, 0.5);
         source.a = clamp(source.a * uTint.a, 0.0, 1.0);
+    } else if (uTintMode == TINT_MODE_MONOCHROME) {
+        source_rgb = uTint.rgb;
+        source.a = clamp(source.a * uTint.a, 0.0, 1.0);
     }
-    FragColor = alphaOverStraight(source_rgb, source.a, destination);
+    vec4 srgb_result =
+        alphaOverStraight(source_rgb, source.a, vec4(destination_srgb, destination.a));
+    FragColor = vec4(srgbToLinear(srgb_result.rgb), srgb_result.a);
 }

@@ -23,8 +23,8 @@ struct OnionSkinSettings {
   std::uint32_t next_count = 2u;
   OnionSkinColorMode color_mode = OnionSkinColorMode::Monochrome;
   bool opacity_levels_enabled = true;
-  float opacity_start = 0.5f;
-  float opacity_step = 0.1f;
+  float opacity_start = 0.8f;
+  float opacity_step = 0.4f;
   std::array<float, 4> previous_tint_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
   std::array<float, 4> next_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
   OnionSkinSampling sampling = OnionSkinSampling::ByDistinctDrawing;

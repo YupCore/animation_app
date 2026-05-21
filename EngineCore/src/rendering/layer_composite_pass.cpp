@@ -10,6 +10,11 @@
 
 namespace AnimationAPP {
 
+namespace {
+constexpr int kTintModeLinearColor = -1;
+constexpr int kTintModeMonochrome = 2;
+}
+
 bool LayerCompositePass::initialize() {
     if (!m_fullscreen_triangle.initialize()) {
         ENGINE_LOG_ERROR("LayerCompositePass::initialize - failed to allocate VAO");
@@ -173,7 +178,7 @@ bool LayerCompositePass::compositeRasterLayer(
     m_shader.use();
     glUniform1i(m_uLayerTexture, 0);
     glUniform1i(m_uUseDestination, 0);
-    glUniform1i(m_uTintMode, 0);
+    glUniform1i(m_uTintMode, kTintModeLinearColor);
     glUniformMatrix3fv(
         m_uCompositionToLayer,
         1,
@@ -205,7 +210,7 @@ bool LayerCompositePass::compositeRasterLayerStraight(
         state,
         source_texture_id,
         glm::vec4(1.0f),
-        0,
+        kTintModeLinearColor,
         true,
         &destination,
         glm::vec4(0.0f),
@@ -221,7 +226,7 @@ bool LayerCompositePass::compositeRasterLayerOverColor(
         state,
         source_texture_id,
         glm::vec4(1.0f),
-        0,
+        kTintModeLinearColor,
         false,
         nullptr,
         destination_color,
@@ -238,7 +243,7 @@ bool LayerCompositePass::compositeTintedRasterLayerStraight(
         state,
         source_texture_id,
         tint,
-        1,
+        kTintModeMonochrome,
         true,
         &destination,
         glm::vec4(0.0f),
@@ -255,7 +260,7 @@ bool LayerCompositePass::compositeTintedRasterLayerOverColor(
         state,
         source_texture_id,
         tint,
-        1,
+        kTintModeMonochrome,
         false,
         nullptr,
         destination_color,
@@ -415,7 +420,7 @@ bool LayerCompositePass::loadShader() {
     glUniform1i(m_uLayerTexture, 0);
     glUniform1i(m_uDestinationTexture, 1);
     glUniform1i(m_uUseDestination, 0);
-    glUniform1i(m_uTintMode, 0);
+    glUniform1i(m_uTintMode, kTintModeLinearColor);
     glUniform4f(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
     glUniform4f(m_uTint, 1.0f, 1.0f, 1.0f, 1.0f);
     return true;
