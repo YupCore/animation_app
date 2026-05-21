@@ -82,15 +82,18 @@ class TimelinePanelController extends _$TimelinePanelController {
         layerList.layers.any((layer) => layer.id == state.inlineRenameLayerId);
     final availableLayerIds = {for (final layer in layerList.layers) layer.id};
     final activeLayerId = timeline?.activeLayerId ?? layerList.activeLayerId;
-    final selectedLayerIds = sameComposition
+    final retainedSelection = sameComposition
         ? {
             for (final layerId in state.selectedLayerIds)
               if (availableLayerIds.contains(layerId)) layerId,
           }
         : <int>{};
-    if (activeLayerId != 0 && availableLayerIds.contains(activeLayerId)) {
-      selectedLayerIds.add(activeLayerId);
-    }
+    final selectedLayerIds =
+        activeLayerId != 0 && availableLayerIds.contains(activeLayerId)
+        ? (retainedSelection.contains(activeLayerId)
+              ? retainedSelection
+              : {activeLayerId})
+        : <int>{};
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: activeLayerId,
@@ -447,6 +450,57 @@ class TimelinePanelController extends _$TimelinePanelController {
           state.layers.any((entry) => entry.id == nextActiveLayerId)) {
         state = state.copyWith(
           activeLayerId: nextActiveLayerId,
+          selectedLayerIds: selectedLayerIds,
+          errorMessage: () => null,
+        );
+      }
+    } catch (error) {
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((entry) => entry.id == layer.id)) {
+        state = state.copyWith(
+          errorMessage: () => 'Select layer failed: $error',
+        );
+      }
+    }
+  }
+
+  Future<void> selectLayerRangeTo(EngineLayerSnapshot layer) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    final targetIndex = state.layers.indexWhere(
+      (entry) => entry.id == layer.id,
+    );
+    final anchorIndex = state.layers.indexWhere(
+      (entry) => entry.id == state.activeLayerId,
+    );
+    if (targetIndex < 0 || anchorIndex < 0) {
+      await selectLayer(layer);
+      return;
+    }
+
+    final startIndex = anchorIndex < targetIndex ? anchorIndex : targetIndex;
+    final endIndex = anchorIndex < targetIndex ? targetIndex : anchorIndex;
+    final selectedLayerIds = {
+      for (var index = startIndex; index <= endIndex; index += 1)
+        state.layers[index].id,
+    };
+    if (state.activeCompositionId == compositionId) {
+      state = state.copyWith(
+        activeLayerId: layer.id,
+        selectedLayerIds: selectedLayerIds,
+        errorMessage: () => null,
+      );
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveLayer(compositionId: compositionId, layerId: layer.id);
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((entry) => entry.id == layer.id)) {
+        state = state.copyWith(
+          activeLayerId: layer.id,
           selectedLayerIds: selectedLayerIds,
           errorMessage: () => null,
         );

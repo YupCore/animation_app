@@ -1013,7 +1013,14 @@ class _TimelineLayerTableRowState
 
     final row = Listener(
       onPointerDown: (event) {
-        if (_isShiftSecondaryPointerDown(event)) {
+        if (!_isSecondaryPointerDown(event)) {
+          return;
+        }
+        if (_isShiftPressed()) {
+          unawaited(timelineController.selectLayerRangeTo(widget.layer));
+          return;
+        }
+        if (_isControlPressed()) {
           unawaited(timelineController.toggleLayerMultiSelection(widget.layer));
         }
       },
@@ -1032,6 +1039,16 @@ class _TimelineLayerTableRowState
             key: ValueKey('timeline-layer-row-${widget.layer.id}'),
             behavior: HitTestBehavior.opaque,
             onTap: () {
+              if (_isShiftPressed()) {
+                unawaited(timelineController.selectLayerRangeTo(widget.layer));
+                return;
+              }
+              if (_isControlPressed()) {
+                unawaited(
+                  timelineController.toggleLayerMultiSelection(widget.layer),
+                );
+                return;
+              }
               unawaited(timelineController.selectLayer(widget.layer));
             },
             child: _buildRow(colors, rowColor),
@@ -1348,13 +1365,19 @@ class _TimelineLayerTableRowState
   }
 }
 
-bool _isShiftSecondaryPointerDown(PointerDownEvent event) {
-  if ((event.buttons & kSecondaryMouseButton) == 0) {
-    return false;
-  }
+bool _isSecondaryPointerDown(PointerDownEvent event) =>
+    (event.buttons & kSecondaryMouseButton) != 0;
+
+bool _isShiftPressed() {
   final keys = HardwareKeyboard.instance.logicalKeysPressed;
   return keys.contains(LogicalKeyboardKey.shiftLeft) ||
       keys.contains(LogicalKeyboardKey.shiftRight);
+}
+
+bool _isControlPressed() {
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.controlLeft) ||
+      keys.contains(LogicalKeyboardKey.controlRight);
 }
 
 class _TimelineLayerDropTarget extends ConsumerStatefulWidget {

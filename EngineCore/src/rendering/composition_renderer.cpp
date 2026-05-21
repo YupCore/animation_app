@@ -296,8 +296,12 @@ bool resolve_layer_render_source(
 
     const RasterLayerRuntimeState* runtime =
         runtime_lookup.find(composition.id, layer.id, current_drawing_id);
-    if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
+    if (!runtime) {
         return false;
+    }
+    if (!runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
+        *out_source = std::move(result);
+        return true;
     }
     if (runtime->width != state.source_width || runtime->height != state.source_height) {
         return false;

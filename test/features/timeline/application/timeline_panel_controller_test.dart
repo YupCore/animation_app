@@ -623,7 +623,7 @@ void main() {
     },
   );
 
-  test('shift secondary selection toggles multiple layer ids', () async {
+  test('individual multi-selection toggles layer ids', () async {
     final layers = [_layer(id: 10), _layer(id: 11), _layer(id: 12)];
     final fakeEngine = _TimelineEngineService(layers: layers);
     final container = ProviderContainer.test(
@@ -653,6 +653,63 @@ void main() {
     expect(state.activeLayerId, 10);
     expect(fakeEngine.activeLayerCalls.last, const (1, 10));
   });
+
+  test('range selection selects layers between active and target', () async {
+    final layers = [
+      _layer(id: 10),
+      _layer(id: 11),
+      _layer(id: 12),
+      _layer(id: 13),
+    ];
+    final fakeEngine = _TimelineEngineService(layers: layers);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 10,
+        layers: layers,
+      ),
+    );
+
+    await controller.selectLayerRangeTo(layers[2]);
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.selectedLayerIds, {10, 11, 12});
+    expect(state.activeLayerId, 12);
+    expect(fakeEngine.activeLayerCalls, [const (1, 12)]);
+  });
+
+  test(
+    'applyActiveCompositionLayers replaces stale selection when native active layer changes',
+    () {
+      final layers = [_layer(id: 10), _layer(id: 11), _layer(id: 12)];
+      final container = ProviderContainer.test();
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 10,
+          layers: layers,
+        ),
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: layers,
+        ),
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.activeLayerId, 12);
+      expect(state.selectedLayerIds, {12});
+    },
+  );
 
   test(
     'precomposeSelectedLayers calls native and selects resulting comp layer',

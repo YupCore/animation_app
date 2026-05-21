@@ -1711,6 +1711,73 @@ void main() {
     expect(container.read(timelinePanelControllerProvider).activeLayerId, 21);
   });
 
+  testWidgets('ctrl primary click toggles individual multi-selection on rows', (
+    WidgetTester tester,
+  ) async {
+    final activeLayerCalls = <EngineSetActiveLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [
+            _layer(id: 21, name: 'Paint 21'),
+            _layer(id: 22, name: 'Paint 22'),
+          ],
+          activeLayerCalls: activeLayerCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-cell-order-22')),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(activeLayerCalls, isNotEmpty);
+    expect(state.activeLayerId, 22);
+    expect(state.selectedLayerIds, {21, 22});
+    expect(activeLayerCalls.last.layerId, 22);
+  });
+
+  testWidgets('shift primary click selects a contiguous layer range', (
+    WidgetTester tester,
+  ) async {
+    final activeLayerCalls = <EngineSetActiveLayerCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [
+            _layer(id: 21, name: 'Paint 21'),
+            _layer(id: 22, name: 'Paint 22'),
+            _layer(id: 23, name: 'Paint 23'),
+          ],
+          activeLayerCalls: activeLayerCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-cell-order-23')),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(activeLayerCalls, isNotEmpty);
+    expect(state.activeLayerId, 23);
+    expect(state.selectedLayerIds, {21, 22, 23});
+    expect(activeLayerCalls.last.layerId, 23);
+  });
+
   testWidgets('drag reorder commits one native move command on drop', (
     WidgetTester tester,
   ) async {

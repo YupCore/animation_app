@@ -139,23 +139,32 @@ class TimelineTrackRow extends ConsumerWidget {
         .toInt();
     return Listener(
       onPointerDown: (event) {
-        if (_isShiftSecondaryPointerDown(event)) {
-          unawaited(
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .toggleLayerMultiSelection(layer),
-          );
+        if (!_isSecondaryPointerDown(event)) {
+          return;
+        }
+        final controller = ref.read(timelinePanelControllerProvider.notifier);
+        if (_isShiftPressed()) {
+          unawaited(controller.selectLayerRangeTo(layer));
+          return;
+        }
+        if (_isControlPressed()) {
+          unawaited(controller.toggleLayerMultiSelection(layer));
         }
       },
       child: GestureDetector(
         key: ValueKey('timeline-track-row-${layer.id}'),
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          unawaited(
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .selectLayer(layer),
-          );
+          final controller = ref.read(timelinePanelControllerProvider.notifier);
+          if (_isShiftPressed()) {
+            unawaited(controller.selectLayerRangeTo(layer));
+            return;
+          }
+          if (_isControlPressed()) {
+            unawaited(controller.toggleLayerMultiSelection(layer));
+            return;
+          }
+          unawaited(controller.selectLayer(layer));
         },
         child: Container(
           height: AppDims.timelineTrackRowHeight,
@@ -235,13 +244,19 @@ class TimelineTrackRow extends ConsumerWidget {
   }
 }
 
-bool _isShiftSecondaryPointerDown(PointerDownEvent event) {
-  if ((event.buttons & kSecondaryMouseButton) == 0) {
-    return false;
-  }
+bool _isSecondaryPointerDown(PointerDownEvent event) =>
+    (event.buttons & kSecondaryMouseButton) != 0;
+
+bool _isShiftPressed() {
   final keys = HardwareKeyboard.instance.logicalKeysPressed;
   return keys.contains(LogicalKeyboardKey.shiftLeft) ||
       keys.contains(LogicalKeyboardKey.shiftRight);
+}
+
+bool _isControlPressed() {
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.controlLeft) ||
+      keys.contains(LogicalKeyboardKey.controlRight);
 }
 
 void _setActiveFrame(WidgetRef ref, int frame, int durationFrames) {
