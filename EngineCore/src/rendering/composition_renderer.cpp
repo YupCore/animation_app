@@ -169,8 +169,10 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     hash = hash_combine(hash, settings.enabled ? 1u : 0u);
     hash = hash_combine(hash, settings.previous_count);
     hash = hash_combine(hash, settings.next_count);
-    hash = hash_combine(hash, float_bits(settings.previous_opacity));
-    hash = hash_combine(hash, float_bits(settings.next_opacity));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(settings.color_mode));
+    hash = hash_combine(hash, settings.opacity_levels_enabled ? 1u : 0u);
+    hash = hash_combine(hash, float_bits(settings.opacity_start));
+    hash = hash_combine(hash, float_bits(settings.opacity_step));
     hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[0]));
     hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[1]));
     hash = hash_combine(hash, float_bits(settings.previous_tint_rgba[2]));
@@ -181,6 +183,27 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     hash = hash_combine(hash, float_bits(settings.next_tint_rgba[3]));
     hash = hash_combine(hash, static_cast<std::uint64_t>(settings.sampling));
     return hash;
+}
+
+int onion_tint_mode_for(OnionSkinColorMode mode) {
+    switch (mode) {
+        case OnionSkinColorMode::Color:
+            return 0;
+        case OnionSkinColorMode::HalfColor:
+            return 2;
+        case OnionSkinColorMode::Monochrome:
+            return 1;
+    }
+    return 1;
+}
+
+float onion_opacity_for_depth(const OnionSkinSettings& settings, std::size_t depth) {
+    const float start = std::clamp(settings.opacity_start, 0.0f, 1.0f);
+    if (!settings.opacity_levels_enabled) {
+        return start;
+    }
+    const float step = std::clamp(settings.opacity_step, 0.0f, 1.0f);
+    return std::clamp(start - (step * static_cast<float>(depth)), 0.0f, 1.0f);
 }
 
 std::uint64_t build_composition_settings_revision(const Composition& composition) {
@@ -919,6 +942,8 @@ bool CompositionRenderer::renderCompositionToTarget(
             composition.onion_skin.next_tint_rgba[1],
             composition.onion_skin.next_tint_rgba[2],
             composition.onion_skin.next_tint_rgba[3]);
+        const int onion_tint_mode =
+            onion_tint_mode_for(composition.onion_skin.color_mode);
 
         auto composite_onion_drawing = [&](DrawingId drawing_id,
                                            const glm::vec4& tint,
@@ -948,10 +973,11 @@ bool CompositionRenderer::renderCompositionToTarget(
             onion_state.opacity =
                 std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
             if (!has_composited_layer) {
-                if (!m_layer_composite_pass->compositeTintedRasterLayerOverColor(
+                if (!m_layer_composite_pass->compositeOnionRasterLayerOverColor(
                         onion_state,
                         overlay_texture_id,
                         tint,
+                        onion_tint_mode,
                         glm::vec4(bg[0], bg[1], bg[2], bg[3]),
                         *current_target)) {
                     return false;
@@ -959,10 +985,11 @@ bool CompositionRenderer::renderCompositionToTarget(
                 has_composited_layer = true;
                 return true;
             }
-            if (!m_layer_composite_pass->compositeTintedRasterLayerStraight(
+            if (!m_layer_composite_pass->compositeOnionRasterLayerStraight(
                     onion_state,
                     overlay_texture_id,
                     tint,
+                    onion_tint_mode,
                     *current_target,
                     *next_target)) {
                 return false;
@@ -972,27 +999,39 @@ bool CompositionRenderer::renderCompositionToTarget(
         };
 
         if (include_onion_skin) {
-            for (const DrawingId drawing_id : source.previous_onion_drawings) {
+            for (auto it = source.previous_onion_drawings.rbegin();
+                 it != source.previous_onion_drawings.rend();
+                 ++it) {
+                const std::size_t depth =
+                    static_cast<std::size_t>(
+                        std::distance(source.previous_onion_drawings.begin(), it.base())) -
+                    1u;
                 if (!composite_onion_drawing(
-                        drawing_id,
+                        *it,
                         previous_tint,
-                        composition.onion_skin.previous_opacity)) {
+                        onion_opacity_for_depth(composition.onion_skin, depth))) {
                     ENGINE_LOG_ERROR(
                         "CompositionRenderer::renderComposition - previous onion composite failed for layer %u drawing=%llu",
                         source.identity.layer_id,
-                        static_cast<unsigned long long>(drawing_id));
+                        static_cast<unsigned long long>(*it));
                     return false;
                 }
             }
-            for (const DrawingId drawing_id : source.next_onion_drawings) {
+            for (auto it = source.next_onion_drawings.rbegin();
+                 it != source.next_onion_drawings.rend();
+                 ++it) {
+                const std::size_t depth =
+                    static_cast<std::size_t>(
+                        std::distance(source.next_onion_drawings.begin(), it.base())) -
+                    1u;
                 if (!composite_onion_drawing(
-                        drawing_id,
+                        *it,
                         next_tint,
-                        composition.onion_skin.next_opacity)) {
+                        onion_opacity_for_depth(composition.onion_skin, depth))) {
                     ENGINE_LOG_ERROR(
                         "CompositionRenderer::renderComposition - next onion composite failed for layer %u drawing=%llu",
                         source.identity.layer_id,
-                        static_cast<unsigned long long>(drawing_id));
+                        static_cast<unsigned long long>(*it));
                     return false;
                 }
             }

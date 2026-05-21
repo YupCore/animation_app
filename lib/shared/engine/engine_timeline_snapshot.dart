@@ -8,6 +8,24 @@ enum EngineOnionSkinSampling {
   final int value;
 }
 
+enum EngineOnionSkinColorMode {
+  color(0),
+  halfColor(1),
+  monochrome(2);
+
+  const EngineOnionSkinColorMode(this.value);
+  final int value;
+
+  static EngineOnionSkinColorMode fromValue(int value) {
+    for (final mode in EngineOnionSkinColorMode.values) {
+      if (mode.value == value) {
+        return mode;
+      }
+    }
+    throw const FormatException('unsupported onion color mode');
+  }
+}
+
 enum EngineExposureCreationMode {
   holdUntilNext(0),
   singleFrame(1),
@@ -125,8 +143,10 @@ class EngineOnionSkinSettingsSnapshot {
     required this.enabled,
     required this.previousCount,
     required this.nextCount,
-    required this.previousOpacity,
-    required this.nextOpacity,
+    required this.colorMode,
+    required this.opacityLevelsEnabled,
+    required this.opacityStart,
+    required this.opacityStep,
     required this.previousTintRgba,
     required this.nextTintRgba,
     required this.sampling,
@@ -135,8 +155,10 @@ class EngineOnionSkinSettingsSnapshot {
   final bool enabled;
   final int previousCount;
   final int nextCount;
-  final double previousOpacity;
-  final double nextOpacity;
+  final EngineOnionSkinColorMode colorMode;
+  final bool opacityLevelsEnabled;
+  final double opacityStart;
+  final double opacityStep;
   final List<double> previousTintRgba;
   final List<double> nextTintRgba;
   final EngineOnionSkinSampling sampling;
@@ -145,10 +167,12 @@ class EngineOnionSkinSettingsSnapshot {
     enabled: false,
     previousCount: 1,
     nextCount: 1,
-    previousOpacity: 0.35,
-    nextOpacity: 0.35,
-    previousTintRgba: <double>[1.0, 0.3, 0.3, 1.0],
-    nextTintRgba: <double>[0.3, 0.5, 1.0, 1.0],
+    colorMode: EngineOnionSkinColorMode.monochrome,
+    opacityLevelsEnabled: true,
+    opacityStart: 0.5,
+    opacityStep: 0.1,
+    previousTintRgba: <double>[0.05, 0.1, 1.0, 1.0],
+    nextTintRgba: <double>[0.0, 1.0, 0.0, 1.0],
     sampling: EngineOnionSkinSampling.byDistinctDrawing,
   );
 
@@ -158,8 +182,10 @@ class EngineOnionSkinSettingsSnapshot {
     final enabled = map['onionEnabled'];
     final previousCount = map['onionPreviousCount'];
     final nextCount = map['onionNextCount'];
-    final previousOpacity = map['onionPreviousOpacity'];
-    final nextOpacity = map['onionNextOpacity'];
+    final colorMode = map['onionColorMode'];
+    final opacityLevelsEnabled = map['onionOpacityLevelsEnabled'];
+    final opacityStart = map['onionOpacityStart'];
+    final opacityStep = map['onionOpacityStep'];
     final previousTintRgba = map['onionPreviousTintRgba'];
     final nextTintRgba = map['onionNextTintRgba'];
     final sampling = map['onionSampling'];
@@ -172,7 +198,15 @@ class EngineOnionSkinSettingsSnapshot {
     if (nextCount is! int || nextCount < 0) {
       throw const FormatException('timeline onionNextCount must be >= 0');
     }
-    if (previousOpacity is! num || nextOpacity is! num) {
+    if (colorMode is! int) {
+      throw const FormatException('timeline onionColorMode must be int');
+    }
+    if (opacityLevelsEnabled is! bool) {
+      throw const FormatException(
+        'timeline onionOpacityLevelsEnabled must be bool',
+      );
+    }
+    if (opacityStart is! num || opacityStep is! num) {
       throw const FormatException('timeline onion opacity must be numeric');
     }
     if (previousTintRgba is! List || nextTintRgba is! List) {
@@ -188,8 +222,10 @@ class EngineOnionSkinSettingsSnapshot {
       enabled: enabled,
       previousCount: previousCount,
       nextCount: nextCount,
-      previousOpacity: previousOpacity.toDouble(),
-      nextOpacity: nextOpacity.toDouble(),
+      colorMode: EngineOnionSkinColorMode.fromValue(colorMode),
+      opacityLevelsEnabled: opacityLevelsEnabled,
+      opacityStart: opacityStart.toDouble(),
+      opacityStep: opacityStep.toDouble(),
       previousTintRgba: List<double>.unmodifiable(
         previousTintRgba.map((value) {
           if (value is! num) {
@@ -221,8 +257,10 @@ class EngineOnionSkinSettingsSnapshot {
         other.enabled == enabled &&
         other.previousCount == previousCount &&
         other.nextCount == nextCount &&
-        other.previousOpacity == previousOpacity &&
-        other.nextOpacity == nextOpacity &&
+        other.colorMode == colorMode &&
+        other.opacityLevelsEnabled == opacityLevelsEnabled &&
+        other.opacityStart == opacityStart &&
+        other.opacityStep == opacityStep &&
         _listEquals(other.previousTintRgba, previousTintRgba) &&
         _listEquals(other.nextTintRgba, nextTintRgba) &&
         other.sampling == sampling;
@@ -233,8 +271,10 @@ class EngineOnionSkinSettingsSnapshot {
     enabled,
     previousCount,
     nextCount,
-    previousOpacity,
-    nextOpacity,
+    colorMode,
+    opacityLevelsEnabled,
+    opacityStart,
+    opacityStep,
     Object.hashAll(previousTintRgba),
     Object.hashAll(nextTintRgba),
     sampling,

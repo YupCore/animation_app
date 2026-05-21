@@ -1256,7 +1256,7 @@ void collect_timeline_frame_onion_drawings(
     DrawingId current_drawing_id,
     std::vector<DrawingId>* out_previous_drawings,
     std::vector<DrawingId>* out_next_drawings) {
-  for (std::uint32_t offset = settings.previous_count; offset > 0u; --offset) {
+  for (std::uint32_t offset = 1u; offset <= settings.previous_count; ++offset) {
     const std::int64_t frame_index =
         frame.frame_index - static_cast<std::int64_t>(offset);
     if (frame_index < 0) {

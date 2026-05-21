@@ -452,18 +452,22 @@ static bool ParseOnionSkinSettingsParams(
   EngineOnionSkinSettingsParams params =
       engine_onion_skin_settings_defaults_v1();
   bool enabled = false;
+  bool opacity_levels_enabled = false;
   if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
       !ReadRequiredBool(map, "enabled", context, &enabled, error) ||
       !ReadRequiredUint32AllowZero(map, "previousCount", context, &params.previous_count, error) ||
       !ReadRequiredUint32AllowZero(map, "nextCount", context, &params.next_count, error) ||
-      !ReadRequiredFloat(map, "previousOpacity", context, &params.previous_opacity, error) ||
-      !ReadRequiredFloat(map, "nextOpacity", context, &params.next_opacity, error) ||
+      !ReadRequiredUint32AllowZero(map, "colorMode", context, &params.color_mode, error) ||
+      !ReadRequiredBool(map, "opacityLevelsEnabled", context, &opacity_levels_enabled, error) ||
+      !ReadRequiredFloat(map, "opacityStart", context, &params.opacity_start, error) ||
+      !ReadRequiredFloat(map, "opacityStep", context, &params.opacity_step, error) ||
       !ReadRequiredRgba(map, "previousTintRgba", context, params.previous_tint_rgba, error) ||
       !ReadRequiredRgba(map, "nextTintRgba", context, params.next_tint_rgba, error) ||
       !ReadRequiredUint32AllowZero(map, "sampling", context, &params.sampling, error)) {
     return false;
   }
   params.enabled = enabled ? 1u : 0u;
+  params.opacity_levels_enabled = opacity_levels_enabled ? 1u : 0u;
   *out_params = params;
   return true;
 }
@@ -730,10 +734,14 @@ static flutter::EncodableMap CompositionTimelineMap(
        flutter::EncodableValue(static_cast<int64_t>(timeline.onion_previous_count))},
       {flutter::EncodableValue("onionNextCount"),
        flutter::EncodableValue(static_cast<int64_t>(timeline.onion_next_count))},
-      {flutter::EncodableValue("onionPreviousOpacity"),
-       flutter::EncodableValue(static_cast<double>(timeline.onion_previous_opacity))},
-      {flutter::EncodableValue("onionNextOpacity"),
-       flutter::EncodableValue(static_cast<double>(timeline.onion_next_opacity))},
+      {flutter::EncodableValue("onionColorMode"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.onion_color_mode))},
+      {flutter::EncodableValue("onionOpacityLevelsEnabled"),
+       flutter::EncodableValue(timeline.onion_opacity_levels_enabled != 0u)},
+      {flutter::EncodableValue("onionOpacityStart"),
+       flutter::EncodableValue(static_cast<double>(timeline.onion_opacity_start))},
+      {flutter::EncodableValue("onionOpacityStep"),
+       flutter::EncodableValue(static_cast<double>(timeline.onion_opacity_step))},
       {flutter::EncodableValue("onionPreviousTintRgba"),
        flutter::EncodableValue(previous_tint)},
       {flutter::EncodableValue("onionNextTintRgba"),

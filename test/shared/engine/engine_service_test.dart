@@ -845,8 +845,10 @@ void main() {
               'onionEnabled': true,
               'onionPreviousCount': 2,
               'onionNextCount': 1,
-              'onionPreviousOpacity': 0.4,
-              'onionNextOpacity': 0.5,
+              'onionColorMode': EngineOnionSkinColorMode.halfColor.value,
+              'onionOpacityLevelsEnabled': true,
+              'onionOpacityStart': 0.4,
+              'onionOpacityStep': 0.1,
               'onionPreviousTintRgba': <double>[1, 0, 0, 1],
               'onionNextTintRgba': <double>[0, 0, 1, 1],
               'onionSampling': EngineOnionSkinSampling.byDistinctDrawing.value,
@@ -980,8 +982,10 @@ void main() {
       enabled: true,
       previousCount: 2,
       nextCount: 1,
-      previousOpacity: 0.4,
-      nextOpacity: 0.5,
+      colorMode: EngineOnionSkinColorMode.halfColor,
+      opacityLevelsEnabled: true,
+      opacityStart: 0.4,
+      opacityStep: 0.1,
       previousTintRgba: const <double>[1, 0, 0, 1],
       nextTintRgba: const <double>[0, 0, 1, 1],
       sampling: EngineOnionSkinSampling.byDistinctDrawing,
@@ -1112,8 +1116,13 @@ void main() {
     expect(payloads['setOnionSkinSettings']?['enabled'], isTrue);
     expect(payloads['setOnionSkinSettings']?['previousCount'], 2);
     expect(payloads['setOnionSkinSettings']?['nextCount'], 1);
-    expect(payloads['setOnionSkinSettings']?['previousOpacity'], 0.4);
-    expect(payloads['setOnionSkinSettings']?['nextOpacity'], 0.5);
+    expect(
+      payloads['setOnionSkinSettings']?['colorMode'],
+      EngineOnionSkinColorMode.halfColor.value,
+    );
+    expect(payloads['setOnionSkinSettings']?['opacityLevelsEnabled'], isTrue);
+    expect(payloads['setOnionSkinSettings']?['opacityStart'], 0.4);
+    expect(payloads['setOnionSkinSettings']?['opacityStep'], 0.1);
     expect(payloads['setOnionSkinSettings']?['previousTintRgba'], <double>[
       1,
       0,

@@ -180,6 +180,56 @@ class TimelineModeButton extends StatelessWidget {
   }
 }
 
+class TimelineIconTinyButton extends StatelessWidget {
+  const TimelineIconTinyButton({
+    required this.tooltip,
+    required this.icon,
+    required this.enabled,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final bool enabled;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final background = selected
+        ? Color.lerp(colors.editorControlSurfaceRaised, colors.primary, 0.5)!
+        : colors.editorControlSurfaceRaised;
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: AppTooltip(
+        message: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? onTap : null,
+          child: Container(
+            width: 22,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: enabled
+                  ? background
+                  : colors.editorControlSurface.withValues(alpha: 0.45),
+              border: Border.all(
+                color: selected ? colors.primary : colors.editorControlBorder,
+              ),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            ),
+            child: Icon(icon, size: 13, color: colors.foreground),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class TimelineTinyButton extends StatelessWidget {
   const TimelineTinyButton({
     required this.label,

@@ -149,6 +149,12 @@ typedef enum {
     ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING = 1,
 } EngineOnionSkinSampling;
 
+typedef enum {
+    ENGINE_ONION_SKIN_COLOR = 0,
+    ENGINE_ONION_SKIN_HALF_COLOR = 1,
+    ENGINE_ONION_SKIN_MONOCHROME = 2,
+} EngineOnionSkinColorMode;
+
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
@@ -336,8 +342,10 @@ typedef struct {
     uint32_t enabled;
     uint32_t previous_count;
     uint32_t next_count;
-    float previous_opacity;
-    float next_opacity;
+    uint32_t color_mode;
+    uint32_t opacity_levels_enabled;
+    float opacity_start;
+    float opacity_step;
     float previous_tint_rgba[4];
     float next_tint_rgba[4];
     uint32_t sampling;
@@ -354,15 +362,17 @@ static inline EngineOnionSkinSettingsParams engine_onion_skin_settings_defaults_
     params.enabled = 0u;
     params.previous_count = 1u;
     params.next_count = 1u;
-    params.previous_opacity = 0.35f;
-    params.next_opacity = 0.35f;
-    params.previous_tint_rgba[0] = 1.0f;
-    params.previous_tint_rgba[1] = 0.3f;
-    params.previous_tint_rgba[2] = 0.3f;
+    params.color_mode = (uint32_t)ENGINE_ONION_SKIN_MONOCHROME;
+    params.opacity_levels_enabled = 1u;
+    params.opacity_start = 0.5f;
+    params.opacity_step = 0.1f;
+    params.previous_tint_rgba[0] = 0.05f;
+    params.previous_tint_rgba[1] = 0.1f;
+    params.previous_tint_rgba[2] = 1.0f;
     params.previous_tint_rgba[3] = 1.0f;
-    params.next_tint_rgba[0] = 0.3f;
-    params.next_tint_rgba[1] = 0.5f;
-    params.next_tint_rgba[2] = 1.0f;
+    params.next_tint_rgba[0] = 0.0f;
+    params.next_tint_rgba[1] = 1.0f;
+    params.next_tint_rgba[2] = 0.0f;
     params.next_tint_rgba[3] = 1.0f;
     params.sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
     params.reserved0 = 0u;
@@ -386,8 +396,10 @@ typedef struct {
     uint32_t onion_previous_count;
     uint32_t onion_next_count;
     uint32_t onion_sampling;
-    float onion_previous_opacity;
-    float onion_next_opacity;
+    uint32_t onion_color_mode;
+    uint32_t onion_opacity_levels_enabled;
+    float onion_opacity_start;
+    float onion_opacity_step;
     float onion_previous_tint_rgba[4];
     float onion_next_tint_rgba[4];
     uint32_t reserved0;
@@ -410,15 +422,17 @@ static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(
     timeline.onion_previous_count = 1u;
     timeline.onion_next_count = 1u;
     timeline.onion_sampling = (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING;
-    timeline.onion_previous_opacity = 0.35f;
-    timeline.onion_next_opacity = 0.35f;
-    timeline.onion_previous_tint_rgba[0] = 1.0f;
-    timeline.onion_previous_tint_rgba[1] = 0.3f;
-    timeline.onion_previous_tint_rgba[2] = 0.3f;
+    timeline.onion_color_mode = (uint32_t)ENGINE_ONION_SKIN_MONOCHROME;
+    timeline.onion_opacity_levels_enabled = 1u;
+    timeline.onion_opacity_start = 0.5f;
+    timeline.onion_opacity_step = 0.1f;
+    timeline.onion_previous_tint_rgba[0] = 0.05f;
+    timeline.onion_previous_tint_rgba[1] = 0.1f;
+    timeline.onion_previous_tint_rgba[2] = 1.0f;
     timeline.onion_previous_tint_rgba[3] = 1.0f;
-    timeline.onion_next_tint_rgba[0] = 0.3f;
-    timeline.onion_next_tint_rgba[1] = 0.5f;
-    timeline.onion_next_tint_rgba[2] = 1.0f;
+    timeline.onion_next_tint_rgba[0] = 0.0f;
+    timeline.onion_next_tint_rgba[1] = 1.0f;
+    timeline.onion_next_tint_rgba[2] = 0.0f;
     timeline.onion_next_tint_rgba[3] = 1.0f;
     timeline.reserved0 = 0u;
     timeline.reserved1 = 0u;

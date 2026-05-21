@@ -24,6 +24,8 @@ class TimelinePanelState {
   final int inlineRenameRequestId;
   final bool precomposeDialogOpen;
   final int precomposeDialogRequestId;
+  final bool onionSettingsOpen;
+  final int onionSettingsRequestId;
   final bool playbackActive;
   final bool loading;
   final String? errorMessage;
@@ -45,6 +47,8 @@ class TimelinePanelState {
     required this.inlineRenameRequestId,
     required this.precomposeDialogOpen,
     required this.precomposeDialogRequestId,
+    required this.onionSettingsOpen,
+    required this.onionSettingsRequestId,
     required this.playbackActive,
     required this.loading,
     required this.errorMessage,
@@ -67,6 +71,8 @@ class TimelinePanelState {
     inlineRenameRequestId: 0,
     precomposeDialogOpen: false,
     precomposeDialogRequestId: 0,
+    onionSettingsOpen: false,
+    onionSettingsRequestId: 0,
     playbackActive: false,
     loading: false,
     errorMessage: null,
@@ -89,6 +95,8 @@ class TimelinePanelState {
     int? inlineRenameRequestId,
     bool? precomposeDialogOpen,
     int? precomposeDialogRequestId,
+    bool? onionSettingsOpen,
+    int? onionSettingsRequestId,
     bool? playbackActive,
     bool? loading,
     String? Function()? errorMessage,
@@ -116,6 +124,9 @@ class TimelinePanelState {
       precomposeDialogOpen: precomposeDialogOpen ?? this.precomposeDialogOpen,
       precomposeDialogRequestId:
           precomposeDialogRequestId ?? this.precomposeDialogRequestId,
+      onionSettingsOpen: onionSettingsOpen ?? this.onionSettingsOpen,
+      onionSettingsRequestId:
+          onionSettingsRequestId ?? this.onionSettingsRequestId,
       playbackActive: playbackActive ?? this.playbackActive,
       loading: loading ?? this.loading,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,

@@ -817,7 +817,7 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     EngineOnionSkinSettingsParams invalid =
         engine_onion_skin_settings_defaults_v1();
     invalid.composition_id = 1u;
-    invalid.sampling = 99u;
+    invalid.color_mode = 99u;
     EXPECT_EQ(
         engine_set_onion_skin_settings(m_handle, &invalid),
         ENGINE_STATUS_INVALID_ARGUMENT);
@@ -828,8 +828,10 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     params.enabled = 1u;
     params.previous_count = 2u;
     params.next_count = 3u;
-    params.previous_opacity = 0.25f;
-    params.next_opacity = 0.5f;
+    params.color_mode = ENGINE_ONION_SKIN_HALF_COLOR;
+    params.opacity_levels_enabled = 1u;
+    params.opacity_start = 0.25f;
+    params.opacity_step = 0.05f;
     params.previous_tint_rgba[0] = 0.8f;
     params.previous_tint_rgba[1] = 0.1f;
     params.previous_tint_rgba[2] = 0.2f;
@@ -857,8 +859,12 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     EXPECT_TRUE(composition->onion_skin.enabled);
     EXPECT_EQ(composition->onion_skin.previous_count, 2u);
     EXPECT_EQ(composition->onion_skin.next_count, 3u);
-    EXPECT_FLOAT_EQ(composition->onion_skin.previous_opacity, 0.25f);
-    EXPECT_FLOAT_EQ(composition->onion_skin.next_opacity, 0.5f);
+    EXPECT_EQ(
+        composition->onion_skin.color_mode,
+        AnimationAPP::OnionSkinColorMode::HalfColor);
+    EXPECT_TRUE(composition->onion_skin.opacity_levels_enabled);
+    EXPECT_FLOAT_EQ(composition->onion_skin.opacity_start, 0.25f);
+    EXPECT_FLOAT_EQ(composition->onion_skin.opacity_step, 0.05f);
     EXPECT_FLOAT_EQ(composition->onion_skin.previous_tint_rgba[0], 0.8f);
     EXPECT_FLOAT_EQ(composition->onion_skin.next_tint_rgba[2], 1.0f);
     EXPECT_EQ(

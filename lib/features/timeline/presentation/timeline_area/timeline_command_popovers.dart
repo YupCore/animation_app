@@ -11,7 +11,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
 const Object _timelineExposurePopoverRegion = Object();
-const Object _timelineOnionPopoverRegion = Object();
 const Object _timelineRangePopoverRegion = Object();
 
 class TimelineLayerRangePopoverButton extends StatelessWidget {
@@ -263,33 +262,18 @@ class TimelineOnionSkinHeaderControls extends ConsumerWidget {
       children: [
         TimelineModeButton(
           key: const ValueKey('timeline-onion-toggle'),
-          label: 'On',
+          label: onionSkin.enabled ? 'On' : 'Off',
           selected: onionSkin.enabled,
           enabled: true,
           onTap: () => controller.setOnionSkinEnabled(!onionSkin.enabled),
         ),
-        TimelineTinyButton(
-          key: const ValueKey('timeline-onion-popover'),
-          label: 'P${onionSkin.previousCount} N${onionSkin.nextCount}',
+        TimelineIconTinyButton(
+          key: const ValueKey('timeline-onion-settings'),
+          tooltip: 'Onion skin settings',
+          icon: Icons.settings_rounded,
           enabled: true,
-          selected: false,
-          onTap: () {
-            unawaited(
-              showPopover<void>(
-                context: context,
-                alignment: Alignment.topRight,
-                anchorAlignment: Alignment.bottomRight,
-                widthConstraint: PopoverConstraint.intrinsic,
-                heightConstraint: PopoverConstraint.flexible,
-                modal: false,
-                regionGroupId: _timelineOnionPopoverRegion,
-                builder: (_) => TimelinePopoverPanel(
-                  title: 'Onion Skin',
-                  child: const _OnionSkinControls(),
-                ),
-              ).future,
-            );
-          },
+          selected: onionSkin.enabled,
+          onTap: controller.openOnionSkinSettingsWindow,
         ),
       ],
     );
@@ -590,60 +574,5 @@ class _LayerRangeFieldState extends State<_LayerRangeField> {
     _committing = true;
     await widget.onCommit(parsed);
     _committing = false;
-  }
-}
-
-class _OnionSkinControls extends ConsumerWidget {
-  const _OnionSkinControls();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final onionSkin = ref.watch(
-      timelinePanelControllerProvider.select((state) => state.onionSkin),
-    );
-    final controller = ref.read(timelinePanelControllerProvider.notifier);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TimelineModeButton(
-          key: const ValueKey('timeline-onion-toggle'),
-          label: 'Onion',
-          selected: onionSkin.enabled,
-          enabled: true,
-          onTap: () => controller.setOnionSkinEnabled(!onionSkin.enabled),
-        ),
-        TimelineModeButton(
-          key: const ValueKey('timeline-onion-prev-count'),
-          label: 'P${onionSkin.previousCount}',
-          selected: false,
-          enabled: true,
-          onTap: () => controller.setOnionSkinPreviousCount(
-            (onionSkin.previousCount + 1) % 5,
-          ),
-        ),
-        TimelineModeButton(
-          key: const ValueKey('timeline-onion-next-count'),
-          label: 'N${onionSkin.nextCount}',
-          selected: false,
-          enabled: true,
-          onTap: () =>
-              controller.setOnionSkinNextCount((onionSkin.nextCount + 1) % 5),
-        ),
-        TimelineModeButton(
-          key: const ValueKey('timeline-onion-sampling'),
-          label: onionSkin.sampling == EngineOnionSkinSampling.byDistinctDrawing
-              ? 'Distinct'
-              : 'Frames',
-          selected:
-              onionSkin.sampling == EngineOnionSkinSampling.byDistinctDrawing,
-          enabled: true,
-          onTap: () => controller.setOnionSkinSampling(
-            onionSkin.sampling == EngineOnionSkinSampling.byDistinctDrawing
-                ? EngineOnionSkinSampling.byTimelineFrame
-                : EngineOnionSkinSampling.byDistinctDrawing,
-          ),
-        ),
-      ],
-    );
   }
 }

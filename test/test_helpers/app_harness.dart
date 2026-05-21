@@ -248,8 +248,10 @@ class EngineOnionSkinSettingsCall {
     required this.enabled,
     required this.previousCount,
     required this.nextCount,
-    required this.previousOpacity,
-    required this.nextOpacity,
+    required this.colorMode,
+    required this.opacityLevelsEnabled,
+    required this.opacityStart,
+    required this.opacityStep,
     required this.previousTintRgba,
     required this.nextTintRgba,
     required this.sampling,
@@ -259,8 +261,10 @@ class EngineOnionSkinSettingsCall {
   final bool enabled;
   final int previousCount;
   final int nextCount;
-  final double previousOpacity;
-  final double nextOpacity;
+  final EngineOnionSkinColorMode colorMode;
+  final bool opacityLevelsEnabled;
+  final double opacityStart;
+  final double opacityStep;
   final List<double> previousTintRgba;
   final List<double> nextTintRgba;
   final EngineOnionSkinSampling sampling;
@@ -851,8 +855,10 @@ class _HarnessEngineService extends EngineService {
     required bool enabled,
     required int previousCount,
     required int nextCount,
-    required double previousOpacity,
-    required double nextOpacity,
+    required EngineOnionSkinColorMode colorMode,
+    required bool opacityLevelsEnabled,
+    required double opacityStart,
+    required double opacityStep,
     required List<double> previousTintRgba,
     required List<double> nextTintRgba,
     required EngineOnionSkinSampling sampling,
@@ -863,8 +869,10 @@ class _HarnessEngineService extends EngineService {
         enabled: enabled,
         previousCount: previousCount,
         nextCount: nextCount,
-        previousOpacity: previousOpacity,
-        nextOpacity: nextOpacity,
+        colorMode: colorMode,
+        opacityLevelsEnabled: opacityLevelsEnabled,
+        opacityStart: opacityStart,
+        opacityStep: opacityStep,
         previousTintRgba: previousTintRgba,
         nextTintRgba: nextTintRgba,
         sampling: sampling,
@@ -874,8 +882,10 @@ class _HarnessEngineService extends EngineService {
       enabled: enabled,
       previousCount: previousCount,
       nextCount: nextCount,
-      previousOpacity: previousOpacity,
-      nextOpacity: nextOpacity,
+      colorMode: colorMode,
+      opacityLevelsEnabled: opacityLevelsEnabled,
+      opacityStart: opacityStart,
+      opacityStep: opacityStep,
       previousTintRgba: previousTintRgba,
       nextTintRgba: nextTintRgba,
       sampling: sampling,

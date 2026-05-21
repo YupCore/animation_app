@@ -533,6 +533,21 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = state.copyWith(precomposeDialogOpen: false);
   }
 
+  void openOnionSkinSettingsWindow() {
+    state = state.copyWith(
+      onionSettingsOpen: true,
+      onionSettingsRequestId: state.onionSettingsRequestId + 1,
+      errorMessage: () => null,
+    );
+  }
+
+  void closeOnionSkinSettingsWindow() {
+    if (!state.onionSettingsOpen) {
+      return;
+    }
+    state = state.copyWith(onionSettingsOpen: false);
+  }
+
   Future<bool> precomposeSelectedLayers({
     required String name,
     bool openComposition = false,
@@ -902,6 +917,23 @@ class TimelinePanelController extends _$TimelinePanelController {
     return _setOnionSkinSettings(sampling: sampling);
   }
 
+  Future<void> applyOnionSkinSettings(
+    EngineOnionSkinSettingsSnapshot settings,
+  ) {
+    return _setOnionSkinSettings(
+      enabled: settings.enabled,
+      previousCount: settings.previousCount,
+      nextCount: settings.nextCount,
+      colorMode: settings.colorMode,
+      opacityLevelsEnabled: settings.opacityLevelsEnabled,
+      opacityStart: settings.opacityStart,
+      opacityStep: settings.opacityStep,
+      previousTintRgba: settings.previousTintRgba,
+      nextTintRgba: settings.nextTintRgba,
+      sampling: settings.sampling,
+    );
+  }
+
   Future<void> toggleLayerVisibility(EngineLayerSnapshot layer) async {
     final compositionId = _activeCompositionIdForLayer(layer);
     if (compositionId == null) {
@@ -1019,6 +1051,8 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.inlineRenameRequestId == 0 &&
         !state.precomposeDialogOpen &&
         state.precomposeDialogRequestId == 0 &&
+        !state.onionSettingsOpen &&
+        state.onionSettingsRequestId == 0 &&
         !state.playbackActive &&
         !state.loading &&
         state.errorMessage == null) {
@@ -1237,6 +1271,12 @@ class TimelinePanelController extends _$TimelinePanelController {
     bool? enabled,
     int? previousCount,
     int? nextCount,
+    EngineOnionSkinColorMode? colorMode,
+    bool? opacityLevelsEnabled,
+    double? opacityStart,
+    double? opacityStep,
+    List<double>? previousTintRgba,
+    List<double>? nextTintRgba,
     EngineOnionSkinSampling? sampling,
   }) async {
     final compositionId = state.activeCompositionId;
@@ -1249,6 +1289,23 @@ class TimelinePanelController extends _$TimelinePanelController {
         .clamp(0, 8)
         .toInt();
     final nextNextCount = (nextCount ?? current.nextCount).clamp(0, 8).toInt();
+    final nextColorMode = colorMode ?? current.colorMode;
+    final nextOpacityLevelsEnabled =
+        opacityLevelsEnabled ?? current.opacityLevelsEnabled;
+    final nextOpacityStart = (opacityStart ?? current.opacityStart)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final nextOpacityStep = (opacityStep ?? current.opacityStep)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final nextPreviousTintRgba = _normalizedRgba(
+      previousTintRgba ?? current.previousTintRgba,
+      fallback: current.previousTintRgba,
+    );
+    final nextNextTintRgba = _normalizedRgba(
+      nextTintRgba ?? current.nextTintRgba,
+      fallback: current.nextTintRgba,
+    );
     final nextSampling = sampling ?? current.sampling;
     try {
       await ref
@@ -1258,10 +1315,12 @@ class TimelinePanelController extends _$TimelinePanelController {
             enabled: nextEnabled,
             previousCount: nextPreviousCount,
             nextCount: nextNextCount,
-            previousOpacity: current.previousOpacity,
-            nextOpacity: current.nextOpacity,
-            previousTintRgba: current.previousTintRgba,
-            nextTintRgba: current.nextTintRgba,
+            colorMode: nextColorMode,
+            opacityLevelsEnabled: nextOpacityLevelsEnabled,
+            opacityStart: nextOpacityStart,
+            opacityStep: nextOpacityStep,
+            previousTintRgba: nextPreviousTintRgba,
+            nextTintRgba: nextNextTintRgba,
             sampling: nextSampling,
           );
     } catch (error) {
@@ -1276,10 +1335,12 @@ class TimelinePanelController extends _$TimelinePanelController {
         enabled: nextEnabled,
         previousCount: nextPreviousCount,
         nextCount: nextNextCount,
-        previousOpacity: current.previousOpacity,
-        nextOpacity: current.nextOpacity,
-        previousTintRgba: current.previousTintRgba,
-        nextTintRgba: current.nextTintRgba,
+        colorMode: nextColorMode,
+        opacityLevelsEnabled: nextOpacityLevelsEnabled,
+        opacityStart: nextOpacityStart,
+        opacityStep: nextOpacityStep,
+        previousTintRgba: nextPreviousTintRgba,
+        nextTintRgba: nextNextTintRgba,
         sampling: nextSampling,
       ),
       errorMessage: () => null,
@@ -1293,6 +1354,16 @@ class TimelinePanelController extends _$TimelinePanelController {
             'Timeline refresh failed after onion skin command: $error',
       );
     }
+  }
+
+  List<double> _normalizedRgba(
+    List<double> rgba, {
+    required List<double> fallback,
+  }) {
+    final source = rgba.length == 4 ? rgba : fallback;
+    return List<double>.unmodifiable(
+      source.map((value) => value.clamp(0.0, 1.0).toDouble()),
+    );
   }
 
   void _startPlaybackTimer() {

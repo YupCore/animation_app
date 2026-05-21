@@ -3762,8 +3762,8 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     composition->onion_skin.enabled = true;
     composition->onion_skin.previous_count = 2u; // frame -1 is missing and should be skipped
     composition->onion_skin.next_count = 2u;     // frame +2 is missing and should be skipped
-    composition->onion_skin.previous_opacity = 0.5f;
-    composition->onion_skin.next_opacity = 0.5f;
+    composition->onion_skin.opacity_levels_enabled = false;
+    composition->onion_skin.opacity_start = 0.5f;
     composition->onion_skin.previous_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
     composition->onion_skin.next_tint_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
 
@@ -3870,7 +3870,7 @@ TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
     composition->onion_skin.enabled = true;
     composition->onion_skin.previous_count = 1u;
     composition->onion_skin.next_count = 0u;
-    composition->onion_skin.previous_opacity = 1.0f;
+    composition->onion_skin.opacity_start = 1.0f;
     composition->onion_skin.previous_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
 
     inactive_layer->frame_range.start_frame = 0;
@@ -4080,7 +4080,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     composition->onion_skin.enabled = true;
     composition->onion_skin.previous_count = 1u;
     composition->onion_skin.next_count = 0u;
-    composition->onion_skin.previous_opacity = 1.0f;
+    composition->onion_skin.opacity_start = 1.0f;
     composition->onion_skin.previous_tint_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a) {

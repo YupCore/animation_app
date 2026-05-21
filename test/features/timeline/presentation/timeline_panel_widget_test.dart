@@ -772,27 +772,60 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const ValueKey('timeline-onion-toggle')),
     );
+    expect(find.text('Off'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('timeline-onion-toggle')));
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls, hasLength(1));
     expect(calls.single.compositionId, 1);
     expect(calls.single.enabled, isTrue);
-    expect(find.text('Onion'), findsWidgets);
+    expect(find.text('On'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-onion-popover')));
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.tap(find.byKey(const ValueKey('timeline-onion-sampling')));
+    await tester.tap(find.byKey(const ValueKey('timeline-onion-settings')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(
+      find.byKey(const ValueKey('timeline-onion-settings-dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('Onion skin settings'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-onion-previous-count')),
+      '3',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-onion-next-count')),
+      '2',
+    );
+    final select = tester.widget<shadcn.Select<EngineOnionSkinColorMode>>(
+      find.byKey(const ValueKey('timeline-onion-color-mode')),
+    );
+    select.onChanged?.call(EngineOnionSkinColorMode.color);
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-onion-opacity-enabled')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-onion-opacity-start')),
+      '60',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('timeline-onion-opacity-step')),
+      '20',
+    );
+    await tester.tap(find.byKey(const ValueKey('timeline-onion-submit')));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(calls.last.sampling, EngineOnionSkinSampling.byTimelineFrame);
+    expect(calls.last.previousCount, 3);
+    expect(calls.last.nextCount, 2);
+    expect(calls.last.colorMode, EngineOnionSkinColorMode.color);
+    expect(calls.last.opacityLevelsEnabled, isFalse);
+    expect(calls.last.opacityStart, 0.6);
+    expect(calls.last.opacityStep, 0.2);
     expect(
-      tester
-          .widget<TimelineModeButton>(
-            find.byKey(const ValueKey('timeline-onion-sampling')),
-          )
-          .selected,
-      isFalse,
+      find.byKey(const ValueKey('timeline-onion-settings-dialog')),
+      findsNothing,
     );
   });
 

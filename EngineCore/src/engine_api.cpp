@@ -25,7 +25,7 @@ static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settin
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 192, "Layer summary wire size drifted");
-static_assert(sizeof(EngineCompositionTimeline) == 112, "Composition timeline wire size drifted");
+static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
 static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
 static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
@@ -1424,8 +1424,10 @@ EngineStatus engine_set_onion_skin_settings(
     }
     if (params->composition_id == 0u ||
         params->enabled > 1u ||
-        params->sampling > (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING) {
-        SetLastError("engine_set_onion_skin_settings: invalid composition id, enabled, or sampling");
+        params->sampling > (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING ||
+        params->color_mode > (uint32_t)ENGINE_ONION_SKIN_MONOCHROME ||
+        params->opacity_levels_enabled > 1u) {
+        SetLastError("engine_set_onion_skin_settings: invalid composition id, enabled, sampling, color mode, or opacity flag");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
@@ -1433,8 +1435,9 @@ EngineStatus engine_set_onion_skin_settings(
     settings.enabled = params->enabled != 0u;
     settings.previous_count = params->previous_count;
     settings.next_count = params->next_count;
-    settings.previous_opacity = params->previous_opacity;
-    settings.next_opacity = params->next_opacity;
+    settings.opacity_levels_enabled = params->opacity_levels_enabled != 0u;
+    settings.opacity_start = params->opacity_start;
+    settings.opacity_step = params->opacity_step;
     settings.previous_tint_rgba = {
         params->previous_tint_rgba[0],
         params->previous_tint_rgba[1],
@@ -1449,6 +1452,12 @@ EngineStatus engine_set_onion_skin_settings(
         params->sampling == (uint32_t)ENGINE_ONION_SKIN_BY_TIMELINE_FRAME
             ? AnimationAPP::OnionSkinSampling::ByTimelineFrame
             : AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
+    settings.color_mode =
+        params->color_mode == (uint32_t)ENGINE_ONION_SKIN_COLOR
+            ? AnimationAPP::OnionSkinColorMode::Color
+            : params->color_mode == (uint32_t)ENGINE_ONION_SKIN_HALF_COLOR
+                ? AnimationAPP::OnionSkinColorMode::HalfColor
+                : AnimationAPP::OnionSkinColorMode::Monochrome;
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer->setOnionSkinSettings(params->composition_id, settings)) {

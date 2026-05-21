@@ -21,25 +21,35 @@ struct OnionSkinSettings {
   bool enabled = false;
   std::uint32_t previous_count = 1u;
   std::uint32_t next_count = 1u;
-  float previous_opacity = 0.35f;
-  float next_opacity = 0.35f;
-  std::array<float, 4> previous_tint_rgba = {1.0f, 0.3f, 0.3f, 1.0f};
-  std::array<float, 4> next_tint_rgba = {0.3f, 0.5f, 1.0f, 1.0f};
+  OnionSkinColorMode color_mode = OnionSkinColorMode::Monochrome;
+  bool opacity_levels_enabled = true;
+  float opacity_start = 0.5f;
+  float opacity_step = 0.1f;
+  std::array<float, 4> previous_tint_rgba = {0.05f, 0.1f, 1.0f, 1.0f};
+  std::array<float, 4> next_tint_rgba = {0.0f, 1.0f, 0.0f, 1.0f};
   OnionSkinSampling sampling = OnionSkinSampling::ByDistinctDrawing;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
     std::uint8_t sampling_value = static_cast<std::uint8_t>(self.sampling);
+    std::uint8_t color_mode_value =
+        static_cast<std::uint8_t>(self.color_mode);
+    std::uint8_t opacity_levels_enabled =
+        self.opacity_levels_enabled ? 1u : 0u;
     archive(self.enabled,
             self.previous_count,
             self.next_count,
-            self.previous_opacity,
-            self.next_opacity,
+            color_mode_value,
+            opacity_levels_enabled,
+            self.opacity_start,
+            self.opacity_step,
             self.previous_tint_rgba,
             self.next_tint_rgba,
             sampling_value);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.sampling = static_cast<OnionSkinSampling>(sampling_value);
+      self.color_mode = static_cast<OnionSkinColorMode>(color_mode_value);
+      self.opacity_levels_enabled = opacity_levels_enabled != 0u;
     }
   }
 };

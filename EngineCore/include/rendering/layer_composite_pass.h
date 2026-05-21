@@ -62,6 +62,20 @@ public:
         const glm::vec4& tint,
         const glm::vec4& destination_color,
         Framebuffer& target);
+    bool compositeOnionRasterLayerStraight(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& tint,
+        int tint_mode,
+        const Framebuffer& destination,
+        Framebuffer& target);
+    bool compositeOnionRasterLayerOverColor(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& tint,
+        int tint_mode,
+        const glm::vec4& destination_color,
+        Framebuffer& target);
 
 private:
     bool loadShader();
@@ -69,7 +83,7 @@ private:
         const LayerCompositeState& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
-        bool use_tint,
+        int tint_mode,
         bool use_destination,
         const Framebuffer* destination,
         const glm::vec4& destination_color,
@@ -83,7 +97,7 @@ private:
     GLint m_uOpacity = -1;
     GLint m_uUseDestination = -1;
     GLint m_uDestinationColor = -1;
-    GLint m_uUseTint = -1;
+    GLint m_uTintMode = -1;
     GLint m_uTint = -1;
     FullscreenTriangle m_fullscreen_triangle;
 };

@@ -153,6 +153,12 @@ enum class OnionSkinSampling : std::uint8_t {
   ByDistinctDrawing = 1u,
 };
 
+enum class OnionSkinColorMode : std::uint8_t {
+  Color = 0u,
+  HalfColor = 1u,
+  Monochrome = 2u,
+};
+
 struct RasterLayer {
   friend zpp::serializer::access;
 

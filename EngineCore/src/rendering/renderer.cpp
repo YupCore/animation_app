@@ -825,9 +825,13 @@ namespace AnimationAPP
         timeline.onion_next_count = composition->onion_skin.next_count;
         timeline.onion_sampling =
             static_cast<std::uint32_t>(composition->onion_skin.sampling);
-        timeline.onion_previous_opacity =
-            composition->onion_skin.previous_opacity;
-        timeline.onion_next_opacity = composition->onion_skin.next_opacity;
+        timeline.onion_color_mode =
+            static_cast<std::uint32_t>(composition->onion_skin.color_mode);
+        timeline.onion_opacity_levels_enabled =
+            composition->onion_skin.opacity_levels_enabled ? 1u : 0u;
+        timeline.onion_opacity_start =
+            composition->onion_skin.opacity_start;
+        timeline.onion_opacity_step = composition->onion_skin.opacity_step;
         for (std::size_t index = 0u; index < 4u; ++index) {
             timeline.onion_previous_tint_rgba[index] =
                 composition->onion_skin.previous_tint_rgba[index];
@@ -1754,10 +1758,10 @@ namespace AnimationAPP
         }
 
         OnionSkinSettings normalized = settings;
-        normalized.previous_opacity =
-            std::clamp(normalized.previous_opacity, 0.0f, 1.0f);
-        normalized.next_opacity =
-            std::clamp(normalized.next_opacity, 0.0f, 1.0f);
+        normalized.opacity_start =
+            std::clamp(normalized.opacity_start, 0.0f, 1.0f);
+        normalized.opacity_step =
+            std::clamp(normalized.opacity_step, 0.0f, 1.0f);
         for (float& value : normalized.previous_tint_rgba) {
             value = std::clamp(value, 0.0f, 1.0f);
         }
@@ -1766,6 +1770,11 @@ namespace AnimationAPP
         }
         if (normalized.sampling != OnionSkinSampling::ByTimelineFrame &&
             normalized.sampling != OnionSkinSampling::ByDistinctDrawing) {
+            return false;
+        }
+        if (normalized.color_mode != OnionSkinColorMode::Color &&
+            normalized.color_mode != OnionSkinColorMode::HalfColor &&
+            normalized.color_mode != OnionSkinColorMode::Monochrome) {
             return false;
         }
 
