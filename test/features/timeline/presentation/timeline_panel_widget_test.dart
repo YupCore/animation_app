@@ -345,9 +345,11 @@ void main() {
     final scrollThumb = find.byKey(
       const ValueKey('timeline-horizontal-scrollbar-thumb'),
     );
+    final navigator = find.byKey(const ValueKey('timeline-zoom-navigator'));
     expect(find.byType(TimelinePanel), findsOneWidget);
     expect(leftHandle, findsOneWidget);
     expect(rightHandle, findsOneWidget);
+    expect(navigator, findsOneWidget);
 
     final leftBefore = tester.getCenter(leftHandle).dx;
     final rightBefore = tester.getCenter(rightHandle).dx;
@@ -372,6 +374,15 @@ void main() {
 
     expect(tester.getCenter(leftHandle).dx, closeTo(leftBefore, 1));
     expect(tester.getCenter(rightHandle).dx, lessThan(rightBefore));
+    final navigatorRect = tester.getRect(navigator);
+    expect(
+      tester.getCenter(leftHandle).dx,
+      greaterThanOrEqualTo(navigatorRect.left),
+    );
+    expect(
+      tester.getCenter(rightHandle).dx,
+      lessThanOrEqualTo(navigatorRect.right),
+    );
 
     final scrollThumbLeft = tester.getTopLeft(scrollThumb).dx;
     await tester.pump(const Duration(seconds: 2));

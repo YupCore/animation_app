@@ -3,6 +3,7 @@ import 'package:animation_app/features/timeline/presentation/timeline_area/timel
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_scroller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
@@ -10,11 +11,13 @@ class TimelineArea extends StatelessWidget {
   const TimelineArea({
     required this.verticalScrollController,
     required this.horizontalScrollController,
+    this.onPointerSignal,
     super.key,
   });
 
   final widgets.ScrollController verticalScrollController;
   final widgets.ScrollController horizontalScrollController;
+  final void Function(PointerSignalEvent event)? onPointerSignal;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +39,7 @@ class TimelineArea extends StatelessWidget {
               child: TimelineScroller(
                 verticalScrollController: verticalScrollController,
                 horizontalScrollController: horizontalScrollController,
+                onPointerSignal: onPointerSignal,
               ),
             ),
           ],
