@@ -677,6 +677,20 @@ typedef enum {
     ENGINE_COMMAND_BRUSH_PRESET_LIST = 2,
     ENGINE_COMMAND_BRUSH_PRESET_LOAD = 3,
     ENGINE_COMMAND_DEFAULTS_GET = 4,
+    ENGINE_COMMAND_CREATE_BLANK_FRAME = 5,
+    ENGINE_COMMAND_DUPLICATE_DRAWING = 6,
+    ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING = 7,
+    ENGINE_COMMAND_INSERT_HOLD_FRAME = 8,
+    ENGINE_COMMAND_CLEAR_EXPOSURE = 9,
+    ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS = 10,
+    ENGINE_COMMAND_SET_PAINT_LAYER_EXPOSURE_OPTIONS = 11,
+    ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE = 12,
+    ENGINE_COMMAND_RENAME_LAYER = 13,
+    ENGINE_COMMAND_SET_LAYER_LABEL_SLOT = 14,
+    ENGINE_COMMAND_SET_LAYER_VISIBLE = 15,
+    ENGINE_COMMAND_SET_LAYER_FRAME_RANGE = 16,
+    ENGINE_COMMAND_DELETE_LAYER = 17,
+    ENGINE_COMMAND_MOVE_LAYER = 18,
 } EngineCommandType;
 
 typedef struct {
@@ -717,22 +731,8 @@ EngineStatus engine_precompose_layers(void* handle, uint32_t composition_id, con
 EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);
-EngineStatus engine_create_blank_frame(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
-EngineStatus engine_duplicate_drawing(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
-EngineStatus engine_duplicate_linked_drawing(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
-EngineStatus engine_insert_hold_frame(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
-EngineStatus engine_clear_exposure(void* handle, uint32_t composition_id, uint32_t layer_id, int64_t frame_index);
-EngineStatus engine_set_onion_skin_settings(void* handle, const EngineOnionSkinSettingsParams* params);
-EngineStatus engine_set_paint_layer_exposure_options(void* handle, const EnginePaintLayerExposureOptionsParams* params);
-EngineStatus engine_set_raster_exposure_frame_range(void* handle, const EngineExposureFrameRangeParams* params);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity);
-EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
-EngineStatus engine_set_layer_label_slot(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t label_slot);
-EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);
-EngineStatus engine_set_layer_frame_range(void* handle, const EngineLayerFrameRangeParams* params);
-EngineStatus engine_delete_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
-EngineStatus engine_move_layer(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t before_layer_id);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 

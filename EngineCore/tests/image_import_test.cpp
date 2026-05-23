@@ -149,6 +149,7 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     ASSERT_TRUE(renderer.createRasterLayer(
         1u,
         AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
         &raster_layer_id));
     ASSERT_NE(raster_layer_id, 0u);
 
@@ -224,6 +225,7 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     ASSERT_TRUE(renderer.createRasterLayer(
         1u,
         AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
         &raster_layer_id));
     ASSERT_NE(raster_layer_id, 0u);
 

@@ -5440,6 +5440,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     ASSERT_TRUE(renderer.createRasterLayer(
         1u,
         AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
         &raster_layer_id));
     ASSERT_NE(raster_layer_id, 0u);
 
@@ -5591,6 +5592,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     ASSERT_TRUE(renderer.createRasterLayer(
         1u,
         AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
         &raster_layer_id));
     ASSERT_NE(raster_layer_id, 0u);
 

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'binary/binary_reader.dart';
+import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
 import 'engine_input.dart';
@@ -22,7 +23,21 @@ enum EngineCommandType {
   brushSettingsSet(1),
   brushPresetList(2),
   brushPresetLoad(3),
-  engineDefaultsGet(4);
+  engineDefaultsGet(4),
+  createBlankFrame(5),
+  duplicateDrawing(6),
+  duplicateLinkedDrawing(7),
+  insertHoldFrame(8),
+  clearExposure(9),
+  setOnionSkinSettings(10),
+  setPaintLayerExposureOptions(11),
+  setRasterExposureFrameRange(12),
+  renameLayer(13),
+  setLayerLabelSlot(14),
+  setLayerVisible(15),
+  setLayerFrameRange(16),
+  deleteLayer(17),
+  moveLayer(18);
 
   const EngineCommandType(this.value);
   final int value;
@@ -33,8 +48,14 @@ class EngineResponse {
   final int statusCode;
   final Uint8List? payload;
   final EngineCommandFailure? failure;
+  final String? errorMessage;
 
-  const EngineResponse({required this.statusCode, this.payload, this.failure});
+  const EngineResponse({
+    required this.statusCode,
+    this.payload,
+    this.failure,
+    this.errorMessage,
+  });
 
   bool get isSuccess => statusCode == 0 && failure == null;
 }
@@ -112,6 +133,7 @@ class EngineService extends _$EngineService {
   static const _lifecycle = MethodChannel('engine/lifecycle');
   static const _input = MethodChannel('engine/input');
   static const _engineStatusOk = 0;
+  static const _commandPayloadVersion = 1;
 
   @override
   EngineState build() => const EngineState.initial();
@@ -450,7 +472,7 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int frameIndex,
   }) => _invokeFrameCommand(
-    'createBlankFrame',
+    EngineCommandType.createBlankFrame,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -461,7 +483,7 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int frameIndex,
   }) => _invokeFrameCommand(
-    'duplicateDrawing',
+    EngineCommandType.duplicateDrawing,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -472,7 +494,7 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int frameIndex,
   }) => _invokeFrameCommand(
-    'duplicateLinkedDrawing',
+    EngineCommandType.duplicateLinkedDrawing,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -483,7 +505,7 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int frameIndex,
   }) => _invokeFrameCommand(
-    'insertHoldFrame',
+    EngineCommandType.insertHoldFrame,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -494,7 +516,7 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int frameIndex,
   }) => _invokeFrameCommand(
-    'clearExposure',
+    EngineCommandType.clearExposure,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -521,19 +543,28 @@ class EngineService extends _$EngineService {
         'must contain exactly 4 components',
       );
     }
-    await _invokeLifecycleStatus('setOnionSkinSettings', {
-      'compositionId': compositionId,
-      'enabled': enabled,
-      'previousCount': previousCount,
-      'nextCount': nextCount,
-      'colorMode': colorMode.value,
-      'opacityLevelsEnabled': opacityLevelsEnabled,
-      'opacityStart': opacityStart,
-      'opacityStep': opacityStep,
-      'previousTintRgba': previousTintRgba,
-      'nextTintRgba': nextTintRgba,
-      'sampling': sampling.value,
-    });
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(compositionId)
+      ..writeU32(enabled ? 1 : 0)
+      ..writeU32(previousCount)
+      ..writeU32(nextCount)
+      ..writeU32(colorMode.value)
+      ..writeU32(opacityLevelsEnabled ? 1 : 0)
+      ..writeF32(opacityStart)
+      ..writeF32(opacityStep);
+    for (final value in previousTintRgba) {
+      writer.writeF32(value);
+    }
+    for (final value in nextTintRgba) {
+      writer.writeF32(value);
+    }
+    writer.writeU32(sampling.value);
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setOnionSkinSettings,
+      operation: 'setOnionSkinSettings',
+      payload: writer.toBytes(),
+    );
   }
 
   Future<void> setPaintLayerExposureOptions({
@@ -552,14 +583,20 @@ class EngineService extends _$EngineService {
         'must be > 0',
       );
     }
-    await _invokeLifecycleStatus('setPaintLayerExposureOptions', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'creationMode': creationMode.value,
-      'fixedExposureLength': fixedExposureLength,
-      'preBehavior': preBehavior.value,
-      'postBehavior': postBehavior.value,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setPaintLayerExposureOptions,
+      operation: 'setPaintLayerExposureOptions',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(creationMode.value)
+                ..writeU32(fixedExposureLength)
+                ..writeU32(preBehavior.value)
+                ..writeU32(postBehavior.value))
+              .toBytes(),
+    );
   }
 
   Future<void> setRasterExposureFrameRange({
@@ -584,27 +621,39 @@ class EngineService extends _$EngineService {
         'must be greater than startFrame',
       );
     }
-    await _invokeLifecycleStatus('setRasterExposureFrameRange', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'originalStartFrame': originalStartFrame,
-      'startFrame': startFrame,
-      'endFrameExclusive': endFrameExclusive,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setRasterExposureFrameRange,
+      operation: 'setRasterExposureFrameRange',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeI64(originalStartFrame)
+                ..writeI64(startFrame)
+                ..writeI64(endFrameExclusive))
+              .toBytes(),
+    );
   }
 
   Future<void> _invokeFrameCommand(
-    String operation, {
+    EngineCommandType type, {
     required int compositionId,
     required int layerId,
     required int frameIndex,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus(operation, {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'frameIndex': frameIndex,
-    });
+    await _invokeEngineStatusCommand(
+      type,
+      operation: type.name,
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeI64(frameIndex))
+              .toBytes(),
+    );
   }
 
   Future<EngineCompositionLayerList> getCompositionLayers(
@@ -633,11 +682,17 @@ class EngineService extends _$EngineService {
     required String name,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('renameLayer', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'name': name,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.renameLayer,
+      operation: 'renameLayer',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeStringUtf8(name))
+              .toBytes(),
+    );
   }
 
   Future<void> setLayerVisible({
@@ -646,11 +701,17 @@ class EngineService extends _$EngineService {
     required bool visible,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('setLayerVisible', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'visible': visible,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setLayerVisible,
+      operation: 'setLayerVisible',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(visible ? 1 : 0))
+              .toBytes(),
+    );
   }
 
   Future<void> setLayerLabelSlot({
@@ -659,11 +720,17 @@ class EngineService extends _$EngineService {
     required int labelSlot,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('setLayerLabelSlot', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'labelSlot': labelSlot,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setLayerLabelSlot,
+      operation: 'setLayerLabelSlot',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(labelSlot))
+              .toBytes(),
+    );
   }
 
   Future<void> setLayerFrameRange({
@@ -673,12 +740,18 @@ class EngineService extends _$EngineService {
     required int endFrameExclusive,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('setLayerFrameRange', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'startFrame': startFrame,
-      'endFrameExclusive': endFrameExclusive,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setLayerFrameRange,
+      operation: 'setLayerFrameRange',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeI64(startFrame)
+                ..writeI64(endFrameExclusive))
+              .toBytes(),
+    );
   }
 
   Future<void> deleteLayer({
@@ -686,10 +759,16 @@ class EngineService extends _$EngineService {
     required int layerId,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('deleteLayer', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.deleteLayer,
+      operation: 'deleteLayer',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId))
+              .toBytes(),
+    );
   }
 
   Future<void> moveLayer({
@@ -698,11 +777,17 @@ class EngineService extends _$EngineService {
     required int beforeLayerId,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('moveLayer', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'beforeLayerId': beforeLayerId,
-    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.moveLayer,
+      operation: 'moveLayer',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(beforeLayerId))
+              .toBytes(),
+    );
   }
 
   /// Best-effort high-frequency pointer dispatch.
@@ -737,6 +822,34 @@ class EngineService extends _$EngineService {
       EngineCommandType.brushPresetLoad,
       payload: payload,
     );
+  }
+
+  Future<void> _invokeEngineStatusCommand(
+    EngineCommandType type, {
+    required String operation,
+    Uint8List? payload,
+  }) async {
+    final response = await _invokeEngineCommand(type, payload: payload);
+    if (response.failure != null) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_TRANSPORT',
+        message: response.failure!.message,
+        details: response.failure!.details,
+      );
+    }
+    if (response.statusCode != _engineStatusOk) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_STATUS_${response.statusCode}',
+        message:
+            response.errorMessage ??
+            'Engine $operation command failed with status=${response.statusCode}',
+        details: <String, Object?>{
+          'operation': operation,
+          'type': type.value,
+          'statusCode': response.statusCode,
+        },
+      );
+    }
   }
 
   /// Sends a command over the binary payload bridge.
@@ -790,10 +903,14 @@ class EngineService extends _$EngineService {
 
       final payloadBytes = result['payload'];
       final responsePayload = payloadBytes is Uint8List ? payloadBytes : null;
+      final rawErrorMessage = result['errorMessage'];
 
       return EngineResponse(
         statusCode: rawStatusCode,
         payload: responsePayload,
+        errorMessage: rawErrorMessage is String && rawErrorMessage.isNotEmpty
+            ? rawErrorMessage
+            : null,
       );
     } on PlatformException catch (error) {
       return EngineResponse(

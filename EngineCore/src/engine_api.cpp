@@ -37,6 +37,7 @@ std::mutex g_last_error_mutex;
 std::string g_last_error;
 thread_local std::vector<std::uint8_t> g_command_response_scratch;
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
+constexpr std::uint32_t kCommandPayloadVersion1 = 1u;
 
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
@@ -58,6 +59,194 @@ struct EngineDefaultsCommandPayloadV1 {
                 self.exposure,
                 self.smudge_tool,
                 self.blur_tool);
+    }
+};
+
+struct FrameCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t frame_index = 0;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.frame_index);
+    }
+};
+
+struct LayerIdCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id, self.layer_id);
+    }
+};
+
+struct LayerNameCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::string name;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id, self.layer_id, self.name);
+    }
+};
+
+struct LayerLabelSlotCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t label_slot = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.label_slot);
+    }
+};
+
+struct LayerVisibleCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t visible = 1u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id, self.layer_id, self.visible);
+    }
+};
+
+struct LayerFrameRangeCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t start_frame = 0;
+    std::int64_t end_frame_exclusive = 1;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.start_frame,
+                self.end_frame_exclusive);
+    }
+};
+
+struct LayerMoveCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t before_layer_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.before_layer_id);
+    }
+};
+
+struct OnionSkinSettingsCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t enabled = 0u;
+    std::uint32_t previous_count = 0u;
+    std::uint32_t next_count = 0u;
+    std::uint32_t color_mode = 0u;
+    std::uint32_t opacity_levels_enabled = 0u;
+    float opacity_start = 0.0f;
+    float opacity_step = 0.0f;
+    std::array<float, 4> previous_tint_rgba{};
+    std::array<float, 4> next_tint_rgba{};
+    std::uint32_t sampling = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.enabled,
+                self.previous_count,
+                self.next_count,
+                self.color_mode,
+                self.opacity_levels_enabled,
+                self.opacity_start,
+                self.opacity_step,
+                self.previous_tint_rgba,
+                self.next_tint_rgba,
+                self.sampling);
+    }
+};
+
+struct PaintLayerExposureOptionsCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t creation_mode = 0u;
+    std::uint32_t fixed_exposure_length = 1u;
+    std::uint32_t pre_behavior = 0u;
+    std::uint32_t post_behavior = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.creation_mode,
+                self.fixed_exposure_length,
+                self.pre_behavior,
+                self.post_behavior);
+    }
+};
+
+struct ExposureFrameRangeCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t original_start_frame = 0;
+    std::int64_t start_frame = 0;
+    std::int64_t end_frame_exclusive = 1;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.original_start_frame,
+                self.start_frame,
+                self.end_frame_exclusive);
     }
 };
 
@@ -523,6 +712,332 @@ bool DecodePayload(const std::uint8_t* payload,
     }
 }
 
+template <typename TPayload>
+EngineStatus DecodeCommandPayload(
+    const std::uint8_t* payload,
+    std::size_t payload_size,
+    TPayload& out_value,
+    const char* context) {
+    const std::string prefix = context ? std::string(context) : "engine_post_command";
+    if (!payload || payload_size == 0) {
+        SetLastError(prefix + ": payload is empty");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    std::string error;
+    if (!DecodePayload(payload, payload_size, out_value, &error)) {
+        SetLastError(
+            prefix +
+            (error.empty() ? ": failed to decode payload"
+                           : std::string(": failed to decode payload: ") + error));
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_value.version != kCommandPayloadVersion1) {
+        SetLastError(prefix + ": unsupported payload version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateFrameCommandPayload(
+    const FrameCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u ||
+        payload.layer_id == 0u ||
+        payload.frame_index < 0) {
+        SetLastError(std::string(context) + ": invalid composition id, layer id, or frame index");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyFrameCommand(
+    AnimationAPP::Renderer* renderer,
+    const FrameCommandPayloadV1& payload,
+    const EngineCommandType type,
+    const char* context) {
+    const EngineStatus validation = ValidateFrameCommandPayload(payload, context);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+
+    const AnimationAPP::FrameTime frame{payload.frame_index};
+    bool ok = false;
+    switch (type) {
+        case ENGINE_COMMAND_CREATE_BLANK_FRAME:
+            ok = renderer->createBlankFrame(
+                payload.composition_id,
+                payload.layer_id,
+                frame);
+            break;
+        case ENGINE_COMMAND_DUPLICATE_DRAWING:
+            ok = renderer->duplicateDrawing(
+                payload.composition_id,
+                payload.layer_id,
+                frame);
+            break;
+        case ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING:
+            ok = renderer->duplicateLinkedDrawing(
+                payload.composition_id,
+                payload.layer_id,
+                frame);
+            break;
+        case ENGINE_COMMAND_INSERT_HOLD_FRAME:
+            ok = renderer->insertHoldFrame(
+                payload.composition_id,
+                payload.layer_id,
+                frame);
+            break;
+        case ENGINE_COMMAND_CLEAR_EXPOSURE:
+            ok = renderer->clearExposure(
+                payload.composition_id,
+                payload.layer_id,
+                frame);
+            break;
+        default:
+            SetLastError(std::string(context) + ": unsupported frame command");
+            return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!ok) {
+        SetLastError(std::string(context) + ": renderer failed to apply frame command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyOnionSkinSettingsCommand(
+    AnimationAPP::Renderer* renderer,
+    const OnionSkinSettingsCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u ||
+        payload.enabled > 1u ||
+        payload.sampling > static_cast<std::uint32_t>(ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING) ||
+        payload.color_mode > static_cast<std::uint32_t>(ENGINE_ONION_SKIN_MONOCHROME) ||
+        payload.opacity_levels_enabled > 1u) {
+        SetLastError(std::string(context) + ": invalid composition id, enabled, sampling, color mode, or opacity flag");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    AnimationAPP::OnionSkinSettings settings;
+    settings.enabled = payload.enabled != 0u;
+    settings.previous_count = payload.previous_count;
+    settings.next_count = payload.next_count;
+    settings.opacity_levels_enabled = payload.opacity_levels_enabled != 0u;
+    settings.opacity_start = payload.opacity_start;
+    settings.opacity_step = payload.opacity_step;
+    settings.previous_tint_rgba = payload.previous_tint_rgba;
+    settings.next_tint_rgba = payload.next_tint_rgba;
+    settings.sampling =
+        payload.sampling == static_cast<std::uint32_t>(ENGINE_ONION_SKIN_BY_TIMELINE_FRAME)
+            ? AnimationAPP::OnionSkinSampling::ByTimelineFrame
+            : AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
+    settings.color_mode =
+        payload.color_mode == static_cast<std::uint32_t>(ENGINE_ONION_SKIN_COLOR)
+            ? AnimationAPP::OnionSkinColorMode::Color
+            : payload.color_mode == static_cast<std::uint32_t>(ENGINE_ONION_SKIN_HALF_COLOR)
+                ? AnimationAPP::OnionSkinColorMode::HalfColor
+                : AnimationAPP::OnionSkinColorMode::Monochrome;
+
+    if (!renderer->setOnionSkinSettings(payload.composition_id, settings)) {
+        SetLastError(std::string(context) + ": renderer failed to set onion skin settings");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyPaintLayerExposureOptionsCommand(
+    AnimationAPP::Renderer* renderer,
+    const PaintLayerExposureOptionsCommandPayloadV1& payload,
+    const char* context) {
+    EnginePaintLayerExposureOptionsParams params =
+        engine_paint_layer_exposure_options_defaults_v1();
+    params.composition_id = payload.composition_id;
+    params.layer_id = payload.layer_id;
+    params.creation_mode = payload.creation_mode;
+    params.fixed_exposure_length = payload.fixed_exposure_length;
+    params.pre_behavior = payload.pre_behavior;
+    params.post_behavior = payload.post_behavior;
+    const EngineStatus validation =
+        ValidatePaintLayerExposureOptionsParams(&params, context);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!renderer->setPaintLayerExposureOptions(
+            params.composition_id,
+            params.layer_id,
+            ToExposureCreationMode(params.creation_mode),
+            params.fixed_exposure_length,
+            ToPrePostBehavior(params.pre_behavior),
+            ToPrePostBehavior(params.post_behavior))) {
+        SetLastError(std::string(context) + ": renderer failed to set exposure options");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyRasterExposureFrameRangeCommand(
+    AnimationAPP::Renderer* renderer,
+    const ExposureFrameRangeCommandPayloadV1& payload,
+    const char* context) {
+    EngineExposureFrameRangeParams params =
+        engine_exposure_frame_range_params_defaults_v1();
+    params.composition_id = payload.composition_id;
+    params.layer_id = payload.layer_id;
+    params.original_start_frame = payload.original_start_frame;
+    params.start_frame = payload.start_frame;
+    params.end_frame_exclusive = payload.end_frame_exclusive;
+    const EngineStatus validation = ValidateExposureFrameRangeParams(&params, context);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    AnimationAPP::FrameRange frame_range;
+    frame_range.start_frame = params.start_frame;
+    frame_range.end_frame_exclusive = params.end_frame_exclusive;
+    if (!renderer->setRasterExposureFrameRange(
+            params.composition_id,
+            params.layer_id,
+            params.original_start_frame,
+            frame_range)) {
+        SetLastError(std::string(context) + ": renderer failed to set exposure frame range");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyRenameLayerCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerNameCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!HasNonWhitespaceText(payload.name.c_str())) {
+        SetLastError(std::string(context) + ": name must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->renameLayer(
+            payload.composition_id,
+            payload.layer_id,
+            payload.name.c_str())) {
+        SetLastError(std::string(context) + ": renderer failed to rename layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyLayerLabelSlotCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerLabelSlotCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (payload.label_slot > 16u) {
+        SetLastError(std::string(context) + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->setLayerLabelSlot(
+            payload.composition_id,
+            payload.layer_id,
+            payload.label_slot)) {
+        SetLastError(std::string(context) + ": renderer failed to set label slot");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyLayerVisibleCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerVisibleCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (payload.visible > 1u) {
+        SetLastError(std::string(context) + ": visible must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->setLayerVisible(
+            payload.composition_id,
+            payload.layer_id,
+            payload.visible != 0u)) {
+        SetLastError(std::string(context) + ": renderer failed to set visibility");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyLayerFrameRangeCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerFrameRangeCommandPayloadV1& payload,
+    const char* context) {
+    EngineLayerFrameRangeParams params = engine_layer_frame_range_params_defaults_v1();
+    params.composition_id = payload.composition_id;
+    params.layer_id = payload.layer_id;
+    params.start_frame = payload.start_frame;
+    params.end_frame_exclusive = payload.end_frame_exclusive;
+    const EngineStatus validation = ValidateLayerFrameRangeParams(&params, context);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    AnimationAPP::FrameRange frame_range;
+    frame_range.start_frame = params.start_frame;
+    frame_range.end_frame_exclusive = params.end_frame_exclusive;
+    if (!renderer->setLayerFrameRange(
+            params.composition_id,
+            params.layer_id,
+            frame_range)) {
+        SetLastError(std::string(context) + ": renderer failed to set layer frame range");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyDeleteLayerCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerIdCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->deleteLayer(payload.composition_id, payload.layer_id)) {
+        SetLastError(std::string(context) + ": renderer failed to delete layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyMoveLayerCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerMoveCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->moveLayer(
+            payload.composition_id,
+            payload.layer_id,
+            payload.before_layer_id)) {
+        SetLastError(std::string(context) + ": renderer failed to move layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
     EngineResponse response{};
     response.statusCode = -1;
@@ -637,6 +1152,138 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 return response;
             }
             response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_CREATE_BLANK_FRAME:
+        case ENGINE_COMMAND_DUPLICATE_DRAWING:
+        case ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING:
+        case ENGINE_COMMAND_INSERT_HOLD_FRAME:
+        case ENGINE_COMMAND_CLEAR_EXPOSURE: {
+            FrameCommandPayloadV1 frame_payload;
+            const char* context = "engine_post_command: frame command";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, frame_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyFrameCommand(renderer, frame_payload, type, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS: {
+            OnionSkinSettingsCommandPayloadV1 settings_payload;
+            const char* context = "engine_post_command: set onion skin settings";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                settings_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyOnionSkinSettingsCommand(
+                    renderer,
+                    settings_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_PAINT_LAYER_EXPOSURE_OPTIONS: {
+            PaintLayerExposureOptionsCommandPayloadV1 options_payload;
+            const char* context = "engine_post_command: set paint layer exposure options";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                options_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyPaintLayerExposureOptionsCommand(
+                    renderer,
+                    options_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE: {
+            ExposureFrameRangeCommandPayloadV1 range_payload;
+            const char* context = "engine_post_command: set raster exposure frame range";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, range_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyRasterExposureFrameRangeCommand(
+                    renderer,
+                    range_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_RENAME_LAYER: {
+            LayerNameCommandPayloadV1 name_payload;
+            const char* context = "engine_post_command: rename layer";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, name_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyRenameLayerCommand(renderer, name_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_LABEL_SLOT: {
+            LayerLabelSlotCommandPayloadV1 label_payload;
+            const char* context = "engine_post_command: set layer label slot";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, label_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerLabelSlotCommand(renderer, label_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_VISIBLE: {
+            LayerVisibleCommandPayloadV1 visible_payload;
+            const char* context = "engine_post_command: set layer visible";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                visible_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerVisibleCommand(renderer, visible_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_FRAME_RANGE: {
+            LayerFrameRangeCommandPayloadV1 range_payload;
+            const char* context = "engine_post_command: set layer frame range";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, range_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerFrameRangeCommand(renderer, range_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_DELETE_LAYER: {
+            LayerIdCommandPayloadV1 layer_payload;
+            const char* context = "engine_post_command: delete layer";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, layer_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyDeleteLayerCommand(renderer, layer_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_MOVE_LAYER: {
+            LayerMoveCommandPayloadV1 move_payload;
+            const char* context = "engine_post_command: move layer";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, move_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyMoveLayerCommand(renderer, move_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
             return response;
         }
         default:
@@ -1312,281 +1959,6 @@ EngineStatus engine_set_active_frame(
     return ENGINE_STATUS_OK;
 }
 
-namespace {
-
-EngineStatus ValidateFrameCommandArgs(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    int64_t frame_index,
-    const char* context) {
-    if (!handle) {
-        SetLastError(std::string(context) + ": null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (composition_id == 0u || layer_id == 0u || frame_index < 0) {
-        SetLastError(std::string(context) + ": invalid composition id, layer id, or frame index");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    return ENGINE_STATUS_OK;
-}
-
-} // namespace
-
-EngineStatus engine_create_blank_frame(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    int64_t frame_index) {
-    const EngineStatus validation = ValidateFrameCommandArgs(
-        handle,
-        composition_id,
-        layer_id,
-        frame_index,
-        "engine_create_blank_frame");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->createBlankFrame(
-            composition_id,
-            layer_id,
-            AnimationAPP::FrameTime{frame_index})) {
-        SetLastError("engine_create_blank_frame: renderer failed to create blank frame");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_duplicate_drawing(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    int64_t frame_index) {
-    const EngineStatus validation = ValidateFrameCommandArgs(
-        handle,
-        composition_id,
-        layer_id,
-        frame_index,
-        "engine_duplicate_drawing");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->duplicateDrawing(
-            composition_id,
-            layer_id,
-            AnimationAPP::FrameTime{frame_index})) {
-        SetLastError("engine_duplicate_drawing: renderer failed to duplicate drawing");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_duplicate_linked_drawing(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    int64_t frame_index) {
-    const EngineStatus validation = ValidateFrameCommandArgs(
-        handle,
-        composition_id,
-        layer_id,
-        frame_index,
-        "engine_duplicate_linked_drawing");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->duplicateLinkedDrawing(
-            composition_id,
-            layer_id,
-            AnimationAPP::FrameTime{frame_index})) {
-        SetLastError("engine_duplicate_linked_drawing: renderer failed to duplicate linked drawing");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_insert_hold_frame(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    int64_t frame_index) {
-    const EngineStatus validation = ValidateFrameCommandArgs(
-        handle,
-        composition_id,
-        layer_id,
-        frame_index,
-        "engine_insert_hold_frame");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->insertHoldFrame(
-            composition_id,
-            layer_id,
-            AnimationAPP::FrameTime{frame_index})) {
-        SetLastError("engine_insert_hold_frame: renderer failed to insert hold frame");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_clear_exposure(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    int64_t frame_index) {
-    const EngineStatus validation = ValidateFrameCommandArgs(
-        handle,
-        composition_id,
-        layer_id,
-        frame_index,
-        "engine_clear_exposure");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->clearExposure(
-            composition_id,
-            layer_id,
-            AnimationAPP::FrameTime{frame_index})) {
-        SetLastError("engine_clear_exposure: renderer failed to clear exposure");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_onion_skin_settings(
-    void* handle,
-    const EngineOnionSkinSettingsParams* params) {
-    if (!handle) {
-        SetLastError("engine_set_onion_skin_settings: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (!params) {
-        SetLastError("engine_set_onion_skin_settings: null params");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->struct_size < sizeof(EngineOnionSkinSettingsParams)) {
-        SetLastError("engine_set_onion_skin_settings: unsupported params struct_size");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->version != ENGINE_ONION_SKIN_SETTINGS_VERSION_1) {
-        SetLastError("engine_set_onion_skin_settings: unsupported params version");
-        return ENGINE_STATUS_UNSUPPORTED;
-    }
-    if (params->composition_id == 0u ||
-        params->enabled > 1u ||
-        params->sampling > (uint32_t)ENGINE_ONION_SKIN_BY_DISTINCT_DRAWING ||
-        params->color_mode > (uint32_t)ENGINE_ONION_SKIN_MONOCHROME ||
-        params->opacity_levels_enabled > 1u) {
-        SetLastError("engine_set_onion_skin_settings: invalid composition id, enabled, sampling, color mode, or opacity flag");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    AnimationAPP::OnionSkinSettings settings;
-    settings.enabled = params->enabled != 0u;
-    settings.previous_count = params->previous_count;
-    settings.next_count = params->next_count;
-    settings.opacity_levels_enabled = params->opacity_levels_enabled != 0u;
-    settings.opacity_start = params->opacity_start;
-    settings.opacity_step = params->opacity_step;
-    settings.previous_tint_rgba = {
-        params->previous_tint_rgba[0],
-        params->previous_tint_rgba[1],
-        params->previous_tint_rgba[2],
-        params->previous_tint_rgba[3]};
-    settings.next_tint_rgba = {
-        params->next_tint_rgba[0],
-        params->next_tint_rgba[1],
-        params->next_tint_rgba[2],
-        params->next_tint_rgba[3]};
-    settings.sampling =
-        params->sampling == (uint32_t)ENGINE_ONION_SKIN_BY_TIMELINE_FRAME
-            ? AnimationAPP::OnionSkinSampling::ByTimelineFrame
-            : AnimationAPP::OnionSkinSampling::ByDistinctDrawing;
-    settings.color_mode =
-        params->color_mode == (uint32_t)ENGINE_ONION_SKIN_COLOR
-            ? AnimationAPP::OnionSkinColorMode::Color
-            : params->color_mode == (uint32_t)ENGINE_ONION_SKIN_HALF_COLOR
-                ? AnimationAPP::OnionSkinColorMode::HalfColor
-                : AnimationAPP::OnionSkinColorMode::Monochrome;
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->setOnionSkinSettings(params->composition_id, settings)) {
-        SetLastError("engine_set_onion_skin_settings: renderer failed to set onion skin settings");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_paint_layer_exposure_options(
-    void* handle,
-    const EnginePaintLayerExposureOptionsParams* params) {
-    if (!handle) {
-        SetLastError("engine_set_paint_layer_exposure_options: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    const EngineStatus validation = ValidatePaintLayerExposureOptionsParams(
-        params,
-        "engine_set_paint_layer_exposure_options");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->setPaintLayerExposureOptions(
-            params->composition_id,
-            params->layer_id,
-            ToExposureCreationMode(params->creation_mode),
-            params->fixed_exposure_length,
-            ToPrePostBehavior(params->pre_behavior),
-            ToPrePostBehavior(params->post_behavior))) {
-        SetLastError("engine_set_paint_layer_exposure_options: renderer failed to set exposure options");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_raster_exposure_frame_range(
-    void* handle,
-    const EngineExposureFrameRangeParams* params) {
-    if (!handle) {
-        SetLastError("engine_set_raster_exposure_frame_range: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    const EngineStatus validation = ValidateExposureFrameRangeParams(
-        params,
-        "engine_set_raster_exposure_frame_range");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    AnimationAPP::FrameRange frame_range;
-    frame_range.start_frame = params->start_frame;
-    frame_range.end_frame_exclusive = params->end_frame_exclusive;
-    if (!renderer->setRasterExposureFrameRange(
-            params->composition_id,
-            params->layer_id,
-            params->original_start_frame,
-            frame_range)) {
-        SetLastError("engine_set_raster_exposure_frame_range: renderer failed to set exposure frame range");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
 EngineStatus engine_get_composition_layers(
     void* handle,
     uint32_t composition_id,
@@ -1714,161 +2086,6 @@ EngineStatus engine_get_composition_timeline(
             out_exposures,
             exposure_capacity)) {
         SetLastError("engine_get_composition_timeline: renderer failed to write timeline");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_rename_layer(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    const char* name) {
-    if (!handle) {
-        SetLastError("engine_rename_layer: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_rename_layer: invalid composition or layer id");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (!HasNonWhitespaceText(name)) {
-        SetLastError("engine_rename_layer: name must contain non-whitespace text");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->renameLayer(composition_id, layer_id, name)) {
-        SetLastError("engine_rename_layer: renderer failed to rename layer");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_layer_label_slot(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    uint32_t label_slot) {
-    if (!handle) {
-        SetLastError("engine_set_layer_label_slot: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_set_layer_label_slot: invalid composition or layer id");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (label_slot > 16u) {
-        SetLastError("engine_set_layer_label_slot: label_slot must be between 0 and 16");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->setLayerLabelSlot(composition_id, layer_id, label_slot)) {
-        SetLastError("engine_set_layer_label_slot: renderer failed to set label slot");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_layer_visible(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    uint32_t visible) {
-    if (!handle) {
-        SetLastError("engine_set_layer_visible: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_set_layer_visible: invalid composition or layer id");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (visible > 1u) {
-        SetLastError("engine_set_layer_visible: visible must be 0 or 1");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->setLayerVisible(composition_id, layer_id, visible != 0u)) {
-        SetLastError("engine_set_layer_visible: renderer failed to set visibility");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_layer_frame_range(
-    void* handle,
-    const EngineLayerFrameRangeParams* params) {
-    if (!handle) {
-        SetLastError("engine_set_layer_frame_range: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    const EngineStatus validation = ValidateLayerFrameRangeParams(
-        params,
-        "engine_set_layer_frame_range");
-    if (validation != ENGINE_STATUS_OK) {
-        return validation;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    AnimationAPP::FrameRange frame_range;
-    frame_range.start_frame = params->start_frame;
-    frame_range.end_frame_exclusive = params->end_frame_exclusive;
-    if (!renderer->setLayerFrameRange(
-            params->composition_id,
-            params->layer_id,
-            frame_range)) {
-        SetLastError("engine_set_layer_frame_range: renderer failed to set layer frame range");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_delete_layer(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id) {
-    if (!handle) {
-        SetLastError("engine_delete_layer: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_delete_layer: invalid composition or layer id");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->deleteLayer(composition_id, layer_id)) {
-        SetLastError("engine_delete_layer: renderer failed to delete layer");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_move_layer(
-    void* handle,
-    uint32_t composition_id,
-    uint32_t layer_id,
-    uint32_t before_layer_id) {
-    if (!handle) {
-        SetLastError("engine_move_layer: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_move_layer: invalid composition or layer id");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer->moveLayer(composition_id, layer_id, before_layer_id)) {
-        SetLastError("engine_move_layer: renderer failed to move layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

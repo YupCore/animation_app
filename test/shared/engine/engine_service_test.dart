@@ -5,6 +5,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/engine/binary/binary_reader.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -681,12 +682,24 @@ void main() {
   test('composition and layer commands use typed lifecycle payloads', () async {
     final calls = <String>[];
     final payloads = <String, Map<dynamic, dynamic>>{};
+    final commandTypes = <EngineCommandType>[];
+    final commandPayloads = <EngineCommandType, Uint8List>{};
     setLifecycleHandler((call) async {
       calls.add(call.method);
       if (call.arguments is Map<dynamic, dynamic>) {
         payloads[call.method] = call.arguments as Map<dynamic, dynamic>;
       }
       switch (call.method) {
+        case 'engineCommand':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          final type = _engineCommandTypeFromValue(args['type'] as int);
+          commandTypes.add(type);
+          commandPayloads[type] = args['payload'] as Uint8List;
+          return <String, Object>{
+            'statusCode': 0,
+            'payload': Uint8List(0),
+            'payloadSize': 0,
+          };
         case 'init':
           return 3;
         case 'createProject':
@@ -791,13 +804,6 @@ void main() {
           };
         case 'setActiveLayer':
         case 'setActiveFrame':
-        case 'createBlankFrame':
-        case 'duplicateDrawing':
-        case 'duplicateLinkedDrawing':
-        case 'insertHoldFrame':
-        case 'clearExposure':
-        case 'setOnionSkinSettings':
-        case 'setPaintLayerExposureOptions':
           return 0;
         case 'createRasterLayer':
           return <String, Object>{'statusCode': 0, 'layerId': 4};
@@ -912,12 +918,6 @@ void main() {
               ],
             },
           };
-        case 'renameLayer':
-        case 'setLayerVisible':
-        case 'setLayerFrameRange':
-        case 'deleteLayer':
-        case 'moveLayer':
-          return 0;
         default:
           return null;
       }
@@ -1026,6 +1026,13 @@ void main() {
       postBehavior: EnginePrePostBehavior.loop,
       preBehavior: EnginePrePostBehavior.hold,
     );
+    await service.setRasterExposureFrameRange(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      originalStartFrame: 0,
+      startFrame: 2,
+      endFrameExclusive: 8,
+    );
     final layers = await service.getCompositionLayers(compositionId);
     final timeline = await service.getCompositionTimeline(compositionId);
     await service.renameLayer(
@@ -1067,7 +1074,7 @@ void main() {
     expect(timeline.rasterLayers.single.exposures.last.isBlank, isTrue);
     expect(timeline.rasterLayers.single.exposures.last.drawingId, 0);
     expect(
-      calls,
+      calls.where((method) => method != 'engineCommand').toList(),
       containsAllInOrder(<String>[
         'init',
         'createProject',
@@ -1081,20 +1088,26 @@ void main() {
         'setActiveComposition',
         'setActiveLayer',
         'setActiveFrame',
-        'createBlankFrame',
-        'duplicateDrawing',
-        'duplicateLinkedDrawing',
-        'insertHoldFrame',
-        'clearExposure',
-        'setOnionSkinSettings',
-        'setPaintLayerExposureOptions',
         'getCompositionLayers',
         'getCompositionTimeline',
-        'renameLayer',
-        'setLayerVisible',
-        'setLayerFrameRange',
-        'deleteLayer',
-        'moveLayer',
+      ]),
+    );
+    expect(
+      commandTypes,
+      containsAllInOrder(<EngineCommandType>[
+        EngineCommandType.createBlankFrame,
+        EngineCommandType.duplicateDrawing,
+        EngineCommandType.duplicateLinkedDrawing,
+        EngineCommandType.insertHoldFrame,
+        EngineCommandType.clearExposure,
+        EngineCommandType.setOnionSkinSettings,
+        EngineCommandType.setPaintLayerExposureOptions,
+        EngineCommandType.setRasterExposureFrameRange,
+        EngineCommandType.renameLayer,
+        EngineCommandType.setLayerVisible,
+        EngineCommandType.setLayerFrameRange,
+        EngineCommandType.deleteLayer,
+        EngineCommandType.moveLayer,
       ]),
     );
     expect(payloads['createComposition']?['width'], 320);
@@ -1129,76 +1142,74 @@ void main() {
     expect(payloads['setActiveLayer']?['layerId'], 4);
     expect(payloads['setActiveFrame']?['compositionId'], 2);
     expect(payloads['setActiveFrame']?['frameIndex'], 12);
-    for (final method in <String>[
-      'createBlankFrame',
-      'duplicateDrawing',
-      'duplicateLinkedDrawing',
-      'insertHoldFrame',
-      'clearExposure',
+    for (final type in <EngineCommandType>[
+      EngineCommandType.createBlankFrame,
+      EngineCommandType.duplicateDrawing,
+      EngineCommandType.duplicateLinkedDrawing,
+      EngineCommandType.insertHoldFrame,
+      EngineCommandType.clearExposure,
     ]) {
-      expect(payloads[method]?['compositionId'], 2);
-      expect(payloads[method]?['layerId'], 4);
-      expect(payloads[method]?['frameIndex'], 12);
+      expect(_readFrameCommand(commandPayloads[type]!), (2, 4, 12));
     }
-    expect(payloads['setOnionSkinSettings']?['compositionId'], 2);
-    expect(payloads['setOnionSkinSettings']?['enabled'], isTrue);
-    expect(payloads['setOnionSkinSettings']?['previousCount'], 2);
-    expect(payloads['setOnionSkinSettings']?['nextCount'], 1);
-    expect(
-      payloads['setOnionSkinSettings']?['colorMode'],
-      EngineOnionSkinColorMode.halfColor.value,
+    final onion = _readOnionSkinCommand(
+      commandPayloads[EngineCommandType.setOnionSkinSettings]!,
     );
-    expect(payloads['setOnionSkinSettings']?['opacityLevelsEnabled'], isTrue);
-    expect(payloads['setOnionSkinSettings']?['opacityStart'], 0.4);
-    expect(payloads['setOnionSkinSettings']?['opacityStep'], 0.1);
-    expect(payloads['setOnionSkinSettings']?['previousTintRgba'], <double>[
-      1,
-      0,
-      0,
-      1,
-    ]);
-    expect(payloads['setOnionSkinSettings']?['nextTintRgba'], <double>[
-      0,
-      0,
-      1,
-      1,
-    ]);
+    expect(onion.compositionId, 2);
+    expect(onion.enabled, isTrue);
+    expect(onion.previousCount, 2);
+    expect(onion.nextCount, 1);
+    expect(onion.colorMode, EngineOnionSkinColorMode.halfColor.value);
+    expect(onion.opacityLevelsEnabled, isTrue);
+    expect(onion.opacityStart, closeTo(0.4, 0.0001));
+    expect(onion.opacityStep, closeTo(0.1, 0.0001));
+    expect(onion.previousTintRgba, <double>[1, 0, 0, 1]);
+    expect(onion.nextTintRgba, <double>[0, 0, 1, 1]);
+    expect(onion.sampling, EngineOnionSkinSampling.byDistinctDrawing.value);
     expect(
-      payloads['setOnionSkinSettings']?['sampling'],
-      EngineOnionSkinSampling.byDistinctDrawing.value,
-    );
-    expect(payloads['setPaintLayerExposureOptions']?['compositionId'], 2);
-    expect(payloads['setPaintLayerExposureOptions']?['layerId'], 4);
-    expect(
-      payloads['setPaintLayerExposureOptions']?['creationMode'],
-      EngineExposureCreationMode.fixedExposure.value,
-    );
-    expect(payloads['setPaintLayerExposureOptions']?['fixedExposureLength'], 3);
-    expect(
-      payloads['setPaintLayerExposureOptions']?['preBehavior'],
-      EnginePrePostBehavior.hold.value,
+      _readPaintExposureOptionsCommand(
+        commandPayloads[EngineCommandType.setPaintLayerExposureOptions]!,
+      ),
+      (
+        2,
+        4,
+        EngineExposureCreationMode.fixedExposure.value,
+        3,
+        EnginePrePostBehavior.hold.value,
+        EnginePrePostBehavior.loop.value,
+      ),
     );
     expect(
-      payloads['setPaintLayerExposureOptions']?['postBehavior'],
-      EnginePrePostBehavior.loop.value,
+      _readExposureFrameRangeCommand(
+        commandPayloads[EngineCommandType.setRasterExposureFrameRange]!,
+      ),
+      (2, 4, 0, 2, 8),
     );
     expect(payloads['getCompositionLayers']?['compositionId'], 2);
     expect(payloads['getCompositionTimeline']?['compositionId'], 2);
-    expect(payloads['renameLayer']?['compositionId'], 2);
-    expect(payloads['renameLayer']?['layerId'], 4);
-    expect(payloads['renameLayer']?['name'], 'Ink');
-    expect(payloads['setLayerVisible']?['compositionId'], 2);
-    expect(payloads['setLayerVisible']?['layerId'], 4);
-    expect(payloads['setLayerVisible']?['visible'], isFalse);
-    expect(payloads['setLayerFrameRange']?['compositionId'], 2);
-    expect(payloads['setLayerFrameRange']?['layerId'], 4);
-    expect(payloads['setLayerFrameRange']?['startFrame'], 3);
-    expect(payloads['setLayerFrameRange']?['endFrameExclusive'], 48);
-    expect(payloads['deleteLayer']?['compositionId'], 2);
-    expect(payloads['deleteLayer']?['layerId'], 5);
-    expect(payloads['moveLayer']?['compositionId'], 2);
-    expect(payloads['moveLayer']?['layerId'], 4);
-    expect(payloads['moveLayer']?['beforeLayerId'], 0);
+    expect(
+      _readLayerNameCommand(commandPayloads[EngineCommandType.renameLayer]!),
+      (2, 4, 'Ink'),
+    );
+    expect(
+      _readLayerVisibleCommand(
+        commandPayloads[EngineCommandType.setLayerVisible]!,
+      ),
+      (2, 4, false),
+    );
+    expect(
+      _readLayerFrameRangeCommand(
+        commandPayloads[EngineCommandType.setLayerFrameRange]!,
+      ),
+      (2, 4, 3, 48),
+    );
+    expect(
+      _readLayerIdCommand(commandPayloads[EngineCommandType.deleteLayer]!),
+      (2, 5),
+    );
+    expect(
+      _readLayerMoveCommand(commandPayloads[EngineCommandType.moveLayer]!),
+      (2, 4, 0),
+    );
     expect(
       container
           .read(engineServiceProvider)
@@ -1251,6 +1262,49 @@ void main() {
     await expectLater(
       service.setActiveFrame(compositionId: 1, frameIndex: 12),
       throwsA(isA<PlatformException>()),
+    );
+  });
+
+  test('engineCommand mutations surface native error messages', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'engineCommand':
+          return <String, Object>{
+            'statusCode': 3,
+            'payload': Uint8List(0),
+            'payloadSize': 0,
+            'errorMessage': 'renderer rejected label slot',
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+
+    await expectLater(
+      service.setLayerLabelSlot(compositionId: 1, layerId: 7, labelSlot: 13),
+      throwsA(
+        isA<PlatformException>()
+            .having((error) => error.code, 'code', 'ENGINE_COMMAND_STATUS_3')
+            .having(
+              (error) => error.message,
+              'message',
+              'renderer rejected label slot',
+            ),
+      ),
     );
   });
 
@@ -1386,7 +1440,7 @@ void main() {
   );
 
   test('setLayerLabelSlot sends typed payload', () async {
-    Map<dynamic, dynamic>? labelPayload;
+    Uint8List? labelPayload;
     setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
@@ -1396,9 +1450,16 @@ void main() {
             'statusCode': 0,
             'projectSnapshot': _projectSnapshotMap(),
           };
-        case 'setLayerLabelSlot':
-          labelPayload = call.arguments as Map<dynamic, dynamic>;
-          return 0;
+        case 'engineCommand':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          if (args['type'] == EngineCommandType.setLayerLabelSlot.value) {
+            labelPayload = args['payload'] as Uint8List;
+          }
+          return <String, Object>{
+            'statusCode': 0,
+            'payload': Uint8List(0),
+            'payloadSize': 0,
+          };
         default:
           return null;
       }
@@ -1416,9 +1477,7 @@ void main() {
       labelSlot: 13,
     );
 
-    expect(labelPayload?['compositionId'], 1);
-    expect(labelPayload?['layerId'], 7);
-    expect(labelPayload?['labelSlot'], 13);
+    expect(_readLayerLabelSlotCommand(labelPayload!), (1, 7, 13));
   });
 
   test('createComposition rejects invalid native response', () async {
@@ -1479,4 +1538,176 @@ Map<String, Object> _projectSnapshotMap([
       },
     ],
   };
+}
+
+EngineCommandType _engineCommandTypeFromValue(int value) {
+  return EngineCommandType.values.singleWhere((type) => type.value == value);
+}
+
+void _expectPayloadVersion(BinaryReader reader) {
+  expect(reader.readU32(), 1);
+}
+
+(int compositionId, int layerId, int frameIndex) _readFrameCommand(
+  Uint8List payload,
+) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU32(), reader.readU32(), reader.readI64());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+_OnionSkinCommand _readOnionSkinCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = _OnionSkinCommand(
+    compositionId: reader.readU32(),
+    enabled: reader.readU32() != 0,
+    previousCount: reader.readU32(),
+    nextCount: reader.readU32(),
+    colorMode: reader.readU32(),
+    opacityLevelsEnabled: reader.readU32() != 0,
+    opacityStart: reader.readF32(),
+    opacityStep: reader.readF32(),
+    previousTintRgba: List<double>.generate(4, (_) => reader.readF32()),
+    nextTintRgba: List<double>.generate(4, (_) => reader.readF32()),
+    sampling: reader.readU32(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(
+  int compositionId,
+  int layerId,
+  int creationMode,
+  int fixedExposureLength,
+  int preBehavior,
+  int postBehavior,
+)
+_readPaintExposureOptionsCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(
+  int compositionId,
+  int layerId,
+  int originalStartFrame,
+  int startFrame,
+  int endFrameExclusive,
+)
+_readExposureFrameRangeCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readI64(),
+    reader.readI64(),
+    reader.readI64(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, String name) _readLayerNameCommand(
+  Uint8List payload,
+) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU32(), reader.readU32(), reader.readStringUtf8());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, int labelSlot) _readLayerLabelSlotCommand(
+  Uint8List payload,
+) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU32(), reader.readU32(), reader.readU32());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, bool visible) _readLayerVisibleCommand(
+  Uint8List payload,
+) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU32(), reader.readU32(), reader.readU32() != 0);
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, int startFrame, int endFrameExclusive)
+_readLayerFrameRangeCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readI64(),
+    reader.readI64(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId) _readLayerIdCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU32(), reader.readU32());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, int beforeLayerId) _readLayerMoveCommand(
+  Uint8List payload,
+) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU32(), reader.readU32(), reader.readU32());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+class _OnionSkinCommand {
+  const _OnionSkinCommand({
+    required this.compositionId,
+    required this.enabled,
+    required this.previousCount,
+    required this.nextCount,
+    required this.colorMode,
+    required this.opacityLevelsEnabled,
+    required this.opacityStart,
+    required this.opacityStep,
+    required this.previousTintRgba,
+    required this.nextTintRgba,
+    required this.sampling,
+  });
+
+  final int compositionId;
+  final bool enabled;
+  final int previousCount;
+  final int nextCount;
+  final int colorMode;
+  final bool opacityLevelsEnabled;
+  final double opacityStart;
+  final double opacityStep;
+  final List<double> previousTintRgba;
+  final List<double> nextTintRgba;
+  final int sampling;
 }

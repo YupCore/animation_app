@@ -129,6 +129,223 @@ struct EngineDefaultsCommandPayloadV1ForTest {
     }
 };
 
+constexpr std::uint32_t kCommandPayloadVersion1ForTest = 1u;
+
+struct FrameCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t frame_index = 0;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.frame_index);
+    }
+};
+
+struct LayerIdCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id, self.layer_id);
+    }
+};
+
+struct LayerNameCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::string name;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id, self.layer_id, self.name);
+    }
+};
+
+struct LayerLabelSlotCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t label_slot = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.label_slot);
+    }
+};
+
+struct LayerVisibleCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t visible = 1u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id, self.layer_id, self.visible);
+    }
+};
+
+struct LayerFrameRangeCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t start_frame = 0;
+    std::int64_t end_frame_exclusive = 1;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.start_frame,
+                self.end_frame_exclusive);
+    }
+};
+
+struct LayerMoveCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t before_layer_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.before_layer_id);
+    }
+};
+
+struct OnionSkinSettingsCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t enabled = 0u;
+    std::uint32_t previous_count = 0u;
+    std::uint32_t next_count = 0u;
+    std::uint32_t color_mode = 0u;
+    std::uint32_t opacity_levels_enabled = 0u;
+    float opacity_start = 0.0f;
+    float opacity_step = 0.0f;
+    std::array<float, 4> previous_tint_rgba{};
+    std::array<float, 4> next_tint_rgba{};
+    std::uint32_t sampling = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.enabled,
+                self.previous_count,
+                self.next_count,
+                self.color_mode,
+                self.opacity_levels_enabled,
+                self.opacity_start,
+                self.opacity_step,
+                self.previous_tint_rgba,
+                self.next_tint_rgba,
+                self.sampling);
+    }
+};
+
+struct PaintLayerExposureOptionsCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t creation_mode = 0u;
+    std::uint32_t fixed_exposure_length = 1u;
+    std::uint32_t pre_behavior = 0u;
+    std::uint32_t post_behavior = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.creation_mode,
+                self.fixed_exposure_length,
+                self.pre_behavior,
+                self.post_behavior);
+    }
+};
+
+struct ExposureFrameRangeCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t original_start_frame = 0;
+    std::int64_t start_frame = 0;
+    std::int64_t end_frame_exclusive = 1;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.original_start_frame,
+                self.start_frame,
+                self.end_frame_exclusive);
+    }
+};
+
+template <typename TPayload>
+EngineResponse post_test_command(
+    void* handle,
+    EngineCommandType type,
+    const TPayload& payload) {
+    std::vector<std::uint8_t> encoded;
+    std::string encode_error;
+    if (!encode_payload(payload, &encoded, &encode_error)) {
+        ADD_FAILURE() << encode_error;
+        return EngineResponse{-1, nullptr, 0u};
+    }
+    return engine_post_command(
+        handle,
+        type,
+        encoded.empty() ? nullptr : encoded.data(),
+        encoded.size());
+}
+
+template <typename TPayload>
+EngineStatus post_test_status_command(
+    void* handle,
+    EngineCommandType type,
+    const TPayload& payload) {
+    const EngineResponse response = post_test_command(handle, type, payload);
+    return static_cast<EngineStatus>(response.statusCode);
+}
+
 class EngineCommandFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -419,7 +636,10 @@ TEST_F(EngineCommandFixture, BrushSettingsPersistAcrossDrawingSwitch) {
         << (engine_last_error() ? engine_last_error() : "");
 
     ASSERT_EQ(
-        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 2),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 2}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 2), ENGINE_STATUS_OK)
@@ -823,23 +1043,38 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
         << (engine_last_error() ? engine_last_error() : "");
 
     ASSERT_EQ(
-        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 2),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 2}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_duplicate_drawing(m_handle, 1u, raster_layer_id, 0),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DUPLICATE_DRAWING,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_duplicate_linked_drawing(m_handle, 1u, raster_layer_id, 1),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 1}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_clear_exposure(m_handle, 1u, raster_layer_id, 3),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CLEAR_EXPOSURE,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 3}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_insert_hold_frame(m_handle, 1u, raster_layer_id, 4),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_INSERT_HOLD_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 4}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -886,16 +1121,17 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineOnionSkinSettingsParams invalid =
-        engine_onion_skin_settings_defaults_v1();
+    OnionSkinSettingsCommandPayloadV1ForTest invalid;
     invalid.composition_id = 1u;
     invalid.color_mode = 99u;
     EXPECT_EQ(
-        engine_set_onion_skin_settings(m_handle, &invalid),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS,
+            invalid),
         ENGINE_STATUS_INVALID_ARGUMENT);
 
-    EngineOnionSkinSettingsParams params =
-        engine_onion_skin_settings_defaults_v1();
+    OnionSkinSettingsCommandPayloadV1ForTest params;
     params.composition_id = 1u;
     params.enabled = 1u;
     params.previous_count = 2u;
@@ -904,18 +1140,15 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     params.opacity_levels_enabled = 1u;
     params.opacity_start = 0.25f;
     params.opacity_step = 0.05f;
-    params.previous_tint_rgba[0] = 0.8f;
-    params.previous_tint_rgba[1] = 0.1f;
-    params.previous_tint_rgba[2] = 0.2f;
-    params.previous_tint_rgba[3] = 0.9f;
-    params.next_tint_rgba[0] = 0.2f;
-    params.next_tint_rgba[1] = 0.3f;
-    params.next_tint_rgba[2] = 1.0f;
-    params.next_tint_rgba[3] = 0.7f;
+    params.previous_tint_rgba = {0.8f, 0.1f, 0.2f, 0.9f};
+    params.next_tint_rgba = {0.2f, 0.3f, 1.0f, 0.7f};
     params.sampling = ENGINE_ONION_SKIN_BY_TIMELINE_FRAME;
 
     ASSERT_EQ(
-        engine_set_onion_skin_settings(m_handle, &params),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS,
+            params),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -944,6 +1177,77 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
         AnimationAPP::OnionSkinSampling::ByTimelineFrame);
 }
 
+TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandUpdatesTimeline) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            ExposureFrameRangeCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                0,
+                2,
+                7}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            ExposureFrameRangeCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                -1,
+                2,
+                7}),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    EngineRasterLayerTimeline raster_timelines[1] = {
+        engine_raster_layer_timeline_defaults_v1(),
+    };
+    EngineExposureSpanSummary exposures[2] = {};
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            raster_timelines,
+            1u,
+            exposures,
+            2u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(timeline.exposure_count, 1u);
+    EXPECT_EQ(exposures[0].start, 2);
+    EXPECT_EQ(exposures[0].length, 5);
+}
+
 TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
     create_engine();
 
@@ -968,8 +1272,7 @@ TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EnginePaintLayerExposureOptionsParams options =
-        engine_paint_layer_exposure_options_defaults_v1();
+    PaintLayerExposureOptionsCommandPayloadV1ForTest options;
     options.composition_id = 1u;
     options.layer_id = raster_layer_id;
     options.creation_mode = ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE;
@@ -977,7 +1280,10 @@ TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
     options.pre_behavior = ENGINE_PRE_POST_HOLD;
     options.post_behavior = ENGINE_PRE_POST_LOOP;
     ASSERT_EQ(
-        engine_set_paint_layer_exposure_options(m_handle, &options),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_PAINT_LAYER_EXPOSURE_OPTIONS,
+            options),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1031,7 +1337,10 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_clear_exposure(m_handle, 1u, raster_layer_id, 5),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CLEAR_EXPOSURE,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 5}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 5), ENGINE_STATUS_OK)
@@ -1395,7 +1704,10 @@ TEST_F(EngineCommandFixture, HiddenActiveRasterLayerIgnoresPointerStroke) {
     ASSERT_EQ(engine_render_frame(m_handle, 0u, visible_pixels.data(), 0).rendered, 1);
 
     ASSERT_EQ(
-        engine_set_layer_visible(m_handle, 1u, raster_layer_id, 0u),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_VISIBLE,
+            LayerVisibleCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     std::vector<std::uint8_t> hidden_pixels(32u * 32u * 4u, 0u);
@@ -1428,7 +1740,10 @@ TEST_F(EngineCommandFixture, HiddenActiveRasterLayerIgnoresPointerStroke) {
         after_pointer_pixels.end()));
 
     ASSERT_EQ(
-        engine_set_layer_visible(m_handle, 1u, raster_layer_id, 1u),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_VISIBLE,
+            LayerVisibleCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 1u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     std::vector<std::uint8_t> after_unhide_pixels(32u * 32u * 4u, 0u);
@@ -1478,11 +1793,14 @@ TEST_F(EngineCommandFixture, HiddenActiveLayerDoesNotBlockOpeningComposition) {
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_NE(raster_layer_id, 0u);
     ASSERT_EQ(
-        engine_set_layer_visible(
+        post_test_status_command(
             m_handle,
-            detached_composition_id,
-            raster_layer_id,
-            0u),
+            ENGINE_COMMAND_SET_LAYER_VISIBLE,
+            LayerVisibleCommandPayloadV1ForTest{
+                1u,
+                detached_composition_id,
+                raster_layer_id,
+                0u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1611,25 +1929,55 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
         << (engine_last_error() ? engine_last_error() : "");
 
     ASSERT_EQ(
-        engine_rename_layer(m_handle, 1u, raster_layer_id, "Ink"),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_RENAME_LAYER,
+            LayerNameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, "Ink"}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_set_layer_label_slot(m_handle, 1u, raster_layer_id, 13u),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_LABEL_SLOT,
+            LayerLabelSlotCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                13u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(
-        engine_set_layer_label_slot(m_handle, 1u, 999999u, 1u),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_LABEL_SLOT,
+            LayerLabelSlotCommandPayloadV1ForTest{1u, 1u, 999999u, 1u}),
         ENGINE_STATUS_ENGINE_FAILURE);
     EXPECT_EQ(
-        engine_set_layer_label_slot(m_handle, 1u, raster_layer_id, 17u),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_LABEL_SLOT,
+            LayerLabelSlotCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                17u}),
         ENGINE_STATUS_INVALID_ARGUMENT);
     ASSERT_EQ(
-        engine_set_layer_visible(m_handle, 1u, raster_layer_id, 0u),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_VISIBLE,
+            LayerVisibleCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_move_layer(m_handle, 1u, composition_layer_id, raster_layer_id),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_MOVE_LAYER,
+            LayerMoveCommandPayloadV1ForTest{
+                1u,
+                1u,
+                composition_layer_id,
+                raster_layer_id}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1655,7 +2003,10 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(layers[1].visible, 0u);
 
     ASSERT_EQ(
-        engine_delete_layer(m_handle, 1u, raster_layer_id),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_LAYER,
+            LayerIdCommandPayloadV1ForTest{1u, 1u, raster_layer_id}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     list = engine_composition_layer_list_defaults_v1();
@@ -1669,7 +2020,10 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(layers[0].layer_id, composition_layer_id);
 
     ASSERT_EQ(
-        engine_delete_layer(m_handle, 1u, composition_layer_id),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_LAYER,
+            LayerIdCommandPayloadV1ForTest{1u, 1u, composition_layer_id}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     list = engine_composition_layer_list_defaults_v1();
@@ -1710,7 +2064,15 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
     range.start_frame = 4;
     range.end_frame_exclusive = 10;
     ASSERT_EQ(
-        engine_set_layer_frame_range(m_handle, &range),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            LayerFrameRangeCommandPayloadV1ForTest{
+                1u,
+                range.composition_id,
+                range.layer_id,
+                range.start_frame,
+                range.end_frame_exclusive}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1729,20 +2091,37 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
     EXPECT_EQ(layers[0].end_frame_exclusive, 10);
 
     EXPECT_EQ(
-        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 3),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 3}),
         ENGINE_STATUS_ENGINE_FAILURE);
     EXPECT_EQ(
-        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 10),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 10}),
         ENGINE_STATUS_ENGINE_FAILURE);
     ASSERT_EQ(
-        engine_create_blank_frame(m_handle, 1u, raster_layer_id, 4),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 4}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
     EngineLayerFrameRangeParams invalid_range = range;
     invalid_range.end_frame_exclusive = 25;
     EXPECT_EQ(
-        engine_set_layer_frame_range(m_handle, &invalid_range),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            LayerFrameRangeCommandPayloadV1ForTest{
+                1u,
+                invalid_range.composition_id,
+                invalid_range.layer_id,
+                invalid_range.start_frame,
+                invalid_range.end_frame_exclusive}),
         ENGINE_STATUS_ENGINE_FAILURE);
 }
 
@@ -1767,15 +2146,24 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
         << (engine_last_error() ? engine_last_error() : "");
 
     ASSERT_EQ(
-        engine_create_blank_frame(m_handle, 1u, first_layer_id, 4),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, first_layer_id, 4}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_duplicate_linked_drawing(m_handle, 1u, first_layer_id, 8),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING,
+            FrameCommandPayloadV1ForTest{1u, 1u, first_layer_id, 8}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
-        engine_clear_exposure(m_handle, 1u, first_layer_id, 12),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CLEAR_EXPOSURE,
+            FrameCommandPayloadV1ForTest{1u, 1u, first_layer_id, 12}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1796,7 +2184,10 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
     ASSERT_GT(timeline.exposure_count, 1u);
 
     ASSERT_EQ(
-        engine_delete_layer(m_handle, 1u, first_layer_id),
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_LAYER,
+            LayerIdCommandPayloadV1ForTest{1u, 1u, first_layer_id}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
