@@ -258,6 +258,7 @@ bool collect_raster_payload_refs(
     }
 
     out_payloads->clear();
+    std::vector<DrawingId> seen_drawing_ids;
     for (const Composition& composition : document.compositions) {
         for (const Layer& layer : composition.layers) {
             if (layer.kind != LayerKind::Raster) {
@@ -280,6 +281,25 @@ bool collect_raster_payload_refs(
                 if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
                     return false;
                 }
+                auto seen_it = std::find(
+                    seen_drawing_ids.begin(),
+                    seen_drawing_ids.end(),
+                    drawing_id);
+                if (seen_it != seen_drawing_ids.end()) {
+                    auto payload_it = std::find_if(
+                        out_payloads->begin(),
+                        out_payloads->end(),
+                        [drawing_id](const RasterPayloadRef& payload) {
+                            return payload.drawing_id == drawing_id;
+                        });
+                    if (payload_it == out_payloads->end() ||
+                        payload_it->width != canonical.width ||
+                        payload_it->height != canonical.height) {
+                        return false;
+                    }
+                    continue;
+                }
+                seen_drawing_ids.push_back(drawing_id);
                 out_payloads->push_back(
                     {composition.id, layer.id, drawing_id, canonical.width, canonical.height});
             }

@@ -1193,6 +1193,13 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> batchEditRasterExposures({
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+  }) async {}
+
+  @override
   void postPointerUnawaited(EnginePointerEvent event) {
     pointerEvents?.add(event);
   }

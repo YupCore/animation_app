@@ -10,6 +10,9 @@ class TimelinePanelState {
   final int? activeCompositionId;
   final int activeLayerId;
   final Set<int> selectedLayerIds;
+  final Set<TimelineCelSelection> selectedCels;
+  final List<TimelineCelSelection> celClipboard;
+  final int celClipboardAnchorLayerId;
   final int activeFrame;
   final int durationFrames;
   final int fpsNumerator;
@@ -34,6 +37,9 @@ class TimelinePanelState {
     required this.activeCompositionId,
     required this.activeLayerId,
     required this.selectedLayerIds,
+    required this.selectedCels,
+    required this.celClipboard,
+    required this.celClipboardAnchorLayerId,
     required this.activeFrame,
     required this.durationFrames,
     required this.fpsNumerator,
@@ -58,6 +64,9 @@ class TimelinePanelState {
     activeCompositionId: null,
     activeLayerId: 0,
     selectedLayerIds: {},
+    selectedCels: {},
+    celClipboard: [],
+    celClipboardAnchorLayerId: 0,
     activeFrame: 0,
     durationFrames: 1,
     fpsNumerator: 1,
@@ -82,6 +91,9 @@ class TimelinePanelState {
     int? Function()? activeCompositionId,
     int? activeLayerId,
     Set<int>? selectedLayerIds,
+    Set<TimelineCelSelection>? selectedCels,
+    List<TimelineCelSelection>? celClipboard,
+    int? celClipboardAnchorLayerId,
     int? activeFrame,
     int? durationFrames,
     int? fpsNumerator,
@@ -107,6 +119,10 @@ class TimelinePanelState {
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
       selectedLayerIds: selectedLayerIds ?? this.selectedLayerIds,
+      selectedCels: selectedCels ?? this.selectedCels,
+      celClipboard: celClipboard ?? this.celClipboard,
+      celClipboardAnchorLayerId:
+          celClipboardAnchorLayerId ?? this.celClipboardAnchorLayerId,
       activeFrame: activeFrame ?? this.activeFrame,
       durationFrames: durationFrames ?? this.durationFrames,
       fpsNumerator: fpsNumerator ?? this.fpsNumerator,
@@ -132,4 +148,61 @@ class TimelinePanelState {
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );
   }
+}
+
+class TimelineCelSelection {
+  const TimelineCelSelection({
+    required this.compositionId,
+    required this.layerId,
+    required this.start,
+    required this.length,
+    required this.payloadId,
+    required this.isBlank,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int start;
+  final int length;
+  final int payloadId;
+  final bool isBlank;
+
+  int get endExclusive => start + length;
+
+  factory TimelineCelSelection.fromExposure(
+    EngineExposureSpanSnapshot exposure,
+  ) {
+    return TimelineCelSelection(
+      compositionId: exposure.compositionId,
+      layerId: exposure.layerId,
+      start: exposure.start,
+      length: exposure.length,
+      payloadId: exposure.drawingId,
+      isBlank: exposure.isBlank,
+    );
+  }
+
+  bool matchesExposure(EngineExposureSpanSnapshot exposure) {
+    return compositionId == exposure.compositionId &&
+        layerId == exposure.layerId &&
+        start == exposure.start &&
+        length == exposure.length &&
+        payloadId == exposure.drawingId &&
+        isBlank == exposure.isBlank;
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineCelSelection &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.start == start &&
+        other.length == length &&
+        other.payloadId == payloadId &&
+        other.isBlank == isBlank;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(compositionId, layerId, start, length, payloadId, isBlank);
 }

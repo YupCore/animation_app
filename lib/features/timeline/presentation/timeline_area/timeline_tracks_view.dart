@@ -133,6 +133,9 @@ class TimelineTrackRow extends ConsumerWidget {
         (state) => state.rasterLayerTimelinesByLayerId[layer.id],
       ),
     );
+    final selectedCels = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.selectedCels),
+    );
     final preferences = ref.watch(editorPreferencesValueProvider);
     final resolvedLabel = resolveEditorLabel(preferences, layer.labelSlot);
     final labelColor = resolvedLabel.hasLabel
@@ -251,6 +254,9 @@ class TimelineTrackRow extends ConsumerWidget {
                       maxEndFrame: resizeBoundsForExposure(
                         exposure,
                       ).endFrameExclusive,
+                      selected: selectedCels.any(
+                        (selected) => selected.matchesExposure(exposure),
+                      ),
                       labelColor: labelColor,
                     ),
                 TimelineLayerRangeBlock(

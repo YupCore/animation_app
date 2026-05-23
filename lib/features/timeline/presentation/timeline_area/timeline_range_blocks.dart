@@ -5,6 +5,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
@@ -416,6 +417,7 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
     required this.onScrubFrame,
     this.minStartFrame,
     this.maxEndFrame,
+    this.selected = false,
     this.labelColor,
     super.key,
   });
@@ -430,6 +432,7 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
   final ValueChanged<int> onScrubFrame;
   final int? minStartFrame;
   final int? maxEndFrame;
+  final bool selected;
   final Color? labelColor;
 
   @override
@@ -443,13 +446,17 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
   _RangeHandleSide? _activeHandle;
   int? _draftStart;
   int? _draftEnd;
+  int _moveFrameDelta = 0;
+  int _moveLayerDelta = 0;
   int _dragStartFrame = 0;
   int _dragEndFrame = 0;
   double _dragDeltaX = 0;
+  double _moveDeltaY = 0;
 
   int get _visualStart => _draftStart ?? widget.visualStart;
   int get _visualEnd => _draftEnd ?? widget.visualStart + widget.visualLength;
   int get _visualLength => _visualEnd - _visualStart;
+  int get _previewFrameOffset => _activeHandle == null ? _moveFrameDelta : 0;
 
   @override
   Widget build(BuildContext context) {
@@ -464,7 +471,7 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
     return Positioned(
       left:
           AppDims.timelineFrameStartGutter +
-          _visualStart * widget.pixelsPerFrame,
+          (_visualStart + _previewFrameOffset) * widget.pixelsPerFrame,
       top: 2,
       width: (_visualLength * widget.pixelsPerFrame).clamp(3.0, 20000.0),
       height: AppDims.timelineTrackRowHeight - 4,
@@ -476,19 +483,36 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (details) {
+                  unawaited(
+                    ref
+                        .read(timelinePanelControllerProvider.notifier)
+                        .selectCel(
+                          widget.exposure,
+                          toggle: _isControlPressed(),
+                          range: _isShiftPressed(),
+                        ),
+                  );
                   widget.onScrubFrame(
                     _visualStart +
                         (details.localPosition.dx / widget.pixelsPerFrame)
                             .floor(),
                   );
                 },
+                onPanStart: (_) => _beginMoveDrag(),
+                onPanUpdate: (details) =>
+                    _updateMoveDrag(details.delta.dx, details.delta.dy),
+                onPanEnd: (_) => _commitMoveDrag(),
+                onPanCancel: _cancelMoveDrag,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: blockColor.withValues(
                       alpha: widget.exposure.isBlank ? 0.36 : 0.72,
                     ),
                     border: Border.all(
-                      color: widget.exposure.isBlank
+                      width: widget.selected ? 2 : 1,
+                      color: widget.selected
+                          ? colors.foreground
+                          : widget.exposure.isBlank
                           ? colors.border.withValues(alpha: 0.7)
                           : (widget.labelColor ?? colors.primary).withValues(
                               alpha: 0.78,
@@ -563,6 +587,56 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
     });
   }
 
+  void _beginMoveDrag() {
+    _dragDeltaX = 0;
+    _moveDeltaY = 0;
+    _moveFrameDelta = 0;
+    _moveLayerDelta = 0;
+  }
+
+  void _updateMoveDrag(double dx, double dy) {
+    _dragDeltaX += dx;
+    _moveDeltaY += dy;
+    final frameDelta = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final layerDelta = (_moveDeltaY / AppDims.timelineTrackRowHeight).round();
+    if (frameDelta == _moveFrameDelta && layerDelta == _moveLayerDelta) {
+      return;
+    }
+    setState(() {
+      _moveFrameDelta = frameDelta;
+      _moveLayerDelta = layerDelta;
+    });
+  }
+
+  void _commitMoveDrag() {
+    final frameDelta = _moveFrameDelta;
+    final layerDelta = _moveLayerDelta;
+    _cancelMoveDrag();
+    if (frameDelta == 0 && layerDelta == 0) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .moveSelectedCelsBy(
+            anchorExposure: widget.exposure,
+            frameDelta: frameDelta,
+            layerDelta: layerDelta,
+          ),
+    );
+  }
+
+  void _cancelMoveDrag() {
+    if (_moveFrameDelta == 0 && _moveLayerDelta == 0) {
+      return;
+    }
+    setState(() {
+      _moveFrameDelta = 0;
+      _moveLayerDelta = 0;
+      _moveDeltaY = 0;
+    });
+  }
+
   void _updateStartDrag(double dx) {
     _dragDeltaX += dx;
     final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
@@ -614,3 +688,15 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
 }
 
 enum _RangeHandleSide { start, end }
+
+bool _isShiftPressed() {
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.shiftLeft) ||
+      keys.contains(LogicalKeyboardKey.shiftRight);
+}
+
+bool _isControlPressed() {
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.controlLeft) ||
+      keys.contains(LogicalKeyboardKey.controlRight);
+}

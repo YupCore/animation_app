@@ -157,6 +157,44 @@ TEST(RasterLayerRuntimeTest, BlankExposureSpansCreateNoRuntimeBinding) {
     EXPECT_EQ(runtimes.stateCount(), 0u);
 }
 
+TEST(RasterLayerRuntimeTest, CrossLayerReferencesShareOneRuntimeState) {
+    RasterRuntimeDocument fixture = make_raster_runtime_document({
+        {0, 2, 7u},
+    });
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        fixture.document,
+        fixture.composition_id);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* second_layer = AnimationAPP::create_raster_layer(
+        fixture.document,
+        fixture.composition_id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext);
+    ASSERT_NE(second_layer, nullptr);
+    const std::uint32_t second_layer_id = second_layer->id;
+    ASSERT_LT(second_layer->raster_layer_index, composition->raster_layers.size());
+    AnimationAPP::RasterLayer& second_raster =
+        composition->raster_layers[second_layer->raster_layer_index];
+    second_raster.width = 16u;
+    second_raster.height = 16u;
+    second_raster.exposures = {{4, 2, 7u}};
+
+    EXPECT_EQ(AnimationAPP::count_raster_runtime_entries(fixture.document), 1u);
+
+    AnimationAPP::RasterLayerRuntimeTable runtimes;
+    ASSERT_TRUE(runtimes.rebuild(fixture.document));
+    EXPECT_EQ(runtimes.bindingCount(), 2u);
+    EXPECT_EQ(runtimes.stateCount(), 1u);
+
+    const AnimationAPP::RasterLayerRuntimeLookup lookup = runtimes.lookup();
+    const AnimationAPP::RasterLayerRuntimeState* first =
+        lookup.find(fixture.composition_id, fixture.layer_id, 7u);
+    const AnimationAPP::RasterLayerRuntimeState* second =
+        lookup.find(fixture.composition_id, second_layer_id, 7u);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    EXPECT_EQ(first, second);
+}
+
 TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
     RasterRuntimeDocument fixture = make_raster_runtime_document({
         {0, 2, 11u},

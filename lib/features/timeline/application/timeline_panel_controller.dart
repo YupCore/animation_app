@@ -47,6 +47,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeCompositionId: () => compositionId,
       activeLayerId: keepCurrentRows ? state.activeLayerId : 0,
       selectedLayerIds: keepCurrentRows ? state.selectedLayerIds : const {},
+      selectedCels: keepCurrentRows ? state.selectedCels : const {},
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       rasterLayerTimelinesByLayerId: keepCurrentRows
           ? state.rasterLayerTimelinesByLayerId
@@ -97,13 +98,23 @@ class TimelinePanelController extends _$TimelinePanelController {
               ? retainedSelection
               : {activeLayerId})
         : <int>{};
+    final retainedCels = sameComposition && timeline != null
+        ? {
+            for (final selected in state.selectedCels)
+              for (final rasterTimeline
+                  in timeline.rasterLayersByLayerId.values)
+                for (final exposure in rasterTimeline.exposures)
+                  if (selected.matchesExposure(exposure)) selected,
+          }
+        : <TimelineCelSelection>{};
     final durationFrames =
         timeline?.durationFrames ??
         _durationFramesFromLayers(layerList.layers, state.durationFrames);
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: activeLayerId,
-      selectedLayerIds: selectedLayerIds,
+      selectedLayerIds: retainedCels.isEmpty ? selectedLayerIds : const {},
+      selectedCels: retainedCels,
       durationFrames: durationFrames,
       activeFrame: _clampFrame(
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
@@ -352,6 +363,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         state = state.copyWith(
           activeLayerId: 0,
           selectedLayerIds: const {},
+          selectedCels: const {},
           errorMessage: () => null,
         );
       }
@@ -451,6 +463,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         state = state.copyWith(
           activeLayerId: layer.id,
           selectedLayerIds: {layer.id},
+          selectedCels: const {},
           errorMessage: () => null,
         );
       }
@@ -477,6 +490,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       state = state.copyWith(
         activeLayerId: nextActiveLayerId,
         selectedLayerIds: selectedLayerIds,
+        selectedCels: const {},
         errorMessage: () => null,
       );
     }
@@ -492,6 +506,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         state = state.copyWith(
           activeLayerId: nextActiveLayerId,
           selectedLayerIds: selectedLayerIds,
+          selectedCels: const {},
           errorMessage: () => null,
         );
       }
@@ -531,6 +546,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       state = state.copyWith(
         activeLayerId: layer.id,
         selectedLayerIds: selectedLayerIds,
+        selectedCels: const {},
         errorMessage: () => null,
       );
     }
@@ -543,6 +559,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         state = state.copyWith(
           activeLayerId: layer.id,
           selectedLayerIds: selectedLayerIds,
+          selectedCels: const {},
           errorMessage: () => null,
         );
       }
@@ -649,6 +666,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           activeCompositionId: () => newCompositionId,
           activeLayerId: 0,
           selectedLayerIds: const {},
+          selectedCels: const {},
           layers: const <EngineLayerSnapshot>[],
           rasterLayerTimelinesByLayerId:
               const <int, EngineRasterLayerTimelineSnapshot>{},
@@ -684,6 +702,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       state = state.copyWith(
         activeLayerId: layerId,
         selectedLayerIds: {layerId},
+        selectedCels: const {},
         errorMessage: () => null,
       );
     }
@@ -843,6 +862,186 @@ class TimelinePanelController extends _$TimelinePanelController {
         frameIndex: frameIndex,
       ),
     );
+  }
+
+  Future<void> deleteSelection() async {
+    if (state.selectedCels.isNotEmpty) {
+      await deleteSelectedCels();
+      return;
+    }
+    await deleteActiveLayer();
+  }
+
+  Future<void> selectCel(
+    EngineExposureSpanSnapshot exposure, {
+    bool toggle = false,
+    bool range = false,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || exposure.compositionId != compositionId) {
+      return;
+    }
+    final layer = state.layers.where((entry) => entry.id == exposure.layerId);
+    if (layer.isEmpty || layer.first.kind != EngineLayerKind.raster) {
+      return;
+    }
+    final cel = TimelineCelSelection.fromExposure(exposure);
+    Set<TimelineCelSelection> selected;
+    if (range) {
+      final anchors = state.selectedCels.where(
+        (entry) => entry.layerId == cel.layerId,
+      );
+      final anchor = anchors.isEmpty ? cel : anchors.last;
+      final start = anchor.start < cel.start ? anchor.start : cel.start;
+      final end = anchor.endExclusive > cel.endExclusive
+          ? anchor.endExclusive
+          : cel.endExclusive;
+      final timeline = state.rasterLayerTimelinesByLayerId[cel.layerId];
+      selected = {
+        for (final exposure in timeline?.exposures ?? const [])
+          if (exposure.start < end && exposure.endExclusive > start)
+            TimelineCelSelection.fromExposure(exposure),
+      };
+    } else if (toggle) {
+      selected = Set<TimelineCelSelection>.of(state.selectedCels);
+      if (!selected.remove(cel)) {
+        selected.add(cel);
+      }
+    } else {
+      selected = {cel};
+    }
+
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setActiveLayer(
+            compositionId: compositionId,
+            layerId: exposure.layerId,
+          );
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Select cel failed: $error');
+      return;
+    }
+    if (state.activeCompositionId == compositionId) {
+      state = state.copyWith(
+        activeLayerId: exposure.layerId,
+        selectedLayerIds: const {},
+        selectedCels: selected,
+        errorMessage: () => null,
+      );
+    }
+  }
+
+  Future<void> copySelectedCels() async {
+    final cels = _effectiveCelSelection();
+    if (cels.isEmpty) {
+      state = state.copyWith(
+        errorMessage: () => 'Copy cels failed: no cel selected.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      celClipboard: _sortCelsForTimeline(cels),
+      celClipboardAnchorLayerId: _clipboardAnchorLayerId(cels),
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> pasteCelsAtActiveFrame() async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || state.celClipboard.isEmpty) {
+      return;
+    }
+    final spans = _buildPasteSpans(state.activeFrame);
+    if (spans.isEmpty) {
+      state = state.copyWith(
+        errorMessage: () => 'Paste cels failed: no valid target.',
+      );
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .batchEditRasterExposures(
+            compositionId: compositionId,
+            operation: EngineRasterCelEditOperation.pasteReference,
+            spans: spans,
+          );
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Paste cels failed: $error');
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+  }
+
+  Future<void> deleteSelectedCels() async {
+    final compositionId = state.activeCompositionId;
+    final selected = state.selectedCels;
+    if (compositionId == null || selected.isEmpty) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .batchEditRasterExposures(
+            compositionId: compositionId,
+            operation: EngineRasterCelEditOperation.delete,
+            spans: [
+              for (final cel in selected)
+                EngineRasterCelEditSpan(
+                  sourceLayerId: cel.layerId,
+                  sourceStartFrame: cel.start,
+                  sourceLength: cel.length,
+                  drawingId: cel.payloadId,
+                  targetLayerId: 0,
+                  targetStartFrame: 0,
+                  targetLength: cel.length,
+                ),
+            ],
+          );
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Delete cels failed: $error');
+      return;
+    }
+    state = state.copyWith(selectedCels: const {});
+    await _refreshTimelineOnly(compositionId);
+  }
+
+  Future<void> moveSelectedCelsBy({
+    required EngineExposureSpanSnapshot anchorExposure,
+    required int frameDelta,
+    required int layerDelta,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || (frameDelta == 0 && layerDelta == 0)) {
+      return;
+    }
+    final anchorCel = TimelineCelSelection.fromExposure(anchorExposure);
+    final selected = state.selectedCels.contains(anchorCel)
+        ? state.selectedCels
+        : {anchorCel};
+    final spans = _buildMoveSpans(
+      selected,
+      frameDelta: frameDelta,
+      layerDelta: layerDelta,
+    );
+    if (spans.isEmpty) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .batchEditRasterExposures(
+            compositionId: compositionId,
+            operation: EngineRasterCelEditOperation.move,
+            spans: spans,
+          );
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Move cels failed: $error');
+      return;
+    }
+    state = state.copyWith(selectedCels: const {});
+    await _refreshTimelineOnly(compositionId);
   }
 
   Future<void> setExposureCreationMode(
@@ -1106,6 +1305,202 @@ class TimelinePanelController extends _$TimelinePanelController {
     return compositionId ?? layer.compositionId;
   }
 
+  List<TimelineCelSelection> _effectiveCelSelection() {
+    if (state.selectedCels.isNotEmpty) {
+      return _sortCelsForTimeline(state.selectedCels);
+    }
+    final timeline = state.rasterLayerTimelinesByLayerId[state.activeLayerId];
+    if (timeline == null) {
+      return const [];
+    }
+    for (final exposure in timeline.exposures) {
+      if (exposure.start <= state.activeFrame &&
+          exposure.endExclusive > state.activeFrame) {
+        return [TimelineCelSelection.fromExposure(exposure)];
+      }
+    }
+    return const [];
+  }
+
+  List<TimelineCelSelection> _sortCelsForTimeline(
+    Iterable<TimelineCelSelection> cels,
+  ) {
+    final layerOrder = {
+      for (var index = 0; index < state.layers.length; index += 1)
+        state.layers[index].id: index,
+    };
+    final sorted = cels.toList();
+    sorted.sort((left, right) {
+      final layerCompare = (layerOrder[left.layerId] ?? 999999).compareTo(
+        layerOrder[right.layerId] ?? 999999,
+      );
+      if (layerCompare != 0) {
+        return layerCompare;
+      }
+      return left.start.compareTo(right.start);
+    });
+    return List.unmodifiable(sorted);
+  }
+
+  int _clipboardAnchorLayerId(Iterable<TimelineCelSelection> cels) {
+    if (cels.any((cel) => cel.layerId == state.activeLayerId)) {
+      return state.activeLayerId;
+    }
+    final sorted = _sortCelsForTimeline(cels);
+    return sorted.isEmpty ? 0 : sorted.first.layerId;
+  }
+
+  List<EngineRasterCelEditSpan> _buildPasteSpans(int targetFrame) {
+    final clipboard = state.celClipboard;
+    if (clipboard.isEmpty || state.activeLayerId == 0) {
+      return const [];
+    }
+    final minStart = clipboard
+        .map((cel) => cel.start)
+        .reduce((left, right) => left < right ? left : right);
+    final anchorSourceLayerId = state.celClipboardAnchorLayerId == 0
+        ? clipboard.first.layerId
+        : state.celClipboardAnchorLayerId;
+    final activeLayerIndex = _layerIndexOf(state.activeLayerId);
+    final anchorLayerIndex = _layerIndexOf(anchorSourceLayerId);
+    if (activeLayerIndex < 0 || anchorLayerIndex < 0) {
+      return const [];
+    }
+    final initialFrameDelta = targetFrame - minStart;
+    for (final frameDelta in _nearbyFrameDeltas(initialFrameDelta)) {
+      final spans = _buildTargetSpans(
+        clipboard,
+        frameDelta: frameDelta,
+        layerDelta: activeLayerIndex - anchorLayerIndex,
+        moving: false,
+      );
+      if (spans.isNotEmpty && _celTargetsFit(spans, const {})) {
+        return spans;
+      }
+    }
+    return const [];
+  }
+
+  List<EngineRasterCelEditSpan> _buildMoveSpans(
+    Iterable<TimelineCelSelection> cels, {
+    required int frameDelta,
+    required int layerDelta,
+  }) {
+    final selected = Set<TimelineCelSelection>.of(cels);
+    for (final candidateDelta in _moveFrameDeltas(frameDelta)) {
+      final spans = _buildTargetSpans(
+        selected,
+        frameDelta: candidateDelta,
+        layerDelta: layerDelta,
+        moving: true,
+      );
+      if (spans.isNotEmpty && _celTargetsFit(spans, selected)) {
+        return spans;
+      }
+    }
+    return const [];
+  }
+
+  Iterable<int> _moveFrameDeltas(int preferred) sync* {
+    yield preferred;
+    if (preferred > 0) {
+      for (var delta = preferred - 1; delta >= 0; delta -= 1) {
+        yield delta;
+      }
+      return;
+    }
+    if (preferred < 0) {
+      for (var delta = preferred + 1; delta <= 0; delta += 1) {
+        yield delta;
+      }
+    }
+  }
+
+  Iterable<int> _nearbyFrameDeltas(int preferred) sync* {
+    yield preferred;
+    final limit = state.durationFrames + 1;
+    for (var distance = 1; distance <= limit; distance += 1) {
+      yield preferred - distance;
+      yield preferred + distance;
+    }
+  }
+
+  List<EngineRasterCelEditSpan> _buildTargetSpans(
+    Iterable<TimelineCelSelection> cels, {
+    required int frameDelta,
+    required int layerDelta,
+    required bool moving,
+  }) {
+    final spans = <EngineRasterCelEditSpan>[];
+    for (final cel in cels) {
+      final sourceLayerIndex = _layerIndexOf(cel.layerId);
+      if (sourceLayerIndex < 0) {
+        return const [];
+      }
+      final targetLayer = _layerAtIndex(sourceLayerIndex + layerDelta);
+      if (targetLayer == null || targetLayer.kind != EngineLayerKind.raster) {
+        return const [];
+      }
+      final targetStart = cel.start + frameDelta;
+      if (targetStart < targetLayer.startFrame ||
+          targetStart + cel.length > targetLayer.endFrameExclusive) {
+        return const [];
+      }
+      spans.add(
+        EngineRasterCelEditSpan(
+          sourceLayerId: cel.layerId,
+          sourceStartFrame: cel.start,
+          sourceLength: cel.length,
+          drawingId: cel.payloadId,
+          targetLayerId: moving ? targetLayer.id : targetLayer.id,
+          targetStartFrame: targetStart,
+          targetLength: cel.length,
+        ),
+      );
+    }
+    return spans;
+  }
+
+  bool _celTargetsFit(
+    List<EngineRasterCelEditSpan> spans,
+    Set<TimelineCelSelection> ignoredSources,
+  ) {
+    for (final span in spans) {
+      final timeline = state.rasterLayerTimelinesByLayerId[span.targetLayerId];
+      if (timeline == null) {
+        return false;
+      }
+      for (final exposure in timeline.exposures) {
+        final ignored = ignoredSources.any(
+          (source) =>
+              source.layerId == exposure.layerId &&
+              source.start == exposure.start &&
+              source.length == exposure.length &&
+              source.payloadId == exposure.drawingId &&
+              source.isBlank == exposure.isBlank,
+        );
+        if (ignored) {
+          continue;
+        }
+        if (span.targetStartFrame < exposure.endExclusive &&
+            span.targetStartFrame + span.targetLength > exposure.start) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  int _layerIndexOf(int layerId) =>
+      state.layers.indexWhere((layer) => layer.id == layerId);
+
+  EngineLayerSnapshot? _layerAtIndex(int index) {
+    if (index < 0 || index >= state.layers.length) {
+      return null;
+    }
+    return state.layers[index];
+  }
+
   int _defaultLabelSlot(String key) {
     return defaultLabelSlotForLayerKind(
       ref.read(editorPreferencesValueProvider),
@@ -1225,8 +1620,15 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (state.activeCompositionId != compositionId) {
       return;
     }
+    final retainedCels = {
+      for (final selected in state.selectedCels)
+        for (final rasterTimeline in timeline.rasterLayersByLayerId.values)
+          for (final exposure in rasterTimeline.exposures)
+            if (selected.matchesExposure(exposure)) selected,
+    };
     state = state.copyWith(
       activeLayerId: timeline.activeLayerId,
+      selectedCels: retainedCels,
       durationFrames: timeline.durationFrames,
       activeFrame: _clampFrame(timeline.activeFrame, timeline.durationFrames),
       fpsNumerator: timeline.fpsNumerator,

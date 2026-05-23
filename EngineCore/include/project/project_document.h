@@ -54,6 +54,22 @@ struct PrecomposeLayersResult {
   std::vector<RasterRuntimeRemap> raster_runtime_remaps;
 };
 
+enum class RasterCelEditOperation : std::uint8_t {
+  Move = 0u,
+  PasteReference = 1u,
+  Delete = 2u,
+};
+
+struct RasterCelEditSpan {
+  std::uint32_t source_layer_id = 0u;
+  FrameIndex source_start = 0;
+  FrameIndex source_length = 1;
+  DrawingId drawing_id = kInvalidDrawingId;
+  std::uint32_t target_layer_id = 0u;
+  FrameIndex target_start = 0;
+  FrameIndex target_length = 1;
+};
+
 ProjectDocument make_project_document(const CompositionCreateParams& params);
 ProjectDocument make_default_project_document();
 Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id);
@@ -197,6 +213,12 @@ bool set_raster_exposure_frame_range(
     std::uint32_t layer_id,
     FrameIndex original_start,
     FrameRange frame_range);
+bool batch_edit_raster_exposures(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    RasterCelEditOperation operation,
+    const RasterCelEditSpan* spans,
+    std::size_t span_count);
 bool validate_raster_layer_schema(const ProjectDocument& document);
 
 }  // namespace AnimationAPP

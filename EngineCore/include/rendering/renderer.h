@@ -164,6 +164,11 @@ public:
         std::uint32_t layer_id,
         FrameIndex original_start,
         FrameRange frame_range);
+    bool batchEditRasterExposures(
+        std::uint32_t composition_id,
+        RasterCelEditOperation operation,
+        const RasterCelEditSpan* spans,
+        std::size_t span_count);
     bool setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings);

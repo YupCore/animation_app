@@ -21,6 +21,9 @@ void main() {
     expect(source, contains('quitEditor=Ctrl+Q\n'));
     expect(source, contains('selectToolSelection=A\n'));
     expect(source, contains('timelineFrameRight=Ctrl+Right\n'));
+    expect(source, contains('timelineCreateBlankCel=Ctrl+B\n'));
+    expect(source, contains('timelineCopyCels=Ctrl+C\n'));
+    expect(source, contains('timelinePasteCels=Ctrl+V\n'));
     expect(source, contains('timelineToggleLayerVisibility=V\n'));
     expect(source, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
   });
@@ -57,7 +60,7 @@ viewportZoomIn=Ctrl+Equal
       final repaired = await file.readAsString();
       expect(repaired, contains('saveProject=Ctrl+Shift+S\n'));
       expect(repaired, contains('newPaintLayer=Ctrl+Alt+P\n'));
-      expect(repaired, contains('timelineDeleteLayer=Delete\n'));
+      expect(repaired, contains('timelineDeleteSelection=Delete\n'));
       expect(repaired, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));
       expect(repaired, isNot(contains('bad+value+P')));
       expect(repaired, isNot(contains('unknownCommand')));

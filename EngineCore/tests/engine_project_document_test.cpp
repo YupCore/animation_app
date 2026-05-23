@@ -383,8 +383,9 @@ TEST(EngineProjectDocumentTest, PaintOnBlankSpanUsesCreationModeAndSplitsBlank) 
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
+  const std::uint32_t raster_index = layer->raster_layer_index;
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      composition->raster_layers[raster_index];
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, AnimationAPP::kInvalidDrawingId});
   raster.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
@@ -423,8 +424,9 @@ TEST(EngineProjectDocumentTest, BlankFrameUsesFixedExposureLength) {
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
+  const std::uint32_t raster_index = layer->raster_layer_index;
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      composition->raster_layers[raster_index];
   raster.exposures.clear();
   raster.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
   raster.fixed_exposure_length = 4u;
@@ -455,8 +457,9 @@ TEST(EngineProjectDocumentTest, FixedExposureShiftsSingleFrameInsteadOfDeletingI
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
+  const std::uint32_t raster_index = layer->raster_layer_index;
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      composition->raster_layers[raster_index];
   raster.exposures.clear();
   raster.exposures.push_back({2, 1, 7u});
   raster.exposures.push_back({5, 2, 9u});
@@ -692,6 +695,142 @@ TEST(EngineProjectDocumentTest, ShiftReplaceCutsCurrentCelAndShiftsLaterCels) {
   EXPECT_EQ(raster.exposures[3].start, 10);
   EXPECT_EQ(raster.exposures[3].length, 2);
   EXPECT_EQ(raster.exposures[3].drawing_id, 9u);
+}
+
+TEST(EngineProjectDocumentTest, BatchMoveCelsAcrossRasterLayersPreservesPayload) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 16u;
+  AnimationAPP::Layer* source_layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(source_layer, nullptr);
+  const std::uint32_t source_layer_id = source_layer->id;
+  const std::uint32_t source_raster_index = source_layer->raster_layer_index;
+  AnimationAPP::Layer* target_layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(target_layer, nullptr);
+  const std::uint32_t target_layer_id = target_layer->id;
+  const std::uint32_t target_raster_index = target_layer->raster_layer_index;
+  AnimationAPP::RasterLayer& source =
+      composition->raster_layers[source_raster_index];
+  AnimationAPP::RasterLayer& target =
+      composition->raster_layers[target_raster_index];
+  source.exposures.clear();
+  target.exposures.clear();
+  source.exposures.push_back({2, 3, 7u});
+  target.exposures.push_back({8, 2, 9u});
+
+  const AnimationAPP::RasterCelEditSpan spans[] = {
+      {source_layer_id, 2, 3, 7u, target_layer_id, 4, 3},
+  };
+  ASSERT_TRUE(AnimationAPP::batch_edit_raster_exposures(
+      document,
+      composition->id,
+      AnimationAPP::RasterCelEditOperation::Move,
+      spans,
+      1u));
+
+  composition = AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  const AnimationAPP::RasterLayer& moved_source =
+      composition->raster_layers[source_raster_index];
+  const AnimationAPP::RasterLayer& moved_target =
+      composition->raster_layers[target_raster_index];
+  EXPECT_TRUE(moved_source.exposures.empty());
+  ASSERT_EQ(moved_target.exposures.size(), 2u);
+  EXPECT_EQ(moved_target.exposures[0].start, 4);
+  EXPECT_EQ(moved_target.exposures[0].length, 3);
+  EXPECT_EQ(moved_target.exposures[0].drawing_id, 7u);
+  EXPECT_EQ(moved_target.exposures[1].start, 8);
+  EXPECT_EQ(moved_target.exposures[1].drawing_id, 9u);
+}
+
+TEST(EngineProjectDocumentTest, BatchPasteReferencesRejectsOverlapAtomically) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 12u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 2, 7u});
+  raster.exposures.push_back({4, 2, 9u});
+
+  const AnimationAPP::RasterCelEditSpan spans[] = {
+      {layer->id, 0, 2, 7u, layer->id, 5, 2},
+  };
+  EXPECT_FALSE(AnimationAPP::batch_edit_raster_exposures(
+      document,
+      composition->id,
+      AnimationAPP::RasterCelEditOperation::PasteReference,
+      spans,
+      1u));
+
+  ASSERT_EQ(raster.exposures.size(), 2u);
+  EXPECT_EQ(raster.exposures[0].start, 0);
+  EXPECT_EQ(raster.exposures[0].drawing_id, 7u);
+  EXPECT_EQ(raster.exposures[1].start, 4);
+  EXPECT_EQ(raster.exposures[1].drawing_id, 9u);
+}
+
+TEST(EngineProjectDocumentTest, BatchDeleteRemovesWholeCel) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 12u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  const std::uint32_t raster_index = layer->raster_layer_index;
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[raster_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 2, 7u});
+  raster.exposures.push_back({4, 2, 9u});
+
+  const AnimationAPP::RasterCelEditSpan spans[] = {
+      {layer->id, 0, 2, 7u, 0u, 0, 2},
+  };
+  ASSERT_TRUE(AnimationAPP::batch_edit_raster_exposures(
+      document,
+      composition->id,
+      AnimationAPP::RasterCelEditOperation::Delete,
+      spans,
+      1u));
+
+  composition = AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  const AnimationAPP::RasterLayer& updated_raster =
+      composition->raster_layers[raster_index];
+  ASSERT_EQ(updated_raster.exposures.size(), 1u);
+  EXPECT_EQ(updated_raster.exposures[0].start, 4);
+  EXPECT_EQ(updated_raster.exposures[0].drawing_id, 9u);
+  std::vector<AnimationAPP::DrawingId> drawing_ids;
+  ASSERT_TRUE(AnimationAPP::collect_raster_drawing_ids(updated_raster, &drawing_ids));
+  EXPECT_EQ(
+      std::find(drawing_ids.begin(), drawing_ids.end(), 7u),
+      drawing_ids.end());
+  EXPECT_NE(
+      std::find(drawing_ids.begin(), drawing_ids.end(), 9u),
+      drawing_ids.end());
 }
 
 TEST(EngineProjectDocumentTest, FrameCommandsMutateExposureSpans) {

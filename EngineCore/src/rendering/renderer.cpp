@@ -1740,6 +1740,42 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::batchEditRasterExposures(
+        std::uint32_t composition_id,
+        RasterCelEditOperation operation,
+        const RasterCelEditSpan* spans,
+        std::size_t span_count)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectDocument;
+        if (!AnimationAPP::batch_edit_raster_exposures(
+                m_projectDocument,
+                composition_id,
+                operation,
+                spans,
+                span_count)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+
+        RasterLayerRuntimeTable updated_runtimes;
+        if (!updated_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
     bool Renderer::setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings)

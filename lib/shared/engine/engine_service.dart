@@ -36,10 +36,40 @@ enum EngineCommandType {
   setLayerVisible(15),
   setLayerFrameRange(16),
   deleteLayer(17),
-  moveLayer(18);
+  moveLayer(18),
+  batchEditRasterExposures(19);
 
   const EngineCommandType(this.value);
   final int value;
+}
+
+enum EngineRasterCelEditOperation {
+  move(0),
+  pasteReference(1),
+  delete(2);
+
+  const EngineRasterCelEditOperation(this.value);
+  final int value;
+}
+
+class EngineRasterCelEditSpan {
+  const EngineRasterCelEditSpan({
+    required this.sourceLayerId,
+    required this.sourceStartFrame,
+    required this.sourceLength,
+    required this.drawingId,
+    required this.targetLayerId,
+    required this.targetStartFrame,
+    required this.targetLength,
+  });
+
+  final int sourceLayerId;
+  final int sourceStartFrame;
+  final int sourceLength;
+  final int drawingId;
+  final int targetLayerId;
+  final int targetStartFrame;
+  final int targetLength;
 }
 
 /// Response from an engine command.
@@ -621,6 +651,56 @@ class EngineService extends _$EngineService {
                 ..writeI64(startFrame)
                 ..writeI64(endFrameExclusive))
               .toBytes(),
+    );
+  }
+
+  Future<void> batchEditRasterExposures({
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+  }) async {
+    _requireProjectReady();
+    const maxSpans = 64;
+    if (compositionId <= 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
+    }
+    if (spans.isEmpty || spans.length > maxSpans) {
+      throw ArgumentError.value(
+        spans.length,
+        'spans.length',
+        'must be between 1 and $maxSpans',
+      );
+    }
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(operation.value)
+      ..writeU32(compositionId)
+      ..writeU32(spans.length);
+    for (var index = 0; index < maxSpans; index += 1) {
+      final span = index < spans.length
+          ? spans[index]
+          : const EngineRasterCelEditSpan(
+              sourceLayerId: 0,
+              sourceStartFrame: 0,
+              sourceLength: 1,
+              drawingId: 0,
+              targetLayerId: 0,
+              targetStartFrame: 0,
+              targetLength: 1,
+            );
+      writer
+        ..writeU32(span.sourceLayerId)
+        ..writeI64(span.sourceStartFrame)
+        ..writeI64(span.sourceLength)
+        ..writeU64(BigInt.from(span.drawingId))
+        ..writeU32(span.targetLayerId)
+        ..writeI64(span.targetStartFrame)
+        ..writeI64(span.targetLength);
+    }
+    await _invokeEngineStatusCommand(
+      EngineCommandType.batchEditRasterExposures,
+      operation: 'batchEditRasterExposures',
+      payload: writer.toBytes(),
     );
   }
 

@@ -267,14 +267,39 @@ class EditorHotkeyDispatcher {
               .read(timelinePanelControllerProvider.notifier)
               .moveActiveLayerVisual(1),
         );
-      case HotkeyCommandId.timelineDeleteLayer:
+      case HotkeyCommandId.timelineCreateBlankCel:
         if (!_timelineActive) {
           return KeyEventResult.ignored;
         }
         unawaited(
           _ref
               .read(timelinePanelControllerProvider.notifier)
-              .deleteActiveLayer(),
+              .createBlankFrameAtActiveFrame(),
+        );
+      case HotkeyCommandId.timelineCopyCels:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref
+              .read(timelinePanelControllerProvider.notifier)
+              .copySelectedCels(),
+        );
+      case HotkeyCommandId.timelinePasteCels:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref
+              .read(timelinePanelControllerProvider.notifier)
+              .pasteCelsAtActiveFrame(),
+        );
+      case HotkeyCommandId.timelineDeleteSelection:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref.read(timelinePanelControllerProvider.notifier).deleteSelection(),
         );
       case HotkeyCommandId.timelineToggleLayerVisibility:
         unawaited(

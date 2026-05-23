@@ -49,19 +49,15 @@ bool drawing_id_exists(
   if (drawing_id == kInvalidDrawingId) {
     return true;
   }
-  const Composition* composition =
-      find_composition_by_id(document, composition_id);
-  if (!composition) {
-    return false;
-  }
-  const RasterLayer* raster =
-      find_raster_layer_by_layer_id(*composition, layer_id);
-  if (!raster) {
-    return false;
-  }
-  for (const ExposureSpan& exposure : raster->exposures) {
-    if (exposure.drawing_id == drawing_id) {
-      return true;
+  (void)composition_id;
+  (void)layer_id;
+  for (const Composition& composition : document.compositions) {
+    for (const RasterLayer& raster : composition.raster_layers) {
+      for (const ExposureSpan& exposure : raster.exposures) {
+        if (exposure.drawing_id == drawing_id) {
+          return true;
+        }
+      }
     }
   }
   return false;
@@ -678,20 +674,17 @@ DrawingId next_raster_drawing_id(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id) {
+  (void)composition_id;
+  (void)layer_id;
   DrawingId next_id = 1u;
-  const Composition* composition = find_composition_by_id(document, composition_id);
-  if (!composition) {
-    return next_id;
-  }
-  const RasterLayer* raster =
-      find_raster_layer_by_layer_id(*composition, layer_id);
-  if (!raster) {
-    return next_id;
-  }
-  for (const ExposureSpan& exposure : raster->exposures) {
-    if (exposure.drawing_id != kInvalidDrawingId &&
-        exposure.drawing_id >= next_id) {
-      next_id = exposure.drawing_id + 1u;
+  for (const Composition& composition : document.compositions) {
+    for (const RasterLayer& raster : composition.raster_layers) {
+      for (const ExposureSpan& exposure : raster.exposures) {
+        if (exposure.drawing_id != kInvalidDrawingId &&
+            exposure.drawing_id >= next_id) {
+          next_id = exposure.drawing_id + 1u;
+        }
+      }
     }
   }
   return next_id;
@@ -1811,6 +1804,210 @@ bool set_raster_exposure_frame_range(
   it->length = frame_range.end_frame_exclusive - frame_range.start_frame;
   coalesce_exposure_spans(raster);
   mark_raster_exposure_changed(*composition, *layer, raster);
+  return true;
+}
+
+bool find_exact_exposure_span(
+    RasterLayer& raster,
+    FrameIndex start,
+    FrameIndex length,
+    DrawingId drawing_id,
+    std::vector<ExposureSpan>::iterator* out_it) {
+  if (!out_it || length <= 0) {
+    return false;
+  }
+  auto it = std::find_if(
+      raster.exposures.begin(),
+      raster.exposures.end(),
+      [start, length, drawing_id](const ExposureSpan& exposure) {
+        return exposure.start == start &&
+               exposure.length == length &&
+               exposure.drawing_id == drawing_id;
+      });
+  if (it == raster.exposures.end()) {
+    return false;
+  }
+  *out_it = it;
+  return true;
+}
+
+bool raster_layer_bounds(
+    const Composition& composition,
+    const Layer& layer,
+    FrameIndex* out_start,
+    FrameIndex* out_end) {
+  if (!out_start || !out_end || composition.duration_frames == 0u) {
+    return false;
+  }
+  const FrameIndex duration =
+      static_cast<FrameIndex>(composition.duration_frames);
+  const FrameIndex start =
+      std::max<FrameIndex>(0, layer.frame_range.start_frame);
+  const FrameIndex end =
+      std::min<FrameIndex>(duration, layer.frame_range.end_frame_exclusive);
+  if (end <= start) {
+    return false;
+  }
+  *out_start = start;
+  *out_end = end;
+  return true;
+}
+
+bool raster_payload_dimensions(
+    const ProjectDocument& document,
+    DrawingId drawing_id,
+    std::uint32_t* out_width,
+    std::uint32_t* out_height) {
+  if (!out_width || !out_height || drawing_id == kInvalidDrawingId) {
+    return false;
+  }
+  bool found = false;
+  std::uint32_t width = 0u;
+  std::uint32_t height = 0u;
+  for (const Composition& composition : document.compositions) {
+    for (const Layer& layer : composition.layers) {
+      if (layer.kind != LayerKind::Raster ||
+          layer.raster_layer_index >= composition.raster_layers.size()) {
+        continue;
+      }
+      const RasterLayer& raster =
+          composition.raster_layers[layer.raster_layer_index];
+      for (const ExposureSpan& exposure : raster.exposures) {
+        if (exposure.drawing_id != drawing_id) {
+          continue;
+        }
+        if (!found) {
+          width = raster.width;
+          height = raster.height;
+          found = true;
+          continue;
+        }
+        if (raster.width != width || raster.height != height) {
+          return false;
+        }
+      }
+    }
+  }
+  if (!found) {
+    return false;
+  }
+  *out_width = width;
+  *out_height = height;
+  return true;
+}
+
+bool target_accepts_payload(
+    const ProjectDocument& document,
+    const RasterLayer& target_raster,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
+    return true;
+  }
+  std::uint32_t width = 0u;
+  std::uint32_t height = 0u;
+  return raster_payload_dimensions(document, drawing_id, &width, &height) &&
+         target_raster.width == width &&
+         target_raster.height == height;
+}
+
+bool batch_edit_raster_exposures(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    RasterCelEditOperation operation,
+    const RasterCelEditSpan* spans,
+    std::size_t span_count) {
+  if (!spans || span_count == 0u) {
+    return false;
+  }
+  if (operation != RasterCelEditOperation::Move &&
+      operation != RasterCelEditOperation::PasteReference &&
+      operation != RasterCelEditOperation::Delete) {
+    return false;
+  }
+
+  ProjectDocument next_document = document;
+  Composition* composition = find_composition_by_id(next_document, composition_id);
+  if (!composition || composition->duration_frames == 0u) {
+    return false;
+  }
+
+  std::vector<std::uint32_t> changed_layer_ids;
+  auto remember_changed_layer = [&changed_layer_ids](std::uint32_t layer_id) {
+    if (std::find(changed_layer_ids.begin(), changed_layer_ids.end(), layer_id) ==
+        changed_layer_ids.end()) {
+      changed_layer_ids.push_back(layer_id);
+    }
+  };
+
+  if (operation == RasterCelEditOperation::Move ||
+      operation == RasterCelEditOperation::Delete) {
+    for (std::size_t index = 0u; index < span_count; ++index) {
+      const RasterCelEditSpan& span = spans[index];
+      Layer* source_layer = find_layer_by_id(*composition, span.source_layer_id);
+      RasterLayer* source_raster = source_layer
+          ? find_raster_layer_by_layer_id(*composition, source_layer->id)
+          : nullptr;
+      if (!source_layer ||
+          source_layer->kind != LayerKind::Raster ||
+          !source_raster ||
+          span.source_length <= 0) {
+        return false;
+      }
+      std::vector<ExposureSpan>::iterator it;
+      if (!find_exact_exposure_span(
+              *source_raster,
+              span.source_start,
+              span.source_length,
+              span.drawing_id,
+              &it)) {
+        return false;
+      }
+      source_raster->exposures.erase(it);
+      remember_changed_layer(source_layer->id);
+    }
+  }
+
+  if (operation == RasterCelEditOperation::Move ||
+      operation == RasterCelEditOperation::PasteReference) {
+    for (std::size_t index = 0u; index < span_count; ++index) {
+      const RasterCelEditSpan& span = spans[index];
+      Layer* target_layer = find_layer_by_id(*composition, span.target_layer_id);
+      RasterLayer* target_raster = target_layer
+          ? find_raster_layer_by_layer_id(*composition, target_layer->id)
+          : nullptr;
+      FrameIndex layer_start = 0;
+      FrameIndex layer_end = 0;
+      const FrameIndex target_length =
+          span.target_length > 0 ? span.target_length : span.source_length;
+      if (!target_layer ||
+          target_layer->kind != LayerKind::Raster ||
+          !target_raster ||
+          target_length <= 0 ||
+          !raster_layer_bounds(*composition, *target_layer, &layer_start, &layer_end) ||
+          span.target_start < layer_start ||
+          span.target_start + target_length > layer_end ||
+          !target_accepts_payload(document, *target_raster, span.drawing_id)) {
+        return false;
+      }
+      if (!insert_exposure_span(
+              *target_raster,
+              ExposureSpan{span.target_start, target_length, span.drawing_id})) {
+        return false;
+      }
+      remember_changed_layer(target_layer->id);
+    }
+  }
+
+  for (const std::uint32_t layer_id : changed_layer_ids) {
+    Layer* layer = find_layer_by_id(*composition, layer_id);
+    RasterLayer* raster =
+        layer ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
+    if (layer && raster) {
+      mark_raster_exposure_changed(*composition, *layer, *raster);
+    }
+  }
+
+  document = std::move(next_document);
   return true;
 }
 

@@ -541,6 +541,203 @@ void main() {
     expect(fakeEngine.exposureFrameRangeCalls, [const (1, 12, 8, 4, 16)]);
   });
 
+  test(
+    'selectCel supports single, toggle, and same-layer range selection',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
+      final exposures = [
+        _exposure(layerId: 12, start: 0, length: 3, drawingId: 7),
+        _exposure(layerId: 12, start: 5, length: 3, drawingId: 9),
+        _exposure(layerId: 12, start: 10, length: 3, drawingId: 11),
+      ];
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: exposures,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.selectCel(exposures[0]);
+      await controller.selectCel(exposures[2], range: true);
+      await controller.selectCel(exposures[1], toggle: true);
+
+      final selected = container
+          .read(timelinePanelControllerProvider)
+          .selectedCels;
+      expect(selected.map((cel) => cel.start), unorderedEquals([0, 10]));
+      expect(fakeEngine.activeLayerCalls, [
+        const (1, 12),
+        const (1, 12),
+        const (1, 12),
+      ]);
+    },
+  );
+
+  test(
+    'copy and paste cels create reference batch anchored at active frame',
+    () async {
+      final layers = [
+        _layer(id: 12, order: 0, startFrame: 0, endFrameExclusive: 60),
+        _layer(id: 13, order: 1, startFrame: 0, endFrameExclusive: 60),
+      ];
+      final exposureA = _exposure(
+        layerId: 12,
+        start: 2,
+        length: 4,
+        drawingId: 70,
+      );
+      final exposureB = _exposure(
+        layerId: 13,
+        start: 6,
+        length: 3,
+        drawingId: 90,
+      );
+      final timeline = _timelineWithRasterLayers(
+        activeLayerId: 13,
+        rasterLayers: [
+          _rasterTimeline(layerId: 12, exposures: [exposureA]),
+          _rasterTimeline(layerId: 13, exposures: [exposureB]),
+        ],
+      );
+      final fakeEngine = _TimelineEngineService(layers: layers);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers[0];
+      fakeEngine.rasterTimelineOverrides[13] = timeline.rasterLayers[1];
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 13,
+          layers: layers,
+        ),
+        timeline: timeline,
+      );
+
+      await controller.selectCel(exposureA);
+      await controller.selectCel(exposureB, toggle: true);
+      await controller.copySelectedCels();
+      await controller.setActiveFrame(20);
+      await controller.pasteCelsAtActiveFrame();
+
+      expect(fakeEngine.batchEditCalls, hasLength(1));
+      final call = fakeEngine.batchEditCalls.single;
+      expect(call.operation, EngineRasterCelEditOperation.pasteReference);
+      expect(call.spans.map((span) => span.drawingId), [70, 90]);
+      expect(call.spans.map((span) => span.targetLayerId), [12, 13]);
+      expect(call.spans.map((span) => span.targetStartFrame), [20, 24]);
+    },
+  );
+
+  test(
+    'deleteSelection deletes selected cels before falling back to layer delete',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
+      final exposure = _exposure(
+        layerId: 12,
+        start: 4,
+        length: 5,
+        drawingId: 70,
+      );
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: [exposure],
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.selectCel(exposure);
+      await controller.deleteSelection();
+      await controller.deleteSelection();
+
+      expect(
+        fakeEngine.batchEditCalls.single.operation,
+        EngineRasterCelEditOperation.delete,
+      );
+      expect(fakeEngine.batchEditCalls.single.spans.single.sourceStartFrame, 4);
+      expect(fakeEngine.deleteCalls, [const (1, 12)]);
+    },
+  );
+
+  test(
+    'moveSelectedCelsBy clamps against blocking cels in drag direction',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
+      final moving = _exposure(layerId: 12, start: 4, length: 3, drawingId: 70);
+      final blocker = _exposure(
+        layerId: 12,
+        start: 8,
+        length: 3,
+        drawingId: 90,
+      );
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: [moving, blocker],
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.selectCel(moving);
+    await controller.moveSelectedCelsBy(
+      anchorExposure: moving,
+      frameDelta: 4,
+      layerDelta: 0,
+    );
+
+      final span = fakeEngine.batchEditCalls.single.spans.single;
+      expect(
+        fakeEngine.batchEditCalls.single.operation,
+        EngineRasterCelEditOperation.move,
+      );
+      expect(span.targetStartFrame, 5);
+    },
+  );
+
   test('active frame command reports native failure without refresh', () async {
     final layer = _layer(id: 12);
     final fakeEngine = _TimelineEngineService(
@@ -1305,24 +1502,48 @@ EngineCompositionTimelineSnapshot _timelineWithExposures({
   required int layerId,
   required List<EngineExposureSpanSnapshot> exposures,
 }) {
-  return EngineCompositionTimelineSnapshot(
+  return _timelineWithRasterLayers(
     compositionId: compositionId,
     activeLayerId: layerId,
+    rasterLayers: [
+      _rasterTimeline(
+        compositionId: compositionId,
+        layerId: layerId,
+        exposures: exposures,
+      ),
+    ],
+  );
+}
+
+EngineCompositionTimelineSnapshot _timelineWithRasterLayers({
+  int compositionId = 1,
+  required int activeLayerId,
+  required List<EngineRasterLayerTimelineSnapshot> rasterLayers,
+}) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: compositionId,
+    activeLayerId: activeLayerId,
     activeFrame: 0,
     durationFrames: 60,
     fpsNumerator: 24,
     fpsDenominator: 1,
-    rasterLayers: [
-      EngineRasterLayerTimelineSnapshot(
-        compositionId: compositionId,
-        layerId: layerId,
-        creationMode: EngineExposureCreationMode.holdUntilNext,
-        fixedExposureLength: 2,
-        preBehavior: EnginePrePostBehavior.none,
-        postBehavior: EnginePrePostBehavior.none,
-        exposures: exposures,
-      ),
-    ],
+    rasterLayers: rasterLayers,
+  );
+}
+
+EngineRasterLayerTimelineSnapshot _rasterTimeline({
+  int compositionId = 1,
+  required int layerId,
+  required List<EngineExposureSpanSnapshot> exposures,
+}) {
+  return EngineRasterLayerTimelineSnapshot(
+    compositionId: compositionId,
+    layerId: layerId,
+    creationMode: EngineExposureCreationMode.holdUntilNext,
+    fixedExposureLength: 2,
+    preBehavior: EnginePrePostBehavior.none,
+    postBehavior: EnginePrePostBehavior.none,
+    exposures: exposures,
   );
 }
 
@@ -1408,6 +1629,14 @@ class _TimelineEngineService extends EngineService {
       [];
   final List<(String command, int compositionId, int layerId, int frameIndex)>
   frameCommandCalls = [];
+  final List<
+    ({
+      int compositionId,
+      EngineRasterCelEditOperation operation,
+      List<EngineRasterCelEditSpan> spans,
+    })
+  >
+  batchEditCalls = [];
   final List<
     (
       int compositionId,
@@ -1658,6 +1887,19 @@ class _TimelineEngineService extends EngineService {
       originalStartFrame,
       startFrame,
       endFrameExclusive,
+    ));
+  }
+
+  @override
+  Future<void> batchEditRasterExposures({
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+  }) async {
+    batchEditCalls.add((
+      compositionId: compositionId,
+      operation: operation,
+      spans: List<EngineRasterCelEditSpan>.of(spans),
     ));
   }
 

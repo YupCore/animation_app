@@ -115,21 +115,26 @@ bool resolve_active_raster_drawing_id(
 }
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document) {
-    std::size_t count = 0u;
+    std::vector<DrawingId> drawing_ids;
     for (const Composition& composition : document.compositions) {
         for (const Layer& layer : composition.layers) {
             if (!raster_layer_entry_is_valid(composition, layer)) {
                 continue;
             }
             const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-            std::vector<DrawingId> drawing_ids;
-            if (!collect_raster_drawing_ids(canonical, &drawing_ids)) {
+            std::vector<DrawingId> layer_drawing_ids;
+            if (!collect_raster_drawing_ids(canonical, &layer_drawing_ids)) {
                 continue;
             }
-            count += drawing_ids.size();
+            for (const DrawingId drawing_id : layer_drawing_ids) {
+                if (std::find(drawing_ids.begin(), drawing_ids.end(), drawing_id) ==
+                    drawing_ids.end()) {
+                    drawing_ids.push_back(drawing_id);
+                }
+            }
         }
     }
-    return count;
+    return drawing_ids.size();
 }
 
 void RasterLayerRuntimeTable::clear() {
@@ -208,7 +213,7 @@ bool RasterLayerRuntimeTable::transferRuntimeFrom(
         return false;
     }
     RasterLayerRuntimeState* source_state = source.find(source_key);
-    if (!source_state) {
+    if (!source_state || !source_state->paint_runtime) {
         return true;
     }
     destination->width = source_state->width;
@@ -232,6 +237,13 @@ void RasterLayerRuntimeTable::transferMatchingRuntimesFrom(
 bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
     std::vector<RasterLayerRuntimeState> rebuilt_runtime_states;
     std::vector<RasterLayerBinding> rebuilt_bindings;
+    struct PayloadRuntime {
+        DrawingId drawing_id = kInvalidDrawingId;
+        std::uint32_t width = 0u;
+        std::uint32_t height = 0u;
+        std::uint32_t runtime_index = 0u;
+    };
+    std::vector<PayloadRuntime> payload_runtimes;
 
     for (Composition& composition : document.compositions) {
         for (Layer& layer : composition.layers) {
@@ -271,21 +283,45 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                     return false;
                 }
 
-                const RasterLayerRuntimeKey key{composition.id, layer.id, drawing_id};
-                RasterLayerRuntimeState runtime_state;
-                RasterLayerRuntimeState* old_state = find(key);
-                if (old_state && old_state->paint_runtime) {
-                    runtime_state.width = old_state->width;
-                    runtime_state.height = old_state->height;
-                    runtime_state.paint_runtime = std::move(old_state->paint_runtime);
-                } else {
-                    runtime_state.width = canonical.width;
-                    runtime_state.height = canonical.height;
-                }
+                auto payload_it = std::find_if(
+                    payload_runtimes.begin(),
+                    payload_runtimes.end(),
+                    [drawing_id](const PayloadRuntime& payload) {
+                        return payload.drawing_id == drawing_id;
+                    });
+                std::uint32_t runtime_index = 0u;
+                if (payload_it == payload_runtimes.end()) {
+                    const RasterLayerRuntimeKey key{composition.id, layer.id, drawing_id};
+                    RasterLayerRuntimeState runtime_state;
+                    RasterLayerRuntimeState* old_state = find(key);
+                    if (old_state && old_state->paint_runtime) {
+                        runtime_state.width = old_state->width;
+                        runtime_state.height = old_state->height;
+                        runtime_state.paint_runtime = std::move(old_state->paint_runtime);
+                    } else {
+                        runtime_state.width = canonical.width;
+                        runtime_state.height = canonical.height;
+                    }
 
-                const std::uint32_t runtime_index =
-                    static_cast<std::uint32_t>(rebuilt_runtime_states.size());
-                rebuilt_runtime_states.push_back(std::move(runtime_state));
+                    runtime_index =
+                        static_cast<std::uint32_t>(rebuilt_runtime_states.size());
+                    rebuilt_runtime_states.push_back(std::move(runtime_state));
+                    payload_runtimes.push_back(PayloadRuntime{
+                        drawing_id,
+                        canonical.width,
+                        canonical.height,
+                        runtime_index,
+                    });
+                } else {
+                    if (payload_it->width != canonical.width ||
+                        payload_it->height != canonical.height) {
+                        ENGINE_LOG_ERROR(
+                            "RasterLayerRuntimeTable::rebuild - payload dimension mismatch (drawing=%llu)",
+                            static_cast<unsigned long long>(drawing_id));
+                        return false;
+                    }
+                    runtime_index = payload_it->runtime_index;
+                }
 
                 RasterLayerBinding binding;
                 binding.composition_id = composition.id;
@@ -326,7 +362,7 @@ bool RasterLayerRuntimeTable::ensureActive(
     ProjectDocument& document,
     BrushToolState* brush_tool_state) {
     const std::size_t expected_binding_count = count_raster_runtime_entries(document);
-    if ((m_bindings.empty() || m_bindings.size() != expected_binding_count) &&
+    if ((m_bindings.empty() || m_runtimeStates.size() != expected_binding_count) &&
         !rebuild(document)) {
         return false;
     }

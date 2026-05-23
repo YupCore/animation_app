@@ -38,6 +38,7 @@ std::string g_last_error;
 thread_local std::vector<std::uint8_t> g_command_response_scratch;
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 constexpr std::uint32_t kCommandPayloadVersion1 = 1u;
+constexpr std::uint32_t kMaxRasterCelEditSpans = 64u;
 
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
@@ -247,6 +248,48 @@ struct ExposureFrameRangeCommandPayloadV1 {
                 self.original_start_frame,
                 self.start_frame,
                 self.end_frame_exclusive);
+    }
+};
+
+struct RasterCelEditSpanPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t source_layer_id = 0u;
+    std::int64_t source_start_frame = 0;
+    std::int64_t source_length = 1;
+    std::uint64_t drawing_id = AnimationAPP::kInvalidDrawingId;
+    std::uint32_t target_layer_id = 0u;
+    std::int64_t target_start_frame = 0;
+    std::int64_t target_length = 1;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.source_layer_id,
+                self.source_start_frame,
+                self.source_length,
+                self.drawing_id,
+                self.target_layer_id,
+                self.target_start_frame,
+                self.target_length);
+    }
+};
+
+struct RasterCelBatchEditCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t operation = 0u;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t span_count = 0u;
+    std::array<RasterCelEditSpanPayloadV1, kMaxRasterCelEditSpans> spans{};
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.operation,
+                self.composition_id,
+                self.span_count,
+                self.spans);
     }
 };
 
@@ -903,6 +946,72 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus ApplyRasterCelBatchEditCommand(
+    AnimationAPP::Renderer* renderer,
+    const RasterCelBatchEditCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u ||
+        payload.span_count == 0u ||
+        payload.span_count > kMaxRasterCelEditSpans) {
+        SetLastError(std::string(context) + ": invalid composition id or span count");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    AnimationAPP::RasterCelEditOperation operation;
+    switch (payload.operation) {
+        case 0u:
+            operation = AnimationAPP::RasterCelEditOperation::Move;
+            break;
+        case 1u:
+            operation = AnimationAPP::RasterCelEditOperation::PasteReference;
+            break;
+        case 2u:
+            operation = AnimationAPP::RasterCelEditOperation::Delete;
+            break;
+        default:
+            SetLastError(std::string(context) + ": unsupported cel edit operation");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    std::array<AnimationAPP::RasterCelEditSpan, kMaxRasterCelEditSpans> spans{};
+    for (std::uint32_t index = 0u; index < payload.span_count; ++index) {
+        const RasterCelEditSpanPayloadV1& input = payload.spans[index];
+        if (input.source_layer_id == 0u ||
+            input.source_start_frame < 0 ||
+            input.source_length <= 0 ||
+            input.target_start_frame < 0 ||
+            input.target_length <= 0) {
+            SetLastError(std::string(context) + ": invalid cel edit span");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if ((operation == AnimationAPP::RasterCelEditOperation::Move ||
+             operation == AnimationAPP::RasterCelEditOperation::PasteReference) &&
+            input.target_layer_id == 0u) {
+            SetLastError(std::string(context) + ": target layer id is required");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        spans[index] = AnimationAPP::RasterCelEditSpan{
+            input.source_layer_id,
+            input.source_start_frame,
+            input.source_length,
+            input.drawing_id,
+            input.target_layer_id,
+            input.target_start_frame,
+            input.target_length,
+        };
+    }
+
+    if (!renderer->batchEditRasterExposures(
+            payload.composition_id,
+            operation,
+            spans.data(),
+            payload.span_count)) {
+        SetLastError(std::string(context) + ": renderer rejected cel edit");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus ApplyRenameLayerCommand(
     AnimationAPP::Renderer* renderer,
     const LayerNameCommandPayloadV1& payload,
@@ -1211,6 +1320,20 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 status = ApplyRasterExposureFrameRangeCommand(
                     renderer,
                     range_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES: {
+            RasterCelBatchEditCommandPayloadV1 edit_payload;
+            const char* context = "engine_post_command: batch edit raster exposures";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, edit_payload, context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyRasterCelBatchEditCommand(
+                    renderer,
+                    edit_payload,
                     context);
             }
             response.statusCode = static_cast<int>(status);
