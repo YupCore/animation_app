@@ -1249,15 +1249,6 @@ namespace AnimationAPP
                     }
                 }
                 canonical.exposures.resize(write_index);
-                if (canonical.exposures.empty()) {
-                    canonical.exposures.push_back(
-                        {0,
-                         end_frame,
-                         next_raster_drawing_id(
-                             m_projectDocument,
-                             composition->id,
-                             layer.id)});
-                }
             }
         }
 
@@ -1438,22 +1429,8 @@ namespace AnimationAPP
             layer->raster_layer_index >= composition->raster_layers.size()) {
             return false;
         }
-        RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
-        const ExposureSpan* exposure =
-            find_raster_exposure(raster, composition->active_frame);
-        if (!exposure || exposure->drawing_id == kInvalidDrawingId) {
-            return false;
-        }
 
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !m_rasterLayerRuntimes.ensureDrawingRuntime(
-                RasterLayerRuntimeKey{
-                    composition_id,
-                    layer->id,
-                    exposure->drawing_id,
-                },
-                raster.width,
-                raster.height, &m_brushToolState)) {
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
             return false;
         }
 

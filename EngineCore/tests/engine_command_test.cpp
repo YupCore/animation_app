@@ -1035,12 +1035,13 @@ TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
             *before_composition,
             raster_layer_id);
     ASSERT_NE(before_raster, nullptr);
-    ASSERT_EQ(before_raster->exposures.size(), 1u);
+    ASSERT_TRUE(before_raster->exposures.empty());
 
     std::vector<AnimationAPP::DrawingId> before_drawings;
     ASSERT_TRUE(AnimationAPP::collect_raster_drawing_ids(
         *before_raster,
         &before_drawings));
+    EXPECT_TRUE(before_drawings.empty());
 
     ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 5), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -1092,6 +1093,13 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
             m_handle,
             &raster_layer_params,
             &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1334,6 +1342,13 @@ TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandUpdatesTimeline) {
             m_handle,
             &raster_layer_params,
             &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -2381,7 +2396,7 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
                 1u,
                 first_layer_id,
                 8,
-                0u}),
+                1u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
@@ -2455,13 +2470,8 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(timeline.raster_layer_count, 1u);
-    ASSERT_EQ(timeline.exposure_count, 1u);
+    ASSERT_EQ(timeline.exposure_count, 0u);
     EXPECT_EQ(raster_timelines[0].layer_id, second_layer_id);
-    EXPECT_EQ(exposures[0].layer_id, second_layer_id);
-    EXPECT_EQ(exposures[0].start, 0);
-    EXPECT_EQ(exposures[0].length, 24);
-    EXPECT_EQ(exposures[0].drawing_id, 0u);
-    EXPECT_EQ(exposures[0].is_blank, 0u);
 }
 
 TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs) {
@@ -2487,8 +2497,16 @@ TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs)
     ASSERT_EQ(
         post_test_status_command(
             m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
             ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES,
-            RasterPayloadCommandPayloadV1ForTest{1u, 0u}),
+            RasterPayloadCommandPayloadV1ForTest{1u, 1u}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -2587,6 +2605,13 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_NE(raster_layer_id, 0u);
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
 
     std::vector<std::uint8_t> initial_pixels(32u * 32u * 4u, 0u);
     ASSERT_EQ(engine_render_frame(m_handle, 0u, initial_pixels.data(), 0).rendered, 1);

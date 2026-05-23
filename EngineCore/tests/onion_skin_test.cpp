@@ -26,7 +26,6 @@ TEST(OnionSkinTest, FindRasterExposureReturnsContainingSpan) {
 
     AnimationAPP::RasterLayer& raster =
         composition->raster_layers[layer->raster_layer_index];
-    ASSERT_FALSE(raster.exposures.empty());
     raster.exposures.clear();
     raster.exposures.push_back({0, 2, 0u});
 

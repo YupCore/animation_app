@@ -282,13 +282,19 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     composition->bg_rgba = {0.2f, 0.3f, 0.4f, 1.0f};
     layer->label_slot = 15u;
     layer->frame_range.end_frame_exclusive = 96;
+    AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::create_blank_frame(
+        source_document,
+        composition->id,
+        layer->id,
+        composition->active_frame,
+        &payload_id));
     ASSERT_FALSE(raster.exposures.empty());
     raster.exposures.front().length = 96;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    const AnimationAPP::DrawingId payload_id = raster.exposures.front().drawing_id;
     source_context.payload_images.push_back({payload_id, make_test_image(8, 6)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;

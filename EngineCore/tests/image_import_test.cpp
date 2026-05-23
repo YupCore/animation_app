@@ -187,13 +187,15 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     EXPECT_GT(after_layer->render_revision, before_layer->render_revision);
     EXPECT_GT(after_comp->render_revision, before_comp->render_revision);
 
-    ASSERT_EQ(before_data.payloads.size(), 1u);
+    ASSERT_TRUE(before_data.payloads.empty());
     ASSERT_EQ(after_data.payloads.size(), 1u);
-    const AnimationAPP::ImageRgba8& before_pixels = std::get<3>(before_data.payloads[0]);
     const AnimationAPP::ImageRgba8& after_pixels = std::get<3>(after_data.payloads[0]);
     EXPECT_EQ(after_pixels.width, 8);
     EXPECT_EQ(after_pixels.height, 8);
-    EXPECT_NE(after_pixels.pixels, before_pixels.pixels);
+    EXPECT_TRUE(std::any_of(
+        after_pixels.pixels.begin(),
+        after_pixels.pixels.end(),
+        [](std::uint8_t value) { return value != 0u; }));
 
     std::error_code ec;
     std::filesystem::remove(before_project, ec);
@@ -243,9 +245,8 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     LoadedProjectData after_data;
     ASSERT_TRUE(load_project_with_payloads(before_project, &before_data));
     ASSERT_TRUE(load_project_with_payloads(after_project, &after_data));
-    ASSERT_EQ(before_data.payloads.size(), 1u);
-    ASSERT_EQ(after_data.payloads.size(), 1u);
-    EXPECT_EQ(std::get<3>(before_data.payloads[0]).pixels, std::get<3>(after_data.payloads[0]).pixels);
+    EXPECT_TRUE(before_data.payloads.empty());
+    EXPECT_TRUE(after_data.payloads.empty());
 
     const AnimationAPP::Composition* before_comp =
         AnimationAPP::find_composition_by_id(

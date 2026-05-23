@@ -102,14 +102,29 @@ class EngineFrameLibrarySnapshot {
     for (final composition in project.compositions) {
       final layerList = layersByCompositionId[composition.id];
       final timeline = timelinesByCompositionId[composition.id];
-      if (layerList == null || timeline == null) {
+      if (layerList == null) {
         continue;
       }
-      final rasterTimelines = timeline.rasterLayersByLayerId;
+      final rasterTimelines =
+          timeline?.rasterLayersByLayerId ??
+          const <int, EngineRasterLayerTimelineSnapshot>{};
       for (final layer in layerList.layers) {
         if (layer.kind != EngineLayerKind.raster) {
           continue;
         }
+        final layerKey = '${composition.id}:${layer.id}';
+        layerMetadata.putIfAbsent(
+          layerKey,
+          () => EngineFrameLibraryReference(
+            compositionId: composition.id,
+            compositionName: composition.name,
+            layerId: layer.id,
+            layerName: layer.name,
+            layerOrder: layer.order,
+            startFrame: 0,
+            length: 0,
+          ),
+        );
         final rasterTimeline = rasterTimelines[layer.id];
         if (rasterTimeline == null) {
           continue;

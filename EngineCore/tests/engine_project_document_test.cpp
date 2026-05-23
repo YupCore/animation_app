@@ -273,6 +273,19 @@ TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewCompos
   top->name = "Top";
   const std::uint32_t top_id = top->id;
 
+  AnimationAPP::Layer* middle_for_exposure =
+      AnimationAPP::find_layer_by_id(*root, middle_id);
+  ASSERT_NE(middle_for_exposure, nullptr);
+  ASSERT_LT(middle_for_exposure->raster_layer_index, root->raster_layers.size());
+  root->raster_layers[middle_for_exposure->raster_layer_index].exposures.push_back(
+      {0, 48, 1u});
+  AnimationAPP::Layer* top_for_exposure =
+      AnimationAPP::find_layer_by_id(*root, top_id);
+  ASSERT_NE(top_for_exposure, nullptr);
+  ASSERT_LT(top_for_exposure->raster_layer_index, root->raster_layers.size());
+  root->raster_layers[top_for_exposure->raster_layer_index].exposures.push_back(
+      {0, 48, 2u});
+
   EXPECT_NE(bottom_id, middle_id);
   const std::uint32_t selected_layers[] = {middle_id, top_id};
   AnimationAPP::PrecomposeLayersResult result;

@@ -8,6 +8,7 @@ import 'package:animation_app/features/viewport/application/viewport_panel_contr
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
@@ -88,6 +89,9 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
+          rasterTimelines: {
+            10: _mediaTimeline(compositionId: 1, layerId: 10),
+          },
         ),
       ],
     );
@@ -122,6 +126,46 @@ void main() {
     expect(find.textContaining('.png'), findsNothing);
   });
 
+  testWidgets('empty paint layer folder exists without a default frame', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('media-frame-folder-layer-10')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('media-frame-tile-10')), findsNothing);
+    expect(find.text('0000'), findsNothing);
+  });
+
   testWidgets('frame library header supports up and breadcrumb navigation', (
     WidgetTester tester,
   ) async {
@@ -133,6 +177,9 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
+          rasterTimelines: {
+            10: _mediaTimeline(compositionId: 1, layerId: 10),
+          },
         ),
       ],
     );
@@ -204,6 +251,9 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
+          rasterTimelines: {
+            10: _mediaTimeline(compositionId: 1, layerId: 10),
+          },
         ),
       ],
     );
@@ -247,6 +297,9 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
+          rasterTimelines: {
+            10: _mediaTimeline(compositionId: 1, layerId: 10),
+          },
           deleteRasterPayloadCalls: deleteCalls,
         ),
       ],
@@ -933,5 +986,30 @@ EngineLayerSnapshot _mediaLayer({
     locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
+  );
+}
+
+EngineRasterLayerTimelineSnapshot _mediaTimeline({
+  required int compositionId,
+  required int layerId,
+  int payloadId = 10,
+}) {
+  return EngineRasterLayerTimelineSnapshot(
+    compositionId: compositionId,
+    layerId: layerId,
+    creationMode: EngineExposureCreationMode.holdUntilNext,
+    fixedExposureLength: 2,
+    preBehavior: EnginePrePostBehavior.none,
+    postBehavior: EnginePrePostBehavior.none,
+    exposures: [
+      EngineExposureSpanSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        start: 0,
+        length: 24,
+        drawingId: payloadId,
+        isBlank: false,
+      ),
+    ],
   );
 }

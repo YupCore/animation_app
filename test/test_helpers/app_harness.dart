@@ -21,6 +21,7 @@ Override readyEngineServiceOverride({
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
+  Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
@@ -54,6 +55,7 @@ Override readyEngineServiceOverride({
       initialized: initialized,
       resizeCalls: resizeCalls,
       timelineLayers: timelineLayers,
+      rasterTimelines: rasterTimelines,
       activeLayerCalls: activeLayerCalls,
       visibilityCalls: visibilityCalls,
       labelCalls: labelCalls,
@@ -355,6 +357,7 @@ Future<void> pumpAnimationApp(
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
+  Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
@@ -389,6 +392,7 @@ Future<void> pumpAnimationApp(
               initialized: initialized,
               resizeCalls: resizeCalls,
               timelineLayers: timelineLayers,
+              rasterTimelines: rasterTimelines,
               activeLayerCalls: activeLayerCalls,
               visibilityCalls: visibilityCalls,
               labelCalls: labelCalls,
@@ -433,6 +437,7 @@ class _HarnessEngineService extends EngineService {
     required this.initialized,
     required this.resizeCalls,
     required List<EngineLayerSnapshot> timelineLayers,
+    required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
     required this.activeLayerCalls,
     required this.visibilityCalls,
     required this.labelCalls,
@@ -460,6 +465,9 @@ class _HarnessEngineService extends EngineService {
     required this.deleteRasterPayloadCalls,
     required this.onResizeOutput,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
+       rasterTimelineOverrides = Map<int, EngineRasterLayerTimelineSnapshot>.of(
+         rasterTimelines,
+       ),
        projectSnapshotOverride = projectSnapshot,
        activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id,
        nextLayerId = timelineLayers.isEmpty
@@ -500,8 +508,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls;
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
-  final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
-      <int, EngineRasterLayerTimelineSnapshot>{};
+  final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
   EngineOnionSkinSettingsSnapshot onionSkin =
       defaultEngineDefaultsFixture.onionSkin;
   int activeLayerId;
@@ -801,6 +808,12 @@ class _HarnessEngineService extends EngineService {
     required int frameIndex,
   }) async {
     _recordFrameCommand('createBlankFrame', compositionId, layerId, frameIndex);
+    _insertHarnessExposure(
+      compositionId: compositionId,
+      layerId: layerId,
+      frameIndex: frameIndex,
+      drawingId: layerId,
+    );
   }
 
   @override
@@ -858,6 +871,63 @@ class _HarnessEngineService extends EngineService {
         layerId: layerId,
         frameIndex: frameIndex,
       ),
+    );
+  }
+
+  void _insertHarnessExposure({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+    required int drawingId,
+  }) {
+    final layer = timelineLayers.where(
+      (entry) => entry.compositionId == compositionId && entry.id == layerId,
+    );
+    if (layer.isEmpty) {
+      return;
+    }
+    final snapshot = state.projectSnapshot ?? defaultHarnessProjectSnapshot();
+    final composition = snapshot.compositions.firstWhere(
+      (entry) => entry.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    final current =
+        rasterTimelineOverrides[layerId] ??
+        _defaultRasterTimeline(layer.first, composition.durationFrames);
+    final remaining = composition.durationFrames - frameIndex;
+    if (remaining <= 0) {
+      return;
+    }
+    final length =
+        (switch (current.creationMode) {
+          EngineExposureCreationMode.fixedExposure =>
+            current.fixedExposureLength,
+          EngineExposureCreationMode.holdUntilNext => remaining,
+          EngineExposureCreationMode.singleFrame ||
+          EngineExposureCreationMode.shiftReplace => 1,
+        }).clamp(1, remaining).toInt();
+    rasterTimelineOverrides[layerId] = EngineRasterLayerTimelineSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      creationMode: current.creationMode,
+      fixedExposureLength: current.fixedExposureLength,
+      preBehavior: current.preBehavior,
+      postBehavior: current.postBehavior,
+      exposures: [
+        ...current.exposures.where(
+          (entry) =>
+              frameIndex < entry.start ||
+              frameIndex >= entry.start + entry.length,
+        ),
+        EngineExposureSpanSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          start: frameIndex,
+          length: length,
+          drawingId: drawingId,
+          isBlank: false,
+        ),
+      ]..sort((left, right) => left.start.compareTo(right.start)),
     );
   }
 
@@ -1308,7 +1378,6 @@ EngineRasterLayerTimelineSnapshot _defaultRasterTimeline(
   EngineLayerSnapshot layer,
   int durationFrames,
 ) {
-  final length = durationFrames < 24 ? durationFrames : 24;
   return EngineRasterLayerTimelineSnapshot(
     compositionId: layer.compositionId,
     layerId: layer.id,
@@ -1316,16 +1385,7 @@ EngineRasterLayerTimelineSnapshot _defaultRasterTimeline(
     fixedExposureLength: defaultEngineDefaultsFixture.fixedExposureLength,
     preBehavior: defaultEngineDefaultsFixture.preBehavior,
     postBehavior: defaultEngineDefaultsFixture.postBehavior,
-    exposures: [
-      EngineExposureSpanSnapshot(
-        compositionId: layer.compositionId,
-        layerId: layer.id,
-        start: 0,
-        length: length <= 0 ? 1 : length,
-        drawingId: layer.id,
-        isBlank: false,
-      ),
-    ],
+    exposures: const [],
   );
 }
 

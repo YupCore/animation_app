@@ -206,9 +206,6 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
             if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
                 return false;
             }
-            if (canonical.exposures.empty()) {
-                return false;
-            }
             for (const ExposureSpan& exposure : canonical.exposures) {
                 if (exposure.start < 0 ||
                     exposure.length <= 0 ||

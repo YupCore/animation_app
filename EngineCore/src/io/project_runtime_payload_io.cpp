@@ -262,19 +262,25 @@ bool import_png_to_active_paint_payload(
     if (!path || !*path) {
         return false;
     }
-    if (!runtimes.ensureActive(document)) {
+    ImageRgba8 decoded;
+    if (!read_png_rgba8(decoded, path)) {
         return false;
     }
 
     DrawingId active_drawing_id = kInvalidDrawingId;
-    if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
-        return false;
-    }
-
     Composition* active_composition = find_composition_by_id(
         document,
         document.active_composition_id);
     if (!active_composition) {
+        return false;
+    }
+    if (!ensure_raster_drawing_for_edit(
+            document,
+            document.active_composition_id,
+            active_composition->active_layer_id,
+            active_composition->active_frame,
+            &active_drawing_id) ||
+        !runtimes.ensureActive(document)) {
         return false;
     }
 
@@ -298,11 +304,6 @@ bool import_png_to_active_paint_payload(
     };
     RasterLayerRuntimeState* runtime = runtimes.find(key);
     if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
-        return false;
-    }
-
-    ImageRgba8 decoded;
-    if (!read_png_rgba8(decoded, path)) {
         return false;
     }
 

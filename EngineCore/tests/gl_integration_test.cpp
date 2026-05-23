@@ -2643,6 +2643,8 @@ TEST_F(WglOpenGLFixture, CompositionRendererFailsOnMissingVisibleRuntime) {
                   composition->id,
                   AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
+    ASSERT_FALSE(composition->raster_layers.empty());
+    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
@@ -4283,6 +4285,7 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     ASSERT_EQ(composition->raster_layers.size(), 1u);
     composition->raster_layers[0].width = kSize;
     composition->raster_layers[0].height = kSize;
+    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
 
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtimeStates;
     runtimeStates.emplace_back();
@@ -4759,6 +4762,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     ASSERT_EQ(source_composition->raster_layers.size(), 1u);
     source_composition->raster_layers[0].width = static_cast<std::uint32_t>(kWidth);
     source_composition->raster_layers[0].height = static_cast<std::uint32_t>(kHeight);
+    source_composition->raster_layers[0].exposures.push_back({0, 120, 0u});
 
     auto source_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(source_canvas->initialize(kWidth, kHeight));
@@ -5777,6 +5781,7 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
     AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 4u;
     raster.height = 4u;
+    raster.exposures.push_back({0, 1, 1u});
 
     std::vector<std::uint8_t> red_pixels(4u * 4u * 4u, 0u);
     for (std::size_t i = 0; i < red_pixels.size(); i += 4u) {
@@ -5856,6 +5861,7 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
     raster.width = 4u;
     raster.height = 4u;
+    raster.exposures.push_back({0, 1, 1u});
 
     std::vector<std::uint8_t> white_pixels(4u * 4u * 4u, 255u);
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();

@@ -13,7 +13,6 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kRootCompositionId = 1u;
-constexpr DrawingId kFirstDrawingId = 0u;
 
 bool composition_params_valid(const CompositionCreateParams& params) {
   return params.width > 0u &&
@@ -1072,11 +1071,6 @@ Layer* create_raster_layer(
   raster_layer.post_behavior =
       static_cast<PrePostBehavior>(EngineDefaults::kPostBehavior);
   raster_layer.drawing_token = 1u;
-  raster_layer.exposures.push_back(
-      {composition->active_frame.frame_index,
-       static_cast<FrameIndex>(composition->duration_frames) -
-           composition->active_frame.frame_index,
-       kFirstDrawingId});
 
   composition->layers.push_back(layer);
   composition->raster_layers.push_back(raster_layer);
