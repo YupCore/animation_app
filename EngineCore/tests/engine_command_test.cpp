@@ -1081,13 +1081,6 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
     ASSERT_EQ(
         post_test_status_command(
             m_handle,
-            ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING,
-            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 1}),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(
-        post_test_status_command(
-            m_handle,
             ENGINE_COMMAND_CLEAR_EXPOSURE,
             FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 3}),
         ENGINE_STATUS_OK)
@@ -1361,7 +1354,7 @@ TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandUpdatesTimeline) {
     EXPECT_EQ(exposures[0].length, 5);
 }
 
-TEST_F(EngineCommandFixture, PaintExposureOptionsCarryPreBehaviorToTimeline) {
+TEST_F(EngineCommandFixture, PaintExposureOptionsCarryCreationSettingsToTimeline) {
     create_engine();
 
     EngineCompositionSettingsParams create_params =
@@ -2351,9 +2344,9 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
     ASSERT_EQ(
         post_test_status_command(
             m_handle,
-            ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING,
+            ENGINE_COMMAND_CREATE_FRAME_REFERENCE,
             FrameCommandPayloadV1ForTest{1u, 1u, first_layer_id, 8}),
-        ENGINE_STATUS_OK)
+        ENGINE_STATUS_UNSUPPORTED)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
         post_test_status_command(

@@ -29,7 +29,8 @@ enum EngineOnionSkinColorMode {
 enum EngineExposureCreationMode {
   holdUntilNext(0),
   singleFrame(1),
-  fixedExposure(2);
+  fixedExposure(2),
+  shiftReplace(3);
 
   const EngineExposureCreationMode(this.value);
   final int value;

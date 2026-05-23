@@ -491,7 +491,7 @@ EngineStatus ValidateLayerCreateParams(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->creation_mode >
-        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE)) {
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SHIFT_REPLACE)) {
         SetLastError(prefix + ": unsupported creation_mode");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -528,7 +528,7 @@ EngineStatus ValidatePaintLayerExposureOptionsParams(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->creation_mode >
-        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE)) {
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SHIFT_REPLACE)) {
         SetLastError(prefix + ": unsupported creation_mode");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -627,6 +627,8 @@ AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode) {
             return AnimationAPP::ExposureCreationMode::SingleFrame;
         case ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE:
             return AnimationAPP::ExposureCreationMode::FixedExposure;
+        case ENGINE_EXPOSURE_CREATION_SHIFT_REPLACE:
+            return AnimationAPP::ExposureCreationMode::ShiftReplace;
         case ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT:
         default:
             return AnimationAPP::ExposureCreationMode::HoldUntilNext;
@@ -771,12 +773,6 @@ EngineStatus ApplyFrameCommand(
             break;
         case ENGINE_COMMAND_DUPLICATE_DRAWING:
             ok = renderer->duplicateDrawing(
-                payload.composition_id,
-                payload.layer_id,
-                frame);
-            break;
-        case ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING:
-            ok = renderer->duplicateLinkedDrawing(
                 payload.composition_id,
                 payload.layer_id,
                 frame);
@@ -1156,7 +1152,6 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
         }
         case ENGINE_COMMAND_CREATE_BLANK_FRAME:
         case ENGINE_COMMAND_DUPLICATE_DRAWING:
-        case ENGINE_COMMAND_DUPLICATE_LINKED_DRAWING:
         case ENGINE_COMMAND_INSERT_HOLD_FRAME:
         case ENGINE_COMMAND_CLEAR_EXPOSURE: {
             FrameCommandPayloadV1 frame_payload;
@@ -1169,6 +1164,10 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             response.statusCode = static_cast<int>(status);
             return response;
         }
+        case ENGINE_COMMAND_CREATE_FRAME_REFERENCE:
+            SetLastError("engine_post_command: frame references are not implemented");
+            response.statusCode = static_cast<int>(ENGINE_STATUS_UNSUPPORTED);
+            return response;
         case ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS: {
             OnionSkinSettingsCommandPayloadV1 settings_payload;
             const char* context = "engine_post_command: set onion skin settings";

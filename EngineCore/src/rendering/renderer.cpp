@@ -1675,31 +1675,6 @@ namespace AnimationAPP
         return true;
     }
 
-    bool Renderer::duplicateLinkedDrawing(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame)
-    {
-        if (!m_hasActiveProject) {
-            return false;
-        }
-        DrawingId drawing_id = kInvalidDrawingId;
-        if (!AnimationAPP::duplicate_linked_drawing_at_frame(
-                m_projectDocument,
-                composition_id,
-                layer_id,
-                frame,
-                &drawing_id)) {
-            return false;
-        }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
-            return false;
-        }
-        invalidateCompositionAndParents(composition_id);
-        requestFrame();
-        return true;
-    }
-
     bool Renderer::insertHoldFrame(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -1830,7 +1805,8 @@ namespace AnimationAPP
         }
         if (creation_mode != ExposureCreationMode::HoldUntilNext &&
             creation_mode != ExposureCreationMode::SingleFrame &&
-            creation_mode != ExposureCreationMode::FixedExposure) {
+            creation_mode != ExposureCreationMode::FixedExposure &&
+            creation_mode != ExposureCreationMode::ShiftReplace) {
             return false;
         }
         if (pre_behavior != PrePostBehavior::None &&

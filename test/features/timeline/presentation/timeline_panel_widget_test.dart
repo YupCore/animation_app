@@ -253,7 +253,7 @@ void main() {
     );
   });
 
-  testWidgets('linked drawings share cel labels without raw drawing ids', (
+  testWidgets('reused drawing spans share cel labels without raw drawing ids', (
     WidgetTester tester,
   ) async {
     final container = ProviderContainer.test(
@@ -871,9 +871,9 @@ void main() {
     expect(calls.single.command, 'createBlankFrame');
     expect(calls.single.layerId, 21);
     expect(find.text('Cel'), findsOneWidget);
-    expect(find.text('New Blank'), findsOneWidget);
-    expect(find.text('Duplicate'), findsOneWidget);
-    expect(find.text('Extend Exposure'), findsOneWidget);
+    expect(find.text('Blank Cel'), findsOneWidget);
+    expect(find.text('Copy Cel'), findsOneWidget);
+    expect(find.text('Extend Hold'), findsOneWidget);
     expect(find.text('Clear'), findsOneWidget);
     expect(find.text('Dup'), findsNothing);
     expect(find.text('Hold+'), findsNothing);
@@ -911,9 +911,17 @@ void main() {
       isTrue,
     );
     expect(find.text('New Drawing Behavior'), findsOneWidget);
-    expect(find.text('Hold Until Next'), findsOneWidget);
+    expect(find.text('Hold'), findsOneWidget);
     expect(find.text('One Frame'), findsOneWidget);
     expect(find.text('Fixed N'), findsOneWidget);
+    expect(find.text('Shift Replace'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-creation-shift-replace')),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(calls.last.creationMode, EngineExposureCreationMode.shiftReplace);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('timeline-fixed-exposure-length-input')),
@@ -925,22 +933,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(calls.last.fixedExposureLength, 6);
-
-    await tester.ensureVisible(find.byKey(const ValueKey('timeline-pre-hold')));
-    await tester.tap(find.byKey(const ValueKey('timeline-pre-hold')));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(calls.last.preBehavior, EnginePrePostBehavior.hold);
-    expect(
-      tester
-          .widget<TimelineModeButton>(
-            find.byKey(const ValueKey('timeline-pre-hold')),
-          )
-          .selected,
-      isTrue,
-    );
-    expect(find.text('Before Start'), findsOneWidget);
-    expect(find.text('After End'), findsOneWidget);
+    expect(calls.last.preBehavior, EnginePrePostBehavior.none);
+    expect(calls.last.postBehavior, EnginePrePostBehavior.none);
+    expect(find.text('Before Start'), findsNothing);
+    expect(find.text('After End'), findsNothing);
   });
 
   testWidgets('timeline onion controls call native setter', (

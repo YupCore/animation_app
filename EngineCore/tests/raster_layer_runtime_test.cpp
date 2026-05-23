@@ -109,7 +109,7 @@ bool RasterLayerRuntimeGlFixture::s_context_ready = false;
 
 } // namespace
 
-TEST(RasterLayerRuntimeTest, LinkedExposureSpansCreateOneRuntimeBinding) {
+TEST(RasterLayerRuntimeTest, ReusedDrawingSpansCreateOneRuntimeBinding) {
     RasterRuntimeDocument fixture = make_raster_runtime_document({
         {0, 2, 7u},
         {2, 2, 7u},

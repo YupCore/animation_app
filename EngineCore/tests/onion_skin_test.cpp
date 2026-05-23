@@ -194,7 +194,7 @@ TEST(OnionSkinTest, DistinctDrawingSamplingDoesNotReturnSameDrawingOnBothSides) 
         {0, 5, 10u},  // A
         {5, 11, 20u}, // B
         {16, 14, 30u}, // C
-        {30, 5, 10u}, // A again, linked/reused
+        {30, 5, 10u}, // A again, reused drawing
     };
 
     AnimationAPP::OnionSkinSettings settings;

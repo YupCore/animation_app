@@ -780,20 +780,6 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> duplicateLinkedDrawing({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    _recordFrameCommand(
-      'duplicateLinkedDrawing',
-      compositionId,
-      layerId,
-      frameIndex,
-    );
-  }
-
-  @override
   Future<void> insertHoldFrame({
     required int compositionId,
     required int layerId,

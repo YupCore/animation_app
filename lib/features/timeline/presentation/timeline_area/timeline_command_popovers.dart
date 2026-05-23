@@ -146,7 +146,7 @@ class _ExposureSettingsPopover extends ConsumerWidget {
             children: [
               TimelineModeButton(
                 key: const ValueKey('timeline-creation-hold'),
-                label: 'Hold Until Next',
+                label: 'Hold',
                 selected:
                     rasterTimeline.creationMode ==
                     EngineExposureCreationMode.holdUntilNext,
@@ -177,6 +177,17 @@ class _ExposureSettingsPopover extends ConsumerWidget {
                   EngineExposureCreationMode.fixedExposure,
                 ),
               ),
+              TimelineModeButton(
+                key: const ValueKey('timeline-creation-shift-replace'),
+                label: 'Shift Replace',
+                selected:
+                    rasterTimeline.creationMode ==
+                    EngineExposureCreationMode.shiftReplace,
+                enabled: enabled,
+                onTap: () => controller.setExposureCreationMode(
+                  EngineExposureCreationMode.shiftReplace,
+                ),
+              ),
               _FixedExposureLengthControl(
                 key: const ValueKey('timeline-fixed-exposure-length'),
                 value: rasterTimeline.fixedExposureLength,
@@ -184,67 +195,8 @@ class _ExposureSettingsPopover extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          const Text('Before Start').xSmall.muted,
-          const SizedBox(height: 4),
-          _PrePostButtons(
-            prefix: 'pre',
-            selected: rasterTimeline.preBehavior,
-            enabled: enabled,
-            onSelected: controller.setPreBehavior,
-          ),
-          const SizedBox(height: 8),
-          const Text('After End').xSmall.muted,
-          const SizedBox(height: 4),
-          _PrePostButtons(
-            prefix: 'post',
-            selected: rasterTimeline.postBehavior,
-            enabled: enabled,
-            onSelected: controller.setPostBehavior,
-          ),
         ],
       ),
-    );
-  }
-}
-
-class _PrePostButtons extends StatelessWidget {
-  const _PrePostButtons({
-    required this.prefix,
-    required this.selected,
-    required this.enabled,
-    required this.onSelected,
-  });
-
-  final String prefix;
-  final EnginePrePostBehavior selected;
-  final bool enabled;
-  final Future<void> Function(EnginePrePostBehavior behavior) onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _prePostButton('none', 'None', EnginePrePostBehavior.none),
-        _prePostButton('hold', 'Hold', EnginePrePostBehavior.hold),
-        _prePostButton('loop', 'Loop', EnginePrePostBehavior.loop),
-        _prePostButton('pingpong', 'Ping-Pong', EnginePrePostBehavior.pingPong),
-      ],
-    );
-  }
-
-  Widget _prePostButton(
-    String keySuffix,
-    String label,
-    EnginePrePostBehavior behavior,
-  ) {
-    return TimelineModeButton(
-      key: ValueKey('timeline-$prefix-$keySuffix'),
-      label: label,
-      selected: selected == behavior,
-      enabled: enabled,
-      onTap: () => onSelected(behavior),
     );
   }
 }

@@ -61,70 +61,26 @@ TEST(PaintExposureResolverTest, NonePrePostRejectsOutsideRange) {
     EXPECT_EQ(result.state, AnimationAPP::ExposureResolveState::AfterRange);
 }
 
-TEST(PaintExposureResolverTest, HoldPrePostClampsToNearestSpan) {
+TEST(PaintExposureResolverTest, PrePostBehaviorNoLongerResolvesOutsideRange) {
     AnimationAPP::RasterLayer raster = MakeRasterWithSpans();
     raster.pre_behavior = AnimationAPP::PrePostBehavior::Hold;
-    raster.post_behavior = AnimationAPP::PrePostBehavior::Hold;
-
-    AnimationAPP::RasterDrawingResolveResult result;
-    ASSERT_TRUE(AnimationAPP::resolve_drawing_for_frame(
-        raster,
-        AnimationAPP::FrameTime{0},
-        &result));
-    EXPECT_EQ(result.drawing_id, 10u);
-    EXPECT_EQ(result.state, AnimationAPP::ExposureResolveState::BeforeRange);
-
-    ASSERT_TRUE(AnimationAPP::resolve_drawing_for_frame(
-        raster,
-        AnimationAPP::FrameTime{99},
-        &result));
-    EXPECT_EQ(result.drawing_id, 20u);
-    EXPECT_EQ(result.state, AnimationAPP::ExposureResolveState::AfterRange);
-}
-
-TEST(PaintExposureResolverTest, LoopPrePostWrapsIntoRange) {
-    AnimationAPP::RasterLayer raster;
-    raster.exposures.push_back({0, 2, 10u});
-    raster.exposures.push_back({2, 2, 20u});
-    raster.pre_behavior = AnimationAPP::PrePostBehavior::Loop;
     raster.post_behavior = AnimationAPP::PrePostBehavior::Loop;
 
     AnimationAPP::RasterDrawingResolveResult result;
-    ASSERT_TRUE(AnimationAPP::resolve_drawing_for_frame(
+    EXPECT_FALSE(AnimationAPP::resolve_drawing_for_frame(
         raster,
-        AnimationAPP::FrameTime{-1},
+        AnimationAPP::FrameTime{0},
         &result));
-    EXPECT_EQ(result.drawing_id, 20u);
+    EXPECT_EQ(result.state, AnimationAPP::ExposureResolveState::BeforeRange);
 
-    ASSERT_TRUE(AnimationAPP::resolve_drawing_for_frame(
+    EXPECT_FALSE(AnimationAPP::resolve_drawing_for_frame(
         raster,
-        AnimationAPP::FrameTime{4},
+        AnimationAPP::FrameTime{99},
         &result));
-    EXPECT_EQ(result.drawing_id, 10u);
+    EXPECT_EQ(result.state, AnimationAPP::ExposureResolveState::AfterRange);
 }
 
-TEST(PaintExposureResolverTest, PingPongPrePostReflectsIntoRange) {
-    AnimationAPP::RasterLayer raster;
-    raster.exposures.push_back({0, 2, 10u});
-    raster.exposures.push_back({2, 2, 20u});
-    raster.pre_behavior = AnimationAPP::PrePostBehavior::PingPong;
-    raster.post_behavior = AnimationAPP::PrePostBehavior::PingPong;
-
-    AnimationAPP::RasterDrawingResolveResult result;
-    ASSERT_TRUE(AnimationAPP::resolve_drawing_for_frame(
-        raster,
-        AnimationAPP::FrameTime{-1},
-        &result));
-    EXPECT_EQ(result.drawing_id, 10u);
-
-    ASSERT_TRUE(AnimationAPP::resolve_drawing_for_frame(
-        raster,
-        AnimationAPP::FrameTime{4},
-        &result));
-    EXPECT_EQ(result.drawing_id, 20u);
-}
-
-TEST(PaintExposureResolverTest, LinkedSpansResolveSameDrawingId) {
+TEST(PaintExposureResolverTest, ReusedDrawingIdSpansResolveSamePayload) {
     AnimationAPP::RasterLayer raster;
     raster.exposures.push_back({0, 2, 7u});
     raster.exposures.push_back({4, 2, 7u});

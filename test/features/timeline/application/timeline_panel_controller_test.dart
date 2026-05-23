@@ -384,18 +384,16 @@ void main() {
 
       await controller.createBlankFrameAtActiveFrame();
       await controller.duplicateDrawingAtActiveFrame();
-      await controller.duplicateLinkedDrawingAtActiveFrame();
       await controller.insertHoldFrameAtActiveFrame();
       await controller.clearExposureAtActiveFrame();
 
       expect(fakeEngine.frameCommandCalls, [
         const ('createBlankFrame', 1, 12, 7),
         const ('duplicateDrawing', 1, 12, 7),
-        const ('duplicateLinkedDrawing', 1, 12, 7),
         const ('insertHoldFrame', 1, 12, 7),
         const ('clearExposure', 1, 12, 7),
       ]);
-      expect(fakeEngine.timelineQueries, [1, 1, 1, 1, 1]);
+      expect(fakeEngine.timelineQueries, [1, 1, 1, 1]);
       expect(
         container.read(timelinePanelControllerProvider).errorMessage,
         isNull,
@@ -1545,23 +1543,6 @@ class _TimelineEngineService extends EngineService {
   }) async {
     frameCommandCalls.add((
       'duplicateDrawing',
-      compositionId,
-      layerId,
-      frameIndex,
-    ));
-    if (failFrameCommand) {
-      throw StateError('frame command rejected');
-    }
-  }
-
-  @override
-  Future<void> duplicateLinkedDrawing({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    frameCommandCalls.add((
-      'duplicateLinkedDrawing',
       compositionId,
       layerId,
       frameIndex,

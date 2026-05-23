@@ -990,11 +990,6 @@ void main() {
       layerId: rasterLayerId,
       frameIndex: 12,
     );
-    await service.duplicateLinkedDrawing(
-      compositionId: compositionId,
-      layerId: rasterLayerId,
-      frameIndex: 12,
-    );
     await service.insertHoldFrame(
       compositionId: compositionId,
       layerId: rasterLayerId,
@@ -1097,7 +1092,6 @@ void main() {
       containsAllInOrder(<EngineCommandType>[
         EngineCommandType.createBlankFrame,
         EngineCommandType.duplicateDrawing,
-        EngineCommandType.duplicateLinkedDrawing,
         EngineCommandType.insertHoldFrame,
         EngineCommandType.clearExposure,
         EngineCommandType.setOnionSkinSettings,
@@ -1145,7 +1139,6 @@ void main() {
     for (final type in <EngineCommandType>[
       EngineCommandType.createBlankFrame,
       EngineCommandType.duplicateDrawing,
-      EngineCommandType.duplicateLinkedDrawing,
       EngineCommandType.insertHoldFrame,
       EngineCommandType.clearExposure,
     ]) {

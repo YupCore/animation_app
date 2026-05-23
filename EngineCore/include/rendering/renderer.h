@@ -151,10 +151,6 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameTime frame);
-    bool duplicateLinkedDrawing(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame);
     bool insertHoldFrame(
         std::uint32_t composition_id,
         std::uint32_t layer_id,

@@ -825,17 +825,6 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  Future<void> duplicateLinkedDrawingAtActiveFrame() {
-    return _runActiveRasterFrameCommand(
-      (engine, compositionId, layerId, frameIndex) =>
-          engine.duplicateLinkedDrawing(
-            compositionId: compositionId,
-            layerId: layerId,
-            frameIndex: frameIndex,
-          ),
-    );
-  }
-
   Future<void> insertHoldFrameAtActiveFrame() {
     return _runActiveRasterFrameCommand(
       (engine, compositionId, layerId, frameIndex) => engine.insertHoldFrame(
@@ -940,14 +929,6 @@ class TimelinePanelController extends _$TimelinePanelController {
             'Timeline refresh failed after exposure range command: $error',
       );
     }
-  }
-
-  Future<void> setPreBehavior(EnginePrePostBehavior preBehavior) {
-    return _setActiveRasterExposureOptions(preBehavior: preBehavior);
-  }
-
-  Future<void> setPostBehavior(EnginePrePostBehavior postBehavior) {
-    return _setActiveRasterExposureOptions(postBehavior: postBehavior);
   }
 
   Future<void> setOnionSkinEnabled(bool enabled) {
@@ -1182,8 +1163,6 @@ class TimelinePanelController extends _$TimelinePanelController {
   Future<void> _setActiveRasterExposureOptions({
     EngineExposureCreationMode? creationMode,
     int? fixedExposureLength,
-    EnginePrePostBehavior? preBehavior,
-    EnginePrePostBehavior? postBehavior,
   }) async {
     final compositionId = state.activeCompositionId;
     final layerId = state.activeLayerId;
@@ -1209,8 +1188,8 @@ class TimelinePanelController extends _$TimelinePanelController {
                 (fixedExposureLength ?? timeline.fixedExposureLength)
                     .clamp(1, 999)
                     .toInt(),
-            preBehavior: preBehavior ?? timeline.preBehavior,
-            postBehavior: postBehavior ?? timeline.postBehavior,
+            preBehavior: EnginePrePostBehavior.none,
+            postBehavior: EnginePrePostBehavior.none,
           );
     } catch (error) {
       state = state.copyWith(
@@ -1225,8 +1204,8 @@ class TimelinePanelController extends _$TimelinePanelController {
       fixedExposureLength: (fixedExposureLength ?? timeline.fixedExposureLength)
           .clamp(1, 999)
           .toInt(),
-      preBehavior: preBehavior ?? timeline.preBehavior,
-      postBehavior: postBehavior ?? timeline.postBehavior,
+      preBehavior: EnginePrePostBehavior.none,
+      postBehavior: EnginePrePostBehavior.none,
     );
 
     try {

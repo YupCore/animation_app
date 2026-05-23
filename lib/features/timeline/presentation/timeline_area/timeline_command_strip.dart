@@ -84,7 +84,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                             key: const ValueKey(
                               'timeline-command-create-blank',
                             ),
-                            label: 'New Blank',
+                            label: 'Blank Cel',
                             icon: Icons.add_rounded,
                             enabled: celEnabled,
                             onTap: () => ref
@@ -93,7 +93,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                           ),
                           TimelineCommandButton(
                             key: const ValueKey('timeline-command-duplicate'),
-                            label: 'Duplicate',
+                            label: 'Copy Cel',
                             icon: Icons.content_copy_rounded,
                             enabled: celEnabled,
                             onTap: () => ref
@@ -101,17 +101,8 @@ class TimelineCommandStrip extends ConsumerWidget {
                                 .duplicateDrawingAtActiveFrame(),
                           ),
                           TimelineCommandButton(
-                            key: const ValueKey('timeline-command-linked'),
-                            label: 'Linked',
-                            icon: Icons.link_rounded,
-                            enabled: celEnabled,
-                            onTap: () => ref
-                                .read(timelinePanelControllerProvider.notifier)
-                                .duplicateLinkedDrawingAtActiveFrame(),
-                          ),
-                          TimelineCommandButton(
                             key: const ValueKey('timeline-command-hold'),
-                            label: 'Extend Exposure',
+                            label: 'Extend Hold',
                             icon: Icons.keyboard_tab_rounded,
                             enabled: celEnabled,
                             onTap: () => ref

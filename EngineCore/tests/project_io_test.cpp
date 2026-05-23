@@ -391,7 +391,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldLinkedAndBlankExposureDrawings) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -410,7 +410,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldLinkedAndBlankExposureDrawings
     AnimationAPP::RasterLayer canonical = composition->raster_layers[layer->raster_layer_index];
     canonical.width = 8u;
     canonical.height = 6u;
-    canonical.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
+    canonical.creation_mode = AnimationAPP::ExposureCreationMode::ShiftReplace;
     canonical.fixed_exposure_length = 3u;
     canonical.post_behavior = AnimationAPP::PrePostBehavior::Loop;
     canonical.exposures.clear();
@@ -488,7 +488,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldLinkedAndBlankExposureDrawings
     ASSERT_NE(loaded_raster, nullptr);
     EXPECT_EQ(
         loaded_raster->creation_mode,
-        AnimationAPP::ExposureCreationMode::FixedExposure);
+        AnimationAPP::ExposureCreationMode::ShiftReplace);
     EXPECT_EQ(loaded_raster->fixed_exposure_length, 3u);
     EXPECT_EQ(loaded_raster->post_behavior, AnimationAPP::PrePostBehavior::Loop);
     ASSERT_EQ(loaded_raster->exposures.size(), 4u);

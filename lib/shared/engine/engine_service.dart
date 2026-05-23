@@ -26,7 +26,6 @@ enum EngineCommandType {
   engineDefaultsGet(4),
   createBlankFrame(5),
   duplicateDrawing(6),
-  duplicateLinkedDrawing(7),
   insertHoldFrame(8),
   clearExposure(9),
   setOnionSkinSettings(10),
@@ -484,17 +483,6 @@ class EngineService extends _$EngineService {
     required int frameIndex,
   }) => _invokeFrameCommand(
     EngineCommandType.duplicateDrawing,
-    compositionId: compositionId,
-    layerId: layerId,
-    frameIndex: frameIndex,
-  );
-
-  Future<void> duplicateLinkedDrawing({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) => _invokeFrameCommand(
-    EngineCommandType.duplicateLinkedDrawing,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,

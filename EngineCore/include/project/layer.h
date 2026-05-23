@@ -148,6 +148,7 @@ enum class ExposureCreationMode : std::uint8_t {
   HoldUntilNext = 0u,
   SingleFrame = 1u,
   FixedExposure = 2u,
+  ShiftReplace = 3u,
 };
 
 enum class OnionSkinSampling : std::uint8_t {

@@ -181,12 +181,6 @@ bool duplicate_drawing_at_frame(
     FrameTime frame,
     DrawingId* out_source_drawing_id,
     DrawingId* out_new_drawing_id);
-bool duplicate_linked_drawing_at_frame(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame,
-    DrawingId* out_drawing_id);
 bool insert_hold_frame(
     ProjectDocument& document,
     std::uint32_t composition_id,
