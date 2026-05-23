@@ -22,6 +22,243 @@
 
 namespace AnimationAPP
 {
+    struct AlphaBounds {
+        int min_x = 0;
+        int min_y = 0;
+        int max_x_exclusive = 0;
+        int max_y_exclusive = 0;
+        bool has_pixels = false;
+    };
+
+    AlphaBounds find_alpha_bounds(const ImageRgba8& image)
+    {
+        AlphaBounds bounds;
+        if (image.width <= 0 || image.height <= 0 || image.pixels.empty()) {
+            return bounds;
+        }
+
+        bounds.min_x = image.width;
+        bounds.min_y = image.height;
+        for (int y = 0; y < image.height; ++y) {
+            for (int x = 0; x < image.width; ++x) {
+                const std::size_t index =
+                    (static_cast<std::size_t>(y) *
+                     static_cast<std::size_t>(image.width) +
+                     static_cast<std::size_t>(x)) *
+                    4u;
+                if (image.pixels[index + 3u] == 0u) {
+                    continue;
+                }
+                bounds.has_pixels = true;
+                bounds.min_x = std::min(bounds.min_x, x);
+                bounds.min_y = std::min(bounds.min_y, y);
+                bounds.max_x_exclusive = std::max(bounds.max_x_exclusive, x + 1);
+                bounds.max_y_exclusive = std::max(bounds.max_y_exclusive, y + 1);
+            }
+        }
+        return bounds;
+    }
+
+    ImageRgba8 crop_to_alpha_bounds(ImageRgba8 source)
+    {
+        const AlphaBounds bounds = find_alpha_bounds(source);
+        if (!bounds.has_pixels) {
+            return source;
+        }
+
+        const int painted_width = bounds.max_x_exclusive - bounds.min_x;
+        const int painted_height = bounds.max_y_exclusive - bounds.min_y;
+        const int padding = std::max(
+            2,
+            static_cast<int>(std::round(
+                static_cast<double>(std::max(painted_width, painted_height)) * 0.08)));
+        const int min_x = std::max(0, bounds.min_x - padding);
+        const int min_y = std::max(0, bounds.min_y - padding);
+        const int max_x = std::min(source.width, bounds.max_x_exclusive + padding);
+        const int max_y = std::min(source.height, bounds.max_y_exclusive + padding);
+        const int width = max_x - min_x;
+        const int height = max_y - min_y;
+        if (width <= 0 || height <= 0 ||
+            (width == source.width && height == source.height)) {
+            return source;
+        }
+
+        ImageRgba8 cropped;
+        cropped.width = width;
+        cropped.height = height;
+        cropped.pixels.resize(
+            static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) *
+            4u);
+        for (int y = 0; y < height; ++y) {
+            const std::size_t src =
+                (static_cast<std::size_t>(min_y + y) *
+                 static_cast<std::size_t>(source.width) +
+                 static_cast<std::size_t>(min_x)) *
+                4u;
+            const std::size_t dst =
+                static_cast<std::size_t>(y) *
+                static_cast<std::size_t>(width) *
+                4u;
+            std::copy_n(
+                source.pixels.data() + src,
+                static_cast<std::size_t>(width) * 4u,
+                cropped.pixels.data() + dst);
+        }
+        return cropped;
+    }
+
+    ImageRgba8 scale_rgba8_area(const ImageRgba8& source, int dst_width, int dst_height)
+    {
+        ImageRgba8 scaled;
+        scaled.width = dst_width;
+        scaled.height = dst_height;
+        scaled.pixels.resize(
+            static_cast<std::size_t>(dst_width) *
+            static_cast<std::size_t>(dst_height) *
+            4u);
+
+        const double scale_x =
+            static_cast<double>(source.width) / static_cast<double>(dst_width);
+        const double scale_y =
+            static_cast<double>(source.height) / static_cast<double>(dst_height);
+
+        for (int y = 0; y < dst_height; ++y) {
+            const double src_y0 = static_cast<double>(y) * scale_y;
+            const double src_y1 = static_cast<double>(y + 1) * scale_y;
+            const int iy0 = std::max(0, static_cast<int>(std::floor(src_y0)));
+            const int iy1 = std::min(
+                source.height,
+                static_cast<int>(std::ceil(src_y1)));
+            for (int x = 0; x < dst_width; ++x) {
+                const double src_x0 = static_cast<double>(x) * scale_x;
+                const double src_x1 = static_cast<double>(x + 1) * scale_x;
+                const int ix0 = std::max(0, static_cast<int>(std::floor(src_x0)));
+                const int ix1 = std::min(
+                    source.width,
+                    static_cast<int>(std::ceil(src_x1)));
+
+                double weight_sum = 0.0;
+                double alpha_sum = 0.0;
+                double red_sum = 0.0;
+                double green_sum = 0.0;
+                double blue_sum = 0.0;
+                for (int sy = iy0; sy < iy1; ++sy) {
+                    const double wy =
+                        std::min(src_y1, static_cast<double>(sy + 1)) -
+                        std::max(src_y0, static_cast<double>(sy));
+                    if (wy <= 0.0) {
+                        continue;
+                    }
+                    for (int sx = ix0; sx < ix1; ++sx) {
+                        const double wx =
+                            std::min(src_x1, static_cast<double>(sx + 1)) -
+                            std::max(src_x0, static_cast<double>(sx));
+                        if (wx <= 0.0) {
+                            continue;
+                        }
+                        const double weight = wx * wy;
+                        const std::size_t src =
+                            (static_cast<std::size_t>(sy) *
+                             static_cast<std::size_t>(source.width) +
+                             static_cast<std::size_t>(sx)) *
+                            4u;
+                        const double alpha =
+                            static_cast<double>(source.pixels[src + 3u]) / 255.0;
+                        weight_sum += weight;
+                        alpha_sum += alpha * weight;
+                        red_sum +=
+                            static_cast<double>(source.pixels[src + 0u]) *
+                            alpha *
+                            weight;
+                        green_sum +=
+                            static_cast<double>(source.pixels[src + 1u]) *
+                            alpha *
+                            weight;
+                        blue_sum +=
+                            static_cast<double>(source.pixels[src + 2u]) *
+                            alpha *
+                            weight;
+                    }
+                }
+
+                const std::size_t dst =
+                    (static_cast<std::size_t>(y) *
+                     static_cast<std::size_t>(dst_width) +
+                     static_cast<std::size_t>(x)) *
+                    4u;
+                if (weight_sum <= 0.0 || alpha_sum <= 0.0) {
+                    scaled.pixels[dst + 0u] = 0u;
+                    scaled.pixels[dst + 1u] = 0u;
+                    scaled.pixels[dst + 2u] = 0u;
+                    scaled.pixels[dst + 3u] = 0u;
+                    continue;
+                }
+                scaled.pixels[dst + 0u] = static_cast<std::uint8_t>(
+                    std::clamp(std::round(red_sum / alpha_sum), 0.0, 255.0));
+                scaled.pixels[dst + 1u] = static_cast<std::uint8_t>(
+                    std::clamp(std::round(green_sum / alpha_sum), 0.0, 255.0));
+                scaled.pixels[dst + 2u] = static_cast<std::uint8_t>(
+                    std::clamp(std::round(blue_sum / alpha_sum), 0.0, 255.0));
+                scaled.pixels[dst + 3u] = static_cast<std::uint8_t>(
+                    std::clamp(std::round((alpha_sum / weight_sum) * 255.0), 0.0, 255.0));
+            }
+        }
+        return scaled;
+    }
+
+    ImageRgba8 scale_thumbnail_image(ImageRgba8 source, std::uint32_t max_edge)
+    {
+        const int longest = std::max(source.width, source.height);
+        if (longest <= static_cast<int>(max_edge)) {
+            return source;
+        }
+        const double scale =
+            static_cast<double>(max_edge) / static_cast<double>(longest);
+        const int next_width = std::max(
+            1,
+            static_cast<int>(std::round(source.width * scale)));
+        const int next_height = std::max(
+            1,
+            static_cast<int>(std::round(source.height * scale)));
+        return scale_rgba8_area(source, next_width, next_height);
+    }
+
+    void composite_thumbnail_checker(ImageRgba8* image)
+    {
+        if (!image || image->width <= 0 || image->height <= 0) {
+            return;
+        }
+
+        constexpr std::uint8_t kLight = 238u;
+        constexpr std::uint8_t kDark = 205u;
+        constexpr int kCheckerSize = 8;
+        for (int y = 0; y < image->height; ++y) {
+            for (int x = 0; x < image->width; ++x) {
+                const bool light_square =
+                    (((x / kCheckerSize) + (y / kCheckerSize)) % 2) == 0;
+                const double background = light_square ? kLight : kDark;
+                const std::size_t index =
+                    (static_cast<std::size_t>(y) *
+                     static_cast<std::size_t>(image->width) +
+                     static_cast<std::size_t>(x)) *
+                    4u;
+                const double alpha =
+                    static_cast<double>(image->pixels[index + 3u]) / 255.0;
+                for (std::size_t channel = 0; channel < 3u; ++channel) {
+                    const double source =
+                        static_cast<double>(image->pixels[index + channel]);
+                    image->pixels[index + channel] = static_cast<std::uint8_t>(
+                        std::clamp(
+                            std::round(source * alpha + background * (1.0 - alpha)),
+                            0.0,
+                            255.0));
+                }
+                image->pixels[index + 3u] = 255u;
+            }
+        }
+    }
+
     Renderer::Renderer()
         : m_compositionRenderer(
               &m_layerCompositePass, &m_onionSkinPass, &m_effectPass) {}
@@ -1871,53 +2108,9 @@ namespace AnimationAPP
             return false;
         }
 
-        const int longest = std::max(image.width, image.height);
-        if (longest > static_cast<int>(max_edge)) {
-            const double scale =
-                static_cast<double>(max_edge) / static_cast<double>(longest);
-            const int next_width = std::max(
-                1,
-                static_cast<int>(std::round(image.width * scale)));
-            const int next_height = std::max(
-                1,
-                static_cast<int>(std::round(image.height * scale)));
-            ImageRgba8 scaled;
-            scaled.width = next_width;
-            scaled.height = next_height;
-            scaled.pixels.resize(
-                static_cast<std::size_t>(next_width) *
-                static_cast<std::size_t>(next_height) *
-                4u);
-            for (int y = 0; y < next_height; ++y) {
-                const int source_y = std::min(
-                    image.height - 1,
-                    static_cast<int>(
-                        (static_cast<std::int64_t>(y) * image.height) /
-                        next_height));
-                for (int x = 0; x < next_width; ++x) {
-                    const int source_x = std::min(
-                        image.width - 1,
-                        static_cast<int>(
-                            (static_cast<std::int64_t>(x) * image.width) /
-                            next_width));
-                    const std::size_t src =
-                        (static_cast<std::size_t>(source_y) *
-                         static_cast<std::size_t>(image.width) +
-                         static_cast<std::size_t>(source_x)) *
-                        4u;
-                    const std::size_t dst =
-                        (static_cast<std::size_t>(y) *
-                         static_cast<std::size_t>(next_width) +
-                         static_cast<std::size_t>(x)) *
-                        4u;
-                    std::copy_n(
-                        image.pixels.data() + src,
-                        4u,
-                        scaled.pixels.data() + dst);
-                }
-            }
-            image = std::move(scaled);
-        }
+        image = crop_to_alpha_bounds(std::move(image));
+        image = scale_thumbnail_image(std::move(image), max_edge);
+        composite_thumbnail_checker(&image);
 
         return write_png_rgba8(out_png_bytes, image);
     }

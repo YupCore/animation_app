@@ -10,6 +10,8 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:flutter/rendering.dart' as rendering;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -49,6 +51,10 @@ class _MediaHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
     final state = ref.watch(mediaBrowserControllerProvider);
+    final library = ref
+        .watch(projectFrameLibraryProvider)
+        .maybeWhen(data: (value) => value, orElse: () => null);
+    final canGoUp = state.location != MediaBrowserLocationKind.root;
     return Container(
       height: AppDims.editorTabBarHeight,
       padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
@@ -58,11 +64,10 @@ class _MediaHeader extends ConsumerWidget {
       ),
       child: Row(
         children: [
+          _MediaUpButton(enabled: canGoUp),
+          const SizedBox(width: AppDims.gapSm),
           Expanded(
-            child: Text(
-              _breadcrumbLabel(state),
-              overflow: TextOverflow.ellipsis,
-            ).small.singleLine.ellipsis.foreground,
+            child: _MediaBreadcrumb(state: state, library: library),
           ),
           const SizedBox(width: AppDims.gapMd),
           SizedBox(
@@ -71,6 +76,131 @@ class _MediaHeader extends ConsumerWidget {
             child: _MediaItemSizeSlider(value: state.itemSize),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MediaUpButton extends ConsumerWidget {
+  const _MediaUpButton({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    return AppTooltip(
+      message: 'Up One Level',
+      child: GestureDetector(
+        key: const ValueKey('media-browser-up'),
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled
+            ? () => ref.read(mediaBrowserControllerProvider.notifier).goUp()
+            : null,
+        child: SizedBox.square(
+          dimension: 22,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: enabled
+                  ? colors.editorControlSurfaceRaised
+                  : colors.editorControlSurface.withValues(alpha: 0.42),
+              border: Border.all(
+                color: enabled
+                    ? colors.editorControlBorder
+                    : colors.border.withValues(alpha: 0.62),
+              ),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            ),
+            child: Icon(
+              Icons.arrow_back_rounded,
+              size: 14,
+              color: enabled
+                  ? colors.foreground
+                  : colors.mutedForeground.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaBreadcrumb extends ConsumerWidget {
+  const _MediaBreadcrumb({required this.state, required this.library});
+
+  final MediaBrowserState state;
+  final EngineFrameLibrarySnapshot? library;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final segments = _breadcrumbSegments(state, library);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var index = 0; index < segments.length; index++) ...[
+            if (index > 0) const _MediaBreadcrumbSeparator(),
+            _MediaBreadcrumbSegmentTile(segment: segments[index]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaBreadcrumbSegmentTile extends ConsumerWidget {
+  const _MediaBreadcrumbSegmentTile({required this.segment});
+
+  final _MediaBreadcrumbSegment segment;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final textColor = segment.location == null
+        ? colors.foreground
+        : colors.primary.withValues(alpha: 0.9);
+    final text = Text(
+      segment.label,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: textColor, fontSize: 12),
+    );
+    if (segment.location == null) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 180),
+        child: text,
+      );
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('media-breadcrumb-${segment.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openBreadcrumbSegment(ref, segment.location!),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaBreadcrumbSeparator extends StatelessWidget {
+  const _MediaBreadcrumbSeparator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Text(
+        '/',
+        style: TextStyle(
+          color: ColorScheme.of(context).mutedForeground,
+          fontSize: 12,
+        ),
       ),
     );
   }
@@ -112,9 +242,9 @@ class _MediaBrowser extends ConsumerWidget {
         SliverPadding(
           padding: const EdgeInsets.all(AppDims.panelPadLg),
           sliver: SliverGrid(
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: itemSize + 22,
-              mainAxisExtent: itemSize + 44,
+            gridDelegate: _FixedMediaGridDelegate(
+              itemSize: itemSize,
+              labelExtent: 44,
               crossAxisSpacing: AppDims.gapLg,
               mainAxisSpacing: AppDims.gapLg,
             ),
@@ -242,6 +372,46 @@ class _CompositionEmptyArea extends ConsumerWidget {
   }
 }
 
+class _FixedMediaGridDelegate extends rendering.SliverGridDelegate {
+  const _FixedMediaGridDelegate({
+    required this.itemSize,
+    required this.labelExtent,
+    required this.crossAxisSpacing,
+    required this.mainAxisSpacing,
+  });
+
+  final double itemSize;
+  final double labelExtent;
+  final double crossAxisSpacing;
+  final double mainAxisSpacing;
+
+  @override
+  rendering.SliverGridLayout getLayout(rendering.SliverConstraints constraints) {
+    final crossAxisCount = ((constraints.crossAxisExtent + crossAxisSpacing) /
+            (itemSize + crossAxisSpacing))
+        .floor()
+        .clamp(1, 1000000);
+    return rendering.SliverGridRegularTileLayout(
+      crossAxisCount: crossAxisCount,
+      mainAxisStride: itemSize + labelExtent + mainAxisSpacing,
+      crossAxisStride: itemSize + crossAxisSpacing,
+      childMainAxisExtent: itemSize + labelExtent,
+      childCrossAxisExtent: itemSize,
+      reverseCrossAxis: rendering.axisDirectionIsReversed(
+        constraints.crossAxisDirection,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRelayout(covariant _FixedMediaGridDelegate oldDelegate) {
+    return itemSize != oldDelegate.itemSize ||
+        labelExtent != oldDelegate.labelExtent ||
+        crossAxisSpacing != oldDelegate.crossAxisSpacing ||
+        mainAxisSpacing != oldDelegate.mainAxisSpacing;
+  }
+}
+
 class _FolderTile extends ConsumerWidget {
   const _FolderTile({
     super.key,
@@ -267,7 +437,8 @@ class _FolderTile extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
+          SizedBox.square(
+            dimension: itemSize,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.card,
@@ -560,7 +731,9 @@ class _FrameTileBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
+        SizedBox.square(
+          key: ValueKey('media-frame-preview-${frame.payloadId}'),
+          dimension: itemSize,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: colors.card,
@@ -739,7 +912,8 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
           : null,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
+        SizedBox.square(
+          dimension: widget.itemSize,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: background,
@@ -1124,16 +1298,94 @@ class _MediaItemSizeSlider extends ConsumerWidget {
   }
 }
 
-String _breadcrumbLabel(MediaBrowserState state) {
-  return switch (state.location) {
-    MediaBrowserLocationKind.root => 'Media',
-    MediaBrowserLocationKind.paintLayerFramesRoot =>
-      'Media / Paint Layer Frames',
-    MediaBrowserLocationKind.sharedFrames =>
-      'Media / Paint Layer Frames / Shared',
-    MediaBrowserLocationKind.layerFrames =>
-      'Media / Paint Layer Frames / Layer',
-  };
+class _MediaBreadcrumbSegment {
+  const _MediaBreadcrumbSegment({
+    required this.key,
+    required this.label,
+    this.location,
+  });
+
+  final String key;
+  final String label;
+  final MediaBrowserLocationKind? location;
+}
+
+List<_MediaBreadcrumbSegment> _breadcrumbSegments(
+  MediaBrowserState state,
+  EngineFrameLibrarySnapshot? library,
+) {
+  final segments = <_MediaBreadcrumbSegment>[
+    _MediaBreadcrumbSegment(
+      key: 'root',
+      label: 'Media',
+      location: state.location == MediaBrowserLocationKind.root
+          ? null
+          : MediaBrowserLocationKind.root,
+    ),
+  ];
+  if (state.location == MediaBrowserLocationKind.root) {
+    return segments;
+  }
+
+  segments.add(
+    _MediaBreadcrumbSegment(
+      key: 'paint-layer-frames',
+      label: 'Paint Layer Frames',
+      location: state.location == MediaBrowserLocationKind.paintLayerFramesRoot
+          ? null
+          : MediaBrowserLocationKind.paintLayerFramesRoot,
+    ),
+  );
+
+  switch (state.location) {
+    case MediaBrowserLocationKind.root:
+    case MediaBrowserLocationKind.paintLayerFramesRoot:
+      break;
+    case MediaBrowserLocationKind.sharedFrames:
+      segments.add(
+        const _MediaBreadcrumbSegment(key: 'shared', label: 'Shared'),
+      );
+    case MediaBrowserLocationKind.layerFrames:
+      segments.add(
+        _MediaBreadcrumbSegment(
+          key: 'layer-${state.compositionId}-${state.layerId}',
+          label: _layerFolderName(library, state),
+        ),
+      );
+  }
+  return segments;
+}
+
+String _layerFolderName(
+  EngineFrameLibrarySnapshot? library,
+  MediaBrowserState state,
+) {
+  final folders =
+      library?.layerFolders ?? const <EngineFrameLibraryLayerFolder>[];
+  for (final folder in folders) {
+    if (folder.compositionId == state.compositionId &&
+        folder.layerId == state.layerId) {
+      return folder.displayName;
+    }
+  }
+  return 'Layer';
+}
+
+void _openBreadcrumbSegment(
+  WidgetRef ref,
+  MediaBrowserLocationKind location,
+) {
+  final controller = ref.read(mediaBrowserControllerProvider.notifier);
+  switch (location) {
+    case MediaBrowserLocationKind.root:
+      controller.openRoot();
+    case MediaBrowserLocationKind.paintLayerFramesRoot:
+      controller.openPaintLayerFrames();
+    case MediaBrowserLocationKind.sharedFrames:
+      controller.openSharedFrames();
+    case MediaBrowserLocationKind.layerFrames:
+      break;
+  }
 }
 
 String _formatDuration(EngineCompositionSnapshot composition) {

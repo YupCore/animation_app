@@ -53,6 +53,20 @@ class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
   @override
   MediaBrowserState build() => const MediaBrowserState();
 
+  bool get canGoUp => state.location != MediaBrowserLocationKind.root;
+
+  void goUp() {
+    switch (state.location) {
+      case MediaBrowserLocationKind.root:
+        return;
+      case MediaBrowserLocationKind.paintLayerFramesRoot:
+        openRoot();
+      case MediaBrowserLocationKind.sharedFrames:
+      case MediaBrowserLocationKind.layerFrames:
+        openPaintLayerFrames();
+    }
+  }
+
   void openRoot() {
     state = state.copyWith(
       location: MediaBrowserLocationKind.root,

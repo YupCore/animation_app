@@ -5521,6 +5521,112 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     std::filesystem::remove(import_png, ec);
 }
 
+TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparentContent) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 256;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 48u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
+
+    AnimationAPP::ImageRgba8 image;
+    image.width = kSize;
+    image.height = kSize;
+    image.pixels.resize(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 1; x <= 2; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kSize + x) * 4);
+            image.pixels[index + 0u] = 0u;
+            image.pixels[index + 1u] = 0u;
+            image.pixels[index + 2u] = 0u;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+
+    const std::filesystem::path import_png =
+        uniquePath("phase_frame_thumbnail_thin_content", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image, import_png.string().c_str()));
+    ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
+
+    EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
+    ASSERT_TRUE(renderer.getCompositionTimeline(1u, &timeline, nullptr, 0u, nullptr, 0u));
+    ASSERT_EQ(timeline.exposure_count, 1u);
+    std::vector<EngineRasterLayerTimeline> layers(timeline.raster_layer_count);
+    std::vector<EngineExposureSpanSummary> exposures(timeline.exposure_count);
+    ASSERT_TRUE(renderer.getCompositionTimeline(
+        1u,
+        &timeline,
+        layers.data(),
+        static_cast<std::uint32_t>(layers.size()),
+        exposures.data(),
+        static_cast<std::uint32_t>(exposures.size())));
+    ASSERT_EQ(exposures.size(), 1u);
+    ASSERT_EQ(exposures[0].is_blank, 0u);
+
+    std::vector<std::uint8_t> thumbnail_png;
+    ASSERT_TRUE(renderer.getRasterPayloadThumbnail(
+        exposures[0].drawing_id,
+        32u,
+        &thumbnail_png));
+
+    AnimationAPP::ImageRgba8 thumbnail;
+    ASSERT_TRUE(AnimationAPP::read_png_rgba8(
+        thumbnail_png.data(),
+        thumbnail_png.size(),
+        &thumbnail));
+    EXPECT_LE(std::max(thumbnail.width, thumbnail.height), 32);
+    EXPECT_LT(thumbnail.width, thumbnail.height)
+        << "thumbnail should crop away transparent horizontal canvas space";
+
+    std::uint8_t darkest = 255u;
+    std::uint8_t brightest = 0u;
+    for (std::size_t index = 0u; index < thumbnail.pixels.size(); index += 4u) {
+        EXPECT_EQ(thumbnail.pixels[index + 3u], 255u)
+            << "thumbnail preview should be composited over an opaque checker";
+        const std::uint8_t luminance = static_cast<std::uint8_t>(
+            (static_cast<unsigned int>(thumbnail.pixels[index + 0u]) +
+             static_cast<unsigned int>(thumbnail.pixels[index + 1u]) +
+             static_cast<unsigned int>(thumbnail.pixels[index + 2u])) /
+            3u);
+        darkest = std::min(darkest, luminance);
+        brightest = std::max(brightest, luminance);
+    }
+    EXPECT_LT(darkest, 170u)
+        << "thin black content should survive thumbnail downsampling";
+    EXPECT_GT(brightest, 190u)
+        << "transparent pixels should be visible on a light preview background";
+
+    std::error_code ec;
+    std::filesystem::remove(import_png, ec);
+}
+
 TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

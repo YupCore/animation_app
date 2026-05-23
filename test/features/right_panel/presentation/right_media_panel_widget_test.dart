@@ -1,6 +1,7 @@
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
+import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -119,6 +120,119 @@ void main() {
     expect(find.text('0000'), findsOneWidget);
     expect(find.textContaining('frame_'), findsNothing);
     expect(find.textContaining('.png'), findsNothing);
+  });
+
+  testWidgets('frame library header supports up and breadcrumb navigation', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0000'), findsOneWidget);
+    expect(find.text('Layer1'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-breadcrumb-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('0000'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('media-frame-folder-shared')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-browser-up')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Root Comp'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-breadcrumb-root')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Root Comp'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('media-frame-folder-shared')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('media item size slider resizes grid width and height together', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pumpAndSettle();
+
+    final tile = find.byKey(const ValueKey('media-frame-tile-10'));
+    final preview = find.byKey(const ValueKey('media-frame-preview-10'));
+    expect(tester.getSize(tile), const Size(104, 148));
+    expect(tester.getSize(preview), const Size.square(104));
+
+    container.read(mediaBrowserControllerProvider.notifier).setItemSize(140);
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(tile), const Size(140, 184));
+    expect(tester.getSize(preview), const Size.square(140));
   });
 
   testWidgets('frame tile delete warns and dispatches payload deletion', (
