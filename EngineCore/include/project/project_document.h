@@ -197,6 +197,16 @@ bool duplicate_drawing_at_frame(
     FrameTime frame,
     DrawingId* out_source_drawing_id,
     DrawingId* out_new_drawing_id);
+bool create_frame_reference_at_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame,
+    DrawingId drawing_id);
+bool delete_raster_payload_references(
+    ProjectDocument& document,
+    DrawingId drawing_id,
+    std::vector<std::uint32_t>* out_changed_composition_ids);
 bool insert_hold_frame(
     ProjectDocument& document,
     std::uint32_t composition_id,

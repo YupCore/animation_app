@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:animation_app/app.dart';
 import 'package:animation_app/shared/engine/engine_defaults.dart';
+import 'package:animation_app/shared/engine/engine_frame_library.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -42,6 +45,7 @@ Override readyEngineServiceOverride({
   List<EngineDeleteCompositionCall>? deleteCompositionCalls,
   List<EngineCreateCompositionCall>? createCompositionCalls,
   List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
+  List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls,
   Future<void> Function()? onResizeOutput,
 }) {
   return engineServiceProvider.overrideWith(
@@ -74,6 +78,7 @@ Override readyEngineServiceOverride({
       deleteCompositionCalls: deleteCompositionCalls,
       createCompositionCalls: createCompositionCalls,
       updateCompositionSettingsCalls: updateCompositionSettingsCalls,
+      deleteRasterPayloadCalls: deleteRasterPayloadCalls,
       onResizeOutput: onResizeOutput,
     ),
   );
@@ -239,6 +244,12 @@ class EngineFrameCommandCall {
   final int compositionId;
   final int layerId;
   final int frameIndex;
+}
+
+class EngineDeleteRasterPayloadReferencesCall {
+  const EngineDeleteRasterPayloadReferencesCall({required this.payloadId});
+
+  final int payloadId;
 }
 
 class EngineExposureOptionsCall {
@@ -446,6 +457,7 @@ class _HarnessEngineService extends EngineService {
     required this.deleteCompositionCalls,
     required this.createCompositionCalls,
     required this.updateCompositionSettingsCalls,
+    required this.deleteRasterPayloadCalls,
     required this.onResizeOutput,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
        projectSnapshotOverride = projectSnapshot,
@@ -485,6 +497,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineCreateCompositionCall>? createCompositionCalls;
   final List<EngineUpdateCompositionSettingsCall>?
   updateCompositionSettingsCalls;
+  final List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls;
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
@@ -737,6 +750,26 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<EngineFrameLibrarySnapshot> getProjectFrameLibrary() async {
+    final snapshot = state.projectSnapshot ?? defaultHarnessProjectSnapshot();
+    final layersByCompositionId = <int, EngineCompositionLayerList>{};
+    final timelinesByCompositionId = <int, EngineCompositionTimelineSnapshot>{};
+    for (final composition in snapshot.compositions) {
+      layersByCompositionId[composition.id] = await getCompositionLayers(
+        composition.id,
+      );
+      timelinesByCompositionId[composition.id] = await getCompositionTimeline(
+        composition.id,
+      );
+    }
+    return EngineFrameLibrarySnapshot.build(
+      project: snapshot,
+      layersByCompositionId: layersByCompositionId,
+      timelinesByCompositionId: timelinesByCompositionId,
+    );
+  }
+
+  @override
   Future<void> setActiveLayer({
     required int compositionId,
     required int layerId,
@@ -777,6 +810,21 @@ class _HarnessEngineService extends EngineService {
     required int frameIndex,
   }) async {
     _recordFrameCommand('duplicateDrawing', compositionId, layerId, frameIndex);
+  }
+
+  @override
+  Future<void> createFrameReference({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+    required int payloadId,
+  }) async {
+    _recordFrameCommand(
+      'createFrameReference',
+      compositionId,
+      layerId,
+      frameIndex,
+    );
   }
 
   @override
@@ -1200,6 +1248,21 @@ class _HarnessEngineService extends EngineService {
   }) async {}
 
   @override
+  Future<Uint8List> getRasterPayloadThumbnail({
+    required int payloadId,
+    int maxEdge = 128,
+  }) async {
+    return Uint8List.fromList(_transparentPng1x1);
+  }
+
+  @override
+  Future<void> deleteRasterPayloadReferences({required int payloadId}) async {
+    deleteRasterPayloadCalls?.add(
+      EngineDeleteRasterPayloadReferencesCall(payloadId: payloadId),
+    );
+  }
+
+  @override
   void postPointerUnawaited(EnginePointerEvent event) {
     pointerEvents?.add(event);
   }
@@ -1265,6 +1328,76 @@ EngineRasterLayerTimelineSnapshot _defaultRasterTimeline(
     ],
   );
 }
+
+const _transparentPng1x1 = <int>[
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
+];
 
 List<EngineLayerSnapshot> _normalizeLayerOrders(
   List<EngineLayerSnapshot> layers,

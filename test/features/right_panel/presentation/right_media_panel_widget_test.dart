@@ -76,6 +76,101 @@ void main() {
     );
   });
 
+  testWidgets('paint layer frames browse as numeric virtual frame tiles', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('media-frame-folder-shared')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('media-frame-folder-layer-10')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0000'), findsOneWidget);
+    expect(find.textContaining('frame_'), findsNothing);
+    expect(find.textContaining('.png'), findsNothing);
+  });
+
+  testWidgets('frame tile delete warns and dispatches payload deletion', (
+    WidgetTester tester,
+  ) async {
+    final deleteCalls = <EngineDeleteRasterPayloadReferencesCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _twoCompositionSnapshot(),
+          timelineLayers: [
+            _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
+          ],
+          deleteRasterPayloadCalls: deleteCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const ValueKey('media-frame-folder-layer-10')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('media-frame-tile-10')),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete...'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Delete frame 0000?'), findsOneWidget);
+    expect(find.textContaining('used 1 time'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(deleteCalls, hasLength(1));
+    expect(deleteCalls.single.payloadId, 10);
+  });
+
   testWidgets('current default is not draggable after default changes', (
     WidgetTester tester,
   ) async {

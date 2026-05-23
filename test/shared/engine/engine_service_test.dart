@@ -695,6 +695,13 @@ void main() {
           final type = _engineCommandTypeFromValue(args['type'] as int);
           commandTypes.add(type);
           commandPayloads[type] = args['payload'] as Uint8List;
+          if (type == EngineCommandType.getRasterPayloadThumbnail) {
+            return <String, Object>{
+              'statusCode': 0,
+              'payload': Uint8List.fromList(<int>[0x89, 0x50]),
+              'payloadSize': 2,
+            };
+          }
           return <String, Object>{
             'statusCode': 0,
             'payload': Uint8List(0),
@@ -990,6 +997,12 @@ void main() {
       layerId: rasterLayerId,
       frameIndex: 12,
     );
+    await service.createFrameReference(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      frameIndex: 13,
+      payloadId: 0,
+    );
     await service.insertHoldFrame(
       compositionId: compositionId,
       layerId: rasterLayerId,
@@ -1055,6 +1068,11 @@ void main() {
       layerId: rasterLayerId,
       beforeLayerId: 0,
     );
+    final thumbnailBytes = await service.getRasterPayloadThumbnail(
+      payloadId: 0,
+      maxEdge: 64,
+    );
+    await service.deleteRasterPayloadReferences(payloadId: 0);
 
     expect(compositionId, 2);
     expect(rasterLayerId, 4);
@@ -1092,6 +1110,7 @@ void main() {
       containsAllInOrder(<EngineCommandType>[
         EngineCommandType.createBlankFrame,
         EngineCommandType.duplicateDrawing,
+        EngineCommandType.createFrameReference,
         EngineCommandType.insertHoldFrame,
         EngineCommandType.clearExposure,
         EngineCommandType.setOnionSkinSettings,
@@ -1102,8 +1121,11 @@ void main() {
         EngineCommandType.setLayerFrameRange,
         EngineCommandType.deleteLayer,
         EngineCommandType.moveLayer,
+        EngineCommandType.getRasterPayloadThumbnail,
+        EngineCommandType.deleteRasterPayloadReferences,
       ]),
     );
+    expect(thumbnailBytes, <int>[0x89, 0x50]);
     expect(payloads['createComposition']?['width'], 320);
     expect(payloads['createComposition']?['height'], 180);
     expect(payloads['createComposition']?['durationFrames'], 120);
@@ -1144,6 +1166,12 @@ void main() {
     ]) {
       expect(_readFrameCommand(commandPayloads[type]!), (2, 4, 12));
     }
+    expect(
+      _readFrameReferenceCommand(
+        commandPayloads[EngineCommandType.createFrameReference]!,
+      ),
+      (2, 4, 13, 0),
+    );
     final onion = _readOnionSkinCommand(
       commandPayloads[EngineCommandType.setOnionSkinSettings]!,
     );
@@ -1202,6 +1230,18 @@ void main() {
     expect(
       _readLayerMoveCommand(commandPayloads[EngineCommandType.moveLayer]!),
       (2, 4, 0),
+    );
+    expect(
+      _readRasterPayloadThumbnailCommand(
+        commandPayloads[EngineCommandType.getRasterPayloadThumbnail]!,
+      ),
+      (0, 64),
+    );
+    expect(
+      _readRasterPayloadCommand(
+        commandPayloads[EngineCommandType.deleteRasterPayloadReferences]!,
+      ),
+      0,
     );
     expect(
       container
@@ -1547,6 +1587,38 @@ void _expectPayloadVersion(BinaryReader reader) {
   final reader = BinaryReader(payload);
   _expectPayloadVersion(reader);
   final result = (reader.readU32(), reader.readU32(), reader.readI64());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, int frameIndex, int payloadId)
+_readFrameReferenceCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readI64(),
+    reader.readU64().toInt(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int payloadId, int maxEdge) _readRasterPayloadThumbnailCommand(
+  Uint8List payload,
+) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (reader.readU64().toInt(), reader.readU32());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+int _readRasterPayloadCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = reader.readU64().toInt();
   expect(reader.isAtEnd, isTrue);
   return result;
 }

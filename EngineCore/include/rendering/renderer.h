@@ -151,6 +151,11 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameTime frame);
+    bool createFrameReference(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        DrawingId drawing_id);
     bool insertHoldFrame(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -169,6 +174,11 @@ public:
         RasterCelEditOperation operation,
         const RasterCelEditSpan* spans,
         std::size_t span_count);
+    bool getRasterPayloadThumbnail(
+        DrawingId drawing_id,
+        std::uint32_t max_edge,
+        std::vector<std::uint8_t>* out_png_bytes) const;
+    bool deleteRasterPayloadReferences(DrawingId drawing_id);
     bool setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings);

@@ -833,6 +833,65 @@ TEST(EngineProjectDocumentTest, BatchDeleteRemovesWholeCel) {
       drawing_ids.end());
 }
 
+TEST(EngineProjectDocumentTest, DeleteRasterPayloadReferencesRipplesLayerGaps) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 48u;
+  AnimationAPP::Layer* first_layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(first_layer, nullptr);
+  const std::uint32_t first_raster_index = first_layer->raster_layer_index;
+  AnimationAPP::Layer* second_layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(second_layer, nullptr);
+  const std::uint32_t second_raster_index = second_layer->raster_layer_index;
+
+  AnimationAPP::RasterLayer& first_raster =
+      composition->raster_layers[first_raster_index];
+  AnimationAPP::RasterLayer& second_raster =
+      composition->raster_layers[second_raster_index];
+  first_raster.exposures.clear();
+  first_raster.exposures.push_back({0, 4, 7u});
+  first_raster.exposures.push_back({10, 2, 9u});
+  first_raster.exposures.push_back({20, 3, 7u});
+  first_raster.exposures.push_back({30, 2, 11u});
+  second_raster.exposures.clear();
+  second_raster.exposures.push_back({5, 3, 7u});
+  second_raster.exposures.push_back({15, 2, 13u});
+
+  std::vector<std::uint32_t> changed_compositions;
+  ASSERT_TRUE(AnimationAPP::delete_raster_payload_references(
+      document,
+      7u,
+      &changed_compositions));
+
+  composition = AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  const AnimationAPP::RasterLayer& updated_first =
+      composition->raster_layers[first_raster_index];
+  const AnimationAPP::RasterLayer& updated_second =
+      composition->raster_layers[second_raster_index];
+  ASSERT_EQ(changed_compositions.size(), 1u);
+  EXPECT_EQ(changed_compositions[0], composition->id);
+  ASSERT_EQ(updated_first.exposures.size(), 2u);
+  EXPECT_EQ(updated_first.exposures[0].start, 0);
+  EXPECT_EQ(updated_first.exposures[0].length, 2);
+  EXPECT_EQ(updated_first.exposures[0].drawing_id, 9u);
+  EXPECT_EQ(updated_first.exposures[1].start, 10);
+  EXPECT_EQ(updated_first.exposures[1].length, 2);
+  EXPECT_EQ(updated_first.exposures[1].drawing_id, 11u);
+  ASSERT_EQ(updated_second.exposures.size(), 1u);
+  EXPECT_EQ(updated_second.exposures[0].start, 5);
+  EXPECT_EQ(updated_second.exposures[0].drawing_id, 13u);
+}
+
 TEST(EngineProjectDocumentTest, FrameCommandsMutateExposureSpans) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

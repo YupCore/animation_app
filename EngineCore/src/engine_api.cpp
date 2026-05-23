@@ -251,6 +251,52 @@ struct ExposureFrameRangeCommandPayloadV1 {
     }
 };
 
+struct FrameReferenceCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t frame_index = 0;
+    std::uint64_t drawing_id = AnimationAPP::kInvalidDrawingId;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.frame_index,
+                self.drawing_id);
+    }
+};
+
+struct RasterPayloadThumbnailCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint64_t drawing_id = AnimationAPP::kInvalidDrawingId;
+    std::uint32_t max_edge = 128u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.drawing_id,
+                self.max_edge);
+    }
+};
+
+struct RasterPayloadCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint64_t drawing_id = AnimationAPP::kInvalidDrawingId;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.drawing_id);
+    }
+};
+
 struct RasterCelEditSpanPayloadV1 {
     friend zpp::serializer::access;
 
@@ -844,6 +890,29 @@ EngineStatus ApplyFrameCommand(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus ApplyFrameReferenceCommand(
+    AnimationAPP::Renderer* renderer,
+    const FrameReferenceCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u ||
+        payload.layer_id == 0u ||
+        payload.frame_index < 0 ||
+        payload.drawing_id == AnimationAPP::kInvalidDrawingId) {
+        SetLastError(std::string(context) + ": invalid composition id, layer id, frame index, or payload id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->createFrameReference(
+            payload.composition_id,
+            payload.layer_id,
+            AnimationAPP::FrameTime{payload.frame_index},
+            payload.drawing_id)) {
+        SetLastError(std::string(context) + ": renderer failed to create frame reference");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus ApplyOnionSkinSettingsCommand(
     AnimationAPP::Renderer* renderer,
     const OnionSkinSettingsCommandPayloadV1& payload,
@@ -1274,9 +1343,23 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             return response;
         }
         case ENGINE_COMMAND_CREATE_FRAME_REFERENCE:
-            SetLastError("engine_post_command: frame references are not implemented");
-            response.statusCode = static_cast<int>(ENGINE_STATUS_UNSUPPORTED);
+        {
+            FrameReferenceCommandPayloadV1 reference_payload;
+            const char* context = "engine_post_command: create frame reference";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                reference_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyFrameReferenceCommand(
+                    renderer,
+                    reference_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
             return response;
+        }
         case ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS: {
             OnionSkinSettingsCommandPayloadV1 settings_payload;
             const char* context = "engine_post_command: set onion skin settings";
@@ -1335,6 +1418,59 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                     renderer,
                     edit_payload,
                     context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_GET_RASTER_PAYLOAD_THUMBNAIL: {
+            RasterPayloadThumbnailCommandPayloadV1 thumbnail_payload;
+            const char* context = "engine_post_command: get raster payload thumbnail";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                thumbnail_payload,
+                context);
+            if (status == ENGINE_STATUS_OK &&
+                (thumbnail_payload.drawing_id == AnimationAPP::kInvalidDrawingId ||
+                 thumbnail_payload.max_edge == 0u ||
+                 thumbnail_payload.max_edge > 1024u)) {
+                SetLastError(std::string(context) + ": invalid payload id or max edge");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            }
+            if (status == ENGINE_STATUS_OK) {
+                if (!renderer->getRasterPayloadThumbnail(
+                        thumbnail_payload.drawing_id,
+                        thumbnail_payload.max_edge,
+                        &g_command_response_scratch)) {
+                    SetLastError(std::string(context) + ": renderer failed to build thumbnail");
+                    status = ENGINE_STATUS_ENGINE_FAILURE;
+                } else {
+                    response.payload = g_command_response_scratch.empty()
+                        ? nullptr
+                        : g_command_response_scratch.data();
+                    response.payload_size = g_command_response_scratch.size();
+                }
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES: {
+            RasterPayloadCommandPayloadV1 payload_value;
+            const char* context = "engine_post_command: delete raster payload references";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                payload_value,
+                context);
+            if (status == ENGINE_STATUS_OK &&
+                payload_value.drawing_id == AnimationAPP::kInvalidDrawingId) {
+                SetLastError(std::string(context) + ": invalid payload id");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            }
+            if (status == ENGINE_STATUS_OK &&
+                !renderer->deleteRasterPayloadReferences(payload_value.drawing_id)) {
+                SetLastError(std::string(context) + ": renderer failed to delete references");
+                status = ENGINE_STATUS_ENGINE_FAILURE;
             }
             response.statusCode = static_cast<int>(status);
             return response;

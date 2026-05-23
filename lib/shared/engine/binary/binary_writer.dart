@@ -72,7 +72,7 @@ class BinaryWriter {
 
   Uint8List toBytes() => _builder.takeBytes();
 
-  static final BigInt _maxU64 = BigInt.from(0xFFFFFFFFFFFFFFFF);
+  static final BigInt _maxU64 = (BigInt.one << 64) - BigInt.one;
 
   static void _rangeCheck(int value, int min, int max, String kind) {
     if (value < min || value > max) {

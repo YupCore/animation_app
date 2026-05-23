@@ -9,6 +9,7 @@ import 'binary/binary_reader.dart';
 import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
+import 'engine_frame_library.dart';
 import 'engine_input.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_project_snapshot.dart';
@@ -26,6 +27,7 @@ enum EngineCommandType {
   engineDefaultsGet(4),
   createBlankFrame(5),
   duplicateDrawing(6),
+  createFrameReference(7),
   insertHoldFrame(8),
   clearExposure(9),
   setOnionSkinSettings(10),
@@ -37,7 +39,9 @@ enum EngineCommandType {
   setLayerFrameRange(16),
   deleteLayer(17),
   moveLayer(18),
-  batchEditRasterExposures(19);
+  batchEditRasterExposures(19),
+  getRasterPayloadThumbnail(20),
+  deleteRasterPayloadReferences(21);
 
   const EngineCommandType(this.value);
   final int value;
@@ -518,6 +522,30 @@ class EngineService extends _$EngineService {
     frameIndex: frameIndex,
   );
 
+  Future<void> createFrameReference({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+    required int payloadId,
+  }) async {
+    _requireProjectReady();
+    if (payloadId < 0) {
+      throw ArgumentError.value(payloadId, 'payloadId', 'must be >= 0');
+    }
+    await _invokeEngineStatusCommand(
+      EngineCommandType.createFrameReference,
+      operation: 'createFrameReference',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeI64(frameIndex)
+                ..writeU64(BigInt.from(payloadId)))
+              .toBytes(),
+    );
+  }
+
   Future<void> insertHoldFrame({
     required int compositionId,
     required int layerId,
@@ -701,6 +729,86 @@ class EngineService extends _$EngineService {
       EngineCommandType.batchEditRasterExposures,
       operation: 'batchEditRasterExposures',
       payload: writer.toBytes(),
+    );
+  }
+
+  Future<Uint8List> getRasterPayloadThumbnail({
+    required int payloadId,
+    int maxEdge = 128,
+  }) async {
+    _requireProjectReady();
+    if (payloadId < 0) {
+      throw ArgumentError.value(payloadId, 'payloadId', 'must be >= 0');
+    }
+    final boundedMaxEdge = maxEdge.clamp(1, 1024).toInt();
+    final response = await _invokeEngineCommand(
+      EngineCommandType.getRasterPayloadThumbnail,
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU64(BigInt.from(payloadId))
+                ..writeU32(boundedMaxEdge))
+              .toBytes(),
+    );
+    if (response.failure != null) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_TRANSPORT',
+        message: response.failure!.message,
+        details: response.failure!.details,
+      );
+    }
+    if (response.statusCode != _engineStatusOk) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_STATUS_${response.statusCode}',
+        message:
+            response.errorMessage ??
+            'Engine getRasterPayloadThumbnail command failed with '
+                'status=${response.statusCode}',
+      );
+    }
+    final payload = response.payload;
+    if (payload == null || payload.isEmpty) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine thumbnail command returned no payload.',
+      );
+    }
+    return payload;
+  }
+
+  Future<void> deleteRasterPayloadReferences({required int payloadId}) async {
+    _requireProjectReady();
+    if (payloadId < 0) {
+      throw ArgumentError.value(payloadId, 'payloadId', 'must be >= 0');
+    }
+    await _invokeEngineStatusCommand(
+      EngineCommandType.deleteRasterPayloadReferences,
+      operation: 'deleteRasterPayloadReferences',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU64(BigInt.from(payloadId)))
+              .toBytes(),
+    );
+  }
+
+  Future<EngineFrameLibrarySnapshot> getProjectFrameLibrary() async {
+    _requireProjectReady();
+    final project = state.projectSnapshot ?? await getProjectSnapshot();
+    final layersByCompositionId = <int, EngineCompositionLayerList>{};
+    final timelinesByCompositionId = <int, EngineCompositionTimelineSnapshot>{};
+    for (final composition in project.compositions) {
+      layersByCompositionId[composition.id] = await getCompositionLayers(
+        composition.id,
+      );
+      timelinesByCompositionId[composition.id] = await getCompositionTimeline(
+        composition.id,
+      );
+    }
+    return EngineFrameLibrarySnapshot.build(
+      project: project,
+      layersByCompositionId: layersByCompositionId,
+      timelinesByCompositionId: timelinesByCompositionId,
     );
   }
 

@@ -148,6 +148,37 @@ struct FrameCommandPayloadV1ForTest {
     }
 };
 
+struct FrameReferenceCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::int64_t frame_index = 0;
+    std::uint64_t drawing_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.frame_index,
+                self.drawing_id);
+    }
+};
+
+struct RasterPayloadCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint64_t drawing_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.drawing_id);
+    }
+};
+
 struct LayerIdCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -2345,8 +2376,13 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
         post_test_status_command(
             m_handle,
             ENGINE_COMMAND_CREATE_FRAME_REFERENCE,
-            FrameCommandPayloadV1ForTest{1u, 1u, first_layer_id, 8}),
-        ENGINE_STATUS_UNSUPPORTED)
+            FrameReferenceCommandPayloadV1ForTest{
+                1u,
+                1u,
+                first_layer_id,
+                8,
+                0u}),
+        ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(
         post_test_status_command(
@@ -2426,6 +2462,51 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
     EXPECT_EQ(exposures[0].length, 24);
     EXPECT_EQ(exposures[0].drawing_id, 0u);
     EXPECT_EQ(exposures[0].is_blank, 0u);
+}
+
+TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES,
+            RasterPayloadCommandPayloadV1ForTest{1u, 0u}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(timeline.raster_layer_count, 1u);
+    EXPECT_EQ(timeline.exposure_count, 0u);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {

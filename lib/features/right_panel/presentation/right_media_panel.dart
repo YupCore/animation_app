@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/presentation/composition_settings_form.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
-import 'package:animation_app/shared/theme/app_colors.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_frame_library.dart';
+import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:animation_app/shared/theme/app_typography.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -28,20 +30,11 @@ class RightMediaPanel extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: AppDims.editorTabBarHeight,
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
-            decoration: BoxDecoration(
-              color: colors.tracksHeader,
-              border: Border(bottom: BorderSide(color: colors.border)),
-            ),
-            child: Text('Media', style: context.tabLabelTextStyle),
-          ),
+          const _MediaHeader(),
           Expanded(
             child: snapshot == null
                 ? Center(child: const Text('No open project').small.muted)
-                : _CompositionList(snapshot: snapshot),
+                : _MediaBrowser(snapshot: snapshot),
           ),
         ],
       ),
@@ -49,28 +42,83 @@ class RightMediaPanel extends ConsumerWidget {
   }
 }
 
-class _CompositionList extends StatelessWidget {
-  const _CompositionList({required this.snapshot});
+class _MediaHeader extends ConsumerWidget {
+  const _MediaHeader();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final state = ref.watch(mediaBrowserControllerProvider);
+    return Container(
+      height: AppDims.editorTabBarHeight,
+      padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
+      decoration: BoxDecoration(
+        color: colors.tracksHeader,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _breadcrumbLabel(state),
+              overflow: TextOverflow.ellipsis,
+            ).small.singleLine.ellipsis.foreground,
+          ),
+          const SizedBox(width: AppDims.gapMd),
+          SizedBox(
+            width: 82,
+            height: 18,
+            child: _MediaItemSizeSlider(value: state.itemSize),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaBrowser extends ConsumerWidget {
+  const _MediaBrowser({required this.snapshot});
 
   final EngineProjectSnapshot snapshot;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final browserState = ref.watch(mediaBrowserControllerProvider);
+    final library = ref
+        .watch(projectFrameLibraryProvider)
+        .maybeWhen(data: (value) => value, orElse: () => null);
+    final itemSize = browserState.itemSize;
+    final slivers = switch (browserState.location) {
+      MediaBrowserLocationKind.root => _rootSlivers(
+        snapshot,
+        itemSize: itemSize,
+      ),
+      MediaBrowserLocationKind.paintLayerFramesRoot => _paintFramesSlivers(
+        library ?? EngineFrameLibrarySnapshot.empty,
+        itemSize: itemSize,
+      ),
+      MediaBrowserLocationKind.sharedFrames => _frameSlivers(
+        library?.sharedFrames ?? const [],
+        itemSize: itemSize,
+      ),
+      MediaBrowserLocationKind.layerFrames => _frameSlivers(
+        _layerFolderFrames(library, browserState),
+        itemSize: itemSize,
+      ),
+    };
+
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.only(top: AppDims.gapMd),
-          sliver: SliverList.builder(
-            itemCount: snapshot.compositions.length,
-            itemBuilder: (context, index) {
-              final composition = snapshot.compositions[index];
-              return _CompositionRow(
-                key: ValueKey('media-composition-${composition.id}'),
-                composition: composition,
-                isDefault: composition.id == snapshot.defaultCompositionId,
-                isActive: composition.id == snapshot.activeCompositionId,
-              );
-            },
+          padding: const EdgeInsets.all(AppDims.panelPadLg),
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: itemSize + 22,
+              mainAxisExtent: itemSize + 44,
+              crossAxisSpacing: AppDims.gapLg,
+              mainAxisSpacing: AppDims.gapLg,
+            ),
+            delegate: SliverChildListDelegate.fixed(slivers),
           ),
         ),
         const SliverFillRemaining(
@@ -79,6 +127,91 @@ class _CompositionList extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  List<Widget> _rootSlivers(
+    EngineProjectSnapshot snapshot, {
+    required double itemSize,
+  }) {
+    return [
+      _FolderTile(
+        key: const ValueKey('media-frame-folder-paint-layer-frames'),
+        label: 'Paint Layer Frames',
+        itemSize: itemSize,
+        onOpen: (ref) => ref
+            .read(mediaBrowserControllerProvider.notifier)
+            .openPaintLayerFrames(),
+      ),
+      for (final composition in snapshot.compositions)
+        _CompositionTile(
+          key: ValueKey('media-composition-${composition.id}'),
+          composition: composition,
+          isDefault: composition.id == snapshot.defaultCompositionId,
+          isActive: composition.id == snapshot.activeCompositionId,
+          itemSize: itemSize,
+        ),
+    ];
+  }
+
+  List<Widget> _paintFramesSlivers(
+    EngineFrameLibrarySnapshot library, {
+    required double itemSize,
+  }) {
+    return [
+      _FolderTile(
+        key: const ValueKey('media-frame-folder-shared'),
+        label: 'Shared',
+        itemSize: itemSize,
+        badgeText: library.sharedFrames.length.toString(),
+        onOpen: (ref) => ref
+            .read(mediaBrowserControllerProvider.notifier)
+            .openSharedFrames(),
+      ),
+      for (final folder in library.layerFolders)
+        _FolderTile(
+          key: ValueKey('media-frame-folder-layer-${folder.layerId}'),
+          label: folder.displayName,
+          subtitle: folder.compositionName,
+          itemSize: itemSize,
+          badgeText: folder.frames.length.toString(),
+          onOpen: (ref) => ref
+              .read(mediaBrowserControllerProvider.notifier)
+              .openLayerFrames(
+                compositionId: folder.compositionId,
+                layerId: folder.layerId,
+              ),
+        ),
+    ];
+  }
+
+  List<Widget> _frameSlivers(
+    List<EngineFrameLibraryFrame> frames, {
+    required double itemSize,
+  }) {
+    return [
+      for (final frame in frames)
+        _FrameTile(
+          key: ValueKey('media-frame-tile-${frame.payloadId}'),
+          frame: frame,
+          itemSize: itemSize,
+        ),
+    ];
+  }
+
+  List<EngineFrameLibraryFrame> _layerFolderFrames(
+    EngineFrameLibrarySnapshot? library,
+    MediaBrowserState state,
+  ) {
+    if (library == null) {
+      return const [];
+    }
+    for (final folder in library.layerFolders) {
+      if (folder.compositionId == state.compositionId &&
+          folder.layerId == state.layerId) {
+        return folder.frames;
+      }
+    }
+    return const [];
   }
 }
 
@@ -109,23 +242,379 @@ class _CompositionEmptyArea extends ConsumerWidget {
   }
 }
 
-class _CompositionRow extends ConsumerStatefulWidget {
-  const _CompositionRow({
+class _FolderTile extends ConsumerWidget {
+  const _FolderTile({
+    super.key,
+    required this.label,
+    required this.itemSize,
+    required this.onOpen,
+    this.subtitle,
+    this.badgeText,
+  });
+
+  final String label;
+  final String? subtitle;
+  final String? badgeText;
+  final double itemSize;
+  final void Function(WidgetRef ref) onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: () => onOpen(ref),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.card,
+                border: Border.all(color: colors.border),
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              ),
+              child: Stack(
+                children: [
+                  Center(
+                    child: Icon(
+                      Icons.folder_rounded,
+                      size: (itemSize * 0.44).clamp(28, 64),
+                      color: colors.primary.withValues(alpha: 0.86),
+                    ),
+                  ),
+                  if (badgeText != null)
+                    Positioned(
+                      right: 6,
+                      bottom: 5,
+                      child: Text(badgeText!).xSmall.muted,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.foreground,
+          if (subtitle != null)
+            Text(
+              subtitle!,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+            ).xSmall.singleLine.ellipsis.muted,
+        ],
+      ),
+    );
+  }
+}
+
+class _FrameTile extends ConsumerWidget {
+  const _FrameTile({super.key, required this.frame, required this.itemSize});
+
+  final EngineFrameLibraryFrame frame;
+  final double itemSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final visual = _FrameTileBody(frame: frame, itemSize: itemSize);
+    return ContextMenu(
+      items: [
+        MenuButton(
+          onPressed: (context) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .createFrameReferenceAtActiveFrame(frame.payloadId),
+            );
+          },
+          child: const Text('Place At Active Frame'),
+        ),
+        MenuButton(
+          onPressed: (context) => _openDeleteFrameWarning(context, ref),
+          child: const Text('Delete...'),
+        ),
+      ],
+      child: Draggable<EngineFrameLibraryFrame>(
+        key: ValueKey('media-frame-drag-${frame.payloadId}'),
+        data: frame,
+        feedback: _FrameDragFeedback(frame: frame),
+        childWhenDragging: Opacity(opacity: 0.42, child: visual),
+        child: visual,
+      ),
+    );
+  }
+
+  void _openDeleteFrameWarning(BuildContext context, WidgetRef ref) {
+    unawaited(
+      showPopover<void>(
+        context: context,
+        alignment: Alignment.center,
+        anchorAlignment: Alignment.center,
+        widthConstraint: PopoverConstraint.intrinsic,
+        heightConstraint: PopoverConstraint.flexible,
+        modal: true,
+        handler: OverlayHandler.popover,
+        builder: (context) => _DeleteFramePopover(frame: frame),
+      ).future,
+    );
+  }
+}
+
+class _DeleteFramePopover extends ConsumerStatefulWidget {
+  const _DeleteFramePopover({required this.frame});
+
+  final EngineFrameLibraryFrame frame;
+
+  @override
+  ConsumerState<_DeleteFramePopover> createState() =>
+      _DeleteFramePopoverState();
+}
+
+class _DeleteFramePopoverState extends ConsumerState<_DeleteFramePopover> {
+  bool _busy = false;
+  String? _errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final references = widget.frame.references;
+    final layerCount = references
+        .map((reference) => reference.layerKey)
+        .toSet()
+        .length;
+    return SizedBox(
+      width: 360,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.popover,
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(AppDims.radius),
+          boxShadow: [
+            BoxShadow(
+              color: colors.background.withValues(alpha: 0.24),
+              blurRadius: 18,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppDims.panelPadLg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Delete frame ${widget.frame.displayName}?',
+              ).small.semiBold.foreground,
+              const SizedBox(height: AppDims.gapMd),
+              Text(
+                'This frame is used ${references.length} time${references.length == 1 ? '' : 's'} '
+                'across $layerCount layer${layerCount == 1 ? '' : 's'}. All references will be '
+                'removed and later cels in each affected layer will move into the deleted slots.',
+              ).xSmall.muted,
+              const SizedBox(height: AppDims.gapMd),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 120),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final reference in references.take(10))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(
+                            '${reference.compositionName} / ${reference.layerName}  '
+                            '${reference.startFrame}-${reference.endExclusive - 1}',
+                            overflow: TextOverflow.ellipsis,
+                          ).xSmall.singleLine.ellipsis.foreground,
+                        ),
+                      if (references.length > 10)
+                        Text('+${references.length - 10} more').xSmall.muted,
+                    ],
+                  ),
+                ),
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: AppDims.gapMd),
+                Text(
+                  _errorMessage!,
+                  overflow: TextOverflow.ellipsis,
+                ).xSmall.singleLine.ellipsis.muted,
+              ],
+              const SizedBox(height: AppDims.gapLg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _DialogActionButton(
+                    label: 'Cancel',
+                    enabled: !_busy,
+                    onTap: () => unawaited(closeOverlay(context)),
+                  ),
+                  const SizedBox(width: AppDims.gapMd),
+                  _DialogActionButton(
+                    label: _busy ? 'Deleting' : 'Delete',
+                    enabled: !_busy,
+                    destructive: true,
+                    onTap: _deleteFrame,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteFrame() async {
+    if (_busy) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .deleteRasterPayloadReferences(payloadId: widget.frame.payloadId);
+      ref.invalidate(projectFrameLibraryProvider);
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
+      ref.invalidate(rasterPayloadThumbnailProvider(widget.frame.payloadId));
+      if (mounted) {
+        await closeOverlay(context);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _errorMessage = error.toString();
+        });
+      }
+    }
+  }
+}
+
+class _DialogActionButton extends StatelessWidget {
+  const _DialogActionButton({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final String label;
+  final bool enabled;
+  final bool destructive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final baseColor = destructive ? colors.destructive : colors.primary;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onTap : null,
+      child: Container(
+        height: 26,
+        constraints: const BoxConstraints(minWidth: 72),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
+        decoration: BoxDecoration(
+          color: enabled
+              ? baseColor.withValues(alpha: destructive ? 0.22 : 0.18)
+              : colors.card.withValues(alpha: 0.45),
+          border: Border.all(
+            color: enabled
+                ? baseColor.withValues(alpha: destructive ? 0.7 : 0.55)
+                : colors.border,
+          ),
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        ),
+        child: Text(
+          label,
+          overflow: TextOverflow.ellipsis,
+        ).xSmall.singleLine.ellipsis.foreground,
+      ),
+    );
+  }
+}
+
+class _FrameTileBody extends ConsumerWidget {
+  const _FrameTileBody({required this.frame, required this.itemSize});
+
+  final EngineFrameLibraryFrame frame;
+  final double itemSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final thumbnail = ref.watch(
+      rasterPayloadThumbnailProvider(frame.payloadId),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.card,
+              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              child: thumbnail.maybeWhen(
+                data: (bytes) => Image.memory(
+                  bytes,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                ),
+                orElse: () => Center(
+                  child: Icon(
+                    Icons.image_rounded,
+                    size: (itemSize * 0.36).clamp(24, 52),
+                    color: colors.mutedForeground,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          frame.displayName,
+          textAlign: TextAlign.center,
+        ).xSmall.singleLine.ellipsis.foreground,
+      ],
+    );
+  }
+}
+
+class _CompositionTile extends ConsumerStatefulWidget {
+  const _CompositionTile({
     super.key,
     required this.composition,
     required this.isDefault,
     required this.isActive,
+    required this.itemSize,
   });
 
   final EngineCompositionSnapshot composition;
   final bool isDefault;
   final bool isActive;
+  final double itemSize;
 
   @override
-  ConsumerState<_CompositionRow> createState() => _CompositionRowState();
+  ConsumerState<_CompositionTile> createState() => _CompositionTileState();
 }
 
-class _CompositionRowState extends ConsumerState<_CompositionRow> {
+class _CompositionTileState extends ConsumerState<_CompositionTile> {
   bool _hovered = false;
   bool _editingName = false;
   bool _committingName = false;
@@ -142,7 +631,7 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
   }
 
   @override
-  void didUpdateWidget(covariant _CompositionRow oldWidget) {
+  void didUpdateWidget(covariant _CompositionTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_editingName &&
         oldWidget.composition.name != widget.composition.name) {
@@ -159,7 +648,7 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
 
   @override
   Widget build(BuildContext context) {
-    final visualRow = MouseRegion(
+    final visualTile = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
@@ -172,19 +661,19 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
                 .openComposition(widget.composition.id),
           );
         },
-        child: _buildRow(context),
+        child: _buildTile(context),
       ),
     );
-    final row =
+    final tile =
         _compositionIsDraggable(widget.composition, isDefault: widget.isDefault)
         ? Draggable<EngineCompositionSnapshot>(
             key: ValueKey('media-composition-drag-${widget.composition.id}'),
             data: widget.composition,
             feedback: _CompositionDragFeedback(composition: widget.composition),
-            childWhenDragging: Opacity(opacity: 0.42, child: visualRow),
-            child: visualRow,
+            childWhenDragging: Opacity(opacity: 0.42, child: visualTile),
+            child: visualTile,
           )
-        : visualRow;
+        : visualTile;
 
     return ContextMenu(
       items: [
@@ -233,92 +722,72 @@ class _CompositionRowState extends ConsumerState<_CompositionRow> {
           child: const Text('Delete'),
         ),
       ],
-      child: row,
+      child: tile,
     );
   }
 
-  Widget _buildRow(BuildContext context) {
+  Widget _buildTile(BuildContext context) {
     final colors = ColorScheme.of(context);
     final background = widget.isActive
         ? Color.lerp(colors.panel, colors.primary, 0.22)!
         : _hovered
         ? Color.lerp(colors.panel, colors.foreground, 0.06)!
-        : colors.panel;
-    return Container(
+        : colors.card;
+    return Column(
       key: widget.isActive
           ? ValueKey('media-composition-active-${widget.composition.id}')
           : null,
-      height: 58,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDims.panelPadLg,
-        vertical: AppDims.gapMd,
-      ),
-      decoration: BoxDecoration(
-        color: background,
-        border: Border(bottom: BorderSide(color: colors.border)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 32,
-            alignment: Alignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              color: colors.card,
+              color: background,
               border: Border.all(color: colors.border),
               borderRadius: BorderRadius.circular(AppDims.radiusSm),
             ),
-            child: Text(
-              '${widget.composition.width}\n${widget.composition.height}',
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.clip,
-            ).xSmall.muted,
-          ),
-          const SizedBox(width: AppDims.gapLg),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                _editingName
-                    ? _CompositionRenameField(
-                        compositionId: widget.composition.id,
-                        controller: _nameController,
-                        focusNode: _nameFocusNode,
-                        onCancel: _cancelInlineRename,
-                        onCommit: _commitInlineRename,
-                      )
-                    : Text(
-                        widget.composition.name,
-                        overflow: TextOverflow.ellipsis,
-                      ).small.singleLine.ellipsis.foreground,
-                const SizedBox(height: 2),
-                Text(
-                  '${widget.composition.width}x${widget.composition.height}  '
-                  '${_formatDuration(widget.composition)}  '
-                  '${_formatFps(widget.composition)}',
-                  overflow: TextOverflow.ellipsis,
-                ).xSmall.singleLine.ellipsis.muted,
+                Center(
+                  child: Text(
+                    '${widget.composition.width}\n${widget.composition.height}',
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.clip,
+                  ).xSmall.muted,
+                ),
+                if (widget.isDefault)
+                  Positioned(
+                    key: ValueKey(
+                      'media-composition-root-${widget.composition.id}',
+                    ),
+                    right: 5,
+                    bottom: 5,
+                    child: Text('ROOT').xSmall.foreground,
+                  ),
               ],
             ),
           ),
-          if (widget.isDefault) ...[
-            const SizedBox(width: AppDims.gapMd),
-            Container(
-              key: ValueKey('media-composition-root-${widget.composition.id}'),
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.18),
-                border: Border.all(
-                  color: colors.primary.withValues(alpha: 0.45),
-                ),
-                borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              ),
-              child: const Text('ROOT').xSmall.foreground,
-            ),
-          ],
-        ],
-      ),
+        ),
+        const SizedBox(height: 5),
+        _editingName
+            ? _CompositionRenameField(
+                compositionId: widget.composition.id,
+                controller: _nameController,
+                focusNode: _nameFocusNode,
+                onCancel: _cancelInlineRename,
+                onCommit: _commitInlineRename,
+              )
+            : Text(
+                widget.composition.name,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+              ).xSmall.singleLine.ellipsis.foreground,
+        Text(
+          '${_formatDuration(widget.composition)}  ${_formatFps(widget.composition)}',
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+        ).xSmall.singleLine.ellipsis.muted,
+      ],
     );
   }
 
@@ -479,13 +948,50 @@ class _CompositionDragFeedback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    return _DragFeedbackShell(
+      borderColor: colors.primary.withValues(alpha: 0.7),
+      child: Text(
+        composition.name,
+        overflow: TextOverflow.ellipsis,
+      ).small.singleLine.ellipsis.foreground,
+    );
+  }
+}
+
+class _FrameDragFeedback extends StatelessWidget {
+  const _FrameDragFeedback({required this.frame});
+
+  final EngineFrameLibraryFrame frame;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return _DragFeedbackShell(
+      borderColor: colors.primary.withValues(alpha: 0.7),
+      child: Text(
+        frame.displayName,
+        overflow: TextOverflow.ellipsis,
+      ).small.singleLine.ellipsis.foreground,
+    );
+  }
+}
+
+class _DragFeedbackShell extends StatelessWidget {
+  const _DragFeedbackShell({required this.child, required this.borderColor});
+
+  final Widget child;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
     return SizedBox(
-      width: 220,
-      height: 42,
+      width: 112,
+      height: 38,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Color.lerp(colors.panel, colors.primary, 0.28)!,
-          border: Border.all(color: colors.primary.withValues(alpha: 0.7)),
+          border: Border.all(color: borderColor),
           borderRadius: BorderRadius.circular(AppDims.radiusSm),
           boxShadow: [
             BoxShadow(
@@ -497,13 +1003,7 @@ class _CompositionDragFeedback extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              composition.name,
-              overflow: TextOverflow.ellipsis,
-            ).small.singleLine.ellipsis.foreground,
-          ),
+          child: Align(alignment: Alignment.centerLeft, child: child),
         ),
       ),
     );
@@ -544,7 +1044,7 @@ class _CompositionRenameField extends StatelessWidget {
       },
       child: SizedBox(
         key: ValueKey('media-composition-name-input-$compositionId'),
-        height: 24,
+        height: 22,
         child: TextField(
           controller: controller,
           onSubmitted: (_) => unawaited(onCommit()),
@@ -552,6 +1052,88 @@ class _CompositionRenameField extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MediaItemSizeSlider extends ConsumerWidget {
+  const _MediaItemSizeSlider({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    const min = 72.0;
+    const max = 168.0;
+    const thumbSize = 8.0;
+    final colors = ColorScheme.of(context);
+    final normalized = ((value - min) / (max - min)).clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final usableWidth = (constraints.maxWidth - thumbSize).clamp(
+          1.0,
+          double.infinity,
+        );
+
+        void setFromX(double x) {
+          final t = ((x - thumbSize / 2) / usableWidth).clamp(0.0, 1.0);
+          ref
+              .read(mediaBrowserControllerProvider.notifier)
+              .setItemSize(min + t * (max - min));
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (details) => setFromX(details.localPosition.dx),
+          onHorizontalDragUpdate: (details) =>
+              setFromX(details.localPosition.dx),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Positioned(
+                  left: thumbSize / 2,
+                  right: thumbSize / 2,
+                  child: Container(
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: colors.editorSliderTrack,
+                      borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: normalized * usableWidth,
+                  child: SizedBox.square(
+                    key: const ValueKey('media-item-size-slider-thumb'),
+                    dimension: thumbSize,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.editorSliderThumb,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: colors.editorControlBorder),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+String _breadcrumbLabel(MediaBrowserState state) {
+  return switch (state.location) {
+    MediaBrowserLocationKind.root => 'Media',
+    MediaBrowserLocationKind.paintLayerFramesRoot =>
+      'Media / Paint Layer Frames',
+    MediaBrowserLocationKind.sharedFrames =>
+      'Media / Paint Layer Frames / Shared',
+    MediaBrowserLocationKind.layerFrames =>
+      'Media / Paint Layer Frames / Layer',
+  };
 }
 
 String _formatDuration(EngineCompositionSnapshot composition) {

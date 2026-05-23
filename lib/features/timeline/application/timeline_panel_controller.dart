@@ -6,6 +6,7 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -134,6 +135,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       loading: false,
       errorMessage: () => null,
     );
+    ref.invalidate(projectFrameLibraryProvider);
     if (state.playbackActive) {
       _startPlaybackTimer();
     } else {
@@ -841,6 +843,51 @@ class TimelinePanelController extends _$TimelinePanelController {
         layerId: layerId,
         frameIndex: frameIndex,
       ),
+    );
+  }
+
+  Future<void> createFrameReferenceAt({
+    required int layerId,
+    required int frameIndex,
+    required int payloadId,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
+      return;
+    }
+    final targetLayer = state.layers.where((layer) => layer.id == layerId);
+    if (targetLayer.isEmpty ||
+        targetLayer.first.kind != EngineLayerKind.raster ||
+        !targetLayer.first.containsFrame(frameIndex)) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .createFrameReference(
+            compositionId: compositionId,
+            layerId: layerId,
+            frameIndex: frameIndex,
+            payloadId: payloadId,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Frame reference command failed: $error',
+      );
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+  }
+
+  Future<void> createFrameReferenceAtActiveFrame(int payloadId) async {
+    final layerId = state.activeLayerId;
+    if (layerId <= 0) {
+      return;
+    }
+    await createFrameReferenceAt(
+      layerId: layerId,
+      frameIndex: state.activeFrame,
+      payloadId: payloadId,
     );
   }
 
@@ -1637,6 +1684,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
       errorMessage: () => null,
     );
+    ref.invalidate(projectFrameLibraryProvider);
   }
 
   void _applyActiveRasterExposureOptions({

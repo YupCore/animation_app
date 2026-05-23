@@ -1,12 +1,94 @@
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'media_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
 MediaPanelController mediaPanelController(Ref ref) => MediaPanelController(ref);
+
+final mediaBrowserControllerProvider =
+    riverpod.NotifierProvider<MediaBrowserController, MediaBrowserState>(
+      MediaBrowserController.new,
+    );
+
+enum MediaBrowserLocationKind {
+  root,
+  paintLayerFramesRoot,
+  sharedFrames,
+  layerFrames,
+}
+
+class MediaBrowserState {
+  const MediaBrowserState({
+    this.location = MediaBrowserLocationKind.root,
+    this.compositionId = 0,
+    this.layerId = 0,
+    this.itemSize = 104,
+  });
+
+  final MediaBrowserLocationKind location;
+  final int compositionId;
+  final int layerId;
+  final double itemSize;
+
+  MediaBrowserState copyWith({
+    MediaBrowserLocationKind? location,
+    int? compositionId,
+    int? layerId,
+    double? itemSize,
+  }) {
+    return MediaBrowserState(
+      location: location ?? this.location,
+      compositionId: compositionId ?? this.compositionId,
+      layerId: layerId ?? this.layerId,
+      itemSize: itemSize ?? this.itemSize,
+    );
+  }
+}
+
+class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
+  @override
+  MediaBrowserState build() => const MediaBrowserState();
+
+  void openRoot() {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.root,
+      compositionId: 0,
+      layerId: 0,
+    );
+  }
+
+  void openPaintLayerFrames() {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.paintLayerFramesRoot,
+      compositionId: 0,
+      layerId: 0,
+    );
+  }
+
+  void openSharedFrames() {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.sharedFrames,
+      compositionId: 0,
+      layerId: 0,
+    );
+  }
+
+  void openLayerFrames({required int compositionId, required int layerId}) {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.layerFrames,
+      compositionId: compositionId,
+      layerId: layerId,
+    );
+  }
+
+  void setItemSize(double itemSize) {
+    state = state.copyWith(itemSize: itemSize.clamp(72, 168).toDouble());
+  }
+}
 
 class MediaPanelController {
   const MediaPanelController(this._ref);

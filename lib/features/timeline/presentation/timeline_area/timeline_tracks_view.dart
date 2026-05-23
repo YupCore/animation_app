@@ -5,6 +5,8 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
+import 'package:animation_app/shared/engine/engine_frame_library.dart';
+import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -143,7 +145,12 @@ class TimelineTrackRow extends ConsumerWidget {
         : null;
     final celLabels = rasterTimeline == null
         ? const <int, String>{}
-        : _celLabelsFor(rasterTimeline.exposures);
+        : _celLabelsFor(
+            rasterTimeline.exposures,
+            ref
+                .watch(projectFrameLibraryProvider)
+                .maybeWhen(data: (value) => value, orElse: () => null),
+          );
     final exposureBounds = rasterTimeline == null
         ? null
         : timelineExposureContentBounds(rasterTimeline.exposures);
@@ -162,7 +169,7 @@ class TimelineTrackRow extends ConsumerWidget {
       );
     }
 
-    return Listener(
+    final row = Listener(
       onPointerDown: (event) {
         if (!_isSecondaryPointerDown(event)) {
           return;
@@ -307,6 +314,34 @@ class TimelineTrackRow extends ConsumerWidget {
         ),
       ),
     );
+    if (rasterTimeline == null) {
+      return row;
+    }
+    return DragTarget<EngineFrameLibraryFrame>(
+      onWillAcceptWithDetails: (_) => layer.kind == EngineLayerKind.raster,
+      onAcceptWithDetails: (details) {
+        final renderBox = context.findRenderObject() as widgets.RenderBox?;
+        if (renderBox == null) {
+          return;
+        }
+        final local = renderBox.globalToLocal(details.offset);
+        final frame =
+            ((local.dx - AppDims.timelineFrameStartGutter) / pixelsPerFrame)
+                .floor()
+                .clamp(layerStart, layerEnd - 1)
+                .toInt();
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .createFrameReferenceAt(
+                layerId: layer.id,
+                frameIndex: frame,
+                payloadId: details.data.payloadId,
+              ),
+        );
+      },
+      builder: (context, candidateData, rejectedData) => row,
+    );
   }
 }
 
@@ -354,21 +389,18 @@ int _clippedExposureLength(
   return end - start;
 }
 
-Map<int, String> _celLabelsFor(List<EngineExposureSpanSnapshot> exposures) {
+Map<int, String> _celLabelsFor(
+  List<EngineExposureSpanSnapshot> exposures,
+  EngineFrameLibrarySnapshot? frameLibrary,
+) {
   final labels = <int, String>{};
   for (final exposure in exposures) {
     if (exposure.isBlank || labels.containsKey(exposure.drawingId)) {
       continue;
     }
-    labels[exposure.drawingId] = _celLabel(labels.length);
+    labels[exposure.drawingId] =
+        frameLibrary?.labelForPayload(exposure.drawingId) ??
+        formatEngineFrameLibraryOrdinal(labels.length);
   }
   return labels;
-}
-
-String _celLabel(int index) {
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  if (index < letters.length) {
-    return letters[index];
-  }
-  return 'Cel ${index + 1}';
 }

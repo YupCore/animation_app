@@ -118,7 +118,7 @@ void main() {
           .first,
     );
     final decoration = swatch.decoration! as BoxDecoration;
-    expect(decoration.color, const Color(0xFF48A34F));
+    expect(decoration.color, const Color(0xFF4AA44C));
   });
 
   testWidgets('precompose dialog asks for name and defaults to staying put', (
@@ -203,7 +203,7 @@ void main() {
     );
     final exposure = find.byKey(const ValueKey('timeline-exposure-21-0'));
     expect(
-      find.descendant(of: exposure, matching: find.text('A')),
+      find.descendant(of: exposure, matching: find.text('0000')),
       findsOneWidget,
     );
     expect(
@@ -330,8 +330,8 @@ void main() {
         );
     await tester.pumpAndSettle();
 
-    expect(find.text('A'), findsNWidgets(2));
-    expect(find.text('B'), findsOneWidget);
+    expect(find.text('0000'), findsNWidgets(2));
+    expect(find.text('0001'), findsOneWidget);
     expect(find.text('900'), findsNothing);
     expect(find.text('901'), findsNothing);
   });

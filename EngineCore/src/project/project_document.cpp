@@ -1348,6 +1348,11 @@ bool resolve_raster_drawing_for_onion_skin(
   return true;
 }
 
+bool target_accepts_payload(
+    const ProjectDocument& document,
+    const RasterLayer& target_raster,
+    DrawingId drawing_id);
+
 namespace {
 
 bool push_onion_drawing_if_useful(
@@ -1638,6 +1643,118 @@ bool duplicate_drawing_at_frame(
   mark_raster_exposure_changed(*composition, *layer, *raster);
   *out_source_drawing_id = resolved.drawing_id;
   *out_new_drawing_id = drawing_id;
+  return true;
+}
+
+bool create_frame_reference_at_frame(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    FrameTime frame,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId ||
+      !drawing_id_exists(document, composition_id, layer_id, drawing_id)) {
+    return false;
+  }
+
+  Composition* composition = nullptr;
+  Layer* layer = nullptr;
+  RasterLayer* raster = nullptr;
+  if (!find_raster_frame_target(
+          document,
+          composition_id,
+          layer_id,
+          frame,
+          &composition,
+          &layer,
+          &raster)) {
+    return false;
+  }
+  if (!target_accepts_payload(document, *raster, drawing_id)) {
+    return false;
+  }
+
+  if (!apply_creation_mode_exposure(
+          *raster,
+          frame.frame_index,
+          raster_layer_edit_end(*composition, *layer),
+          drawing_id)) {
+    return false;
+  }
+  mark_raster_exposure_changed(*composition, *layer, *raster);
+  return true;
+}
+
+bool delete_raster_payload_references(
+    ProjectDocument& document,
+    DrawingId drawing_id,
+    std::vector<std::uint32_t>* out_changed_composition_ids) {
+  if (drawing_id == kInvalidDrawingId || !out_changed_composition_ids) {
+    return false;
+  }
+
+  ProjectDocument next_document = document;
+  std::vector<std::uint32_t> changed_composition_ids;
+  for (Composition& composition : next_document.compositions) {
+    bool composition_changed = false;
+    for (RasterLayer& raster : composition.raster_layers) {
+      bool raster_changed = false;
+      bool has_pending_gap = false;
+      FrameIndex pending_gap_start = 0;
+      FrameIndex cumulative_shift = 0;
+      std::vector<ExposureSpan> updated_exposures;
+      updated_exposures.reserve(raster.exposures.size());
+
+      std::vector<ExposureSpan> sorted_exposures = raster.exposures;
+      std::sort(
+          sorted_exposures.begin(),
+          sorted_exposures.end(),
+          [](const ExposureSpan& left, const ExposureSpan& right) {
+            return left.start < right.start;
+          });
+
+      for (const ExposureSpan& exposure : sorted_exposures) {
+        FrameIndex adjusted_start = exposure.start - cumulative_shift;
+        if (exposure.drawing_id == drawing_id) {
+          if (!has_pending_gap) {
+            pending_gap_start = adjusted_start;
+            has_pending_gap = true;
+          }
+          raster_changed = true;
+          continue;
+        }
+
+        ExposureSpan moved = exposure;
+        if (has_pending_gap) {
+          cumulative_shift += adjusted_start - pending_gap_start;
+          adjusted_start = pending_gap_start;
+          has_pending_gap = false;
+        }
+        moved.start = adjusted_start;
+        updated_exposures.push_back(moved);
+      }
+
+      if (!raster_changed) {
+        continue;
+      }
+      raster.exposures = std::move(updated_exposures);
+      coalesce_exposure_spans(raster);
+      Layer* layer = find_layer_by_id(composition, raster.layer_id);
+      if (layer) {
+        mark_raster_exposure_changed(composition, *layer, raster);
+      }
+      composition_changed = true;
+    }
+    if (composition_changed) {
+      changed_composition_ids.push_back(composition.id);
+    }
+  }
+
+  if (changed_composition_ids.empty()) {
+    return false;
+  }
+  document = std::move(next_document);
+  *out_changed_composition_ids = std::move(changed_composition_ids);
   return true;
 }
 

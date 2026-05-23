@@ -1,6 +1,7 @@
 #include "rendering/renderer.h"
 #include "brush_engine/brush_preset_store.h"
 #include "io/paint_layer_runtime_io.h"
+#include "io/png_io.h"
 #include "io/project_runtime_payload_io.h"
 #include "rendering/layer_transform_math.h"
 #include "rendering/render_debug.h"
@@ -1675,6 +1676,42 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::createFrameReference(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        DrawingId drawing_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectDocument;
+        if (!AnimationAPP::create_frame_reference_at_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                frame,
+                drawing_id)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+
+        RasterLayerRuntimeTable updated_runtimes;
+        if (!updated_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
     bool Renderer::insertHoldFrame(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -1772,6 +1809,148 @@ namespace AnimationAPP
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
         m_rasterLayerRuntimes = std::move(updated_runtimes);
         invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::getRasterPayloadThumbnail(
+        DrawingId drawing_id,
+        std::uint32_t max_edge,
+        std::vector<std::uint8_t>* out_png_bytes) const
+    {
+        if (!m_hasActiveProject ||
+            drawing_id == kInvalidDrawingId ||
+            max_edge == 0u ||
+            max_edge > 1024u ||
+            !out_png_bytes) {
+            return false;
+        }
+
+        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const RasterLayerRuntimeState* source_state = nullptr;
+        for (const Composition& composition : m_projectDocument.compositions) {
+            for (const Layer& layer : composition.layers) {
+                if (layer.kind != LayerKind::Raster ||
+                    layer.raster_layer_index >= composition.raster_layers.size()) {
+                    continue;
+                }
+                const RasterLayer& raster =
+                    composition.raster_layers[layer.raster_layer_index];
+                const bool references_payload = std::any_of(
+                    raster.exposures.begin(),
+                    raster.exposures.end(),
+                    [drawing_id](const ExposureSpan& exposure) {
+                        return exposure.drawing_id == drawing_id;
+                    });
+                if (!references_payload) {
+                    continue;
+                }
+                source_state =
+                    lookup.find(composition.id, layer.id, drawing_id);
+                if (source_state) {
+                    break;
+                }
+            }
+            if (source_state) {
+                break;
+            }
+        }
+        if (!source_state || !source_state->paint_runtime) {
+            return false;
+        }
+
+        std::vector<std::uint8_t> pixels;
+        if (!source_state->paint_runtime->exportSrgbRgba8(&pixels)) {
+            return false;
+        }
+        ImageRgba8 image;
+        image.width = static_cast<int>(source_state->width);
+        image.height = static_cast<int>(source_state->height);
+        image.pixels = std::move(pixels);
+        if (image.width <= 0 || image.height <= 0) {
+            return false;
+        }
+
+        const int longest = std::max(image.width, image.height);
+        if (longest > static_cast<int>(max_edge)) {
+            const double scale =
+                static_cast<double>(max_edge) / static_cast<double>(longest);
+            const int next_width = std::max(
+                1,
+                static_cast<int>(std::round(image.width * scale)));
+            const int next_height = std::max(
+                1,
+                static_cast<int>(std::round(image.height * scale)));
+            ImageRgba8 scaled;
+            scaled.width = next_width;
+            scaled.height = next_height;
+            scaled.pixels.resize(
+                static_cast<std::size_t>(next_width) *
+                static_cast<std::size_t>(next_height) *
+                4u);
+            for (int y = 0; y < next_height; ++y) {
+                const int source_y = std::min(
+                    image.height - 1,
+                    static_cast<int>(
+                        (static_cast<std::int64_t>(y) * image.height) /
+                        next_height));
+                for (int x = 0; x < next_width; ++x) {
+                    const int source_x = std::min(
+                        image.width - 1,
+                        static_cast<int>(
+                            (static_cast<std::int64_t>(x) * image.width) /
+                            next_width));
+                    const std::size_t src =
+                        (static_cast<std::size_t>(source_y) *
+                         static_cast<std::size_t>(image.width) +
+                         static_cast<std::size_t>(source_x)) *
+                        4u;
+                    const std::size_t dst =
+                        (static_cast<std::size_t>(y) *
+                         static_cast<std::size_t>(next_width) +
+                         static_cast<std::size_t>(x)) *
+                        4u;
+                    std::copy_n(
+                        image.pixels.data() + src,
+                        4u,
+                        scaled.pixels.data() + dst);
+                }
+            }
+            image = std::move(scaled);
+        }
+
+        return write_png_rgba8(out_png_bytes, image);
+    }
+
+    bool Renderer::deleteRasterPayloadReferences(DrawingId drawing_id)
+    {
+        if (!m_hasActiveProject || drawing_id == kInvalidDrawingId) {
+            return false;
+        }
+
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectDocument;
+        std::vector<std::uint32_t> changed_composition_ids;
+        if (!AnimationAPP::delete_raster_payload_references(
+                m_projectDocument,
+                drawing_id,
+                &changed_composition_ids)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+
+        RasterLayerRuntimeTable updated_runtimes;
+        if (!updated_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        for (const std::uint32_t composition_id : changed_composition_ids) {
+            invalidateCompositionAndParents(composition_id);
+        }
         requestFrame();
         return true;
     }
