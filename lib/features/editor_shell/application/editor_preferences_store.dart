@@ -148,7 +148,10 @@ int? _parseArgb(String? value) {
 
 int? _parseLabelSlot(String? value, List<EditorLabelPaletteEntry> palette) {
   final text = value?.trim();
-  if (text == null || text.isEmpty || text == EditorPreferences.noneLabelName) {
+  if (text == null) {
+    return null;
+  }
+  if (text.isEmpty || text == EditorPreferences.noneLabelName) {
     return EditorPreferences.noneLabelSlot;
   }
   final slot = int.tryParse(text);

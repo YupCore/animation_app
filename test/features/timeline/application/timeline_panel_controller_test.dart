@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -597,6 +599,35 @@ void main() {
       expect(state.inlineRenameLayerId, 100);
       expect(state.inlineRenameRequestId, 1);
       expect(state.layers, hasLength(1));
+      expect(state.layers.single.labelSlot, 1);
+    },
+  );
+
+  test(
+    'createRasterLayerAndEditName uses the configured paint label default',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: []);
+      final preferences = EditorPreferences.defaults().copyWith(
+        labelDefaults: {
+          ...EditorPreferences.defaults().labelDefaults,
+          'paint': 8,
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [
+          engineServiceProvider.overrideWith(() => fakeEngine),
+          editorPreferencesValueProvider.overrideWith((ref) => preferences),
+        ],
+      );
+
+      await container
+          .read(timelinePanelControllerProvider.notifier)
+          .createRasterLayerAndEditName();
+
+      expect(
+        container.read(timelinePanelControllerProvider).layers.single.labelSlot,
+        8,
+      );
     },
   );
 

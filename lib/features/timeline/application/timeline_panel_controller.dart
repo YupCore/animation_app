@@ -148,7 +148,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           .read(engineServiceProvider.notifier)
           .createRasterLayer(
             compositionId: compositionId,
-            labelSlot: _defaultLabelSlot('solid'),
+            labelSlot: _defaultLabelSlot('paint'),
           );
       await ref
           .read(engineServiceProvider.notifier)

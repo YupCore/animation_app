@@ -128,7 +128,11 @@ class _EditorPreferencesFormState
                 child: widgets.Column(
                   spacing: 8,
                   children: [
-                    for (var index = 0; index < _palette.length; index += 2)
+                    for (
+                      var index = 0;
+                      index < _palette.length ~/ 2;
+                      index += 1
+                    )
                       widgets.Row(
                         spacing: 28,
                         children: [
@@ -143,22 +147,17 @@ class _EditorPreferencesFormState
                                   _updatePaletteColor(index, colorArgb),
                             ),
                           ),
-                          if (index + 1 < _palette.length)
-                            widgets.Expanded(
-                              child: _PaletteEntryRow(
-                                entry: _palette[index + 1],
-                                controller: _nameControllers[index + 1],
-                                enabled: !busy,
-                                onNameChanged: (name) =>
-                                    _updatePaletteName(index + 1, name),
-                                onColorChanged: (colorArgb) =>
-                                    _updatePaletteColor(index + 1, colorArgb),
-                              ),
-                            )
-                          else
-                            const widgets.Expanded(
-                              child: widgets.SizedBox.shrink(),
+                          widgets.Expanded(
+                            child: _PaletteEntryRow(
+                              entry: _palette[index + 8],
+                              controller: _nameControllers[index + 8],
+                              enabled: !busy,
+                              onNameChanged: (name) =>
+                                  _updatePaletteName(index + 8, name),
+                              onColorChanged: (colorArgb) =>
+                                  _updatePaletteColor(index + 8, colorArgb),
                             ),
+                          ),
                         ],
                       ),
                   ],
@@ -503,8 +502,6 @@ class _GroupBox extends widgets.StatelessWidget {
 String _defaultLabel(String key) {
   return switch (key) {
     'nullObject' => 'Null Object',
-    'markerComment' => 'Comment',
-    'markerSegmentation' => 'Segmentation',
     _ => key[0].toUpperCase() + key.substring(1),
   };
 }
