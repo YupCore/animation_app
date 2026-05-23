@@ -71,6 +71,7 @@ struct Layer {
 
   std::uint32_t id = 0u;
   std::string name;
+  std::uint32_t label_slot = 0u;
   LayerKind kind = LayerKind::Raster;
   bool visible = true;
   float opacity = 1.0f;
@@ -87,7 +88,7 @@ struct Layer {
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
-    archive(self.id, self.name);
+    archive(self.id, self.name, self.label_slot);
 
     std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
     std::uint8_t visible = self.visible ? 1u : 0u;

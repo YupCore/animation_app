@@ -214,6 +214,35 @@ TEST(EngineProjectDocumentTest, CompositionLayerRejectsCycles) {
             nullptr);
 }
 
+TEST(EngineProjectDocumentTest, SetLayerLabelSlotMutatesLayerOnly) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  const std::uint64_t structure_revision = composition->structure_revision;
+  const std::uint64_t render_revision = composition->render_revision;
+
+  ASSERT_TRUE(AnimationAPP::set_layer_label_slot(
+      document,
+      composition->id,
+      layer->id,
+      13u));
+  EXPECT_EQ(layer->label_slot, 13u);
+  EXPECT_GT(composition->structure_revision, structure_revision);
+  EXPECT_EQ(composition->render_revision, render_revision);
+  EXPECT_FALSE(AnimationAPP::set_layer_label_slot(
+      document,
+      composition->id,
+      999999u,
+      1u));
+}
+
 TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewComposition) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

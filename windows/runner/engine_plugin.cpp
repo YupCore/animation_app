@@ -436,6 +436,12 @@ static bool ParseLayerCreateParams(
           "creationMode",
           context,
           &params.creation_mode,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "labelSlot",
+          context,
+          &params.label_slot,
           error)) {
     return false;
   }
@@ -606,6 +612,8 @@ static flutter::EncodableMap LayerSummaryMap(
        flutter::EncodableValue(BoundedCString(
            summary.name,
            ENGINE_LAYER_SUMMARY_NAME_CAPACITY))},
+      {flutter::EncodableValue("labelSlot"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.label_slot))},
       {flutter::EncodableValue("visible"),
        flutter::EncodableValue(summary.visible != 0u)},
       {flutter::EncodableValue("locked"),
@@ -1935,11 +1943,13 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     std::vector<uint32_t> layer_ids;
+    uint32_t label_slot = 0u;
     std::string composition_name;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "precomposeLayers", &composition_id, &parse_error) ||
         !ReadRequiredUint32List(*args, "layerIds", "precomposeLayers", &layer_ids, &parse_error) ||
-        !ReadRequiredNonEmptyString(*args, "name", "precomposeLayers", &composition_name, &parse_error)) {
+        !ReadRequiredNonEmptyString(*args, "name", "precomposeLayers", &composition_name, &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "labelSlot", "precomposeLayers", &label_slot, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
@@ -1950,7 +1960,7 @@ void EnginePlugin::HandleLifecycleCall(
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
     try {
-      RunEngineTaskSync([this, composition_id, &layer_ids, &composition_name, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &layer_ids, &composition_name, label_slot, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -1961,6 +1971,7 @@ void EnginePlugin::HandleLifecycleCall(
             layer_ids.data(),
             static_cast<uint32_t>(layer_ids.size()),
             composition_name.c_str(),
+            label_slot,
             &new_composition_id,
             &new_layer_id);
         if (status != ENGINE_STATUS_OK) {
@@ -2358,6 +2369,43 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "RENAME_LAYER_FAILED",
           "engine_rename_layer",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerLabelSlot") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerLabelSlot expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_LABEL_SLOT_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t label_slot = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerLabelSlot", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "setLayerLabelSlot", &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "labelSlot", "setLayerLabelSlot", &label_slot, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, label_slot, &status]() {
+        status = engine_
+            ? engine_set_layer_label_slot(engine_, composition_id, layer_id, label_slot)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_LABEL_SLOT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_LAYER_LABEL_SLOT_FAILED",
+          "engine_set_layer_label_slot",
           status);
       return;
     }

@@ -291,6 +291,7 @@ typedef struct {
     uint32_t fx_count;
     uint32_t source_composition_id;
     char name[ENGINE_LAYER_SUMMARY_NAME_CAPACITY];
+    uint32_t label_slot;
     uint32_t reserved0;
     int64_t start_frame;
     int64_t end_frame_exclusive;
@@ -309,6 +310,7 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.fx_count = 0u;
     summary.source_composition_id = 0u;
     summary.name[0] = '\0';
+    summary.label_slot = 0u;
     summary.reserved0 = 0u;
     summary.start_frame = 0;
     summary.end_frame_exclusive = 1;
@@ -321,7 +323,7 @@ typedef struct {
     uint32_t composition_id;
     uint32_t source_composition_id;
     uint32_t creation_mode; // EngineExposureCreationMode for raster layers.
-    uint32_t reserved0;
+    uint32_t label_slot;
     uint64_t reserved1;
     uint64_t reserved2;
 } EngineLayerCreateParams;
@@ -333,7 +335,7 @@ static inline EngineLayerCreateParams engine_layer_create_params_defaults_v1(voi
     params.composition_id = 0u;
     params.source_composition_id = 0u;
     params.creation_mode = (uint32_t)ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT;
-    params.reserved0 = 0u;
+    params.label_slot = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
     return params;
@@ -711,7 +713,7 @@ EngineStatus engine_delete_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_default_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
-EngineStatus engine_precompose_layers(void* handle, uint32_t composition_id, const uint32_t* layer_ids, uint32_t layer_count, const char* name, uint32_t* out_composition_id, uint32_t* out_layer_id);
+EngineStatus engine_precompose_layers(void* handle, uint32_t composition_id, const uint32_t* layer_ids, uint32_t layer_count, const char* name, uint32_t label_slot, uint32_t* out_composition_id, uint32_t* out_layer_id);
 EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);
@@ -726,6 +728,7 @@ EngineStatus engine_set_raster_exposure_frame_range(void* handle, const EngineEx
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity);
 EngineStatus engine_rename_layer(void* handle, uint32_t composition_id, uint32_t layer_id, const char* name);
+EngineStatus engine_set_layer_label_slot(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t label_slot);
 EngineStatus engine_set_layer_visible(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t visible);
 EngineStatus engine_set_layer_frame_range(void* handle, const EngineLayerFrameRangeParams* params);
 EngineStatus engine_delete_layer(void* handle, uint32_t composition_id, uint32_t layer_id);

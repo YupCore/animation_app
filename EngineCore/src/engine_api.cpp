@@ -258,7 +258,7 @@ EngineStatus ValidateCompositionSettingsParams(
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
     }
-    if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
+    if (params->reserved1 != 0u || params->reserved2 != 0u) {
         SetLastError(prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -306,7 +306,11 @@ EngineStatus ValidateLayerCreateParams(
         SetLastError(prefix + ": unsupported creation_mode");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (params->reserved0 != 0u || params->reserved1 != 0u || params->reserved2 != 0u) {
+    if (params->label_slot > 16u) {
+        SetLastError(prefix + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved1 != 0u || params->reserved2 != 0u) {
         SetLastError(prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -1143,6 +1147,7 @@ EngineStatus engine_create_raster_layer(
     if (!renderer->createRasterLayer(
             params->composition_id,
             ToExposureCreationMode(params->creation_mode),
+            params->label_slot,
             out_layer_id)) {
         SetLastError("engine_create_raster_layer: renderer failed to create raster layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1181,6 +1186,7 @@ EngineStatus engine_create_composition_layer(
     if (!renderer->createCompositionLayer(
             params->composition_id,
             params->source_composition_id,
+            params->label_slot,
             out_layer_id)) {
         SetLastError("engine_create_composition_layer: renderer failed to create composition layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1196,6 +1202,7 @@ EngineStatus engine_precompose_layers(
     const uint32_t* layer_ids,
     uint32_t layer_count,
     const char* name,
+    uint32_t label_slot,
     uint32_t* out_composition_id,
     uint32_t* out_layer_id) {
     if (!handle) {
@@ -1208,6 +1215,10 @@ EngineStatus engine_precompose_layers(
     }
     if (!HasNonWhitespaceText(name)) {
         SetLastError("engine_precompose_layers: name must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (label_slot > 16u) {
+        SetLastError("engine_precompose_layers: label_slot must be between 0 and 16");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     const std::string composition_name(name);
@@ -1224,6 +1235,7 @@ EngineStatus engine_precompose_layers(
             layer_ids,
             layer_count,
             composition_name,
+            label_slot,
             out_composition_id,
             out_layer_id)) {
         SetLastError("engine_precompose_layers: renderer failed to precompose layers");
@@ -1729,6 +1741,33 @@ EngineStatus engine_rename_layer(
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer->renameLayer(composition_id, layer_id, name)) {
         SetLastError("engine_rename_layer: renderer failed to rename layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_label_slot(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint32_t label_slot) {
+    if (!handle) {
+        SetLastError("engine_set_layer_label_slot: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_set_layer_label_slot: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (label_slot > 16u) {
+        SetLastError("engine_set_layer_label_slot: label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer->setLayerLabelSlot(composition_id, layer_id, label_slot)) {
+        SetLastError("engine_set_layer_label_slot: renderer failed to set label slot");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

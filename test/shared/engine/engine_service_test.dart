@@ -1347,6 +1347,7 @@ void main() {
                     'order': 0,
                     'kind': EngineLayerKind.composition.value,
                     'name': 'Nested Comp',
+                    'labelSlot': 15,
                     'visible': true,
                     'locked': false,
                     'fxCount': 0,
@@ -1374,6 +1375,7 @@ void main() {
       expect(layers.activeLayerId, 7);
       expect(layers.layers.single.kind, EngineLayerKind.composition);
       expect(layers.layers.single.sourceCompositionId, 2);
+      expect(layers.layers.single.labelSlot, 15);
 
       malformed = true;
       await expectLater(
@@ -1382,6 +1384,42 @@ void main() {
       );
     },
   );
+
+  test('setLayerLabelSlot sends typed payload', () async {
+    Map<dynamic, dynamic>? labelPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'setLayerLabelSlot':
+          labelPayload = call.arguments as Map<dynamic, dynamic>;
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.setLayerLabelSlot(
+      compositionId: 1,
+      layerId: 7,
+      labelSlot: 13,
+    );
+
+    expect(labelPayload?['compositionId'], 1);
+    expect(labelPayload?['layerId'], 7);
+    expect(labelPayload?['labelSlot'], 13);
+  });
 
   test('createComposition rejects invalid native response', () async {
     setLifecycleHandler((call) async {

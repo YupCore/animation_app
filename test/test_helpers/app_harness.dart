@@ -20,6 +20,7 @@ Override readyEngineServiceOverride({
   List<EngineLayerSnapshot> timelineLayers = const [],
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
+  List<EngineSetLayerLabelSlotCall>? labelCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EnginePrecomposeLayersCall>? precomposeLayerCalls,
@@ -51,6 +52,7 @@ Override readyEngineServiceOverride({
       timelineLayers: timelineLayers,
       activeLayerCalls: activeLayerCalls,
       visibilityCalls: visibilityCalls,
+      labelCalls: labelCalls,
       createRasterLayerCalls: createRasterLayerCalls,
       createCompositionLayerCalls: createCompositionLayerCalls,
       precomposeLayerCalls: precomposeLayerCalls,
@@ -109,6 +111,18 @@ class EngineSetLayerVisibleCall {
   final int compositionId;
   final int layerId;
   final bool visible;
+}
+
+class EngineSetLayerLabelSlotCall {
+  const EngineSetLayerLabelSlotCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.labelSlot,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int labelSlot;
 }
 
 class EngineCreateRasterLayerCall {
@@ -332,6 +346,7 @@ Future<void> pumpAnimationApp(
   List<EngineLayerSnapshot> timelineLayers = const [],
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
+  List<EngineSetLayerLabelSlotCall>? labelCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EnginePrecomposeLayersCall>? precomposeLayerCalls,
@@ -365,6 +380,7 @@ Future<void> pumpAnimationApp(
               timelineLayers: timelineLayers,
               activeLayerCalls: activeLayerCalls,
               visibilityCalls: visibilityCalls,
+              labelCalls: labelCalls,
               createRasterLayerCalls: createRasterLayerCalls,
               createCompositionLayerCalls: createCompositionLayerCalls,
               precomposeLayerCalls: precomposeLayerCalls,
@@ -408,6 +424,7 @@ class _HarnessEngineService extends EngineService {
     required List<EngineLayerSnapshot> timelineLayers,
     required this.activeLayerCalls,
     required this.visibilityCalls,
+    required this.labelCalls,
     required this.createRasterLayerCalls,
     required this.createCompositionLayerCalls,
     required this.precomposeLayerCalls,
@@ -445,6 +462,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineResizeCall>? resizeCalls;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
+  final List<EngineSetLayerLabelSlotCall>? labelCalls;
   final List<EngineCreateRasterLayerCall>? createRasterLayerCalls;
   final List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls;
   final List<EnginePrecomposeLayersCall>? precomposeLayerCalls;
@@ -916,10 +934,33 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setLayerLabelSlot({
+    required int compositionId,
+    required int layerId,
+    required int labelSlot,
+  }) async {
+    labelCalls?.add(
+      EngineSetLayerLabelSlotCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        labelSlot: labelSlot,
+      ),
+    );
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.id == layerId)
+          _copyLayer(layer, labelSlot: labelSlot)
+        else
+          layer,
+    ];
+  }
+
+  @override
   Future<int> createRasterLayer({
     required int compositionId,
     EngineExposureCreationMode creationMode =
         EngineExposureCreationMode.holdUntilNext,
+    int labelSlot = 0,
   }) async {
     createRasterLayerCalls?.add(
       EngineCreateRasterLayerCall(compositionId: compositionId),
@@ -939,6 +980,7 @@ class _HarnessEngineService extends EngineService {
         sourceCompositionId: 0,
         startFrame: 0,
         endFrameExclusive: _compositionDurationFrames(compositionId),
+        labelSlot: labelSlot,
       ),
     ];
     activeLayerId = layerId;
@@ -949,6 +991,7 @@ class _HarnessEngineService extends EngineService {
   Future<int> createCompositionLayer({
     required int compositionId,
     required int sourceCompositionId,
+    int labelSlot = 0,
   }) async {
     createCompositionLayerCalls?.add(
       EngineCreateCompositionLayerCall(
@@ -971,6 +1014,7 @@ class _HarnessEngineService extends EngineService {
         sourceCompositionId: sourceCompositionId,
         startFrame: 0,
         endFrameExclusive: _compositionDurationFrames(compositionId),
+        labelSlot: labelSlot,
       ),
     ];
     activeLayerId = layerId;
@@ -982,6 +1026,7 @@ class _HarnessEngineService extends EngineService {
     required int compositionId,
     required List<int> layerIds,
     required String name,
+    int labelSlot = 0,
   }) async {
     precomposeLayerCalls?.add(
       EnginePrecomposeLayersCall(
@@ -1017,6 +1062,7 @@ class _HarnessEngineService extends EngineService {
         sourceCompositionId: newCompositionId,
         startFrame: 0,
         endFrameExclusive: parentDuration,
+        labelSlot: labelSlot,
       ),
       for (final layer in sourceLayers)
         _copyLayer(layer, compositionId: newCompositionId),
@@ -1181,6 +1227,7 @@ EngineLayerSnapshot _copyLayer(
   int? compositionId,
   bool? visible,
   String? name,
+  int? labelSlot,
   int? order,
   int? startFrame,
   int? endFrameExclusive,
@@ -1191,6 +1238,7 @@ EngineLayerSnapshot _copyLayer(
     order: order ?? layer.order,
     kind: layer.kind,
     name: name ?? layer.name,
+    labelSlot: labelSlot ?? layer.labelSlot,
     visible: visible ?? layer.visible,
     locked: layer.locked,
     fxCount: layer.fxCount,

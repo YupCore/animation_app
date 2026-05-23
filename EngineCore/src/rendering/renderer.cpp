@@ -765,6 +765,7 @@ namespace AnimationAPP
                 std::memcpy(summary.name, layer.name.data(), copy_size);
             }
             summary.name[copy_size] = '\0';
+            summary.label_slot = layer.label_slot;
             out_layers[index] = summary;
         }
         return true;
@@ -1177,6 +1178,7 @@ namespace AnimationAPP
     bool Renderer::createRasterLayer(
         std::uint32_t composition_id,
         ExposureCreationMode creation_mode,
+        std::uint32_t label_slot,
         std::uint32_t* out_layer_id)
     {
         if (!m_hasActiveProject || !out_layer_id) {
@@ -1185,7 +1187,8 @@ namespace AnimationAPP
         Layer* layer = AnimationAPP::create_raster_layer(
             m_projectDocument,
             composition_id,
-            creation_mode);
+            creation_mode,
+            label_slot);
         if (!layer) {
             return false;
         }
@@ -1225,6 +1228,7 @@ namespace AnimationAPP
     bool Renderer::createCompositionLayer(
         std::uint32_t parent_composition_id,
         std::uint32_t source_composition_id,
+        std::uint32_t label_slot,
         std::uint32_t* out_layer_id)
     {
         if (!m_hasActiveProject || !out_layer_id) {
@@ -1233,7 +1237,8 @@ namespace AnimationAPP
         Layer* layer = AnimationAPP::create_composition_layer(
             m_projectDocument,
             parent_composition_id,
-            source_composition_id);
+            source_composition_id,
+            label_slot);
         if (!layer) {
             return false;
         }
@@ -1248,6 +1253,7 @@ namespace AnimationAPP
         const std::uint32_t* layer_ids,
         std::size_t layer_count,
         const std::string& name,
+        std::uint32_t label_slot,
         std::uint32_t* out_composition_id,
         std::uint32_t* out_layer_id)
     {
@@ -1269,7 +1275,8 @@ namespace AnimationAPP
                 layer_ids,
                 layer_count,
                 name,
-                &precompose_result)) {
+                &precompose_result,
+                label_slot)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
@@ -1412,6 +1419,21 @@ namespace AnimationAPP
             composition_id,
             layer_id,
             name);
+    }
+
+    bool Renderer::setLayerLabelSlot(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t label_slot)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        return AnimationAPP::set_layer_label_slot(
+            m_projectDocument,
+            composition_id,
+            layer_id,
+            label_slot);
     }
 
     bool Renderer::setLayerVisible(

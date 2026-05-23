@@ -101,6 +101,11 @@ bool rename_layer(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     const std::string& name);
+bool set_layer_label_slot(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t label_slot);
 bool set_layer_visible(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -123,18 +128,21 @@ bool move_layer(
 Layer* create_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,
-    ExposureCreationMode creation_mode);
+    ExposureCreationMode creation_mode,
+    std::uint32_t label_slot = 0u);
 Layer* create_composition_layer(
     ProjectDocument& document,
     std::uint32_t parent_composition_id,
-    std::uint32_t source_composition_id);
+    std::uint32_t source_composition_id,
+    std::uint32_t label_slot = 0u);
 bool precompose_layers(
     ProjectDocument& document,
     std::uint32_t parent_composition_id,
     const std::uint32_t* layer_ids,
     std::size_t layer_count,
     const std::string& name,
-    PrecomposeLayersResult* out_result);
+    PrecomposeLayersResult* out_result,
+    std::uint32_t label_slot = 0u);
 bool composition_reference_would_cycle(
     const ProjectDocument& document,
     std::uint32_t parent_composition_id,

@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 7u;
+constexpr std::uint32_t kProjectFileVersion = 9u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;

@@ -1,5 +1,6 @@
 import 'package:animation_app/shared/theme/editor_scale.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_shell.dart';
+import 'package:animation_app/features/editor_shell/presentation/editor_preferences_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/project_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
 import 'package:animation_app/features/timeline/presentation/onion_skin_settings_window.dart';
@@ -21,6 +22,7 @@ class MainWindow extends StatelessWidget {
                 children: [
                   const DockedEditorShell(),
                   const ProjectWindowHost(),
+                  const EditorPreferencesWindowHost(),
                   const TimelineOnionSkinSettingsWindowHost(),
                 ],
               ),

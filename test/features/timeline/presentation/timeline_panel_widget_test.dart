@@ -47,6 +47,80 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('label column appears before order column', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final labelHeader = find.byKey(
+      const ValueKey('timeline-layer-header-cell-label'),
+    );
+    final orderHeader = find.byKey(
+      const ValueKey('timeline-layer-header-cell-order'),
+    );
+    expect(labelHeader, findsOneWidget);
+    expect(orderHeader, findsOneWidget);
+    expect(
+      tester.getTopLeft(labelHeader).dx,
+      lessThan(tester.getTopLeft(orderHeader).dx),
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-cell-label-21')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('label picker assigns label to layer', (
+    WidgetTester tester,
+  ) async {
+    final labelCalls = <EngineSetLayerLabelSlotCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      labelCalls: labelCalls,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-label-button-21')),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    final picker = find.byKey(const ValueKey('timeline-layer-label-picker-21'));
+    expect(picker, findsOneWidget);
+    await tester.tap(find.descendant(of: picker, matching: find.text('Green')));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(labelCalls, hasLength(1));
+    expect(labelCalls.single.compositionId, 1);
+    expect(labelCalls.single.layerId, 21);
+    expect(labelCalls.single.labelSlot, 9);
+  });
+
+  testWidgets('label slot paints swatch from palette name edits', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21', labelSlot: 9)],
+    );
+
+    final swatch = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('timeline-layer-label-button-21')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final decoration = swatch.decoration! as BoxDecoration;
+    expect(decoration.color, const Color(0xFF48A34F));
+  });
+
   testWidgets('precompose dialog asks for name and defaults to staying put', (
     WidgetTester tester,
   ) async {
@@ -2256,6 +2330,7 @@ EngineLayerSnapshot _layer({
   int sourceCompositionId = 0,
   int startFrame = 0,
   int endFrameExclusive = 600,
+  int labelSlot = 0,
 }) {
   return EngineLayerSnapshot(
     compositionId: 1,
@@ -2269,5 +2344,6 @@ EngineLayerSnapshot _layer({
     sourceCompositionId: sourceCompositionId,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
+    labelSlot: labelSlot,
   );
 }

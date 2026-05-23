@@ -104,16 +104,19 @@ public:
     bool createRasterLayer(
         std::uint32_t composition_id,
         ExposureCreationMode creation_mode,
+        std::uint32_t label_slot,
         std::uint32_t* out_layer_id);
     bool createCompositionLayer(
         std::uint32_t parent_composition_id,
         std::uint32_t source_composition_id,
+        std::uint32_t label_slot,
         std::uint32_t* out_layer_id);
     bool precomposeLayers(
         std::uint32_t parent_composition_id,
         const std::uint32_t* layer_ids,
         std::size_t layer_count,
         const std::string& name,
+        std::uint32_t label_slot,
         std::uint32_t* out_composition_id,
         std::uint32_t* out_layer_id);
     bool setActiveComposition(std::uint32_t composition_id);
@@ -122,6 +125,10 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         const std::string& name);
+    bool setLayerLabelSlot(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t label_slot);
     bool setLayerVisible(
         std::uint32_t composition_id,
         std::uint32_t layer_id,

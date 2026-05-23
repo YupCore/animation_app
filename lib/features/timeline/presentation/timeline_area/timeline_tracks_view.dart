@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -130,6 +132,11 @@ class TimelineTrackRow extends ConsumerWidget {
         (state) => state.rasterLayerTimelinesByLayerId[layer.id],
       ),
     );
+    final preferences = ref.watch(editorPreferencesValueProvider);
+    final resolvedLabel = resolveEditorLabel(preferences, layer.labelSlot);
+    final labelColor = resolvedLabel.hasLabel
+        ? Color(resolvedLabel.colorArgb)
+        : null;
     final celLabels = rasterTimeline == null
         ? const <int, String>{}
         : _celLabelsFor(rasterTimeline.exposures);
@@ -168,9 +175,21 @@ class TimelineTrackRow extends ConsumerWidget {
         },
         child: Container(
           height: AppDims.timelineTrackRowHeight,
-          color: colors.trackItem.withValues(
-            alpha: active ? 0.86 : (selected ? 0.68 : 0.54),
-          ),
+          color: labelColor == null
+              ? colors.trackItem.withValues(
+                  alpha: active ? 0.86 : (selected ? 0.68 : 0.54),
+                )
+              : Color.lerp(
+                  colors.trackItem.withValues(
+                    alpha: active ? 0.86 : (selected ? 0.68 : 0.54),
+                  ),
+                  labelColor,
+                  active
+                      ? 0.24
+                      : selected
+                      ? 0.2
+                      : 0.14,
+                ),
           child: Stack(
             children: [
               if (rasterTimeline != null)
@@ -183,6 +202,7 @@ class TimelineTrackRow extends ConsumerWidget {
                   pixelsPerFrame: pixelsPerFrame,
                   active: active,
                   bodyInteractive: false,
+                  labelColor: labelColor,
                 ),
               if (rasterTimeline != null) ...[
                 for (final exposure in rasterTimeline.exposures)
@@ -209,6 +229,7 @@ class TimelineTrackRow extends ConsumerWidget {
                       ),
                       onScrubFrame: (frame) =>
                           _setActiveFrame(ref, frame, durationFrames),
+                      labelColor: labelColor,
                     ),
               ] else
                 Positioned(
@@ -222,7 +243,9 @@ class TimelineTrackRow extends ConsumerWidget {
                   ),
                   height: AppDims.timelineTrackRowHeight - 6,
                   child: ColoredBox(
-                    color: colors.muted.withValues(alpha: 0.32),
+                    color: (labelColor ?? colors.muted).withValues(
+                      alpha: labelColor == null ? 0.32 : 0.4,
+                    ),
                   ),
                 ),
               if (rasterTimeline == null)
@@ -235,6 +258,7 @@ class TimelineTrackRow extends ConsumerWidget {
                   pixelsPerFrame: pixelsPerFrame,
                   active: active,
                   bodyInteractive: true,
+                  labelColor: labelColor,
                 ),
             ],
           ),

@@ -13,6 +13,7 @@ void main() {
 
       expect(groups.map((group) => group.label), <String>[
         'File',
+        'Edit',
         'Composition',
         'Layer',
         'Windows',
@@ -61,6 +62,7 @@ void main() {
     expect(actionStates[TopMenuActionId.openProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
+    expect(actionStates[TopMenuActionId.preferences], isTrue);
     expect(actionStates[TopMenuActionId.compositionSettings], isFalse);
     expect(actionStates[TopMenuActionId.newComposition], isFalse);
     expect(actionStates[TopMenuActionId.newLayer], isFalse);
@@ -95,6 +97,7 @@ void main() {
     expect(actionStates[TopMenuActionId.openProject], isTrue);
     expect(actionStates[TopMenuActionId.saveProject], isFalse);
     expect(actionStates[TopMenuActionId.saveProjectAs], isFalse);
+    expect(actionStates[TopMenuActionId.preferences], isTrue);
     expect(actionStates[TopMenuActionId.compositionSettings], isFalse);
     expect(actionStates[TopMenuActionId.newComposition], isFalse);
     expect(actionStates[TopMenuActionId.newLayer], isFalse);

@@ -419,6 +419,7 @@ class _FakeEngineService extends EngineService {
     required int compositionId,
     EngineExposureCreationMode creationMode =
         EngineExposureCreationMode.holdUntilNext,
+    int labelSlot = 0,
   }) async {
     createdRasterLayerCompositionIds.add(compositionId);
     final layerId = _nextLayerId++;
@@ -434,6 +435,7 @@ class _FakeEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
+        labelSlot: labelSlot,
       ),
     ];
     return layerId;
@@ -464,6 +466,7 @@ class _FakeEngineService extends EngineService {
           locked: _layers[index].locked,
           fxCount: _layers[index].fxCount,
           sourceCompositionId: _layers[index].sourceCompositionId,
+          labelSlot: _layers[index].labelSlot,
         ),
     ];
     final activeLayerId = layers.isEmpty ? 0 : layers.last.id;

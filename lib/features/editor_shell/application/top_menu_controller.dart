@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
@@ -62,6 +63,10 @@ class TopMenuController {
         await _saveWithDialog();
       case TopMenuActionId.saveProjectAs:
         await _saveAsWithDialog();
+      case TopMenuActionId.preferences:
+        _ref
+            .read(editorPreferencesControllerProvider.notifier)
+            .openPreferencesWindow();
       case TopMenuActionId.compositionSettings:
         _ref
             .read(projectStartupControllerProvider.notifier)

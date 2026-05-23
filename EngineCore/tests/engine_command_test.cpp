@@ -1590,6 +1590,7 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(layers[0].kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_RASTER));
     EXPECT_EQ(layers[0].visible, 1u);
     EXPECT_STREQ(layers[0].name, "Paint 1");
+    EXPECT_EQ(layers[0].label_slot, 0u);
     EXPECT_EQ(layers[1].layer_id, composition_layer_id);
     EXPECT_EQ(layers[1].kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_COMPOSITION));
     EXPECT_EQ(layers[1].source_composition_id, source_composition_id);
@@ -1613,6 +1614,16 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
         engine_rename_layer(m_handle, 1u, raster_layer_id, "Ink"),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_layer_label_slot(m_handle, 1u, raster_layer_id, 13u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(
+        engine_set_layer_label_slot(m_handle, 1u, 999999u, 1u),
+        ENGINE_STATUS_ENGINE_FAILURE);
+    EXPECT_EQ(
+        engine_set_layer_label_slot(m_handle, 1u, raster_layer_id, 17u),
+        ENGINE_STATUS_INVALID_ARGUMENT);
     ASSERT_EQ(
         engine_set_layer_visible(m_handle, 1u, raster_layer_id, 0u),
         ENGINE_STATUS_OK)
@@ -1640,6 +1651,7 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(layers[1].layer_id, raster_layer_id);
     EXPECT_EQ(layers[1].order, 1u);
     EXPECT_STREQ(layers[1].name, "Ink");
+    EXPECT_EQ(layers[1].label_slot, 13u);
     EXPECT_EQ(layers[1].visible, 0u);
 
     ASSERT_EQ(

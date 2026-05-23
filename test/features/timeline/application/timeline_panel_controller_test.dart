@@ -1498,6 +1498,7 @@ class _TimelineEngineService extends EngineService {
     required int compositionId,
     EngineExposureCreationMode creationMode =
         EngineExposureCreationMode.holdUntilNext,
+    int labelSlot = 0,
   }) async {
     createRasterLayerCalls.add(compositionId);
     final layerId = nextLayerId++;
@@ -1513,6 +1514,7 @@ class _TimelineEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
+        labelSlot: labelSlot,
         startFrame: 0,
         endFrameExclusive: (projectSnapshot ?? _twoCompositionSnapshot())
             .compositions
@@ -1528,6 +1530,7 @@ class _TimelineEngineService extends EngineService {
   Future<int> createCompositionLayer({
     required int compositionId,
     required int sourceCompositionId,
+    int labelSlot = 0,
   }) async {
     createCompositionLayerCalls.add((compositionId, sourceCompositionId));
     if (failCreateCompositionLayer) {
@@ -1546,6 +1549,7 @@ class _TimelineEngineService extends EngineService {
         locked: false,
         fxCount: 0,
         sourceCompositionId: sourceCompositionId,
+        labelSlot: labelSlot,
         startFrame: 0,
         endFrameExclusive: (projectSnapshot ?? _twoCompositionSnapshot())
             .compositions
@@ -1562,6 +1566,7 @@ class _TimelineEngineService extends EngineService {
     required int compositionId,
     required List<int> layerIds,
     required String name,
+    int labelSlot = 0,
   }) async {
     precomposeCalls.add((
       compositionId: compositionId,
@@ -1588,6 +1593,7 @@ class _TimelineEngineService extends EngineService {
             .compositions
             .firstWhere((composition) => composition.id == compositionId)
             .durationFrames,
+        labelSlot: labelSlot,
       ),
     ]);
     activeLayerId = layerId;

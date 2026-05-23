@@ -280,6 +280,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     composition->fps_den = 1u;
     composition->duration_frames = 96u;
     composition->bg_rgba = {0.2f, 0.3f, 0.4f, 1.0f};
+    layer->label_slot = 15u;
     layer->frame_range.end_frame_exclusive = 96;
     ASSERT_FALSE(raster.exposures.empty());
     raster.exposures.front().length = 96;
@@ -320,6 +321,8 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     ASSERT_EQ(loaded_composition->duration_frames, composition->duration_frames);
     ASSERT_EQ(loaded_composition->bg_rgba, composition->bg_rgba);
     ASSERT_EQ(loaded_composition->active_layer_id, composition->active_layer_id);
+    ASSERT_EQ(loaded_composition->layers.size(), 1u);
+    EXPECT_EQ(loaded_composition->layers[0].label_slot, 15u);
 
     ASSERT_EQ(sink_context.payloads.size(), 1u);
     const auto& restored = sink_context.payloads[0];

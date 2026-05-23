@@ -354,12 +354,14 @@ class EngineService extends _$EngineService {
     required int compositionId,
     EngineExposureCreationMode creationMode =
         EngineExposureCreationMode.holdUntilNext,
+    int labelSlot = 0,
   }) async {
     _requireInitialized();
     final result = await _invokeLifecycleResult('createRasterLayer', {
       'compositionId': compositionId,
       'sourceCompositionId': 0,
       'creationMode': creationMode.value,
+      'labelSlot': labelSlot,
     });
     return _readRequiredResponseId(result, 'createRasterLayer', 'layerId');
   }
@@ -367,12 +369,14 @@ class EngineService extends _$EngineService {
   Future<int> createCompositionLayer({
     required int compositionId,
     required int sourceCompositionId,
+    int labelSlot = 0,
   }) async {
     _requireInitialized();
     final result = await _invokeLifecycleResult('createCompositionLayer', {
       'compositionId': compositionId,
       'sourceCompositionId': sourceCompositionId,
       'creationMode': EngineExposureCreationMode.holdUntilNext.value,
+      'labelSlot': labelSlot,
     });
     return _readRequiredResponseId(result, 'createCompositionLayer', 'layerId');
   }
@@ -381,6 +385,7 @@ class EngineService extends _$EngineService {
     required int compositionId,
     required List<int> layerIds,
     required String name,
+    int labelSlot = 0,
   }) async {
     _requireProjectReady();
     if (compositionId <= 0) {
@@ -401,6 +406,7 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
       'layerIds': layerIds,
       'name': trimmedName,
+      'labelSlot': labelSlot,
     });
     _applyProjectSnapshotFromResult(result);
     return (
@@ -644,6 +650,19 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
       'layerId': layerId,
       'visible': visible,
+    });
+  }
+
+  Future<void> setLayerLabelSlot({
+    required int compositionId,
+    required int layerId,
+    required int labelSlot,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerLabelSlot', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'labelSlot': labelSlot,
     });
   }
 

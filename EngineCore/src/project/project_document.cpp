@@ -745,6 +745,30 @@ bool rename_layer(
   return true;
 }
 
+bool set_layer_label_slot(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t label_slot) {
+  if (layer_id == 0u || label_slot > 16u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  if (layer->label_slot == label_slot) {
+    return true;
+  }
+  layer->label_slot = label_slot;
+  ++composition->structure_revision;
+  return true;
+}
+
 bool set_layer_visible(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -907,9 +931,11 @@ bool move_layer(
 Layer* create_raster_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,
-    ExposureCreationMode creation_mode) {
+    ExposureCreationMode creation_mode,
+    std::uint32_t label_slot) {
   Composition* composition = find_composition_by_id(document, composition_id);
-  if (!composition || composition->width == 0u || composition->height == 0u) {
+  if (!composition || composition->width == 0u || composition->height == 0u ||
+      label_slot > 16u) {
     return nullptr;
   }
 
@@ -917,6 +943,7 @@ Layer* create_raster_layer(
   Layer layer;
   layer.id = layer_id;
   layer.name = "Paint " + std::to_string(layer_id);
+  layer.label_slot = label_slot;
   layer.kind = LayerKind::Raster;
   layer.visible = true;
   layer.opacity = 1.0f;
@@ -977,10 +1004,11 @@ bool composition_reference_would_cycle(
 Layer* create_composition_layer(
     ProjectDocument& document,
     std::uint32_t parent_composition_id,
-    std::uint32_t source_composition_id) {
+    std::uint32_t source_composition_id,
+    std::uint32_t label_slot) {
   Composition* parent = find_composition_by_id(document, parent_composition_id);
   const Composition* source = find_composition_by_id(document, source_composition_id);
-  if (!parent || !source) {
+  if (!parent || !source || label_slot > 16u) {
     return nullptr;
   }
   if (composition_reference_would_cycle(
@@ -994,6 +1022,7 @@ Layer* create_composition_layer(
   Layer layer;
   layer.id = layer_id;
   layer.name = "Composition " + std::to_string(source_composition_id);
+  layer.label_slot = label_slot;
   layer.kind = LayerKind::Composition;
   layer.visible = true;
   layer.opacity = 1.0f;
@@ -1022,8 +1051,10 @@ bool precompose_layers(
     const std::uint32_t* layer_ids,
     std::size_t layer_count,
     const std::string& name,
-    PrecomposeLayersResult* out_result) {
+    PrecomposeLayersResult* out_result,
+    std::uint32_t label_slot) {
   if (!layer_ids || layer_count < 2u || !composition_name_valid(name) ||
+      label_slot > 16u ||
       !out_result) {
     return false;
   }
@@ -1087,6 +1118,7 @@ bool precompose_layers(
   Layer precomp_layer;
   precomp_layer.id = precomp_layer_id;
   precomp_layer.name = precomp.name;
+  precomp_layer.label_slot = label_slot;
   precomp_layer.kind = LayerKind::Composition;
   precomp_layer.visible = true;
   precomp_layer.opacity = 1.0f;

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -94,14 +96,17 @@ class TimelinePanelController extends _$TimelinePanelController {
               ? retainedSelection
               : {activeLayerId})
         : <int>{};
+    final durationFrames =
+        timeline?.durationFrames ??
+        _durationFramesFromLayers(layerList.layers, state.durationFrames);
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: activeLayerId,
       selectedLayerIds: selectedLayerIds,
-      durationFrames: timeline?.durationFrames ?? state.durationFrames,
+      durationFrames: durationFrames,
       activeFrame: _clampFrame(
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
-        timeline?.durationFrames ?? state.durationFrames,
+        durationFrames,
       ),
       activeFrameCommitInFlight: false,
       fpsNumerator: timeline?.fpsNumerator ?? state.fpsNumerator,
@@ -141,7 +146,10 @@ class TimelinePanelController extends _$TimelinePanelController {
     try {
       layerId = await ref
           .read(engineServiceProvider.notifier)
-          .createRasterLayer(compositionId: compositionId);
+          .createRasterLayer(
+            compositionId: compositionId,
+            labelSlot: _defaultLabelSlot('solid'),
+          );
       await ref
           .read(engineServiceProvider.notifier)
           .setActiveLayer(compositionId: compositionId, layerId: layerId);
@@ -208,6 +216,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           .createCompositionLayer(
             compositionId: compositionId,
             sourceCompositionId: sourceCompositionId,
+            labelSlot: _defaultLabelSlot('composition'),
           );
       await ref
           .read(engineServiceProvider.notifier)
@@ -262,6 +271,37 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     await _refreshLayersAndTimelineAfter('rename layer', compositionId);
+  }
+
+  Future<void> setLayerLabelSlot({
+    required EngineLayerSnapshot layer,
+    required int labelSlot,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    final targetLayerIds = state.selectedLayerIds.contains(layer.id)
+        ? state.selectedLayerIds
+        : {layer.id};
+    try {
+      for (final layerId in targetLayerIds) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .setLayerLabelSlot(
+              compositionId: compositionId,
+              layerId: layerId,
+              labelSlot: labelSlot,
+            );
+      }
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Set layer label failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter('set layer label', compositionId);
   }
 
   Future<void> deleteLayer(EngineLayerSnapshot layer) async {
@@ -575,12 +615,14 @@ class TimelinePanelController extends _$TimelinePanelController {
     late final int newCompositionId;
     late final int layerId;
     try {
+      final defaultLabelSlot = _defaultLabelSlot('composition');
       final result = await ref
           .read(engineServiceProvider.notifier)
           .precomposeLayers(
             compositionId: compositionId,
             layerIds: selectedLayerIds,
             name: trimmedName,
+            labelSlot: defaultLabelSlot,
           );
       newCompositionId = result.$1;
       layerId = result.$2;
@@ -1069,6 +1111,13 @@ class TimelinePanelController extends _$TimelinePanelController {
     return compositionId ?? layer.compositionId;
   }
 
+  int _defaultLabelSlot(String key) {
+    return defaultLabelSlotForLayerKind(
+      ref.read(editorPreferencesValueProvider),
+      key,
+    );
+  }
+
   Future<void> _runActiveRasterFrameCommand(
     Future<void> Function(
       EngineService engine,
@@ -1265,6 +1314,19 @@ class TimelinePanelController extends _$TimelinePanelController {
   int _clampFrame(int frameIndex, int durationFrames) {
     final maxFrame = durationFrames <= 0 ? 0 : durationFrames - 1;
     return frameIndex.clamp(0, maxFrame).toInt();
+  }
+
+  int _durationFramesFromLayers(
+    List<EngineLayerSnapshot> layers,
+    int fallback,
+  ) {
+    var durationFrames = fallback <= 0 ? 1 : fallback;
+    for (final layer in layers) {
+      if (layer.endFrameExclusive > durationFrames) {
+        durationFrames = layer.endFrameExclusive;
+      }
+    }
+    return durationFrames;
   }
 
   Future<void> _setOnionSkinSettings({

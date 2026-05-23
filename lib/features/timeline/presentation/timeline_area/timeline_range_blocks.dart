@@ -18,6 +18,7 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
     required this.pixelsPerFrame,
     required this.active,
     required this.bodyInteractive,
+    this.labelColor,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
   final double pixelsPerFrame;
   final bool active;
   final bool bodyInteractive;
+  final Color? labelColor;
 
   @override
   ConsumerState<TimelineLayerRangeBlock> createState() =>
@@ -71,12 +73,14 @@ class TimelineLayerRangeBlockState
                     child: _LayerRangeDecoration(
                       active: widget.active,
                       borderColor: borderColor,
+                      labelColor: widget.labelColor,
                     ),
                   )
                 : IgnorePointer(
                     child: _LayerRangeDecoration(
                       active: widget.active,
                       borderColor: borderColor,
+                      labelColor: widget.labelColor,
                     ),
                   ),
           ),
@@ -253,20 +257,34 @@ class _LayerRangeDecoration extends StatelessWidget {
   const _LayerRangeDecoration({
     required this.active,
     required this.borderColor,
+    this.labelColor,
   });
 
   final bool active;
   final Color borderColor;
+  final Color? labelColor;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final fillColor = labelColor == null
+        ? active
+              ? colors.primary.withValues(alpha: 0.08)
+              : colors.trackItem.withValues(alpha: 0.08)
+        : Color.lerp(
+            labelColor!.withValues(alpha: active ? 0.42 : 0.34),
+            colors.trackItem,
+            0.28,
+          )!;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: active
-            ? colors.primary.withValues(alpha: 0.08)
-            : colors.trackItem.withValues(alpha: 0.08),
-        border: Border.all(color: borderColor, width: 1.2),
+        color: fillColor,
+        border: Border.all(
+          color:
+              labelColor?.withValues(alpha: active ? 0.82 : 0.64) ??
+              borderColor,
+          width: 1.2,
+        ),
         borderRadius: BorderRadius.circular(AppDims.radiusSm),
       ),
     );
@@ -312,6 +330,7 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
     required this.visualStart,
     required this.visualLength,
     required this.onScrubFrame,
+    this.labelColor,
     super.key,
   });
 
@@ -323,6 +342,7 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
   final int visualStart;
   final int visualLength;
   final ValueChanged<int> onScrubFrame;
+  final Color? labelColor;
 
   @override
   ConsumerState<TimelineExposureBlock> createState() =>
@@ -345,8 +365,12 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final blockColor = widget.exposure.isBlank
-        ? colors.timeline.withValues(alpha: 0.55)
-        : Color.lerp(colors.primary, colors.foreground, 0.28)!;
+        ? (widget.labelColor ?? colors.timeline).withValues(alpha: 0.55)
+        : Color.lerp(
+            widget.labelColor ?? colors.primary,
+            colors.foreground,
+            widget.labelColor == null ? 0.28 : 0.18,
+          )!;
     return Positioned(
       left:
           AppDims.timelineFrameStartGutter +
@@ -378,7 +402,9 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
                     border: Border.all(
                       color: widget.exposure.isBlank
                           ? colors.border.withValues(alpha: 0.7)
-                          : colors.primary.withValues(alpha: 0.78),
+                          : (widget.labelColor ?? colors.primary).withValues(
+                              alpha: 0.78,
+                            ),
                     ),
                     borderRadius: BorderRadius.circular(AppDims.radiusSm),
                   ),

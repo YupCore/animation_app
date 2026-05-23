@@ -24,6 +24,7 @@ class EngineLayerSnapshot {
     required this.order,
     required this.kind,
     required this.name,
+    this.labelSlot = 0,
     required this.visible,
     required this.locked,
     required this.fxCount,
@@ -37,6 +38,7 @@ class EngineLayerSnapshot {
   final int order;
   final EngineLayerKind kind;
   final String name;
+  final int labelSlot;
   final bool visible;
   final bool locked;
   final int fxCount;
@@ -56,6 +58,7 @@ class EngineLayerSnapshot {
     final order = map['order'];
     final kind = map['kind'];
     final name = map['name'];
+    final labelSlot = map['labelSlot'] ?? 0;
     final visible = map['visible'];
     final locked = map['locked'];
     final fxCount = map['fxCount'];
@@ -76,6 +79,9 @@ class EngineLayerSnapshot {
     }
     if (name is! String || name.trim().isEmpty) {
       throw const FormatException('layer name missing');
+    }
+    if (labelSlot is! int || labelSlot < 0 || labelSlot > 16) {
+      throw const FormatException('layer labelSlot must be between 0 and 16');
     }
     if (visible is! bool) {
       throw const FormatException('layer visible must be bool');
@@ -104,6 +110,7 @@ class EngineLayerSnapshot {
       order: order,
       kind: EngineLayerKind.fromValue(kind),
       name: name,
+      labelSlot: labelSlot,
       visible: visible,
       locked: locked,
       fxCount: fxCount,
@@ -121,6 +128,7 @@ class EngineLayerSnapshot {
         other.order == order &&
         other.kind == kind &&
         other.name == name &&
+        other.labelSlot == labelSlot &&
         other.visible == visible &&
         other.locked == locked &&
         other.fxCount == fxCount &&
@@ -136,6 +144,7 @@ class EngineLayerSnapshot {
     order,
     kind,
     name,
+    labelSlot,
     visible,
     locked,
     fxCount,

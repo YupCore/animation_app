@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -8,6 +10,7 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +23,7 @@ const double _timelineLayerNameInputMinWidth = 72;
 const double _timelineLayerNameInputHeight = AppDims.timelineTrackRowHeight - 2;
 const double _timelineColumnMaxWidth = 220;
 const double _timelineVisibilityColumnMinWidth = 22;
+const double _timelineLabelColumnMinWidth = 22;
 const double _timelineOrderColumnMinWidth = 24;
 const double _timelineNameColumnMinWidth = 72;
 const double _timelineFxColumnMinWidth = 24;
@@ -42,6 +46,7 @@ class _TimelineLayerColumnWidths {
     required this.visibility,
     required this.sound,
     required this.lock,
+    required this.label,
     required this.order,
     required this.name,
     required this.fx,
@@ -54,6 +59,7 @@ class _TimelineLayerColumnWidths {
   final double visibility;
   final double sound;
   final double lock;
+  final double label;
   final double order;
   final double name;
   final double fx;
@@ -66,6 +72,7 @@ class _TimelineLayerColumnWidths {
       visibility +
       sound +
       lock +
+      label +
       order +
       name +
       fx +
@@ -297,6 +304,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
   double _visibilityWidth = 24;
   final double _soundWidth = 24;
   final double _lockWidth = 20;
+  double _labelWidth = 24;
   double _orderWidth = 28;
   double _nameWidth = 92;
   double _fxWidth = 24;
@@ -336,6 +344,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
           visibility: _visibilityWidth,
           sound: _soundWidth,
           lock: _lockWidth,
+          label: _labelWidth,
           order: _orderWidth,
           name: _nameWidth,
           fx: _fxWidth,
@@ -361,6 +370,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
           visibility: baseWidths.visibility,
           sound: baseWidths.sound,
           lock: baseWidths.lock,
+          label: baseWidths.label,
           order: baseWidths.order,
           name: baseWidths.name,
           fx: baseWidths.fx,
@@ -387,6 +397,14 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                       setState(() {
                         _visibilityWidth = (_visibilityWidth + delta).clamp(
                           _timelineVisibilityColumnMinWidth,
+                          _timelineColumnMaxWidth,
+                        );
+                      });
+                    },
+                    onResizeLabel: (delta) {
+                      setState(() {
+                        _labelWidth = (_labelWidth + delta).clamp(
+                          _timelineLabelColumnMinWidth,
                           _timelineColumnMaxWidth,
                         );
                       });
@@ -607,6 +625,7 @@ class _TimelineLayerHeaderRow extends StatelessWidget {
   const _TimelineLayerHeaderRow({
     required this.widths,
     required this.onResizeVisibility,
+    required this.onResizeLabel,
     required this.onResizeOrder,
     required this.onResizeName,
     required this.onResizeFx,
@@ -616,6 +635,7 @@ class _TimelineLayerHeaderRow extends StatelessWidget {
 
   final _TimelineLayerColumnWidths widths;
   final ValueChanged<double> onResizeVisibility;
+  final ValueChanged<double> onResizeLabel;
   final ValueChanged<double> onResizeOrder;
   final ValueChanged<double> onResizeName;
   final ValueChanged<double> onResizeFx;
@@ -648,6 +668,17 @@ class _TimelineLayerHeaderRow extends StatelessWidget {
             key: const ValueKey('timeline-layer-header-cell-lock'),
             width: widths.lock,
             child: Center(child: SvgPicture.asset(CustomIcon.lock, width: 11)),
+          ),
+          _resizableCell(
+            key: const ValueKey('timeline-layer-header-cell-label'),
+            width: widths.label,
+            handleKey: const ValueKey('timeline-layer-resize-label'),
+            onResize: onResizeLabel,
+            child: Icon(
+              LucideIcons.tag,
+              size: 13,
+              color: colors.mutedForeground,
+            ),
           ),
           _resizableCell(
             key: const ValueKey('timeline-layer-header-cell-order'),
@@ -841,6 +872,237 @@ MenuButton _newLayerMenuButton(WidgetRef ref, {required bool enabled}) {
   );
 }
 
+MenuButton _labelMenuButton(
+  WidgetRef ref,
+  EngineLayerSnapshot layer,
+  EditorPreferences preferences,
+) {
+  return MenuButton(
+    subMenu: [
+      _labelMenuItem(
+        ref,
+        layer,
+        EditorPreferences.noneLabelName,
+        EditorPreferences.noneLabelSlot,
+      ),
+      const MenuDivider(),
+      for (final entry in preferences.labelPalette)
+        _labelMenuItem(ref, layer, entry.name, entry.slot),
+    ],
+    child: const Text('Label'),
+  );
+}
+
+MenuButton _labelMenuItem(
+  WidgetRef ref,
+  EngineLayerSnapshot layer,
+  String labelName,
+  int labelSlot,
+) {
+  return MenuButton(
+    onPressed: (context) {
+      unawaited(
+        ref
+            .read(timelinePanelControllerProvider.notifier)
+            .setLayerLabelSlot(layer: layer, labelSlot: labelSlot),
+      );
+    },
+    child: Text(labelName),
+  );
+}
+
+class _TimelineLayerLabelButton extends ConsumerWidget {
+  const _TimelineLayerLabelButton({
+    required this.layer,
+    required this.resolvedLabel,
+  });
+
+  final EngineLayerSnapshot layer;
+  final ResolvedEditorLabel resolvedLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final swatchColor = resolvedLabel.hasLabel
+        ? _colorFromArgb(resolvedLabel.colorArgb)
+        : colors.muted.withValues(alpha: 0.36);
+    return GestureDetector(
+      key: ValueKey('timeline-layer-label-button-${layer.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openLabelPicker(context),
+      child: Center(
+        child: AppTooltip(
+          message: resolvedLabel.hasLabel
+              ? resolvedLabel.missing
+                    ? '${resolvedLabel.name} (missing)'
+                    : resolvedLabel.name
+              : EditorPreferences.noneLabelName,
+          child: Container(
+            width: 13,
+            height: 13,
+            decoration: BoxDecoration(
+              color: swatchColor,
+              border: Border.all(
+                color: resolvedLabel.missing
+                    ? colors.destructive
+                    : colors.border.withValues(alpha: 0.85),
+              ),
+              borderRadius: BorderRadius.circular(2),
+            ),
+            child: resolvedLabel.hasLabel
+                ? const SizedBox.shrink()
+                : Center(
+                    child: SizedBox(
+                      width: 5,
+                      height: 5,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.mutedForeground.withValues(alpha: 0.5),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openLabelPicker(BuildContext context) {
+    unawaited(
+      showPopover<void>(
+        context: context,
+        alignment: Alignment.topLeft,
+        anchorAlignment: Alignment.topRight,
+        widthConstraint: PopoverConstraint.intrinsic,
+        heightConstraint: PopoverConstraint.flexible,
+        modal: false,
+        regionGroupId: 'timeline-layer-label-picker',
+        builder: (_) => _TimelineLabelPicker(layer: layer),
+      ).future,
+    );
+  }
+}
+
+class _TimelineLabelPicker extends ConsumerWidget {
+  const _TimelineLabelPicker({required this.layer});
+
+  final EngineLayerSnapshot layer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final preferences = ref.watch(editorPreferencesValueProvider);
+    return Container(
+      key: ValueKey('timeline-layer-label-picker-${layer.id}'),
+      width: 190,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colors.popover,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        boxShadow: [
+          BoxShadow(
+            color: colors.background.withValues(alpha: 0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          _TimelineLabelPickerRow(
+            name: EditorPreferences.noneLabelName,
+            color: colors.muted.withValues(alpha: 0.36),
+            selected: layer.labelSlot == EditorPreferences.noneLabelSlot,
+            missing: false,
+            onTap: () => _apply(ref, context, EditorPreferences.noneLabelSlot),
+          ),
+          for (final entry in preferences.labelPalette)
+            _TimelineLabelPickerRow(
+              name: entry.name,
+              color: _colorFromArgb(entry.colorArgb),
+              selected: layer.labelSlot == entry.slot,
+              missing: false,
+              onTap: () => _apply(ref, context, entry.slot),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _apply(WidgetRef ref, BuildContext context, int labelSlot) {
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setLayerLabelSlot(layer: layer, labelSlot: labelSlot),
+    );
+    unawaited(closeOverlay(context));
+  }
+}
+
+class _TimelineLabelPickerRow extends StatelessWidget {
+  const _TimelineLabelPickerRow({
+    required this.name,
+    required this.color,
+    required this.selected,
+    required this.missing,
+    required this.onTap,
+  });
+
+  final String name;
+  final Color color;
+  final bool selected;
+  final bool missing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.primary.withValues(alpha: 0.14)
+              : colors.popover,
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        ),
+        child: Row(
+          spacing: 7,
+          children: [
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: color,
+                border: Border.all(
+                  color: missing ? colors.destructive : colors.border,
+                ),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                name,
+                overflow: TextOverflow.ellipsis,
+              ).xSmall.singleLine.ellipsis.foreground,
+            ),
+            if (selected) Icon(LucideIcons.check, size: 13),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TimelineCompositionDropTarget extends ConsumerStatefulWidget {
   const _TimelineCompositionDropTarget({required this.child});
 
@@ -983,6 +1245,11 @@ class _TimelineLayerTableRowState
         (state) => (state.inlineRenameLayerId, state.inlineRenameRequestId),
       ),
     );
+    final preferences = ref.watch(editorPreferencesValueProvider);
+    final resolvedLabel = resolveEditorLabel(
+      preferences,
+      widget.layer.labelSlot,
+    );
     if (inlineRenameRequest.$1 == widget.layer.id &&
         inlineRenameRequest.$2 > 0 &&
         inlineRenameRequest.$2 != _lastInlineRenameRequestId) {
@@ -1000,13 +1267,26 @@ class _TimelineLayerTableRowState
             );
       });
     }
-    final rowColor = active
+    final baseRowColor = active
         ? Color.lerp(colors.trackItem, colors.primary, 0.28)!
         : selected
         ? Color.lerp(colors.trackItem, colors.primary, 0.16)!
         : _hovered
         ? Color.lerp(colors.trackItem, colors.foreground, 0.06)!
         : colors.trackItem;
+    final rowColor = resolvedLabel.hasLabel
+        ? Color.lerp(
+            baseRowColor,
+            _colorFromArgb(resolvedLabel.colorArgb),
+            active
+                ? 0.34
+                : selected
+                ? 0.26
+                : _hovered
+                ? 0.2
+                : 0.16,
+          )!
+        : baseRowColor;
     final timelineController = ref.read(
       timelinePanelControllerProvider.notifier,
     );
@@ -1033,7 +1313,7 @@ class _TimelineLayerTableRowState
           feedback: _buildDragFeedback(colors),
           childWhenDragging: Opacity(
             opacity: 0.35,
-            child: _buildRow(colors, rowColor),
+            child: _buildRow(colors, rowColor, resolvedLabel),
           ),
           child: GestureDetector(
             key: ValueKey('timeline-layer-row-${widget.layer.id}'),
@@ -1051,7 +1331,7 @@ class _TimelineLayerTableRowState
               }
               unawaited(timelineController.selectLayer(widget.layer));
             },
-            child: _buildRow(colors, rowColor),
+            child: _buildRow(colors, rowColor, resolvedLabel),
           ),
         ),
       ),
@@ -1060,6 +1340,7 @@ class _TimelineLayerTableRowState
     return ContextMenu(
       items: [
         _newLayerMenuButton(ref, enabled: true),
+        _labelMenuButton(ref, widget.layer, preferences),
         MenuButton(
           onPressed: (context) => _startInlineRename(),
           child: const Text('Rename'),
@@ -1092,7 +1373,11 @@ class _TimelineLayerTableRowState
     );
   }
 
-  Widget _buildRow(ColorScheme colors, Color rowColor) {
+  Widget _buildRow(
+    ColorScheme colors,
+    Color rowColor,
+    ResolvedEditorLabel resolvedLabel,
+  ) {
     final widths = widget.widths;
     return Container(
       width: widget.tableWidth,
@@ -1136,6 +1421,14 @@ class _TimelineLayerTableRowState
             child: _TimelineIconButton(
               width: widths.lock,
               child: SvgPicture.asset(CustomIcon.lock, width: 13),
+            ),
+          ),
+          SizedBox(
+            key: ValueKey('timeline-layer-cell-label-${widget.layer.id}'),
+            width: widths.label,
+            child: _TimelineLayerLabelButton(
+              layer: widget.layer,
+              resolvedLabel: resolvedLabel,
             ),
           ),
           SizedBox(
@@ -1832,6 +2125,10 @@ List<_VisibleTimelineLayer> _visibleLayerRows({
 
 int _nativeInsertionIndexForVisualDrop(int visualIndex, int layerCount) {
   return (layerCount - visualIndex).clamp(0, layerCount);
+}
+
+Color _colorFromArgb(int argb) {
+  return Color(argb);
 }
 
 String _layerKindLabel(EngineLayerKind kind) {
