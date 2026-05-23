@@ -529,6 +529,91 @@ TEST(EngineProjectDocumentTest, DuplicateDrawingUsesCreationModeLength) {
   EXPECT_EQ(raster.exposures[3].drawing_id, 9u);
 }
 
+TEST(EngineProjectDocumentTest, DuplicateDrawingUsesHoldUntilNext) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 12u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 6, 7u});
+  raster.exposures.push_back({8, 2, 9u});
+
+  AnimationAPP::DrawingId source_id = AnimationAPP::kInvalidDrawingId;
+  AnimationAPP::DrawingId duplicate_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::duplicate_drawing_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{2},
+      &source_id,
+      &duplicate_id));
+
+  EXPECT_EQ(source_id, 7u);
+  ASSERT_EQ(raster.exposures.size(), 3u);
+  EXPECT_EQ(raster.exposures[0].start, 0);
+  EXPECT_EQ(raster.exposures[0].length, 2);
+  EXPECT_EQ(raster.exposures[0].drawing_id, 7u);
+  EXPECT_EQ(raster.exposures[1].start, 2);
+  EXPECT_EQ(raster.exposures[1].length, 6);
+  EXPECT_EQ(raster.exposures[1].drawing_id, duplicate_id);
+  EXPECT_EQ(raster.exposures[2].start, 8);
+  EXPECT_EQ(raster.exposures[2].length, 2);
+  EXPECT_EQ(raster.exposures[2].drawing_id, 9u);
+}
+
+TEST(EngineProjectDocumentTest, DuplicateDrawingUsesShiftReplace) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 16u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::ShiftReplace);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 6, 7u});
+  raster.exposures.push_back({8, 2, 9u});
+
+  AnimationAPP::DrawingId source_id = AnimationAPP::kInvalidDrawingId;
+  AnimationAPP::DrawingId duplicate_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::duplicate_drawing_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{2},
+      &source_id,
+      &duplicate_id));
+
+  EXPECT_EQ(source_id, 7u);
+  ASSERT_EQ(raster.exposures.size(), 4u);
+  EXPECT_EQ(raster.exposures[0].start, 0);
+  EXPECT_EQ(raster.exposures[0].length, 2);
+  EXPECT_EQ(raster.exposures[0].drawing_id, 7u);
+  EXPECT_EQ(raster.exposures[1].start, 2);
+  EXPECT_EQ(raster.exposures[1].length, 4);
+  EXPECT_EQ(raster.exposures[1].drawing_id, duplicate_id);
+  EXPECT_EQ(raster.exposures[2].start, 6);
+  EXPECT_EQ(raster.exposures[2].length, 4);
+  EXPECT_EQ(raster.exposures[2].drawing_id, 7u);
+  EXPECT_EQ(raster.exposures[3].start, 12);
+  EXPECT_EQ(raster.exposures[3].length, 2);
+  EXPECT_EQ(raster.exposures[3].drawing_id, 9u);
+}
+
 TEST(EngineProjectDocumentTest, HoldAtCelStartKeepsPreviousCelBeforeNextCel) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
