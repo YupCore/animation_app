@@ -737,6 +737,117 @@ void main() {
     expect(calls.single.endFrameExclusive, 18);
   });
 
+  testWidgets('narrow exposure start and end handles resize independently', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetExposureFrameRangeCall>[];
+    final layer = _layer(id: 21, name: 'Paint Layer');
+    final exposure = _exposure(layerId: 21, start: 14, length: 1, drawingId: 7);
+    final container = await _pumpTimelineWithExposures(
+      tester,
+      layer: layer,
+      exposures: [exposure],
+      exposureFrameRangeCalls: calls,
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-exposure-start-21-14')),
+      const Offset(-12, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls.single.originalStartFrame, 14);
+    expect(calls.single.startFrame, 13);
+    expect(calls.single.endFrameExclusive, 15);
+
+    calls.clear();
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [layer],
+          ),
+          timeline: _timelineWithExposures(layerId: 21, exposures: [exposure]),
+        );
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-exposure-end-21-14')),
+      const Offset(12, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls.single.originalStartFrame, 14);
+    expect(calls.single.startFrame, 14);
+    expect(calls.single.endFrameExclusive, 16);
+  });
+
+  testWidgets('layer handle wins when it overlaps cel boundary', (
+    WidgetTester tester,
+  ) async {
+    final layerCalls = <EngineSetLayerFrameRangeCall>[];
+    final exposureCalls = <EngineSetExposureFrameRangeCall>[];
+    final layer = _layer(
+      id: 21,
+      name: 'Paint Layer',
+      startFrame: 10,
+      endFrameExclusive: 30,
+    );
+    await _pumpTimelineWithExposures(
+      tester,
+      layer: layer,
+      exposures: [_exposure(layerId: 21, start: 10, length: 2, drawingId: 7)],
+      layerFrameRangeCalls: layerCalls,
+      exposureFrameRangeCalls: exposureCalls,
+    );
+
+    final exposureBlock = find.byKey(const ValueKey('timeline-exposure-21-10'));
+    await tester.dragFrom(
+      tester.getTopLeft(exposureBlock) + const Offset(1, 8),
+      const Offset(-12, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(exposureCalls, isEmpty);
+    expect(layerCalls.single.layerId, 21);
+    expect(layerCalls.single.startFrame, 9);
+    expect(layerCalls.single.endFrameExclusive, 30);
+  });
+
+  testWidgets('cel handle works away from layer boundary', (
+    WidgetTester tester,
+  ) async {
+    final layerCalls = <EngineSetLayerFrameRangeCall>[];
+    final exposureCalls = <EngineSetExposureFrameRangeCall>[];
+    final layer = _layer(
+      id: 21,
+      name: 'Paint Layer',
+      startFrame: 10,
+      endFrameExclusive: 30,
+    );
+    await _pumpTimelineWithExposures(
+      tester,
+      layer: layer,
+      exposures: [_exposure(layerId: 21, start: 14, length: 2, drawingId: 7)],
+      layerFrameRangeCalls: layerCalls,
+      exposureFrameRangeCalls: exposureCalls,
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-exposure-start-21-14')),
+      const Offset(-12, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(layerCalls, isEmpty);
+    expect(exposureCalls.single.layerId, 21);
+    expect(exposureCalls.single.originalStartFrame, 14);
+    expect(exposureCalls.single.startFrame, 13);
+    expect(exposureCalls.single.endFrameExclusive, 16);
+  });
+
   testWidgets('timeline command strip sends selected raster command', (
     WidgetTester tester,
   ) async {
@@ -2345,5 +2456,83 @@ EngineLayerSnapshot _layer({
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
     labelSlot: labelSlot,
+  );
+}
+
+Future<ProviderContainer> _pumpTimelineWithExposures(
+  WidgetTester tester, {
+  required EngineLayerSnapshot layer,
+  required List<EngineExposureSpanSnapshot> exposures,
+  List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
+  List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls,
+}) async {
+  final container = ProviderContainer.test(
+    overrides: [
+      readyEngineServiceOverride(
+        initialized: true,
+        timelineLayers: [layer],
+        layerFrameRangeCalls: layerFrameRangeCalls,
+        exposureFrameRangeCalls: exposureFrameRangeCalls,
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  await pumpAnimationApp(tester, container: container);
+  container
+      .read(timelinePanelControllerProvider.notifier)
+      .applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: layer.id,
+          layers: [layer],
+        ),
+        timeline: _timelineWithExposures(
+          layerId: layer.id,
+          exposures: exposures,
+        ),
+      );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+EngineExposureSpanSnapshot _exposure({
+  required int layerId,
+  required int start,
+  required int length,
+  required int drawingId,
+  bool isBlank = false,
+}) {
+  return EngineExposureSpanSnapshot(
+    compositionId: 1,
+    layerId: layerId,
+    start: start,
+    length: length,
+    drawingId: isBlank ? 0 : drawingId,
+    isBlank: isBlank,
+  );
+}
+
+EngineCompositionTimelineSnapshot _timelineWithExposures({
+  required int layerId,
+  required List<EngineExposureSpanSnapshot> exposures,
+}) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: 1,
+    activeLayerId: layerId,
+    activeFrame: 0,
+    durationFrames: 60,
+    fpsNumerator: 24,
+    fpsDenominator: 1,
+    rasterLayers: [
+      EngineRasterLayerTimelineSnapshot(
+        compositionId: 1,
+        layerId: layerId,
+        creationMode: EngineExposureCreationMode.holdUntilNext,
+        fixedExposureLength: 2,
+        preBehavior: EnginePrePostBehavior.none,
+        postBehavior: EnginePrePostBehavior.none,
+        exposures: exposures,
+      ),
+    ],
   );
 }

@@ -593,7 +593,7 @@ TEST(EngineProjectDocumentTest, SetRasterExposureFrameRangeResizesSpan) {
       composition->raster_layers[layer->raster_layer_index];
   raster.exposures.clear();
   raster.exposures.push_back({0, 4, 7u});
-  raster.exposures.push_back({4, 4, 9u});
+  raster.exposures.push_back({8, 2, 9u});
 
   AnimationAPP::FrameRange frame_range;
   frame_range.start_frame = 0;
@@ -610,8 +610,96 @@ TEST(EngineProjectDocumentTest, SetRasterExposureFrameRangeResizesSpan) {
   EXPECT_EQ(raster.exposures[0].start, 0);
   EXPECT_EQ(raster.exposures[0].length, 6);
   EXPECT_EQ(raster.exposures[0].drawing_id, 7u);
-  EXPECT_EQ(raster.exposures[1].start, 6);
+  EXPECT_EQ(raster.exposures[1].start, 8);
   EXPECT_EQ(raster.exposures[1].length, 2);
+  EXPECT_EQ(raster.exposures[1].drawing_id, 9u);
+}
+
+TEST(EngineProjectDocumentTest, SetLayerFrameRangeRejectsHidingRasterExposures) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 30u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({4, 3, 7u});
+  raster.exposures.push_back({12, 2, AnimationAPP::kInvalidDrawingId});
+
+  AnimationAPP::FrameRange frame_range;
+  frame_range.start_frame = 5;
+  frame_range.end_frame_exclusive = 14;
+  EXPECT_FALSE(AnimationAPP::set_layer_frame_range(
+      document,
+      composition->id,
+      layer->id,
+      frame_range));
+
+  frame_range.start_frame = 4;
+  frame_range.end_frame_exclusive = 13;
+  EXPECT_FALSE(AnimationAPP::set_layer_frame_range(
+      document,
+      composition->id,
+      layer->id,
+      frame_range));
+
+  frame_range.start_frame = 4;
+  frame_range.end_frame_exclusive = 14;
+  EXPECT_TRUE(AnimationAPP::set_layer_frame_range(
+      document,
+      composition->id,
+      layer->id,
+      frame_range));
+}
+
+TEST(EngineProjectDocumentTest, SetRasterExposureFrameRangeRejectsNeighborOverlap) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->duration_frames = 30u;
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  AnimationAPP::RasterLayer& raster =
+      composition->raster_layers[layer->raster_layer_index];
+  raster.exposures.clear();
+  raster.exposures.push_back({0, 4, 7u});
+  raster.exposures.push_back({8, 4, 9u});
+  raster.exposures.push_back({16, 4, 11u});
+
+  AnimationAPP::FrameRange frame_range;
+  frame_range.start_frame = 3;
+  frame_range.end_frame_exclusive = 16;
+  EXPECT_FALSE(AnimationAPP::set_raster_exposure_frame_range(
+      document,
+      composition->id,
+      layer->id,
+      8,
+      frame_range));
+
+  frame_range.start_frame = 4;
+  frame_range.end_frame_exclusive = 16;
+  EXPECT_TRUE(AnimationAPP::set_raster_exposure_frame_range(
+      document,
+      composition->id,
+      layer->id,
+      8,
+      frame_range));
+  ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
+  ASSERT_EQ(raster.exposures.size(), 3u);
+  EXPECT_EQ(raster.exposures[1].start, 4);
+  EXPECT_EQ(raster.exposures[1].length, 12);
   EXPECT_EQ(raster.exposures[1].drawing_id, 9u);
 }
 

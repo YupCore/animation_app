@@ -337,6 +337,28 @@ EngineResponse post_test_command(
         encoded.size());
 }
 
+EngineStatus post_raw_status_command(
+    void* handle,
+    EngineCommandType type,
+    const std::vector<std::uint8_t>& payload) {
+    const EngineResponse response = engine_post_command(
+        handle,
+        type,
+        payload.empty() ? nullptr : payload.data(),
+        payload.size());
+    return static_cast<EngineStatus>(response.statusCode);
+}
+
+template <typename TPayload>
+std::vector<std::uint8_t> encode_test_payload(const TPayload& payload) {
+    std::vector<std::uint8_t> encoded;
+    std::string encode_error;
+    if (!encode_payload(payload, &encoded, &encode_error)) {
+        ADD_FAILURE() << encode_error;
+    }
+    return encoded;
+}
+
 template <typename TPayload>
 EngineStatus post_test_status_command(
     void* handle,
@@ -1175,6 +1197,97 @@ TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
     EXPECT_EQ(
         composition->onion_skin.sampling,
         AnimationAPP::OnionSkinSampling::ByTimelineFrame);
+}
+
+TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandRejectsMalformedBridgePayloads) {
+    create_engine();
+
+    const ExposureFrameRangeCommandPayloadV1ForTest valid_payload{
+        1u,
+        1u,
+        1u,
+        0,
+        0,
+        1};
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            {}),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    std::vector<std::uint8_t> truncated = encode_test_payload(valid_payload);
+    ASSERT_GT(truncated.size(), 1u);
+    truncated.pop_back();
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            truncated),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    std::vector<std::uint8_t> trailing = encode_test_payload(valid_payload);
+    trailing.push_back(0u);
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            trailing),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    ExposureFrameRangeCommandPayloadV1ForTest payload = valid_payload;
+    payload.version = 2u;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_UNSUPPORTED);
+
+    payload = valid_payload;
+    payload.composition_id = 0u;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.layer_id = 0u;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.original_start_frame = -1;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.start_frame = -1;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.end_frame_exclusive = payload.start_frame;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandUpdatesTimeline) {
@@ -2034,6 +2147,87 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
     EXPECT_EQ(list.layer_count, 0u);
 }
 
+TEST_F(EngineCommandFixture, LayerFrameRangeCommandRejectsMalformedBridgePayloads) {
+    create_engine();
+
+    const LayerFrameRangeCommandPayloadV1ForTest valid_payload{
+        1u,
+        1u,
+        1u,
+        0,
+        1};
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            {}),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    std::vector<std::uint8_t> truncated = encode_test_payload(valid_payload);
+    ASSERT_GT(truncated.size(), 1u);
+    truncated.pop_back();
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            truncated),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    std::vector<std::uint8_t> trailing = encode_test_payload(valid_payload);
+    trailing.push_back(0u);
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            trailing),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    LayerFrameRangeCommandPayloadV1ForTest payload = valid_payload;
+    payload.version = 2u;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_UNSUPPORTED);
+
+    payload = valid_payload;
+    payload.composition_id = 0u;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.layer_id = 0u;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.start_frame = -1;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    payload = valid_payload;
+    payload.end_frame_exclusive = payload.start_frame;
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            payload),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
 TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
     create_engine();
 
@@ -2041,8 +2235,10 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
         engine_composition_settings_params_defaults_v1();
     create_params.width = 32u;
     create_params.height = 32u;
-    create_params.duration_frames = 24u;
+    create_params.duration_frames = 10u;
     ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 4), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
     EngineLayerCreateParams layer_params =

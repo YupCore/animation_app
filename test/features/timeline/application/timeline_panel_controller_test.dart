@@ -461,6 +461,88 @@ void main() {
     },
   );
 
+  test('setLayerFrameRange clamps raster layer to exposure bounds', () async {
+    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+      timeline: _timelineWithExposures(
+        layerId: 12,
+        exposures: [
+          _exposure(layerId: 12, start: 8, length: 4, drawingId: 7),
+          _exposure(
+            layerId: 12,
+            start: 20,
+            length: 3,
+            drawingId: -1,
+            isBlank: true,
+          ),
+        ],
+      ),
+    );
+    fakeEngine.rasterTimelineOverrides[12] = _timelineWithExposures(
+      layerId: 12,
+      exposures: [
+        _exposure(layerId: 12, start: 8, length: 4, drawingId: 7),
+        _exposure(
+          layerId: 12,
+          start: 20,
+          length: 3,
+          drawingId: -1,
+          isBlank: true,
+        ),
+      ],
+    ).rasterLayers.single;
+
+    await controller.setLayerFrameRange(
+      layer,
+      startFrame: 10,
+      endFrameExclusive: 21,
+    );
+
+    expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 8, 23)]);
+  });
+
+  test('setRasterExposureFrameRange clamps to neighboring exposures', () async {
+    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
+    final exposures = [
+      _exposure(layerId: 12, start: 0, length: 4, drawingId: 7),
+      _exposure(layerId: 12, start: 8, length: 4, drawingId: 9),
+      _exposure(layerId: 12, start: 16, length: 4, drawingId: 11),
+    ];
+    final timeline = _timelineWithExposures(layerId: 12, exposures: exposures);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+      timeline: timeline,
+    );
+
+    await controller.setRasterExposureFrameRange(
+      exposure: exposures[1],
+      startFrame: 2,
+      endFrameExclusive: 18,
+    );
+
+    expect(fakeEngine.exposureFrameRangeCalls, [const (1, 12, 8, 4, 16)]);
+  });
+
   test('active frame command reports native failure without refresh', () async {
     final layer = _layer(id: 12);
     final fakeEngine = _TimelineEngineService(
@@ -1202,6 +1284,50 @@ EngineLayerSnapshot _layer({
   );
 }
 
+EngineExposureSpanSnapshot _exposure({
+  int compositionId = 1,
+  required int layerId,
+  required int start,
+  required int length,
+  required int drawingId,
+  bool isBlank = false,
+}) {
+  return EngineExposureSpanSnapshot(
+    compositionId: compositionId,
+    layerId: layerId,
+    start: start,
+    length: length,
+    drawingId: isBlank ? 0 : drawingId,
+    isBlank: isBlank,
+  );
+}
+
+EngineCompositionTimelineSnapshot _timelineWithExposures({
+  int compositionId = 1,
+  required int layerId,
+  required List<EngineExposureSpanSnapshot> exposures,
+}) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: compositionId,
+    activeLayerId: layerId,
+    activeFrame: 0,
+    durationFrames: 60,
+    fpsNumerator: 24,
+    fpsDenominator: 1,
+    rasterLayers: [
+      EngineRasterLayerTimelineSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        creationMode: EngineExposureCreationMode.holdUntilNext,
+        fixedExposureLength: 2,
+        preBehavior: EnginePrePostBehavior.none,
+        postBehavior: EnginePrePostBehavior.none,
+        exposures: exposures,
+      ),
+    ],
+  );
+}
+
 EngineLayerSnapshot _copyLayer(
   EngineLayerSnapshot layer, {
   bool? visible,
@@ -1261,6 +1387,18 @@ class _TimelineEngineService extends EngineService {
     (int compositionId, int layerId, int startFrame, int endFrameExclusive)
   >
   layerFrameRangeCalls = [];
+  final List<
+    (
+      int compositionId,
+      int layerId,
+      int originalStartFrame,
+      int startFrame,
+      int endFrameExclusive,
+    )
+  >
+  exposureFrameRangeCalls = [];
+  final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
+      {};
   final List<int> createRasterLayerCalls = [];
   final List<(int compositionId, int sourceCompositionId)>
   createCompositionLayerCalls = [];
@@ -1337,24 +1475,25 @@ class _TimelineEngineService extends EngineService {
         for (final layer in layers)
           if (layer.compositionId == compositionId &&
               layer.kind == EngineLayerKind.raster)
-            EngineRasterLayerTimelineSnapshot(
-              compositionId: compositionId,
-              layerId: layer.id,
-              creationMode: EngineExposureCreationMode.holdUntilNext,
-              fixedExposureLength: 2,
-              preBehavior: EnginePrePostBehavior.none,
-              postBehavior: EnginePrePostBehavior.none,
-              exposures: [
-                EngineExposureSpanSnapshot(
+            rasterTimelineOverrides[layer.id] ??
+                EngineRasterLayerTimelineSnapshot(
                   compositionId: compositionId,
                   layerId: layer.id,
-                  start: 0,
-                  length: 24,
-                  drawingId: layer.id,
-                  isBlank: false,
+                  creationMode: EngineExposureCreationMode.holdUntilNext,
+                  fixedExposureLength: 2,
+                  preBehavior: EnginePrePostBehavior.none,
+                  postBehavior: EnginePrePostBehavior.none,
+                  exposures: [
+                    EngineExposureSpanSnapshot(
+                      compositionId: compositionId,
+                      layerId: layer.id,
+                      start: 0,
+                      length: 24,
+                      drawingId: layer.id,
+                      isBlank: false,
+                    ),
+                  ],
                 ),
-              ],
-            ),
       ],
     );
   }
@@ -1522,6 +1661,23 @@ class _TimelineEngineService extends EngineService {
         else
           layer,
     ];
+  }
+
+  @override
+  Future<void> setRasterExposureFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    exposureFrameRangeCalls.add((
+      compositionId,
+      layerId,
+      originalStartFrame,
+      startFrame,
+      endFrameExclusive,
+    ));
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -140,10 +141,24 @@ class TimelineTrackRow extends ConsumerWidget {
     final celLabels = rasterTimeline == null
         ? const <int, String>{}
         : _celLabelsFor(rasterTimeline.exposures);
+    final exposureBounds = rasterTimeline == null
+        ? null
+        : timelineExposureContentBounds(rasterTimeline.exposures);
     final layerStart = layer.startFrame.clamp(0, durationFrames - 1).toInt();
     final layerEnd = layer.endFrameExclusive
         .clamp(layerStart + 1, durationFrames)
         .toInt();
+    TimelineFrameRange resizeBoundsForExposure(
+      EngineExposureSpanSnapshot exposure,
+    ) {
+      return timelineExposureResizeBounds(
+        exposure: exposure,
+        exposures: rasterTimeline?.exposures ?? const [],
+        layerStart: layerStart,
+        layerEnd: layerEnd,
+      );
+    }
+
     return Listener(
       onPointerDown: (event) {
         if (!_isSecondaryPointerDown(event)) {
@@ -202,6 +217,7 @@ class TimelineTrackRow extends ConsumerWidget {
                   pixelsPerFrame: pixelsPerFrame,
                   active: active,
                   bodyInteractive: false,
+                  showHandles: false,
                   labelColor: labelColor,
                 ),
               if (rasterTimeline != null) ...[
@@ -229,8 +245,28 @@ class TimelineTrackRow extends ConsumerWidget {
                       ),
                       onScrubFrame: (frame) =>
                           _setActiveFrame(ref, frame, durationFrames),
+                      minStartFrame: resizeBoundsForExposure(
+                        exposure,
+                      ).startFrame,
+                      maxEndFrame: resizeBoundsForExposure(
+                        exposure,
+                      ).endFrameExclusive,
                       labelColor: labelColor,
                     ),
+                TimelineLayerRangeBlock(
+                  key: ValueKey('timeline-layer-range-handles-${layer.id}'),
+                  layer: layer,
+                  layerStart: layerStart,
+                  layerEnd: layerEnd,
+                  durationFrames: durationFrames,
+                  pixelsPerFrame: pixelsPerFrame,
+                  active: active,
+                  bodyInteractive: false,
+                  maxStartFrame: exposureBounds?.startFrame,
+                  minEndFrame: exposureBounds?.endFrameExclusive,
+                  showBody: false,
+                  labelColor: labelColor,
+                ),
               ] else
                 Positioned(
                   left:

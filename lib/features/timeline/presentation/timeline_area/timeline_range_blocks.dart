@@ -18,6 +18,10 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
     required this.pixelsPerFrame,
     required this.active,
     required this.bodyInteractive,
+    this.maxStartFrame,
+    this.minEndFrame,
+    this.showBody = true,
+    this.showHandles = true,
     this.labelColor,
     super.key,
   });
@@ -29,6 +33,10 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
   final double pixelsPerFrame;
   final bool active;
   final bool bodyInteractive;
+  final int? maxStartFrame;
+  final int? minEndFrame;
+  final bool showBody;
+  final bool showHandles;
   final Color? labelColor;
 
   @override
@@ -38,7 +46,9 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
 
 class TimelineLayerRangeBlockState
     extends ConsumerState<TimelineLayerRangeBlock> {
-  bool _hovered = false;
+  bool _startHandleHovered = false;
+  bool _endHandleHovered = false;
+  _RangeHandleSide? _activeHandle;
   int? _draftStart;
   int? _draftEnd;
   int _dragStartFrame = 0;
@@ -58,12 +68,10 @@ class TimelineLayerRangeBlockState
     final borderColor = widget.active
         ? colors.primary.withValues(alpha: 0.58)
         : colors.border.withValues(alpha: 0.68);
-    final body = MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
+    final body = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (widget.showBody)
           Positioned.fill(
             child: widget.bodyInteractive
                 ? GestureDetector(
@@ -84,35 +92,39 @@ class TimelineLayerRangeBlockState
                     ),
                   ),
           ),
-          _RangeResizeHandle(
-            handleKey: ValueKey(
+        if (widget.showHandles)
+          _RangeResizeHandles(
+            startHandleKey: ValueKey(
               'timeline-layer-range-start-${widget.layer.id}',
             ),
-            alignment: Alignment.centerLeft,
-            visible: _hovered || _draftStart != null || _draftEnd != null,
-            onDragStart: _beginRangeDrag,
-            onDragUpdate: (dx) => _updateStartDrag(dx),
-            onDragEnd: _commitRangeDrag,
-          ),
-          _RangeResizeHandle(
-            handleKey: ValueKey('timeline-layer-range-end-${widget.layer.id}'),
-            alignment: Alignment.centerRight,
-            visible: _hovered || _draftStart != null || _draftEnd != null,
-            onDragStart: _beginRangeDrag,
-            onDragUpdate: (dx) => _updateEndDrag(dx),
-            onDragEnd: _commitRangeDrag,
-          ),
-          if (_draftStart != null || _draftEnd != null)
-            Positioned(
-              left: 6,
-              top: -24,
-              child: _RangeDragReadout(
-                startFrame: _visualStart,
-                endFrameExclusive: _visualEnd,
-              ),
+            endHandleKey: ValueKey(
+              'timeline-layer-range-end-${widget.layer.id}',
             ),
-        ],
-      ),
+            width: width,
+            startVisible:
+                _startHandleHovered || _activeHandle == _RangeHandleSide.start,
+            endVisible:
+                _endHandleHovered || _activeHandle == _RangeHandleSide.end,
+            onStartHoverChanged: (hovered) =>
+                setState(() => _startHandleHovered = hovered),
+            onEndHoverChanged: (hovered) =>
+                setState(() => _endHandleHovered = hovered),
+            onStartDragStart: () => _beginRangeDrag(_RangeHandleSide.start),
+            onStartDragUpdate: _updateStartDrag,
+            onEndDragStart: () => _beginRangeDrag(_RangeHandleSide.end),
+            onEndDragUpdate: _updateEndDrag,
+            onDragEnd: _commitRangeDrag,
+          ),
+        if (_draftStart != null || _draftEnd != null)
+          Positioned(
+            left: 6,
+            top: -24,
+            child: _RangeDragReadout(
+              startFrame: _visualStart,
+              endFrameExclusive: _visualEnd,
+            ),
+          ),
+      ],
     );
 
     return Positioned(
@@ -126,11 +138,12 @@ class TimelineLayerRangeBlockState
     );
   }
 
-  void _beginRangeDrag() {
+  void _beginRangeDrag(_RangeHandleSide handle) {
     _dragStartFrame = widget.layerStart;
     _dragEndFrame = widget.layerEnd;
     _dragDeltaX = 0;
     setState(() {
+      _activeHandle = handle;
       _draftStart = widget.layerStart;
       _draftEnd = widget.layerEnd;
     });
@@ -139,8 +152,9 @@ class TimelineLayerRangeBlockState
   void _updateStartDrag(double dx) {
     _dragDeltaX += dx;
     final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final maxStartFrame = widget.maxStartFrame ?? _dragEndFrame - 1;
     final nextStart = (_dragStartFrame + deltaFrames)
-        .clamp(0, _dragEndFrame - 1)
+        .clamp(0, maxStartFrame.clamp(0, _dragEndFrame - 1))
         .toInt();
     if (nextStart == _draftStart) {
       return;
@@ -151,8 +165,12 @@ class TimelineLayerRangeBlockState
   void _updateEndDrag(double dx) {
     _dragDeltaX += dx;
     final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final minEndFrame = widget.minEndFrame ?? _dragStartFrame + 1;
     final nextEnd = (_dragEndFrame + deltaFrames)
-        .clamp(_dragStartFrame + 1, widget.durationFrames)
+        .clamp(
+          minEndFrame.clamp(_dragStartFrame + 1, widget.durationFrames),
+          widget.durationFrames,
+        )
         .toInt();
     if (nextEnd == _draftEnd) {
       return;
@@ -164,6 +182,7 @@ class TimelineLayerRangeBlockState
     final start = _visualStart;
     final end = _visualEnd;
     setState(() {
+      _activeHandle = null;
       _draftStart = null;
       _draftEnd = null;
     });
@@ -191,11 +210,80 @@ class TimelineLayerRangeBlockState
   }
 }
 
-class _RangeResizeHandle extends StatelessWidget {
-  const _RangeResizeHandle({
+class _RangeResizeHandles extends StatelessWidget {
+  const _RangeResizeHandles({
+    required this.startHandleKey,
+    required this.endHandleKey,
+    required this.width,
+    required this.startVisible,
+    required this.endVisible,
+    required this.onStartHoverChanged,
+    required this.onEndHoverChanged,
+    required this.onStartDragStart,
+    required this.onStartDragUpdate,
+    required this.onEndDragStart,
+    required this.onEndDragUpdate,
+    required this.onDragEnd,
+  });
+
+  static const double _maxHandleWidth = 20;
+
+  final Key startHandleKey;
+  final Key endHandleKey;
+  final double width;
+  final bool startVisible;
+  final bool endVisible;
+  final ValueChanged<bool> onStartHoverChanged;
+  final ValueChanged<bool> onEndHoverChanged;
+  final VoidCallback onStartDragStart;
+  final ValueChanged<double> onStartDragUpdate;
+  final VoidCallback onEndDragStart;
+  final ValueChanged<double> onEndDragUpdate;
+  final VoidCallback onDragEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final safeWidth = width <= 0 ? 1.0 : width;
+    final splitHandleWidth = safeWidth / 2;
+    final edgeHandleWidth = safeWidth <= _maxHandleWidth * 2
+        ? splitHandleWidth
+        : _maxHandleWidth;
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          _RangeHandleHitZone(
+            handleKey: startHandleKey,
+            alignment: Alignment.centerLeft,
+            width: edgeHandleWidth,
+            visible: startVisible,
+            onHoverChanged: onStartHoverChanged,
+            onDragStart: onStartDragStart,
+            onDragUpdate: onStartDragUpdate,
+            onDragEnd: onDragEnd,
+          ),
+          _RangeHandleHitZone(
+            handleKey: endHandleKey,
+            alignment: Alignment.centerRight,
+            width: edgeHandleWidth,
+            visible: endVisible,
+            onHoverChanged: onEndHoverChanged,
+            onDragStart: onEndDragStart,
+            onDragUpdate: onEndDragUpdate,
+            onDragEnd: onDragEnd,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RangeHandleHitZone extends StatelessWidget {
+  const _RangeHandleHitZone({
     required this.handleKey,
     required this.alignment,
+    required this.width,
     required this.visible,
+    required this.onHoverChanged,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -203,7 +291,9 @@ class _RangeResizeHandle extends StatelessWidget {
 
   final Key handleKey;
   final Alignment alignment;
+  final double width;
   final bool visible;
+  final ValueChanged<bool> onHoverChanged;
   final VoidCallback onDragStart;
   final ValueChanged<double> onDragUpdate;
   final VoidCallback onDragEnd;
@@ -212,42 +302,36 @@ class _RangeResizeHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final startAligned = alignment == Alignment.centerLeft;
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            key: handleKey,
-            left: startAligned ? 0 : null,
-            right: startAligned ? null : 0,
-            top: 0,
-            bottom: 0,
-            width: 20,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.resizeLeftRight,
-              child: widgets.Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (_) => onDragStart(),
-                onPointerMove: (event) => onDragUpdate(event.delta.dx),
-                onPointerUp: (_) => onDragEnd(),
-                onPointerCancel: (_) => onDragEnd(),
-                child: Align(
-                  alignment: startAligned
-                      ? Alignment.centerLeft
-                      : Alignment.centerRight,
-                  child: SizedBox(
-                    width: visible ? 4 : 3,
-                    height: AppDims.timelineTrackRowHeight - 3,
-                    child: ColoredBox(
-                      color: colors.primary.withValues(
-                        alpha: visible ? 0.9 : 0.58,
-                      ),
-                    ),
-                  ),
-                ),
+    return Positioned(
+      key: handleKey,
+      left: startAligned ? 0 : null,
+      right: startAligned ? null : 0,
+      top: 0,
+      bottom: 0,
+      width: width,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeLeftRight,
+        onEnter: (_) => onHoverChanged(true),
+        onExit: (_) => onHoverChanged(false),
+        child: widgets.Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) => onDragStart(),
+          onPointerMove: (event) => onDragUpdate(event.delta.dx),
+          onPointerUp: (_) => onDragEnd(),
+          onPointerCancel: (_) => onDragEnd(),
+          child: Align(
+            alignment: startAligned
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
+            child: SizedBox(
+              width: visible ? 4 : 3,
+              height: AppDims.timelineTrackRowHeight - 3,
+              child: ColoredBox(
+                color: colors.primary.withValues(alpha: visible ? 0.9 : 0.58),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -330,6 +414,8 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
     required this.visualStart,
     required this.visualLength,
     required this.onScrubFrame,
+    this.minStartFrame,
+    this.maxEndFrame,
     this.labelColor,
     super.key,
   });
@@ -342,6 +428,8 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
   final int visualStart;
   final int visualLength;
   final ValueChanged<int> onScrubFrame;
+  final int? minStartFrame;
+  final int? maxEndFrame;
   final Color? labelColor;
 
   @override
@@ -350,7 +438,9 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
 }
 
 class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
-  bool _hovered = false;
+  bool _startHandleHovered = false;
+  bool _endHandleHovered = false;
+  _RangeHandleSide? _activeHandle;
   int? _draftStart;
   int? _draftEnd;
   int _dragStartFrame = 0;
@@ -379,8 +469,6 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
       width: (_visualLength * widget.pixelsPerFrame).clamp(3.0, 20000.0),
       height: AppDims.timelineTrackRowHeight - 4,
       child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -422,24 +510,31 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
                 ),
               ),
             ),
-            _RangeResizeHandle(
-              handleKey: ValueKey(
+            _RangeResizeHandles(
+              startHandleKey: ValueKey(
                 'timeline-exposure-start-${widget.exposure.layerId}-${widget.exposure.start}',
               ),
-              alignment: Alignment.centerLeft,
-              visible: _hovered || _draftStart != null || _draftEnd != null,
-              onDragStart: _beginExposureDrag,
-              onDragUpdate: _updateStartDrag,
-              onDragEnd: _commitExposureDrag,
-            ),
-            _RangeResizeHandle(
-              handleKey: ValueKey(
+              endHandleKey: ValueKey(
                 'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
               ),
-              alignment: Alignment.centerRight,
-              visible: _hovered || _draftStart != null || _draftEnd != null,
-              onDragStart: _beginExposureDrag,
-              onDragUpdate: _updateEndDrag,
+              width: (_visualLength * widget.pixelsPerFrame).clamp(
+                3.0,
+                20000.0,
+              ),
+              startVisible:
+                  _startHandleHovered ||
+                  _activeHandle == _RangeHandleSide.start,
+              endVisible:
+                  _endHandleHovered || _activeHandle == _RangeHandleSide.end,
+              onStartHoverChanged: (hovered) =>
+                  setState(() => _startHandleHovered = hovered),
+              onEndHoverChanged: (hovered) =>
+                  setState(() => _endHandleHovered = hovered),
+              onStartDragStart: () =>
+                  _beginExposureDrag(_RangeHandleSide.start),
+              onStartDragUpdate: _updateStartDrag,
+              onEndDragStart: () => _beginExposureDrag(_RangeHandleSide.end),
+              onEndDragUpdate: _updateEndDrag,
               onDragEnd: _commitExposureDrag,
             ),
             if (_draftStart != null || _draftEnd != null)
@@ -457,11 +552,12 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
     );
   }
 
-  void _beginExposureDrag() {
+  void _beginExposureDrag(_RangeHandleSide handle) {
     _dragStartFrame = widget.visualStart;
     _dragEndFrame = widget.visualStart + widget.visualLength;
     _dragDeltaX = 0;
     setState(() {
+      _activeHandle = handle;
       _draftStart = _dragStartFrame;
       _draftEnd = _dragEndFrame;
     });
@@ -470,8 +566,9 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
   void _updateStartDrag(double dx) {
     _dragDeltaX += dx;
     final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final minStartFrame = widget.minStartFrame ?? widget.layerStart;
     final nextStart = (_dragStartFrame + deltaFrames)
-        .clamp(widget.layerStart, _dragEndFrame - 1)
+        .clamp(minStartFrame, _dragEndFrame - 1)
         .toInt();
     if (nextStart == _draftStart) {
       return;
@@ -482,8 +579,9 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
   void _updateEndDrag(double dx) {
     _dragDeltaX += dx;
     final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final maxEndFrame = widget.maxEndFrame ?? widget.layerEnd;
     final nextEnd = (_dragEndFrame + deltaFrames)
-        .clamp(_dragStartFrame + 1, widget.layerEnd)
+        .clamp(_dragStartFrame + 1, maxEndFrame)
         .toInt();
     if (nextEnd == _draftEnd) {
       return;
@@ -495,6 +593,7 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
     final start = _visualStart;
     final end = _visualEnd;
     setState(() {
+      _activeHandle = null;
       _draftStart = null;
       _draftEnd = null;
     });
@@ -513,3 +612,5 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
     );
   }
 }
+
+enum _RangeHandleSide { start, end }

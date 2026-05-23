@@ -815,6 +815,22 @@ bool set_layer_frame_range(
   if (!layer) {
     return false;
   }
+  if (layer->kind == LayerKind::Raster) {
+    if (layer->raster_layer_index >= composition->raster_layers.size()) {
+      return false;
+    }
+    const RasterLayer& raster =
+        composition->raster_layers[layer->raster_layer_index];
+    if (raster.layer_id != layer_id) {
+      return false;
+    }
+    for (const ExposureSpan& exposure : raster.exposures) {
+      if (exposure.start < frame_range.start_frame ||
+          span_end_exclusive(exposure) > frame_range.end_frame_exclusive) {
+        return false;
+      }
+    }
+  }
   if (layer->frame_range.start_frame == frame_range.start_frame &&
       layer->frame_range.end_frame_exclusive ==
           frame_range.end_frame_exclusive) {
@@ -1710,15 +1726,38 @@ bool set_raster_exposure_frame_range(
     return false;
   }
 
-  const DrawingId drawing_id = it->drawing_id;
-  raster.exposures.erase(it);
-  if (!replace_exposure_range(
-          raster,
-          frame_range.start_frame,
-          frame_range.end_frame_exclusive - frame_range.start_frame,
-          drawing_id)) {
+  const FrameIndex original_end = span_end_exclusive(*it);
+  FrameIndex min_start = layer_start;
+  FrameIndex max_end = layer_end;
+  for (const ExposureSpan& exposure : raster.exposures) {
+    if (&exposure == &(*it)) {
+      continue;
+    }
+    const FrameIndex exposure_end = span_end_exclusive(exposure);
+    if (exposure_end <= it->start) {
+      min_start = std::max(min_start, exposure_end);
+      continue;
+    }
+    if (exposure.start >= original_end) {
+      max_end = std::min(max_end, exposure.start);
+      continue;
+    }
+    if (exposure.start < it->start) {
+      min_start = std::max(min_start, exposure_end);
+    }
+    if (exposure.start > it->start) {
+      max_end = std::min(max_end, exposure.start);
+    }
+  }
+  if (max_end <= min_start ||
+      frame_range.start_frame < min_start ||
+      frame_range.end_frame_exclusive > max_end) {
     return false;
   }
+
+  it->start = frame_range.start_frame;
+  it->length = frame_range.end_frame_exclusive - frame_range.start_frame;
+  coalesce_exposure_spans(raster);
   mark_raster_exposure_changed(*composition, *layer, raster);
   return true;
 }

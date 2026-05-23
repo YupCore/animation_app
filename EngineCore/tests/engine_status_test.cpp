@@ -103,4 +103,16 @@ TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
     EXPECT_EQ(range.version, ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1);
     EXPECT_EQ(range.start_frame, 0);
     EXPECT_EQ(range.end_frame_exclusive, 1);
+
+    const EngineExposureFrameRangeParams exposure_range =
+        engine_exposure_frame_range_params_defaults_v1();
+    EXPECT_EQ(
+        exposure_range.struct_size,
+        sizeof(EngineExposureFrameRangeParams));
+    EXPECT_EQ(
+        exposure_range.version,
+        ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1);
+    EXPECT_EQ(exposure_range.original_start_frame, 0);
+    EXPECT_EQ(exposure_range.start_frame, 0);
+    EXPECT_EQ(exposure_range.end_frame_exclusive, 1);
 }

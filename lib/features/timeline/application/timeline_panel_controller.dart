@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -899,10 +900,16 @@ class TimelinePanelController extends _$TimelinePanelController {
     final layerEnd = layer.first.endFrameExclusive
         .clamp(layerStart + 1, state.durationFrames)
         .toInt();
-    final boundedStart = startFrame.clamp(layerStart, layerEnd - 1).toInt();
-    final boundedEnd = endFrameExclusive
-        .clamp(boundedStart + 1, layerEnd)
-        .toInt();
+    final boundedRange = clampTimelineExposureFrameRange(
+      exposure: exposure,
+      exposures: timeline.exposures,
+      layerStart: layerStart,
+      layerEnd: layerEnd,
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
+    );
+    final boundedStart = boundedRange.startFrame;
+    final boundedEnd = boundedRange.endFrameExclusive;
     if (boundedStart == exposure.start &&
         boundedEnd == exposure.start + exposure.length) {
       return;
@@ -1044,10 +1051,17 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
-    final boundedStart = startFrame.clamp(0, state.durationFrames - 1).toInt();
-    final boundedEnd = endFrameExclusive
-        .clamp(boundedStart + 1, state.durationFrames)
-        .toInt();
+    final rasterTimeline = layer.kind == EngineLayerKind.raster
+        ? state.rasterLayerTimelinesByLayerId[layer.id]
+        : null;
+    final boundedRange = clampTimelineLayerFrameRange(
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
+      durationFrames: state.durationFrames,
+      exposures: rasterTimeline?.exposures ?? const [],
+    );
+    final boundedStart = boundedRange.startFrame;
+    final boundedEnd = boundedRange.endFrameExclusive;
     if (layer.startFrame == boundedStart &&
         layer.endFrameExclusive == boundedEnd) {
       return;

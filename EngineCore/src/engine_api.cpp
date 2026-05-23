@@ -900,7 +900,7 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
             params.layer_id,
             params.original_start_frame,
             frame_range)) {
-        SetLastError(std::string(context) + ": renderer failed to set exposure frame range");
+        SetLastError(std::string(context) + ": renderer rejected exposure frame range");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
@@ -996,7 +996,7 @@ EngineStatus ApplyLayerFrameRangeCommand(
             params.composition_id,
             params.layer_id,
             frame_range)) {
-        SetLastError(std::string(context) + ": renderer failed to set layer frame range");
+        SetLastError(std::string(context) + ": renderer rejected layer frame range");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
