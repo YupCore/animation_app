@@ -5594,30 +5594,30 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
     ASSERT_EQ(exposures.size(), 1u);
     ASSERT_EQ(exposures[0].is_blank, 0u);
 
-    std::vector<std::uint8_t> thumbnail_png;
-    ASSERT_TRUE(renderer.getRasterPayloadThumbnail(
-        exposures[0].drawing_id,
-        32u,
-        &thumbnail_png));
-
-    AnimationAPP::ImageRgba8 thumbnail;
-    ASSERT_TRUE(AnimationAPP::read_png_rgba8(
-        thumbnail_png.data(),
-        thumbnail_png.size(),
-        &thumbnail));
-    EXPECT_LE(std::max(thumbnail.width, thumbnail.height), 32);
-    EXPECT_LT(thumbnail.width, thumbnail.height)
-        << "thumbnail should crop away transparent horizontal canvas space";
+    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
+    request.source_kind = ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD;
+    request.source_id = exposures[0].drawing_id;
+    request.output_size = 32u;
+    request.crop_mode = ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS;
+    std::vector<std::uint8_t> thumbnail_pixels(32u * 32u * 4u);
+    EngineThumbnailResult thumbnail_result = engine_thumbnail_result_defaults_v1();
+    ASSERT_TRUE(renderer.renderThumbnailRgba8(
+        request,
+        thumbnail_pixels.data(),
+        thumbnail_pixels.size(),
+        &thumbnail_result));
+    EXPECT_EQ(thumbnail_result.width, 32u);
+    EXPECT_EQ(thumbnail_result.height, 32u);
 
     std::uint8_t darkest = 255u;
     std::uint8_t brightest = 0u;
-    for (std::size_t index = 0u; index < thumbnail.pixels.size(); index += 4u) {
-        EXPECT_EQ(thumbnail.pixels[index + 3u], 255u)
+    for (std::size_t index = 0u; index < thumbnail_pixels.size(); index += 4u) {
+        EXPECT_EQ(thumbnail_pixels[index + 3u], 255u)
             << "thumbnail preview should be composited over an opaque checker";
         const std::uint8_t luminance = static_cast<std::uint8_t>(
-            (static_cast<unsigned int>(thumbnail.pixels[index + 0u]) +
-             static_cast<unsigned int>(thumbnail.pixels[index + 1u]) +
-             static_cast<unsigned int>(thumbnail.pixels[index + 2u])) /
+            (static_cast<unsigned int>(thumbnail_pixels[index + 0u]) +
+             static_cast<unsigned int>(thumbnail_pixels[index + 1u]) +
+             static_cast<unsigned int>(thumbnail_pixels[index + 2u])) /
             3u);
         darkest = std::min(darkest, luminance);
         brightest = std::max(brightest, luminance);

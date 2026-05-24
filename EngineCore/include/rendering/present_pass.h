@@ -24,6 +24,8 @@ private:
 
     Shader m_shader;
     GLint m_uCanvas = -1;
+    GLint m_uSourceSize = -1;
+    GLint m_uOutputSize = -1;
     FullscreenTriangle m_fullscreen_triangle;
 };
 

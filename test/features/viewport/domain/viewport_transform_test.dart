@@ -159,7 +159,19 @@ void main() {
   test('native presentation size follows fit scale below 100 percent', () {
     final size = computeNativePresentationSize(
       compositionSize: compositionSize,
-      displayScale: 0.5,
+      displaySize: const Size(960, 540),
+      devicePixelRatio: 1.0,
+    );
+
+    expect(size.width, 960);
+    expect(size.height, 540);
+  });
+
+  test('native presentation size uses physical display pixels', () {
+    final size = computeNativePresentationSize(
+      compositionSize: compositionSize,
+      displaySize: const Size(480, 270),
+      devicePixelRatio: 2.0,
     );
 
     expect(size.width, 960);
@@ -171,7 +183,8 @@ void main() {
     () {
       final size = computeNativePresentationSize(
         compositionSize: compositionSize,
-        displayScale: 8.0,
+        displaySize: const Size(15360, 8640),
+        devicePixelRatio: 2.0,
       );
 
       expect(size.width, 1920);
@@ -197,14 +210,35 @@ void main() {
 
     final fitSize = computeNativePresentationSize(
       compositionSize: compositionSize,
-      displayScale: fitMetrics.displayScale,
+      displaySize: fitMetrics.canvasRect.size,
+      devicePixelRatio: 1.0,
     );
     final panSize = computeNativePresentationSize(
       compositionSize: compositionSize,
-      displayScale: panMetrics.displayScale,
+      displaySize: panMetrics.canvasRect.size,
+      devicePixelRatio: 1.0,
     );
 
     expect(panSize.width, fitSize.width);
     expect(panSize.height, fitSize.height);
+  });
+
+  test('viewport canvas rect snaps to device pixels', () {
+    final metrics = computeViewportDisplayMetrics(
+      viewportSize: const Size(801, 601),
+      compositionSize: const Size(100, 100),
+      zoomMode: ViewportZoomMode.manual,
+      manualScale: 2.335,
+      pan: Offset.zero,
+    );
+
+    final snapped = snapViewportDisplayMetricsToDevicePixels(
+      metrics,
+      devicePixelRatio: 2.0,
+      compositionSize: const Size(100, 100),
+    );
+
+    expect(snapped.canvasRect.left * 2.0, closeTo(568, 0.0001));
+    expect(snapped.canvasRect.width * 2.0, closeTo(467, 0.0001));
   });
 }

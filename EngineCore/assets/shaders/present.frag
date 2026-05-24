@@ -4,6 +4,8 @@ in vec2 fragmentUv;
 out vec4 FragColor;
 
 uniform sampler2D uCanvas;
+uniform vec2 uSourceSize;
+uniform vec2 uOutputSize;
 
 vec3 linearToSrgb(vec3 c) {
     c = clamp(c, 0.0, 1.0);
@@ -14,6 +16,41 @@ vec3 linearToSrgb(vec3 c) {
 
 void main() {
     vec4 canvas = texture(uCanvas, vec2(fragmentUv.x, 1.0 - fragmentUv.y));
+    vec2 minify = uSourceSize / max(uOutputSize, vec2(1.0));
+    if (max(minify.x, minify.y) > 1.05) {
+        vec2 pixel = floor(gl_FragCoord.xy);
+        float srcX0 = pixel.x / uOutputSize.x * uSourceSize.x;
+        float srcX1 = (pixel.x + 1.0) / uOutputSize.x * uSourceSize.x;
+        float srcY0 = (1.0 - ((pixel.y + 1.0) / uOutputSize.y)) * uSourceSize.y;
+        float srcY1 = (1.0 - (pixel.y / uOutputSize.y)) * uSourceSize.y;
+
+        int ix0 = int(clamp(floor(srcX0), 0.0, uSourceSize.x - 1.0));
+        int ix1 = int(clamp(ceil(srcX1), 1.0, uSourceSize.x));
+        int iy0 = int(clamp(floor(srcY0), 0.0, uSourceSize.y - 1.0));
+        int iy1 = int(clamp(ceil(srcY1), 1.0, uSourceSize.y));
+
+        vec3 premul = vec3(0.0);
+        float alpha = 0.0;
+        float weightSum = 0.0;
+        for (int y = iy0; y < iy1; ++y) {
+            float wy = max(0.0, min(srcY1, float(y + 1)) - max(srcY0, float(y)));
+            for (int x = ix0; x < ix1; ++x) {
+                float wx = max(0.0, min(srcX1, float(x + 1)) - max(srcX0, float(x)));
+                float weight = wx * wy;
+                vec4 sampleColor = texelFetch(uCanvas, ivec2(x, y), 0);
+                float sampleAlpha = clamp(sampleColor.a, 0.0, 1.0);
+                premul += sampleColor.rgb * sampleAlpha * weight;
+                alpha += sampleAlpha * weight;
+                weightSum += weight;
+            }
+        }
+
+        if (weightSum > 1e-6 && alpha > 1e-6) {
+            canvas = vec4(premul / alpha, alpha / weightSum);
+        } else {
+            canvas = vec4(0.0);
+        }
+    }
     float alpha = clamp(canvas.a, 0.0, 1.0);
     float checkerCell = 16.0;
     float checker = mod(

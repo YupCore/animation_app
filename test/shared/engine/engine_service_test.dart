@@ -695,13 +695,6 @@ void main() {
           final type = _engineCommandTypeFromValue(args['type'] as int);
           commandTypes.add(type);
           commandPayloads[type] = args['payload'] as Uint8List;
-          if (type == EngineCommandType.getRasterPayloadThumbnail) {
-            return <String, Object>{
-              'statusCode': 0,
-              'payload': Uint8List.fromList(<int>[0x89, 0x50]),
-              'payloadSize': 2,
-            };
-          }
           return <String, Object>{
             'statusCode': 0,
             'payload': Uint8List(0),
@@ -925,6 +918,12 @@ void main() {
               ],
             },
           };
+        case 'requestThumbnail':
+          return <String, Object>{
+            'textureId': 77,
+            'width': (call.arguments as Map)['outputSize'] as int,
+            'height': (call.arguments as Map)['outputSize'] as int,
+          };
         default:
           return null;
       }
@@ -1068,9 +1067,12 @@ void main() {
       layerId: rasterLayerId,
       beforeLayerId: 0,
     );
-    final thumbnailBytes = await service.getRasterPayloadThumbnail(
-      payloadId: 0,
-      maxEdge: 64,
+    final thumbnail = await service.requestThumbnail(
+      const EngineThumbnailRequest(
+        sourceKind: EngineThumbnailSourceKind.rasterPayload,
+        sourceId: 0,
+        outputSize: 64,
+      ),
     );
     await service.deleteRasterPayloadReferences(payloadId: 0);
 
@@ -1121,11 +1123,12 @@ void main() {
         EngineCommandType.setLayerFrameRange,
         EngineCommandType.deleteLayer,
         EngineCommandType.moveLayer,
-        EngineCommandType.getRasterPayloadThumbnail,
         EngineCommandType.deleteRasterPayloadReferences,
       ]),
     );
-    expect(thumbnailBytes, <int>[0x89, 0x50]);
+    expect(thumbnail.textureId, 77);
+    expect(thumbnail.width, 64);
+    expect(thumbnail.height, 64);
     expect(payloads['createComposition']?['width'], 320);
     expect(payloads['createComposition']?['height'], 180);
     expect(payloads['createComposition']?['durationFrames'], 120);
@@ -1230,12 +1233,6 @@ void main() {
     expect(
       _readLayerMoveCommand(commandPayloads[EngineCommandType.moveLayer]!),
       (2, 4, 0),
-    );
-    expect(
-      _readRasterPayloadThumbnailCommand(
-        commandPayloads[EngineCommandType.getRasterPayloadThumbnail]!,
-      ),
-      (0, 64),
     );
     expect(
       _readRasterPayloadCommand(
@@ -1601,16 +1598,6 @@ _readFrameReferenceCommand(Uint8List payload) {
     reader.readI64(),
     reader.readU64().toInt(),
   );
-  expect(reader.isAtEnd, isTrue);
-  return result;
-}
-
-(int payloadId, int maxEdge) _readRasterPayloadThumbnailCommand(
-  Uint8List payload,
-) {
-  final reader = BinaryReader(payload);
-  _expectPayloadVersion(reader);
-  final result = (reader.readU64().toInt(), reader.readU32());
   expect(reader.isAtEnd, isTrue);
   return result;
 }

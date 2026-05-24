@@ -24,21 +24,24 @@ class NativePresentationSize {
 
 NativePresentationSize computeNativePresentationSize({
   required Size compositionSize,
-  required double displayScale,
+  required Size displaySize,
+  required double devicePixelRatio,
 }) {
   if (compositionSize.width <= 0 ||
       compositionSize.height <= 0 ||
-      displayScale <= 0 ||
-      !displayScale.isFinite) {
+      displaySize.width <= 0 ||
+      displaySize.height <= 0) {
     return const NativePresentationSize(width: 1, height: 1);
   }
 
-  final cappedScale = math.min(displayScale, 1.0);
-  final width = (compositionSize.width * cappedScale)
+  final pixelRatio = devicePixelRatio.isFinite && devicePixelRatio > 0
+      ? devicePixelRatio
+      : 1.0;
+  final width = (displaySize.width * pixelRatio)
       .round()
       .clamp(1, compositionSize.width.round())
       .toInt();
-  final height = (compositionSize.height * cappedScale)
+  final height = (displaySize.height * pixelRatio)
       .round()
       .clamp(1, compositionSize.height.round())
       .toInt();
@@ -84,6 +87,39 @@ ViewportDisplayMetrics computeViewportDisplayMetrics({
       displayWidth,
       displayHeight,
     ),
+  );
+}
+
+ViewportDisplayMetrics snapViewportDisplayMetricsToDevicePixels(
+  ViewportDisplayMetrics metrics, {
+  required double devicePixelRatio,
+  required Size compositionSize,
+}) {
+  if (!devicePixelRatio.isFinite ||
+      devicePixelRatio <= 0 ||
+      metrics.canvasRect.isEmpty ||
+      compositionSize.width <= 0 ||
+      compositionSize.height <= 0) {
+    return metrics;
+  }
+
+  double snap(double value) =>
+      (value * devicePixelRatio).round() / devicePixelRatio;
+
+  final snappedRect = Rect.fromLTRB(
+    snap(metrics.canvasRect.left),
+    snap(metrics.canvasRect.top),
+    snap(metrics.canvasRect.right),
+    snap(metrics.canvasRect.bottom),
+  );
+  if (snappedRect.width <= 0 || snappedRect.height <= 0) {
+    return metrics;
+  }
+
+  return ViewportDisplayMetrics(
+    fitScale: metrics.fitScale,
+    displayScale: snappedRect.width / compositionSize.width,
+    canvasRect: snappedRect,
   );
 }
 

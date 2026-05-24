@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:animation_app/app.dart';
 import 'package:animation_app/shared/engine/engine_defaults.dart';
 import 'package:animation_app/shared/engine/engine_frame_library.dart';
@@ -912,14 +910,12 @@ class _HarnessEngineService extends EngineService {
     if (remaining <= 0) {
       return;
     }
-    final length =
-        (switch (current.creationMode) {
-          EngineExposureCreationMode.fixedExposure =>
-            current.fixedExposureLength,
-          EngineExposureCreationMode.holdUntilNext => remaining,
-          EngineExposureCreationMode.singleFrame ||
-          EngineExposureCreationMode.shiftReplace => 1,
-        }).clamp(1, remaining).toInt();
+    final length = (switch (current.creationMode) {
+      EngineExposureCreationMode.fixedExposure => current.fixedExposureLength,
+      EngineExposureCreationMode.holdUntilNext => remaining,
+      EngineExposureCreationMode.singleFrame ||
+      EngineExposureCreationMode.shiftReplace => 1,
+    }).clamp(1, remaining).toInt();
     rasterTimelineOverrides[layerId] = EngineRasterLayerTimelineSnapshot(
       compositionId: compositionId,
       layerId: layerId,
@@ -1332,11 +1328,19 @@ class _HarnessEngineService extends EngineService {
   }) async {}
 
   @override
-  Future<Uint8List> getRasterPayloadThumbnail({
-    required int payloadId,
-    int maxEdge = 128,
-  }) async {
-    return Uint8List.fromList(_transparentPng1x1);
+  Future<EngineThumbnailHandle> requestThumbnail(
+    EngineThumbnailRequest request,
+  ) async {
+    return EngineThumbnailHandle(
+      textureId: request.sourceId + 1000,
+      width: request.outputSize,
+      height: request.outputSize,
+    );
+  }
+
+  @override
+  Future<void> releaseThumbnail({required int textureId}) async {
+    return;
   }
 
   @override
@@ -1402,76 +1406,6 @@ EngineRasterLayerTimelineSnapshot _defaultRasterTimeline(
     exposures: const [],
   );
 }
-
-const _transparentPng1x1 = <int>[
-  0x89,
-  0x50,
-  0x4E,
-  0x47,
-  0x0D,
-  0x0A,
-  0x1A,
-  0x0A,
-  0x00,
-  0x00,
-  0x00,
-  0x0D,
-  0x49,
-  0x48,
-  0x44,
-  0x52,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x08,
-  0x06,
-  0x00,
-  0x00,
-  0x00,
-  0x1F,
-  0x15,
-  0xC4,
-  0x89,
-  0x00,
-  0x00,
-  0x00,
-  0x0A,
-  0x49,
-  0x44,
-  0x41,
-  0x54,
-  0x78,
-  0x9C,
-  0x63,
-  0x00,
-  0x01,
-  0x00,
-  0x00,
-  0x05,
-  0x00,
-  0x01,
-  0x0D,
-  0x0A,
-  0x2D,
-  0xB4,
-  0x00,
-  0x00,
-  0x00,
-  0x00,
-  0x49,
-  0x45,
-  0x4E,
-  0x44,
-  0xAE,
-  0x42,
-  0x60,
-  0x82,
-];
 
 List<EngineLayerSnapshot> _normalizeLayerOrders(
   List<EngineLayerSnapshot> layers,

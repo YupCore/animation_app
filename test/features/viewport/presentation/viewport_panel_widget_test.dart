@@ -151,8 +151,12 @@ void main() {
   testWidgets('zoomed-in viewport does not request oversized native texture', (
     WidgetTester tester,
   ) async {
+    tester.view.devicePixelRatio = 1.0;
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(() {
+      tester.view.resetDevicePixelRatio();
+      tester.binding.setSurfaceSize(null);
+    });
 
     final resizeCalls = <EngineResizeCall>[];
     final container = ProviderContainer.test(
@@ -188,8 +192,12 @@ void main() {
   testWidgets('viewport output resize coalesces while resize is in flight', (
     WidgetTester tester,
   ) async {
+    tester.view.devicePixelRatio = 1.0;
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(() {
+      tester.view.resetDevicePixelRatio();
+      tester.binding.setSurfaceSize(null);
+    });
 
     final resizeCalls = <EngineResizeCall>[];
     Completer<void>? resizeGate;

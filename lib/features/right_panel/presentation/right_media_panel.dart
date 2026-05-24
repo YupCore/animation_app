@@ -273,23 +273,10 @@ class _ClearUnusedFramesTile extends ConsumerWidget {
         confirmLabel: 'OK',
         destructive: true,
         onConfirm: () async {
-          final unusedIds = ref
-              .read(projectFrameLibraryProvider)
-              .maybeWhen(
-                data: (library) =>
-                    library?.unusedFrames
-                        .map((frame) => frame.payloadId)
-                        .toList() ??
-                    const <int>[],
-                orElse: () => const <int>[],
-              );
           await ref
               .read(engineServiceProvider.notifier)
               .deleteUnusedRasterPayloads();
           ref.invalidate(projectFrameLibraryProvider);
-          for (final payloadId in unusedIds) {
-            ref.invalidate(rasterPayloadThumbnailProvider(payloadId));
-          }
         },
       ),
     );
@@ -646,7 +633,6 @@ class _FrameTile extends ConsumerWidget {
           await ref
               .read(timelinePanelControllerProvider.notifier)
               .refreshActiveCompositionLayers();
-          ref.invalidate(rasterPayloadThumbnailProvider(frame.payloadId));
         },
       ),
     );
@@ -715,8 +701,16 @@ class _FrameTileBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
+    final thumbnailSize = _thumbnailPixelSize(context, itemSize);
     final thumbnail = ref.watch(
-      rasterPayloadThumbnailProvider(frame.payloadId),
+      engineThumbnailProvider(
+        EngineThumbnailProviderKey(
+          sourceKind: EngineThumbnailSourceKind.rasterPayload,
+          sourceId: frame.payloadId,
+          outputSize: thumbnailSize,
+          cropMode: EngineThumbnailCropMode.alphaBounds,
+        ),
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -736,10 +730,9 @@ class _FrameTileBody extends ConsumerWidget {
                 children: [
                   Positioned.fill(
                     child: thumbnail.maybeWhen(
-                      data: (bytes) => Image.memory(
-                        bytes,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
+                      data: (handle) => Texture(
+                        textureId: handle.textureId,
+                        filterQuality: FilterQuality.medium,
                       ),
                       orElse: () => Center(
                         child: Icon(
@@ -910,6 +903,18 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
 
   Widget _buildTile(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final thumbnailSize = _thumbnailPixelSize(context, widget.itemSize);
+    final thumbnail = ref.watch(
+      engineThumbnailProvider(
+        EngineThumbnailProviderKey(
+          sourceKind: EngineThumbnailSourceKind.composition,
+          sourceId: widget.composition.id,
+          outputSize: thumbnailSize,
+          frameIndex: 0,
+          cropMode: EngineThumbnailCropMode.fullFrame,
+        ),
+      ),
+    );
     final background = widget.isActive
         ? Color.lerp(colors.panel, colors.primary, 0.22)!
         : _hovered
@@ -931,12 +936,23 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
             ),
             child: Stack(
               children: [
-                Center(
-                  child: Text(
-                    '${widget.composition.width}\n${widget.composition.height}',
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.clip,
-                  ).xSmall.muted,
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                    child: thumbnail.maybeWhen(
+                      data: (handle) => Texture(
+                        textureId: handle.textureId,
+                        filterQuality: FilterQuality.medium,
+                      ),
+                      orElse: () => Center(
+                        child: Icon(
+                          Icons.movie_creation_outlined,
+                          size: (widget.itemSize * 0.36).clamp(24, 52),
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 if (widget.isDefault)
                   Positioned(
@@ -1398,6 +1414,11 @@ void _openBreadcrumbSegment(WidgetRef ref, MediaBrowserLocationKind location) {
     case MediaBrowserLocationKind.layerFrames:
       break;
   }
+}
+
+int _thumbnailPixelSize(BuildContext context, double itemSize) {
+  final ratio = MediaQuery.devicePixelRatioOf(context);
+  return (itemSize * ratio).round().clamp(32, 1024).toInt();
 }
 
 String _formatDuration(EngineCompositionSnapshot composition) {

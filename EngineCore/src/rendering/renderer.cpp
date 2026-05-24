@@ -1,15 +1,16 @@
 #include "rendering/renderer.h"
 #include "brush_engine/brush_preset_store.h"
 #include "io/paint_layer_runtime_io.h"
-#include "io/png_io.h"
 #include "io/project_runtime_payload_io.h"
 #include "rendering/layer_transform_math.h"
+#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/viewport_overlay.h"
 #include "platform/log.h"
 #include "platform/time.h"
+#include "utils/utilities.h"
 #include <glm.hpp>
 #include "utils/icon_lib.h"
 #include "generated/images.h"
@@ -22,48 +23,19 @@
 
 namespace AnimationAPP
 {
-    struct AlphaBounds {
-        int min_x = 0;
-        int min_y = 0;
-        int max_x_exclusive = 0;
-        int max_y_exclusive = 0;
-        bool has_pixels = false;
-    };
-
-    AlphaBounds find_alpha_bounds(const ImageRgba8& image)
+    ThumbnailAlphaBounds padded_alpha_bounds(
+        const ThumbnailAlphaBounds& bounds,
+        int width,
+        int height)
     {
-        AlphaBounds bounds;
-        if (image.width <= 0 || image.height <= 0 || image.pixels.empty()) {
-            return bounds;
-        }
-
-        bounds.min_x = image.width;
-        bounds.min_y = image.height;
-        for (int y = 0; y < image.height; ++y) {
-            for (int x = 0; x < image.width; ++x) {
-                const std::size_t index =
-                    (static_cast<std::size_t>(y) *
-                     static_cast<std::size_t>(image.width) +
-                     static_cast<std::size_t>(x)) *
-                    4u;
-                if (image.pixels[index + 3u] == 0u) {
-                    continue;
-                }
-                bounds.has_pixels = true;
-                bounds.min_x = std::min(bounds.min_x, x);
-                bounds.min_y = std::min(bounds.min_y, y);
-                bounds.max_x_exclusive = std::max(bounds.max_x_exclusive, x + 1);
-                bounds.max_y_exclusive = std::max(bounds.max_y_exclusive, y + 1);
-            }
-        }
-        return bounds;
-    }
-
-    ImageRgba8 crop_to_alpha_bounds(ImageRgba8 source)
-    {
-        const AlphaBounds bounds = find_alpha_bounds(source);
         if (!bounds.has_pixels) {
-            return source;
+            return ThumbnailAlphaBounds{
+                0,
+                0,
+                std::max(1, width),
+                std::max(1, height),
+                false,
+            };
         }
 
         const int painted_width = bounds.max_x_exclusive - bounds.min_x;
@@ -74,189 +46,9 @@ namespace AnimationAPP
                 static_cast<double>(std::max(painted_width, painted_height)) * 0.08)));
         const int min_x = std::max(0, bounds.min_x - padding);
         const int min_y = std::max(0, bounds.min_y - padding);
-        const int max_x = std::min(source.width, bounds.max_x_exclusive + padding);
-        const int max_y = std::min(source.height, bounds.max_y_exclusive + padding);
-        const int width = max_x - min_x;
-        const int height = max_y - min_y;
-        if (width <= 0 || height <= 0 ||
-            (width == source.width && height == source.height)) {
-            return source;
-        }
-
-        ImageRgba8 cropped;
-        cropped.width = width;
-        cropped.height = height;
-        cropped.pixels.resize(
-            static_cast<std::size_t>(width) *
-            static_cast<std::size_t>(height) *
-            4u);
-        for (int y = 0; y < height; ++y) {
-            const std::size_t src =
-                (static_cast<std::size_t>(min_y + y) *
-                 static_cast<std::size_t>(source.width) +
-                 static_cast<std::size_t>(min_x)) *
-                4u;
-            const std::size_t dst =
-                static_cast<std::size_t>(y) *
-                static_cast<std::size_t>(width) *
-                4u;
-            std::copy_n(
-                source.pixels.data() + src,
-                static_cast<std::size_t>(width) * 4u,
-                cropped.pixels.data() + dst);
-        }
-        return cropped;
-    }
-
-    ImageRgba8 scale_rgba8_area(const ImageRgba8& source, int dst_width, int dst_height)
-    {
-        ImageRgba8 scaled;
-        scaled.width = dst_width;
-        scaled.height = dst_height;
-        scaled.pixels.resize(
-            static_cast<std::size_t>(dst_width) *
-            static_cast<std::size_t>(dst_height) *
-            4u);
-
-        const double scale_x =
-            static_cast<double>(source.width) / static_cast<double>(dst_width);
-        const double scale_y =
-            static_cast<double>(source.height) / static_cast<double>(dst_height);
-
-        for (int y = 0; y < dst_height; ++y) {
-            const double src_y0 = static_cast<double>(y) * scale_y;
-            const double src_y1 = static_cast<double>(y + 1) * scale_y;
-            const int iy0 = std::max(0, static_cast<int>(std::floor(src_y0)));
-            const int iy1 = std::min(
-                source.height,
-                static_cast<int>(std::ceil(src_y1)));
-            for (int x = 0; x < dst_width; ++x) {
-                const double src_x0 = static_cast<double>(x) * scale_x;
-                const double src_x1 = static_cast<double>(x + 1) * scale_x;
-                const int ix0 = std::max(0, static_cast<int>(std::floor(src_x0)));
-                const int ix1 = std::min(
-                    source.width,
-                    static_cast<int>(std::ceil(src_x1)));
-
-                double weight_sum = 0.0;
-                double alpha_sum = 0.0;
-                double red_sum = 0.0;
-                double green_sum = 0.0;
-                double blue_sum = 0.0;
-                for (int sy = iy0; sy < iy1; ++sy) {
-                    const double wy =
-                        std::min(src_y1, static_cast<double>(sy + 1)) -
-                        std::max(src_y0, static_cast<double>(sy));
-                    if (wy <= 0.0) {
-                        continue;
-                    }
-                    for (int sx = ix0; sx < ix1; ++sx) {
-                        const double wx =
-                            std::min(src_x1, static_cast<double>(sx + 1)) -
-                            std::max(src_x0, static_cast<double>(sx));
-                        if (wx <= 0.0) {
-                            continue;
-                        }
-                        const double weight = wx * wy;
-                        const std::size_t src =
-                            (static_cast<std::size_t>(sy) *
-                             static_cast<std::size_t>(source.width) +
-                             static_cast<std::size_t>(sx)) *
-                            4u;
-                        const double alpha =
-                            static_cast<double>(source.pixels[src + 3u]) / 255.0;
-                        weight_sum += weight;
-                        alpha_sum += alpha * weight;
-                        red_sum +=
-                            static_cast<double>(source.pixels[src + 0u]) *
-                            alpha *
-                            weight;
-                        green_sum +=
-                            static_cast<double>(source.pixels[src + 1u]) *
-                            alpha *
-                            weight;
-                        blue_sum +=
-                            static_cast<double>(source.pixels[src + 2u]) *
-                            alpha *
-                            weight;
-                    }
-                }
-
-                const std::size_t dst =
-                    (static_cast<std::size_t>(y) *
-                     static_cast<std::size_t>(dst_width) +
-                     static_cast<std::size_t>(x)) *
-                    4u;
-                if (weight_sum <= 0.0 || alpha_sum <= 0.0) {
-                    scaled.pixels[dst + 0u] = 0u;
-                    scaled.pixels[dst + 1u] = 0u;
-                    scaled.pixels[dst + 2u] = 0u;
-                    scaled.pixels[dst + 3u] = 0u;
-                    continue;
-                }
-                scaled.pixels[dst + 0u] = static_cast<std::uint8_t>(
-                    std::clamp(std::round(red_sum / alpha_sum), 0.0, 255.0));
-                scaled.pixels[dst + 1u] = static_cast<std::uint8_t>(
-                    std::clamp(std::round(green_sum / alpha_sum), 0.0, 255.0));
-                scaled.pixels[dst + 2u] = static_cast<std::uint8_t>(
-                    std::clamp(std::round(blue_sum / alpha_sum), 0.0, 255.0));
-                scaled.pixels[dst + 3u] = static_cast<std::uint8_t>(
-                    std::clamp(std::round((alpha_sum / weight_sum) * 255.0), 0.0, 255.0));
-            }
-        }
-        return scaled;
-    }
-
-    ImageRgba8 scale_thumbnail_image(ImageRgba8 source, std::uint32_t max_edge)
-    {
-        const int longest = std::max(source.width, source.height);
-        if (longest <= static_cast<int>(max_edge)) {
-            return source;
-        }
-        const double scale =
-            static_cast<double>(max_edge) / static_cast<double>(longest);
-        const int next_width = std::max(
-            1,
-            static_cast<int>(std::round(source.width * scale)));
-        const int next_height = std::max(
-            1,
-            static_cast<int>(std::round(source.height * scale)));
-        return scale_rgba8_area(source, next_width, next_height);
-    }
-
-    void composite_thumbnail_checker(ImageRgba8* image)
-    {
-        if (!image || image->width <= 0 || image->height <= 0) {
-            return;
-        }
-
-        constexpr std::uint8_t kLight = 238u;
-        constexpr std::uint8_t kDark = 205u;
-        constexpr int kCheckerSize = 8;
-        for (int y = 0; y < image->height; ++y) {
-            for (int x = 0; x < image->width; ++x) {
-                const bool light_square =
-                    (((x / kCheckerSize) + (y / kCheckerSize)) % 2) == 0;
-                const double background = light_square ? kLight : kDark;
-                const std::size_t index =
-                    (static_cast<std::size_t>(y) *
-                     static_cast<std::size_t>(image->width) +
-                     static_cast<std::size_t>(x)) *
-                    4u;
-                const double alpha =
-                    static_cast<double>(image->pixels[index + 3u]) / 255.0;
-                for (std::size_t channel = 0; channel < 3u; ++channel) {
-                    const double source =
-                        static_cast<double>(image->pixels[index + channel]);
-                    image->pixels[index + channel] = static_cast<std::uint8_t>(
-                        std::clamp(
-                            std::round(source * alpha + background * (1.0 - alpha)),
-                            0.0,
-                            255.0));
-                }
-                image->pixels[index + 3u] = 255u;
-            }
-        }
+        const int max_x = std::min(width, bounds.max_x_exclusive + padding);
+        const int max_y = std::min(height, bounds.max_y_exclusive + padding);
+        return ThumbnailAlphaBounds{min_x, min_y, max_x, max_y, true};
     }
 
     Renderer::Renderer()
@@ -291,6 +83,22 @@ namespace AnimationAPP
 
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
+        m_thumbnailBoundsReduceShader.destroy();
+        m_thumbnailBoundsInitShader.destroy();
+        m_thumbnailShader.destroy();
+        m_thumbnailTriangle.shutdown();
+        m_thumbnailFBO.destroy();
+        for (Framebuffer& bounds_fbo : m_thumbnailBoundsFBOs) {
+            bounds_fbo.destroy();
+        }
+        m_thumbnailBoundsFBOs.clear();
+        m_thumbnailCanvasUniform = -1;
+        m_thumbnailCropMinUniform = -1;
+        m_thumbnailCropMaxUniform = -1;
+        m_thumbnailBoundsInitCanvasUniform = -1;
+        m_thumbnailBoundsInitSourceSizeUniform = -1;
+        m_thumbnailBoundsReduceSourceUniform = -1;
+        m_thumbnailBoundsReduceSourceSizeUniform = -1;
         m_activeLayerUnderlayFBO.destroy();
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
@@ -2027,42 +1835,441 @@ namespace AnimationAPP
         return true;
     }
 
-    bool Renderer::getRasterPayloadThumbnail(
-        DrawingId drawing_id,
-        std::uint32_t max_edge,
-        std::vector<std::uint8_t>* out_png_bytes) const
+    bool Renderer::ensureThumbnailResources(int output_size)
+    {
+        if (output_size <= 0 || output_size > 2048) {
+            return false;
+        }
+
+        if (!m_thumbnailTriangle.isValid() &&
+            !m_thumbnailTriangle.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - failed to allocate thumbnail VAO");
+            return false;
+        }
+
+        if (!m_thumbnailShader.isValid()) {
+            std::string vertex_source;
+            std::string fragment_source;
+            if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source) ||
+                !Utilities::LoadString("assets/shaders/thumbnail.frag", fragment_source)) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - failed to load shader source");
+                return false;
+            }
+            m_thumbnailShader.setName("ThumbnailPass");
+            m_thumbnailShader.setSourceNames(
+                "assets/shaders/composite.vert",
+                "assets/shaders/thumbnail.frag");
+            if (!m_thumbnailShader.loadFromSource(vertex_source, fragment_source)) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - shader compile/link failed");
+                return false;
+            }
+            m_thumbnailCanvasUniform =
+                glGetUniformLocation(m_thumbnailShader.getProgram(), "uCanvas");
+            m_thumbnailCropMinUniform =
+                glGetUniformLocation(m_thumbnailShader.getProgram(), "uCropMin");
+            m_thumbnailCropMaxUniform =
+                glGetUniformLocation(m_thumbnailShader.getProgram(), "uCropMax");
+            if (m_thumbnailCanvasUniform < 0 ||
+                m_thumbnailCropMinUniform < 0 ||
+                m_thumbnailCropMaxUniform < 0) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - shader uniform missing");
+                return false;
+            }
+            m_thumbnailShader.use();
+            glUniform1i(m_thumbnailCanvasUniform, 0);
+        }
+
+        if (!m_thumbnailFBO.isValid() ||
+            m_thumbnailFBO.getWidth() != output_size ||
+            m_thumbnailFBO.getHeight() != output_size) {
+            m_thumbnailFBO.destroy();
+            if (!m_thumbnailFBO.create(
+                    "ThumbnailOutput",
+                    make_output_rgba8_desc(output_size, output_size))) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - failed to create thumbnail FBO");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    bool Renderer::ensureThumbnailBoundsResources(int source_width, int source_height)
+    {
+        if (source_width <= 0 || source_height <= 0) {
+            return false;
+        }
+        if (!m_thumbnailTriangle.isValid() &&
+            !m_thumbnailTriangle.initialize()) {
+            ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - failed to allocate thumbnail VAO");
+            return false;
+        }
+
+        if (!m_thumbnailBoundsInitShader.isValid()) {
+            std::string vertex_source;
+            std::string fragment_source;
+            if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source) ||
+                !Utilities::LoadString("assets/shaders/thumbnail_bounds_init.frag", fragment_source)) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - failed to load init shader");
+                return false;
+            }
+            m_thumbnailBoundsInitShader.setName("ThumbnailBoundsInit");
+            m_thumbnailBoundsInitShader.setSourceNames(
+                "assets/shaders/composite.vert",
+                "assets/shaders/thumbnail_bounds_init.frag");
+            if (!m_thumbnailBoundsInitShader.loadFromSource(vertex_source, fragment_source)) {
+                return false;
+            }
+            m_thumbnailBoundsInitCanvasUniform = glGetUniformLocation(
+                m_thumbnailBoundsInitShader.getProgram(),
+                "uCanvas");
+            m_thumbnailBoundsInitSourceSizeUniform = glGetUniformLocation(
+                m_thumbnailBoundsInitShader.getProgram(),
+                "uSourceSize");
+            if (m_thumbnailBoundsInitCanvasUniform < 0 ||
+                m_thumbnailBoundsInitSourceSizeUniform < 0) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - init uniform missing");
+                return false;
+            }
+            m_thumbnailBoundsInitShader.use();
+            glUniform1i(m_thumbnailBoundsInitCanvasUniform, 0);
+        }
+
+        if (!m_thumbnailBoundsReduceShader.isValid()) {
+            std::string vertex_source;
+            std::string fragment_source;
+            if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source) ||
+                !Utilities::LoadString("assets/shaders/thumbnail_bounds_reduce.frag", fragment_source)) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - failed to load reduce shader");
+                return false;
+            }
+            m_thumbnailBoundsReduceShader.setName("ThumbnailBoundsReduce");
+            m_thumbnailBoundsReduceShader.setSourceNames(
+                "assets/shaders/composite.vert",
+                "assets/shaders/thumbnail_bounds_reduce.frag");
+            if (!m_thumbnailBoundsReduceShader.loadFromSource(vertex_source, fragment_source)) {
+                return false;
+            }
+            m_thumbnailBoundsReduceSourceUniform = glGetUniformLocation(
+                m_thumbnailBoundsReduceShader.getProgram(),
+                "uSource");
+            m_thumbnailBoundsReduceSourceSizeUniform = glGetUniformLocation(
+                m_thumbnailBoundsReduceShader.getProgram(),
+                "uSourceSize");
+            if (m_thumbnailBoundsReduceSourceUniform < 0 ||
+                m_thumbnailBoundsReduceSourceSizeUniform < 0) {
+                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - reduce uniform missing");
+                return false;
+            }
+            m_thumbnailBoundsReduceShader.use();
+            glUniform1i(m_thumbnailBoundsReduceSourceUniform, 0);
+        }
+
+        std::vector<std::pair<int, int>> levels;
+        int width = source_width;
+        int height = source_height;
+        while (true) {
+            levels.emplace_back(width, height);
+            if (width == 1 && height == 1) {
+                break;
+            }
+            width = std::max(1, (width + 1) / 2);
+            height = std::max(1, (height + 1) / 2);
+        }
+
+        if (m_thumbnailBoundsFBOs.size() != levels.size()) {
+            for (Framebuffer& bounds_fbo : m_thumbnailBoundsFBOs) {
+                bounds_fbo.destroy();
+            }
+            m_thumbnailBoundsFBOs.clear();
+            m_thumbnailBoundsFBOs.resize(levels.size());
+        }
+
+        for (std::size_t index = 0; index < levels.size(); ++index) {
+            Framebuffer& fbo = m_thumbnailBoundsFBOs[index];
+            if (fbo.isValid() &&
+                fbo.getWidth() == levels[index].first &&
+                fbo.getHeight() == levels[index].second) {
+                continue;
+            }
+            FramebufferDesc desc;
+            desc.with_depth = false;
+            desc.color.target = GL_TEXTURE_2D;
+            desc.color.width = levels[index].first;
+            desc.color.height = levels[index].second;
+            desc.color.internal_format = GL_RGBA32F;
+            desc.color.format = GL_RGBA;
+            desc.color.type = GL_FLOAT;
+            desc.color.min_filter = GL_NEAREST;
+            desc.color.mag_filter = GL_NEAREST;
+            desc.color.wrap_s = GL_CLAMP_TO_EDGE;
+            desc.color.wrap_t = GL_CLAMP_TO_EDGE;
+            if (!fbo.create("ThumbnailBounds", desc)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool Renderer::findThumbnailAlphaBoundsGpu(
+        const Framebuffer& source_framebuffer,
+        ThumbnailAlphaBounds* out_bounds)
+    {
+        if (!out_bounds || !source_framebuffer.isValid()) {
+            return false;
+        }
+        const int source_width = source_framebuffer.getWidth();
+        const int source_height = source_framebuffer.getHeight();
+        if (!ensureThumbnailBoundsResources(source_width, source_height) ||
+            m_thumbnailBoundsFBOs.empty()) {
+            return false;
+        }
+        const Texture2D* source_texture = source_framebuffer.getColorTexture();
+        if (!source_texture || !source_texture->isValid()) {
+            return false;
+        }
+
+        Framebuffer& first_level = m_thumbnailBoundsFBOs.front();
+        first_level.bind(true);
+        gl_pass::setOverwriteState(false);
+        m_thumbnailBoundsInitShader.use();
+        glUniform1i(m_thumbnailBoundsInitCanvasUniform, 0);
+        glUniform2f(
+            m_thumbnailBoundsInitSourceSizeUniform,
+            static_cast<float>(source_width),
+            static_cast<float>(source_height));
+        gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
+        m_thumbnailTriangle.draw();
+
+        for (std::size_t index = 1; index < m_thumbnailBoundsFBOs.size(); ++index) {
+            Framebuffer& previous = m_thumbnailBoundsFBOs[index - 1u];
+            Framebuffer& current = m_thumbnailBoundsFBOs[index];
+            const Texture2D* previous_texture = previous.getColorTexture();
+            if (!previous_texture || !previous_texture->isValid()) {
+                return false;
+            }
+            current.bind(true);
+            gl_pass::setOverwriteState(false);
+            m_thumbnailBoundsReduceShader.use();
+            glUniform1i(m_thumbnailBoundsReduceSourceUniform, 0);
+            glUniform2i(
+                m_thumbnailBoundsReduceSourceSizeUniform,
+                previous.getWidth(),
+                previous.getHeight());
+            gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, previous_texture->getID());
+            m_thumbnailTriangle.draw();
+        }
+
+        const Framebuffer& final_level = m_thumbnailBoundsFBOs.back();
+        float bounds_values[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, final_level.getID());
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, bounds_values);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        render_debug_log_gl_errors("Renderer::findThumbnailAlphaBoundsGpu readback");
+
+        if (!(bounds_values[2] > bounds_values[0]) ||
+            !(bounds_values[3] > bounds_values[1])) {
+            *out_bounds = ThumbnailAlphaBounds{
+                0,
+                0,
+                source_width,
+                source_height,
+                false,
+            };
+            return true;
+        }
+
+        const int min_x = std::clamp(
+            static_cast<int>(std::floor(bounds_values[0] * source_width)),
+            0,
+            source_width);
+        const int min_y = std::clamp(
+            static_cast<int>(std::floor(bounds_values[1] * source_height)),
+            0,
+            source_height);
+        const int max_x = std::clamp(
+            static_cast<int>(std::ceil(bounds_values[2] * source_width)),
+            0,
+            source_width);
+        const int max_y = std::clamp(
+            static_cast<int>(std::ceil(bounds_values[3] * source_height)),
+            0,
+            source_height);
+        *out_bounds = ThumbnailAlphaBounds{
+            min_x,
+            min_y,
+            std::max(min_x + 1, max_x),
+            std::max(min_y + 1, max_y),
+            true,
+        };
+        return true;
+    }
+
+    bool Renderer::renderThumbnailFromFramebuffer(
+        const Framebuffer& source_framebuffer,
+        bool crop_to_alpha,
+        int output_size,
+        std::uint8_t* out_pixels,
+        std::size_t out_pixel_bytes)
+    {
+        if (!source_framebuffer.isValid() ||
+            output_size <= 0 ||
+            !out_pixels ||
+            out_pixel_bytes <
+                static_cast<std::size_t>(output_size) *
+                    static_cast<std::size_t>(output_size) * 4u) {
+            return false;
+        }
+
+        if (!ensureThumbnailResources(output_size)) {
+            return false;
+        }
+
+        const int source_width = source_framebuffer.getWidth();
+        const int source_height = source_framebuffer.getHeight();
+        if (source_width <= 0 || source_height <= 0) {
+            return false;
+        }
+
+        ThumbnailAlphaBounds crop_bounds{
+            0,
+            0,
+            source_width,
+            source_height,
+            false,
+        };
+        if (crop_to_alpha) {
+            crop_bounds = padded_alpha_bounds(
+                [&]() {
+                    ThumbnailAlphaBounds bounds;
+                    if (!findThumbnailAlphaBoundsGpu(source_framebuffer, &bounds)) {
+                        return ThumbnailAlphaBounds{
+                            0,
+                            0,
+                            source_width,
+                            source_height,
+                            false,
+                        };
+                    }
+                    return bounds;
+                }(),
+                source_width,
+                source_height);
+        }
+
+        const Texture2D* source_texture = source_framebuffer.getColorTexture();
+        if (!source_texture || !source_texture->isValid()) {
+            return false;
+        }
+
+        m_thumbnailFBO.bind(true);
+        gl_pass::setOverwriteState(false);
+        m_thumbnailShader.use();
+        glUniform1i(m_thumbnailCanvasUniform, 0);
+        glUniform2f(
+            m_thumbnailCropMinUniform,
+            static_cast<float>(crop_bounds.min_x) /
+                static_cast<float>(source_width),
+            static_cast<float>(crop_bounds.min_y) /
+                static_cast<float>(source_height));
+        glUniform2f(
+            m_thumbnailCropMaxUniform,
+            static_cast<float>(crop_bounds.max_x_exclusive) /
+                static_cast<float>(source_width),
+            static_cast<float>(crop_bounds.max_y_exclusive) /
+                static_cast<float>(source_height));
+        gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
+        m_thumbnailTriangle.draw();
+        render_debug_log_gl_errors("Renderer::renderThumbnailFromFramebuffer draw");
+
+        return readFramebufferPixels(
+            m_thumbnailFBO,
+            m_readbackBuffer,
+            out_pixels,
+            output_size * 4);
+    }
+
+    bool Renderer::renderThumbnailRgba8(
+        const EngineThumbnailRequest& request,
+        std::uint8_t* out_pixels,
+        std::size_t out_pixel_bytes,
+        EngineThumbnailResult* out_result)
     {
         if (!m_hasActiveProject ||
-            drawing_id == kInvalidDrawingId ||
-            max_edge == 0u ||
-            max_edge > 1024u ||
-            !out_png_bytes) {
+            !out_pixels ||
+            request.struct_size != sizeof(EngineThumbnailRequest) ||
+            request.version != ENGINE_THUMBNAIL_REQUEST_VERSION_1 ||
+            request.output_size == 0u ||
+            request.output_size > 1024u) {
             return false;
         }
 
-        const RasterLayerRuntimeState* source_state =
-            m_rasterLayerRuntimes.findByDrawingId(drawing_id);
-        if (!source_state || !source_state->paint_runtime) {
+        const int output_size = static_cast<int>(request.output_size);
+        const Framebuffer* source_framebuffer = nullptr;
+        bool crop_to_alpha =
+            request.crop_mode == ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS;
+
+        if (request.source_kind == ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD) {
+            const DrawingId drawing_id = static_cast<DrawingId>(request.source_id);
+            if (drawing_id == kInvalidDrawingId) {
+                return false;
+            }
+            const RasterLayerRuntimeState* source_state =
+                m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+            if (!source_state ||
+                !source_state->paint_runtime ||
+                !source_state->paint_runtime->isValid()) {
+                return false;
+            }
+            source_framebuffer = source_state->paint_runtime->getDisplayFramebuffer();
+        } else if (request.source_kind == ENGINE_THUMBNAIL_SOURCE_COMPOSITION) {
+            const std::uint32_t composition_id =
+                static_cast<std::uint32_t>(request.source_id);
+            const Composition* composition =
+                find_composition_by_id(m_projectDocument, composition_id);
+            if (!composition) {
+                return false;
+            }
+            FrameTime frame;
+            frame.frame_index = std::clamp<std::int64_t>(
+                request.frame_index,
+                0,
+                std::max<std::int64_t>(
+                    0,
+                    static_cast<std::int64_t>(composition->duration_frames) - 1));
+            const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+            if (!m_compositionRenderer.renderComposition(
+                    m_projectDocument,
+                    composition_id,
+                    frame,
+                    lookup)) {
+                return false;
+            }
+            source_framebuffer = m_compositionRenderer.currentOutput();
+            crop_to_alpha = false;
+        } else {
             return false;
         }
 
-        std::vector<std::uint8_t> pixels;
-        if (!source_state->paint_runtime->exportSrgbRgba8(&pixels)) {
-            return false;
-        }
-        ImageRgba8 image;
-        image.width = static_cast<int>(source_state->width);
-        image.height = static_cast<int>(source_state->height);
-        image.pixels = std::move(pixels);
-        if (image.width <= 0 || image.height <= 0) {
+        if (!source_framebuffer ||
+            !renderThumbnailFromFramebuffer(
+                *source_framebuffer,
+                crop_to_alpha,
+                output_size,
+                out_pixels,
+                out_pixel_bytes)) {
             return false;
         }
 
-        image = crop_to_alpha_bounds(std::move(image));
-        image = scale_thumbnail_image(std::move(image), max_edge);
-        composite_thumbnail_checker(&image);
-
-        return write_png_rgba8(out_png_bytes, image);
+        if (out_result) {
+            *out_result = engine_thumbnail_result_defaults_v1();
+            out_result->width = static_cast<std::uint32_t>(output_size);
+            out_result->height = static_cast<std::uint32_t>(output_size);
+            out_result->content_revision = 0u;
+        }
+        return true;
     }
 
     bool Renderer::getRasterPayloadLibrary(

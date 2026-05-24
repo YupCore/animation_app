@@ -91,6 +91,7 @@ void main() {
   test('ViewportPanelController resetView restores fit transform', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
+    _seedViewport(notifier);
     notifier.panBy(
       delta: const Offset(15, 20),
       viewportSize: const Size(1200, 800),
@@ -112,6 +113,7 @@ void main() {
   test('ViewportPanelController zoomAt clamps manual scale', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
+    _seedViewport(notifier);
 
     notifier.zoomAt(
       anchor: const Offset(300, 200),
@@ -134,6 +136,7 @@ void main() {
   test('ViewportPanelController panBy keeps current fit scale', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
+    _seedViewport(notifier);
 
     notifier.panBy(
       delta: const Offset(24, 12),
@@ -149,6 +152,7 @@ void main() {
   test('ViewportPanelController zoomAt snaps near actual size', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
+    _seedViewport(notifier);
 
     notifier.zoomAt(
       anchor: const Offset(480, 270),
@@ -164,6 +168,7 @@ void main() {
   test('ViewportPanelController zoomAt snaps close to fit mode', () {
     final container = ProviderContainer.test();
     final notifier = container.read(viewportPanelControllerProvider.notifier);
+    _seedViewport(notifier);
 
     notifier.zoomAt(
       anchor: const Offset(480, 270),
@@ -185,4 +190,28 @@ void main() {
     expect(state.transform.manualScale, 1.0);
     expect(state.transform.pan, Offset.zero);
   });
+}
+
+void _seedViewport(ViewportPanelController notifier) {
+  notifier.applyProjectSnapshot(
+    const EngineProjectSnapshot(
+      defaultCompositionId: 1,
+      activeCompositionId: 1,
+      compositions: [
+        EngineCompositionSnapshot(
+          id: 1,
+          name: 'Composition 1',
+          width: 1920,
+          height: 1080,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          durationFrames: 600,
+          backgroundR: 0.0,
+          backgroundG: 0.0,
+          backgroundB: 0.0,
+          backgroundA: 0.0,
+        ),
+      ],
+    ),
+  );
 }

@@ -247,17 +247,23 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
             constraints.maxWidth,
             constraints.maxHeight,
           );
+          final devicePixelRatio = View.of(context).devicePixelRatio;
           _viewportController.rememberViewportSize(viewportSize);
-          final metrics = computeViewportDisplayMetrics(
-            viewportSize: viewportSize,
+          final metrics = snapViewportDisplayMetricsToDevicePixels(
+            computeViewportDisplayMetrics(
+              viewportSize: viewportSize,
+              compositionSize: compositionSize,
+              zoomMode: viewportState.transform.zoomMode,
+              manualScale: viewportState.transform.manualScale,
+              pan: viewportState.transform.pan,
+            ),
+            devicePixelRatio: devicePixelRatio,
             compositionSize: compositionSize,
-            zoomMode: viewportState.transform.zoomMode,
-            manualScale: viewportState.transform.manualScale,
-            pan: viewportState.transform.pan,
           );
           final presentationSize = computeNativePresentationSize(
             compositionSize: compositionSize,
-            displayScale: metrics.displayScale,
+            displaySize: metrics.canvasRect.size,
+            devicePixelRatio: devicePixelRatio,
           );
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
@@ -405,7 +411,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                           width: metrics.canvasRect.width,
                           height: metrics.canvasRect.height,
                           child: textureId != -1
-                              ? Texture(textureId: textureId)
+                              ? Texture(
+                                  textureId: textureId,
+                                  filterQuality: FilterQuality.none,
+                                )
                               : const SizedBox.expand(),
                         )
                       else

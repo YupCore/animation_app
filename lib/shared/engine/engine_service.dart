@@ -40,13 +40,88 @@ enum EngineCommandType {
   deleteLayer(17),
   moveLayer(18),
   batchEditRasterExposures(19),
-  getRasterPayloadThumbnail(20),
   deleteRasterPayloadReferences(21),
   getRasterPayloadLibrary(22),
   deleteUnusedRasterPayloads(23);
 
   const EngineCommandType(this.value);
   final int value;
+}
+
+enum EngineThumbnailSourceKind {
+  rasterPayload(0),
+  composition(1);
+
+  const EngineThumbnailSourceKind(this.value);
+  final int value;
+}
+
+enum EngineThumbnailCropMode {
+  alphaBounds(0),
+  fullFrame(1);
+
+  const EngineThumbnailCropMode(this.value);
+  final int value;
+}
+
+class EngineThumbnailRequest {
+  const EngineThumbnailRequest({
+    required this.sourceKind,
+    required this.sourceId,
+    required this.outputSize,
+    this.frameIndex = 0,
+    this.cropMode = EngineThumbnailCropMode.alphaBounds,
+  });
+
+  final EngineThumbnailSourceKind sourceKind;
+  final int sourceId;
+  final int frameIndex;
+  final int outputSize;
+  final EngineThumbnailCropMode cropMode;
+
+  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'sourceKind': sourceKind.value,
+    'sourceId': sourceId,
+    'frameIndex': frameIndex,
+    'outputSize': outputSize,
+    'cropMode': cropMode.value,
+  };
+}
+
+class EngineThumbnailHandle {
+  const EngineThumbnailHandle({
+    required this.textureId,
+    required this.width,
+    required this.height,
+  });
+
+  final int textureId;
+  final int width;
+  final int height;
+
+  static EngineThumbnailHandle fromMethodChannelResult(Object? result) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine requestThumbnail response has unexpected shape.',
+        details: result,
+      );
+    }
+    final textureId = result['textureId'];
+    final width = result['width'];
+    final height = result['height'];
+    if (textureId is! int || width is! int || height is! int) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine requestThumbnail response missing texture fields.',
+      );
+    }
+    return EngineThumbnailHandle(
+      textureId: textureId,
+      width: width,
+      height: height,
+    );
+  }
 }
 
 enum EngineRasterCelEditOperation {
@@ -734,48 +809,34 @@ class EngineService extends _$EngineService {
     );
   }
 
-  Future<Uint8List> getRasterPayloadThumbnail({
-    required int payloadId,
-    int maxEdge = 128,
-  }) async {
+  Future<EngineThumbnailHandle> requestThumbnail(
+    EngineThumbnailRequest request,
+  ) async {
     _requireProjectReady();
-    if (payloadId < 0) {
-      throw ArgumentError.value(payloadId, 'payloadId', 'must be >= 0');
+    if (request.sourceId < 0) {
+      throw ArgumentError.value(request.sourceId, 'sourceId', 'must be >= 0');
     }
-    final boundedMaxEdge = maxEdge.clamp(1, 1024).toInt();
-    final response = await _invokeEngineCommand(
-      EngineCommandType.getRasterPayloadThumbnail,
-      payload:
-          (BinaryWriter()
-                ..writeU32(_commandPayloadVersion)
-                ..writeU64(BigInt.from(payloadId))
-                ..writeU32(boundedMaxEdge))
-              .toBytes(),
+    if (request.outputSize <= 0 || request.outputSize > 1024) {
+      throw ArgumentError.value(
+        request.outputSize,
+        'outputSize',
+        'must be between 1 and 1024',
+      );
+    }
+    final result = await _lifecycle.invokeMethod<Object>(
+      'requestThumbnail',
+      request.toMethodChannelPayload(),
     );
-    if (response.failure != null) {
-      throw PlatformException(
-        code: 'ENGINE_COMMAND_TRANSPORT',
-        message: response.failure!.message,
-        details: response.failure!.details,
-      );
+    return EngineThumbnailHandle.fromMethodChannelResult(result);
+  }
+
+  Future<void> releaseThumbnail({required int textureId}) async {
+    if (!state.initialized || textureId < 0) {
+      return;
     }
-    if (response.statusCode != _engineStatusOk) {
-      throw PlatformException(
-        code: 'ENGINE_COMMAND_STATUS_${response.statusCode}',
-        message:
-            response.errorMessage ??
-            'Engine getRasterPayloadThumbnail command failed with '
-                'status=${response.statusCode}',
-      );
-    }
-    final payload = response.payload;
-    if (payload == null || payload.isEmpty) {
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine thumbnail command returned no payload.',
-      );
-    }
-    return payload;
+    await _lifecycle.invokeMethod<int>('releaseThumbnail', {
+      'textureId': textureId,
+    });
   }
 
   Future<void> deleteRasterPayloadReferences({required int payloadId}) async {

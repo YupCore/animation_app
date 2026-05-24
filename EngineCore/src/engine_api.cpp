@@ -270,21 +270,6 @@ struct FrameReferenceCommandPayloadV1 {
     }
 };
 
-struct RasterPayloadThumbnailCommandPayloadV1 {
-    friend zpp::serializer::access;
-
-    std::uint32_t version = kCommandPayloadVersion1;
-    std::uint64_t drawing_id = AnimationAPP::kInvalidDrawingId;
-    std::uint32_t max_edge = 128u;
-
-    template <typename Archive, typename Self>
-    static void serialize(Archive& archive, Self& self) {
-        archive(self.version,
-                self.drawing_id,
-                self.max_edge);
-    }
-};
-
 struct RasterPayloadCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -1432,38 +1417,6 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             response.statusCode = static_cast<int>(status);
             return response;
         }
-        case ENGINE_COMMAND_GET_RASTER_PAYLOAD_THUMBNAIL: {
-            RasterPayloadThumbnailCommandPayloadV1 thumbnail_payload;
-            const char* context = "engine_post_command: get raster payload thumbnail";
-            EngineStatus status = DecodeCommandPayload(
-                payload,
-                payload_size,
-                thumbnail_payload,
-                context);
-            if (status == ENGINE_STATUS_OK &&
-                (thumbnail_payload.drawing_id == AnimationAPP::kInvalidDrawingId ||
-                 thumbnail_payload.max_edge == 0u ||
-                 thumbnail_payload.max_edge > 1024u)) {
-                SetLastError(std::string(context) + ": invalid payload id or max edge");
-                status = ENGINE_STATUS_INVALID_ARGUMENT;
-            }
-            if (status == ENGINE_STATUS_OK) {
-                if (!renderer->getRasterPayloadThumbnail(
-                        thumbnail_payload.drawing_id,
-                        thumbnail_payload.max_edge,
-                        &g_command_response_scratch)) {
-                    SetLastError(std::string(context) + ": renderer failed to build thumbnail");
-                    status = ENGINE_STATUS_ENGINE_FAILURE;
-                } else {
-                    response.payload = g_command_response_scratch.empty()
-                        ? nullptr
-                        : g_command_response_scratch.data();
-                    response.payload_size = g_command_response_scratch.size();
-                }
-            }
-            response.statusCode = static_cast<int>(status);
-            return response;
-        }
         case ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES: {
             RasterPayloadCommandPayloadV1 payload_value;
             const char* context = "engine_post_command: delete raster payload references";
@@ -1722,6 +1675,57 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     }
 
     return info;
+}
+
+EngineStatus engine_render_thumbnail_rgba8(
+    void* handle,
+    const EngineThumbnailRequest* request,
+    void* dst,
+    size_t dst_size,
+    EngineThumbnailResult* out_result) {
+    if (!handle) {
+        SetLastError("engine_render_thumbnail_rgba8: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!request || !dst || !out_result) {
+        SetLastError("engine_render_thumbnail_rgba8: null argument");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->struct_size != sizeof(EngineThumbnailRequest) ||
+        request->version != ENGINE_THUMBNAIL_REQUEST_VERSION_1) {
+        SetLastError("engine_render_thumbnail_rgba8: unsupported request version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (request->source_kind > ENGINE_THUMBNAIL_SOURCE_COMPOSITION ||
+        request->crop_mode > ENGINE_THUMBNAIL_CROP_FULL_FRAME ||
+        request->output_size == 0u ||
+        request->output_size > 1024u) {
+        SetLastError("engine_render_thumbnail_rgba8: invalid request");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    const size_t required_size =
+        static_cast<size_t>(request->output_size) *
+        static_cast<size_t>(request->output_size) * 4u;
+    if (dst_size < required_size) {
+        SetLastError("engine_render_thumbnail_rgba8: output buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_render_thumbnail_rgba8: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->renderThumbnailRgba8(
+            *request,
+            static_cast<std::uint8_t*>(dst),
+            dst_size,
+            out_result)) {
+        SetLastError("engine_render_thumbnail_rgba8: renderer failed to build thumbnail");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
 }
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event) {

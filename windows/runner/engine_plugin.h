@@ -22,6 +22,7 @@
 #include <queue>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 class EnginePlugin : public flutter::Plugin {
@@ -65,8 +66,13 @@ class EnginePlugin : public flutter::Plugin {
   void RunEngineTaskSync(const std::function<void()>& task);
   void LogBridgeTransportMetricsIfNeeded();
 
+  struct HostTextureRecord;
+
   // PixelBufferTexture callback — called on Flutter raster thread
-  const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
+  const FlutterDesktopPixelBuffer* CopyPixelBuffer(
+      HostTextureRecord* record,
+      size_t width,
+      size_t height);
 
   // Flutter objects
   flutter::TextureRegistrar* texture_registrar_ = nullptr;
@@ -86,6 +92,11 @@ class EnginePlugin : public flutter::Plugin {
     bool buf_ready = false;
     bool dirty = true;
     bool active = true;
+    bool is_thumbnail = false;
+    bool thumbnail_queued = false;
+    int ref_count = 0;
+    std::string cache_key;
+    EngineThumbnailRequest thumbnail_request{};
   };
 
   void AllocateBuffers(
@@ -96,6 +107,12 @@ class EnginePlugin : public flutter::Plugin {
   HostTextureRecord* GetTextureRecordLocked();
   const HostTextureRecord* GetTextureRecordLocked() const;
   bool AllPresentationReadersReleasedLocked() const;
+  int64_t RequestThumbnail(const flutter::EncodableMap& args, std::string* error);
+  bool ReleaseThumbnail(int64_t texture_id);
+  void QueueThumbnailGeneration(HostTextureRecord* record);
+  bool GenerateThumbnail(HostTextureRecord* record);
+  void ClearThumbnailTextures();
+  static std::string ThumbnailCacheKey(const EngineThumbnailRequest& request);
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       lifecycle_channel_;
@@ -112,6 +129,9 @@ class EnginePlugin : public flutter::Plugin {
 
   int64_t default_texture_id_ = -1;
   std::unique_ptr<HostTextureRecord> texture_record_;
+  std::unordered_map<std::string, std::unique_ptr<HostTextureRecord>>
+      thumbnail_records_by_key_;
+  std::unordered_map<int64_t, HostTextureRecord*> thumbnail_records_by_texture_;
 
   // pres_buf_readers tracks Flutter-held pointers into per-record pres_buf.
   std::mutex           buffer_mutex_;

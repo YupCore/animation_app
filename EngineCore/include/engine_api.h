@@ -590,6 +590,60 @@ typedef struct {
 } EngineFrameInfo;
 
 typedef enum {
+    ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD = 0,
+    ENGINE_THUMBNAIL_SOURCE_COMPOSITION = 1,
+} EngineThumbnailSourceKind;
+
+typedef enum {
+    ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS = 0,
+    ENGINE_THUMBNAIL_CROP_FULL_FRAME = 1,
+} EngineThumbnailCropMode;
+
+#define ENGINE_THUMBNAIL_REQUEST_VERSION_1 1u
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t source_kind;
+    uint32_t crop_mode;
+    uint64_t source_id;
+    int64_t frame_index;
+    uint32_t output_size;
+    uint32_t reserved0;
+    uint64_t reserved1;
+} EngineThumbnailRequest;
+
+static inline EngineThumbnailRequest engine_thumbnail_request_defaults_v1(void) {
+    EngineThumbnailRequest request = {0};
+    request.struct_size = (uint32_t)sizeof(EngineThumbnailRequest);
+    request.version = ENGINE_THUMBNAIL_REQUEST_VERSION_1;
+    request.source_kind = (uint32_t)ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD;
+    request.crop_mode = (uint32_t)ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS;
+    request.source_id = 0u;
+    request.frame_index = 0;
+    request.output_size = 128u;
+    request.reserved0 = 0u;
+    request.reserved1 = 0u;
+    return request;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t width;
+    uint32_t height;
+    uint64_t content_revision;
+    uint64_t reserved0;
+} EngineThumbnailResult;
+
+static inline EngineThumbnailResult engine_thumbnail_result_defaults_v1(void) {
+    EngineThumbnailResult result = {0};
+    result.struct_size = (uint32_t)sizeof(EngineThumbnailResult);
+    result.version = ENGINE_THUMBNAIL_REQUEST_VERSION_1;
+    return result;
+}
+
+typedef enum {
     ENGINE_STATUS_OK = 0,
     ENGINE_STATUS_INVALID_ARGUMENT = 1,
     ENGINE_STATUS_INVALID_HANDLE = 2,
@@ -693,7 +747,6 @@ typedef enum {
     ENGINE_COMMAND_DELETE_LAYER = 17,
     ENGINE_COMMAND_MOVE_LAYER = 18,
     ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES = 19,
-    ENGINE_COMMAND_GET_RASTER_PAYLOAD_THUMBNAIL = 20,
     ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES = 21,
     ENGINE_COMMAND_GET_RASTER_PAYLOAD_LIBRARY = 22,
     ENGINE_COMMAND_DELETE_UNUSED_RASTER_PAYLOADS = 23,
@@ -714,6 +767,12 @@ EngineStatus engine_resize(void* handle, int width, int height);
 void         engine_read_pixels(void* handle, void* dst, int stride);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
+EngineStatus engine_render_thumbnail_rgba8(
+    void* handle,
+    const EngineThumbnailRequest* request,
+    void* dst,
+    size_t dst_size,
+    EngineThumbnailResult* out_result);
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);

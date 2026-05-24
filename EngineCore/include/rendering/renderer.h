@@ -7,6 +7,8 @@
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
+#include "rendering/gl/shader.h"
 #include "rendering/paint_edit_session.h"
 #include "rendering/brush_tool_state.h"
 #include "rendering/readback_buffer.h"
@@ -30,6 +32,14 @@ enum class RenderFrameResult {
     kUnchanged,
     kRendered,
     kFailed,
+};
+
+struct ThumbnailAlphaBounds {
+    int min_x = 0;
+    int min_y = 0;
+    int max_x_exclusive = 0;
+    int max_y_exclusive = 0;
+    bool has_pixels = false;
 };
 
 class Renderer {
@@ -174,10 +184,11 @@ public:
         RasterCelEditOperation operation,
         const RasterCelEditSpan* spans,
         std::size_t span_count);
-    bool getRasterPayloadThumbnail(
-        DrawingId drawing_id,
-        std::uint32_t max_edge,
-        std::vector<std::uint8_t>* out_png_bytes) const;
+    bool renderThumbnailRgba8(
+        const EngineThumbnailRequest& request,
+        std::uint8_t* out_pixels,
+        std::size_t out_pixel_bytes,
+        EngineThumbnailResult* out_result);
     bool getRasterPayloadLibrary(
         std::vector<RasterPayloadDescriptor>* out_payloads) const;
     bool deleteRasterPayloadReferences(DrawingId drawing_id);
@@ -216,6 +227,19 @@ private:
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     Framebuffer m_activeLayerUnderlayFBO;
+    Framebuffer m_thumbnailFBO;
+    std::vector<Framebuffer> m_thumbnailBoundsFBOs;
+    FullscreenTriangle m_thumbnailTriangle;
+    Shader m_thumbnailShader;
+    Shader m_thumbnailBoundsInitShader;
+    Shader m_thumbnailBoundsReduceShader;
+    GLint m_thumbnailCanvasUniform = -1;
+    GLint m_thumbnailCropMinUniform = -1;
+    GLint m_thumbnailCropMaxUniform = -1;
+    GLint m_thumbnailBoundsInitCanvasUniform = -1;
+    GLint m_thumbnailBoundsInitSourceSizeUniform = -1;
+    GLint m_thumbnailBoundsReduceSourceUniform = -1;
+    GLint m_thumbnailBoundsReduceSourceSizeUniform = -1;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
     ViewportOverlay m_viewportOverlay;
@@ -240,6 +264,17 @@ private:
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
     bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
+    bool ensureThumbnailResources(int output_size);
+    bool ensureThumbnailBoundsResources(int source_width, int source_height);
+    bool findThumbnailAlphaBoundsGpu(
+        const Framebuffer& source_framebuffer,
+        ThumbnailAlphaBounds* out_bounds);
+    bool renderThumbnailFromFramebuffer(
+        const Framebuffer& source_framebuffer,
+        bool crop_to_alpha,
+        int output_size,
+        std::uint8_t* out_pixels,
+        std::size_t out_pixel_bytes);
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void resetEditPreviewState();
 };

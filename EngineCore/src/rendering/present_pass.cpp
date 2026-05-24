@@ -29,8 +29,10 @@ bool PresentPass::recreate() {
             return false;
         }
         m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
-        if (m_uCanvas < 0) {
-            ENGINE_LOG_ERROR("PresentPass::recreate - uniform uCanvas missing");
+        m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
+        m_uOutputSize = glGetUniformLocation(m_shader.getProgram(), "uOutputSize");
+        if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uOutputSize < 0) {
+            ENGINE_LOG_ERROR("PresentPass::recreate - required uniform missing");
             return false;
         }
         m_shader.use();
@@ -44,6 +46,8 @@ bool PresentPass::recreate() {
 void PresentPass::shutdown() {
     m_shader.destroy();
     m_uCanvas = -1;
+    m_uSourceSize = -1;
+    m_uOutputSize = -1;
     m_fullscreen_triangle.shutdown();
 }
 
@@ -94,6 +98,14 @@ bool PresentPass::presentToOutput(
 
     m_shader.use();
     glUniform1i(m_uCanvas, 0);
+    glUniform2f(
+        m_uSourceSize,
+        static_cast<float>(composition_output.getWidth()),
+        static_cast<float>(composition_output.getHeight()));
+    glUniform2f(
+        m_uOutputSize,
+        static_cast<float>(output_target.getWidth()),
+        static_cast<float>(output_target.getHeight()));
 
     gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
 
@@ -122,8 +134,10 @@ bool PresentPass::loadShader() {
     }
 
     m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
-    if (m_uCanvas < 0) {
-        ENGINE_LOG_ERROR("PresentPass::loadShader - uniform uCanvas missing");
+    m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
+    m_uOutputSize = glGetUniformLocation(m_shader.getProgram(), "uOutputSize");
+    if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uOutputSize < 0) {
+        ENGINE_LOG_ERROR("PresentPass::loadShader - required uniform missing");
         return false;
     }
 
