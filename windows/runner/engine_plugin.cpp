@@ -1646,7 +1646,9 @@ void EnginePlugin::RenderLoop() {
     next_tick += std::chrono::duration_cast<clock::duration>(ms16{1});
     std::unique_lock<std::mutex> wait_lock(task_mutex_);
     task_cv_.wait_until(wait_lock, next_tick, [this] {
-      return !pending_tasks_.empty() || !running_.load();
+      return !pending_tasks_.empty() ||
+             input_queue_depth_.load(std::memory_order_relaxed) != 0u ||
+             !running_.load();
     });
 
     LogBridgeTransportMetricsIfNeeded();
