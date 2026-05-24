@@ -2963,13 +2963,8 @@ namespace AnimationAPP
         }
 
         DrawingId drawing_id = kInvalidDrawingId;
-        if (!ensure_raster_drawing_for_edit(
-                m_projectDocument,
-                composition->id,
-                layer->id,
-                composition->active_frame,
-                &drawing_id)) {
-            return false;
+        if (!resolve_active_raster_drawing_id(m_projectDocument, &drawing_id)) {
+            return true;
         }
         return ensureActivePaintLayerRuntime();
     }

@@ -1465,7 +1465,7 @@ TEST_F(EngineCommandFixture, PaintExposureOptionsCarryCreationSettingsToTimeline
     EXPECT_EQ(layers[0].post_behavior, ENGINE_PRE_POST_LOOP);
 }
 
-TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
+TEST_F(EngineCommandFixture, FirstPointerDownOnEmptyLayerDoesNotCreateDrawing) {
     create_engine();
 
     EngineCompositionSettingsParams create_params =
@@ -1488,13 +1488,6 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
             &raster_layer_id),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(
-        post_test_status_command(
-            m_handle,
-            ENGINE_COMMAND_CLEAR_EXPOSURE,
-            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 5}),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 5), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -1510,7 +1503,7 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
         << (engine_last_error() ? engine_last_error() : "");
 
     const std::string save_path =
-        m_docs_path + "/paint_on_blank_creates_drawing.animapp";
+        m_docs_path + "/paint_on_empty_layer_does_not_create_drawing.animapp";
     ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     AnimationAPP::ProjectDocument loaded;
@@ -1524,13 +1517,8 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnBlankFrameCreatesDrawing) {
             *composition,
             raster_layer_id);
     ASSERT_NE(raster, nullptr);
-
-    AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
-    ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
-        *raster,
-        AnimationAPP::FrameTime{5},
-        &payload_id));
-    EXPECT_NE(payload_id, AnimationAPP::kInvalidDrawingId);
+    EXPECT_TRUE(raster->exposures.empty());
+    EXPECT_TRUE(loaded.raster_payloads.empty());
 }
 
 TEST_F(EngineCommandFixture, CreateCompositionLayerRejectsMissingCompositionIds) {

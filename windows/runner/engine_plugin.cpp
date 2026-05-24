@@ -39,6 +39,9 @@ typedef HGLRC(WINAPI* PFNWGLCREATECONTEXTATTRIBSARBPROC)(
 namespace {
 
 constexpr uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
+constexpr auto kThumbnailRefreshDelay = std::chrono::milliseconds(250);
+constexpr auto kThumbnailInputQuietDelay = std::chrono::milliseconds(250);
+constexpr auto kThumbnailGenerationSpacing = std::chrono::milliseconds(75);
 
 struct PresentationSize {
   int width = 1;
@@ -60,6 +63,12 @@ bool InputDebugEnabled() {
 #else
   return AnimationAPP::envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
 #endif
+}
+
+int64_t SteadyNowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now().time_since_epoch())
+      .count();
 }
 
 PresentationSize ClampPresentationSize(int width, int height) {
@@ -953,24 +962,10 @@ int64_t EnginePlugin::RequestThumbnail(
       HostTextureRecord* record = existing->second.get();
       record->ref_count += 1;
       const int64_t texture_id = record->texture_id;
-      const bool needs_generation = !record->thumbnail_queued && !record->buf_ready;
-      if (needs_generation) {
-        record->thumbnail_queued = true;
-        PostEngineTask([this, record]() {
-          const bool generated = GenerateThumbnail(record);
-          int64_t texture_to_mark = -1;
-          {
-            std::lock_guard<std::mutex> lock(buffer_mutex_);
-            record->thumbnail_queued = false;
-            if (generated && record->active) {
-              texture_to_mark = record->texture_id;
-            }
-          }
-          if (texture_to_mark != -1) {
-            texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
-          }
-        });
-      }
+      record->thumbnail_dirty = true;
+      record->thumbnail_due_time =
+          std::chrono::steady_clock::now() + kThumbnailRefreshDelay;
+      task_cv_.notify_one();
       return texture_id;
     }
   }
@@ -1049,25 +1044,83 @@ void EnginePlugin::QueueThumbnailGeneration(HostTextureRecord* record) {
   }
   {
     std::lock_guard<std::mutex> lock(buffer_mutex_);
-    if (!record->active || record->thumbnail_queued) {
+    if (!record->active) {
       return;
     }
-    record->thumbnail_queued = true;
+    record->thumbnail_dirty = true;
+    record->thumbnail_due_time =
+        std::chrono::steady_clock::now() + kThumbnailRefreshDelay;
   }
-  PostEngineTask([this, record]() {
-    const bool generated = GenerateThumbnail(record);
-    int64_t texture_to_mark = -1;
-    {
-      std::lock_guard<std::mutex> lock(buffer_mutex_);
-      record->thumbnail_queued = false;
-      if (generated && record->active) {
-        texture_to_mark = record->texture_id;
+  task_cv_.notify_one();
+}
+
+void EnginePlugin::MarkLiveThumbnailsDirtyLocked(
+    std::chrono::steady_clock::time_point due_time) {
+  for (auto& entry : thumbnail_records_by_key_) {
+    HostTextureRecord* thumbnail = entry.second.get();
+    if (!thumbnail ||
+        !thumbnail->active ||
+        thumbnail->ref_count <= 0) {
+      continue;
+    }
+    thumbnail->thumbnail_dirty = true;
+    thumbnail->thumbnail_due_time = due_time;
+  }
+}
+
+int64_t EnginePlugin::GenerateDueThumbnailIfIdle(
+    std::chrono::steady_clock::time_point now) {
+  if (now < next_thumbnail_generation_time_) {
+    return -1;
+  }
+  if (input_queue_depth_.load(std::memory_order_relaxed) != 0u) {
+    return -1;
+  }
+  const int64_t last_input_ms =
+      last_input_time_ms_.load(std::memory_order_relaxed);
+  if (last_input_ms != 0) {
+    const int64_t quiet_ms = SteadyNowMs() - last_input_ms;
+    if (quiet_ms < kThumbnailInputQuietDelay.count()) {
+      return -1;
+    }
+  }
+
+  HostTextureRecord* record_to_generate = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(buffer_mutex_);
+    for (auto& entry : thumbnail_records_by_key_) {
+      HostTextureRecord* thumbnail = entry.second.get();
+      if (!thumbnail ||
+          !thumbnail->active ||
+          thumbnail->ref_count <= 0 ||
+          thumbnail->thumbnail_queued ||
+          !thumbnail->thumbnail_dirty ||
+          thumbnail->thumbnail_due_time > now) {
+        continue;
       }
+      thumbnail->thumbnail_queued = true;
+      thumbnail->thumbnail_dirty = false;
+      record_to_generate = thumbnail;
+      break;
     }
-    if (texture_to_mark != -1) {
-      texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
+  }
+
+  if (!record_to_generate) {
+    return -1;
+  }
+
+  const bool generated = GenerateThumbnail(record_to_generate);
+  int64_t texture_to_mark = -1;
+  {
+    std::lock_guard<std::mutex> lock(buffer_mutex_);
+    record_to_generate->thumbnail_queued = false;
+    if (generated && record_to_generate->active) {
+      texture_to_mark = record_to_generate->texture_id;
     }
-  });
+  }
+  next_thumbnail_generation_time_ =
+      std::chrono::steady_clock::now() + kThumbnailGenerationSpacing;
+  return texture_to_mark;
 }
 
 bool EnginePlugin::GenerateThumbnail(HostTextureRecord* record) {
@@ -1217,6 +1270,7 @@ bool EnginePlugin::TryDropOldestMoveEventLocked() {
 
 void EnginePlugin::EnqueueInputEvent(const EnginePointerEvent& event) {
   pointer_events_window_.fetch_add(1, std::memory_order_relaxed);
+  last_input_time_ms_.store(SteadyNowMs(), std::memory_order_relaxed);
   std::unique_lock<std::mutex> lock(input_mutex_);
 
   if (event.phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
@@ -1568,31 +1622,7 @@ void EnginePlugin::RenderLoop() {
           record->buf_ready = true;
           record->dirty = false;
           texture_to_mark = record->texture_id;
-
-          for (auto& entry : thumbnail_records_by_key_) {
-            HostTextureRecord* thumbnail = entry.second.get();
-            if (!thumbnail ||
-                !thumbnail->active ||
-                thumbnail->ref_count <= 0 ||
-                thumbnail->thumbnail_queued) {
-              continue;
-            }
-            thumbnail->thumbnail_queued = true;
-            PostEngineTask([this, thumbnail]() {
-              const bool generated = GenerateThumbnail(thumbnail);
-              int64_t thumbnail_to_mark = -1;
-              {
-                std::lock_guard<std::mutex> lock(buffer_mutex_);
-                thumbnail->thumbnail_queued = false;
-                if (generated && thumbnail->active) {
-                  thumbnail_to_mark = thumbnail->texture_id;
-                }
-              }
-              if (thumbnail_to_mark != -1) {
-                texture_registrar_->MarkTextureFrameAvailable(thumbnail_to_mark);
-              }
-            });
-          }
+          MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
         }
       }
 
@@ -1604,6 +1634,12 @@ void EnginePlugin::RenderLoop() {
 
     if (texture_to_mark != -1) {
       texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
+    }
+
+    const int64_t thumbnail_to_mark =
+        GenerateDueThumbnailIfIdle(clock::now());
+    if (thumbnail_to_mark != -1) {
+      texture_registrar_->MarkTextureFrameAvailable(thumbnail_to_mark);
     }
 
     // Do we really need 60fps throttle?

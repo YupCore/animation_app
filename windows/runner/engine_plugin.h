@@ -94,6 +94,8 @@ class EnginePlugin : public flutter::Plugin {
     bool active = true;
     bool is_thumbnail = false;
     bool thumbnail_queued = false;
+    bool thumbnail_dirty = false;
+    std::chrono::steady_clock::time_point thumbnail_due_time{};
     int ref_count = 0;
     std::string cache_key;
     EngineThumbnailRequest thumbnail_request{};
@@ -110,6 +112,10 @@ class EnginePlugin : public flutter::Plugin {
   int64_t RequestThumbnail(const flutter::EncodableMap& args, std::string* error);
   bool ReleaseThumbnail(int64_t texture_id);
   void QueueThumbnailGeneration(HostTextureRecord* record);
+  void MarkLiveThumbnailsDirtyLocked(
+      std::chrono::steady_clock::time_point due_time);
+  int64_t GenerateDueThumbnailIfIdle(
+      std::chrono::steady_clock::time_point now);
   bool GenerateThumbnail(HostTextureRecord* record);
   void ClearThumbnailTextures();
   static std::string ThumbnailCacheKey(const EngineThumbnailRequest& request);
@@ -151,6 +157,8 @@ class EnginePlugin : public flutter::Plugin {
   std::thread       render_thread_;
   std::atomic<bool> running_{false};
   uint64_t          frame_id_ = 0;
+  std::chrono::steady_clock::time_point next_thumbnail_generation_time_{};
+  std::atomic<int64_t> last_input_time_ms_{0};
 
   // Bridge transport metrics (Phase 0 instrumentation).
   std::atomic<uint64_t> pointer_events_window_{0};
