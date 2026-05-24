@@ -1296,6 +1296,112 @@ void main() {
     );
   });
 
+  test('setPreviewFrame parses presentation request response', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'setPreviewFrame':
+          return <String, Object>{
+            'statusCode': 0,
+            'requestId': 42,
+            'compositionId': 1,
+            'frameIndex': 12,
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+
+    final request = await service.setPreviewFrame(
+      compositionId: 1,
+      frameIndex: 12,
+    );
+
+    expect(request.requestId, 42);
+    expect(request.compositionId, 1);
+    expect(request.frameIndex, 12);
+  });
+
+  test('getPresentationStatus parses timing fields', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'getPresentationStatus':
+          return <String, Object>{
+            'statusCode': 0,
+            'previewTargetHz': 120,
+            'pumpIntervalUs': 8333,
+            'lastRequestedRequestId': 7,
+            'lastRequestedCompositionId': 1,
+            'lastRequestedFrameIndex': 5,
+            'lastPublishedRequestId': 7,
+            'lastPublishedCompositionId': 1,
+            'lastPublishedFrameIndex': 5,
+            'lastPresentedRequestId': 7,
+            'lastPresentedCompositionId': 1,
+            'lastPresentedFrameIndex': 5,
+            'renderTimeUs': 1200,
+            'readbackTimeUs': 300,
+            'publishTimeUs': 40,
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    final status = await service.getPresentationStatus();
+
+    expect(status.previewTargetHz, 120);
+    expect(status.lastPresentedRequestId, 7);
+    expect(status.lastPresentedFrameIndex, 5);
+    expect(status.renderTimeUs, 1200);
+    expect(status.readbackTimeUs, 300);
+    expect(status.publishTimeUs, 40);
+  });
+
+  test('getPresentationStatus rejects malformed response', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'getPresentationStatus':
+          return <String, Object>{'statusCode': 0, 'previewTargetHz': 60};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+
+    await expectLater(
+      service.getPresentationStatus(),
+      throwsA(isA<PlatformException>()),
+    );
+  });
+
   test('engineCommand mutations surface native error messages', () async {
     setLifecycleHandler((call) async {
       switch (call.method) {

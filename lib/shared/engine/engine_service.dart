@@ -12,6 +12,7 @@ import 'engine_defaults.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
 import 'engine_layer_snapshot.dart';
+import 'engine_presentation_status.dart';
 import 'engine_project_snapshot.dart';
 import 'engine_composition_settings.dart';
 import 'engine_timeline_snapshot.dart';
@@ -575,6 +576,24 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
       'frameIndex': frameIndex,
     });
+  }
+
+  Future<EnginePresentationRequest> setPreviewFrame({
+    required int compositionId,
+    required int frameIndex,
+  }) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('setPreviewFrame', {
+      'compositionId': compositionId,
+      'frameIndex': frameIndex,
+    });
+    return EnginePresentationRequest.fromMethodChannelResult(result);
+  }
+
+  Future<EnginePresentationStatus> getPresentationStatus() async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult('getPresentationStatus');
+    return EnginePresentationStatus.fromMethodChannelResult(result);
   }
 
   Future<void> createBlankFrame({

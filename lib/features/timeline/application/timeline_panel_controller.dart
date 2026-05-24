@@ -9,6 +9,7 @@ import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.da
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -17,17 +18,17 @@ part 'timeline_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
-  static const PreviewRefreshPolicy _previewRefreshPolicy =
-      PreviewRefreshPolicy.default60Hz;
-
   Timer? _playbackTimer;
   PreviewPlaybackClock? _playbackClock;
+  PreviewRefreshPolicy _previewRefreshPolicy = PreviewRefreshPolicy.default60Hz;
+  EnginePresentationRequest? _pendingPresentationRequest;
   bool _playbackTickInFlight = false;
+  bool _presentationStatusPollInFlight = false;
   int _activeFrameCommitGeneration = 0;
 
   @override
   TimelinePanelState build() {
-    ref.onDispose(_stopPlaybackTimer);
+    ref.onDispose(() => _stopPlaybackTimer(updateState: false));
     return TimelinePanelState.initial();
   }
 
@@ -792,10 +793,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     setPlaybackActive(!state.playbackActive);
   }
 
-  Future<bool> _commitActiveFrame(
-    int frameIndex, {
-    bool playbackCommit = false,
-  }) async {
+  Future<bool> _commitActiveFrame(int frameIndex) async {
     final boundedFrame = frameIndex.clamp(0, state.durationFrames - 1).toInt();
     if (boundedFrame == state.activeFrame) {
       return true;
@@ -822,11 +820,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               )
             : state.copyWith(activeFrameCommitInFlight: false);
         if (state.activeCompositionId == compositionId) {
-          if (playbackCommit) {
-            _playbackClock?.markFrameCommitted(boundedFrame);
-          } else {
-            _playbackClock?.resetToFrame(boundedFrame);
-          }
+          _playbackClock?.resetToFrame(boundedFrame);
         }
       }
       return true;
@@ -1897,6 +1891,12 @@ class TimelinePanelController extends _$TimelinePanelController {
       setPlaybackActive(false);
       return;
     }
+    _pendingPresentationRequest = null;
+    _presentationStatusPollInFlight = false;
+    state = state.copyWith(
+      previewBackPressureReason: PreviewBackPressureReason.idle,
+      previewTargetHz: _previewRefreshPolicy.roundedHz,
+    );
     _playbackClock = PreviewPlaybackClock(
       timebase: CompositionTimebase(
         fpsNumerator: state.fpsNumerator,
@@ -1909,13 +1909,22 @@ class TimelinePanelController extends _$TimelinePanelController {
       _previewRefreshPolicy.tickInterval,
       (_) => _advancePlaybackFrame(),
     );
+    _pollPresentationStatus();
   }
 
-  void _stopPlaybackTimer() {
+  void _stopPlaybackTimer({bool updateState = true}) {
     _playbackTimer?.cancel();
     _playbackTimer = null;
     _playbackClock = null;
+    _pendingPresentationRequest = null;
     _playbackTickInFlight = false;
+    _presentationStatusPollInFlight = false;
+    if (updateState) {
+      state = state.copyWith(
+        activeFrameCommitInFlight: false,
+        previewBackPressureReason: PreviewBackPressureReason.idle,
+      );
+    }
   }
 
   void _advancePlaybackFrame() {
@@ -1925,6 +1934,12 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     if (_playbackTickInFlight) {
       clock.markBackPressured();
+      _setPreviewBackPressure(PreviewBackPressureReason.commitBusy);
+      return;
+    }
+    if (_pendingPresentationRequest != null) {
+      clock.markBackPressured();
+      _pollPresentationStatus();
       return;
     }
     if (state.activeCompositionId == null || state.durationFrames <= 1) {
@@ -1939,16 +1954,108 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     _playbackTickInFlight = true;
+    state = state.copyWith(
+      activeFrameCommitInFlight: true,
+      previewBackPressureReason: PreviewBackPressureReason.commitBusy,
+    );
     unawaited(
-      _commitActiveFrame(nextFrame, playbackCommit: true)
-          .then((success) {
-            if (!success) {
-              setPlaybackActive(false);
+      ref
+          .read(engineServiceProvider.notifier)
+          .setPreviewFrame(
+            compositionId: state.activeCompositionId!,
+            frameIndex: nextFrame,
+          )
+          .then((request) {
+            if (!state.playbackActive) {
+              return;
             }
+            _pendingPresentationRequest = request;
+            _setPreviewBackPressure(PreviewBackPressureReason.renderBusy);
+            _pollPresentationStatus();
+          })
+          .catchError((Object error) {
+            state = state.copyWith(errorMessage: () => error.toString());
+            setPlaybackActive(false);
           })
           .whenComplete(() {
             _playbackTickInFlight = false;
           }),
     );
+  }
+
+  void _pollPresentationStatus() {
+    if (_presentationStatusPollInFlight) {
+      return;
+    }
+    _presentationStatusPollInFlight = true;
+    unawaited(
+      ref
+          .read(engineServiceProvider.notifier)
+          .getPresentationStatus()
+          .then(_applyPresentationStatus)
+          .catchError((Object error) {
+            if (state.playbackActive) {
+              state = state.copyWith(errorMessage: () => error.toString());
+              setPlaybackActive(false);
+            }
+          })
+          .whenComplete(() {
+            _presentationStatusPollInFlight = false;
+          }),
+    );
+  }
+
+  void _applyPresentationStatus(EnginePresentationStatus status) {
+    final nextPolicy = PreviewRefreshPolicy.fromHz(status.previewTargetHz);
+    final policyChanged =
+        nextPolicy.tickInterval != _previewRefreshPolicy.tickInterval;
+    _previewRefreshPolicy = nextPolicy;
+    final pending = _pendingPresentationRequest;
+    final reason = _playbackTickInFlight
+        ? PreviewBackPressureReason.commitBusy
+        : pending == null
+        ? PreviewBackPressureReason.idle
+        : status.hasPresentedRequest(pending)
+        ? PreviewBackPressureReason.idle
+        : status.hasPublishedRequest(pending)
+        ? PreviewBackPressureReason.presentationBusy
+        : PreviewBackPressureReason.renderBusy;
+
+    state = state.copyWith(
+      previewTargetHz: nextPolicy.roundedHz,
+      previewBackPressureReason: reason,
+      lastPresentedFrame: status.lastPresentedFrameIndex,
+      previewRenderTimeUs: status.renderTimeUs,
+      previewReadbackTimeUs: status.readbackTimeUs,
+      previewPublishTimeUs: status.publishTimeUs,
+    );
+
+    if (policyChanged && state.playbackActive) {
+      _playbackTimer?.cancel();
+      _playbackTimer = Timer.periodic(
+        _previewRefreshPolicy.tickInterval,
+        (_) => _advancePlaybackFrame(),
+      );
+    }
+
+    if (pending != null && status.hasPresentedRequest(pending)) {
+      _pendingPresentationRequest = null;
+      _playbackClock?.markFrameCommitted(pending.frameIndex);
+      if (state.activeCompositionId == pending.compositionId) {
+        state = state.copyWith(
+          activeFrame: pending.frameIndex,
+          activeFrameCommitInFlight: false,
+          previewBackPressureReason: PreviewBackPressureReason.idle,
+          errorMessage: () => null,
+        );
+      }
+    }
+  }
+
+  void _setPreviewBackPressure(PreviewBackPressureReason reason) {
+    if (state.previewBackPressureReason == reason) {
+      return;
+    }
+    state = state.copyWith(previewBackPressureReason: reason);
   }
 }

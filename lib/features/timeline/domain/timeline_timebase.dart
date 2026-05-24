@@ -72,8 +72,18 @@ class PreviewRefreshPolicy {
     refreshDenominator: 1,
   );
 
+  factory PreviewRefreshPolicy.fromHz(int hz) {
+    final safeHz = hz.clamp(30, 240).toInt();
+    return PreviewRefreshPolicy(
+      refreshNumerator: safeHz,
+      refreshDenominator: 1,
+    );
+  }
+
   final int refreshNumerator;
   final int refreshDenominator;
+
+  int get roundedHz => (refreshNumerator / refreshDenominator).round();
 
   Duration get tickInterval {
     final micros =

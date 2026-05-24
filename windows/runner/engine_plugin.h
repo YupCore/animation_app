@@ -65,6 +65,9 @@ class EnginePlugin : public flutter::Plugin {
   bool TryDropOldestMoveEventLocked();
   void RunEngineTaskSync(const std::function<void()>& task);
   void LogBridgeTransportMetricsIfNeeded();
+  int DetectPreviewRefreshHz() const;
+  std::chrono::steady_clock::duration PreviewPumpInterval() const;
+  flutter::EncodableValue PresentationStatusValue();
 
   struct HostTextureRecord;
 
@@ -78,6 +81,15 @@ class EnginePlugin : public flutter::Plugin {
   flutter::TextureRegistrar* texture_registrar_ = nullptr;
 
   struct HostTextureRecord {
+    struct PresentationMetadata {
+      uint64_t request_id = 0;
+      uint32_t composition_id = 0;
+      int64_t frame_index = 0;
+      uint64_t render_time_us = 0;
+      uint64_t readback_time_us = 0;
+      uint64_t publish_time_us = 0;
+    };
+
     EnginePlugin* owner = nullptr;
     std::unique_ptr<flutter::TextureVariant> texture_variant;
     FlutterDesktopPixelBuffer desktop_pixel_buffer{};
@@ -88,6 +100,8 @@ class EnginePlugin : public flutter::Plugin {
     int presented_height = 0;
     std::vector<uint8_t> back_buf;
     std::vector<uint8_t> pres_buf;
+    PresentationMetadata back_metadata{};
+    PresentationMetadata presented_metadata{};
     int pres_buf_readers = 0;
     bool buf_ready = false;
     bool dirty = true;
@@ -124,6 +138,7 @@ class EnginePlugin : public flutter::Plugin {
       lifecycle_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       input_channel_;
+  HWND flutter_hwnd_ = nullptr;
 
   // WGL / OpenGL context (offscreen; no visible window)
   HWND  gl_hwnd_ = nullptr;
@@ -157,8 +172,25 @@ class EnginePlugin : public flutter::Plugin {
   std::thread       render_thread_;
   std::atomic<bool> running_{false};
   uint64_t          frame_id_ = 0;
+  std::atomic<uint64_t> next_preview_request_id_{0};
+  std::atomic<int> preview_target_hz_{60};
   std::chrono::steady_clock::time_point next_thumbnail_generation_time_{};
   std::atomic<int64_t> last_input_time_ms_{0};
+
+  struct PreviewRequest {
+    uint64_t request_id = 0;
+    uint32_t composition_id = 0;
+    int64_t frame_index = 0;
+  };
+
+  struct PresentationStatus {
+    HostTextureRecord::PresentationMetadata last_published{};
+    HostTextureRecord::PresentationMetadata last_raster_copied{};
+    PreviewRequest last_requested{};
+  };
+
+  std::mutex presentation_status_mutex_;
+  PresentationStatus presentation_status_;
 
   // Bridge transport metrics (Phase 0 instrumentation).
   std::atomic<uint64_t> pointer_events_window_{0};

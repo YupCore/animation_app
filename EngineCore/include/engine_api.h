@@ -587,6 +587,9 @@ typedef struct {
     int width;
     int height;
     uint64_t readback_time_us; // engine readback duration when rendered == 1
+    uint64_t render_time_us; // renderer render duration when rendered == 1
+    uint32_t composition_id; // active composition rendered into dst
+    int64_t frame_index; // active composition frame rendered into dst
 } EngineFrameInfo;
 
 typedef enum {

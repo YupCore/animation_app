@@ -1,6 +1,13 @@
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
+enum PreviewBackPressureReason {
+  idle,
+  commitBusy,
+  renderBusy,
+  presentationBusy,
+}
+
 class TimelinePanelState {
   static const double absoluteMinPixelsPerFrame = 0.001;
   static const double minPixelsPerFrame = 4;
@@ -30,6 +37,12 @@ class TimelinePanelState {
   final bool onionSettingsOpen;
   final int onionSettingsRequestId;
   final bool playbackActive;
+  final PreviewBackPressureReason previewBackPressureReason;
+  final int previewTargetHz;
+  final int lastPresentedFrame;
+  final int previewRenderTimeUs;
+  final int previewReadbackTimeUs;
+  final int previewPublishTimeUs;
   final bool loading;
   final String? errorMessage;
 
@@ -56,6 +69,12 @@ class TimelinePanelState {
     required this.onionSettingsOpen,
     required this.onionSettingsRequestId,
     required this.playbackActive,
+    required this.previewBackPressureReason,
+    required this.previewTargetHz,
+    required this.lastPresentedFrame,
+    required this.previewRenderTimeUs,
+    required this.previewReadbackTimeUs,
+    required this.previewPublishTimeUs,
     required this.loading,
     required this.errorMessage,
   });
@@ -83,6 +102,12 @@ class TimelinePanelState {
     onionSettingsOpen: false,
     onionSettingsRequestId: 0,
     playbackActive: false,
+    previewBackPressureReason: PreviewBackPressureReason.idle,
+    previewTargetHz: 60,
+    lastPresentedFrame: 0,
+    previewRenderTimeUs: 0,
+    previewReadbackTimeUs: 0,
+    previewPublishTimeUs: 0,
     loading: false,
     errorMessage: null,
   );
@@ -110,6 +135,12 @@ class TimelinePanelState {
     bool? onionSettingsOpen,
     int? onionSettingsRequestId,
     bool? playbackActive,
+    PreviewBackPressureReason? previewBackPressureReason,
+    int? previewTargetHz,
+    int? lastPresentedFrame,
+    int? previewRenderTimeUs,
+    int? previewReadbackTimeUs,
+    int? previewPublishTimeUs,
     bool? loading,
     String? Function()? errorMessage,
   }) {
@@ -144,6 +175,14 @@ class TimelinePanelState {
       onionSettingsRequestId:
           onionSettingsRequestId ?? this.onionSettingsRequestId,
       playbackActive: playbackActive ?? this.playbackActive,
+      previewBackPressureReason:
+          previewBackPressureReason ?? this.previewBackPressureReason,
+      previewTargetHz: previewTargetHz ?? this.previewTargetHz,
+      lastPresentedFrame: lastPresentedFrame ?? this.lastPresentedFrame,
+      previewRenderTimeUs: previewRenderTimeUs ?? this.previewRenderTimeUs,
+      previewReadbackTimeUs:
+          previewReadbackTimeUs ?? this.previewReadbackTimeUs,
+      previewPublishTimeUs: previewPublishTimeUs ?? this.previewPublishTimeUs,
       loading: loading ?? this.loading,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );

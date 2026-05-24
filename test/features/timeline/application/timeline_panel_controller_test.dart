@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -504,6 +506,91 @@ void main() {
     expect(state.playbackActive, isFalse);
     expect(state.errorMessage, contains('scrub rejected'));
   });
+
+  test('playback reports render back pressure before native publish', () async {
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      publishPreviewFrames: false,
+      presentPreviewFrames: false,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 45));
+
+    expect(
+      container.read(timelinePanelControllerProvider).previewBackPressureReason,
+      PreviewBackPressureReason.renderBusy,
+    );
+
+    controller.setPlaybackActive(false);
+  });
+
+  test(
+    'playback reports presentation back pressure before raster copy',
+    () async {
+      final fakeEngine = _TimelineEngineService(
+        layers: [_layer(id: 12)],
+        publishPreviewFrames: true,
+        presentPreviewFrames: false,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+
+      expect(
+        container
+            .read(timelinePanelControllerProvider)
+            .previewBackPressureReason,
+        PreviewBackPressureReason.presentationBusy,
+      );
+
+      controller.setPlaybackActive(false);
+    },
+  );
 
   test('switching composition stops playback and clears stale clock', () async {
     final fakeEngine = _TimelineEngineService(
@@ -1779,6 +1866,8 @@ class _TimelineEngineService extends EngineService {
     this.setActiveFrameCompleter,
     this.failFrameCommand = false,
     this.failTimelineRefresh = false,
+    this.publishPreviewFrames = true,
+    this.presentPreviewFrames = true,
     this.projectSnapshot,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
@@ -1791,6 +1880,8 @@ class _TimelineEngineService extends EngineService {
   final Completer<void>? setActiveFrameCompleter;
   final bool failFrameCommand;
   final bool failTimelineRefresh;
+  bool publishPreviewFrames;
+  bool presentPreviewFrames;
   final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
@@ -1800,6 +1891,8 @@ class _TimelineEngineService extends EngineService {
   final List<int> timelineQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
+  EnginePresentationRequest? lastPreviewRequest;
+  int nextPreviewRequestId = 1;
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
   final List<
@@ -1945,6 +2038,65 @@ class _TimelineEngineService extends EngineService {
       throw StateError('scrub rejected');
     }
     activeFrame = frameIndex;
+  }
+
+  @override
+  Future<EnginePresentationRequest> setPreviewFrame({
+    required int compositionId,
+    required int frameIndex,
+  }) async {
+    activeFrameCalls.add((compositionId, frameIndex));
+    await setActiveFrameCompleter?.future;
+    if (failSetActiveFrame) {
+      throw StateError('scrub rejected');
+    }
+    activeFrame = frameIndex;
+    final request = EnginePresentationRequest(
+      requestId: nextPreviewRequestId++,
+      compositionId: compositionId,
+      frameIndex: frameIndex,
+    );
+    lastPreviewRequest = request;
+    return request;
+  }
+
+  @override
+  Future<EnginePresentationStatus> getPresentationStatus() async {
+    final request = lastPreviewRequest;
+    final publishedRequestId = publishPreviewFrames && request != null
+        ? request.requestId
+        : 0;
+    final publishedCompositionId = publishPreviewFrames && request != null
+        ? request.compositionId
+        : 0;
+    final publishedFrameIndex = publishPreviewFrames && request != null
+        ? request.frameIndex
+        : 0;
+    final presentedRequestId = presentPreviewFrames && request != null
+        ? request.requestId
+        : 0;
+    final presentedCompositionId = presentPreviewFrames && request != null
+        ? request.compositionId
+        : 0;
+    final presentedFrameIndex = presentPreviewFrames && request != null
+        ? request.frameIndex
+        : 0;
+    return EnginePresentationStatus(
+      previewTargetHz: 60,
+      pumpIntervalUs: 16667,
+      lastRequestedRequestId: request?.requestId ?? 0,
+      lastRequestedCompositionId: request?.compositionId ?? 0,
+      lastRequestedFrameIndex: request?.frameIndex ?? 0,
+      lastPublishedRequestId: publishedRequestId,
+      lastPublishedCompositionId: publishedCompositionId,
+      lastPublishedFrameIndex: publishedFrameIndex,
+      lastPresentedRequestId: presentedRequestId,
+      lastPresentedCompositionId: presentedCompositionId,
+      lastPresentedFrameIndex: presentedFrameIndex,
+      renderTimeUs: 1200,
+      readbackTimeUs: 300,
+      publishTimeUs: 40,
+    );
   }
 
   @override

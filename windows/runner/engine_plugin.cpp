@@ -94,6 +94,41 @@ PresentationSize ClampPresentationSize(int width, int height) {
   return {clamped_width, clamped_height};
 }
 
+int ClampRefreshHz(int hz) {
+
+  if (hz < 30) {
+    return 30;
+  }
+  if (hz > 240) {
+    return 240;
+  }
+  return hz;
+}
+
+int DetectWindowRefreshHz(HWND hwnd) {
+  if (!hwnd) {
+    return 60;
+  }
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  if (!monitor) {
+    return 60;
+  }
+  MONITORINFOEXW monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  if (!GetMonitorInfoW(monitor, &monitor_info)) {
+    return 60;
+  }
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (!EnumDisplaySettingsW(
+          monitor_info.szDevice,
+          ENUM_CURRENT_SETTINGS,
+          &mode)) {
+    return 60;
+  }
+  return ClampRefreshHz(static_cast<int>(mode.dmDisplayFrequency));
+}
+
 template <typename T>
 static T GetArg(const flutter::EncodableMap& map, const char* key,
                 T default_val) {
@@ -776,6 +811,10 @@ void EnginePlugin::RegisterWithRegistrar(
 EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
     : texture_registrar_(registrar->texture_registrar()) {
   using namespace flutter;
+  if (FlutterView* view = registrar->GetView()) {
+    flutter_hwnd_ = view->GetNativeWindow();
+  }
+  preview_target_hz_.store(DetectPreviewRefreshHz(), std::memory_order_relaxed);
 
   // engine/lifecycle  —  init / resize / dispose / save / load
   lifecycle_channel_ = std::make_unique<MethodChannel<EncodableValue>>(
@@ -889,6 +928,8 @@ void EnginePlugin::AllocateBuffers(
   record.back_buf.assign(bytes, 0);
   if (reset_presentation) {
     record.pres_buf.assign(bytes, 0);
+    record.back_metadata = HostTextureRecord::PresentationMetadata{};
+    record.presented_metadata = HostTextureRecord::PresentationMetadata{};
     record.presented_width = 0;
     record.presented_height = 0;
     record.buf_ready = false;
@@ -1333,6 +1374,62 @@ void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
   fut.get();
 }
 
+int EnginePlugin::DetectPreviewRefreshHz() const {
+  return DetectWindowRefreshHz(flutter_hwnd_);
+}
+
+std::chrono::steady_clock::duration EnginePlugin::PreviewPumpInterval() const {
+  const int hz = ClampRefreshHz(
+      preview_target_hz_.load(std::memory_order_relaxed));
+  return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+      std::chrono::duration<double>(1.0 / static_cast<double>(hz)));
+}
+
+flutter::EncodableValue EnginePlugin::PresentationStatusValue() {
+  PresentationStatus status{};
+  {
+    std::lock_guard<std::mutex> lock(presentation_status_mutex_);
+    status = presentation_status_;
+  }
+  const auto pump_us =
+      std::chrono::duration_cast<std::chrono::microseconds>(
+          PreviewPumpInterval())
+          .count();
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("statusCode"),
+       flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+      {flutter::EncodableValue("previewTargetHz"),
+       flutter::EncodableValue(static_cast<int>(ClampRefreshHz(
+           preview_target_hz_.load(std::memory_order_relaxed))))},
+      {flutter::EncodableValue("pumpIntervalUs"),
+       flutter::EncodableValue(static_cast<int64_t>(pump_us))},
+      {flutter::EncodableValue("lastRequestedRequestId"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_requested.request_id))},
+      {flutter::EncodableValue("lastRequestedCompositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_requested.composition_id))},
+      {flutter::EncodableValue("lastRequestedFrameIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_requested.frame_index))},
+      {flutter::EncodableValue("lastPublishedRequestId"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_published.request_id))},
+      {flutter::EncodableValue("lastPublishedCompositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_published.composition_id))},
+      {flutter::EncodableValue("lastPublishedFrameIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_published.frame_index))},
+      {flutter::EncodableValue("lastPresentedRequestId"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_raster_copied.request_id))},
+      {flutter::EncodableValue("lastPresentedCompositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_raster_copied.composition_id))},
+      {flutter::EncodableValue("lastPresentedFrameIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_raster_copied.frame_index))},
+      {flutter::EncodableValue("renderTimeUs"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_published.render_time_us))},
+      {flutter::EncodableValue("readbackTimeUs"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_published.readback_time_us))},
+      {flutter::EncodableValue("publishTimeUs"),
+       flutter::EncodableValue(static_cast<int64_t>(status.last_published.publish_time_us))},
+  });
+}
+
 void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   static const bool input_debug_enabled = InputDebugEnabled();
   std::lock_guard<std::mutex> lock(metrics_mutex_);
@@ -1561,7 +1658,7 @@ void EnginePlugin::RenderLoop() {
   wglMakeCurrent(gl_hdc_, gl_ctx_);
 
   using clock    = std::chrono::steady_clock;
-  using ms16     = std::chrono::duration<int, std::ratio<1, 60>>;  // ~16.67 ms
+  preview_target_hz_.store(DetectPreviewRefreshHz(), std::memory_order_relaxed);
   auto next_tick = clock::now();
 
   while (running_.load()) {
@@ -1584,6 +1681,23 @@ void EnginePlugin::RenderLoop() {
             record->back_buf.data(),
             0);
         if (frame.rendered) {
+          PreviewRequest request{};
+          {
+            std::lock_guard<std::mutex> status_lock(
+                presentation_status_mutex_);
+            request = presentation_status_.last_requested;
+          }
+          const bool request_matches =
+              request.request_id != 0u &&
+              request.composition_id == frame.composition_id &&
+              request.frame_index == frame.frame_index;
+          record->back_metadata.request_id =
+              request_matches ? request.request_id : 0u;
+          record->back_metadata.composition_id = frame.composition_id;
+          record->back_metadata.frame_index = frame.frame_index;
+          record->back_metadata.render_time_us = frame.render_time_us;
+          record->back_metadata.readback_time_us = frame.readback_time_us;
+
           readback_time_us_window_.fetch_add(
               frame.readback_time_us,
               std::memory_order_relaxed);
@@ -1607,6 +1721,12 @@ void EnginePlugin::RenderLoop() {
           const auto copy_start = std::chrono::steady_clock::now();
           record->pres_buf.swap(record->back_buf);
           const auto copy_end = std::chrono::steady_clock::now();
+          record->back_metadata.publish_time_us =
+              static_cast<uint64_t>(
+                  std::chrono::duration_cast<std::chrono::microseconds>(
+                      copy_end - copy_start)
+                      .count());
+          record->presented_metadata = record->back_metadata;
           buffer_copy_bytes_window_.fetch_add(
               presented_bytes,
               std::memory_order_relaxed);
@@ -1621,6 +1741,12 @@ void EnginePlugin::RenderLoop() {
           record->presented_height = record->height;
           record->buf_ready = true;
           record->dirty = false;
+          {
+            std::lock_guard<std::mutex> status_lock(
+                presentation_status_mutex_);
+            presentation_status_.last_published =
+                record->presented_metadata;
+          }
           texture_to_mark = record->texture_id;
           MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
         }
@@ -1642,8 +1768,7 @@ void EnginePlugin::RenderLoop() {
       texture_registrar_->MarkTextureFrameAvailable(thumbnail_to_mark);
     }
 
-    // Do we really need 60fps throttle?
-    next_tick += std::chrono::duration_cast<clock::duration>(ms16{1});
+    next_tick += PreviewPumpInterval();
     std::unique_lock<std::mutex> wait_lock(task_mutex_);
     task_cv_.wait_until(wait_lock, next_tick, [this] {
       return !pending_tasks_.empty() ||
@@ -1676,6 +1801,10 @@ const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBuffer(
   }
 
   ++record->pres_buf_readers;
+  if (!record->is_thumbnail) {
+    std::lock_guard<std::mutex> status_lock(presentation_status_mutex_);
+    presentation_status_.last_raster_copied = record->presented_metadata;
+  }
   record->desktop_pixel_buffer.buffer = record->pres_buf.data();
   record->desktop_pixel_buffer.width =
       static_cast<size_t>(record->presented_width);
@@ -2296,6 +2425,78 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     result->Success(StatusOkValue());
+
+  } else if (name == "setPreviewFrame") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setPreviewFrame expects a map"); return; }
+    if (!engine_) { result->Error("SET_PREVIEW_FRAME_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    int64_t frame_index = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setPreviewFrame", &composition_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "frameIndex", "setPreviewFrame", &frame_index, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    PreviewRequest request{};
+    request.request_id = next_preview_request_id_.fetch_add(
+        1u,
+        std::memory_order_relaxed) + 1u;
+    request.composition_id = composition_id;
+    request.frame_index = frame_index;
+    {
+      std::lock_guard<std::mutex> status_lock(presentation_status_mutex_);
+      presentation_status_.last_requested = request;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, frame_index, &status]() {
+        status = engine_
+            ? engine_set_active_frame(engine_, composition_id, frame_index)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_PREVIEW_FRAME_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      {
+        std::lock_guard<std::mutex> status_lock(presentation_status_mutex_);
+        if (presentation_status_.last_requested.request_id ==
+            request.request_id) {
+          presentation_status_.last_requested = PreviewRequest{};
+        }
+      }
+      FinishEngineStatusError(
+          result.get(),
+          "SET_PREVIEW_FRAME_FAILED",
+          "engine_set_active_frame",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("requestId"),
+         flutter::EncodableValue(static_cast<int64_t>(request.request_id))},
+        {flutter::EncodableValue("compositionId"),
+         flutter::EncodableValue(static_cast<int64_t>(composition_id))},
+        {flutter::EncodableValue("frameIndex"),
+         flutter::EncodableValue(static_cast<int64_t>(frame_index))},
+    }));
+
+  } else if (name == "getPresentationStatus") {
+    if (!engine_) {
+      result->Error("PRESENTATION_STATUS_FAILED", "missing engine instance");
+      return;
+    }
+    preview_target_hz_.store(
+        DetectPreviewRefreshHz(),
+        std::memory_order_relaxed);
+    result->Success(PresentationStatusValue());
 
   } else if (name == "getCompositionLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

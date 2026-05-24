@@ -1632,6 +1632,8 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
     info.width = renderer->getViewportWidth();
     info.height = renderer->getViewportHeight();
+    info.composition_id = renderer->activeCompositionId();
+    info.frame_index = renderer->activeFrameIndex();
 
     if (!renderer->hasActiveProject()) {
         return info;
@@ -1648,8 +1650,10 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
     if (!shouldRender) return info;
 
+    const auto render_start = std::chrono::steady_clock::now();
     const AnimationAPP::RenderFrameResult render_result =
         renderer->renderFrame(frame_id == 0);
+    const auto render_end = std::chrono::steady_clock::now();
     if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
         return info;
     }
@@ -1660,10 +1664,16 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     const auto readback_start = std::chrono::steady_clock::now();
     renderer->readPixels(dst, stride);
     const auto readback_end = std::chrono::steady_clock::now();
+    info.render_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            render_end - render_start)
+            .count());
     info.readback_time_us = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
             readback_end - readback_start)
             .count());
+    info.composition_id = renderer->activeCompositionId();
+    info.frame_index = renderer->activeFrameIndex();
 
     info.rendered = 1;
     if (AnimationAPP::render_debug_enabled()) {

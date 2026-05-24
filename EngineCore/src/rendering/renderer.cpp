@@ -201,6 +201,19 @@ namespace AnimationAPP
         return m_hasActiveProject;
     }
 
+    std::uint32_t Renderer::activeCompositionId() const
+    {
+        return m_projectDocument.active_composition_id;
+    }
+
+    std::int64_t Renderer::activeFrameIndex() const
+    {
+        const Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        return composition ? composition->active_frame.frame_index : 0;
+    }
+
     bool Renderer::initializeOverlay()
     {
         if (!m_viewportOverlay.initialize()) {

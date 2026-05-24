@@ -83,6 +83,8 @@ public:
 
     int& getViewportWidth() { return m_viewportWidth; }
     int& getViewportHeight() { return m_viewportHeight; }
+    std::uint32_t activeCompositionId() const;
+    std::int64_t activeFrameIndex() const;
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool createProject(const CompositionCreateParams& settings);

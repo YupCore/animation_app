@@ -44,6 +44,7 @@ class TimelineFooterBar extends StatelessWidget {
                     ),
                   ),
                 ),
+                child: const TimelineFooterPreviewDiagnostics(),
               ),
             ),
             Expanded(
@@ -79,6 +80,61 @@ class TimelineFooterBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class TimelineFooterPreviewDiagnostics extends ConsumerWidget {
+  const TimelineFooterPreviewDiagnostics({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final diagnostics = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => (
+          state.previewTargetHz,
+          state.lastPresentedFrame,
+          state.previewRenderTimeUs,
+          state.previewReadbackTimeUs,
+          state.previewPublishTimeUs,
+          state.previewBackPressureReason,
+        ),
+      ),
+    );
+    final colors = ColorScheme.of(context);
+    final reason = switch (diagnostics.$6) {
+      PreviewBackPressureReason.idle => 'idle',
+      PreviewBackPressureReason.commitBusy => 'commit',
+      PreviewBackPressureReason.renderBusy => 'render',
+      PreviewBackPressureReason.presentationBusy => 'present',
+    };
+    return Padding(
+      key: const ValueKey('timeline-preview-diagnostics'),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: widgets.Text(
+          'Frame ${diagnostics.$2}  '
+          'Render ${_formatUs(diagnostics.$3)}  '
+          'Read ${_formatUs(diagnostics.$4)}  '
+          'Pub ${_formatUs(diagnostics.$5)}  '
+          '${diagnostics.$1}Hz  $reason',
+          maxLines: 1,
+          overflow: widgets.TextOverflow.ellipsis,
+          style: widgets.TextStyle(
+            color: colors.mutedForeground.withValues(alpha: 0.86),
+            fontSize: 11,
+            height: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatUs(int microseconds) {
+  if (microseconds <= 0) {
+    return '0.0ms';
+  }
+  return '${(microseconds / 1000.0).toStringAsFixed(1)}ms';
 }
 
 class TimelineFooterScaleControl extends ConsumerStatefulWidget {
