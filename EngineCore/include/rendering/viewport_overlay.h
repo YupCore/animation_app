@@ -3,6 +3,7 @@
 #include "engine_api.h"
 #include "rendering/brush_tip_preview.h"
 #include "rendering/brush_tip_preview_pass.h"
+#include "rendering/gizmo_overlay.h"
 #include "rendering/gl/framebuffer.h"
 
 namespace AnimationAPP {
@@ -27,6 +28,7 @@ private:
     bool m_initialized = false;
     BrushTipPreviewPass m_brushTipPreviewPass;
     BrushTipPreview m_brushTipPreview;
+    GizmoOverlay m_gizmoOverlay;
 };
 
 } // namespace AnimationAPP

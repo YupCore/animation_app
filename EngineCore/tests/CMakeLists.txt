@@ -83,6 +83,7 @@ if(WIN32)
         ../src/rendering/brush_tool_state.cpp
         ../src/rendering/brush_tip_preview_pass.cpp
         ../src/rendering/present_pass.cpp
+        ../src/rendering/gizmo_overlay.cpp
         ../src/rendering/viewport_overlay.cpp
         ../src/rendering/raster_layer_runtime.cpp
         ../src/rendering/render_debug.cpp
