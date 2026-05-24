@@ -266,9 +266,25 @@ bool shift_insert_exposure_span(
     FrameIndex length,
     DrawingId drawing_id,
     FrameIndex layer_end) {
-  length = std::min(length, layer_end - frame);
-  if (length <= 0) {
+  if (frame < 0 || frame >= layer_end || length <= 0 ||
+      frame + length > layer_end) {
     return false;
+  }
+
+  for (const ExposureSpan& exposure : raster.exposures) {
+    const FrameIndex exposure_end = span_end_exclusive(exposure);
+    if (exposure_end <= frame) {
+      continue;
+    }
+    if (exposure.start < frame && frame < exposure_end) {
+      if (exposure_end + length > layer_end) {
+        return false;
+      }
+      continue;
+    }
+    if (exposure_end + length > layer_end) {
+      return false;
+    }
   }
 
   std::vector<ExposureSpan> next;
@@ -310,27 +326,17 @@ bool apply_creation_mode_exposure(
               std::max<std::uint32_t>(1u, raster.fixed_exposure_length)),
           layer_end - frame);
       FrameIndex end = frame + requested_length;
-      bool shift_existing = false;
       for (const ExposureSpan& exposure : raster.exposures) {
         const FrameIndex exposure_end = span_end_exclusive(exposure);
         if (exposure_end <= frame || exposure.start >= end) {
           continue;
         }
         if (frame <= exposure.start && end >= exposure_end) {
-          if (exposure.length <= 1) {
-            shift_existing = true;
-            break;
-          }
           end = std::min(end, exposure_end - 1);
         }
       }
-      if (shift_existing || end <= frame) {
-        return shift_insert_exposure_span(
-            raster,
-            frame,
-            requested_length,
-            drawing_id,
-            layer_end);
+      if (end <= frame) {
+        return false;
       }
       return replace_exposure_range(raster, frame, end - frame, drawing_id);
     }
@@ -348,11 +354,12 @@ bool apply_creation_mode_exposure(
       const ExposureSpan* current = exposure_containing_frame(raster, frame);
       const FrameIndex next_start =
           next_exposure_start_after(raster, frame, layer_end);
-      if (current && current->start == frame && next_start < layer_end) {
-        const FrameIndex preserve_start =
-            std::max(frame + 1, next_start - 1);
-        if (preserve_start >= next_start) {
-          return shift_insert_exposure_span(raster, frame, 1, drawing_id, layer_end);
+      if (current && current->start == frame) {
+        const FrameIndex preserve_end = next_start;
+        const FrameIndex preserve_start = preserve_end - 1;
+        if (preserve_start <= frame || preserve_start >= preserve_end) {
+          const FrameIndex end = std::max(frame + 1, next_start);
+          return replace_exposure_range(raster, frame, end - frame, drawing_id);
         }
         const DrawingId preserved_drawing_id = current->drawing_id;
         if (!replace_exposure_range(

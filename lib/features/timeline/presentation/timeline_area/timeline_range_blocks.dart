@@ -62,10 +62,9 @@ class TimelineLayerRangeBlockState
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final width = ((_visualEnd - _visualStart) * widget.pixelsPerFrame).clamp(
-      3.0,
-      24000.0,
-    );
+    final width = ((_visualEnd - _visualStart) * widget.pixelsPerFrame)
+        .clamp(3.0, double.infinity)
+        .toDouble();
     final borderColor = widget.active
         ? colors.primary.withValues(alpha: 0.58)
         : colors.border.withValues(alpha: 0.68);
@@ -468,12 +467,15 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
             colors.foreground,
             widget.labelColor == null ? 0.28 : 0.18,
           )!;
+    final blockWidth = (_visualLength * widget.pixelsPerFrame)
+        .clamp(3.0, double.infinity)
+        .toDouble();
     return Positioned(
       left:
           AppDims.timelineFrameStartGutter +
           (_visualStart + _previewFrameOffset) * widget.pixelsPerFrame,
       top: 2,
-      width: (_visualLength * widget.pixelsPerFrame).clamp(3.0, 20000.0),
+      width: blockWidth,
       height: AppDims.timelineTrackRowHeight - 4,
       child: MouseRegion(
         child: Stack(
@@ -541,10 +543,7 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
               endHandleKey: ValueKey(
                 'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
               ),
-              width: (_visualLength * widget.pixelsPerFrame).clamp(
-                3.0,
-                20000.0,
-              ),
+              width: blockWidth,
               startVisible:
                   _startHandleHovered ||
                   _activeHandle == _RangeHandleSide.start,

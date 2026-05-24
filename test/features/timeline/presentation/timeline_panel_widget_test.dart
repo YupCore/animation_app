@@ -1,6 +1,7 @@
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
@@ -195,6 +196,14 @@ void main() {
       tester,
       initialized: true,
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      rasterTimelines: {
+        21: _rasterTimeline(
+          layerId: 21,
+          exposures: [
+            _exposure(layerId: 21, start: 0, length: 600, drawingId: 0),
+          ],
+        ),
+      },
     );
 
     expect(
@@ -209,6 +218,41 @@ void main() {
     expect(
       find.descendant(of: exposure, matching: find.text('21')),
       findsNothing,
+    );
+  });
+
+  testWidgets('timeline renders long held exposure at full close-zoom width', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          rasterTimelines: {
+            21: _rasterTimeline(
+              layerId: 21,
+              exposures: [
+                _exposure(layerId: 21, start: 0, length: 600, drawingId: 0),
+              ],
+            ),
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .setPixelsPerFrame(TimelinePanelState.maxPixelsPerFrame);
+    await tester.pumpAndSettle();
+
+    final exposure = find.byKey(const ValueKey('timeline-exposure-21-0'));
+    expect(exposure, findsOneWidget);
+    expect(
+      tester.getSize(exposure).width,
+      600 * TimelinePanelState.maxPixelsPerFrame,
     );
   });
 
@@ -1175,6 +1219,14 @@ void main() {
       tester,
       initialized: true,
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      rasterTimelines: {
+        21: _rasterTimeline(
+          layerId: 21,
+          exposures: [
+            _exposure(layerId: 21, start: 0, length: 600, drawingId: 0),
+          ],
+        ),
+      },
     );
 
     final command = find.byKey(const ValueKey('timeline-command-strip'));
@@ -2531,4 +2583,14 @@ EngineCompositionTimelineSnapshot _timelineWithExposures({
       ),
     ],
   );
+}
+
+EngineRasterLayerTimelineSnapshot _rasterTimeline({
+  required int layerId,
+  required List<EngineExposureSpanSnapshot> exposures,
+}) {
+  return _timelineWithExposures(
+    layerId: layerId,
+    exposures: exposures,
+  ).rasterLayers.single;
 }

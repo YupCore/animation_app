@@ -286,10 +286,9 @@ class TimelineTrackRow extends ConsumerWidget {
                       AppDims.timelineFrameStartGutter +
                       layerStart * pixelsPerFrame,
                   top: 3,
-                  width: ((layerEnd - layerStart) * pixelsPerFrame).clamp(
-                    3.0,
-                    24000.0,
-                  ),
+                  width: ((layerEnd - layerStart) * pixelsPerFrame)
+                      .clamp(3.0, double.infinity)
+                      .toDouble(),
                   height: AppDims.timelineTrackRowHeight - 6,
                   child: ColoredBox(
                     color: (labelColor ?? colors.muted).withValues(
