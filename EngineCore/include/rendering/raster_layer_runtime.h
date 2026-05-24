@@ -11,6 +11,7 @@
 namespace AnimationAPP {
 
 struct RasterLayerRuntimeState {
+    DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
     std::unique_ptr<PaintLayerRuntime> paint_runtime;
@@ -72,6 +73,18 @@ struct RasterLayerRuntimeLookup {
         }
         return nullptr;
     }
+
+    const RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id) const {
+        if (!runtime_states || drawing_id == kInvalidDrawingId) {
+            return nullptr;
+        }
+        for (const RasterLayerRuntimeState& state : *runtime_states) {
+            if (state.drawing_id == drawing_id) {
+                return &state;
+            }
+        }
+        return nullptr;
+    }
 };
 
 class RasterLayerRuntimeTable {
@@ -99,11 +112,17 @@ public:
         std::uint32_t width,
         std::uint32_t height,
         BrushToolState* brush_tool_state);
+    bool ensurePayloadRuntime(
+        DrawingId drawing_id,
+        std::uint32_t width,
+        std::uint32_t height);
 
     PaintLayerRuntime* active(ProjectDocument& document);
     const PaintLayerRuntime* active(const ProjectDocument& document) const;
     RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key);
     const RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key) const;
+    RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id);
+    const RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id) const;
     bool transferRuntimeFrom(
         RasterLayerRuntimeTable& source,
         const RasterLayerRuntimeKey& source_key,

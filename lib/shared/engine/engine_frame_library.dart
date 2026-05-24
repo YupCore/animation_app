@@ -2,6 +2,18 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
+class EngineFrameLibraryPayload {
+  const EngineFrameLibraryPayload({
+    required this.payloadId,
+    required this.width,
+    required this.height,
+  });
+
+  final int payloadId;
+  final int width;
+  final int height;
+}
+
 class EngineFrameLibraryReference {
   const EngineFrameLibraryReference({
     required this.compositionId,
@@ -42,7 +54,10 @@ class EngineFrameLibraryFrame {
   bool get isSharedAcrossLayers =>
       references.map((reference) => reference.layerKey).toSet().length > 1;
 
-  EngineFrameLibraryReference get representativeReference => references.first;
+  bool get isUnused => references.isEmpty;
+
+  EngineFrameLibraryReference? get representativeReference =>
+      references.isEmpty ? null : references.first;
 }
 
 class EngineFrameLibraryLayerFolder {
@@ -71,18 +86,21 @@ class EngineFrameLibrarySnapshot {
     required this.frames,
     required this.framesByPayloadId,
     required this.sharedFrames,
+    required this.unusedFrames,
     required this.layerFolders,
   });
 
   final List<EngineFrameLibraryFrame> frames;
   final Map<int, EngineFrameLibraryFrame> framesByPayloadId;
   final List<EngineFrameLibraryFrame> sharedFrames;
+  final List<EngineFrameLibraryFrame> unusedFrames;
   final List<EngineFrameLibraryLayerFolder> layerFolders;
 
   static const empty = EngineFrameLibrarySnapshot(
     frames: <EngineFrameLibraryFrame>[],
     framesByPayloadId: <int, EngineFrameLibraryFrame>{},
     sharedFrames: <EngineFrameLibraryFrame>[],
+    unusedFrames: <EngineFrameLibraryFrame>[],
     layerFolders: <EngineFrameLibraryLayerFolder>[],
   );
 
@@ -91,6 +109,7 @@ class EngineFrameLibrarySnapshot {
 
   static EngineFrameLibrarySnapshot build({
     required EngineProjectSnapshot project,
+    required List<EngineFrameLibraryPayload> payloads,
     required Map<int, EngineCompositionLayerList> layersByCompositionId,
     required Map<int, EngineCompositionTimelineSnapshot>
     timelinesByCompositionId,
@@ -155,6 +174,14 @@ class EngineFrameLibrarySnapshot {
       }
     }
 
+    for (final payload in payloads) {
+      if (!referencesByPayload.containsKey(payload.payloadId)) {
+        referencesByPayload[payload.payloadId] =
+            <EngineFrameLibraryReference>[];
+        payloadOrder.add(payload.payloadId);
+      }
+    }
+
     final frames = <EngineFrameLibraryFrame>[];
     for (var index = 0; index < payloadOrder.length; index += 1) {
       final payloadId = payloadOrder[index];
@@ -163,7 +190,9 @@ class EngineFrameLibrarySnapshot {
           payloadId: payloadId,
           ordinal: index,
           displayName: _formatFrameOrdinal(index),
-          references: List.unmodifiable(referencesByPayload[payloadId]!),
+          references: List.unmodifiable(
+            referencesByPayload[payloadId] ?? const [],
+          ),
         ),
       );
     }
@@ -176,11 +205,16 @@ class EngineFrameLibrarySnapshot {
         .toList(growable: false);
 
     final framesByLayerKey = <String, List<EngineFrameLibraryFrame>>{};
+    final unusedFrames = <EngineFrameLibraryFrame>[];
     for (final frame in frames) {
+      if (frame.isUnused) {
+        unusedFrames.add(frame);
+        continue;
+      }
       if (frame.isSharedAcrossLayers) {
         continue;
       }
-      final layerKey = frame.representativeReference.layerKey;
+      final layerKey = frame.representativeReference!.layerKey;
       framesByLayerKey.putIfAbsent(layerKey, () => []).add(frame);
     }
 
@@ -214,6 +248,7 @@ class EngineFrameLibrarySnapshot {
       frames: List.unmodifiable(frames),
       framesByPayloadId: Map.unmodifiable(framesByPayloadId),
       sharedFrames: List.unmodifiable(sharedFrames),
+      unusedFrames: List.unmodifiable(unusedFrames),
       layerFolders: List.unmodifiable(folders),
     );
   }

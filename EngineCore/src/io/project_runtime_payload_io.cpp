@@ -70,6 +70,16 @@ bool find_raster_payload(
     Composition** out_composition,
     Layer** out_layer,
     RasterLayer** out_raster) {
+    if (composition_id == 0u && layer_id == 0u) {
+        for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+            if (payload.drawing_id == drawing_id &&
+                payload.width > 0u &&
+                payload.height > 0u) {
+                return true;
+            }
+        }
+        return false;
+    }
     Composition* composition = find_composition_by_id(document, composition_id);
     if (!composition) {
         return false;
@@ -145,18 +155,23 @@ bool save_project_runtime_payloads(
             return false;
         }
 
-        const RasterLayerRuntimeKey key{
-            composition->id,
-            layer->id,
-            drawing_id,
-        };
-        if (!context->second->ensureDrawingRuntime(
-                key,
-                raster->width,
-                raster->height)) {
-            return false;
+        RasterLayerRuntimeState* runtime = nullptr;
+        if (composition && layer && raster) {
+            const RasterLayerRuntimeKey key{
+                composition->id,
+                layer->id,
+                drawing_id,
+            };
+            if (!context->second->ensureDrawingRuntime(
+                    key,
+                    raster->width,
+                    raster->height)) {
+                return false;
+            }
+            runtime = context->second->find(key);
+        } else {
+            runtime = context->second->findByDrawingId(drawing_id);
         }
-        RasterLayerRuntimeState* runtime = context->second->find(key);
         if (!runtime || !runtime->paint_runtime) {
             return false;
         }
@@ -228,18 +243,40 @@ bool import_project_runtime_payloads(
                 &raster)) {
             return false;
         }
-
-        const RasterLayerRuntimeKey key{
-            composition->id,
-            layer->id,
-            payload.drawing_id,
-        };
-        if (!runtimes.ensureDrawingRuntime(key, raster->width, raster->height)) {
-            return false;
+        RasterLayerRuntimeState* runtime = nullptr;
+        if (composition && layer && raster) {
+            const RasterLayerRuntimeKey key{
+                composition->id,
+                layer->id,
+                payload.drawing_id,
+            };
+            if (!runtimes.ensureDrawingRuntime(key, raster->width, raster->height)) {
+                return false;
+            }
+            runtime = runtimes.find(key);
+        } else {
+            runtime = runtimes.findByDrawingId(payload.drawing_id);
         }
-        RasterLayerRuntimeState* runtime = runtimes.find(key);
         if (!runtime || !runtime->paint_runtime) {
-            return false;
+            std::uint32_t width = 0u;
+            std::uint32_t height = 0u;
+            for (const RasterPayloadDescriptor& descriptor : document.raster_payloads) {
+                if (descriptor.drawing_id == payload.drawing_id) {
+                    width = descriptor.width;
+                    height = descriptor.height;
+                    break;
+                }
+            }
+            if (!runtime || width == 0u || height == 0u) {
+                return false;
+            }
+            if (!runtimes.ensurePayloadRuntime(payload.drawing_id, width, height)) {
+                return false;
+            }
+            runtime = runtimes.findByDrawingId(payload.drawing_id);
+            if (!runtime || !runtime->paint_runtime) {
+                return false;
+            }
         }
 
         if (!runtime->paint_runtime->importSrgbRgba8(

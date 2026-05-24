@@ -2040,35 +2040,8 @@ namespace AnimationAPP
             return false;
         }
 
-        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
-        const RasterLayerRuntimeState* source_state = nullptr;
-        for (const Composition& composition : m_projectDocument.compositions) {
-            for (const Layer& layer : composition.layers) {
-                if (layer.kind != LayerKind::Raster ||
-                    layer.raster_layer_index >= composition.raster_layers.size()) {
-                    continue;
-                }
-                const RasterLayer& raster =
-                    composition.raster_layers[layer.raster_layer_index];
-                const bool references_payload = std::any_of(
-                    raster.exposures.begin(),
-                    raster.exposures.end(),
-                    [drawing_id](const ExposureSpan& exposure) {
-                        return exposure.drawing_id == drawing_id;
-                    });
-                if (!references_payload) {
-                    continue;
-                }
-                source_state =
-                    lookup.find(composition.id, layer.id, drawing_id);
-                if (source_state) {
-                    break;
-                }
-            }
-            if (source_state) {
-                break;
-            }
-        }
+        const RasterLayerRuntimeState* source_state =
+            m_rasterLayerRuntimes.findByDrawingId(drawing_id);
         if (!source_state || !source_state->paint_runtime) {
             return false;
         }
@@ -2090,6 +2063,15 @@ namespace AnimationAPP
         composite_thumbnail_checker(&image);
 
         return write_png_rgba8(out_png_bytes, image);
+    }
+
+    bool Renderer::getRasterPayloadLibrary(
+        std::vector<RasterPayloadDescriptor>* out_payloads) const
+    {
+        if (!m_hasActiveProject || !out_payloads) {
+            return false;
+        }
+        return collect_raster_payload_descriptors(m_projectDocument, out_payloads);
     }
 
     bool Renderer::deleteRasterPayloadReferences(DrawingId drawing_id)
@@ -2121,6 +2103,39 @@ namespace AnimationAPP
         for (const std::uint32_t composition_id : changed_composition_ids) {
             invalidateCompositionAndParents(composition_id);
         }
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::deleteUnusedRasterPayloads()
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectDocument;
+        std::vector<DrawingId> deleted_payloads;
+        if (!AnimationAPP::delete_unused_raster_payloads(
+                m_projectDocument,
+                &deleted_payloads)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+        if (deleted_payloads.empty()) {
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return true;
+        }
+
+        RasterLayerRuntimeTable updated_runtimes;
+        if (!updated_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            return false;
+        }
+        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
+        m_rasterLayerRuntimes = std::move(updated_runtimes);
         requestFrame();
         return true;
     }

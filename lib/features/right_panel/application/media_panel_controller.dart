@@ -18,6 +18,7 @@ enum MediaBrowserLocationKind {
   root,
   paintLayerFramesRoot,
   sharedFrames,
+  unusedFrames,
   layerFrames,
 }
 
@@ -62,6 +63,7 @@ class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
       case MediaBrowserLocationKind.paintLayerFramesRoot:
         openRoot();
       case MediaBrowserLocationKind.sharedFrames:
+      case MediaBrowserLocationKind.unusedFrames:
       case MediaBrowserLocationKind.layerFrames:
         openPaintLayerFrames();
     }
@@ -86,6 +88,14 @@ class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
   void openSharedFrames() {
     state = state.copyWith(
       location: MediaBrowserLocationKind.sharedFrames,
+      compositionId: 0,
+      layerId: 0,
+    );
+  }
+
+  void openUnusedFrames() {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.unusedFrames,
       compositionId: 0,
       layerId: 0,
     );

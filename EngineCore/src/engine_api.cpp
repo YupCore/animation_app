@@ -764,6 +764,16 @@ bool EncodePayload(const TValue& value,
     }
 }
 
+void AppendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
+    const auto* raw = reinterpret_cast<const std::uint8_t*>(&value);
+    bytes.insert(bytes.end(), raw, raw + sizeof(value));
+}
+
+void AppendU64(std::vector<std::uint8_t>& bytes, std::uint64_t value) {
+    const auto* raw = reinterpret_cast<const std::uint8_t*>(&value);
+    bytes.insert(bytes.end(), raw, raw + sizeof(value));
+}
+
 template <typename TValue>
 bool DecodePayload(const std::uint8_t* payload,
                    std::size_t payload_size,
@@ -1470,6 +1480,42 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             if (status == ENGINE_STATUS_OK &&
                 !renderer->deleteRasterPayloadReferences(payload_value.drawing_id)) {
                 SetLastError(std::string(context) + ": renderer failed to delete references");
+                status = ENGINE_STATUS_ENGINE_FAILURE;
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_GET_RASTER_PAYLOAD_LIBRARY: {
+            const char* context = "engine_post_command: get raster payload library";
+            std::vector<AnimationAPP::RasterPayloadDescriptor> payloads;
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!renderer->getRasterPayloadLibrary(&payloads)) {
+                SetLastError(std::string(context) + ": renderer failed to collect payloads");
+                status = ENGINE_STATUS_ENGINE_FAILURE;
+            } else {
+                g_command_response_scratch.clear();
+                AppendU32(g_command_response_scratch, kCommandPayloadVersion1);
+                AppendU32(
+                    g_command_response_scratch,
+                    static_cast<std::uint32_t>(payloads.size()));
+                for (const AnimationAPP::RasterPayloadDescriptor& payload : payloads) {
+                    AppendU64(g_command_response_scratch, payload.drawing_id);
+                    AppendU32(g_command_response_scratch, payload.width);
+                    AppendU32(g_command_response_scratch, payload.height);
+                }
+                response.payload = g_command_response_scratch.empty()
+                    ? nullptr
+                    : g_command_response_scratch.data();
+                response.payload_size = g_command_response_scratch.size();
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_DELETE_UNUSED_RASTER_PAYLOADS: {
+            const char* context = "engine_post_command: delete unused raster payloads";
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!renderer->deleteUnusedRasterPayloads()) {
+                SetLastError(std::string(context) + ": renderer failed to delete unused payloads");
                 status = ENGINE_STATUS_ENGINE_FAILURE;
             }
             response.statusCode = static_cast<int>(status);

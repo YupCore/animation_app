@@ -178,7 +178,10 @@ public:
         DrawingId drawing_id,
         std::uint32_t max_edge,
         std::vector<std::uint8_t>* out_png_bytes) const;
+    bool getRasterPayloadLibrary(
+        std::vector<RasterPayloadDescriptor>* out_payloads) const;
     bool deleteRasterPayloadReferences(DrawingId drawing_id);
+    bool deleteUnusedRasterPayloads();
     bool setOnionSkinSettings(
         std::uint32_t composition_id,
         const OnionSkinSettings& settings);

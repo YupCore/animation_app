@@ -769,8 +769,22 @@ class _HarnessEngineService extends EngineService {
         composition.id,
       );
     }
+    final payloadIds = <int>{};
+    for (final timeline in timelinesByCompositionId.values) {
+      for (final raster in timeline.rasterLayers) {
+        for (final exposure in raster.exposures) {
+          if (!exposure.isBlank) {
+            payloadIds.add(exposure.drawingId);
+          }
+        }
+      }
+    }
     return EngineFrameLibrarySnapshot.build(
       project: snapshot,
+      payloads: [
+        for (final payloadId in payloadIds)
+          EngineFrameLibraryPayload(payloadId: payloadId, width: 1, height: 1),
+      ],
       layersByCompositionId: layersByCompositionId,
       timelinesByCompositionId: timelinesByCompositionId,
     );

@@ -41,7 +41,9 @@ enum EngineCommandType {
   moveLayer(18),
   batchEditRasterExposures(19),
   getRasterPayloadThumbnail(20),
-  deleteRasterPayloadReferences(21);
+  deleteRasterPayloadReferences(21),
+  getRasterPayloadLibrary(22),
+  deleteUnusedRasterPayloads(23);
 
   const EngineCommandType(this.value);
   final int value;
@@ -792,9 +794,70 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<void> deleteUnusedRasterPayloads() async {
+    _requireProjectReady();
+    await _invokeEngineStatusCommand(
+      EngineCommandType.deleteUnusedRasterPayloads,
+      operation: 'deleteUnusedRasterPayloads',
+    );
+  }
+
+  Future<List<EngineFrameLibraryPayload>> getRasterPayloadLibrary() async {
+    _requireProjectReady();
+    final response = await _invokeEngineCommand(
+      EngineCommandType.getRasterPayloadLibrary,
+    );
+    if (response.failure != null) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_TRANSPORT',
+        message: response.failure!.message,
+        details: response.failure!.details,
+      );
+    }
+    if (response.statusCode != _engineStatusOk) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_STATUS_${response.statusCode}',
+        message:
+            response.errorMessage ??
+            'Engine getRasterPayloadLibrary command failed with '
+                'status=${response.statusCode}',
+      );
+    }
+    final payload = response.payload;
+    if (payload == null || payload.isEmpty) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine payload library command returned no payload.',
+      );
+    }
+    final reader = BinaryReader(payload);
+    final version = reader.readU32();
+    if (version != _commandPayloadVersion) {
+      throw FormatException(
+        'unsupported raster payload library version $version',
+      );
+    }
+    final count = reader.readU32();
+    final entries = <EngineFrameLibraryPayload>[];
+    for (var index = 0; index < count; index += 1) {
+      entries.add(
+        EngineFrameLibraryPayload(
+          payloadId: reader.readU64().toInt(),
+          width: reader.readU32(),
+          height: reader.readU32(),
+        ),
+      );
+    }
+    if (!reader.isAtEnd) {
+      throw const FormatException('raster payload library has trailing bytes');
+    }
+    return List.unmodifiable(entries);
+  }
+
   Future<EngineFrameLibrarySnapshot> getProjectFrameLibrary() async {
     _requireProjectReady();
     final project = state.projectSnapshot ?? await getProjectSnapshot();
+    final payloads = await getRasterPayloadLibrary();
     final layersByCompositionId = <int, EngineCompositionLayerList>{};
     final timelinesByCompositionId = <int, EngineCompositionTimelineSnapshot>{};
     for (final composition in project.compositions) {
@@ -807,6 +870,7 @@ class EngineService extends _$EngineService {
     }
     return EngineFrameLibrarySnapshot.build(
       project: project,
+      payloads: payloads,
       layersByCompositionId: layersByCompositionId,
       timelinesByCompositionId: timelinesByCompositionId,
     );

@@ -11,6 +11,7 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:animation_app/shared/ui/floating_confirmation_window.dart';
 import 'package:flutter/rendering.dart' as rendering;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -206,6 +207,95 @@ class _MediaBreadcrumbSeparator extends StatelessWidget {
   }
 }
 
+class _ClearUnusedFramesTile extends ConsumerWidget {
+  const _ClearUnusedFramesTile({
+    required this.unusedCount,
+    required this.itemSize,
+  });
+
+  final int unusedCount;
+  final double itemSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      key: const ValueKey('media-clear-unused-frames'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _confirmClearUnusedFrames(context, ref, unusedCount),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox.square(
+            dimension: itemSize,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.destructive.withValues(alpha: 0.16),
+                border: Border.all(
+                  color: colors.destructive.withValues(alpha: 0.62),
+                ),
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              ),
+              child: Icon(
+                Icons.delete_sweep_rounded,
+                size: (itemSize * 0.38).clamp(26, 58),
+                color: colors.destructive,
+              ),
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Clear Unused',
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.foreground,
+          Text(
+            '$unusedCount frame${unusedCount == 1 ? '' : 's'}',
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.muted,
+        ],
+      ),
+    );
+  }
+
+  void _confirmClearUnusedFrames(
+    BuildContext context,
+    WidgetRef ref,
+    int unusedCount,
+  ) {
+    unawaited(
+      showFloatingConfirmationWindow(
+        context: context,
+        title: 'Clear unused frames',
+        message:
+            'Delete $unusedCount unused frame${unusedCount == 1 ? '' : 's'} from the frame library?',
+        confirmLabel: 'OK',
+        destructive: true,
+        onConfirm: () async {
+          final unusedIds = ref
+              .read(projectFrameLibraryProvider)
+              .maybeWhen(
+                data: (library) =>
+                    library?.unusedFrames
+                        .map((frame) => frame.payloadId)
+                        .toList() ??
+                    const <int>[],
+                orElse: () => const <int>[],
+              );
+          await ref
+              .read(engineServiceProvider.notifier)
+              .deleteUnusedRasterPayloads();
+          ref.invalidate(projectFrameLibraryProvider);
+          for (final payloadId in unusedIds) {
+            ref.invalidate(rasterPayloadThumbnailProvider(payloadId));
+          }
+        },
+      ),
+    );
+  }
+}
+
 class _MediaBrowser extends ConsumerWidget {
   const _MediaBrowser({required this.snapshot});
 
@@ -229,6 +319,10 @@ class _MediaBrowser extends ConsumerWidget {
       ),
       MediaBrowserLocationKind.sharedFrames => _frameSlivers(
         library?.sharedFrames ?? const [],
+        itemSize: itemSize,
+      ),
+      MediaBrowserLocationKind.unusedFrames => _frameSlivers(
+        library?.unusedFrames ?? const [],
         itemSize: itemSize,
       ),
       MediaBrowserLocationKind.layerFrames => _frameSlivers(
@@ -297,6 +391,20 @@ class _MediaBrowser extends ConsumerWidget {
             .read(mediaBrowserControllerProvider.notifier)
             .openSharedFrames(),
       ),
+      _FolderTile(
+        key: const ValueKey('media-frame-folder-unused'),
+        label: 'Unused',
+        itemSize: itemSize,
+        badgeText: library.unusedFrames.length.toString(),
+        onOpen: (ref) => ref
+            .read(mediaBrowserControllerProvider.notifier)
+            .openUnusedFrames(),
+      ),
+      if (library.unusedFrames.isNotEmpty)
+        _ClearUnusedFramesTile(
+          unusedCount: library.unusedFrames.length,
+          itemSize: itemSize,
+        ),
       for (final folder in library.layerFolders)
         _FolderTile(
           key: ValueKey('media-frame-folder-layer-${folder.layerId}'),
@@ -386,11 +494,14 @@ class _FixedMediaGridDelegate extends rendering.SliverGridDelegate {
   final double mainAxisSpacing;
 
   @override
-  rendering.SliverGridLayout getLayout(rendering.SliverConstraints constraints) {
-    final crossAxisCount = ((constraints.crossAxisExtent + crossAxisSpacing) /
-            (itemSize + crossAxisSpacing))
-        .floor()
-        .clamp(1, 1000000);
+  rendering.SliverGridLayout getLayout(
+    rendering.SliverConstraints constraints,
+  ) {
+    final crossAxisCount =
+        ((constraints.crossAxisExtent + crossAxisSpacing) /
+                (itemSize + crossAxisSpacing))
+            .floor()
+            .clamp(1, 1000000);
     return rendering.SliverGridRegularTileLayout(
       crossAxisCount: crossAxisCount,
       mainAxisStride: itemSize + labelExtent + mainAxisSpacing,
@@ -520,198 +631,77 @@ class _FrameTile extends ConsumerWidget {
 
   void _openDeleteFrameWarning(BuildContext context, WidgetRef ref) {
     unawaited(
-      showPopover<void>(
+      showFloatingConfirmationWindow(
         context: context,
-        alignment: Alignment.center,
-        anchorAlignment: Alignment.center,
-        widthConstraint: PopoverConstraint.intrinsic,
-        heightConstraint: PopoverConstraint.flexible,
-        modal: true,
-        handler: OverlayHandler.popover,
-        builder: (context) => _DeleteFramePopover(frame: frame),
-      ).future,
+        title: 'Delete frame',
+        message: 'Delete frame ${frame.displayName}?',
+        confirmLabel: 'OK',
+        destructive: true,
+        details: _DeleteFrameDetails(frame: frame),
+        onConfirm: () async {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .deleteRasterPayloadReferences(payloadId: frame.payloadId);
+          ref.invalidate(projectFrameLibraryProvider);
+          await ref
+              .read(timelinePanelControllerProvider.notifier)
+              .refreshActiveCompositionLayers();
+          ref.invalidate(rasterPayloadThumbnailProvider(frame.payloadId));
+        },
+      ),
     );
   }
 }
 
-class _DeleteFramePopover extends ConsumerStatefulWidget {
-  const _DeleteFramePopover({required this.frame});
+class _DeleteFrameDetails extends StatelessWidget {
+  const _DeleteFrameDetails({required this.frame});
 
   final EngineFrameLibraryFrame frame;
 
   @override
-  ConsumerState<_DeleteFramePopover> createState() =>
-      _DeleteFramePopoverState();
-}
-
-class _DeleteFramePopoverState extends ConsumerState<_DeleteFramePopover> {
-  bool _busy = false;
-  String? _errorMessage;
-
-  @override
   Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    final references = widget.frame.references;
+    final references = frame.references;
     final layerCount = references
         .map((reference) => reference.layerKey)
         .toSet()
         .length;
-    return SizedBox(
-      width: 360,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.popover,
-          border: Border.all(color: colors.border),
-          borderRadius: BorderRadius.circular(AppDims.radius),
-          boxShadow: [
-            BoxShadow(
-              color: colors.background.withValues(alpha: 0.24),
-              blurRadius: 18,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppDims.panelPadLg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Delete frame ${widget.frame.displayName}?',
-              ).small.semiBold.foreground,
-              const SizedBox(height: AppDims.gapMd),
-              Text(
-                'This frame is used ${references.length} time${references.length == 1 ? '' : 's'} '
-                'across $layerCount layer${layerCount == 1 ? '' : 's'}. All references will be '
-                'removed and later cels in each affected layer will move into the deleted slots.',
-              ).xSmall.muted,
-              const SizedBox(height: AppDims.gapMd),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 120),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final reference in references.take(10))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: Text(
-                            '${reference.compositionName} / ${reference.layerName}  '
-                            '${reference.startFrame}-${reference.endExclusive - 1}',
-                            overflow: TextOverflow.ellipsis,
-                          ).xSmall.singleLine.ellipsis.foreground,
-                        ),
-                      if (references.length > 10)
-                        Text('+${references.length - 10} more').xSmall.muted,
-                    ],
+    if (references.isEmpty) {
+      return const Text(
+        'This frame is not used anywhere. It will be permanently removed from the library.',
+      ).xSmall.muted;
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'This frame is used ${references.length} time${references.length == 1 ? '' : 's'} '
+          'across $layerCount layer${layerCount == 1 ? '' : 's'}. All references will be '
+          'removed and later cels in each affected layer will move into the deleted slots.',
+        ).xSmall.muted,
+        const SizedBox(height: AppDims.gapMd),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 120),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final reference in references.take(10))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      '${reference.compositionName} / ${reference.layerName}  '
+                      '${reference.startFrame}-${reference.endExclusive - 1}',
+                      overflow: TextOverflow.ellipsis,
+                    ).xSmall.singleLine.ellipsis.foreground,
                   ),
-                ),
-              ),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: AppDims.gapMd),
-                Text(
-                  _errorMessage!,
-                  overflow: TextOverflow.ellipsis,
-                ).xSmall.singleLine.ellipsis.muted,
+                if (references.length > 10)
+                  Text('+${references.length - 10} more').xSmall.muted,
               ],
-              const SizedBox(height: AppDims.gapLg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  _DialogActionButton(
-                    label: 'Cancel',
-                    enabled: !_busy,
-                    onTap: () => unawaited(closeOverlay(context)),
-                  ),
-                  const SizedBox(width: AppDims.gapMd),
-                  _DialogActionButton(
-                    label: _busy ? 'Deleting' : 'Delete',
-                    enabled: !_busy,
-                    destructive: true,
-                    onTap: _deleteFrame,
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-
-  Future<void> _deleteFrame() async {
-    if (_busy) {
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _errorMessage = null;
-    });
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .deleteRasterPayloadReferences(payloadId: widget.frame.payloadId);
-      ref.invalidate(projectFrameLibraryProvider);
-      await ref
-          .read(timelinePanelControllerProvider.notifier)
-          .refreshActiveCompositionLayers();
-      ref.invalidate(rasterPayloadThumbnailProvider(widget.frame.payloadId));
-      if (mounted) {
-        await closeOverlay(context);
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _errorMessage = error.toString();
-        });
-      }
-    }
-  }
-}
-
-class _DialogActionButton extends StatelessWidget {
-  const _DialogActionButton({
-    required this.label,
-    required this.enabled,
-    required this.onTap,
-    this.destructive = false,
-  });
-
-  final String label;
-  final bool enabled;
-  final bool destructive;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    final baseColor = destructive ? colors.destructive : colors.primary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: Container(
-        height: 26,
-        constraints: const BoxConstraints(minWidth: 72),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
-        decoration: BoxDecoration(
-          color: enabled
-              ? baseColor.withValues(alpha: destructive ? 0.22 : 0.18)
-              : colors.card.withValues(alpha: 0.45),
-          border: Border.all(
-            color: enabled
-                ? baseColor.withValues(alpha: destructive ? 0.7 : 0.55)
-                : colors.border,
-          ),
-          borderRadius: BorderRadius.circular(AppDims.radiusSm),
-        ),
-        child: Text(
-          label,
-          overflow: TextOverflow.ellipsis,
-        ).xSmall.singleLine.ellipsis.foreground,
-      ),
+      ],
     );
   }
 }
@@ -742,19 +732,38 @@ class _FrameTileBody extends ConsumerWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              child: thumbnail.maybeWhen(
-                data: (bytes) => Image.memory(
-                  bytes,
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
-                ),
-                orElse: () => Center(
-                  child: Icon(
-                    Icons.image_rounded,
-                    size: (itemSize * 0.36).clamp(24, 52),
-                    color: colors.mutedForeground,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: thumbnail.maybeWhen(
+                      data: (bytes) => Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                      ),
+                      orElse: () => Center(
+                        child: Icon(
+                          Icons.image_rounded,
+                          size: (itemSize * 0.36).clamp(24, 52),
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  if (frame.isUnused)
+                    Positioned(
+                      right: 5,
+                      top: 5,
+                      child: AppTooltip(
+                        message: 'This frame is unreferenced anywhere.',
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: colors.destructive,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -1345,6 +1354,10 @@ List<_MediaBreadcrumbSegment> _breadcrumbSegments(
       segments.add(
         const _MediaBreadcrumbSegment(key: 'shared', label: 'Shared'),
       );
+    case MediaBrowserLocationKind.unusedFrames:
+      segments.add(
+        const _MediaBreadcrumbSegment(key: 'unused', label: 'Unused'),
+      );
     case MediaBrowserLocationKind.layerFrames:
       segments.add(
         _MediaBreadcrumbSegment(
@@ -1371,10 +1384,7 @@ String _layerFolderName(
   return 'Layer';
 }
 
-void _openBreadcrumbSegment(
-  WidgetRef ref,
-  MediaBrowserLocationKind location,
-) {
+void _openBreadcrumbSegment(WidgetRef ref, MediaBrowserLocationKind location) {
   final controller = ref.read(mediaBrowserControllerProvider.notifier);
   switch (location) {
     case MediaBrowserLocationKind.root:
@@ -1383,6 +1393,8 @@ void _openBreadcrumbSegment(
       controller.openPaintLayerFrames();
     case MediaBrowserLocationKind.sharedFrames:
       controller.openSharedFrames();
+    case MediaBrowserLocationKind.unusedFrames:
+      controller.openUnusedFrames();
     case MediaBrowserLocationKind.layerFrames:
       break;
   }

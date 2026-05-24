@@ -1149,6 +1149,94 @@ TEST(EngineProjectDocumentTest, DeleteRasterPayloadReferencesRipplesLayerGaps) {
   EXPECT_EQ(updated_second.exposures[0].drawing_id, 13u);
 }
 
+TEST(EngineProjectDocumentTest, ClearedFramePayloadStaysInLibraryUntilPruned) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::SingleFrame);
+  ASSERT_NE(layer, nullptr);
+
+  AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::create_blank_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{0},
+      &drawing_id));
+  ASSERT_NE(drawing_id, AnimationAPP::kInvalidDrawingId);
+  ASSERT_TRUE(AnimationAPP::clear_exposure_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{0}));
+
+  std::vector<AnimationAPP::RasterPayloadDescriptor> payloads;
+  ASSERT_TRUE(AnimationAPP::collect_raster_payload_descriptors(
+      document,
+      &payloads));
+  ASSERT_EQ(payloads.size(), 1u);
+  EXPECT_EQ(payloads[0].drawing_id, drawing_id);
+  EXPECT_FALSE(AnimationAPP::raster_payload_is_referenced(
+      document,
+      drawing_id));
+
+  std::vector<AnimationAPP::DrawingId> deleted_payloads;
+  ASSERT_TRUE(AnimationAPP::delete_unused_raster_payloads(
+      document,
+      &deleted_payloads));
+  ASSERT_EQ(deleted_payloads.size(), 1u);
+  EXPECT_EQ(deleted_payloads[0], drawing_id);
+  payloads.clear();
+  ASSERT_TRUE(AnimationAPP::collect_raster_payload_descriptors(
+      document,
+      &payloads));
+  EXPECT_TRUE(payloads.empty());
+}
+
+TEST(EngineProjectDocumentTest, DeleteFrameCanRemoveUnusedPayloadDescriptor) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::SingleFrame);
+  ASSERT_NE(layer, nullptr);
+
+  AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;
+  ASSERT_TRUE(AnimationAPP::create_blank_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{0},
+      &drawing_id));
+  ASSERT_TRUE(AnimationAPP::clear_exposure_at_frame(
+      document,
+      composition->id,
+      layer->id,
+      AnimationAPP::FrameTime{0}));
+
+  std::vector<std::uint32_t> changed_compositions;
+  ASSERT_TRUE(AnimationAPP::delete_raster_payload_references(
+      document,
+      drawing_id,
+      &changed_compositions));
+  EXPECT_TRUE(changed_compositions.empty());
+
+  std::vector<AnimationAPP::RasterPayloadDescriptor> payloads;
+  ASSERT_TRUE(AnimationAPP::collect_raster_payload_descriptors(
+      document,
+      &payloads));
+  EXPECT_TRUE(payloads.empty());
+}
+
 TEST(EngineProjectDocumentTest, FrameCommandsMutateExposureSpans) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

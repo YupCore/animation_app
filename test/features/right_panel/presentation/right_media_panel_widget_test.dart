@@ -331,7 +331,7 @@ void main() {
 
     expect(find.textContaining('Delete frame 0000?'), findsOneWidget);
     expect(find.textContaining('used 1 time'), findsOneWidget);
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
     expect(deleteCalls, hasLength(1));

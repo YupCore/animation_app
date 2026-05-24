@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 9u;
+constexpr std::uint32_t kProjectFileVersion = 10u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -115,6 +115,24 @@ bool find_raster_dimensions(
     DrawingId drawing_id,
     std::uint32_t* out_width,
     std::uint32_t* out_height) {
+    if (composition_id == 0u && layer_id == 0u) {
+        for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+            if (payload.drawing_id != drawing_id) {
+                continue;
+            }
+            if (payload.width == 0u || payload.height == 0u) {
+                return false;
+            }
+            if (out_width) {
+                *out_width = payload.width;
+            }
+            if (out_height) {
+                *out_height = payload.height;
+            }
+            return true;
+        }
+        return false;
+    }
     for (const Composition& composition : document.compositions) {
         if (composition.id != composition_id) {
             continue;
@@ -162,6 +180,10 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
         return false;
     }
     if (!validate_raster_layer_schema(document)) {
+        return false;
+    }
+    std::vector<RasterPayloadDescriptor> payloads;
+    if (!collect_raster_payload_descriptors(document, &payloads)) {
         return false;
     }
     for (const Composition& composition : document.compositions) {
@@ -301,6 +323,22 @@ bool collect_raster_payload_refs(
                     {composition.id, layer.id, drawing_id, canonical.width, canonical.height});
             }
         }
+    }
+    for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+        if (payload.drawing_id == kInvalidDrawingId ||
+            payload.width == 0u ||
+            payload.height == 0u) {
+            return false;
+        }
+        if (std::find(
+                seen_drawing_ids.begin(),
+                seen_drawing_ids.end(),
+                payload.drawing_id) != seen_drawing_ids.end()) {
+            continue;
+        }
+        seen_drawing_ids.push_back(payload.drawing_id);
+        out_payloads->push_back(
+            {0u, 0u, payload.drawing_id, payload.width, payload.height});
     }
     return true;
 }

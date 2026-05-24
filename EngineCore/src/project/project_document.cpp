@@ -40,12 +40,50 @@ bool has_composition_id(
   return find_composition_by_id(document, composition_id) != nullptr;
 }
 
+const RasterPayloadDescriptor* find_raster_payload_descriptor(
+    const ProjectDocument& document,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
+    return nullptr;
+  }
+  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+    if (payload.drawing_id == drawing_id) {
+      return &payload;
+    }
+  }
+  return nullptr;
+}
+
+bool register_raster_payload(
+    ProjectDocument& document,
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height) {
+  if (drawing_id == kInvalidDrawingId || width == 0u || height == 0u) {
+    return false;
+  }
+  for (RasterPayloadDescriptor& payload : document.raster_payloads) {
+    if (payload.drawing_id != drawing_id) {
+      continue;
+    }
+    if (payload.width != width || payload.height != height) {
+      return false;
+    }
+    return true;
+  }
+  document.raster_payloads.push_back({drawing_id, width, height});
+  return true;
+}
+
 bool drawing_id_exists(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId) {
+    return true;
+  }
+  if (find_raster_payload_descriptor(document, drawing_id)) {
     return true;
   }
   (void)composition_id;
@@ -683,6 +721,12 @@ DrawingId next_raster_drawing_id(
   (void)composition_id;
   (void)layer_id;
   DrawingId next_id = 1u;
+  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+    if (payload.drawing_id != kInvalidDrawingId &&
+        payload.drawing_id >= next_id) {
+      next_id = payload.drawing_id + 1u;
+    }
+  }
   for (const Composition& composition : document.compositions) {
     for (const RasterLayer& raster : composition.raster_layers) {
       for (const ExposureSpan& exposure : raster.exposures) {
@@ -712,6 +756,87 @@ bool collect_raster_drawing_ids(
             out_drawing_ids->end(),
             exposure.drawing_id) == out_drawing_ids->end()) {
       out_drawing_ids->push_back(exposure.drawing_id);
+    }
+  }
+  return true;
+}
+
+bool raster_payload_is_referenced(
+    const ProjectDocument& document,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
+    return false;
+  }
+  for (const Composition& composition : document.compositions) {
+    for (const RasterLayer& raster : composition.raster_layers) {
+      for (const ExposureSpan& exposure : raster.exposures) {
+        if (exposure.drawing_id == drawing_id) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+bool collect_raster_payload_descriptors(
+    const ProjectDocument& document,
+    std::vector<RasterPayloadDescriptor>* out_payloads) {
+  if (!out_payloads) {
+    return false;
+  }
+  out_payloads->clear();
+  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+    if (payload.drawing_id == kInvalidDrawingId ||
+        payload.width == 0u ||
+        payload.height == 0u) {
+      return false;
+    }
+    auto duplicate = std::find_if(
+        out_payloads->begin(),
+        out_payloads->end(),
+        [&payload](const RasterPayloadDescriptor& existing) {
+          return existing.drawing_id == payload.drawing_id;
+        });
+    if (duplicate != out_payloads->end()) {
+      return false;
+    }
+    out_payloads->push_back(payload);
+  }
+
+  for (const Composition& composition : document.compositions) {
+    for (const Layer& layer : composition.layers) {
+      if (layer.kind != LayerKind::Raster ||
+          layer.raster_layer_index >= composition.raster_layers.size()) {
+        continue;
+      }
+      const RasterLayer& raster =
+          composition.raster_layers[layer.raster_layer_index];
+      if (raster.layer_id != layer.id ||
+          raster.width == 0u ||
+          raster.height == 0u) {
+        return false;
+      }
+      for (const ExposureSpan& exposure : raster.exposures) {
+        if (exposure.drawing_id == kInvalidDrawingId) {
+          continue;
+        }
+        auto existing = std::find_if(
+            out_payloads->begin(),
+            out_payloads->end(),
+            [&exposure](const RasterPayloadDescriptor& payload) {
+              return payload.drawing_id == exposure.drawing_id;
+            });
+        if (existing != out_payloads->end()) {
+          if (existing->width != raster.width ||
+              existing->height != raster.height) {
+            return false;
+          }
+          continue;
+        }
+        out_payloads->push_back(
+            {exposure.drawing_id, raster.width, raster.height});
+      }
     }
   }
   return true;
@@ -1552,6 +1677,13 @@ bool ensure_raster_drawing_for_edit(
           new_drawing_id)) {
     return false;
   }
+  if (!register_raster_payload(
+          document,
+          new_drawing_id,
+          raster->width,
+          raster->height)) {
+    return false;
+  }
 
   if (!drawing_id_exists(document, composition_id, layer_id, new_drawing_id)) {
     return false;
@@ -1593,6 +1725,13 @@ bool create_blank_frame(
           frame.frame_index,
           raster_layer_edit_end(*composition, *layer),
           drawing_id)) {
+    return false;
+  }
+  if (!register_raster_payload(
+          document,
+          drawing_id,
+          raster->width,
+          raster->height)) {
     return false;
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
@@ -1639,6 +1778,13 @@ bool duplicate_drawing_at_frame(
           frame.frame_index,
           raster_layer_edit_end(*composition, *layer),
           drawing_id)) {
+    return false;
+  }
+  if (!register_raster_payload(
+          document,
+          drawing_id,
+          raster->width,
+          raster->height)) {
     return false;
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
@@ -1751,11 +1897,46 @@ bool delete_raster_payload_references(
     }
   }
 
-  if (changed_composition_ids.empty()) {
+  const bool had_payload_descriptor =
+      find_raster_payload_descriptor(next_document, drawing_id) != nullptr;
+  if (changed_composition_ids.empty() && !had_payload_descriptor) {
     return false;
   }
+  next_document.raster_payloads.erase(
+      std::remove_if(
+          next_document.raster_payloads.begin(),
+          next_document.raster_payloads.end(),
+          [drawing_id](const RasterPayloadDescriptor& payload) {
+            return payload.drawing_id == drawing_id;
+          }),
+      next_document.raster_payloads.end());
   document = std::move(next_document);
   *out_changed_composition_ids = std::move(changed_composition_ids);
+  return true;
+}
+
+bool delete_unused_raster_payloads(
+    ProjectDocument& document,
+    std::vector<DrawingId>* out_deleted_payloads) {
+  if (!out_deleted_payloads) {
+    return false;
+  }
+  out_deleted_payloads->clear();
+  std::vector<RasterPayloadDescriptor> kept;
+  kept.reserve(document.raster_payloads.size());
+  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+    if (payload.drawing_id == kInvalidDrawingId ||
+        payload.width == 0u ||
+        payload.height == 0u) {
+      return false;
+    }
+    if (raster_payload_is_referenced(document, payload.drawing_id)) {
+      kept.push_back(payload);
+      continue;
+    }
+    out_deleted_payloads->push_back(payload.drawing_id);
+  }
+  document.raster_payloads = std::move(kept);
   return true;
 }
 
@@ -1978,6 +2159,12 @@ bool raster_payload_dimensions(
     std::uint32_t* out_height) {
   if (!out_width || !out_height || drawing_id == kInvalidDrawingId) {
     return false;
+  }
+  if (const RasterPayloadDescriptor* payload =
+          find_raster_payload_descriptor(document, drawing_id)) {
+    *out_width = payload->width;
+    *out_height = payload->height;
+    return payload->width > 0u && payload->height > 0u;
   }
   bool found = false;
   std::uint32_t width = 0u;

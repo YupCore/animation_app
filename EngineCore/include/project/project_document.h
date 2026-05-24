@@ -15,18 +15,33 @@ class access;
 
 namespace AnimationAPP {
 
+struct RasterPayloadDescriptor {
+  friend zpp::serializer::access;
+
+  DrawingId drawing_id = kInvalidDrawingId;
+  std::uint32_t width = 0u;
+  std::uint32_t height = 0u;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.drawing_id, self.width, self.height);
+  }
+};
+
 struct ProjectDocument {
   friend zpp::serializer::access;
 
   std::vector<Composition> compositions;
   std::uint32_t default_composition_id = 0u;
   std::uint32_t active_composition_id = 0u;
+  std::vector<RasterPayloadDescriptor> raster_payloads;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
     archive(self.compositions,
             self.default_composition_id,
-            self.active_composition_id);
+            self.active_composition_id,
+            self.raster_payloads);
   }
 };
 
@@ -99,6 +114,15 @@ DrawingId next_raster_drawing_id(
 bool collect_raster_drawing_ids(
     const RasterLayer& raster_layer,
     std::vector<DrawingId>* out_drawing_ids);
+bool collect_raster_payload_descriptors(
+    const ProjectDocument& document,
+    std::vector<RasterPayloadDescriptor>* out_payloads);
+bool raster_payload_is_referenced(
+    const ProjectDocument& document,
+    DrawingId drawing_id);
+bool delete_unused_raster_payloads(
+    ProjectDocument& document,
+    std::vector<DrawingId>* out_deleted_payloads);
 Composition* create_composition(
     ProjectDocument& document,
     const CompositionCreateParams& params);
