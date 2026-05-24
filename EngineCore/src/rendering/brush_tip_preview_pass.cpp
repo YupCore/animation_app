@@ -8,9 +8,66 @@
 #include "utils/utilities.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace AnimationAPP {
+
+namespace {
+
+struct PreviewBounds {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+};
+
+bool computePreviewBounds(
+    const BrushTipPreview& preview,
+    int target_width,
+    int target_height,
+    PreviewBounds* out_bounds) {
+    if (!out_bounds || target_width <= 0 || target_height <= 0) {
+        return false;
+    }
+
+    const float size = std::max(1.0f, preview.output_size);
+    const float aspect = std::max(0.05f, preview.aspect);
+    const float half_width = size * 0.5f + 2.0f;
+    const float half_height = size * aspect * 0.5f + 2.0f;
+    const float c = std::abs(std::cos(preview.rotation));
+    const float s = std::abs(std::sin(preview.rotation));
+    const float extent_x = c * half_width + s * half_height + 2.0f;
+    const float extent_y = s * half_width + c * half_height + 2.0f;
+
+    const int min_x = std::clamp(
+        static_cast<int>(std::floor(preview.output_position.x - extent_x)),
+        0,
+        target_width);
+    const int min_y = std::clamp(
+        static_cast<int>(std::floor(preview.output_position.y - extent_y)),
+        0,
+        target_height);
+    const int max_x = std::clamp(
+        static_cast<int>(std::ceil(preview.output_position.x + extent_x)),
+        0,
+        target_width);
+    const int max_y = std::clamp(
+        static_cast<int>(std::ceil(preview.output_position.y + extent_y)),
+        0,
+        target_height);
+    if (max_x <= min_x || max_y <= min_y) {
+        return false;
+    }
+
+    out_bounds->x = min_x;
+    out_bounds->y = min_y;
+    out_bounds->width = max_x - min_x;
+    out_bounds->height = max_y - min_y;
+    return true;
+}
+
+} // namespace
 
 bool BrushTipPreviewPass::initialize() {
     if (!m_fullscreen_triangle.initialize()) {
@@ -67,7 +124,20 @@ bool BrushTipPreviewPass::render(Framebuffer& output_target, const BrushTipPrevi
     if (!ensureScratch(output_target.getWidth(), output_target.getHeight())) {
         return false;
     }
-    if (!copyOutputToScratch(output_target)) {
+    PreviewBounds bounds;
+    if (!computePreviewBounds(
+            preview,
+            output_target.getWidth(),
+            output_target.getHeight(),
+            &bounds)) {
+        return true;
+    }
+    if (!copyOutputToScratch(
+            output_target,
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height)) {
         return false;
     }
 
@@ -103,7 +173,10 @@ bool BrushTipPreviewPass::render(Framebuffer& output_target, const BrushTipPrevi
     gl_pass::bindTexture2D(1u, preview.outline_texture);
     gl_pass::bindTextureArray(2u, preview.outline_texture_array);
 
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(bounds.x, bounds.y, bounds.width, bounds.height);
     m_fullscreen_triangle.draw();
+    glDisable(GL_SCISSOR_TEST);
     render_debug_log_gl_errors("BrushTipPreviewPass::render");
     return true;
 }
@@ -168,22 +241,30 @@ bool BrushTipPreviewPass::ensureScratch(int width, int height) {
         make_output_rgba8_desc(width, height));
 }
 
-bool BrushTipPreviewPass::copyOutputToScratch(Framebuffer& output_target) {
+bool BrushTipPreviewPass::copyOutputToScratch(
+    Framebuffer& output_target,
+    int x,
+    int y,
+    int width,
+    int height) {
     if (!output_target.isValid() || !m_underlay_scratch.isValid()) {
         return false;
+    }
+    if (width <= 0 || height <= 0) {
+        return true;
     }
 
     output_target.bind(false, GL_READ_FRAMEBUFFER);
     m_underlay_scratch.bind(false, GL_DRAW_FRAMEBUFFER);
     glBlitFramebuffer(
-        0,
-        0,
-        output_target.getWidth(),
-        output_target.getHeight(),
-        0,
-        0,
-        m_underlay_scratch.getWidth(),
-        m_underlay_scratch.getHeight(),
+        x,
+        y,
+        x + width,
+        y + height,
+        x,
+        y,
+        x + width,
+        y + height,
         GL_COLOR_BUFFER_BIT,
         GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);

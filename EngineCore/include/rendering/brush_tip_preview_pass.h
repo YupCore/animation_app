@@ -18,7 +18,7 @@ public:
 private:
     bool loadShader();
     bool ensureScratch(int width, int height);
-    bool copyOutputToScratch(Framebuffer& output_target);
+    bool copyOutputToScratch(Framebuffer& output_target, int x, int y, int width, int height);
 
     Shader m_shader;
     FullscreenTriangle m_fullscreen_triangle;

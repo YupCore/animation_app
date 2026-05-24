@@ -1281,6 +1281,8 @@ void EnginePlugin::EnqueueInputEvent(const EnginePointerEvent& event) {
       if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
         *it = event;
         pointer_move_coalesced_window_.fetch_add(1, std::memory_order_relaxed);
+        lock.unlock();
+        task_cv_.notify_one();
         return;
       }
       break;
@@ -1390,7 +1392,7 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "[bridge.transport] pointer_eps=%.2f input_queue_depth=%llu "
       "pointer_move_coalesced=%llu pointer_move_dropped=%llu "
       "state_command_bytes_per_sec=%.2f render_readback_ms=%.3f "
-      "buffer_copy_ms=%.3f buffer_copy_bytes_per_frame=%.2f\n",
+      "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f\n",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
       static_cast<unsigned long long>(pointer_move_dropped),
@@ -1497,7 +1499,7 @@ bool EnginePlugin::ResizeOutputTexture(int width, int height) {
         HostTextureRecord* record = GetTextureRecordLocked();
         if (record) {
           // Keep the old presentation buffer valid until the next rendered
-          // frame copies matching-size pixels into pres_buf.
+          // frame publishes matching-size pixels into pres_buf.
           AllocateBuffers(
               *record, width, height, /*reset_presentation=*/false);
         }
@@ -1597,18 +1599,16 @@ void EnginePlugin::RenderLoop() {
             break;
           }
 
-          if (record->pres_buf.size() != record->back_buf.size()) {
-            record->pres_buf.resize(record->back_buf.size());
+          const size_t presented_bytes = record->back_buf.size();
+          if (record->pres_buf.size() != presented_bytes) {
+            record->pres_buf.resize(presented_bytes);
           }
 
           const auto copy_start = std::chrono::steady_clock::now();
-          std::memcpy(
-              record->pres_buf.data(),
-              record->back_buf.data(),
-              record->back_buf.size());
+          record->pres_buf.swap(record->back_buf);
           const auto copy_end = std::chrono::steady_clock::now();
           buffer_copy_bytes_window_.fetch_add(
-              record->back_buf.size(),
+              presented_bytes,
               std::memory_order_relaxed);
           buffer_copy_time_us_window_.fetch_add(
               static_cast<uint64_t>(
