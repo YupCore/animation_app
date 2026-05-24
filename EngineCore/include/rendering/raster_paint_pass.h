@@ -18,7 +18,6 @@ struct BrushDrawCache {
     Shader* last_brush_draw_shader = nullptr;
     int cached_brush_width = -1;
     int cached_brush_height = -1;
-    int cached_scratch_stores_color = -1;
     int cached_use_texture = -1;
     int cached_use_texture_array = -1;
     int cached_layer_count = -1;
@@ -42,6 +41,9 @@ public:
         Texture2D* noise_map,
         Mesh* quad_mesh,
         Mesh* color_quad_mesh,
+        Mesh* color_mix_quad_mesh,
+        Mesh* blur_quad_mesh,
+        Mesh* smudge_quad_mesh,
         Mesh* soft_mask_segment_mesh);
     void shutdown();
     void resetDrawCache();
@@ -112,6 +114,9 @@ private:
     Texture2D* m_noise_map = nullptr;
     Mesh* m_quad_mesh = nullptr;
     Mesh* m_color_quad_mesh = nullptr;
+    Mesh* m_color_mix_quad_mesh = nullptr;
+    Mesh* m_blur_quad_mesh = nullptr;
+    Mesh* m_smudge_quad_mesh = nullptr;
     Mesh* m_soft_mask_segment_mesh = nullptr;
     FullscreenTriangle m_fullscreen_triangle;
 

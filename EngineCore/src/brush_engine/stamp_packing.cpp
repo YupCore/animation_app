@@ -7,11 +7,77 @@
 
 namespace AnimationAPP {
 
-static_assert(PACKED_STAMP_SIZE == packed_stamp::kColorStampWordCount);
 static_assert(PACKED_COVERAGE_STAMP_SIZE == packed_stamp::kCoverageStampWordCount);
 static_assert(PACKED_SOFT_SEGMENT_SIZE == packed_stamp::kSoftSegmentWordCount);
+static_assert(PACKED_COLOR_STAMP_SIZE == packed_stamp::kColorStampWordCount);
+static_assert(PACKED_BLUR_STAMP_SIZE == packed_stamp::kBlurStampWordCount);
+static_assert(PACKED_COLOR_MIX_STAMP_SIZE == packed_stamp::kColorMixStampWordCount);
+static_assert(PACKED_SMUDGE_STAMP_SIZE == packed_stamp::kSmudgeStampWordCount);
 
-void append_packed_stamp(
+namespace {
+
+void append_packed_shape(
+    std::vector<std::uint32_t>& buffer,
+    glm::vec2 position,
+    float size,
+    float rotation,
+    float maskRotation,
+    float opacity,
+    float flow,
+    float aspect,
+    float maskScale,
+    float layerIndex,
+    float maskLayerIndex,
+    float flipH,
+    float flipV,
+    std::uint16_t seed14)
+{
+    buffer.push_back(Utilities::packFixed13_3s(position.x, position.y));
+    buffer.push_back(Utilities::floatToUint(size));
+    buffer.push_back(Utilities::packRotations(rotation, maskRotation));
+    buffer.push_back(Utilities::packUnorms(opacity, flow));
+    buffer.push_back(Utilities::packFixed4_12s(aspect, maskScale));
+    buffer.push_back(Utilities::packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
+}
+
+} // namespace
+
+void append_packed_color_stamp(
+    std::vector<std::uint32_t>& buffer,
+    glm::vec2 position,
+    float size,
+    float rotation,
+    float maskRotation,
+    float opacity,
+    float flow,
+    float aspect,
+    float maskScale,
+    float layerIndex,
+    float maskLayerIndex,
+    float flipH,
+    float flipV,
+    const glm::vec4& paintColor,
+    std::uint16_t seed14)
+{
+    append_packed_shape(
+        buffer,
+        position,
+        size,
+        rotation,
+        maskRotation,
+        opacity,
+        flow,
+        aspect,
+        maskScale,
+        layerIndex,
+        maskLayerIndex,
+        flipH,
+        flipV,
+        seed14);
+    buffer.push_back(Utilities::packRgba8(paintColor.r, paintColor.g, paintColor.b, paintColor.a));
+}
+
+void append_packed_color_mix_stamp(
     std::vector<std::uint32_t>& buffer,
     glm::vec2 position,
     float size,
@@ -28,6 +94,78 @@ void append_packed_stamp(
     const glm::vec4& paintColor,
     float mixAmount,
     float darkenAmount,
+    std::uint16_t seed14)
+{
+    append_packed_color_stamp(
+        buffer,
+        position,
+        size,
+        rotation,
+        maskRotation,
+        opacity,
+        flow,
+        aspect,
+        maskScale,
+        layerIndex,
+        maskLayerIndex,
+        flipH,
+        flipV,
+        paintColor,
+        seed14);
+    buffer.push_back(Utilities::packUnorms(mixAmount, darkenAmount));
+}
+
+void append_packed_blur_stamp(
+    std::vector<std::uint32_t>& buffer,
+    glm::vec2 position,
+    float size,
+    float rotation,
+    float maskRotation,
+    float opacity,
+    float flow,
+    float aspect,
+    float maskScale,
+    float layerIndex,
+    float maskLayerIndex,
+    float flipH,
+    float flipV,
+    float strength,
+    float radius,
+    std::uint16_t seed14)
+{
+    append_packed_shape(
+        buffer,
+        position,
+        size,
+        rotation,
+        maskRotation,
+        opacity,
+        flow,
+        aspect,
+        maskScale,
+        layerIndex,
+        maskLayerIndex,
+        flipH,
+        flipV,
+        seed14);
+    buffer.push_back(Utilities::packUnorms(strength, radius));
+}
+
+void append_packed_smudge_stamp(
+    std::vector<std::uint32_t>& buffer,
+    glm::vec2 position,
+    float size,
+    float rotation,
+    float maskRotation,
+    float opacity,
+    float flow,
+    float aspect,
+    float maskScale,
+    float layerIndex,
+    float maskLayerIndex,
+    float flipH,
+    float flipV,
+    const glm::vec4& paintColor,
     float smudgePickup,
     float smudgeLength,
     float smudgeRadius,
@@ -38,15 +176,22 @@ void append_packed_stamp(
 {
     const float safeSize = std::max(1.0f, std::abs(size));
     const glm::vec2 normalizedPreviousOffset = previousDabOffset / safeSize;
-    buffer.push_back(Utilities::floatToUint(position.x));
-    buffer.push_back(Utilities::floatToUint(position.y));
-    buffer.push_back(Utilities::floatToUint(size));
-    buffer.push_back(Utilities::packRotations(rotation, maskRotation));
-    buffer.push_back(Utilities::packUnorms(opacity, flow));
-    buffer.push_back(Utilities::packFixed4_12s(aspect, maskScale));
-    buffer.push_back(Utilities::packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
-    buffer.push_back(Utilities::packRgba8(paintColor.r, paintColor.g, paintColor.b, paintColor.a));
-    buffer.push_back(Utilities::packUnorms(mixAmount, darkenAmount));
+    append_packed_color_stamp(
+        buffer,
+        position,
+        size,
+        rotation,
+        maskRotation,
+        opacity,
+        flow,
+        aspect,
+        maskScale,
+        layerIndex,
+        maskLayerIndex,
+        flipH,
+        flipV,
+        paintColor,
+        seed14);
     buffer.push_back(Utilities::packUnorms(smudgePickup, smudgeLength));
     buffer.push_back(Utilities::packUnorms(smudgeRadius, smudgeColorBlend));
     buffer.push_back(Utilities::packSnorm2x16(strokeDirection.x, strokeDirection.y));
@@ -69,13 +214,21 @@ void append_packed_coverage_stamp(
     float flipV,
     std::uint16_t seed14)
 {
-    buffer.push_back(Utilities::floatToUint(position.x));
-    buffer.push_back(Utilities::floatToUint(position.y));
-    buffer.push_back(Utilities::floatToUint(size));
-    buffer.push_back(Utilities::packRotations(rotation, maskRotation));
-    buffer.push_back(Utilities::packUnorms(opacity, flow));
-    buffer.push_back(Utilities::packFixed4_12s(aspect, maskScale));
-    buffer.push_back(Utilities::packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
+    append_packed_shape(
+        buffer,
+        position,
+        size,
+        rotation,
+        maskRotation,
+        opacity,
+        flow,
+        aspect,
+        maskScale,
+        layerIndex,
+        maskLayerIndex,
+        flipH,
+        flipV,
+        seed14);
 }
 
 void append_packed_soft_segment(
@@ -89,10 +242,8 @@ void append_packed_soft_segment(
     float endOpacity,
     float endFlow)
 {
-    buffer.push_back(Utilities::floatToUint(start.x));
-    buffer.push_back(Utilities::floatToUint(start.y));
-    buffer.push_back(Utilities::floatToUint(end.x));
-    buffer.push_back(Utilities::floatToUint(end.y));
+    buffer.push_back(Utilities::packFixed13_3s(start.x, start.y));
+    buffer.push_back(Utilities::packFixed13_3s(end.x, end.y));
     buffer.push_back(Utilities::floatToUint(startSize));
     buffer.push_back(Utilities::floatToUint(endSize));
     buffer.push_back(Utilities::packUnorms(startOpacity, startFlow));

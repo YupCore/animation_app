@@ -11,10 +11,7 @@ layout(std140) uniform bufferBrushSettings {
     int bufferUniformAccumulationMode;
     float bufferUniformSoftness;
     float bufferUniformSharpnessThreshold;
-    float bufferUniformDarken;
-    float bufferUniformMix;
     float bufferUniformAntiAliasing;
-    vec3 bufferUniformHSVShift;
 };
 
 uniform sampler2D uCanvas;

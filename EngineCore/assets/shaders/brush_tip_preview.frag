@@ -13,7 +13,6 @@ uniform float uAspect;
 uniform float uRotation;
 uniform int uTipMode;
 uniform float uLayerIndex;
-uniform vec2 uTipTexelSize;
 
 float sampleTipAlpha(vec2 uv) {
     if (uTipMode == 1) {

@@ -22,6 +22,7 @@
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
 #include "brush_engine/brush.h"
+#include "brush_engine/stamp_packing.h"
 #include "core/constants.h"
 
 #include <gtest/gtest.h>
@@ -147,13 +148,23 @@ std::string staticBrushFragmentSource(
     return result;
 }
 
-std::string staticBrushVertexSource(const std::string& source, bool softSegment) {
+std::string staticBrushVertexSource(
+    const std::string& source,
+    bool softSegment,
+    bool hasPaintColor = false,
+    bool hasMixDarken = false,
+    bool hasBlurParams = false,
+    bool hasSmudgeParams = false) {
     const std::size_t versionEnd = source.find('\n');
     if (versionEnd == std::string::npos) {
         return {};
     }
-    const std::string define =
+    std::string define =
         std::string("#define BRUSH_SOFT_SEGMENT ") + (softSegment ? "1\n" : "0\n");
+    define += std::string("#define BRUSH_STAMP_HAS_PAINT_COLOR ") + (hasPaintColor ? "1\n" : "0\n");
+    define += std::string("#define BRUSH_STAMP_HAS_MIX_DARKEN ") + (hasMixDarken ? "1\n" : "0\n");
+    define += std::string("#define BRUSH_STAMP_HAS_BLUR_PARAMS ") + (hasBlurParams ? "1\n" : "0\n");
+    define += std::string("#define BRUSH_STAMP_HAS_SMUDGE_PARAMS ") + (hasSmudgeParams ? "1\n" : "0\n");
 
     std::string result;
     result.reserve(source.size() + define.size());
@@ -300,23 +311,58 @@ std::vector<uint32_t> makePackedStamp(
     const glm::vec2& direction,
     const glm::vec2& previousDabOffset = glm::vec2(0.0f)) {
     std::vector<uint32_t> stamp;
-    stamp.reserve(AnimationAPP::PACKED_STAMP_SIZE);
-    const float safeSize = std::max(1.0f, std::abs(size));
-    const glm::vec2 normalizedPreviousOffset = previousDabOffset / safeSize;
-    stamp.push_back(floatBits(position.x));
-    stamp.push_back(floatBits(position.y));
-    stamp.push_back(floatBits(size));
-    stamp.push_back(packPair16(packRotation16(0.0f), packRotation16(0.0f)));
-    stamp.push_back(packPair16(packUnorm16(1.0f), packUnorm16(1.0f)));
-    stamp.push_back(packPair16(static_cast<uint16_t>(std::round(1.0f * 4096.0f)),
-                               static_cast<uint16_t>(std::round(1.0f * 4096.0f))));
-    stamp.push_back(packFlags8_8_14_1_1(0.0f, 0.0f, 0.0f, 0.0f, 0u));
-    stamp.push_back(packRgba8(paintColor.r, paintColor.g, paintColor.b, paintColor.a));
-    stamp.push_back(packPair16(packUnorm16(mixAmount), packUnorm16(darkenAmount)));
-    stamp.push_back(packPair16(packUnorm16(smudgePickup), packUnorm16(smudgeLength)));
-    stamp.push_back(packPair16(packUnorm16(smudgeRadius), packUnorm16(smudgeBlend)));
-    stamp.push_back(packPair16(packSnorm16(direction.x), packSnorm16(direction.y)));
-    stamp.push_back(packPair16(packSnorm16(normalizedPreviousOffset.x), packSnorm16(normalizedPreviousOffset.y)));
+    stamp.reserve(AnimationAPP::PACKED_SMUDGE_STAMP_SIZE);
+    (void)mixAmount;
+    (void)darkenAmount;
+    AnimationAPP::append_packed_smudge_stamp(
+        stamp,
+        position,
+        size,
+        0.0f,
+        0.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        paintColor,
+        smudgePickup,
+        smudgeLength,
+        smudgeRadius,
+        smudgeBlend,
+        direction,
+        previousDabOffset,
+        0u);
+    return stamp;
+}
+
+std::vector<uint32_t> makePackedBlurStamp(
+    const glm::vec2& position,
+    float size,
+    float strength,
+    float radius) {
+    std::vector<uint32_t> stamp;
+    stamp.reserve(AnimationAPP::PACKED_BLUR_STAMP_SIZE);
+    AnimationAPP::append_packed_blur_stamp(
+        stamp,
+        position,
+        size,
+        0.0f,
+        0.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        strength,
+        radius,
+        0u);
     return stamp;
 }
 
@@ -331,10 +377,8 @@ std::vector<uint32_t> makePackedSoftSegment(
     float endFlow) {
     std::vector<uint32_t> segment;
     segment.reserve(AnimationAPP::PACKED_SOFT_SEGMENT_SIZE);
-    segment.push_back(floatBits(start.x));
-    segment.push_back(floatBits(start.y));
-    segment.push_back(floatBits(end.x));
-    segment.push_back(floatBits(end.y));
+    segment.push_back(AnimationAPP::Utilities::packFixed13_3s(start.x, start.y));
+    segment.push_back(AnimationAPP::Utilities::packFixed13_3s(end.x, end.y));
     segment.push_back(floatBits(startSize));
     segment.push_back(floatBits(endSize));
     segment.push_back(packPair16(packUnorm16(startOpacity), packUnorm16(startFlow)));
@@ -348,27 +392,27 @@ void setupPackedSoftSegmentLayout(GLuint vao, GLuint vbo) {
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(0));
+    glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(0));
     glVertexAttribDivisor(0, 1);
 
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
+    glVertexAttribIPointer(1, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(sizeof(uint32_t)));
     glVertexAttribDivisor(1, 1);
 
     glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(4 * sizeof(uint32_t)));
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
     glVertexAttribDivisor(2, 1);
 
     glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(5 * sizeof(uint32_t)));
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(3 * sizeof(uint32_t)));
     glVertexAttribDivisor(3, 1);
 
     glEnableVertexAttribArray(4);
-    glVertexAttribIPointer(4, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(6 * sizeof(uint32_t)));
+    glVertexAttribIPointer(4, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(4 * sizeof(uint32_t)));
     glVertexAttribDivisor(4, 1);
 
     glEnableVertexAttribArray(5);
-    glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(7 * sizeof(uint32_t)));
+    glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(5 * sizeof(uint32_t)));
     glVertexAttribDivisor(5, 1);
 
     glBindVertexArray(0);
@@ -376,19 +420,20 @@ void setupPackedSoftSegmentLayout(GLuint vao, GLuint vbo) {
 }
 
 void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
-    constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_STAMP_SIZE * sizeof(uint32_t));
+    constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_SMUDGE_STAMP_SIZE * sizeof(uint32_t));
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(0));
+    glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(0));
     glVertexAttribDivisor(0, 1);
 
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(sizeof(uint32_t)));
     glVertexAttribDivisor(1, 1);
 
-    const std::array<std::size_t, 10> offsets = {
+    const std::array<std::size_t, 9> offsets = {
+        2u * sizeof(uint32_t),
         3u * sizeof(uint32_t),
         4u * sizeof(uint32_t),
         5u * sizeof(uint32_t),
@@ -397,8 +442,42 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
         8u * sizeof(uint32_t),
         9u * sizeof(uint32_t),
         10u * sizeof(uint32_t),
-        11u * sizeof(uint32_t),
-        12u * sizeof(uint32_t),
+    };
+    for (GLuint attr = 0; attr < offsets.size(); ++attr) {
+        const GLuint index = attr + 2u;
+        glEnableVertexAttribArray(index);
+        glVertexAttribIPointer(
+            index,
+            1,
+            GL_UNSIGNED_INT,
+            stride,
+            reinterpret_cast<const void*>(offsets[attr]));
+        glVertexAttribDivisor(index, 1);
+    }
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void setupPackedBlurLayout(GLuint vao, GLuint vbo) {
+    constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_BLUR_STAMP_SIZE * sizeof(uint32_t));
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+
+    glEnableVertexAttribArray(0);
+    glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(0));
+    glVertexAttribDivisor(0, 1);
+
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(sizeof(uint32_t)));
+    glVertexAttribDivisor(1, 1);
+
+    const std::array<std::size_t, 5> offsets = {
+        2u * sizeof(uint32_t),
+        3u * sizeof(uint32_t),
+        4u * sizeof(uint32_t),
+        5u * sizeof(uint32_t),
+        6u * sizeof(uint32_t),
     };
     for (GLuint attr = 0; attr < offsets.size(); ++attr) {
         const GLuint index = attr + 2u;
@@ -669,8 +748,6 @@ TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
     uboData.bufferUniformAccumulationMode = 2;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -832,8 +909,6 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
     uboData.bufferUniformAccumulationMode = 2;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -993,7 +1068,7 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
 
     AnimationAPP::Shader brushShader;
     brushShader.setName("project_brush_shader");
-    EXPECT_TRUE(brushShader.loadFromSource(brushVert, brushFrag));
+    EXPECT_TRUE(brushShader.loadFromSource(staticBrushVertexSource(brushVert, false, true, false, false, true), brushFrag));
 
     struct BrushVariantCase {
         const char* name;
@@ -1025,7 +1100,7 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
             false,
             variant.outputFilter != 0);
         ASSERT_FALSE(variantFrag.empty());
-        EXPECT_TRUE(variantShader.loadFromSource(brushVert, variantFrag)) << variant.name;
+        EXPECT_TRUE(variantShader.loadFromSource(staticBrushVertexSource(brushVert, false, true, false, false, true), variantFrag)) << variant.name;
     }
 
     AnimationAPP::Shader compositeShader;
@@ -1326,7 +1401,7 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
     AnimationAPP::Shader brushShader;
     brushShader.setName("brush_smudge_mix_sample");
     ASSERT_TRUE(brushShader.loadFromSource(
-        brushVert,
+        staticBrushVertexSource(brushVert, false, true, false, false, true),
         staticBrushFragmentSource(brushFrag, 1, 1, 1, 0)));
 
     AnimationAPP::BrushSettingsLayout uboData{};
@@ -1338,8 +1413,6 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
     uboData.bufferUniformAccumulationMode = 0;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -1392,7 +1465,6 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uCanvasState", 6);
-    brushShader.setInt("uScratchStoresColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -1441,7 +1513,7 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     AnimationAPP::Shader brushShader;
     brushShader.setName("brush_transparent_smudge_sample");
     ASSERT_TRUE(brushShader.loadFromSource(
-        brushVert,
+        staticBrushVertexSource(brushVert, false, true, false, false, true),
         staticBrushFragmentSource(brushFrag, 1, 1, 1, 0)));
 
     AnimationAPP::BrushSettingsLayout uboData{};
@@ -1453,8 +1525,6 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     uboData.bufferUniformAccumulationMode = 0;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -1505,7 +1575,6 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uCanvasState", 6);
-    brushShader.setInt("uScratchStoresColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -1525,7 +1594,7 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
-        if (!brushShader.loadFromSource(brushVert, modeFrag)) {
+        if (!brushShader.loadFromSource(staticBrushVertexSource(brushVert, false, true, false, false, true), modeFrag)) {
             return std::vector<unsigned char>{};
         }
         const GLuint modeBlockIndex =
@@ -1535,7 +1604,6 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
         brushShader.use();
         brushShader.setMat4("uProjection", glm::value_ptr(projection));
         brushShader.setInt("uCanvasState", 6);
-        brushShader.setInt("uScratchStoresColor", 1);
         brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
         brushShader.setInt("uUseTexture", 0);
         brushShader.setInt("uUseTextureArray", 0);
@@ -1640,7 +1708,9 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     brushShader.setName("brush_blur_tool_linear_rgb");
     const std::string blurFrag = staticBrushFragmentSource(brushFrag, 1, 1, 2, 0);
     ASSERT_FALSE(blurFrag.empty());
-    ASSERT_TRUE(brushShader.loadFromSource(brushVert, blurFrag));
+    ASSERT_TRUE(brushShader.loadFromSource(
+        staticBrushVertexSource(brushVert, false, false, false, true, false),
+        blurFrag));
 
     AnimationAPP::BrushSettingsLayout uboData{};
     uboData.bufferUniformColor = glm::vec4(1.0f);
@@ -1651,8 +1721,6 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     uboData.bufferUniformAccumulationMode = 0;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -1666,17 +1734,11 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     glUniformBlockBinding(brushShader.getID(), blockIndex, 0);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
 
-    const std::vector<uint32_t> instance = makePackedStamp(
+    const std::vector<uint32_t> instance = makePackedBlurStamp(
         glm::vec2(4.0f, 4.0f),
         7.0f,
-        glm::vec4(1.0f, 1.0f, 0.0f, 1.0f),
-        0.0f,
-        0.0f,
         1.0f,
-        0.0f,
-        1.0f,
-        1.0f,
-        glm::vec2(1.0f, 0.0f));
+        1.0f);
 
     GLuint vao = 0;
     GLuint vbo = 0;
@@ -1684,7 +1746,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     glGenBuffers(1, &vbo);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, instance.size() * sizeof(uint32_t), instance.data(), GL_STREAM_DRAW);
-    setupPackedInstanceLayout(vao, vbo);
+    setupPackedBlurLayout(vao, vbo);
 
     AnimationAPP::Framebuffer scratchFbo;
     ASSERT_TRUE(scratchFbo.create("scratch_blur_tool", 8, 8, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
@@ -1693,7 +1755,6 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uCanvasState", 6);
-    brushShader.setInt("uScratchStoresColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -4965,7 +5026,7 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     AnimationAPP::Shader brushShader;
     brushShader.setName("brush_smudge_modes");
     ASSERT_TRUE(brushShader.loadFromSource(
-        brushVert,
+        staticBrushVertexSource(brushVert, false, true, false, false, true),
         staticBrushFragmentSource(brushFrag, 1, 1, 1, 0)));
 
     AnimationAPP::BrushSettingsLayout uboData{};
@@ -4977,8 +5038,6 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     uboData.bufferUniformAccumulationMode = 0;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -5032,7 +5091,6 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uCanvasState", 6);
-    brushShader.setInt("uScratchStoresColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -5054,7 +5112,7 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
-        if (!brushShader.loadFromSource(brushVert, modeFrag)) {
+        if (!brushShader.loadFromSource(staticBrushVertexSource(brushVert, false, true, false, false, true), modeFrag)) {
             return 0;
         }
         const GLuint modeBlockIndex =
@@ -5064,7 +5122,6 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
         brushShader.use();
         brushShader.setMat4("uProjection", glm::value_ptr(projection));
         brushShader.setInt("uCanvasState", 6);
-        brushShader.setInt("uScratchStoresColor", 1);
         brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
         brushShader.setInt("uUseTexture", 0);
         brushShader.setInt("uUseTextureArray", 0);
@@ -5109,7 +5166,7 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
     AnimationAPP::Shader brushShader;
     brushShader.setName("brush_app_smudge_canvas_space");
     ASSERT_TRUE(brushShader.loadFromSource(
-        brushVert,
+        staticBrushVertexSource(brushVert, false, true, false, false, true),
         staticBrushFragmentSource(brushFrag, 1, 1, 1, 0)));
 
     AnimationAPP::BrushSettingsLayout uboData{};
@@ -5121,8 +5178,6 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
     uboData.bufferUniformAccumulationMode = 0;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -5163,7 +5218,6 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uCanvasState", 6);
-    brushShader.setInt("uScratchStoresColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -5186,7 +5240,7 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
-        if (!brushShader.loadFromSource(brushVert, modeFrag)) {
+        if (!brushShader.loadFromSource(staticBrushVertexSource(brushVert, false, true, false, false, true), modeFrag)) {
             return std::vector<unsigned char>{};
         }
         const GLuint modeBlockIndex =
@@ -5196,7 +5250,6 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
         brushShader.use();
         brushShader.setMat4("uProjection", glm::value_ptr(projection));
         brushShader.setInt("uCanvasState", 6);
-        brushShader.setInt("uScratchStoresColor", 1);
         brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
         brushShader.setInt("uUseTexture", 0);
         brushShader.setInt("uUseTextureArray", 0);
@@ -5249,7 +5302,7 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     AnimationAPP::Shader brushShader;
     brushShader.setName("source_backed_smudge_transparent_color");
     ASSERT_TRUE(brushShader.loadFromSource(
-        brushVert,
+        staticBrushVertexSource(brushVert, false, true, false, false, true),
         staticBrushFragmentSource(brushFrag, 1, 1, 1, 0)));
 
     AnimationAPP::BrushSettingsLayout uboData{};
@@ -5261,8 +5314,6 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     uboData.bufferUniformAccumulationMode = 0;
     uboData.bufferUniformSoftness = 0.0f;
     uboData.bufferUniformSharpnessThreshold = 0.0f;
-    uboData.bufferUniformDarken = 0.0f;
-    uboData.bufferUniformMix = 0.0f;
     uboData.bufferUniformAntiAliasing = 1.0f;
     uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
     uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
@@ -5317,7 +5368,6 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
     brushShader.setMat4("uProjection", glm::value_ptr(projection));
     brushShader.setInt("uCanvasState", 6);
-    brushShader.setInt("uScratchStoresColor", 1);
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
     brushShader.setInt("uUseTexture", 0);
     brushShader.setInt("uUseTextureArray", 0);
@@ -5337,7 +5387,7 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
-        if (!brushShader.loadFromSource(brushVert, modeFrag)) {
+        if (!brushShader.loadFromSource(staticBrushVertexSource(brushVert, false, true, false, false, true), modeFrag)) {
             return std::vector<unsigned char>{};
         }
         const GLuint modeBlockIndex =
@@ -5347,7 +5397,6 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
         brushShader.use();
         brushShader.setMat4("uProjection", glm::value_ptr(projection));
         brushShader.setInt("uCanvasState", 6);
-        brushShader.setInt("uScratchStoresColor", 1);
         brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
         brushShader.setInt("uUseTexture", 0);
         brushShader.setInt("uUseTextureArray", 0);

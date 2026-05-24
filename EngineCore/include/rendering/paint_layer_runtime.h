@@ -238,6 +238,9 @@ private:
     // Instanced rendering resources
     std::unique_ptr<Mesh> m_quadMesh;
     std::unique_ptr<Mesh> m_colorQuadMesh;
+    std::unique_ptr<Mesh> m_colorMixQuadMesh;
+    std::unique_ptr<Mesh> m_blurQuadMesh;
+    std::unique_ptr<Mesh> m_smudgeQuadMesh;
     std::unique_ptr<Mesh> m_softMaskSegmentMesh;
     std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
     

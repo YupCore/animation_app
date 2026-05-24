@@ -610,12 +610,7 @@ struct alignas(16) BrushSettingsLayout {
   // Extended parameters
   float bufferUniformSoftness;           // Offset 36 (4 bytes)
   float bufferUniformSharpnessThreshold; // Offset 40 (4 bytes)
-  float bufferUniformDarken;             // Offset 44 (4 bytes)
-  float bufferUniformMix;                // Offset 48 (4 bytes)
-  float bufferUniformAntiAliasing;       // Offset 52 (4 bytes)
-  float _std140Padding0 = 0.0f;          // Offset 56 (std140 padding)
-  float _std140Padding1 = 0.0f;          // Offset 60 (std140 padding)
-  alignas(16) glm::vec3 bufferUniformHSVShift; // Offset 64 (12 bytes)
+  float bufferUniformAntiAliasing;       // Offset 44 (4 bytes)
   alignas(16) glm::vec4 bufferUniformTipShape0; // x=hfade,y=vfade,z=density,w=randomness
   alignas(16) glm::vec4 bufferUniformTipShape1; // x=superellipsePower,y=spikeCount,z=spikeDepth,w=dabShape
 
@@ -634,13 +629,8 @@ struct alignas(16) BrushSettingsLayout {
                0.001f &&
            std::abs(bufferUniformSharpnessThreshold -
                     other.bufferUniformSharpnessThreshold) < 0.001f &&
-           std::abs(bufferUniformDarken - other.bufferUniformDarken) < 0.001f &&
-           std::abs(bufferUniformMix - other.bufferUniformMix) < 0.001f &&
            std::abs(bufferUniformAntiAliasing -
                     other.bufferUniformAntiAliasing) < 0.001f &&
-           glm::all(glm::lessThan(
-               glm::abs(bufferUniformHSVShift - other.bufferUniformHSVShift),
-               glm::vec3(0.001f))) &&
            glm::all(glm::lessThan(
                glm::abs(bufferUniformTipShape0 - other.bufferUniformTipShape0),
                glm::vec4(0.001f))) &&
@@ -656,7 +646,7 @@ struct alignas(16) BrushSettingsLayout {
 
 static_assert(alignof(BrushSettingsLayout) == 16,
               "BrushSettingsLayout must keep std140 block alignment");
-static_assert(sizeof(BrushSettingsLayout) == 112,
+static_assert(sizeof(BrushSettingsLayout) == 80,
               "BrushSettingsLayout must match the std140 shader block size");
 static_assert(offsetof(BrushSettingsLayout, bufferUniformColor) == 0);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformStrokeOpacity) == 16);
@@ -666,12 +656,9 @@ static_assert(offsetof(BrushSettingsLayout, bufferUniformMode) == 28);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformAccumulationMode) == 32);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformSoftness) == 36);
 static_assert(offsetof(BrushSettingsLayout, bufferUniformSharpnessThreshold) == 40);
-static_assert(offsetof(BrushSettingsLayout, bufferUniformDarken) == 44);
-static_assert(offsetof(BrushSettingsLayout, bufferUniformMix) == 48);
-static_assert(offsetof(BrushSettingsLayout, bufferUniformAntiAliasing) == 52);
-static_assert(offsetof(BrushSettingsLayout, bufferUniformHSVShift) == 64);
-static_assert(offsetof(BrushSettingsLayout, bufferUniformTipShape0) == 80);
-static_assert(offsetof(BrushSettingsLayout, bufferUniformTipShape1) == 96);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformAntiAliasing) == 44);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformTipShape0) == 48);
+static_assert(offsetof(BrushSettingsLayout, bufferUniformTipShape1) == 64);
 
 /**
  * @brief Complete brush settings for painting operations

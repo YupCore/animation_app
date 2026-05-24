@@ -20,8 +20,26 @@ float unpackFloat(std::uint32_t word) {
 
 TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
     std::vector<std::uint32_t> colorStamp;
-    AnimationAPP::append_packed_stamp(
+    AnimationAPP::append_packed_color_stamp(
         colorStamp,
+        glm::vec2(10.0f, 20.0f),
+        32.0f,
+        0.2f,
+        0.1f,
+        0.9f,
+        0.7f,
+        1.2f,
+        1.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        1.0f,
+        glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
+        123u);
+
+    std::vector<std::uint32_t> colorMixStamp;
+    AnimationAPP::append_packed_color_mix_stamp(
+        colorMixStamp,
         glm::vec2(10.0f, 20.0f),
         32.0f,
         0.2f,
@@ -37,6 +55,43 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
         0.4f,
         0.5f,
+        123u);
+
+    std::vector<std::uint32_t> blurStamp;
+    AnimationAPP::append_packed_blur_stamp(
+        blurStamp,
+        glm::vec2(10.0f, 20.0f),
+        32.0f,
+        0.2f,
+        0.1f,
+        0.9f,
+        0.7f,
+        1.2f,
+        1.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        1.0f,
+        0.6f,
+        0.2f,
+        123u);
+
+    std::vector<std::uint32_t> smudgeStamp;
+    AnimationAPP::append_packed_smudge_stamp(
+        smudgeStamp,
+        glm::vec2(10.0f, 20.0f),
+        32.0f,
+        0.2f,
+        0.1f,
+        0.9f,
+        0.7f,
+        1.2f,
+        1.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        1.0f,
+        glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
         0.6f,
         0.3f,
         0.2f,
@@ -74,14 +129,17 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         0.9f,
         1.0f);
 
-    EXPECT_EQ(colorStamp.size(), AnimationAPP::PACKED_STAMP_SIZE);
+    EXPECT_EQ(colorStamp.size(), AnimationAPP::PACKED_COLOR_STAMP_SIZE);
+    EXPECT_EQ(colorMixStamp.size(), AnimationAPP::PACKED_COLOR_MIX_STAMP_SIZE);
+    EXPECT_EQ(blurStamp.size(), AnimationAPP::PACKED_BLUR_STAMP_SIZE);
+    EXPECT_EQ(smudgeStamp.size(), AnimationAPP::PACKED_SMUDGE_STAMP_SIZE);
     EXPECT_EQ(coverageStamp.size(), AnimationAPP::PACKED_COVERAGE_STAMP_SIZE);
     EXPECT_EQ(softSegment.size(), AnimationAPP::PACKED_SOFT_SEGMENT_SIZE);
 }
 
 TEST(BrushStampPackingTest, PackedColorStampFieldsMatchExpectedEncoding) {
     std::vector<std::uint32_t> stamp;
-    AnimationAPP::append_packed_stamp(
+    AnimationAPP::append_packed_smudge_stamp(
         stamp,
         glm::vec2(10.0f, 20.0f),
         32.0f,
@@ -96,8 +154,6 @@ TEST(BrushStampPackingTest, PackedColorStampFieldsMatchExpectedEncoding) {
         0.0f,
         1.0f,
         glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
-        0.4f,
-        0.5f,
         0.6f,
         0.3f,
         0.2f,
@@ -106,16 +162,15 @@ TEST(BrushStampPackingTest, PackedColorStampFieldsMatchExpectedEncoding) {
         glm::vec2(-4.0f, 2.0f),
         123u);
 
-    ASSERT_EQ(stamp.size(), AnimationAPP::PACKED_STAMP_SIZE);
-    EXPECT_FLOAT_EQ(unpackFloat(stamp[0]), 10.0f);
-    EXPECT_FLOAT_EQ(unpackFloat(stamp[1]), 20.0f);
-    EXPECT_FLOAT_EQ(unpackFloat(stamp[2]), 32.0f);
-    EXPECT_EQ(stamp[3], AnimationAPP::Utilities::packRotations(0.2f, 0.1f));
-    EXPECT_EQ(stamp[4], AnimationAPP::Utilities::packUnorms(0.9f, 0.7f));
-    EXPECT_EQ(stamp[6], AnimationAPP::Utilities::packFlags(2.0f, 1.0f, 0.0f, 1.0f, 123u));
-    EXPECT_EQ(stamp[7], AnimationAPP::Utilities::packRgba8(0.1f, 0.2f, 0.3f, 1.0f));
-    EXPECT_EQ(stamp[11], AnimationAPP::Utilities::packSnorm2x16(1.0f, 0.0f));
-    EXPECT_EQ(stamp[12], AnimationAPP::Utilities::packSnorm2x16(-4.0f / 32.0f, 2.0f / 32.0f));
+    ASSERT_EQ(stamp.size(), AnimationAPP::PACKED_SMUDGE_STAMP_SIZE);
+    EXPECT_EQ(stamp[0], AnimationAPP::Utilities::packFixed13_3s(10.0f, 20.0f));
+    EXPECT_FLOAT_EQ(unpackFloat(stamp[1]), 32.0f);
+    EXPECT_EQ(stamp[2], AnimationAPP::Utilities::packRotations(0.2f, 0.1f));
+    EXPECT_EQ(stamp[3], AnimationAPP::Utilities::packUnorms(0.9f, 0.7f));
+    EXPECT_EQ(stamp[5], AnimationAPP::Utilities::packFlags(2.0f, 1.0f, 0.0f, 1.0f, 123u));
+    EXPECT_EQ(stamp[6], AnimationAPP::Utilities::packRgba8(0.1f, 0.2f, 0.3f, 1.0f));
+    EXPECT_EQ(stamp[9], AnimationAPP::Utilities::packSnorm2x16(1.0f, 0.0f));
+    EXPECT_EQ(stamp[10], AnimationAPP::Utilities::packSnorm2x16(-4.0f / 32.0f, 2.0f / 32.0f));
 }
 
 TEST(BrushStampPackingTest, RotationPackingWrapsFullTurns) {
@@ -163,9 +218,12 @@ TEST(BrushStampPackingTest, PackedLayoutIndicesMatchStableAbiWords) {
     using namespace AnimationAPP;
     EXPECT_EQ(packed_stamp::kCoverageStampWordCount, PACKED_COVERAGE_STAMP_SIZE);
     EXPECT_EQ(packed_stamp::kSoftSegmentWordCount, PACKED_SOFT_SEGMENT_SIZE);
-    EXPECT_EQ(packed_stamp::kColorStampWordCount, PACKED_STAMP_SIZE);
+    EXPECT_EQ(packed_stamp::kColorStampWordCount, PACKED_COLOR_STAMP_SIZE);
+    EXPECT_EQ(packed_stamp::kBlurStampWordCount, PACKED_BLUR_STAMP_SIZE);
+    EXPECT_EQ(packed_stamp::kColorMixStampWordCount, PACKED_COLOR_MIX_STAMP_SIZE);
+    EXPECT_EQ(packed_stamp::kSmudgeStampWordCount, PACKED_SMUDGE_STAMP_SIZE);
 
-    EXPECT_EQ(packed_stamp::kSizeWord, packed_stamp::kPositionYWord + 1u);
+    EXPECT_EQ(packed_stamp::kSizeWord, packed_stamp::kPositionWord + 1u);
     EXPECT_EQ(packed_stamp::kFlagsWord, packed_stamp::kAspectMaskScaleWord + 1u);
-    EXPECT_EQ(packed_stamp::kPreviousDabOffsetWord + 1u, packed_stamp::kColorStampWordCount);
+    EXPECT_EQ(packed_stamp::kPreviousDabOffsetWord + 1u, packed_stamp::kSmudgeStampWordCount);
 }

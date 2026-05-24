@@ -3,6 +3,7 @@
 #include "platform/log.h"
 #include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
+#include "utils/utilities.h"
 
 #include <algorithm>
 #include <cmath>
@@ -98,7 +99,6 @@ void BrushDrawCache::invalidate() {
     last_brush_draw_shader = nullptr;
     cached_brush_width = -1;
     cached_brush_height = -1;
-    cached_scratch_stores_color = -1;
     cached_use_texture = -1;
     cached_use_texture_array = -1;
     cached_layer_count = -1;
@@ -126,6 +126,9 @@ bool RasterPaintPass::initialize(
     Texture2D* noise_map,
     Mesh* quad_mesh,
     Mesh* color_quad_mesh,
+    Mesh* color_mix_quad_mesh,
+    Mesh* blur_quad_mesh,
+    Mesh* smudge_quad_mesh,
     Mesh* soft_mask_segment_mesh) {
     m_programs = programs;
     m_targets = targets;
@@ -135,6 +138,9 @@ bool RasterPaintPass::initialize(
     m_noise_map = noise_map;
     m_quad_mesh = quad_mesh;
     m_color_quad_mesh = color_quad_mesh;
+    m_color_mix_quad_mesh = color_mix_quad_mesh;
+    m_blur_quad_mesh = blur_quad_mesh;
+    m_smudge_quad_mesh = smudge_quad_mesh;
     m_soft_mask_segment_mesh = soft_mask_segment_mesh;
 
     if (!m_fullscreen_triangle.initialize() || !hasRequiredState()) {
@@ -155,6 +161,9 @@ void RasterPaintPass::shutdown() {
     m_noise_map = nullptr;
     m_quad_mesh = nullptr;
     m_color_quad_mesh = nullptr;
+    m_color_mix_quad_mesh = nullptr;
+    m_blur_quad_mesh = nullptr;
+    m_smudge_quad_mesh = nullptr;
     m_soft_mask_segment_mesh = nullptr;
     m_fullscreen_triangle.shutdown();
 }
@@ -207,13 +216,6 @@ void RasterPaintPass::renderBrushInstances(
             m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
         m_draw_cache->cached_brush_width = m_targets->width;
         m_draw_cache->cached_brush_height = m_targets->height;
-    }
-
-    const int scratch_stores_color = m_targets->scratch_stores_color ? 1 : 0;
-    if (shader_changed ||
-        m_draw_cache->cached_scratch_stores_color != scratch_stores_color) {
-        glUniform1i(uniforms->u_scratch_stores_color, scratch_stores_color);
-        m_draw_cache->cached_scratch_stores_color = scratch_stores_color;
     }
 
     glDisable(GL_FRAMEBUFFER_SRGB);
@@ -291,10 +293,11 @@ void RasterPaintPass::renderBrushInstances(
         float stamp_x = 0.0f;
         float stamp_y = 0.0f;
         float stamp_size = 0.0f;
-        if (words && word_count >= 3) {
-            std::memcpy(&stamp_x, words, sizeof(float));
-            std::memcpy(&stamp_y, words + 1, sizeof(float));
-            std::memcpy(&stamp_size, words + 2, sizeof(float));
+        if (words && word_count >= 2) {
+            const glm::vec2 stamp_pos = Utilities::unpackFixed13_3s(words[0]);
+            stamp_x = stamp_pos.x;
+            stamp_y = stamp_pos.y;
+            std::memcpy(&stamp_size, words + 1, sizeof(float));
         }
         const GLuint scratch_tex = texture_id(m_targets->scratch);
         const GLuint canvas_tex = texture_id(canvas_sample_source);
@@ -366,7 +369,29 @@ void RasterPaintPass::renderBrushInstances(
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
 
-    Mesh* mesh = m_targets->scratch_stores_color ? m_color_quad_mesh : m_quad_mesh;
+    Mesh* mesh = m_quad_mesh;
+    switch (program_selection.variant) {
+    case BrushShaderVariant::Color:
+        mesh = m_color_quad_mesh;
+        break;
+    case BrushShaderVariant::ColorMix:
+        mesh = m_color_mix_quad_mesh;
+        break;
+    case BrushShaderVariant::Blur:
+        mesh = m_blur_quad_mesh;
+        break;
+    case BrushShaderVariant::SmudgeSmear:
+    case BrushShaderVariant::SmudgeBlender:
+    case BrushShaderVariant::SmudgeKritaSmear:
+    case BrushShaderVariant::SmudgeKritaDull:
+        mesh = m_smudge_quad_mesh;
+        break;
+    case BrushShaderVariant::Coverage:
+    case BrushShaderVariant::SoftMaskSegment:
+    case BrushShaderVariant::Count:
+        mesh = m_quad_mesh;
+        break;
+    }
     if (mesh) {
         mesh->updateInstanceData(words, word_count * sizeof(uint32_t));
         mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instance_count);
@@ -767,6 +792,9 @@ void RasterPaintPass::clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int s
 bool RasterPaintPass::hasRequiredState() const {
     return m_programs != nullptr && m_targets != nullptr && m_draw_cache != nullptr &&
            m_brush_settings_ubo != nullptr && m_brush_runtime_resources != nullptr &&
+           m_quad_mesh != nullptr && m_color_quad_mesh != nullptr &&
+           m_color_mix_quad_mesh != nullptr && m_blur_quad_mesh != nullptr &&
+           m_smudge_quad_mesh != nullptr && m_soft_mask_segment_mesh != nullptr &&
            m_fullscreen_triangle.isValid();
 }
 

@@ -9,10 +9,7 @@ layout(std140) uniform bufferBrushSettings {
     int bufferUniformAccumulationMode;
     float bufferUniformSoftness;
     float bufferUniformSharpnessThreshold;
-    float bufferUniformDarken;
-    float bufferUniformMix;
     float bufferUniformAntiAliasing;
-    vec3 bufferUniformHSVShift;
     vec4 bufferUniformTipShape0; // hfade, vfade, density, randomness
     vec4 bufferUniformTipShape1; // superellipsePower, spikeCount, spikeDepth, dabShape
 };

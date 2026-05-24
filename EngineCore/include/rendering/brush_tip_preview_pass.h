@@ -34,7 +34,6 @@ private:
     GLint m_uRotation = -1;
     GLint m_uTipMode = -1;
     GLint m_uLayerIndex = -1;
-    GLint m_uTipTexelSize = -1;
 };
 
 } // namespace AnimationAPP

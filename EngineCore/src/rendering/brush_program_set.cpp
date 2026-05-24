@@ -32,8 +32,6 @@ bool cache_brush_uniforms(
     const GLuint program = shader.getID();
     uniforms->u_projection = glGetUniformLocation(program, "uProjection");
     uniforms->u_canvas_texel_size = glGetUniformLocation(program, "uCanvasTexelSize");
-    uniforms->u_scratch_stores_color =
-        glGetUniformLocation(program, "uScratchStoresColor");
     uniforms->u_use_texture = glGetUniformLocation(program, "uUseTexture");
     uniforms->u_use_texture_array = glGetUniformLocation(program, "uUseTextureArray");
     uniforms->u_layer_count = glGetUniformLocation(program, "uLayerCount");
@@ -107,6 +105,10 @@ bool load_brush_shader_variant(
     int output_filter = 0;
     int tool = 0;
     int smudge_mode = 0;
+    int has_paint_color = 0;
+    int has_mix_darken = 0;
+    int has_blur_params = 0;
+    int has_smudge_params = 0;
     const char* name = "BrushCoverage";
 
     switch (variant) {
@@ -116,11 +118,14 @@ bool load_brush_shader_variant(
     case BrushShaderVariant::Color:
         name = "BrushColor";
         output_color = 1;
+        has_paint_color = 1;
         break;
     case BrushShaderVariant::ColorMix:
         name = "BrushColorMix";
         output_color = 1;
         samples_canvas = 1;
+        has_paint_color = 1;
+        has_mix_darken = 1;
         break;
     case BrushShaderVariant::SmudgeSmear:
         name = "BrushSmudgeSmear";
@@ -129,6 +134,8 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 0;
+        has_paint_color = 1;
+        has_smudge_params = 1;
         break;
     case BrushShaderVariant::SmudgeBlender:
         name = "BrushSmudgeBlender";
@@ -137,6 +144,8 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 2;
+        has_paint_color = 1;
+        has_smudge_params = 1;
         break;
     case BrushShaderVariant::SmudgeKritaSmear:
         name = "BrushSmudgeKritaSmear";
@@ -145,6 +154,8 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 3;
+        has_paint_color = 1;
+        has_smudge_params = 1;
         break;
     case BrushShaderVariant::SmudgeKritaDull:
         name = "BrushSmudgeKritaDull";
@@ -153,6 +164,8 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 1;
         smudge_mode = 4;
+        has_paint_color = 1;
+        has_smudge_params = 1;
         break;
     case BrushShaderVariant::Blur:
         name = "BrushBlur";
@@ -160,6 +173,7 @@ bool load_brush_shader_variant(
         output_filter = 1;
         samples_canvas = 1;
         tool = 2;
+        has_blur_params = 1;
         break;
     case BrushShaderVariant::SoftMaskSegment:
         name = "BrushSoftMaskSegment";
@@ -190,6 +204,15 @@ bool load_brush_shader_variant(
     defines += "\n#define BRUSH_CANVAS_LINEAR 1\n";
     defines += "#define BRUSH_SOFT_SEGMENT ";
     defines += variant == BrushShaderVariant::SoftMaskSegment ? "1\n" : "0\n";
+    defines += "#define BRUSH_STAMP_HAS_PAINT_COLOR ";
+    defines += std::to_string(has_paint_color);
+    defines += "\n#define BRUSH_STAMP_HAS_MIX_DARKEN ";
+    defines += std::to_string(has_mix_darken);
+    defines += "\n#define BRUSH_STAMP_HAS_BLUR_PARAMS ";
+    defines += std::to_string(has_blur_params);
+    defines += "\n#define BRUSH_STAMP_HAS_SMUDGE_PARAMS ";
+    defines += std::to_string(has_smudge_params);
+    defines += "\n";
 
     std::string variant_vertex_source;
     variant_vertex_source.reserve(vertex_source.size() + defines.size());

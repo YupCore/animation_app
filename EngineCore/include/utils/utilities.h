@@ -187,6 +187,24 @@ namespace AnimationAPP
             return high | low;
         }
 
+        inline uint16_t packFixed13_3(float value) {
+            const float clamped = std::clamp(value, 0.0f, 8191.875f);
+            return static_cast<uint16_t>(std::round(clamped * 8.0f));
+        }
+
+        inline uint32_t packFixed13_3s(float high, float low) {
+            return (static_cast<uint32_t>(packFixed13_3(high)) << 16) |
+                   static_cast<uint32_t>(packFixed13_3(low));
+        }
+
+        inline glm::vec2 unpackFixed13_3s(uint32_t packed) {
+            const uint32_t high = (packed >> 16u) & 0xFFFFu;
+            const uint32_t low = packed & 0xFFFFu;
+            return glm::vec2(
+                static_cast<float>(high) * 0.125f,
+                static_cast<float>(low) * 0.125f);
+        }
+
         inline uint16_t packFixed4_12(float value) {
             float clamped = std::clamp(value, 0.0f, 15.9998f);
             return static_cast<uint16_t>(std::round(clamped * 4096.0f));

@@ -93,13 +93,7 @@ namespace AnimationAPP {
                 static_cast<int>(brush_settings.accumulationMode);
             settings.bufferUniformSoftness = brush_settings.softness.baseValue;
             settings.bufferUniformSharpnessThreshold = brush_settings.sharpnessThreshold;
-            settings.bufferUniformDarken = brush_settings.colorMix.darken.baseValue;
-            settings.bufferUniformMix = brush_settings.colorMix.mix.baseValue;
             settings.bufferUniformAntiAliasing = brush_settings.precision.antiAliasing;
-            settings.bufferUniformHSVShift = glm::vec3(
-                brush_settings.colorDynamics.hue.baseValue,
-                brush_settings.colorDynamics.saturation.baseValue,
-                brush_settings.colorDynamics.value.baseValue);
             settings.bufferUniformTipShape0 = glm::vec4(
                 brush_settings.hfade,
                 brush_settings.vfade,
@@ -111,6 +105,120 @@ namespace AnimationAPP {
                 brush_settings.spikeDepth,
                 static_cast<float>(brush_settings.dabShape));
             return settings;
+        }
+
+        void append_packed_brush_stamp_for_settings(
+            std::vector<std::uint32_t>& buffer,
+            const BrushSettings& settings,
+            const BrushStamp& stamp,
+            float size,
+            float opacity)
+        {
+            if (settings.type == BrushType::Blur) {
+                append_packed_blur_stamp(
+                    buffer,
+                    stamp.position,
+                    size,
+                    stamp.rotation,
+                    stamp.maskRotation,
+                    opacity,
+                    stamp.flow,
+                    stamp.aspect,
+                    stamp.maskScale,
+                    stamp.layerIndex,
+                    stamp.maskLayerIndex,
+                    stamp.flipH,
+                    stamp.flipV,
+                    stamp.smudgePickup,
+                    stamp.smudgeRadius,
+                    stamp.seed);
+                return;
+            }
+            if (settings.type == BrushType::Smudge) {
+                append_packed_smudge_stamp(
+                    buffer,
+                    stamp.position,
+                    size,
+                    stamp.rotation,
+                    stamp.maskRotation,
+                    opacity,
+                    stamp.flow,
+                    stamp.aspect,
+                    stamp.maskScale,
+                    stamp.layerIndex,
+                    stamp.maskLayerIndex,
+                    stamp.flipH,
+                    stamp.flipV,
+                    stamp.paintColor,
+                    stamp.smudgePickup,
+                    stamp.smudgeLength,
+                    stamp.smudgeRadius,
+                    stamp.smudgeColorBlend,
+                    stamp.strokeDirection,
+                    stamp.previousDabOffset,
+                    stamp.seed);
+                return;
+            }
+            if (!settings.colorMix.isDefault()) {
+                append_packed_color_mix_stamp(
+                    buffer,
+                    stamp.position,
+                    size,
+                    stamp.rotation,
+                    stamp.maskRotation,
+                    opacity,
+                    stamp.flow,
+                    stamp.aspect,
+                    stamp.maskScale,
+                    stamp.layerIndex,
+                    stamp.maskLayerIndex,
+                    stamp.flipH,
+                    stamp.flipV,
+                    stamp.paintColor,
+                    stamp.mixAmount,
+                    stamp.darkenAmount,
+                    stamp.seed);
+                return;
+            }
+            append_packed_color_stamp(
+                buffer,
+                stamp.position,
+                size,
+                stamp.rotation,
+                stamp.maskRotation,
+                opacity,
+                stamp.flow,
+                stamp.aspect,
+                stamp.maskScale,
+                stamp.layerIndex,
+                stamp.maskLayerIndex,
+                stamp.flipH,
+                stamp.flipV,
+                stamp.paintColor,
+                stamp.seed);
+        }
+
+        std::size_t packed_words_per_brush_stamp(
+            const BrushSettings& settings,
+            bool swept_soft_mask,
+            bool scratch_stores_color)
+        {
+            if (swept_soft_mask) {
+                return PACKED_SOFT_SEGMENT_SIZE;
+            }
+            if (!scratch_stores_color) {
+                return PACKED_COVERAGE_STAMP_SIZE;
+            }
+            if (settings.type == BrushType::Blur) {
+                return PACKED_BLUR_STAMP_SIZE;
+            }
+            if (settings.type == BrushType::Smudge) {
+                return PACKED_SMUDGE_STAMP_SIZE;
+            }
+            if (!settings.colorMix.isDefault()) {
+                return PACKED_COLOR_MIX_STAMP_SIZE;
+            }
+            return PACKED_COLOR_STAMP_SIZE;
         }
 
         void coverage_to_outline(
@@ -313,6 +421,9 @@ namespace AnimationAPP {
         , m_projection(other.m_projection)
         , m_quadMesh(std::move(other.m_quadMesh))
         , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
+        , m_colorMixQuadMesh(std::move(other.m_colorMixQuadMesh))
+        , m_blurQuadMesh(std::move(other.m_blurQuadMesh))
+        , m_smudgeQuadMesh(std::move(other.m_smudgeQuadMesh))
         , m_softMaskSegmentMesh(std::move(other.m_softMaskSegmentMesh))
         , m_instanceData(std::move(other.m_instanceData))
     {
@@ -355,6 +466,9 @@ namespace AnimationAPP {
             m_projection = other.m_projection;
             m_quadMesh = std::move(other.m_quadMesh);
             m_colorQuadMesh = std::move(other.m_colorQuadMesh);
+            m_colorMixQuadMesh = std::move(other.m_colorMixQuadMesh);
+            m_blurQuadMesh = std::move(other.m_blurQuadMesh);
+            m_smudgeQuadMesh = std::move(other.m_smudgeQuadMesh);
             m_softMaskSegmentMesh = std::move(other.m_softMaskSegmentMesh);
             m_instanceData = std::move(other.m_instanceData);
 
@@ -477,6 +591,9 @@ namespace AnimationAPP {
     {
         m_quadMesh.reset();
         m_colorQuadMesh.reset();
+        m_colorMixQuadMesh.reset();
+        m_blurQuadMesh.reset();
+        m_smudgeQuadMesh.reset();
         m_softMaskSegmentMesh.reset();
         m_brushSettingsUBO.reset();
         m_noiseMap.reset();
@@ -543,7 +660,8 @@ namespace AnimationAPP {
     bool PaintLayerRuntime::initializeRasterPaintPassResources()
     {
         if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
-            !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
+            !m_colorQuadMesh || !m_colorMixQuadMesh || !m_blurQuadMesh ||
+            !m_smudgeQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
             !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
             !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid() ||
             !m_brushPrograms.filter_apply_shader.isValid() ||
@@ -560,6 +678,9 @@ namespace AnimationAPP {
             m_noiseMap.get(),
             m_quadMesh.get(),
             m_colorQuadMesh.get(),
+            m_colorMixQuadMesh.get(),
+            m_blurQuadMesh.get(),
+            m_smudgeQuadMesh.get(),
             m_softMaskSegmentMesh.get());
     }
 
@@ -624,10 +745,6 @@ namespace AnimationAPP {
                 width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
                 height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
         }
-        if (uniforms->u_scratch_stores_color >= 0) {
-            glUniform1i(uniforms->u_scratch_stores_color, 0);
-        }
-
         const bool use_texture_array =
             runtime.brushTextureArray && runtime.brushTextureArray->isValid();
         const bool use_texture =
@@ -807,31 +924,22 @@ namespace AnimationAPP {
         m_quadMesh->setName("BrushMesh");
         m_colorQuadMesh = std::make_unique<Mesh>();
         m_colorQuadMesh->setName("BrushColorMesh");
+        m_colorMixQuadMesh = std::make_unique<Mesh>();
+        m_colorMixQuadMesh->setName("BrushColorMixMesh");
+        m_blurQuadMesh = std::make_unique<Mesh>();
+        m_blurQuadMesh->setName("BrushBlurMesh");
+        m_smudgeQuadMesh = std::make_unique<Mesh>();
+        m_smudgeQuadMesh->setName("BrushSmudgeMesh");
         m_softMaskSegmentMesh = std::make_unique<Mesh>();
         m_softMaskSegmentMesh->setName("SoftMaskSegmentMesh");
         
-        // ============================================================================
-        // PACKED INSTANCE BUFFER (52 bytes / 13 uint32_t per instance)
-        // ============================================================================
-        // Layout:
-        //   [0-1]  Position.xy         (vec2 as 2 floats)
-        //   [2]    Size                (float)
-        //   [3]    RotationPacked      (mainRot[16] | maskRot[16])
-        //   [4]    OpacityFlow         (opacity[16] | flow[16])
-        //   [5]    AspectMaskScale     (aspect[16] | maskScale[16])
-        //   [6]    PackedFlags         (layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1])
-        //   [7]    PaintColor          (RGBA8)
-        //   [8]    MixDarken           (mix[16] | darken[16])
-        //   [9]    SmudgePickupLength  (pickup[16] | length[16])
-        //   [10]   SmudgeRadiusBlend   (radius[16] | colorBlend[16])
-        //   [11]   StrokeDirection     (snorm16 x/y)
-        //   [12]   PreviousDabOffset   (snorm16 x/y, normalized by stamp size)
-        // ============================================================================
+        // Packed stamp layouts use fixed13.3 position pairs plus variant-only
+        // parameter words to keep hot instance uploads tight.
 
         constexpr std::size_t coverageStride =
             packed_stamp::kCoverageStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> coverageAttribs{
-            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)coverageStride, (void*)0, 1},
+            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)0, 1},
             {1,
              1,
              GL_FLOAT,
@@ -872,13 +980,13 @@ namespace AnimationAPP {
         constexpr std::size_t softSegmentStride =
             packed_stamp::kSoftSegmentWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> softSegmentAttribs{
-            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)0, 1},
+            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)softSegmentStride, (void*)0, 1},
             {1,
-             2,
-             GL_FLOAT,
+             1,
+             GL_UNSIGNED_INT,
              GL_FALSE,
              (GLsizei)softSegmentStride,
-             (void*)(packed_stamp::kSegmentEndXWord * sizeof(uint32_t)),
+             (void*)(packed_stamp::kSegmentEndPositionWord * sizeof(uint32_t)),
              1},
             {2,
              1,
@@ -910,12 +1018,9 @@ namespace AnimationAPP {
              1}
         };
 
-        constexpr std::size_t stride =
-            packed_stamp::kColorStampWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> instanceAttribs{
-            // Position (vec2 as 2 floats) - loc 0
-            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
-            // Size (float) - loc 1
+        auto makeCommonAttribs = [](std::size_t stride) {
+            return std::vector<VertexAttribute>{
+            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
             {1,
              1,
              GL_FLOAT,
@@ -955,59 +1060,54 @@ namespace AnimationAPP {
              (GLsizei)stride,
              (void*)(packed_stamp::kFlagsWord * sizeof(uint32_t)),
              1},
-            // PaintColor (uint RGBA8) - loc 6
-            {6,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kPaintColorWord * sizeof(uint32_t)),
-             1},
-            // MixDarken (uint unorm16 pair) - loc 7
-            {7,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kMixDarkenWord * sizeof(uint32_t)),
-             1},
-            // SmudgePickupLength (uint unorm16 pair) - loc 8
-            {8,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kSmudgePickupLengthWord * sizeof(uint32_t)),
-             1},
-            // SmudgeRadiusBlend (uint unorm16 pair) - loc 9
-            {9,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kSmudgeRadiusBlendWord * sizeof(uint32_t)),
-             1},
-            // StrokeDirection (uint snorm16 pair) - loc 10
-            {10,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kStrokeDirectionWord * sizeof(uint32_t)),
-             1},
-            // PreviousDabOffset (uint snorm16 pair) - loc 11
-            {11,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kPreviousDabOffsetWord * sizeof(uint32_t)),
-             1}
-			};
+            };
+        };
+
+        const auto appendUintAttrib = [](std::vector<VertexAttribute>& attribs,
+                                         std::size_t stride,
+                                         GLuint location,
+                                         std::size_t word) {
+            attribs.push_back({
+                location,
+                1,
+                GL_UNSIGNED_INT,
+                GL_FALSE,
+                (GLsizei)stride,
+                (void*)(word * sizeof(uint32_t)),
+                1});
+        };
+
+        constexpr std::size_t colorStride =
+            packed_stamp::kColorStampWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> colorAttribs = makeCommonAttribs(colorStride);
+        appendUintAttrib(colorAttribs, colorStride, 6, packed_stamp::kPaintColorWord);
+
+        constexpr std::size_t colorMixStride =
+            packed_stamp::kColorMixStampWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> colorMixAttribs = makeCommonAttribs(colorMixStride);
+        appendUintAttrib(colorMixAttribs, colorMixStride, 6, packed_stamp::kPaintColorWord);
+        appendUintAttrib(colorMixAttribs, colorMixStride, 7, packed_stamp::kMixDarkenWord);
+
+        constexpr std::size_t blurStride =
+            packed_stamp::kBlurStampWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> blurAttribs = makeCommonAttribs(blurStride);
+        appendUintAttrib(blurAttribs, blurStride, 6, packed_stamp::kBlurStrengthRadiusWord);
+
+        constexpr std::size_t smudgeStride =
+            packed_stamp::kSmudgeStampWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> smudgeAttribs = makeCommonAttribs(smudgeStride);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 6, packed_stamp::kPaintColorWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 7, packed_stamp::kSmudgePickupLengthWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 8, packed_stamp::kSmudgeRadiusBlendWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 9, packed_stamp::kStrokeDirectionWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 10, packed_stamp::kPreviousDabOffsetWord);
         
         // Initialize with empty capacity
         m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);
-        m_colorQuadMesh->setInstanceData(nullptr, 0, instanceAttribs, GL_STREAM_DRAW);
+        m_colorQuadMesh->setInstanceData(nullptr, 0, colorAttribs, GL_STREAM_DRAW);
+        m_colorMixQuadMesh->setInstanceData(nullptr, 0, colorMixAttribs, GL_STREAM_DRAW);
+        m_blurQuadMesh->setInstanceData(nullptr, 0, blurAttribs, GL_STREAM_DRAW);
+        m_smudgeQuadMesh->setInstanceData(nullptr, 0, smudgeAttribs, GL_STREAM_DRAW);
         m_softMaskSegmentMesh->setInstanceData(nullptr, 0, softSegmentAttribs, GL_STREAM_DRAW);
     }
 
@@ -1403,9 +1503,10 @@ namespace AnimationAPP {
         // Reserve memory to prevent stuttering from reallocations
         // Packed coverage or color/smudge stamp words, typical stroke = 200 stamps.
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
-        const std::size_t reserveWordsPerStamp = m_strokeState.usesSweptSoftMask
-            ? PACKED_SOFT_SEGMENT_SIZE
-            : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+        const std::size_t reserveWordsPerStamp = packed_words_per_brush_stamp(
+            brushSettings(),
+            m_strokeState.usesSweptSoftMask,
+            m_paintTargets.scratch_stores_color);
         if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
             m_instanceData.reserve(TYPICAL_STROKE_STAMPS * reserveWordsPerStamp);
         }
@@ -1610,20 +1711,12 @@ namespace AnimationAPP {
                         s.opacity,
                         s.flow);
                 } else if (m_paintTargets.scratch_stores_color) {
-                    append_packed_stamp(m_instanceData,
-                        s.position, s.size,
-                        s.rotation, s.maskRotation,
-                        s.opacity, s.flow,
-                        s.aspect, s.maskScale,
-                        s.layerIndex, s.maskLayerIndex,
-                        s.flipH, s.flipV,
-                        s.paintColor,
-                        s.mixAmount, s.darkenAmount,
-                        s.smudgePickup, s.smudgeLength,
-                        s.smudgeRadius, s.smudgeColorBlend,
-                        s.strokeDirection,
-                        s.previousDabOffset,
-                        s.seed);
+                    append_packed_brush_stamp_for_settings(
+                        m_instanceData,
+                        brushSettings(),
+                        s,
+                        s.size,
+                        s.opacity);
                 } else {
                     append_packed_coverage_stamp(m_instanceData,
                         s.position, s.size,
@@ -1639,9 +1732,10 @@ namespace AnimationAPP {
         }
 
         const bool sweptSoftMask = m_strokeState.usesSweptSoftMask;
-        const std::size_t wordsPerStamp = sweptSoftMask
-            ? PACKED_SOFT_SEGMENT_SIZE
-            : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+        const std::size_t wordsPerStamp = packed_words_per_brush_stamp(
+            brushSettings(),
+            sweptSoftMask,
+            m_paintTargets.scratch_stores_color);
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -1682,9 +1776,10 @@ namespace AnimationAPP {
                     float stampX = 0.0f;
                     float stampY = 0.0f;
                     float stampSize = 0.0f;
-                    std::memcpy(&stampX, stampData, sizeof(float));
-                    std::memcpy(&stampY, stampData + 1, sizeof(float));
-                    std::memcpy(&stampSize, stampData + 2, sizeof(float));
+                    const glm::vec2 stampPos = Utilities::unpackFixed13_3s(stampData[0]);
+                    stampX = stampPos.x;
+                    stampY = stampPos.y;
+                    std::memcpy(&stampSize, stampData + packed_stamp::kSizeWord, sizeof(float));
 
                     const float stampRadius = stampSize * 0.5f + 10.0f;
                     const int stampScX = std::max(0, static_cast<int>(std::floor(stampX - stampRadius)));
@@ -1845,9 +1940,10 @@ namespace AnimationAPP {
             // Rebuild packed instance data with end fade applied
             m_instanceData.clear();
             const bool sweptSoftMask = usesSweptSoftMask();
-            const std::size_t reserveWordsPerStamp = sweptSoftMask
-                ? PACKED_SOFT_SEGMENT_SIZE
-                : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+            const std::size_t reserveWordsPerStamp = packed_words_per_brush_stamp(
+                brushSettings(),
+                sweptSoftMask,
+                m_paintTargets.scratch_stores_color);
             m_instanceData.reserve(m_strokeState.strokeStamps.size() * reserveWordsPerStamp);
 
             // Use base brush size for proportional fade zone calculation
@@ -1886,20 +1982,12 @@ namespace AnimationAPP {
                     previousSoftFlow = stamp.flow;
                     hasPreviousSoftSegment = true;
                 } else if (m_paintTargets.scratch_stores_color) {
-                    append_packed_stamp(m_instanceData,
-                        stamp.position, fadedSize,
-                        stamp.rotation, stamp.maskRotation,
-                        fadedOpacity, stamp.flow,
-                        stamp.aspect, stamp.maskScale,
-                        stamp.layerIndex, stamp.maskLayerIndex,
-                        stamp.flipH, stamp.flipV,
-                        stamp.paintColor,
-                        stamp.mixAmount, stamp.darkenAmount,
-                        stamp.smudgePickup, stamp.smudgeLength,
-                        stamp.smudgeRadius, stamp.smudgeColorBlend,
-                        stamp.strokeDirection,
-                        stamp.previousDabOffset,
-                        stamp.seed);
+                    append_packed_brush_stamp_for_settings(
+                        m_instanceData,
+                        brushSettings(),
+                        stamp,
+                        fadedSize,
+                        fadedOpacity);
                 } else {
                     append_packed_coverage_stamp(m_instanceData,
                         stamp.position, fadedSize,
@@ -1912,9 +2000,10 @@ namespace AnimationAPP {
                 }
             }
 
-            const std::size_t wordsPerStamp = sweptSoftMask
-                ? PACKED_SOFT_SEGMENT_SIZE
-                : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+            const std::size_t wordsPerStamp = packed_words_per_brush_stamp(
+                brushSettings(),
+                sweptSoftMask,
+                m_paintTargets.scratch_stores_color);
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
@@ -2027,6 +2116,9 @@ namespace AnimationAPP {
         m_brushPrograms.shutdown();
         m_quadMesh.reset();
         m_colorQuadMesh.reset();
+        m_colorMixQuadMesh.reset();
+        m_blurQuadMesh.reset();
+        m_smudgeQuadMesh.reset();
         m_softMaskSegmentMesh.reset();
         m_brushSettingsUBO.reset();
         m_noiseMap.reset();

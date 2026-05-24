@@ -38,8 +38,12 @@ namespace AnimationAPP {
 	constexpr float MIN_ASPECT_RATIO = 0.1f;
 
 	// Constants for packed buffer
-	constexpr size_t PACKED_COVERAGE_STAMP_SIZE = 7;   // 7 uint32_t per coverage-only stamp
-	constexpr size_t PACKED_SOFT_SEGMENT_SIZE = 8;     // 8 uint32_t per swept soft-mask segment
-	constexpr size_t PACKED_STAMP_SIZE = 13;            // 13 uint32_t per color/smudge stamp
+	constexpr size_t PACKED_COVERAGE_STAMP_SIZE = 6;       // coverage-only stamp
+	constexpr size_t PACKED_COLOR_STAMP_SIZE = 7;          // color-only stamp
+	constexpr size_t PACKED_BLUR_STAMP_SIZE = 7;           // blur filter stamp
+	constexpr size_t PACKED_COLOR_MIX_STAMP_SIZE = 8;      // color + canvas mix stamp
+	constexpr size_t PACKED_SOFT_SEGMENT_SIZE = 6;         // swept soft-mask segment
+	constexpr size_t PACKED_SMUDGE_STAMP_SIZE = 11;        // smudge filter stamp
+	constexpr size_t PACKED_STAMP_SIZE = PACKED_SMUDGE_STAMP_SIZE;
 
 } // namespace AnimationAPP

@@ -23,7 +23,6 @@ enum class BrushShaderVariant : int {
 struct BrushShaderUniformLocations {
     GLint u_projection = -1;
     GLint u_canvas_texel_size = -1;
-    GLint u_scratch_stores_color = -1;
     GLint u_use_texture = -1;
     GLint u_use_texture_array = -1;
     GLint u_layer_count = -1;

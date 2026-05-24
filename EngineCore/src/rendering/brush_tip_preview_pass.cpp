@@ -106,7 +106,6 @@ void BrushTipPreviewPass::shutdown() {
     m_uRotation = -1;
     m_uTipMode = -1;
     m_uLayerIndex = -1;
-    m_uTipTexelSize = -1;
 }
 
 bool BrushTipPreviewPass::render(Framebuffer& output_target, const BrushTipPreview& preview) {
@@ -163,11 +162,6 @@ bool BrushTipPreviewPass::render(Framebuffer& output_target, const BrushTipPrevi
     glUniform1f(m_uRotation, preview.rotation);
     glUniform1i(m_uTipMode, tip_mode);
     glUniform1f(m_uLayerIndex, preview.layer_index);
-    glUniform2f(
-        m_uTipTexelSize,
-        preview.tip_width > 0 ? 1.0f / static_cast<float>(preview.tip_width) : 1.0f,
-        preview.tip_height > 0 ? 1.0f / static_cast<float>(preview.tip_height) : 1.0f);
-
     const Texture2D* scratch_texture = m_underlay_scratch.getColorTexture();
     gl_pass::bindTexture2D(0u, scratch_texture ? scratch_texture->getID() : 0u);
     gl_pass::bindTexture2D(1u, preview.outline_texture);
@@ -211,7 +205,6 @@ bool BrushTipPreviewPass::loadShader() {
     m_uRotation = glGetUniformLocation(program, "uRotation");
     m_uTipMode = glGetUniformLocation(program, "uTipMode");
     m_uLayerIndex = glGetUniformLocation(program, "uLayerIndex");
-    m_uTipTexelSize = glGetUniformLocation(program, "uTipTexelSize");
 
     if (m_uUnderlay < 0 ||
         m_uTipTexture < 0 ||

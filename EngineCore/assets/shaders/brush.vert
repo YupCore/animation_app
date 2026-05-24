@@ -3,11 +3,23 @@
 #ifndef BRUSH_SOFT_SEGMENT
 #define BRUSH_SOFT_SEGMENT 0
 #endif
+#ifndef BRUSH_STAMP_HAS_PAINT_COLOR
+#define BRUSH_STAMP_HAS_PAINT_COLOR 0
+#endif
+#ifndef BRUSH_STAMP_HAS_MIX_DARKEN
+#define BRUSH_STAMP_HAS_MIX_DARKEN 0
+#endif
+#ifndef BRUSH_STAMP_HAS_BLUR_PARAMS
+#define BRUSH_STAMP_HAS_BLUR_PARAMS 0
+#endif
+#ifndef BRUSH_STAMP_HAS_SMUDGE_PARAMS
+#define BRUSH_STAMP_HAS_SMUDGE_PARAMS 0
+#endif
 
 #if BRUSH_SOFT_SEGMENT
 
-layout(location = 0) in vec2 aSegmentStart;
-layout(location = 1) in vec2 aSegmentEnd;
+layout(location = 0) in uint aSegmentStartPacked;
+layout(location = 1) in uint aSegmentEndPacked;
 layout(location = 2) in float aSegmentStartSize;
 layout(location = 3) in float aSegmentEndSize;
 layout(location = 4) in uint aSegmentStartOpacityFlow;
@@ -47,8 +59,16 @@ vec2 unpackUnormPair(uint bits) {
     return vec2(float(high), float(low)) / 65535.0;
 }
 
+vec2 unpackFixed13_3Pair(uint bits) {
+    uint high = (bits >> 16u) & 0xFFFFu;
+    uint low = bits & 0xFFFFu;
+    return vec2(float(high), float(low)) * 0.125;
+}
+
 void main()
 {
+    vec2 aSegmentStart = unpackFixed13_3Pair(aSegmentStartPacked);
+    vec2 aSegmentEnd = unpackFixed13_3Pair(aSegmentEndPacked);
     vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
     float maxRadius = max(aSegmentStartSize, aSegmentEndSize) * 0.5 + 2.0;
     vec2 boundsMin = min(aSegmentStart, aSegmentEnd) - vec2(maxRadius);
@@ -87,38 +107,46 @@ void main()
 #else
 
 // ============================================================================
-// PACKED INSTANCE BUFFER (52 bytes per instance)
+// PACKED INSTANCE BUFFERS
 // ============================================================================
-// Layout:
-//   [0-1]  Position.xy
-//   [2]    Size
-//   [3]    RotationPacked
-//   [4]    OpacityFlow
-//   [5]    AspectMaskScale
-//   [6]    PackedFlags
-//   [7]    PaintColor
-//   [8]    MixDarken
-//   [9]    SmudgePickupLength
-//   [10]   SmudgeRadiusBlend
-//   [11]   StrokeDirection
-//   [12]   PreviousDabOffset
+// Base layout:
+//   [0] Position.xy packed fixed13.3
+//   [1] Size
+//   [2] RotationPacked
+//   [3] OpacityFlow
+//   [4] AspectMaskScale
+//   [5] PackedFlags
+// Optional words by shader variant:
+//   Color:    [6] PaintColor
+//   Blur:     [6] BlurStrengthRadius
+//   ColorMix: [6] PaintColor, [7] MixDarken
+//   Smudge:   [6] PaintColor, [7] SmudgePickupLength, [8] SmudgeRadiusBlend,
+//             [9] StrokeDirection, [10] PreviousDabOffset
 // ============================================================================
 
-layout(location = 0) in vec2 aInstancePos;
+layout(location = 0) in uint aInstancePosPacked;
 layout(location = 1) in float aInstanceSize;
 layout(location = 2) in uint aRotationPacked;    // Packed: [mainRot:16][maskRot:16] as snorm16
 layout(location = 3) in uint aOpacityFlow;       // Packed: [opacity:16][flow:16] as unorm16
 layout(location = 4) in uint aAspectMaskScale;   // Packed: [aspect:16][maskScale:16] as fixed4.12
 layout(location = 5) in uint aPackedFlags;       // Packed: [layerIdx:8][maskLayerIdx:8][seed:14][flipH:1][flipV:1]
+#if BRUSH_STAMP_HAS_PAINT_COLOR
 layout(location = 6) in uint aPaintColor;        // Packed RGBA8
+#endif
+#if BRUSH_STAMP_HAS_BLUR_PARAMS
+layout(location = 6) in uint aBlurStrengthRadius;// Packed: [strength:16][radius:16] as unorm16
+#endif
+#if BRUSH_STAMP_HAS_MIX_DARKEN
 layout(location = 7) in uint aMixDarken;         // Packed: [mix:16][darken:16] as unorm16
-layout(location = 8) in uint aSmudgePickupLength;// Packed: [pickup:16][length:16] as unorm16
-layout(location = 9) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16] as unorm16
-layout(location = 10) in uint aStrokeDirection;  // Packed snorm16 x/y
-layout(location = 11) in uint aPreviousDabOffset;// Packed snorm16 x/y, normalized by stamp size
+#endif
+#if BRUSH_STAMP_HAS_SMUDGE_PARAMS
+layout(location = 7) in uint aSmudgePickupLength;// Packed: [pickup:16][length:16] as unorm16
+layout(location = 8) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16] as unorm16
+layout(location = 9) in uint aStrokeDirection;   // Packed snorm16 x/y
+layout(location = 10) in uint aPreviousDabOffset;// Packed snorm16 x/y, normalized by stamp size
+#endif
 
 uniform mat4 uProjection;
-uniform bool uScratchStoresColor;
 
 // Main brush outputs
 out vec2 vOffset;
@@ -143,8 +171,30 @@ flat out vec2 vPreviousDabOffset;
 flat out float vInstanceSize;
 flat out vec2 vInstanceCenter;
 
+vec2 unpackFixed13_3Pair(uint bits) {
+    uint high = (bits >> 16u) & 0xFFFFu;
+    uint low = bits & 0xFFFFu;
+    return vec2(float(high), float(low)) * 0.125;
+}
+
+vec2 unpackUnormPair(uint bits) {
+    uint high = (bits >> 16u) & 0xFFFFu;
+    uint low = bits & 0xFFFFu;
+    return vec2(float(high), float(low)) / 65535.0;
+}
+
+vec2 unpackSnormPair(uint bits) {
+    int x = int((bits >> 16u) & 0xFFFFu);
+    if (x > 32767) x -= 65536;
+    int y = int(bits & 0xFFFFu);
+    if (y > 32767) y -= 65536;
+    return vec2(float(x), float(y)) / 32767.0;
+}
+
 void main()
 {
+    vec2 aInstancePos = unpackFixed13_3Pair(aInstancePosPacked);
+
     // === Unpack rotation values ===
     // High 16 bits: main rotation, Low 16 bits: mask rotation
     uint mainRotRaw = (aRotationPacked >> 16u) & 0xFFFFu;
@@ -185,36 +235,27 @@ void main()
     vec2 unpackedStrokeDirection = vec2(1.0, 0.0);
     vec2 previousDabOffset = vec2(0.0);
 
-    if (uScratchStoresColor) {
+#if BRUSH_STAMP_HAS_PAINT_COLOR
         float paintR = float((aPaintColor >> 24u) & 0xFFu) / 255.0;
         float paintG = float((aPaintColor >> 16u) & 0xFFu) / 255.0;
         float paintB = float((aPaintColor >> 8u) & 0xFFu) / 255.0;
         float paintA = float(aPaintColor & 0xFFu) / 255.0;
         paintColor = vec4(paintR, paintG, paintB, paintA);
-
-        float mixAmount = float((aMixDarken >> 16u) & 0xFFFFu) / 65535.0;
-        float darkenAmount = float(aMixDarken & 0xFFFFu) / 65535.0;
-        float smudgePickup = float((aSmudgePickupLength >> 16u) & 0xFFFFu) / 65535.0;
-        float smudgeLength = float(aSmudgePickupLength & 0xFFFFu) / 65535.0;
-        float smudgeRadius = float((aSmudgeRadiusBlend >> 16u) & 0xFFFFu) / 65535.0;
-        float smudgeBlend = float(aSmudgeRadiusBlend & 0xFFFFu) / 65535.0;
-        mixDarken = vec2(mixAmount, darkenAmount);
-        smudgePickupLength = vec2(smudgePickup, smudgeLength);
-        smudgeRadiusBlend = vec2(smudgeRadius, smudgeBlend);
-
-        int strokeDirX = int((aStrokeDirection >> 16u) & 0xFFFFu);
-        if (strokeDirX > 32767) strokeDirX -= 65536;
-        int strokeDirY = int(aStrokeDirection & 0xFFFFu);
-        if (strokeDirY > 32767) strokeDirY -= 65536;
-        unpackedStrokeDirection = vec2(float(strokeDirX), float(strokeDirY)) / 32767.0;
-
-        int prevOffsetX = int((aPreviousDabOffset >> 16u) & 0xFFFFu);
-        if (prevOffsetX > 32767) prevOffsetX -= 65536;
-        int prevOffsetY = int(aPreviousDabOffset & 0xFFFFu);
-        if (prevOffsetY > 32767) prevOffsetY -= 65536;
-        previousDabOffset = vec2(float(prevOffsetX), float(prevOffsetY)) / 32767.0 * aInstanceSize;
-
-    }
+#endif
+#if BRUSH_STAMP_HAS_MIX_DARKEN
+    mixDarken = unpackUnormPair(aMixDarken);
+#endif
+#if BRUSH_STAMP_HAS_BLUR_PARAMS
+    vec2 blurStrengthRadius = unpackUnormPair(aBlurStrengthRadius);
+    smudgePickupLength = vec2(blurStrengthRadius.x, 0.0);
+    smudgeRadiusBlend = vec2(blurStrengthRadius.y, 0.0);
+#endif
+#if BRUSH_STAMP_HAS_SMUDGE_PARAMS
+    smudgePickupLength = unpackUnormPair(aSmudgePickupLength);
+    smudgeRadiusBlend = unpackUnormPair(aSmudgeRadiusBlend);
+    unpackedStrokeDirection = unpackSnormPair(aStrokeDirection);
+    previousDabOffset = unpackSnormPair(aPreviousDabOffset) * aInstanceSize;
+#endif
 
     // === Standard vertex processing ===
     vec2 uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
