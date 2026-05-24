@@ -831,12 +831,10 @@ class EngineService extends _$EngineService {
   }
 
   Future<void> releaseThumbnail({required int textureId}) async {
-    if (!state.initialized || textureId < 0) {
+    if (textureId < 0) {
       return;
     }
-    await _lifecycle.invokeMethod<int>('releaseThumbnail', {
-      'textureId': textureId,
-    });
+    await _invokeLifecycleStatus('releaseThumbnail', {'textureId': textureId});
   }
 
   Future<void> deleteRasterPayloadReferences({required int payloadId}) async {

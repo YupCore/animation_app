@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
@@ -1336,6 +1337,57 @@ void main() {
             ),
       ),
     );
+  });
+
+  test('thumbnail provider releases texture during auto-dispose', () async {
+    final releaseCalls = <int>[];
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'requestThumbnail':
+          return <String, Object>{
+            'textureId': 77,
+            'width': (call.arguments as Map)['outputSize'] as int,
+            'height': (call.arguments as Map)['outputSize'] as int,
+          };
+        case 'releaseThumbnail':
+          releaseCalls.add((call.arguments as Map)['textureId'] as int);
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+
+    const key = EngineThumbnailProviderKey(
+      sourceKind: EngineThumbnailSourceKind.rasterPayload,
+      sourceId: 10,
+      outputSize: 64,
+    );
+    final subscription = container.listen(
+      engineThumbnailProvider(key),
+      (_, _) {},
+    );
+
+    final thumbnail = await container.read(engineThumbnailProvider(key).future);
+    expect(thumbnail.textureId, 77);
+
+    subscription.close();
+    await container.pump();
+
+    expect(releaseCalls, [77]);
   });
 
   test('deleteComposition sends typed payload and updates snapshot', () async {

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:animation_app/shared/engine/engine_frame_library.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final projectFrameLibraryProvider = FutureProvider<EngineFrameLibrarySnapshot?>(
@@ -60,7 +63,23 @@ final engineThumbnailProvider = FutureProvider.autoDispose
         ),
       );
       ref.onDispose(() {
-        service.releaseThumbnail(textureId: handle.textureId);
+        unawaited(
+          service.releaseThumbnail(textureId: handle.textureId).catchError((
+            Object error,
+            StackTrace stackTrace,
+          ) {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stackTrace,
+                library: 'animation_app',
+                context: ErrorDescription(
+                  'while releasing an engine thumbnail texture',
+                ),
+              ),
+            );
+          }),
+        );
       });
       return handle;
     });

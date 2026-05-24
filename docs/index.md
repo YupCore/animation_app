@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (220): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (128): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (223): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (136): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `docs/` (45): repo guidance and generated project index
-- `test/` (41): Flutter widget and controller tests
+- `test/` (43): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
 - `android/` (19): deferred Flutter host scaffold
 - `windows/` (18): current wired host path and Flutter/native plugin glue
@@ -35,7 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (220)
+- `EngineCore/` (223)
   - `include/` (64)
     - `rendering/` (34)
       - `gl/` (12)
@@ -101,9 +101,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `assets/` (50)
+  - `assets/` (53)
     - `brush_resources/` (37)
-    - `shaders/` (12)
+    - `shaders/` (15)
       - `alpha_common.glsl`
       - `brush.frag`
       - `brush.vert`
@@ -116,6 +116,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `present.frag`
       - `source_over.frag`
       - `stroke_composite.frag`
+      - `...` (+0 dirs, +3 files)
     - `textures/` (1)
       - `noise.png`
   - `src/` (43)
@@ -219,8 +220,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (128)
-  - `features/` (87)
+- `lib/` (136)
+  - `features/` (92)
     - `right_panel/` (33)
       - `presentation/` (29)
         - `brush_sections/` (13)
@@ -240,33 +241,37 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `domain/` (2)
         - `right_panel_brush_state.dart`
         - `tool_properties_kind.dart`
-    - `editor_shell/` (22)
-      - `application/` (10)
+    - `editor_shell/` (26)
+      - `application/` (12)
         - `active_editor_window_controller.dart`
         - `editor_color_coordinator.dart`
         - `editor_dock_controller.dart`
         - `editor_hotkey_controller.dart`
+        - `editor_preferences_controller.dart`
+        - `editor_preferences_store.dart`
         - `editor_project_session_controller.dart`
         - `editor_tool_coordinator.dart`
         - `hotkey_preferences_store.dart`
         - `project_file_dialog_client.dart`
         - `project_startup_controller.dart`
         - `top_menu_controller.dart`
-      - `presentation/` (8)
+      - `presentation/` (9)
         - `active_editor_window_frame.dart`
         - `composition_settings_form.dart`
         - `docked_editor_layout.dart`
         - `docked_editor_shell.dart`
         - `docked_editor_theme.dart`
+        - `editor_preferences_window.dart`
         - `main_window.dart`
         - `project_window.dart`
         - `top_panel.dart`
-      - `domain/` (4)
+      - `domain/` (5)
         - `editor_dock_models.dart`
+        - `editor_preferences_models.dart`
         - `hotkey_models.dart`
         - `project_startup_state.dart`
         - `top_menu_models.dart`
-    - `timeline/` (19)
+    - `timeline/` (20)
       - `presentation/` (15)
         - `timeline_area/` (9)
           - `...` (0 dirs, 9 files)
@@ -276,9 +281,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_footer_bar.dart`
         - `timeline_panel.dart`
         - `track_names_panel.dart`
-      - `domain/` (3)
+      - `domain/` (4)
         - `timeline_metrics.dart`
         - `timeline_panel_state.dart`
+        - `timeline_range_editing.dart`
         - `timeline_zoom_geometry.dart`
       - `application/` (1)
         - `timeline_panel_controller.dart`
@@ -303,8 +309,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (39)
-    - `engine/` (22)
+  - `shared/` (42)
+    - `engine/` (24)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -324,12 +330,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_settings_service.dart`
       - `engine_composition_settings.dart`
       - `engine_defaults.dart`
+      - `engine_frame_library.dart`
+      - `engine_frame_library_provider.dart`
       - `engine_input.dart`
       - `engine_layer_snapshot.dart`
       - `engine_project_snapshot.dart`
       - `engine_service.dart`
-      - `engine_timeline_snapshot.dart`
-    - `ui/` (11)
+      - `...` (+0 dirs, +1 files)
+    - `ui/` (12)
       - `color_picker/` (3)
         - `color_picker_panel.dart`
         - `color_text_inputs.dart`
@@ -340,6 +348,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `drag_input_field.dart`
       - `editor_icon_slot.dart`
       - `editor_switch.dart`
+      - `floating_confirmation_window.dart`
       - `floating_editor_window.dart`
       - `section_label.dart`
     - `theme/` (6)
@@ -450,12 +459,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-- `test/` (41)
-  - `features/` (31)
-    - `editor_shell/` (12)
-      - `application/` (7)
+- `test/` (43)
+  - `features/` (33)
+    - `editor_shell/` (13)
+      - `application/` (8)
         - `editor_color_coordinator_test.dart`
         - `editor_hotkey_controller_test.dart`
+        - `editor_preferences_store_test.dart`
         - `editor_tool_coordinator_test.dart`
         - `hotkey_preferences_store_test.dart`
         - `project_file_dialog_client_test.dart`
@@ -478,6 +488,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `right_sidebar_widget_test.dart`
       - `application/` (1)
         - `right_panel_brush_controller_test.dart`
+    - `timeline/` (5)
+      - `domain/` (3)
+        - `timeline_metrics_test.dart`
+        - `timeline_range_editing_test.dart`
+        - `timeline_zoom_geometry_test.dart`
+      - `application/` (1)
+        - `timeline_panel_controller_test.dart`
+      - `presentation/` (1)
+        - `timeline_panel_widget_test.dart`
     - `viewport/` (5)
       - `application/` (3)
         - `viewport_input_gating_test.dart`
@@ -487,14 +506,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform_test.dart`
       - `presentation/` (1)
         - `viewport_panel_widget_test.dart`
-    - `timeline/` (4)
-      - `domain/` (2)
-        - `timeline_metrics_test.dart`
-        - `timeline_zoom_geometry_test.dart`
-      - `application/` (1)
-        - `timeline_panel_controller_test.dart`
-      - `presentation/` (1)
-        - `timeline_panel_widget_test.dart`
     - `toolbar/` (3)
       - `presentation/` (2)
         - `color_text_inputs_test.dart`
