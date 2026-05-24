@@ -1,3 +1,5 @@
+import 'package:animation_app/features/timeline/domain/timeline_timebase.dart';
+
 class TimelineMetrics {
   const TimelineMetrics({
     required this.durationFrames,
@@ -74,10 +76,15 @@ class TimelineMetrics {
   }
 
   String timeLabelForFrame(int frame) {
-    final fps = framesPerSecond;
+    final timebase = CompositionTimebase(
+      fpsNumerator: fpsNumerator <= 0 ? 1 : fpsNumerator,
+      fpsDenominator: fpsDenominator <= 0 ? 1 : fpsDenominator,
+      durationFrames: durationFrames <= 0 ? 1 : durationFrames,
+    );
     final boundedFrame = frame < 0 ? 0 : frame;
-    final totalSeconds = boundedFrame ~/ fps;
-    final frameRemainder = boundedFrame % fps;
+    final parts = timebase.labelPartsForFrame(boundedFrame);
+    final totalSeconds = parts.totalSeconds;
+    final frameRemainder = parts.frameWithinSecond;
     final minutes = totalSeconds ~/ 60;
     final seconds = totalSeconds % 60;
 

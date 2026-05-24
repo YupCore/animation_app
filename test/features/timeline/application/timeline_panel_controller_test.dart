@@ -362,6 +362,206 @@ void main() {
     controller.setPlaybackActive(false);
   });
 
+  test('playback at 24fps does not advance on every preview tick', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 35));
+
+    expect(fakeEngine.activeFrameCalls, isEmpty);
+
+    controller.setPlaybackActive(false);
+  });
+
+  test('playback at high fps preserves sequential frames', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 240,
+        fpsNumerator: 120,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    controller.setPlaybackActive(false);
+
+    expect(fakeEngine.activeFrameCalls.length, greaterThanOrEqualTo(2));
+    for (var index = 0; index < fakeEngine.activeFrameCalls.length; index++) {
+      expect(fakeEngine.activeFrameCalls[index], (1, index + 1));
+    }
+  });
+
+  test('playback waits for slow native frame commits', () async {
+    final frameCommit = Completer<void>();
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      setActiveFrameCompleter: frameCommit,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 70));
+
+    expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
+
+    frameCommit.complete();
+    await Future<void>.delayed(Duration.zero);
+    controller.setPlaybackActive(false);
+
+    expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
+    expect(container.read(timelinePanelControllerProvider).activeFrame, 1);
+  });
+
+  test('playback stops when native frame commit fails', () async {
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      failSetActiveFrame: true,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
+    expect(state.playbackActive, isFalse);
+    expect(state.errorMessage, contains('scrub rejected'));
+  });
+
+  test('switching composition stops playback and clears stale clock', () async {
+    final fakeEngine = _TimelineEngineService(
+      layers: [
+        _layer(compositionId: 1, id: 12),
+        _layer(compositionId: 2, id: 22),
+      ],
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(compositionId: 1, id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 2,
+        activeLayerId: 22,
+        layers: [_layer(compositionId: 2, id: 22)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 2,
+        activeLayerId: 22,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+    final callsAfterSwitch = fakeEngine.activeFrameCalls.length;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(
+      container.read(timelinePanelControllerProvider).playbackActive,
+      isFalse,
+    );
+    expect(fakeEngine.activeFrameCalls.length, callsAfterSwitch);
+  });
+
   test(
     'active frame commands call native command for selected raster layer',
     () async {
@@ -723,11 +923,11 @@ void main() {
       );
 
       await controller.selectCel(moving);
-    await controller.moveSelectedCelsBy(
-      anchorExposure: moving,
-      frameDelta: 4,
-      layerDelta: 0,
-    );
+      await controller.moveSelectedCelsBy(
+        anchorExposure: moving,
+        frameDelta: 4,
+        layerDelta: 0,
+      );
 
       final span = fakeEngine.batchEditCalls.single.spans.single;
       expect(

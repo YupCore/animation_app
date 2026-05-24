@@ -4,6 +4,7 @@ import 'package:animation_app/features/editor_shell/application/editor_preferenc
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
+import 'package:animation_app/features/timeline/domain/timeline_timebase.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
@@ -16,7 +17,11 @@ part 'timeline_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
+  static const PreviewRefreshPolicy _previewRefreshPolicy =
+      PreviewRefreshPolicy.default60Hz;
+
   Timer? _playbackTimer;
+  PreviewPlaybackClock? _playbackClock;
   bool _playbackTickInFlight = false;
   int _activeFrameCommitGeneration = 0;
 
@@ -787,7 +792,10 @@ class TimelinePanelController extends _$TimelinePanelController {
     setPlaybackActive(!state.playbackActive);
   }
 
-  Future<bool> _commitActiveFrame(int frameIndex) async {
+  Future<bool> _commitActiveFrame(
+    int frameIndex, {
+    bool playbackCommit = false,
+  }) async {
     final boundedFrame = frameIndex.clamp(0, state.durationFrames - 1).toInt();
     if (boundedFrame == state.activeFrame) {
       return true;
@@ -813,6 +821,13 @@ class TimelinePanelController extends _$TimelinePanelController {
                 errorMessage: () => null,
               )
             : state.copyWith(activeFrameCommitInFlight: false);
+        if (state.activeCompositionId == compositionId) {
+          if (playbackCommit) {
+            _playbackClock?.markFrameCommitted(boundedFrame);
+          } else {
+            _playbackClock?.resetToFrame(boundedFrame);
+          }
+        }
       }
       return true;
     } catch (error) {
@@ -1873,8 +1888,25 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   void _startPlaybackTimer() {
     _playbackTimer?.cancel();
+    if (state.activeCompositionId == null ||
+        state.activeCompositionId! <= 0 ||
+        state.durationFrames <= 1 ||
+        state.fpsNumerator <= 0 ||
+        state.fpsDenominator <= 0) {
+      _playbackClock = null;
+      setPlaybackActive(false);
+      return;
+    }
+    _playbackClock = PreviewPlaybackClock(
+      timebase: CompositionTimebase(
+        fpsNumerator: state.fpsNumerator,
+        fpsDenominator: state.fpsDenominator,
+        durationFrames: state.durationFrames,
+      ),
+      startFrame: state.activeFrame,
+    );
     _playbackTimer = Timer.periodic(
-      _playbackInterval(),
+      _previewRefreshPolicy.tickInterval,
       (_) => _advancePlaybackFrame(),
     );
   }
@@ -1882,21 +1914,17 @@ class TimelinePanelController extends _$TimelinePanelController {
   void _stopPlaybackTimer() {
     _playbackTimer?.cancel();
     _playbackTimer = null;
+    _playbackClock = null;
     _playbackTickInFlight = false;
   }
 
-  Duration _playbackInterval() {
-    final numerator = state.fpsNumerator <= 0 ? 60 : state.fpsNumerator;
-    final denominator = state.fpsDenominator <= 0 ? 1 : state.fpsDenominator;
-    final microseconds =
-        (Duration.microsecondsPerSecond * denominator) ~/ numerator;
-    return Duration(
-      microseconds: microseconds.clamp(1000, Duration.microsecondsPerSecond),
-    );
-  }
-
   void _advancePlaybackFrame() {
-    if (!state.playbackActive || _playbackTickInFlight) {
+    final clock = _playbackClock;
+    if (!state.playbackActive || clock == null) {
+      return;
+    }
+    if (_playbackTickInFlight) {
+      clock.markBackPressured();
       return;
     }
     if (state.activeCompositionId == null || state.durationFrames <= 1) {
@@ -1904,12 +1932,15 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
-    final nextFrame = state.activeFrame + 1 >= state.durationFrames
-        ? 0
-        : state.activeFrame + 1;
+    final nextFrame = clock.nextFrameForTick(
+      _previewRefreshPolicy.tickInterval,
+    );
+    if (nextFrame == null) {
+      return;
+    }
     _playbackTickInFlight = true;
     unawaited(
-      _commitActiveFrame(nextFrame)
+      _commitActiveFrame(nextFrame, playbackCommit: true)
           .then((success) {
             if (!success) {
               setPlaybackActive(false);
