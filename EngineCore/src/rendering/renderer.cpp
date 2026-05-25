@@ -1561,6 +1561,7 @@ namespace AnimationAPP
             return false;
         }
 
+        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
         m_rasterLayerRuntimes = std::move(updated_runtimes);
         resetEditPreviewState();
         invalidateCompositionAndParents(composition_id);

@@ -5574,6 +5574,117 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     std::filesystem::remove(import_png, ec);
 }
 
+TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 48u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t original_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &original_layer_id));
+    ASSERT_NE(original_layer_id, 0u);
+
+    AnimationAPP::ImageRgba8 image;
+    image.width = kSize;
+    image.height = kSize;
+    image.pixels.resize(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const std::size_t index = static_cast<std::size_t>((y * kSize + x) * 4);
+            image.pixels[index + 0u] = 0u;
+            image.pixels[index + 1u] = 255u;
+            image.pixels[index + 2u] = 0u;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+
+    const std::filesystem::path import_png =
+        uniquePath("delete_layer_unused_payload", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image, import_png.string().c_str()));
+    ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
+
+    EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
+    ASSERT_TRUE(renderer.getCompositionTimeline(1u, &timeline, nullptr, 0u, nullptr, 0u));
+    ASSERT_EQ(timeline.exposure_count, 1u);
+    std::vector<EngineRasterLayerTimeline> layers(timeline.raster_layer_count);
+    std::vector<EngineExposureSpanSummary> exposures(timeline.exposure_count);
+    ASSERT_TRUE(renderer.getCompositionTimeline(
+        1u,
+        &timeline,
+        layers.data(),
+        static_cast<std::uint32_t>(layers.size()),
+        exposures.data(),
+        static_cast<std::uint32_t>(exposures.size())));
+    ASSERT_EQ(exposures.size(), 1u);
+    const AnimationAPP::DrawingId drawing_id =
+        static_cast<AnimationAPP::DrawingId>(exposures[0].drawing_id);
+
+    ASSERT_TRUE(renderer.deleteLayer(1u, original_layer_id));
+
+    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
+    request.source_kind = ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD;
+    request.source_id = drawing_id;
+    request.output_size = 32u;
+    std::vector<std::uint8_t> thumbnail_pixels(32u * 32u * 4u);
+    EngineThumbnailResult thumbnail_result = engine_thumbnail_result_defaults_v1();
+    ASSERT_TRUE(renderer.renderThumbnailRgba8(
+        request,
+        thumbnail_pixels.data(),
+        thumbnail_pixels.size(),
+        &thumbnail_result));
+
+    std::uint32_t new_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &new_layer_id));
+    ASSERT_NE(new_layer_id, 0u);
+    ASSERT_TRUE(renderer.createFrameReference(
+        1u,
+        new_layer_id,
+        AnimationAPP::FrameTime{0},
+        drawing_id));
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    renderer.readPixels(pixels.data(), 0);
+    const std::size_t center_index =
+        static_cast<std::size_t>(((kSize / 2) * kSize + (kSize / 2)) * 4);
+    EXPECT_LT(pixels[center_index + 0u], 8u);
+    EXPECT_GT(pixels[center_index + 1u], 240u);
+    EXPECT_LT(pixels[center_index + 2u], 8u);
+    EXPECT_GT(pixels[center_index + 3u], 240u);
+
+    std::error_code ec;
+    std::filesystem::remove(import_png, ec);
+}
+
 TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparentContent) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
