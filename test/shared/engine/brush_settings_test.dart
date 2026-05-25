@@ -132,9 +132,10 @@ void main() {
     final settings = BrushSettings.fromMap(<String, dynamic>{
       'size': <String, dynamic>{
         'baseValue': 33,
+        'interpolation': 5,
         'curve': <Object?>[
           <Object?>['x', null],
-          <Object?>[0.25, 0.75],
+          <Object?>[0.25, 0.75, 3],
         ],
       },
     });
@@ -142,8 +143,13 @@ void main() {
     expect(settings.size.curve.length, 2);
     expect(settings.size.curve.first.x, 0.0);
     expect(settings.size.curve.first.y, 0.0);
+    expect(
+      settings.size.curve.first.interpolation,
+      CurveInterpolation.easeInOut,
+    );
     expect(settings.size.curve.last.x, 0.25);
     expect(settings.size.curve.last.y, 0.75);
+    expect(settings.size.curve.last.interpolation, CurveInterpolation.easeIn);
   });
 
   test('BrushSettings missing keys use numeric fallbacks', () {

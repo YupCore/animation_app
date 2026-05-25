@@ -18,28 +18,59 @@ enum CurveInterpolation {
 }
 
 class CurvePoint {
-  const CurvePoint({required this.x, required this.y});
+  const CurvePoint({
+    required this.x,
+    required this.y,
+    this.interpolation = CurveInterpolation.smooth,
+  });
 
   final double x;
   final double y;
+  final CurveInterpolation interpolation;
 
-  List<double> toList() => [x, y];
+  CurvePoint copyWith({
+    double? x,
+    double? y,
+    CurveInterpolation? interpolation,
+  }) {
+    return CurvePoint(
+      x: x ?? this.x,
+      y: y ?? this.y,
+      interpolation: interpolation ?? this.interpolation,
+    );
+  }
+
+  List<Object> toList() => [x, y, interpolation.value];
 
   void writeTo(BinaryWriter writer) {
     writer.writeF32(x);
     writer.writeF32(y);
+    writer.writeU32(interpolation.value);
   }
 
   factory CurvePoint.readFrom(BinaryReader reader) {
-    return CurvePoint(x: reader.readF32(), y: reader.readF32());
+    return CurvePoint(
+      x: reader.readF32(),
+      y: reader.readF32(),
+      interpolation: _interpolationFromValue(reader.readU32()),
+    );
   }
 
-  factory CurvePoint.fromDynamic(Object? value) {
+  factory CurvePoint.fromDynamic(
+    Object? value, {
+    CurveInterpolation fallbackInterpolation = CurveInterpolation.smooth,
+  }) {
     if (value is List && value.length >= 2) {
       final x = toDouble(value[0]);
       final y = toDouble(value[1]);
       if (x != null && y != null) {
-        return CurvePoint(x: x, y: y);
+        return CurvePoint(
+          x: x,
+          y: y,
+          interpolation:
+              _readCurveInterpolation(value.length >= 3 ? value[2] : null) ??
+              fallbackInterpolation,
+        );
       }
     }
 
@@ -48,11 +79,17 @@ class CurvePoint {
       final x = toDouble(map[ParameterKeys.x]);
       final y = toDouble(map[ParameterKeys.y]);
       if (x != null && y != null) {
-        return CurvePoint(x: x, y: y);
+        return CurvePoint(
+          x: x,
+          y: y,
+          interpolation:
+              _readCurveInterpolation(map[ParameterKeys.interpolation]) ??
+              fallbackInterpolation,
+        );
       }
     }
 
-    return const CurvePoint(x: 0.0, y: 0.0);
+    return CurvePoint(x: 0.0, y: 0.0, interpolation: fallbackInterpolation);
   }
 }
 
@@ -130,9 +167,19 @@ class ParameterSettings {
     }
 
     final map = asBrushMap(value);
+    final interpolation =
+        _readCurveInterpolation(map[ParameterKeys.interpolation]) ??
+        CurveInterpolation.smooth;
     final curveValue = map[ParameterKeys.curve];
     final curve = curveValue is List
-        ? curveValue.map(CurvePoint.fromDynamic).toList(growable: false)
+        ? curveValue
+              .map(
+                (value) => CurvePoint.fromDynamic(
+                  value,
+                  fallbackInterpolation: interpolation,
+                ),
+              )
+              .toList(growable: false)
         : const <CurvePoint>[];
 
     return ParameterSettings(
@@ -140,9 +187,7 @@ class ParameterSettings {
       source:
           _readInputSource(map[ParameterKeys.source]) ?? InputSource.constant,
       minFactor: toDouble(map[ParameterKeys.minFactor]) ?? 0.0,
-      interpolation:
-          _readCurveInterpolation(map[ParameterKeys.interpolation]) ??
-          CurveInterpolation.smooth,
+      interpolation: interpolation,
       curve: curve,
     );
   }

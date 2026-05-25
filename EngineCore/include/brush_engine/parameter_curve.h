@@ -13,22 +13,8 @@ class access;
 namespace AnimationAPP {
 
 /**
- * @brief A single control point on a parameter curve
+ * @brief Segment interpolation modes for parameter curves.
  */
-struct CurvePoint {
-    float x; // Input (0-1): pressure, speed, etc.
-    float y; // Output (0-1): multiplier
-
-    CurvePoint(float x_ = 0.0f, float y_ = 0.0f) : x(x_), y(y_) {}
-
-    bool operator<(const CurvePoint& other) const { return x < other.x; }
-
-    template <typename Archive, typename Self>
-    static void serialize(Archive& archive, Self& self) {
-        archive(self.x, self.y);
-    }
-};
-
 enum class CurveInterpolation : std::uint32_t {
     Off = 0,
     Linear = 1,
@@ -38,9 +24,39 @@ enum class CurveInterpolation : std::uint32_t {
     EaseInOut = 5,
 };
 
+CurveInterpolation normalizeCurveInterpolation(std::uint32_t value);
+
+/**
+ * @brief A single control point on a parameter curve.
+ *
+ * interpolation controls the outgoing segment from this point to the next
+ * point.
+ */
+struct CurvePoint {
+    float x;                          // Input (0-1): pressure, speed, etc.
+    float y;                          // Output (0-1): multiplier
+    CurveInterpolation interpolation; // Outgoing segment mode
+
+    CurvePoint(float x_ = 0.0f, float y_ = 0.0f,
+               CurveInterpolation interpolation_ = CurveInterpolation::Smooth)
+        : x(x_), y(y_), interpolation(interpolation_) {}
+
+    bool operator<(const CurvePoint& other) const { return x < other.x; }
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        std::uint32_t interpolation =
+            static_cast<std::uint32_t>(self.interpolation);
+        archive(self.x, self.y, interpolation);
+        if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+            self.interpolation = normalizeCurveInterpolation(interpolation);
+        }
+    }
+};
+
 /**
  * @brief Custom curve for mapping input values (pressure, speed, etc.) to output multipliers
- * 
+ *
  * Uses monotonic cubic spline interpolation for smooth results without overshoot.
  * Points are automatically sorted by x-coordinate.
  */

@@ -79,6 +79,17 @@ class BrushParameterField extends StatelessWidget {
               }
               onChanged(updated);
             },
+            onInterpolationAndCurveCommitted: (interpolation, curve) {
+              final updated = value.copyWith(
+                interpolation: interpolation,
+                curve: curve,
+              );
+              if (onChangeCommitted != null) {
+                onChangeCommitted!(updated);
+                return;
+              }
+              onChanged(updated);
+            },
             onChanged: (next) => onChanged(value.copyWith(curve: next)),
             onChangeCommitted: (next) {
               final updated = value.copyWith(curve: next);

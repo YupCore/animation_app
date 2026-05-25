@@ -53,6 +53,7 @@ class CurveField extends StatefulWidget {
     required this.onInterpolationChanged,
     required this.onChanged,
     required this.onChangeCommitted,
+    this.onInterpolationAndCurveCommitted,
     this.label = 'Curve',
     this.bounds = const CurveFieldBounds(),
     this.fieldKey,
@@ -64,6 +65,8 @@ class CurveField extends StatefulWidget {
   final List<CurvePoint> value;
   final CurveInterpolation interpolation;
   final ValueChanged<CurveInterpolation> onInterpolationChanged;
+  final void Function(CurveInterpolation interpolation, List<CurvePoint> curve)?
+  onInterpolationAndCurveCommitted;
   final ValueChanged<List<CurvePoint>> onChanged;
   final ValueChanged<List<CurvePoint>> onChangeCommitted;
   final CurveFieldBounds bounds;
@@ -77,13 +80,24 @@ class _CurveFieldState extends State<CurveField> {
   List<CurvePoint>? _draft;
   int? _activeIndex;
 
-  List<CurvePoint> get _points => _draft ?? _normalizeCurvePoints(widget.value);
+  List<CurvePoint> get _points =>
+      _draft ??
+      _normalizeCurvePoints(
+        widget.value,
+        fallbackInterpolation: widget.interpolation,
+      );
 
   @override
   void didUpdateWidget(covariant CurveField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_draft != null &&
-        _samePoints(_draft!, _normalizeCurvePoints(widget.value))) {
+        _samePoints(
+          _draft!,
+          _normalizeCurvePoints(
+            widget.value,
+            fallbackInterpolation: widget.interpolation,
+          ),
+        )) {
       _draft = null;
     }
   }
@@ -115,7 +129,7 @@ class _CurveFieldState extends State<CurveField> {
                 itemBuilder: (context, item) => Text(_interpolationName(item)),
                 onChanged: (next) {
                   if (next != null) {
-                    widget.onInterpolationChanged(next);
+                    _applyInterpolationToAll(next);
                   }
                 },
                 popup: SelectPopup(
@@ -181,7 +195,6 @@ class _CurveFieldState extends State<CurveField> {
                 child: CustomPaint(
                   painter: _CurvePainter(
                     points: _points,
-                    interpolation: widget.interpolation,
                     activeIndex: _activeIndex,
                     bounds: widget.bounds,
                     colors: colors,
@@ -192,7 +205,83 @@ class _CurveFieldState extends State<CurveField> {
             },
           ),
         ),
+        _buildPointModeRow(colors),
       ],
+    );
+  }
+
+  Widget _buildPointModeRow(ColorScheme colors) {
+    final index = _activeIndex;
+    final points = _points;
+    if (index == null || index < 0 || index >= points.length) {
+      return const SizedBox.shrink();
+    }
+
+    final point = points[index];
+    final hasOutgoingSegment = index < points.length - 1;
+    final textStyle = TextStyle(
+      color: colors.mutedForeground,
+      fontSize: 10,
+      height: 1,
+      fontWeight: FontWeight.w700,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.editorControlSurfaceRaised,
+        border: Border.all(color: colors.editorControlBorder),
+        borderRadius: BorderRadius.circular(AppDims.radiusSm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 36,
+              child: Text(
+                'P${index + 1}',
+                style: textStyle.copyWith(color: colors.foreground),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                'X ${point.x.toStringAsFixed(2)}  Y ${point.y.toStringAsFixed(2)}',
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+                style: textStyle,
+              ),
+            ),
+            Text(hasOutgoingSegment ? 'Segment' : 'End', style: textStyle),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 126,
+              height: 28,
+              child: Select<CurveInterpolation>(
+                value: point.interpolation,
+                itemBuilder: (context, item) => Text(_interpolationName(item)),
+                onChanged: hasOutgoingSegment
+                    ? (next) {
+                        if (next != null) {
+                          _changePointInterpolation(index, next);
+                        }
+                      }
+                    : null,
+                popup: SelectPopup(
+                  items: SelectItemList(
+                    children: [
+                      for (final item in CurveInterpolation.values)
+                        SelectItemButton(
+                          value: item,
+                          child: Text(_interpolationName(item)),
+                        ),
+                    ],
+                  ),
+                ).call,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -214,7 +303,11 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   void _addPoint() {
-    const point = CurvePoint(x: 0.5, y: 0.5);
+    final point = CurvePoint(
+      x: 0.5,
+      y: 0.5,
+      interpolation: widget.interpolation,
+    );
     final next = _withCurvePoint(_points, _points.length, point);
     _activeIndex = next.indexWhere((it) => it.x == point.x && it.y == point.y);
     _commit(next);
@@ -226,7 +319,11 @@ class _CurveFieldState extends State<CurveField> {
       setState(() => _activeIndex = nearest);
       return;
     }
-    final point = _pointFromOffset(local, size);
+    final point = _pointFromOffset(
+      local,
+      size,
+      interpolation: widget.interpolation,
+    );
     final next = _withCurvePoint(_points, _points.length, point);
     setState(() {
       _draft = next;
@@ -241,7 +338,11 @@ class _CurveFieldState extends State<CurveField> {
     if (index == null) {
       return;
     }
-    final point = _pointFromOffset(local, size);
+    final point = _pointFromOffset(
+      local,
+      size,
+      interpolation: _points[index].interpolation,
+    );
     final next = _withCurvePoint(_points, index, point);
     final nextActive = _indexOfClosest(next, point);
     setState(() {
@@ -252,19 +353,46 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   void _commit(List<CurvePoint> points) {
-    final next = _normalizeCurvePoints(points);
+    final next = _normalizeCurvePoints(
+      points,
+      fallbackInterpolation: widget.interpolation,
+    );
     setState(() => _draft = next);
     widget.onChangeCommitted(points.isEmpty ? const <CurvePoint>[] : next);
   }
 
-  CurvePoint _pointFromOffset(Offset offset, Size size) {
+  CurvePoint _pointFromOffset(
+    Offset offset,
+    Size size, {
+    required CurveInterpolation interpolation,
+  }) {
     final plot = _curvePlotRect(size);
     return CurvePoint(
       x: ((offset.dx - plot.left) / plot.width).clamp(0.0, 1.0).toDouble(),
       y: (1.0 - (offset.dy - plot.top) / plot.height)
           .clamp(0.0, 1.0)
           .toDouble(),
+      interpolation: interpolation,
     );
+  }
+
+  void _applyInterpolationToAll(CurveInterpolation interpolation) {
+    final next = _normalizeCurvePoints([
+      for (final point in _points) point.copyWith(interpolation: interpolation),
+    ], fallbackInterpolation: interpolation);
+    setState(() => _draft = next);
+    final combinedCommit = widget.onInterpolationAndCurveCommitted;
+    if (combinedCommit != null) {
+      combinedCommit(interpolation, next);
+      return;
+    }
+    widget.onInterpolationChanged(interpolation);
+  }
+
+  void _changePointInterpolation(int index, CurveInterpolation interpolation) {
+    final next = _points.toList();
+    next[index] = next[index].copyWith(interpolation: interpolation);
+    _commit(next);
   }
 
   int? _nearestPointIndex(Offset offset, Size size) {
@@ -307,7 +435,8 @@ class _CurveFieldState extends State<CurveField> {
     }
     for (var i = 0; i < a.length; i++) {
       if ((a[i].x - b[i].x).abs() > 0.000001 ||
-          (a[i].y - b[i].y).abs() > 0.000001) {
+          (a[i].y - b[i].y).abs() > 0.000001 ||
+          a[i].interpolation != b[i].interpolation) {
         return false;
       }
     }
@@ -327,23 +456,30 @@ Rect _curvePlotRect(Size size) {
   return Rect.fromLTRB(left, top, right, bottom);
 }
 
-List<CurvePoint> _normalizeCurvePoints(List<CurvePoint> points) {
+List<CurvePoint> _normalizeCurvePoints(
+  List<CurvePoint> points, {
+  CurveInterpolation fallbackInterpolation = CurveInterpolation.smooth,
+}) {
   final source = points.isEmpty
-      ? const [CurvePoint(x: 0.0, y: 0.0), CurvePoint(x: 1.0, y: 1.0)]
+      ? [
+          CurvePoint(x: 0.0, y: 0.0, interpolation: fallbackInterpolation),
+          CurvePoint(x: 1.0, y: 1.0, interpolation: fallbackInterpolation),
+        ]
       : points;
   final normalized = [
     for (final point in source)
       CurvePoint(
         x: point.x.clamp(0.0, 1.0).toDouble(),
         y: point.y.clamp(0.0, 1.0).toDouble(),
+        interpolation: point.interpolation,
       ),
   ]..sort((a, b) => a.x.compareTo(b.x));
   if (normalized.length == 1) {
     final point = normalized.single;
     return [
-      const CurvePoint(x: 0.0, y: 0.0),
+      CurvePoint(x: 0.0, y: 0.0, interpolation: fallbackInterpolation),
       point,
-      const CurvePoint(x: 1.0, y: 1.0),
+      CurvePoint(x: 1.0, y: 1.0, interpolation: fallbackInterpolation),
     ]..sort((a, b) => a.x.compareTo(b.x));
   }
   return List.unmodifiable(normalized);
@@ -354,13 +490,19 @@ List<CurvePoint> _withCurvePoint(
   int index,
   CurvePoint point,
 ) {
-  final next = _normalizeCurvePoints(points).toList();
+  final next = _normalizeCurvePoints(
+    points,
+    fallbackInterpolation: point.interpolation,
+  ).toList();
   if (index >= 0 && index < next.length) {
     next[index] = point;
   } else {
     next.add(point);
   }
-  return _normalizeCurvePoints(next);
+  return _normalizeCurvePoints(
+    next,
+    fallbackInterpolation: point.interpolation,
+  );
 }
 
 List<CurvePoint> _removeCurvePoint(List<CurvePoint> points, int index) {
@@ -375,14 +517,12 @@ List<CurvePoint> _removeCurvePoint(List<CurvePoint> points, int index) {
 class _CurvePainter extends CustomPainter {
   const _CurvePainter({
     required this.points,
-    required this.interpolation,
     required this.activeIndex,
     required this.bounds,
     required this.colors,
   });
 
   final List<CurvePoint> points;
-  final CurveInterpolation interpolation;
   final int? activeIndex;
   final CurveFieldBounds bounds;
   final ColorScheme colors;
@@ -433,7 +573,7 @@ class _CurvePainter extends CustomPainter {
     }
 
     final offsets = [for (final point in points) _pointOffset(point, plot)];
-    final curvePath = _curvePath(points, interpolation, plot);
+    final curvePath = _curvePath(points, plot);
     canvas.drawPath(_curveShadePath(curvePath, offsets, plot), shade);
     canvas.drawPath(curvePath, curve);
 
@@ -460,7 +600,6 @@ class _CurvePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CurvePainter oldDelegate) {
     return oldDelegate.points != points ||
-        oldDelegate.interpolation != interpolation ||
         oldDelegate.activeIndex != activeIndex ||
         oldDelegate.bounds != bounds ||
         oldDelegate.colors != colors;
@@ -524,11 +663,7 @@ Path _curveShadePath(Path curvePath, List<Offset> offsets, Rect plot) {
   return path;
 }
 
-Path _curvePath(
-  List<CurvePoint> points,
-  CurveInterpolation interpolation,
-  Rect plot,
-) {
+Path _curvePath(List<CurvePoint> points, Rect plot) {
   final path = Path();
   if (points.isEmpty) {
     return path;
@@ -540,16 +675,18 @@ Path _curvePath(
     return path;
   }
 
-  final slopes = interpolation == CurveInterpolation.smooth
-      ? _monotonicSlopes(points)
-      : const <double>[];
+  final hasSmoothSegment = points
+      .take(points.length - 1)
+      .any((point) => point.interpolation == CurveInterpolation.smooth);
+  final slopes = hasSmoothSegment ? _monotonicSlopes(points) : const <double>[];
 
   for (var i = 0; i < points.length - 1; i++) {
     final start = points[i];
     final end = points[i + 1];
+    final segmentInterpolation = start.interpolation;
     final startOffset = _pointOffset(start, plot);
     final endOffset = _pointOffset(end, plot);
-    if (interpolation == CurveInterpolation.off) {
+    if (segmentInterpolation == CurveInterpolation.off) {
       path.lineTo(endOffset.dx, startOffset.dy);
       path.lineTo(endOffset.dx, endOffset.dy);
       continue;
@@ -559,7 +696,7 @@ Path _curvePath(
     for (var step = 1; step <= steps; step++) {
       final t = step / steps;
       final x = start.x + (end.x - start.x) * t;
-      final y = interpolation == CurveInterpolation.smooth
+      final y = segmentInterpolation == CurveInterpolation.smooth
           ? _hermite(
               t,
               start.y,
@@ -567,7 +704,7 @@ Path _curvePath(
               slopes[i] * (end.x - start.x),
               slopes[i + 1] * (end.x - start.x),
             )
-          : start.y + (end.y - start.y) * _shapeCurveT(interpolation, t);
+          : start.y + (end.y - start.y) * _shapeCurveT(segmentInterpolation, t);
       final offset = _pointOffset(CurvePoint(x: x, y: y), plot);
       path.lineTo(offset.dx, offset.dy);
     }

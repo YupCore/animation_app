@@ -99,3 +99,19 @@ TEST(ParameterCurveTest, InterpolationModesShapeSegmentEvaluation) {
     EXPECT_FLOAT_EQ(curve.evaluate(0.25f), 0.15625f);
     EXPECT_FLOAT_EQ(curve.evaluate(0.5f), 0.5f);
 }
+
+TEST(ParameterCurveTest, PointInterpolationShapesOutgoingSegments) {
+    ParameterCurve curve;
+    curve.setPoints({
+        CurvePoint(0.0f, 0.0f, CurveInterpolation::EaseIn),
+        CurvePoint(0.5f, 1.0f, CurveInterpolation::EaseOut),
+        CurvePoint(1.0f, 0.0f, CurveInterpolation::Linear),
+    });
+
+    EXPECT_FLOAT_EQ(curve.evaluate(0.25f), 0.25f);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.75f), 0.25f);
+
+    curve.setInterpolation(CurveInterpolation::Linear);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.25f), 0.5f);
+    EXPECT_FLOAT_EQ(curve.evaluate(0.75f), 0.5f);
+}
