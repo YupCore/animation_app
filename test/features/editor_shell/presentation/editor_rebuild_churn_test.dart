@@ -62,6 +62,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> scrollToTipShapeSection(WidgetTester tester) async {
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('brush-section-tip-shape')),
+      220,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('brush-properties-scroll-view')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('toolbar hover does not rebuild properties panel', (
     tester,
   ) async {
@@ -146,6 +160,35 @@ void main() {
     expect(rebuildCount(logs, 'ToolbarColorSection'), 1);
     expect(rebuildCount(logs, 'ToolbarLastUsedGrid'), 1);
     expect(rebuildCount(logs, '_BaseColorControls'), 1);
+  });
+
+  testWidgets('curve point drag keeps brush section out of provider churn', (
+    tester,
+  ) async {
+    final container = await pumpEditor(tester);
+    await selectBrushTool(tester, container);
+    await scrollToTipShapeSection(tester);
+
+    final curve = find.byKey(const Key('brush-size-curve'));
+    expect(curve, findsOneWidget);
+    await tester.tapAt(tester.getCenter(curve));
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(tester.getCenter(curve));
+
+    final logs = await captureRebuildLogs(tester, () async {
+      await gesture.moveBy(const Offset(32, -16));
+    });
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expectNoRebuilds(logs, [
+      'RightSidebar',
+      'BrushPropertiesPanel',
+      'BrushSection-[<\'brush-section-tip-shape\'>]',
+      '_TipShapeBrushSection',
+      'BrushParameterField',
+    ]);
   });
 
   testWidgets('top menu new layer action leaves unrelated chrome clean', (

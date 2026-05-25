@@ -27,7 +27,6 @@ void main() {
                   value: value,
                   interpolation: CurveInterpolation.smooth,
                   onInterpolationChanged: (_) {},
-                  onChanged: (next) => value = next,
                   onChangeCommitted: (next) {
                     committed = next;
                     setState(() => value = next);
@@ -65,7 +64,6 @@ void main() {
     await _pumpCurveField(
       tester,
       value: value,
-      onChanged: (next) => value = next,
       onChangeCommitted: (next) {
         value = next;
         committed = next;
@@ -99,7 +97,6 @@ void main() {
     await _pumpCurveField(
       tester,
       value: value,
-      onChanged: (next) => value = next,
       onChangeCommitted: (next) => value = next,
     );
 
@@ -117,7 +114,6 @@ void main() {
 Future<void> _pumpCurveField(
   WidgetTester tester, {
   required List<CurvePoint> value,
-  required ValueChanged<List<CurvePoint>> onChanged,
   required ValueChanged<List<CurvePoint>> onChangeCommitted,
 }) {
   return tester.pumpWidget(
@@ -132,10 +128,6 @@ Future<void> _pumpCurveField(
                 value: value,
                 interpolation: CurveInterpolation.smooth,
                 onInterpolationChanged: (_) {},
-                onChanged: (next) {
-                  onChanged(next);
-                  setState(() {});
-                },
                 onChangeCommitted: (next) {
                   onChangeCommitted(next);
                   setState(() {});

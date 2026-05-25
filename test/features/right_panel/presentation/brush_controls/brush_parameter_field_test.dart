@@ -38,10 +38,10 @@ void main() {
     final curve = find.byKey(const Key('brush-testParam-curve'));
     expect(curve, findsOneWidget);
 
-    await tester.tapAt(tester.getCenter(curve));
+    await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
 
-    expect(liveValues.last.curve.length, greaterThanOrEqualTo(3));
+    expect(liveValues, isEmpty);
     expect(committedValues.last.curve.length, greaterThanOrEqualTo(3));
     for (final point in committedValues.last.curve) {
       expect(point.x, inInclusiveRange(0.0, 1.0));

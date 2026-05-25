@@ -58,7 +58,6 @@ class CurveField extends StatefulWidget {
     required this.value,
     required this.interpolation,
     required this.onInterpolationChanged,
-    required this.onChanged,
     required this.onChangeCommitted,
     this.onInterpolationAndCurveCommitted,
     this.label = 'Curve',
@@ -74,7 +73,6 @@ class CurveField extends StatefulWidget {
   final ValueChanged<CurveInterpolation> onInterpolationChanged;
   final void Function(CurveInterpolation interpolation, List<CurvePoint> curve)?
   onInterpolationAndCurveCommitted;
-  final ValueChanged<List<CurvePoint>> onChanged;
   final ValueChanged<List<CurvePoint>> onChangeCommitted;
   final CurveFieldBounds bounds;
   final Key? fieldKey;
@@ -618,7 +616,6 @@ class _CurveFieldState extends State<CurveField> {
       _activeIndex = _indexOfClosest(next, point);
       _selectedIndices = {_activeIndex!};
     });
-    widget.onChanged(next);
     _commit(next);
   }
 
@@ -712,7 +709,6 @@ class _CurveFieldState extends State<CurveField> {
           ? null
           : _selectedIndices.first;
     });
-    widget.onChanged(normalized);
   }
 
   void _finishDragOrBoxSelection() {
@@ -774,7 +770,6 @@ class _CurveFieldState extends State<CurveField> {
       _activeIndex = nextActive;
       _selectedIndices = {nextActive};
     });
-    widget.onChanged(next);
     if (commit) {
       _commit(next);
     }
