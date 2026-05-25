@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
@@ -2184,6 +2185,24 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
+  Future<Uint8List> createBlankFrameForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'createBlankFrame',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
+    return Uint8List.fromList(<int>[1, 2, 3]);
+  }
+
+  @override
   Future<void> duplicateDrawing({
     required int compositionId,
     required int layerId,
@@ -2199,6 +2218,30 @@ class _TimelineEngineService extends EngineService {
       throw StateError('frame command rejected');
     }
   }
+
+  @override
+  Future<Uint8List> duplicateDrawingForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'duplicateDrawing',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
+    return Uint8List.fromList(<int>[4, 5, 6]);
+  }
+
+  @override
+  Future<void> undoFrameCreation(Uint8List snapshotPair) async {}
+
+  @override
+  Future<void> redoFrameCreation(Uint8List snapshotPair) async {}
 
   @override
   Future<void> insertHoldFrame({
@@ -2456,6 +2499,18 @@ class _TimelineEngineService extends EngineService {
       activeLayerId = layers.isEmpty ? 0 : layers.first.id;
     }
   }
+
+  @override
+  Future<Uint8List> deleteLayerForUndo({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    await deleteLayer(compositionId: compositionId, layerId: layerId);
+    return Uint8List.fromList(<int>[7, 8, 9]);
+  }
+
+  @override
+  Future<void> restoreLayerFromUndoSnapshot(Uint8List snapshot) async {}
 
   @override
   Future<void> moveLayer({

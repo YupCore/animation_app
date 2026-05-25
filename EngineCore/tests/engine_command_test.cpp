@@ -192,6 +192,18 @@ struct LayerIdCommandPayloadV1ForTest {
     }
 };
 
+struct CompositionIdCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id);
+    }
+};
+
 struct LayerNameCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -1186,6 +1198,145 @@ TEST_F(EngineCommandFixture, FrameExposureCommandsCrossAbiAndPersist) {
         AnimationAPP::FrameTime{3},
         &frame_three));
     EXPECT_EQ(frame_three, AnimationAPP::kInvalidDrawingId);
+}
+
+TEST_F(EngineCommandFixture, UndoSnapshotCommandsRestoreLayerAndFrameState) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 12u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineResponse frame_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO,
+        FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0});
+    ASSERT_EQ(frame_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(frame_response.payload, nullptr);
+    ASSERT_GT(frame_response.payload_size, 0u);
+    const std::vector<std::uint8_t> frame_snapshot_pair(
+        frame_response.payload,
+        frame_response.payload + frame_response.payload_size);
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    EngineRasterLayerTimeline raster_timeline =
+        engine_raster_layer_timeline_defaults_v1();
+    EngineExposureSpanSummary exposure =
+        engine_exposure_span_summary_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            &raster_timeline,
+            1u,
+            &exposure,
+            1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(timeline.exposure_count, 1u);
+
+    ASSERT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_UNDO_FRAME_CREATION,
+            frame_snapshot_pair),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    timeline = engine_composition_timeline_defaults_v1();
+    raster_timeline = engine_raster_layer_timeline_defaults_v1();
+    exposure = engine_exposure_span_summary_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            &raster_timeline,
+            1u,
+            &exposure,
+            1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(timeline.exposure_count, 0u);
+
+    ASSERT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_REDO_FRAME_CREATION,
+            frame_snapshot_pair),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    timeline = engine_composition_timeline_defaults_v1();
+    raster_timeline = engine_raster_layer_timeline_defaults_v1();
+    exposure = engine_exposure_span_summary_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            &raster_timeline,
+            1u,
+            &exposure,
+            1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(timeline.exposure_count, 1u);
+
+    EngineResponse delete_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_DELETE_LAYER_FOR_UNDO,
+        LayerIdCommandPayloadV1ForTest{1u, 1u, raster_layer_id});
+    ASSERT_EQ(delete_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(delete_response.payload, nullptr);
+    ASSERT_GT(delete_response.payload_size, 0u);
+    const std::vector<std::uint8_t> layer_snapshot(
+        delete_response.payload,
+        delete_response.payload + delete_response.payload_size);
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(list.layer_count, 0u);
+
+    ASSERT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_RESTORE_UNDO_SNAPSHOT,
+            layer_snapshot),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    list = engine_composition_layer_list_defaults_v1();
+    std::array<EngineLayerSummary, 1> layers{
+        engine_layer_summary_defaults_v1(),
+    };
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, layers.data(), 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(list.layer_count, 1u);
+    EXPECT_EQ(layers[0].layer_id, raster_layer_id);
 }
 
 TEST_F(EngineCommandFixture, OnionSkinSettingsCrossAbiAndPersist) {
@@ -2562,6 +2713,13 @@ TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_NE(raster_layer_id, 0u);
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
 
     std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
     ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);

@@ -14,15 +14,167 @@
 #include <glm.hpp>
 #include "utils/icon_lib.h"
 #include "generated/images.h"
+#include <serializer.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace AnimationAPP
 {
+    namespace {
+
+    constexpr std::uint32_t kUndoSnapshotVersion = 1u;
+
+    struct UndoRasterPayloadPixels {
+        friend zpp::serializer::access;
+
+        RasterPayloadDescriptor descriptor;
+        std::vector<std::uint8_t> pixels;
+
+        template <typename Archive, typename Self>
+        static void serialize(Archive& archive, Self& self) {
+            archive(self.descriptor, self.pixels);
+        }
+    };
+
+    struct UndoProjectSnapshot {
+        friend zpp::serializer::access;
+
+        std::uint32_t version = kUndoSnapshotVersion;
+        ProjectDocument document;
+        std::vector<UndoRasterPayloadPixels> payloads;
+
+        template <typename Archive, typename Self>
+        static void serialize(Archive& archive, Self& self) {
+            archive(self.version, self.document, self.payloads);
+        }
+    };
+
+    struct UndoProjectSnapshotPair {
+        friend zpp::serializer::access;
+
+        std::uint32_t version = kUndoSnapshotVersion;
+        UndoProjectSnapshot before;
+        UndoProjectSnapshot after;
+
+        template <typename Archive, typename Self>
+        static void serialize(Archive& archive, Self& self) {
+            archive(self.version, self.before, self.after);
+        }
+    };
+
+    template <typename TValue>
+    bool encode_renderer_payload(
+        const TValue& value,
+        std::vector<std::uint8_t>* out_payload) {
+        if (!out_payload) {
+            return false;
+        }
+        try {
+            std::vector<unsigned char> buffer;
+            zpp::serializer::memory_output_archive archive(buffer);
+            archive(value);
+            out_payload->assign(buffer.begin(), buffer.end());
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    template <typename TValue>
+    bool decode_renderer_payload(
+        const std::vector<std::uint8_t>& payload,
+        TValue* out_value) {
+        if (!out_value || payload.empty()) {
+            return false;
+        }
+        try {
+            const auto* bytes =
+                reinterpret_cast<const unsigned char*>(payload.data());
+            zpp::serializer::memory_view_input_archive archive(
+                bytes,
+                payload.size());
+            archive(*out_value);
+            return archive.offset() == payload.size();
+        } catch (...) {
+            return false;
+        }
+    }
+
+    bool capture_undo_snapshot(
+        const ProjectDocument& document,
+        const RasterLayerRuntimeTable& runtimes,
+        UndoProjectSnapshot* out_snapshot) {
+        if (!out_snapshot) {
+            return false;
+        }
+        UndoProjectSnapshot snapshot;
+        snapshot.document = document;
+        std::vector<RasterPayloadDescriptor> descriptors;
+        if (!collect_raster_payload_descriptors(document, &descriptors)) {
+            return false;
+        }
+        snapshot.payloads.reserve(descriptors.size());
+        for (const RasterPayloadDescriptor& descriptor : descriptors) {
+            UndoRasterPayloadPixels payload;
+            payload.descriptor = descriptor;
+            const RasterLayerRuntimeState* runtime =
+                runtimes.findByDrawingId(descriptor.drawing_id);
+            if (runtime && runtime->paint_runtime &&
+                !runtime->paint_runtime->exportSrgbRgba8(&payload.pixels)) {
+                return false;
+            }
+            if ((!runtime || !runtime->paint_runtime) &&
+                raster_payload_is_referenced(document, descriptor.drawing_id)) {
+                return false;
+            }
+            snapshot.payloads.push_back(std::move(payload));
+        }
+        *out_snapshot = std::move(snapshot);
+        return true;
+    }
+
+    bool undo_snapshot_document_ids_are_valid(
+        const ProjectDocument& document) {
+        return find_composition_by_id(document, document.default_composition_id) &&
+               find_composition_by_id(document, document.active_composition_id);
+    }
+
+    bool restore_payload_pixels(
+        RasterLayerRuntimeTable& runtimes,
+        const UndoRasterPayloadPixels& payload) {
+        if (payload.descriptor.drawing_id == kInvalidDrawingId ||
+            payload.descriptor.width == 0u ||
+            payload.descriptor.height == 0u) {
+            return false;
+        }
+        if (!runtimes.ensurePayloadRuntime(
+                payload.descriptor.drawing_id,
+                payload.descriptor.width,
+                payload.descriptor.height)) {
+            return false;
+        }
+        if (payload.pixels.empty()) {
+            return true;
+        }
+        RasterLayerRuntimeState* runtime =
+            runtimes.findByDrawingId(payload.descriptor.drawing_id);
+        if (!runtime || !runtime->paint_runtime) {
+            return false;
+        }
+        return runtime->paint_runtime->importSrgbRgba8(
+            payload.pixels.data(),
+            static_cast<int>(payload.descriptor.width),
+            static_cast<int>(payload.descriptor.height),
+            true);
+    }
+
+    }  // namespace
+
     ThumbnailAlphaBounds padded_alpha_bounds(
         const ThumbnailAlphaBounds& bounds,
         int width,
@@ -1569,6 +1721,131 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::deleteLayerForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::vector<std::uint8_t>* out_snapshot)
+    {
+        if (!m_hasActiveProject || !out_snapshot) {
+            return false;
+        }
+
+        UndoProjectSnapshot snapshot;
+        if (!capture_undo_snapshot(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                &snapshot)) {
+            return false;
+        }
+        std::vector<std::uint8_t> encoded;
+        if (!encode_renderer_payload(snapshot, &encoded)) {
+            return false;
+        }
+        if (!deleteLayer(composition_id, layer_id)) {
+            return false;
+        }
+        *out_snapshot = std::move(encoded);
+        return true;
+    }
+
+    bool Renderer::deleteCompositionForUndo(
+        std::uint32_t composition_id,
+        std::vector<std::uint8_t>* out_snapshot)
+    {
+        if (!m_hasActiveProject || !out_snapshot) {
+            return false;
+        }
+
+        UndoProjectSnapshot snapshot;
+        if (!capture_undo_snapshot(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                &snapshot)) {
+            return false;
+        }
+        std::vector<std::uint8_t> encoded;
+        if (!encode_renderer_payload(snapshot, &encoded)) {
+            return false;
+        }
+        if (!deleteComposition(composition_id)) {
+            return false;
+        }
+        *out_snapshot = std::move(encoded);
+        return true;
+    }
+
+    bool Renderer::restoreUndoSnapshot(
+        const std::vector<std::uint8_t>& snapshot_payload)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+
+        UndoProjectSnapshot snapshot;
+        if (!decode_renderer_payload(snapshot_payload, &snapshot) ||
+            snapshot.version != kUndoSnapshotVersion ||
+            snapshot.document.compositions.empty() ||
+            !undo_snapshot_document_ids_are_valid(snapshot.document)) {
+            return false;
+        }
+
+        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        PaintEditSession previous_edit_session = std::move(m_paintEditSession);
+        const bool previous_frame_dirty = m_frameDirty;
+
+        m_projectDocument = std::move(snapshot.document);
+        RasterLayerRuntimeTable restored_runtimes;
+        if (!restored_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+            return false;
+        }
+        for (const UndoRasterPayloadPixels& payload : snapshot.payloads) {
+            if (!restore_payload_pixels(restored_runtimes, payload)) {
+                m_projectDocument = std::move(previous_document);
+                m_rasterLayerRuntimes = std::move(previous_runtimes);
+                m_paintEditSession = std::move(previous_edit_session);
+                m_frameDirty = previous_frame_dirty;
+                return false;
+            }
+        }
+
+        m_rasterLayerRuntimes = std::move(restored_runtimes);
+        resetEditPreviewState();
+        m_frameCache.invalidateAll();
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::restoreUndoSnapshotPairBefore(
+        const std::vector<std::uint8_t>& snapshot_pair_payload)
+    {
+        UndoProjectSnapshotPair pair;
+        if (!decode_renderer_payload(snapshot_pair_payload, &pair) ||
+            pair.version != kUndoSnapshotVersion) {
+            return false;
+        }
+        std::vector<std::uint8_t> snapshot;
+        return encode_renderer_payload(pair.before, &snapshot) &&
+               restoreUndoSnapshot(snapshot);
+    }
+
+    bool Renderer::restoreUndoSnapshotPairAfter(
+        const std::vector<std::uint8_t>& snapshot_pair_payload)
+    {
+        UndoProjectSnapshotPair pair;
+        if (!decode_renderer_payload(snapshot_pair_payload, &pair) ||
+            pair.version != kUndoSnapshotVersion) {
+            return false;
+        }
+        std::vector<std::uint8_t> snapshot;
+        return encode_renderer_payload(pair.after, &snapshot) &&
+               restoreUndoSnapshot(snapshot);
+    }
+
     bool Renderer::moveLayer(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -1647,6 +1924,44 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::createBlankFrameForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_snapshot_pair)
+    {
+        if (!m_hasActiveProject || !out_snapshot_pair) {
+            return false;
+        }
+        UndoProjectSnapshotPair pair;
+        if (!capture_undo_snapshot(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                &pair.before)) {
+            return false;
+        }
+        std::vector<std::uint8_t> before_encoded;
+        if (!encode_renderer_payload(pair.before, &before_encoded)) {
+            return false;
+        }
+        if (!createBlankFrame(composition_id, layer_id, frame)) {
+            (void)restoreUndoSnapshot(before_encoded);
+            return false;
+        }
+        if (!capture_undo_snapshot(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                &pair.after)) {
+            (void)restoreUndoSnapshot(before_encoded);
+            return false;
+        }
+        if (!encode_renderer_payload(pair, out_snapshot_pair)) {
+            (void)restoreUndoSnapshot(before_encoded);
+            return false;
+        }
+        return true;
+    }
+
     bool Renderer::duplicateDrawing(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -1714,6 +2029,44 @@ namespace AnimationAPP
 
         invalidateCompositionAndParents(composition_id);
         requestFrame();
+        return true;
+    }
+
+    bool Renderer::duplicateDrawingForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_snapshot_pair)
+    {
+        if (!m_hasActiveProject || !out_snapshot_pair) {
+            return false;
+        }
+        UndoProjectSnapshotPair pair;
+        if (!capture_undo_snapshot(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                &pair.before)) {
+            return false;
+        }
+        std::vector<std::uint8_t> before_encoded;
+        if (!encode_renderer_payload(pair.before, &before_encoded)) {
+            return false;
+        }
+        if (!duplicateDrawing(composition_id, layer_id, frame)) {
+            (void)restoreUndoSnapshot(before_encoded);
+            return false;
+        }
+        if (!capture_undo_snapshot(
+                m_projectDocument,
+                m_rasterLayerRuntimes,
+                &pair.after)) {
+            (void)restoreUndoSnapshot(before_encoded);
+            return false;
+        }
+        if (!encode_renderer_payload(pair, out_snapshot_pair)) {
+            (void)restoreUndoSnapshot(before_encoded);
+            return false;
+        }
         return true;
     }
 

@@ -43,7 +43,14 @@ enum EngineCommandType {
   batchEditRasterExposures(19),
   deleteRasterPayloadReferences(21),
   getRasterPayloadLibrary(22),
-  deleteUnusedRasterPayloads(23);
+  deleteUnusedRasterPayloads(23),
+  deleteLayerForUndo(24),
+  deleteCompositionForUndo(25),
+  restoreUndoSnapshot(26),
+  createBlankFrameForUndo(27),
+  duplicateDrawingForUndo(28),
+  undoFrameCreation(29),
+  redoFrameCreation(30);
 
   const EngineCommandType(this.value);
   final int value;
@@ -607,6 +614,18 @@ class EngineService extends _$EngineService {
     frameIndex: frameIndex,
   );
 
+  Future<Uint8List> createBlankFrameForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFramePayloadCommand(
+    EngineCommandType.createBlankFrameForUndo,
+    operation: 'createBlankFrameForUndo',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
   Future<void> duplicateDrawing({
     required int compositionId,
     required int layerId,
@@ -617,6 +636,32 @@ class EngineService extends _$EngineService {
     layerId: layerId,
     frameIndex: frameIndex,
   );
+
+  Future<Uint8List> duplicateDrawingForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFramePayloadCommand(
+    EngineCommandType.duplicateDrawingForUndo,
+    operation: 'duplicateDrawingForUndo',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<void> undoFrameCreation(Uint8List snapshotPair) =>
+      _invokeSnapshotCommand(
+        EngineCommandType.undoFrameCreation,
+        operation: 'undoFrameCreation',
+        snapshot: snapshotPair,
+      );
+
+  Future<void> redoFrameCreation(Uint8List snapshotPair) =>
+      _invokeSnapshotCommand(
+        EngineCommandType.redoFrameCreation,
+        operation: 'redoFrameCreation',
+        snapshot: snapshotPair,
+      );
 
   Future<void> createFrameReference({
     required int compositionId,
@@ -974,6 +1019,27 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<Uint8List> _invokeFramePayloadCommand(
+    EngineCommandType type, {
+    required String operation,
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    _requireProjectReady();
+    return _invokeEnginePayloadCommand(
+      type,
+      operation: operation,
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeI64(frameIndex))
+              .toBytes(),
+    );
+  }
+
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {
@@ -1089,6 +1155,50 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<Uint8List> deleteLayerForUndo({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    _requireProjectReady();
+    return _invokeEnginePayloadCommand(
+      EngineCommandType.deleteLayerForUndo,
+      operation: 'deleteLayerForUndo',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId))
+              .toBytes(),
+    );
+  }
+
+  Future<Uint8List> deleteCompositionForUndo(int compositionId) async {
+    _requireProjectReady();
+    return _invokeEnginePayloadCommand(
+      EngineCommandType.deleteCompositionForUndo,
+      operation: 'deleteCompositionForUndo',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId))
+              .toBytes(),
+    );
+  }
+
+  Future<void> restoreLayerFromUndoSnapshot(Uint8List snapshot) =>
+      _invokeSnapshotCommand(
+        EngineCommandType.restoreUndoSnapshot,
+        operation: 'restoreLayerFromUndoSnapshot',
+        snapshot: snapshot,
+      );
+
+  Future<void> restoreCompositionFromUndoSnapshot(Uint8List snapshot) =>
+      _invokeSnapshotCommand(
+        EngineCommandType.restoreUndoSnapshot,
+        operation: 'restoreCompositionFromUndoSnapshot',
+        snapshot: snapshot,
+      );
+
   Future<void> moveLayer({
     required int compositionId,
     required int layerId,
@@ -1139,6 +1249,63 @@ class EngineService extends _$EngineService {
     return _invokeEngineCommand(
       EngineCommandType.brushPresetLoad,
       payload: payload,
+    );
+  }
+
+  Future<Uint8List> _invokeEnginePayloadCommand(
+    EngineCommandType type, {
+    required String operation,
+    Uint8List? payload,
+  }) async {
+    final response = await _invokeEngineCommand(type, payload: payload);
+    if (response.failure != null) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_TRANSPORT',
+        message: response.failure!.message,
+        details: response.failure!.details,
+      );
+    }
+    if (response.statusCode != _engineStatusOk) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_STATUS_${response.statusCode}',
+        message:
+            response.errorMessage ??
+            'Engine $operation command failed with status=${response.statusCode}',
+        details: <String, Object?>{
+          'operation': operation,
+          'type': type.value,
+          'statusCode': response.statusCode,
+        },
+      );
+    }
+    final responsePayload = response.payload;
+    if (responsePayload == null || responsePayload.isEmpty) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_EMPTY_PAYLOAD',
+        message: 'Engine $operation command returned an empty payload.',
+        details: <String, Object?>{'operation': operation, 'type': type.value},
+      );
+    }
+    return responsePayload;
+  }
+
+  Future<void> _invokeSnapshotCommand(
+    EngineCommandType type, {
+    required String operation,
+    required Uint8List snapshot,
+  }) async {
+    _requireProjectReady();
+    if (snapshot.isEmpty) {
+      throw ArgumentError.value(
+        snapshot.length,
+        'snapshot',
+        'must be non-empty',
+      );
+    }
+    await _invokeEngineStatusCommand(
+      type,
+      operation: operation,
+      payload: snapshot,
     );
   }
 

@@ -1266,6 +1266,113 @@ void main() {
     );
   });
 
+  test('undo snapshot commands use opaque engine payloads', () async {
+    final commandPayloads = <EngineCommandType, List<Uint8List>>{};
+    final snapshot = Uint8List.fromList(<int>[1, 2, 3, 4]);
+    final frameSnapshotPair = Uint8List.fromList(<int>[9, 8, 7, 6]);
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'engineCommand':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          final type = _engineCommandTypeFromValue(args['type'] as int);
+          commandPayloads
+              .putIfAbsent(type, () => <Uint8List>[])
+              .add(args['payload'] as Uint8List);
+          final responsePayload = switch (type) {
+            EngineCommandType.deleteLayerForUndo ||
+            EngineCommandType.deleteCompositionForUndo => snapshot,
+            EngineCommandType.createBlankFrameForUndo ||
+            EngineCommandType.duplicateDrawingForUndo => frameSnapshotPair,
+            _ => Uint8List(0),
+          };
+          return <String, Object>{
+            'statusCode': 0,
+            'payload': responsePayload,
+            'payloadSize': responsePayload.length,
+          };
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        default:
+          return <String, Object>{'statusCode': 0};
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+
+    expect(
+      await service.deleteLayerForUndo(compositionId: 2, layerId: 4),
+      snapshot,
+    );
+    expect(await service.deleteCompositionForUndo(2), snapshot);
+    expect(
+      await service.createBlankFrameForUndo(
+        compositionId: 2,
+        layerId: 4,
+        frameIndex: 12,
+      ),
+      frameSnapshotPair,
+    );
+    expect(
+      await service.duplicateDrawingForUndo(
+        compositionId: 2,
+        layerId: 4,
+        frameIndex: 12,
+      ),
+      frameSnapshotPair,
+    );
+    await service.restoreLayerFromUndoSnapshot(snapshot);
+    await service.restoreCompositionFromUndoSnapshot(snapshot);
+    await service.undoFrameCreation(frameSnapshotPair);
+    await service.redoFrameCreation(frameSnapshotPair);
+
+    expect(
+      _readLayerIdCommand(
+        commandPayloads[EngineCommandType.deleteLayerForUndo]!.single,
+      ),
+      (2, 4),
+    );
+    expect(
+      _readCompositionIdCommand(
+        commandPayloads[EngineCommandType.deleteCompositionForUndo]!.single,
+      ),
+      2,
+    );
+    expect(
+      _readFrameCommand(
+        commandPayloads[EngineCommandType.createBlankFrameForUndo]!.single,
+      ),
+      (2, 4, 12),
+    );
+    expect(
+      _readFrameCommand(
+        commandPayloads[EngineCommandType.duplicateDrawingForUndo]!.single,
+      ),
+      (2, 4, 12),
+    );
+    expect(commandPayloads[EngineCommandType.restoreUndoSnapshot], <Uint8List>[
+      snapshot,
+      snapshot,
+    ]);
+    expect(
+      commandPayloads[EngineCommandType.undoFrameCreation]!.single,
+      frameSnapshotPair,
+    );
+    expect(
+      commandPayloads[EngineCommandType.redoFrameCreation]!.single,
+      frameSnapshotPair,
+    );
+  });
+
   test('setActiveFrame rejects nonzero engine status', () async {
     setLifecycleHandler((call) async {
       switch (call.method) {
@@ -1880,6 +1987,14 @@ _readLayerFrameRangeCommand(Uint8List payload) {
   final reader = BinaryReader(payload);
   _expectPayloadVersion(reader);
   final result = (reader.readU32(), reader.readU32());
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+int _readCompositionIdCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = reader.readU32();
   expect(reader.isAtEnd, isTrue);
   return result;
 }

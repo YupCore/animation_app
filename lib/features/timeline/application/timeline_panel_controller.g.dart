@@ -42,7 +42,7 @@ final class TimelinePanelControllerProvider
 }
 
 String _$timelinePanelControllerHash() =>
-    r'87be399d4e23889200049941c0bbd402ba2260d6';
+    r'fdbcab774964a3d12aaa77f60acc78abfdc63e18';
 
 abstract class _$TimelinePanelController extends $Notifier<TimelinePanelState> {
   TimelinePanelState build();

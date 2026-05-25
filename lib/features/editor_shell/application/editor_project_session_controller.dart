@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
@@ -88,6 +90,42 @@ class EditorProjectSessionController {
       compositionId = nextSnapshot.activeCompositionId;
     }
     await applyProjectSnapshot(nextSnapshot);
+    Uint8List? redoSnapshot;
+    _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Create Composition',
+            undo: (ref) async {
+              redoSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .deleteCompositionForUndo(compositionId);
+              final snapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .getProjectSnapshot();
+              await ref
+                  .read(editorProjectSessionControllerProvider)
+                  .applyProjectSnapshot(snapshot);
+            },
+            redo: (ref) async {
+              final snapshot = redoSnapshot;
+              if (snapshot == null) {
+                throw StateError(
+                  'Create composition redo snapshot is missing.',
+                );
+              }
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .restoreCompositionFromUndoSnapshot(snapshot);
+              final nextSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .getProjectSnapshot();
+              await ref
+                  .read(editorProjectSessionControllerProvider)
+                  .applyProjectSnapshot(nextSnapshot);
+            },
+          ),
+        );
     return compositionId;
   }
 
@@ -241,8 +279,39 @@ class EditorProjectSessionController {
         snapshot!.defaultCompositionId == compositionId) {
       return;
     }
-    await _engine.deleteComposition(compositionId);
+    Uint8List undoSnapshot = await _engine.deleteCompositionForUndo(
+      compositionId,
+    );
     await applyProjectSnapshot(await _currentSnapshot('deleteComposition'));
+    _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Delete Composition',
+            undo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .restoreCompositionFromUndoSnapshot(undoSnapshot);
+              final nextSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .getProjectSnapshot();
+              await ref
+                  .read(editorProjectSessionControllerProvider)
+                  .applyProjectSnapshot(nextSnapshot);
+            },
+            redo: (ref) async {
+              undoSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .deleteCompositionForUndo(compositionId);
+              final nextSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .getProjectSnapshot();
+              await ref
+                  .read(editorProjectSessionControllerProvider)
+                  .applyProjectSnapshot(nextSnapshot);
+            },
+          ),
+        );
   }
 
   Future<void> applyProjectSnapshot(

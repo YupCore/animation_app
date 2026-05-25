@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
@@ -203,6 +204,43 @@ class TimelinePanelController extends _$TimelinePanelController {
         errorMessage: () => null,
       );
     }
+    Uint8List? redoSnapshot;
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Create Layer',
+            undo: (ref) async {
+              redoSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .deleteLayerForUndo(
+                    compositionId: compositionId,
+                    layerId: layerId,
+                  );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshLayersAndTimelineAfter(
+                    'undo create layer',
+                    compositionId,
+                  );
+            },
+            redo: (ref) async {
+              final snapshot = redoSnapshot;
+              if (snapshot == null) {
+                throw StateError('Create layer redo snapshot is missing.');
+              }
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .restoreLayerFromUndoSnapshot(snapshot);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshLayersAndTimelineAfter(
+                    'redo create layer',
+                    compositionId,
+                  );
+            },
+          ),
+        );
   }
 
   bool canCreateCompositionLayerFromMedia(int sourceCompositionId) {
@@ -266,6 +304,43 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.layers.any((layer) => layer.id == layerId)) {
       state = state.copyWith(activeLayerId: layerId, errorMessage: () => null);
     }
+    Uint8List? redoSnapshot;
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Create Layer',
+            undo: (ref) async {
+              redoSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .deleteLayerForUndo(
+                    compositionId: compositionId,
+                    layerId: layerId,
+                  );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshLayersAndTimelineAfter(
+                    'undo create layer',
+                    compositionId,
+                  );
+            },
+            redo: (ref) async {
+              final snapshot = redoSnapshot;
+              if (snapshot == null) {
+                throw StateError('Create layer redo snapshot is missing.');
+              }
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .restoreLayerFromUndoSnapshot(snapshot);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshLayersAndTimelineAfter(
+                    'redo create layer',
+                    compositionId,
+                  );
+            },
+          ),
+        );
   }
 
   Future<void> renameLayer({
@@ -401,10 +476,11 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null) {
       return;
     }
+    late Uint8List undoSnapshot;
     try {
-      await ref
+      undoSnapshot = await ref
           .read(engineServiceProvider.notifier)
-          .deleteLayer(compositionId: compositionId, layerId: layer.id);
+          .deleteLayerForUndo(compositionId: compositionId, layerId: layer.id);
     } catch (error) {
       state = state.copyWith(
         loading: false,
@@ -413,6 +489,38 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     await _refreshLayersAndTimelineAfter('delete layer', compositionId);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Delete Layer',
+            undo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .restoreLayerFromUndoSnapshot(undoSnapshot);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshLayersAndTimelineAfter(
+                    'undo delete layer',
+                    compositionId,
+                  );
+            },
+            redo: (ref) async {
+              undoSnapshot = await ref
+                  .read(engineServiceProvider.notifier)
+                  .deleteLayerForUndo(
+                    compositionId: compositionId,
+                    layerId: layer.id,
+                  );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshLayersAndTimelineAfter(
+                    'redo delete layer',
+                    compositionId,
+                  );
+            },
+          ),
+        );
   }
 
   Future<void> deleteActiveLayer() async {
@@ -944,22 +1052,26 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> createBlankFrameAtActiveFrame() {
-    return _runActiveRasterFrameCommand(
-      (engine, compositionId, layerId, frameIndex) => engine.createBlankFrame(
-        compositionId: compositionId,
-        layerId: layerId,
-        frameIndex: frameIndex,
-      ),
+    return _runUndoableActiveRasterFrameCommand(
+      label: 'Create Blank Frame',
+      command: (engine, compositionId, layerId, frameIndex) =>
+          engine.createBlankFrameForUndo(
+            compositionId: compositionId,
+            layerId: layerId,
+            frameIndex: frameIndex,
+          ),
     );
   }
 
   Future<void> duplicateDrawingAtActiveFrame() {
-    return _runActiveRasterFrameCommand(
-      (engine, compositionId, layerId, frameIndex) => engine.duplicateDrawing(
-        compositionId: compositionId,
-        layerId: layerId,
-        frameIndex: frameIndex,
-      ),
+    return _runUndoableActiveRasterFrameCommand(
+      label: 'Duplicate Drawing',
+      command: (engine, compositionId, layerId, frameIndex) =>
+          engine.duplicateDrawingForUndo(
+            compositionId: compositionId,
+            layerId: layerId,
+            frameIndex: frameIndex,
+          ),
     );
   }
 
@@ -1919,6 +2031,81 @@ class TimelinePanelController extends _$TimelinePanelController {
             'Timeline refresh failed after frame command: $error',
       );
     }
+  }
+
+  Future<void> _runUndoableActiveRasterFrameCommand({
+    required String label,
+    required Future<Uint8List> Function(
+      EngineService engine,
+      int compositionId,
+      int layerId,
+      int frameIndex,
+    )
+    command,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    final layerId = state.activeLayerId;
+    final frameIndex = state.activeFrame;
+    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
+      return;
+    }
+    final activeLayer = state.layers.where((layer) => layer.id == layerId);
+    if (activeLayer.isEmpty ||
+        activeLayer.first.kind != EngineLayerKind.raster ||
+        !activeLayer.first.containsFrame(frameIndex)) {
+      return;
+    }
+
+    late final Uint8List snapshotPair;
+    try {
+      snapshotPair = await command(
+        ref.read(engineServiceProvider.notifier),
+        compositionId,
+        layerId,
+        frameIndex,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Frame command failed: $error',
+      );
+      return;
+    }
+
+    try {
+      await _refreshTimelineOnly(compositionId);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () =>
+            'Timeline refresh failed after frame command: $error',
+      );
+      return;
+    }
+
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: label,
+            undo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .undoFrameCreation(snapshotPair);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+              ref.invalidate(projectFrameLibraryProvider);
+            },
+            redo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .redoFrameCreation(snapshotPair);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+              ref.invalidate(projectFrameLibraryProvider);
+            },
+          ),
+        );
   }
 
   Future<void> _setActiveRasterExposureOptions({

@@ -150,6 +150,16 @@ public:
         std::uint32_t layer_id,
         FrameRange frame_range);
     bool deleteLayer(std::uint32_t composition_id, std::uint32_t layer_id);
+    bool deleteLayerForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::vector<std::uint8_t>* out_snapshot);
+    bool deleteCompositionForUndo(
+        std::uint32_t composition_id,
+        std::vector<std::uint8_t>* out_snapshot);
+    bool restoreUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
+    bool restoreUndoSnapshotPairBefore(const std::vector<std::uint8_t>& snapshot_pair);
+    bool restoreUndoSnapshotPairAfter(const std::vector<std::uint8_t>& snapshot_pair);
     bool moveLayer(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -159,10 +169,20 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameTime frame);
+    bool createBlankFrameForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_snapshot_pair);
     bool duplicateDrawing(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameTime frame);
+    bool duplicateDrawingForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_snapshot_pair);
     bool createFrameReference(
         std::uint32_t composition_id,
         std::uint32_t layer_id,

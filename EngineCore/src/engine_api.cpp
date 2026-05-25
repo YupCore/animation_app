@@ -93,6 +93,18 @@ struct LayerIdCommandPayloadV1 {
     }
 };
 
+struct CompositionIdCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.composition_id);
+    }
+};
+
 struct LayerNameCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -1188,6 +1200,87 @@ EngineStatus ApplyDeleteLayerCommand(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus ApplyDeleteLayerForUndoCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerIdCommandPayloadV1& payload,
+    const char* context,
+    std::vector<std::uint8_t>* out_snapshot) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u || !out_snapshot) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->deleteLayerForUndo(
+            payload.composition_id,
+            payload.layer_id,
+            out_snapshot)) {
+        SetLastError(std::string(context) + ": renderer failed to delete layer for undo");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyDeleteCompositionForUndoCommand(
+    AnimationAPP::Renderer* renderer,
+    const CompositionIdCommandPayloadV1& payload,
+    const char* context,
+    std::vector<std::uint8_t>* out_snapshot) {
+    if (payload.composition_id == 0u || !out_snapshot) {
+        SetLastError(std::string(context) + ": invalid composition id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!renderer->deleteCompositionForUndo(payload.composition_id, out_snapshot)) {
+        SetLastError(std::string(context) + ": renderer failed to delete composition for undo");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyFrameCommandForUndo(
+    AnimationAPP::Renderer* renderer,
+    const FrameCommandPayloadV1& payload,
+    const EngineCommandType type,
+    const char* context,
+    std::vector<std::uint8_t>* out_snapshot_pair) {
+    const EngineStatus validation = ValidateFrameCommandPayload(payload, context);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!out_snapshot_pair) {
+        SetLastError(std::string(context) + ": null snapshot output");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const AnimationAPP::FrameTime frame{payload.frame_index};
+    bool ok = false;
+    switch (type) {
+        case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
+            ok = renderer->createBlankFrameForUndo(
+                payload.composition_id,
+                payload.layer_id,
+                frame,
+                out_snapshot_pair);
+            break;
+        case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO:
+            ok = renderer->duplicateDrawingForUndo(
+                payload.composition_id,
+                payload.layer_id,
+                frame,
+                out_snapshot_pair);
+            break;
+        default:
+            SetLastError(std::string(context) + ": unsupported undo frame command");
+            return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!ok) {
+        SetLastError(std::string(context) + ": renderer failed to apply undo frame command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus ApplyMoveLayerCommand(
     AnimationAPP::Renderer* renderer,
     const LayerMoveCommandPayloadV1& payload,
@@ -1226,6 +1319,13 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             : g_command_response_scratch.data();
         response.payload_size = g_command_response_scratch.size();
         return true;
+    };
+    auto set_raw_payload = [&](std::vector<std::uint8_t>&& value) {
+        g_command_response_scratch = std::move(value);
+        response.payload = g_command_response_scratch.empty()
+            ? nullptr
+            : g_command_response_scratch.data();
+        response.payload_size = g_command_response_scratch.size();
     };
 
     switch (type) {
@@ -1528,6 +1628,112 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 DecodeCommandPayload(payload, payload_size, layer_payload, context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyDeleteLayerCommand(renderer, layer_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_DELETE_LAYER_FOR_UNDO: {
+            LayerIdCommandPayloadV1 layer_payload;
+            const char* context = "engine_post_command: delete layer for undo";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, layer_payload, context);
+            std::vector<std::uint8_t> snapshot;
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyDeleteLayerForUndoCommand(
+                    renderer,
+                    layer_payload,
+                    context,
+                    &snapshot);
+            }
+            if (status == ENGINE_STATUS_OK) {
+                set_raw_payload(std::move(snapshot));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_DELETE_COMPOSITION_FOR_UNDO: {
+            CompositionIdCommandPayloadV1 composition_payload;
+            const char* context = "engine_post_command: delete composition for undo";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                composition_payload,
+                context);
+            std::vector<std::uint8_t> snapshot;
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyDeleteCompositionForUndoCommand(
+                    renderer,
+                    composition_payload,
+                    context,
+                    &snapshot);
+            }
+            if (status == ENGINE_STATUS_OK) {
+                set_raw_payload(std::move(snapshot));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_RESTORE_UNDO_SNAPSHOT: {
+            const char* context = "engine_post_command: restore undo snapshot";
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!payload || payload_size == 0u) {
+                SetLastError(std::string(context) + ": payload is empty");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else {
+                std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
+                if (!renderer->restoreUndoSnapshot(snapshot)) {
+                    SetLastError(std::string(context) + ": renderer failed to restore snapshot");
+                    status = ENGINE_STATUS_ENGINE_FAILURE;
+                } else {
+                    ClearLastError();
+                }
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
+        case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO: {
+            FrameCommandPayloadV1 frame_payload;
+            const char* context = "engine_post_command: undoable frame command";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, frame_payload, context);
+            std::vector<std::uint8_t> snapshot_pair;
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyFrameCommandForUndo(
+                    renderer,
+                    frame_payload,
+                    type,
+                    context,
+                    &snapshot_pair);
+            }
+            if (status == ENGINE_STATUS_OK) {
+                set_raw_payload(std::move(snapshot_pair));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_UNDO_FRAME_CREATION:
+        case ENGINE_COMMAND_REDO_FRAME_CREATION: {
+            const char* context = type == ENGINE_COMMAND_UNDO_FRAME_CREATION
+                ? "engine_post_command: undo frame creation"
+                : "engine_post_command: redo frame creation";
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!payload || payload_size == 0u) {
+                SetLastError(std::string(context) + ": payload is empty");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else {
+                const std::vector<std::uint8_t> snapshot_pair(
+                    payload,
+                    payload + payload_size);
+                const bool restored = type == ENGINE_COMMAND_UNDO_FRAME_CREATION
+                    ? renderer->restoreUndoSnapshotPairBefore(snapshot_pair)
+                    : renderer->restoreUndoSnapshotPairAfter(snapshot_pair);
+                if (!restored) {
+                    SetLastError(std::string(context) + ": renderer failed to restore frame snapshot");
+                    status = ENGINE_STATUS_ENGINE_FAILURE;
+                } else {
+                    ClearLastError();
+                }
             }
             response.statusCode = static_cast<int>(status);
             return response;
