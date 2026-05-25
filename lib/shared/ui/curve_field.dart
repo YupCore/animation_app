@@ -4,6 +4,7 @@ import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const double _curveHeight = 96;
@@ -16,6 +17,8 @@ const double _boundsTopGutter = 14;
 const double _boundsBottomGutter = 16;
 const double _boundsLabelPadding = 6;
 const double _boundsLabelFontSize = 10;
+const double _badgeLabelFontSize = 9;
+const double _coordinateInputWidth = 54;
 
 class CurveFieldBounds {
   const CurveFieldBounds({
@@ -79,6 +82,12 @@ class CurveField extends StatefulWidget {
 class _CurveFieldState extends State<CurveField> {
   List<CurvePoint>? _draft;
   int? _activeIndex;
+  Set<int> _selectedIndices = const {};
+  Offset? _dragStartLocal;
+  List<CurvePoint>? _dragStartPoints;
+  Set<int> _dragIndices = const {};
+  Offset? _boxStart;
+  Offset? _boxCurrent;
 
   List<CurvePoint> get _points =>
       _draft ??
@@ -100,6 +109,7 @@ class _CurveFieldState extends State<CurveField> {
         )) {
       _draft = null;
     }
+    _sanitizeSelection();
   }
 
   @override
@@ -155,9 +165,13 @@ class _CurveFieldState extends State<CurveField> {
             AppTooltip(
               message: 'Remove selected point',
               child: IconButton.ghost(
-                onPressed: _activeIndex == null || _points.length <= 2
+                onPressed:
+                    _points.length <= 2 ||
+                        !_selectedIndices.any(
+                          (index) => index > 0 && index < _points.length - 1,
+                        )
                     ? null
-                    : () => _commit(_removeCurvePoint(_points, _activeIndex!)),
+                    : () => _removeSelectedPoints(_selectedIndices),
                 icon: const Icon(Icons.remove),
               ),
             ),
@@ -178,24 +192,32 @@ class _CurveFieldState extends State<CurveField> {
               return GestureDetector(
                 key: widget.fieldKey ?? Key('curve-${widget.fieldId}'),
                 behavior: HitTestBehavior.opaque,
-                onTapDown: (details) => _selectOrAddPoint(
+                onTapUp: (details) => _selectOrAddPoint(
+                  details.localPosition,
+                  constraints.biggest,
+                ),
+                onDoubleTapDown: (details) => _removePointAtPosition(
                   details.localPosition,
                   constraints.biggest,
                 ),
                 onPanStart: (details) {
-                  _activeIndex = _nearestPointIndex(
+                  _startDragOrBoxSelection(
                     details.localPosition,
                     constraints.biggest,
                   );
                 },
-                onPanUpdate: (details) =>
-                    _dragPoint(details.localPosition, constraints.biggest),
-                onPanEnd: (_) => _commit(_points),
-                onPanCancel: () => _commit(_points),
+                onPanUpdate: (details) => _updateDragOrBoxSelection(
+                  details.localPosition,
+                  constraints.biggest,
+                ),
+                onPanEnd: (_) => _finishDragOrBoxSelection(),
+                onPanCancel: _finishDragOrBoxSelection,
                 child: CustomPaint(
                   painter: _CurvePainter(
                     points: _points,
                     activeIndex: _activeIndex,
+                    selectedIndices: _selectedIndices,
+                    selectionBox: _selectionBox,
                     bounds: widget.bounds,
                     colors: colors,
                   ),
@@ -208,6 +230,15 @@ class _CurveFieldState extends State<CurveField> {
         _buildPointModeRow(colors),
       ],
     );
+  }
+
+  Rect? get _selectionBox {
+    final start = _boxStart;
+    final current = _boxCurrent;
+    if (start == null || current == null) {
+      return null;
+    }
+    return Rect.fromPoints(start, current);
   }
 
   Widget _buildPointModeRow(ColorScheme colors) {
@@ -237,20 +268,36 @@ class _CurveFieldState extends State<CurveField> {
         child: Row(
           children: [
             SizedBox(
-              width: 36,
+              width: 42,
               child: Text(
-                'P${index + 1}',
+                _selectedIndices.length > 1
+                    ? '${_selectedIndices.length} pts'
+                    : 'P${index + 1}',
                 style: textStyle.copyWith(color: colors.foreground),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                'X ${point.x.toStringAsFixed(2)}  Y ${point.y.toStringAsFixed(2)}',
                 overflow: TextOverflow.ellipsis,
                 softWrap: false,
-                style: textStyle,
               ),
             ),
+            _CurveCoordinateField(
+              label: 'X',
+              value: point.x,
+              enabled: !_isLockedEndpoint(index),
+              onChanged: (next) =>
+                  _changePointCoordinate(index, x: next, commit: false),
+              onCommitted: (next) =>
+                  _changePointCoordinate(index, x: next, commit: true),
+            ),
+            const SizedBox(width: 4),
+            _CurveCoordinateField(
+              label: 'Y',
+              value: point.y,
+              enabled: true,
+              onChanged: (next) =>
+                  _changePointCoordinate(index, y: next, commit: false),
+              onCommitted: (next) =>
+                  _changePointCoordinate(index, y: next, commit: true),
+            ),
+            const Spacer(),
             Text(hasOutgoingSegment ? 'Segment' : 'End', style: textStyle),
             const SizedBox(width: 6),
             SizedBox(
@@ -310,13 +357,17 @@ class _CurveFieldState extends State<CurveField> {
     );
     final next = _withCurvePoint(_points, _points.length, point);
     _activeIndex = next.indexWhere((it) => it.x == point.x && it.y == point.y);
+    _selectedIndices = {_activeIndex ?? 0};
     _commit(next);
   }
 
   void _selectOrAddPoint(Offset local, Size size) {
+    if (_boxStart != null || _dragStartLocal != null) {
+      return;
+    }
     final nearest = _nearestPointIndex(local, size);
     if (nearest != null) {
-      setState(() => _activeIndex = nearest);
+      setState(() => _selectPoint(nearest, toggle: _selectionModifierPressed));
       return;
     }
     final point = _pointFromOffset(
@@ -328,28 +379,166 @@ class _CurveFieldState extends State<CurveField> {
     setState(() {
       _draft = next;
       _activeIndex = _indexOfClosest(next, point);
+      _selectedIndices = {_activeIndex!};
     });
     widget.onChanged(next);
     _commit(next);
   }
 
-  void _dragPoint(Offset local, Size size) {
-    final index = _activeIndex;
-    if (index == null) {
+  void _removePointAtPosition(Offset local, Size size) {
+    final index = _nearestPointIndex(local, size);
+    if (index == null || _isLockedEndpoint(index)) {
       return;
     }
-    final point = _pointFromOffset(
-      local,
-      size,
-      interpolation: _points[index].interpolation,
+    _removeSelectedPoints({index});
+  }
+
+  void _removeSelectedPoints(Set<int> indices) {
+    setState(() {
+      _selectedIndices = const {};
+      _activeIndex = null;
+    });
+    _commit(_removeCurvePoints(_points, indices));
+  }
+
+  void _startDragOrBoxSelection(Offset local, Size size) {
+    final index = _nearestPointIndex(local, size);
+    setState(() {
+      if (index == null) {
+        _boxStart = local;
+        _boxCurrent = local;
+        _dragStartLocal = null;
+        _dragStartPoints = null;
+        _dragIndices = const {};
+        return;
+      }
+
+      if (!_selectedIndices.contains(index)) {
+        _selectPoint(index, toggle: _selectionModifierPressed);
+      } else {
+        _activeIndex = index;
+      }
+      _dragStartLocal = local;
+      _dragStartPoints = _points.toList(growable: false);
+      _dragIndices = _selectedIndices.isEmpty ? {index} : _selectedIndices;
+      _boxStart = null;
+      _boxCurrent = null;
+    });
+  }
+
+  void _updateDragOrBoxSelection(Offset local, Size size) {
+    if (_boxStart != null) {
+      _updateSelectionBox(local, size);
+      return;
+    }
+
+    final start = _dragStartLocal;
+    final startPoints = _dragStartPoints;
+    if (start == null || startPoints == null || _dragIndices.isEmpty) {
+      return;
+    }
+    final plot = _curvePlotRect(size);
+    var deltaX = (local.dx - start.dx) / plot.width;
+    var deltaY = -(local.dy - start.dy) / plot.height;
+    if (_axisConstraintPressed) {
+      if (deltaX.abs() >= deltaY.abs()) {
+        deltaY = 0.0;
+      } else {
+        deltaX = 0.0;
+      }
+    }
+    final next = startPoints.toList();
+    for (final index in _dragIndices) {
+      if (index < 0 || index >= next.length) {
+        continue;
+      }
+      final point = startPoints[index];
+      next[index] = point.copyWith(
+        x: _isLockedEndpoint(index)
+            ? point.x
+            : (point.x + deltaX).clamp(0.0, 1.0).toDouble(),
+        y: (point.y + deltaY).clamp(0.0, 1.0).toDouble(),
+      );
+    }
+    final normalized = _normalizeCurvePoints(
+      next,
+      fallbackInterpolation: widget.interpolation,
     );
-    final next = _withCurvePoint(_points, index, point);
+    setState(() {
+      _draft = normalized;
+      _selectedIndices = _remapSelectedIndices(normalized, next, _dragIndices);
+      _activeIndex = _selectedIndices.contains(_activeIndex)
+          ? _activeIndex
+          : _selectedIndices.isEmpty
+          ? null
+          : _selectedIndices.first;
+    });
+    widget.onChanged(normalized);
+  }
+
+  void _finishDragOrBoxSelection() {
+    final hadDrag = _dragStartLocal != null;
+    setState(() {
+      _dragStartLocal = null;
+      _dragStartPoints = null;
+      _dragIndices = const {};
+      _boxStart = null;
+      _boxCurrent = null;
+    });
+    if (hadDrag) {
+      _commit(_points);
+    }
+  }
+
+  void _updateSelectionBox(Offset local, Size size) {
+    final start = _boxStart;
+    if (start == null) {
+      return;
+    }
+    final plot = _curvePlotRect(size);
+    final box = Rect.fromPoints(start, local);
+    final selected = <int>{};
+    final points = _points;
+    for (var i = 0; i < points.length; i++) {
+      if (box.inflate(_pointRadius).contains(_pointOffset(points[i], plot))) {
+        selected.add(i);
+      }
+    }
+    setState(() {
+      _boxCurrent = local;
+      _selectedIndices = selected;
+      _activeIndex = selected.isEmpty ? null : selected.last;
+    });
+  }
+
+  void _changePointCoordinate(
+    int index, {
+    double? x,
+    double? y,
+    required bool commit,
+  }) {
+    final points = _points.toList();
+    if (index < 0 || index >= points.length) {
+      return;
+    }
+    final original = points[index];
+    final point = original.copyWith(
+      x: _isLockedEndpoint(index)
+          ? original.x
+          : (x ?? original.x).clamp(0.0, 1.0).toDouble(),
+      y: (y ?? original.y).clamp(0.0, 1.0).toDouble(),
+    );
+    final next = _withCurvePoint(points, index, point);
     final nextActive = _indexOfClosest(next, point);
     setState(() {
       _draft = next;
       _activeIndex = nextActive;
+      _selectedIndices = {nextActive};
     });
     widget.onChanged(next);
+    if (commit) {
+      _commit(next);
+    }
   }
 
   void _commit(List<CurvePoint> points) {
@@ -357,7 +546,17 @@ class _CurveFieldState extends State<CurveField> {
       points,
       fallbackInterpolation: widget.interpolation,
     );
-    setState(() => _draft = next);
+    setState(() {
+      _draft = next;
+      _selectedIndices = {
+        for (final index in _selectedIndices)
+          if (index >= 0 && index < next.length) index,
+      };
+      if (_activeIndex != null &&
+          (_activeIndex! < 0 || _activeIndex! >= next.length)) {
+        _activeIndex = _selectedIndices.isEmpty ? null : _selectedIndices.first;
+      }
+    });
     widget.onChangeCommitted(points.isEmpty ? const <CurvePoint>[] : next);
   }
 
@@ -442,6 +641,70 @@ class _CurveFieldState extends State<CurveField> {
     }
     return true;
   }
+
+  bool get _selectionModifierPressed {
+    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    return keys.contains(LogicalKeyboardKey.controlLeft) ||
+        keys.contains(LogicalKeyboardKey.controlRight) ||
+        keys.contains(LogicalKeyboardKey.metaLeft) ||
+        keys.contains(LogicalKeyboardKey.metaRight);
+  }
+
+  bool get _axisConstraintPressed {
+    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    return keys.contains(LogicalKeyboardKey.shiftLeft) ||
+        keys.contains(LogicalKeyboardKey.shiftRight);
+  }
+
+  bool _isLockedEndpoint(int index) {
+    final length = _points.length;
+    return index == 0 || index == length - 1;
+  }
+
+  void _selectPoint(int index, {required bool toggle}) {
+    _activeIndex = index;
+    if (toggle) {
+      final next = {..._selectedIndices};
+      if (!next.add(index)) {
+        next.remove(index);
+      }
+      _selectedIndices = next;
+      if (_selectedIndices.isEmpty) {
+        _activeIndex = null;
+      }
+      return;
+    }
+    _selectedIndices = {index};
+  }
+
+  Set<int> _remapSelectedIndices(
+    List<CurvePoint> normalized,
+    List<CurvePoint> movedPoints,
+    Set<int> selected,
+  ) {
+    final result = <int>{};
+    for (final originalIndex in selected) {
+      if (originalIndex < 0 || originalIndex >= movedPoints.length) {
+        continue;
+      }
+      result.add(_indexOfClosest(normalized, movedPoints[originalIndex]));
+    }
+    return result;
+  }
+
+  void _sanitizeSelection() {
+    final length = _points.length;
+    if (_activeIndex != null &&
+        (_activeIndex! < 0 || _activeIndex! >= length)) {
+      _activeIndex = null;
+    }
+    if (_selectedIndices.any((index) => index < 0 || index >= length)) {
+      _selectedIndices = {
+        for (final index in _selectedIndices)
+          if (index >= 0 && index < length) index,
+      };
+    }
+  }
 }
 
 Rect _curvePlotRect(Size size) {
@@ -505,12 +768,20 @@ List<CurvePoint> _withCurvePoint(
   );
 }
 
-List<CurvePoint> _removeCurvePoint(List<CurvePoint> points, int index) {
+List<CurvePoint> _removeCurvePoints(List<CurvePoint> points, Set<int> indices) {
   final next = _normalizeCurvePoints(points).toList();
-  if (next.length <= 2 || index < 0 || index >= next.length) {
+  if (next.length <= 2 || indices.isEmpty) {
     return next;
   }
-  next.removeAt(index);
+  final removable =
+      indices.where((index) => index > 0 && index < next.length - 1).toList()
+        ..sort((a, b) => b.compareTo(a));
+  for (final index in removable) {
+    if (next.length <= 2) {
+      break;
+    }
+    next.removeAt(index);
+  }
   return _normalizeCurvePoints(next);
 }
 
@@ -518,12 +789,16 @@ class _CurvePainter extends CustomPainter {
   const _CurvePainter({
     required this.points,
     required this.activeIndex,
+    required this.selectedIndices,
+    required this.selectionBox,
     required this.bounds,
     required this.colors,
   });
 
   final List<CurvePoint> points;
   final int? activeIndex;
+  final Set<int> selectedIndices;
+  final Rect? selectionBox;
   final CurveFieldBounds bounds;
   final ColorScheme colors;
 
@@ -560,6 +835,17 @@ class _CurvePainter extends CustomPainter {
       ..color = colors.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = _pointStrokeWidth;
+    final selectedPointStroke = Paint()
+      ..color = colors.foreground
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _pointStrokeWidth;
+    final selectionFill = Paint()
+      ..color = colors.primary.scaleAlpha(0.10)
+      ..style = PaintingStyle.fill;
+    final selectionStroke = Paint()
+      ..color = colors.primary.scaleAlpha(0.70)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, const Radius.circular(AppDims.radiusSm)),
@@ -576,16 +862,28 @@ class _CurvePainter extends CustomPainter {
     final curvePath = _curvePath(points, plot);
     canvas.drawPath(_curveShadePath(curvePath, offsets, plot), shade);
     canvas.drawPath(curvePath, curve);
+    _paintSegmentBadges(canvas, plot);
+
+    final box = selectionBox;
+    if (box != null && box.width.abs() > 2 && box.height.abs() > 2) {
+      canvas.drawRect(box, selectionFill);
+      canvas.drawRect(box, selectionStroke);
+    }
 
     for (var i = 0; i < offsets.length; i++) {
       final isActive = i == activeIndex;
+      final isSelected = selectedIndices.contains(i);
       final radius = isActive ? _activePointRadius : _pointRadius;
       canvas.drawCircle(
         offsets[i],
         radius,
-        isActive ? activePointFill : pointFill,
+        isActive || isSelected ? activePointFill : pointFill,
       );
-      canvas.drawCircle(offsets[i], radius, pointStroke);
+      canvas.drawCircle(
+        offsets[i],
+        radius,
+        isSelected && !isActive ? selectedPointStroke : pointStroke,
+      );
     }
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -601,8 +899,54 @@ class _CurvePainter extends CustomPainter {
   bool shouldRepaint(covariant _CurvePainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.activeIndex != activeIndex ||
+        oldDelegate.selectedIndices != selectedIndices ||
+        oldDelegate.selectionBox != selectionBox ||
         oldDelegate.bounds != bounds ||
         oldDelegate.colors != colors;
+  }
+
+  void _paintSegmentBadges(Canvas canvas, Rect plot) {
+    if (points.length < 2) {
+      return;
+    }
+    final badgeFill = Paint()
+      ..color = colors.editorControlSurfaceRaised.scaleAlpha(0.90)
+      ..style = PaintingStyle.fill;
+    final badgeStroke = Paint()
+      ..color = colors.editorControlBorderStrong.scaleAlpha(0.75)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final style = TextStyle(
+      color: colors.mutedForeground.scaleAlpha(0.92),
+      fontSize: _badgeLabelFontSize,
+      height: 1,
+      fontWeight: FontWeight.w800,
+    );
+    for (var i = 0; i < points.length - 1; i++) {
+      final start = _pointOffset(points[i], plot);
+      final end = _pointOffset(points[i + 1], plot);
+      final label = _interpolationBadge(points[i].interpolation);
+      final painter = _labelPainter(label, style)..layout();
+      final center = Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
+      final rect = Rect.fromCenter(
+        center: center,
+        width: painter.width + 8,
+        height: painter.height + 5,
+      );
+      final rrect = RRect.fromRectAndRadius(
+        rect,
+        const Radius.circular(AppDims.radiusSm),
+      );
+      canvas.drawRRect(rrect, badgeFill);
+      canvas.drawRRect(rrect, badgeStroke);
+      painter.paint(
+        canvas,
+        Offset(
+          rect.left + (rect.width - painter.width) / 2,
+          rect.top + (rect.height - painter.height) / 2,
+        ),
+      );
+    }
   }
 
   void _paintBounds(Canvas canvas, Size size, Rect plot) {
@@ -648,6 +992,151 @@ class _CurvePainter extends CustomPainter {
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
     );
+  }
+}
+
+class _CurveCoordinateField extends StatefulWidget {
+  const _CurveCoordinateField({
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+    required this.onCommitted,
+  });
+
+  final String label;
+  final double value;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onCommitted;
+
+  @override
+  State<_CurveCoordinateField> createState() => _CurveCoordinateFieldState();
+}
+
+class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
+  late final TextEditingController _controller;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: _format(widget.value));
+  }
+
+  @override
+  void didUpdateWidget(covariant _CurveCoordinateField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focused && oldWidget.value != widget.value) {
+      _syncText(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final style = TextStyle(
+      color: widget.enabled ? colors.foreground : colors.mutedForeground,
+      fontSize: 11,
+      height: 1.1,
+      fontWeight: FontWeight.w700,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.label,
+          style: TextStyle(
+            color: colors.mutedForeground,
+            fontSize: 10,
+            height: 1,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 3),
+        SizedBox(
+          width: _coordinateInputWidth,
+          height: 26,
+          child: Focus(
+            onFocusChange: (focused) {
+              _focused = focused;
+              if (!focused) {
+                _commit();
+              }
+            },
+            child: TextField(
+              controller: _controller,
+              enabled: widget.enabled,
+              textAlign: TextAlign.right,
+              style: style,
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              onChanged: (raw) {
+                final parsed = _parse(raw);
+                if (parsed != null) {
+                  widget.onChanged(parsed);
+                }
+              },
+              onSubmitted: (_) => _commit(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _commit() {
+    final parsed = _parse(_controller.text) ?? widget.value;
+    final next = parsed.clamp(0.0, 1.0).toDouble();
+    _syncText(next);
+    widget.onCommitted(next);
+  }
+
+  double? _parse(String raw) {
+    if (raw.trim().isEmpty || raw == '.') {
+      return null;
+    }
+    return double.tryParse(raw)?.clamp(0.0, 1.0).toDouble();
+  }
+
+  void _syncText(double value) {
+    final text = _format(value);
+    if (_controller.text != text) {
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
+  String _format(double value) => value.toStringAsFixed(3);
+}
+
+String _interpolationBadge(CurveInterpolation interpolation) {
+  switch (interpolation) {
+    case CurveInterpolation.off:
+      return 'OFF';
+    case CurveInterpolation.linear:
+      return 'LIN';
+    case CurveInterpolation.smooth:
+      return 'SM';
+    case CurveInterpolation.easeIn:
+      return 'IN';
+    case CurveInterpolation.easeOut:
+      return 'OUT';
+    case CurveInterpolation.easeInOut:
+      return 'IO';
   }
 }
 
