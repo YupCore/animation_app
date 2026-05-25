@@ -16,14 +16,18 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'timeline_panel_controller.g.dart';
 
+Duration Function()? timelinePlaybackElapsedOverrideForTesting;
+
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
   Timer? _playbackTimer;
+  Stopwatch? _playbackStopwatch;
   PreviewPlaybackClock? _playbackClock;
   PreviewRefreshPolicy _previewRefreshPolicy = PreviewRefreshPolicy.default60Hz;
   EnginePresentationRequest? _pendingPresentationRequest;
   bool _playbackTickInFlight = false;
   bool _presentationStatusPollInFlight = false;
+  bool _resumePlaybackAfterPendingStatus = false;
   int _activeFrameCommitGeneration = 0;
 
   @override
@@ -820,7 +824,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               )
             : state.copyWith(activeFrameCommitInFlight: false);
         if (state.activeCompositionId == compositionId) {
-          _playbackClock?.resetToFrame(boundedFrame);
+          _playbackClock?.resetToFrame(boundedFrame, elapsed: _playbackElapsed);
         }
       }
       return true;
@@ -1893,6 +1897,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     _pendingPresentationRequest = null;
     _presentationStatusPollInFlight = false;
+    _resumePlaybackAfterPendingStatus = false;
     state = state.copyWith(
       previewBackPressureReason: PreviewBackPressureReason.idle,
       previewTargetHz: _previewRefreshPolicy.roundedHz,
@@ -1905,6 +1910,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       ),
       startFrame: state.activeFrame,
     );
+    _playbackStopwatch = Stopwatch()..start();
     _playbackTimer = Timer.periodic(
       _previewRefreshPolicy.tickInterval,
       (_) => _advancePlaybackFrame(),
@@ -1915,10 +1921,13 @@ class TimelinePanelController extends _$TimelinePanelController {
   void _stopPlaybackTimer({bool updateState = true}) {
     _playbackTimer?.cancel();
     _playbackTimer = null;
+    _playbackStopwatch?.stop();
+    _playbackStopwatch = null;
     _playbackClock = null;
     _pendingPresentationRequest = null;
     _playbackTickInFlight = false;
     _presentationStatusPollInFlight = false;
+    _resumePlaybackAfterPendingStatus = false;
     if (updateState) {
       state = state.copyWith(
         activeFrameCommitInFlight: false,
@@ -1939,6 +1948,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     if (_pendingPresentationRequest != null) {
       clock.markBackPressured();
+      _resumePlaybackAfterPendingStatus = true;
       _pollPresentationStatus();
       return;
     }
@@ -1947,9 +1957,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
-    final nextFrame = clock.nextFrameForTick(
-      _previewRefreshPolicy.tickInterval,
-    );
+    final nextFrame = clock.nextFrameForElapsed(_playbackElapsed);
     if (nextFrame == null) {
       return;
     }
@@ -2011,6 +2019,11 @@ class TimelinePanelController extends _$TimelinePanelController {
         nextPolicy.tickInterval != _previewRefreshPolicy.tickInterval;
     _previewRefreshPolicy = nextPolicy;
     final pending = _pendingPresentationRequest;
+    final shouldResumeAfterPendingStatus =
+        _resumePlaybackAfterPendingStatus &&
+        pending != null &&
+        status.hasPresentedRequest(pending);
+    _resumePlaybackAfterPendingStatus = false;
     final reason = _playbackTickInFlight
         ? PreviewBackPressureReason.commitBusy
         : pending == null
@@ -2050,6 +2063,9 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
       }
     }
+    if (shouldResumeAfterPendingStatus && state.playbackActive) {
+      _advancePlaybackFrame();
+    }
   }
 
   void _setPreviewBackPressure(PreviewBackPressureReason reason) {
@@ -2058,4 +2074,9 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     state = state.copyWith(previewBackPressureReason: reason);
   }
+
+  Duration get _playbackElapsed =>
+      timelinePlaybackElapsedOverrideForTesting?.call() ??
+      _playbackStopwatch?.elapsed ??
+      Duration.zero;
 }

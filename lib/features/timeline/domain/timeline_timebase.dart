@@ -96,32 +96,35 @@ class PreviewRefreshPolicy {
 
 class PreviewPlaybackClock {
   PreviewPlaybackClock({required this.timebase, required int startFrame})
-    : _currentFrame = timebase.clampFrame(startFrame);
+    : _startFrame = timebase.clampFrame(startFrame),
+      _currentFrame = timebase.clampFrame(startFrame);
 
   final CompositionTimebase timebase;
 
+  int _startFrame;
   int _currentFrame;
-  int _accumulatedFrameUnits = 0;
+  Duration _baseElapsed = Duration.zero;
   int? _pendingFrame;
 
   int get currentFrame => _currentFrame;
-  int get accumulatedFrameUnits => _accumulatedFrameUnits;
 
-  int? nextFrameForTick(Duration elapsed) {
-    if (_pendingFrame != null || elapsed <= Duration.zero) {
+  int? nextFrameForElapsed(Duration elapsed) {
+    if (_pendingFrame != null || elapsed <= _baseElapsed) {
       return null;
     }
-    _accumulatedFrameUnits += elapsed.inMicroseconds * timebase.fpsNumerator;
-    if (_accumulatedFrameUnits < timebase.frameUnitThreshold) {
+    final playbackElapsed = elapsed - _baseElapsed;
+    final elapsedFrames =
+        (playbackElapsed.inMicroseconds * timebase.fpsNumerator) ~/
+        timebase.frameUnitThreshold;
+    if (elapsedFrames <= 0) {
       return null;
     }
 
-    final nextFrame = timebase.nextFrameAfter(_currentFrame);
+    final nextFrame = (_startFrame + elapsedFrames) % timebase.durationFrames;
+    if (nextFrame == _currentFrame) {
+      return null;
+    }
     _pendingFrame = nextFrame;
-    _accumulatedFrameUnits -= timebase.frameUnitThreshold;
-    if (_accumulatedFrameUnits >= timebase.frameUnitThreshold) {
-      _accumulatedFrameUnits = timebase.frameUnitThreshold - 1;
-    }
     return nextFrame;
   }
 
@@ -130,15 +133,12 @@ class PreviewPlaybackClock {
     _pendingFrame = null;
   }
 
-  void resetToFrame(int frame) {
+  void resetToFrame(int frame, {Duration elapsed = Duration.zero}) {
+    _startFrame = timebase.clampFrame(frame);
     _currentFrame = timebase.clampFrame(frame);
     _pendingFrame = null;
-    _accumulatedFrameUnits = 0;
+    _baseElapsed = elapsed;
   }
 
-  void markBackPressured() {
-    if (_accumulatedFrameUnits >= timebase.frameUnitThreshold) {
-      _accumulatedFrameUnits = timebase.frameUnitThreshold - 1;
-    }
-  }
+  void markBackPressured() {}
 }

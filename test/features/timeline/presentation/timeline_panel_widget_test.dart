@@ -484,6 +484,27 @@ void main() {
     expect(tester.getTopLeft(scrollThumb).dx, closeTo(scrollThumbLeft, 0.1));
   });
 
+  testWidgets('timeline frame statistics omit publish timing and idle reason', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final diagnostics = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-preview-diagnostics')),
+        matching: find.byType(Text),
+      ),
+    );
+
+    expect(diagnostics.data, 'Frame 0  Render 0.0ms  Read 0.0ms  60Hz');
+    expect(diagnostics.data, isNot(contains('Pub')));
+    expect(diagnostics.data, isNot(contains('idle')));
+  });
+
   testWidgets('timeline footer scale anchors left edge at timeline start', (
     WidgetTester tester,
   ) async {

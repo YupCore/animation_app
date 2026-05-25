@@ -94,29 +94,31 @@ class TimelineFooterPreviewDiagnostics extends ConsumerWidget {
           state.lastPresentedFrame,
           state.previewRenderTimeUs,
           state.previewReadbackTimeUs,
-          state.previewPublishTimeUs,
           state.previewBackPressureReason,
         ),
       ),
     );
     final colors = ColorScheme.of(context);
-    final reason = switch (diagnostics.$6) {
-      PreviewBackPressureReason.idle => 'idle',
+    final reason = switch (diagnostics.$5) {
+      PreviewBackPressureReason.idle => null,
       PreviewBackPressureReason.commitBusy => 'commit',
       PreviewBackPressureReason.renderBusy => 'render',
       PreviewBackPressureReason.presentationBusy => 'present',
     };
+    final segments = [
+      'Frame ${diagnostics.$2}',
+      'Render ${_formatUs(diagnostics.$3)}',
+      'Read ${_formatUs(diagnostics.$4)}',
+      '${diagnostics.$1}Hz',
+      if (reason != null) reason,
+    ];
     return Padding(
       key: const ValueKey('timeline-preview-diagnostics'),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Align(
         alignment: Alignment.centerLeft,
         child: widgets.Text(
-          'Frame ${diagnostics.$2}  '
-          'Render ${_formatUs(diagnostics.$3)}  '
-          'Read ${_formatUs(diagnostics.$4)}  '
-          'Pub ${_formatUs(diagnostics.$5)}  '
-          '${diagnostics.$1}Hz  $reason',
+          segments.join('  '),
           maxLines: 1,
           overflow: widgets.TextOverflow.ellipsis,
           style: widgets.TextStyle(

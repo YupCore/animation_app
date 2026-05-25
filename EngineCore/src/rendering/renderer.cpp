@@ -1595,13 +1595,17 @@ namespace AnimationAPP
         if (!composition) {
             return false;
         }
+        const bool frame_changed =
+            composition->active_frame.frame_index != frame.frame_index;
         if (!composition->set_active_frame(frame)) {
             return false;
         }
-        if (composition_id == m_projectDocument.active_composition_id) {
-            resetEditPreviewState();
+        if (frame_changed) {
+            if (composition_id == m_projectDocument.active_composition_id) {
+                resetEditPreviewState();
+            }
+            requestFrame();
         }
-        requestFrame();
         return true;
     }
 

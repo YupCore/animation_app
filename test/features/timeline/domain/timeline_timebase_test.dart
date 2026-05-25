@@ -55,15 +55,15 @@ void main() {
       );
       final tick = PreviewRefreshPolicy.default60Hz.tickInterval;
 
-      expect(clock.nextFrameForTick(tick), isNull);
-      expect(clock.nextFrameForTick(tick), isNull);
-      expect(clock.nextFrameForTick(tick), 1);
+      expect(clock.nextFrameForElapsed(tick), isNull);
+      expect(clock.nextFrameForElapsed(tick * 2), isNull);
+      expect(clock.nextFrameForElapsed(tick * 3), 1);
       clock.markFrameCommitted(1);
-      expect(clock.nextFrameForTick(tick), isNull);
-      expect(clock.nextFrameForTick(tick), 2);
+      expect(clock.nextFrameForElapsed(tick * 4), isNull);
+      expect(clock.nextFrameForElapsed(tick * 5), 2);
     });
 
-    test('high frame rates advance at most one frame per preview tick', () {
+    test('high frame rates skip to elapsed-time target frame', () {
       final clock = PreviewPlaybackClock(
         timebase: const CompositionTimebase(
           fpsNumerator: 120,
@@ -74,11 +74,24 @@ void main() {
       );
       final tick = PreviewRefreshPolicy.default60Hz.tickInterval;
 
-      expect(clock.nextFrameForTick(tick), 1);
-      clock.markFrameCommitted(1);
-      expect(clock.nextFrameForTick(tick), 2);
+      expect(clock.nextFrameForElapsed(tick), 2);
       clock.markFrameCommitted(2);
-      expect(clock.nextFrameForTick(tick), 3);
+      expect(clock.nextFrameForElapsed(tick * 2), 4);
+      clock.markFrameCommitted(4);
+      expect(clock.nextFrameForElapsed(tick * 3), 6);
+    });
+
+    test('late preview ticks catch up to wall-clock frame', () {
+      final clock = PreviewPlaybackClock(
+        timebase: const CompositionTimebase(
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          durationFrames: 600,
+        ),
+        startFrame: 0,
+      );
+
+      expect(clock.nextFrameForElapsed(const Duration(milliseconds: 50)), 3);
     });
 
     test('does not issue another frame while one is pending', () {
@@ -92,10 +105,28 @@ void main() {
       );
       final tick = PreviewRefreshPolicy.default60Hz.tickInterval;
 
-      expect(clock.nextFrameForTick(tick), 1);
-      expect(clock.nextFrameForTick(tick), isNull);
-      clock.markFrameCommitted(1);
-      expect(clock.nextFrameForTick(tick), 2);
+      expect(clock.nextFrameForElapsed(tick), 2);
+      expect(clock.nextFrameForElapsed(tick * 2), isNull);
+      clock.markFrameCommitted(2);
+      expect(clock.nextFrameForElapsed(tick * 2), 4);
+    });
+
+    test('reset uses a new elapsed origin', () {
+      final clock = PreviewPlaybackClock(
+        timebase: const CompositionTimebase(
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          durationFrames: 600,
+        ),
+        startFrame: 10,
+      );
+
+      clock.resetToFrame(30, elapsed: const Duration(seconds: 2));
+
+      expect(
+        clock.nextFrameForElapsed(const Duration(seconds: 2, milliseconds: 50)),
+        33,
+      );
     });
   });
 }

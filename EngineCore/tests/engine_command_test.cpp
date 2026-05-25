@@ -773,6 +773,30 @@ TEST_F(EngineCommandFixture, RenderFrameSeparatesRenderTickFromDirtyState) {
     EXPECT_EQ(after_explicit_open.rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, SetActiveFrameDoesNotDirtyUnchangedFrame) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 1u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 0), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 2u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 1), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 3u, pixels.data(), 0).rendered, 1);
+}
+
 TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation) {
     create_engine();
 

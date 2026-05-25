@@ -10,6 +10,7 @@ import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -396,7 +397,7 @@ void main() {
     controller.setPlaybackActive(false);
   });
 
-  test('playback at high fps preserves sequential frames', () async {
+  test('playback at high fps follows elapsed time', () async {
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
@@ -425,9 +426,13 @@ void main() {
     controller.setPlaybackActive(false);
 
     expect(fakeEngine.activeFrameCalls.length, greaterThanOrEqualTo(2));
-    for (var index = 0; index < fakeEngine.activeFrameCalls.length; index++) {
-      expect(fakeEngine.activeFrameCalls[index], (1, index + 1));
-    }
+    expect(fakeEngine.activeFrameCalls.first.$2, greaterThan(1));
+    expect(
+      fakeEngine.activeFrameCalls.map((call) => call.$2),
+      orderedEquals(
+        fakeEngine.activeFrameCalls.map((call) => call.$2).toList()..sort(),
+      ),
+    );
   });
 
   test('playback waits for slow native frame commits', () async {
@@ -591,6 +596,61 @@ void main() {
       controller.setPlaybackActive(false);
     },
   );
+
+  test('playback resumes on tick that observes presented preview', () {
+    fakeAsync((async) {
+      var elapsed = Duration.zero;
+      final previousElapsedOverride = timelinePlaybackElapsedOverrideForTesting;
+      timelinePlaybackElapsedOverrideForTesting = () => elapsed;
+      addTearDown(
+        () =>
+            timelinePlaybackElapsedOverrideForTesting = previousElapsedOverride,
+      );
+      final fakeEngine = _TimelineEngineService(
+        layers: [_layer(id: 12)],
+        presentPreviewAfterStatusPolls: 1,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+
+      controller.setPlaybackActive(true);
+      async.flushMicrotasks();
+
+      elapsed += const Duration(milliseconds: 17);
+      async.elapse(const Duration(milliseconds: 17));
+      async.flushMicrotasks();
+      expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
+
+      elapsed += const Duration(milliseconds: 17);
+      async.elapse(const Duration(milliseconds: 17));
+      async.flushMicrotasks();
+      expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
+
+      controller.setPlaybackActive(false);
+      async.flushMicrotasks();
+    });
+  });
 
   test('switching composition stops playback and clears stale clock', () async {
     final fakeEngine = _TimelineEngineService(
@@ -1868,6 +1928,7 @@ class _TimelineEngineService extends EngineService {
     this.failTimelineRefresh = false,
     this.publishPreviewFrames = true,
     this.presentPreviewFrames = true,
+    this.presentPreviewAfterStatusPolls = 0,
     this.projectSnapshot,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
@@ -1882,6 +1943,7 @@ class _TimelineEngineService extends EngineService {
   final bool failTimelineRefresh;
   bool publishPreviewFrames;
   bool presentPreviewFrames;
+  final int presentPreviewAfterStatusPolls;
   final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
@@ -1893,6 +1955,7 @@ class _TimelineEngineService extends EngineService {
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
   EnginePresentationRequest? lastPreviewRequest;
   int nextPreviewRequestId = 1;
+  int previewStatusPollsSinceRequest = 0;
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
   final List<
@@ -2057,12 +2120,17 @@ class _TimelineEngineService extends EngineService {
       frameIndex: frameIndex,
     );
     lastPreviewRequest = request;
+    previewStatusPollsSinceRequest = 0;
     return request;
   }
 
   @override
   Future<EnginePresentationStatus> getPresentationStatus() async {
     final request = lastPreviewRequest;
+    final canPresentPreview =
+        presentPreviewFrames &&
+        request != null &&
+        previewStatusPollsSinceRequest >= presentPreviewAfterStatusPolls;
     final publishedRequestId = publishPreviewFrames && request != null
         ? request.requestId
         : 0;
@@ -2072,15 +2140,14 @@ class _TimelineEngineService extends EngineService {
     final publishedFrameIndex = publishPreviewFrames && request != null
         ? request.frameIndex
         : 0;
-    final presentedRequestId = presentPreviewFrames && request != null
-        ? request.requestId
-        : 0;
-    final presentedCompositionId = presentPreviewFrames && request != null
+    final presentedRequestId = canPresentPreview ? request.requestId : 0;
+    final presentedCompositionId = canPresentPreview
         ? request.compositionId
         : 0;
-    final presentedFrameIndex = presentPreviewFrames && request != null
-        ? request.frameIndex
-        : 0;
+    final presentedFrameIndex = canPresentPreview ? request.frameIndex : 0;
+    if (request != null) {
+      previewStatusPollsSinceRequest += 1;
+    }
     return EnginePresentationStatus(
       previewTargetHz: 60,
       pumpIntervalUs: 16667,
