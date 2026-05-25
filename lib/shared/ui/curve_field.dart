@@ -22,7 +22,8 @@ const double _boundsBottomGutter = 16;
 const double _boundsLabelPadding = 6;
 const double _boundsLabelFontSize = 10;
 const double _badgeLabelFontSize = 9;
-const double _coordinateInputWidth = 54;
+const double _coordinateInputWidth = 64;
+const int _curveSegmentSteps = 18;
 
 class CurveFieldBounds {
   const CurveFieldBounds({
@@ -38,6 +39,25 @@ class CurveFieldBounds {
   final int decimals;
 
   String format(double value) => value.toStringAsFixed(decimals);
+
+  double displayX(double normalized) => xMin + normalized * (xMax - xMin);
+
+  double displayY(double normalized) => normalized * yMax;
+
+  double normalizeX(double value) {
+    final range = xMax - xMin;
+    if (range.abs() <= 0.000001) {
+      return 0.0;
+    }
+    return ((value - xMin) / range).clamp(0.0, 1.0).toDouble();
+  }
+
+  double normalizeY(double value) {
+    if (yMax.abs() <= 0.000001) {
+      return 0.0;
+    }
+    return (value / yMax).clamp(0.0, 1.0).toDouble();
+  }
 
   @override
   bool operator ==(Object other) {
@@ -397,7 +417,15 @@ class _CurveFieldState extends State<CurveField> {
                 child: _CurveCoordinateField(
                   label: 'X',
                   value: point.x,
+                  displayValue: widget.bounds.displayX(point.x),
+                  displayMin: widget.bounds.xMin,
+                  displayMax: widget.bounds.xMax,
+                  displayStep: _coordinateStep(
+                    widget.bounds.xMax - widget.bounds.xMin,
+                  ),
+                  decimals: widget.bounds.decimals,
                   enabled: !_isLockedEndpoint(index),
+                  normalize: widget.bounds.normalizeX,
                   onChanged: (next) =>
                       _changePointCoordinate(index, x: next, commit: false),
                   onCommitted: (next) =>
@@ -410,7 +438,13 @@ class _CurveFieldState extends State<CurveField> {
                 child: _CurveCoordinateField(
                   label: 'Y',
                   value: point.y,
+                  displayValue: widget.bounds.displayY(point.y),
+                  displayMin: 0.0,
+                  displayMax: widget.bounds.yMax,
+                  displayStep: _coordinateStep(widget.bounds.yMax),
+                  decimals: widget.bounds.decimals,
                   enabled: true,
+                  normalize: widget.bounds.normalizeY,
                   onChanged: (next) =>
                       _changePointCoordinate(index, y: next, commit: false),
                   onCommitted: (next) =>
@@ -497,41 +531,11 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   int? _nearestSegmentIndex(Offset offset, Size size) {
-    final points = _points;
-    if (points.length < 2) {
-      return null;
-    }
-    final plot = _curvePlotRect(size);
-    var nearestDistance = double.infinity;
-    int? nearest;
-    for (var i = 0; i < points.length - 1; i++) {
-      final start = _pointOffset(points[i], plot);
-      final end = _pointOffset(points[i + 1], plot);
-      final distance = _distanceToSegment(offset, start, end);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearest = i;
-      }
-    }
-    return nearestDistance <= _segmentHitRadius ? nearest : null;
-  }
-
-  double _distanceToSegment(Offset point, Offset start, Offset end) {
-    final segment = end - start;
-    final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
-    if (lengthSquared <= 0.0001) {
-      return (point - start).distance;
-    }
-    final t =
-        (((point.dx - start.dx) * segment.dx +
-                    (point.dy - start.dy) * segment.dy) /
-                lengthSquared)
-            .clamp(0.0, 1.0);
-    final projection = Offset(
-      start.dx + segment.dx * t,
-      start.dy + segment.dy * t,
+    return _nearestCurveSegmentIndex(
+      points: _points,
+      local: offset,
+      size: size,
     );
-    return (point - projection).distance;
   }
 
   int _bestInsertionSegment() {
@@ -554,20 +558,12 @@ class _CurveFieldState extends State<CurveField> {
 
   CurvePoint _midpointForSegment(int index) {
     final points = _points;
-    final start = points[index];
-    final end = points[index + 1];
-    return CurvePoint(
-      x: (start.x + end.x) / 2,
-      y: _interpolatedY(start, end, 0.5),
-      interpolation: start.interpolation,
+    return _pointOnCurveSegment(
+      points,
+      index,
+      0.5,
+      slopes: _curveSlopes(points),
     );
-  }
-
-  double _interpolatedY(CurvePoint start, CurvePoint end, double t) {
-    if (start.interpolation == CurveInterpolation.off) {
-      return start.y;
-    }
-    return start.y + (end.y - start.y) * _shapeCurveT(start.interpolation, t);
   }
 
   String _interpolationName(CurveInterpolation interpolation) {
@@ -944,6 +940,8 @@ class _CurveFieldState extends State<CurveField> {
 bool _contextIsEditableText(widgets.BuildContext context) =>
     context.widget is widgets.EditableText;
 
+double _coordinateStep(double range) => math.max(range.abs(), 1.0) * 0.002;
+
 Rect _curvePlotRect(Size size) {
   final inset = math.min(_plotInset, math.min(size.width, size.height) / 2);
   final left = inset;
@@ -1020,6 +1018,117 @@ List<CurvePoint> _removeCurvePoints(List<CurvePoint> points, Set<int> indices) {
     next.removeAt(index);
   }
   return _normalizeCurvePoints(next);
+}
+
+int? curveFieldNearestSegmentIndexForTesting({
+  required List<CurvePoint> points,
+  required Offset local,
+  required Size size,
+}) {
+  return _nearestCurveSegmentIndex(points: points, local: local, size: size);
+}
+
+int? _nearestCurveSegmentIndex({
+  required List<CurvePoint> points,
+  required Offset local,
+  required Size size,
+}) {
+  if (points.length < 2) {
+    return null;
+  }
+  final plot = _curvePlotRect(size);
+  final slopes = _curveSlopes(points);
+  var nearestDistance = double.infinity;
+  int? nearest;
+  for (var i = 0; i < points.length - 1; i++) {
+    final offsets = _segmentPolylineOffsets(points, i, plot, slopes: slopes);
+    for (var j = 0; j < offsets.length - 1; j++) {
+      final distance = _distanceToSegment(local, offsets[j], offsets[j + 1]);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = i;
+      }
+    }
+  }
+  return nearestDistance <= _segmentHitRadius ? nearest : null;
+}
+
+List<double> _curveSlopes(List<CurvePoint> points) {
+  final hasSmoothSegment = points
+      .take(points.length - 1)
+      .any((point) => point.interpolation == CurveInterpolation.smooth);
+  return hasSmoothSegment ? _monotonicSlopes(points) : const <double>[];
+}
+
+CurvePoint _pointOnCurveSegment(
+  List<CurvePoint> points,
+  int index,
+  double t, {
+  List<double> slopes = const <double>[],
+}) {
+  final start = points[index];
+  final end = points[index + 1];
+  final interpolation = start.interpolation;
+  final x = start.x + (end.x - start.x) * t;
+  final y = interpolation == CurveInterpolation.smooth
+      ? _hermite(
+          t,
+          start.y,
+          end.y,
+          slopes[index] * (end.x - start.x),
+          slopes[index + 1] * (end.x - start.x),
+        )
+      : interpolation == CurveInterpolation.off
+      ? start.y
+      : start.y + (end.y - start.y) * _shapeCurveT(interpolation, t);
+  return CurvePoint(x: x, y: y, interpolation: interpolation);
+}
+
+List<Offset> _segmentPolylineOffsets(
+  List<CurvePoint> points,
+  int index,
+  Rect plot, {
+  required List<double> slopes,
+}) {
+  final start = points[index];
+  final end = points[index + 1];
+  final startOffset = _pointOffset(start, plot);
+  final endOffset = _pointOffset(end, plot);
+  if (start.interpolation == CurveInterpolation.off) {
+    return [startOffset, Offset(endOffset.dx, startOffset.dy), endOffset];
+  }
+
+  return [
+    startOffset,
+    for (var step = 1; step <= _curveSegmentSteps; step++)
+      _pointOffset(
+        _pointOnCurveSegment(
+          points,
+          index,
+          step / _curveSegmentSteps,
+          slopes: slopes,
+        ),
+        plot,
+      ),
+  ];
+}
+
+double _distanceToSegment(Offset point, Offset start, Offset end) {
+  final segment = end - start;
+  final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
+  if (lengthSquared <= 0.0001) {
+    return (point - start).distance;
+  }
+  final t =
+      (((point.dx - start.dx) * segment.dx +
+                  (point.dy - start.dy) * segment.dy) /
+              lengthSquared)
+          .clamp(0.0, 1.0);
+  final projection = Offset(
+    start.dx + segment.dx * t,
+    start.dy + segment.dy * t,
+  );
+  return (point - projection).distance;
 }
 
 class _CurvePainter extends CustomPainter {
@@ -1270,14 +1379,26 @@ class _CurveCoordinateField extends StatefulWidget {
   const _CurveCoordinateField({
     required this.label,
     required this.value,
+    required this.displayValue,
+    required this.displayMin,
+    required this.displayMax,
+    required this.displayStep,
+    required this.decimals,
     required this.enabled,
+    required this.normalize,
     required this.onChanged,
     required this.onCommitted,
   });
 
   final String label;
   final double value;
+  final double displayValue;
+  final double displayMin;
+  final double displayMax;
+  final double displayStep;
+  final int decimals;
   final bool enabled;
+  final double Function(double value) normalize;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onCommitted;
 
@@ -1292,14 +1413,14 @@ class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: _format(widget.value));
+    _controller = TextEditingController(text: _format(widget.displayValue));
   }
 
   @override
   void didUpdateWidget(covariant _CurveCoordinateField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_focused && oldWidget.value != widget.value) {
-      _syncText(widget.value);
+    if (!_focused && oldWidget.displayValue != widget.displayValue) {
+      _syncText(widget.displayValue);
     }
   }
 
@@ -1344,19 +1465,20 @@ class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
             child: widget.enabled
                 ? Listener(
                     onPointerUp: (_) => _commit(),
-                    onPointerCancel: (_) => _syncText(widget.value),
+                    onPointerCancel: (_) => _syncText(widget.displayValue),
                     child: DragInputField(
                       controller: _controller,
-                      min: 0.0,
-                      max: 1.0,
-                      step: 0.002,
+                      min: math.min(widget.displayMin, widget.displayMax),
+                      max: math.max(widget.displayMin, widget.displayMax),
+                      step: widget.displayStep,
                       wholeNumbers: false,
-                      decimalPlaces: 3,
+                      decimalPlaces: widget.decimals,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
+                        signed: true,
                       ),
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        FilteringTextInputFormatter.allow(RegExp(r'[-0-9.]')),
                       ],
                       padding: const EdgeInsets.symmetric(
                         horizontal: 5,
@@ -1387,14 +1509,17 @@ class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
   void _handleTextChanged(String raw) {
     final parsed = _parse(raw);
     if (parsed != null) {
-      widget.onChanged(parsed);
+      widget.onChanged(widget.normalize(parsed));
     }
   }
 
   void _commit() {
-    final parsed = _parse(_controller.text) ?? widget.value;
-    final next = parsed.clamp(0.0, 1.0).toDouble();
-    _syncText(next);
+    final parsed = _parse(_controller.text) ?? widget.displayValue;
+    final displayMin = math.min(widget.displayMin, widget.displayMax);
+    final displayMax = math.max(widget.displayMin, widget.displayMax);
+    final display = parsed.clamp(displayMin, displayMax).toDouble();
+    final next = widget.normalize(display);
+    _syncText(display);
     widget.onCommitted(next);
   }
 
@@ -1402,7 +1527,7 @@ class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
     if (raw.trim().isEmpty || raw == '.') {
       return null;
     }
-    return double.tryParse(raw)?.clamp(0.0, 1.0).toDouble();
+    return double.tryParse(raw);
   }
 
   void _syncText(double value) {
@@ -1415,7 +1540,7 @@ class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
     }
   }
 
-  String _format(double value) => value.toStringAsFixed(3);
+  String _format(double value) => value.toStringAsFixed(widget.decimals);
 }
 
 String _interpolationBadge(CurveInterpolation interpolation) {
@@ -1459,37 +1584,11 @@ Path _curvePath(List<CurvePoint> points, Rect plot) {
     return path;
   }
 
-  final hasSmoothSegment = points
-      .take(points.length - 1)
-      .any((point) => point.interpolation == CurveInterpolation.smooth);
-  final slopes = hasSmoothSegment ? _monotonicSlopes(points) : const <double>[];
+  final slopes = _curveSlopes(points);
 
   for (var i = 0; i < points.length - 1; i++) {
-    final start = points[i];
-    final end = points[i + 1];
-    final segmentInterpolation = start.interpolation;
-    final startOffset = _pointOffset(start, plot);
-    final endOffset = _pointOffset(end, plot);
-    if (segmentInterpolation == CurveInterpolation.off) {
-      path.lineTo(endOffset.dx, startOffset.dy);
-      path.lineTo(endOffset.dx, endOffset.dy);
-      continue;
-    }
-
-    const steps = 18;
-    for (var step = 1; step <= steps; step++) {
-      final t = step / steps;
-      final x = start.x + (end.x - start.x) * t;
-      final y = segmentInterpolation == CurveInterpolation.smooth
-          ? _hermite(
-              t,
-              start.y,
-              end.y,
-              slopes[i] * (end.x - start.x),
-              slopes[i + 1] * (end.x - start.x),
-            )
-          : start.y + (end.y - start.y) * _shapeCurveT(segmentInterpolation, t);
-      final offset = _pointOffset(CurvePoint(x: x, y: y), plot);
+    final offsets = _segmentPolylineOffsets(points, i, plot, slopes: slopes);
+    for (final offset in offsets.skip(1)) {
       path.lineTo(offset.dx, offset.dy);
     }
   }
