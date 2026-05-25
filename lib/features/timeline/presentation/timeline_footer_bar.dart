@@ -110,7 +110,7 @@ class TimelineFooterPreviewDiagnostics extends ConsumerWidget {
       'Render ${_formatUs(diagnostics.$3)}',
       'Read ${_formatUs(diagnostics.$4)}',
       '${diagnostics.$1}Hz',
-      if (reason != null) reason,
+      ?reason,
     ];
     return Padding(
       key: const ValueKey('timeline-preview-diagnostics'),

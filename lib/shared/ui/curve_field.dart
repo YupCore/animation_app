@@ -4,12 +4,15 @@ import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-const double _curveHeight = 96;
+const double _curveHeight = 112;
+const double _pointEditorHeight = 38;
 const double _pointHitRadius = 12;
+const double _segmentHitRadius = 8;
 const double _pointRadius = 4;
 const double _activePointRadius = 5.5;
 const double _pointStrokeWidth = 2;
@@ -90,6 +93,8 @@ class _CurveFieldState extends State<CurveField> {
   Set<int> _dragIndices = const {};
   Offset? _boxStart;
   Offset? _boxCurrent;
+  int? _hoverIndex;
+  int? _hoverSegmentIndex;
 
   List<CurvePoint> get _points =>
       _draft ??
@@ -213,39 +218,49 @@ class _CurveFieldState extends State<CurveField> {
             width: double.infinity,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                return GestureDetector(
-                  key: widget.fieldKey ?? Key('curve-${widget.fieldId}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) => _selectOrAddPoint(
-                    details.localPosition,
-                    constraints.biggest,
-                  ),
-                  onDoubleTapDown: (details) => _removePointAtPosition(
-                    details.localPosition,
-                    constraints.biggest,
-                  ),
-                  onPanStart: (details) {
-                    _startDragOrBoxSelection(
+                return MouseRegion(
+                  cursor: _hoverIndex == null
+                      ? SystemMouseCursors.precise
+                      : SystemMouseCursors.click,
+                  onHover: (event) =>
+                      _updateHover(event.localPosition, constraints.biggest),
+                  onExit: (_) => _clearHover(),
+                  child: GestureDetector(
+                    key: widget.fieldKey ?? Key('curve-${widget.fieldId}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) => _selectOrAddPoint(
                       details.localPosition,
                       constraints.biggest,
-                    );
-                  },
-                  onPanUpdate: (details) => _updateDragOrBoxSelection(
-                    details.localPosition,
-                    constraints.biggest,
-                  ),
-                  onPanEnd: (_) => _finishDragOrBoxSelection(),
-                  onPanCancel: _finishDragOrBoxSelection,
-                  child: CustomPaint(
-                    painter: _CurvePainter(
-                      points: _points,
-                      activeIndex: _activeIndex,
-                      selectedIndices: _selectedIndices,
-                      selectionBox: _selectionBox,
-                      bounds: widget.bounds,
-                      colors: colors,
                     ),
-                    child: const SizedBox.expand(),
+                    onDoubleTapDown: (details) => _removePointAtPosition(
+                      details.localPosition,
+                      constraints.biggest,
+                    ),
+                    onPanStart: (details) {
+                      _startDragOrBoxSelection(
+                        details.localPosition,
+                        constraints.biggest,
+                      );
+                    },
+                    onPanUpdate: (details) => _updateDragOrBoxSelection(
+                      details.localPosition,
+                      constraints.biggest,
+                    ),
+                    onPanEnd: (_) => _finishDragOrBoxSelection(),
+                    onPanCancel: _finishDragOrBoxSelection,
+                    child: CustomPaint(
+                      painter: _CurvePainter(
+                        points: _points,
+                        activeIndex: _activeIndex,
+                        hoverIndex: _hoverIndex,
+                        hoverSegmentIndex: _hoverSegmentIndex,
+                        selectedIndices: _selectedIndices,
+                        selectionBox: _selectionBox,
+                        bounds: widget.bounds,
+                        colors: colors,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 );
               },
@@ -324,12 +339,6 @@ class _CurveFieldState extends State<CurveField> {
   Widget _buildPointModeRow(ColorScheme colors) {
     final index = _activeIndex;
     final points = _points;
-    if (index == null || index < 0 || index >= points.length) {
-      return const SizedBox.shrink();
-    }
-
-    final point = points[index];
-    final hasOutgoingSegment = index < points.length - 1;
     final textStyle = TextStyle(
       color: colors.mutedForeground,
       fontSize: 10,
@@ -337,79 +346,230 @@ class _CurveFieldState extends State<CurveField> {
       fontWeight: FontWeight.w700,
     );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.editorControlSurfaceRaised,
-        border: Border.all(color: colors.editorControlBorder),
-        borderRadius: BorderRadius.circular(AppDims.radiusSm),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 42,
-              child: Text(
-                _selectedIndices.length > 1
-                    ? '${_selectedIndices.length} pts'
-                    : 'P${index + 1}',
-                style: textStyle.copyWith(color: colors.foreground),
-                overflow: TextOverflow.ellipsis,
-                softWrap: false,
+    if (index == null || index < 0 || index >= points.length) {
+      return SizedBox(
+        height: _pointEditorHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.editorControlSurfaceRaised.scaleAlpha(0.58),
+            border: Border.all(color: colors.editorControlBorder),
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('No point selected', style: textStyle),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final point = points[index];
+    final hasOutgoingSegment = index < points.length - 1;
+
+    return SizedBox(
+      height: _pointEditorHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.editorControlSurfaceRaised,
+          border: Border.all(color: colors.editorControlBorder),
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 42,
+                child: Text(
+                  _selectedIndices.length > 1
+                      ? '${_selectedIndices.length} pts'
+                      : 'P${index + 1}',
+                  style: textStyle.copyWith(color: colors.foreground),
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: false,
+                ),
               ),
-            ),
-            _CurveCoordinateField(
-              label: 'X',
-              value: point.x,
-              enabled: !_isLockedEndpoint(index),
-              onChanged: (next) =>
-                  _changePointCoordinate(index, x: next, commit: false),
-              onCommitted: (next) =>
-                  _changePointCoordinate(index, x: next, commit: true),
-            ),
-            const SizedBox(width: 4),
-            _CurveCoordinateField(
-              label: 'Y',
-              value: point.y,
-              enabled: true,
-              onChanged: (next) =>
-                  _changePointCoordinate(index, y: next, commit: false),
-              onCommitted: (next) =>
-                  _changePointCoordinate(index, y: next, commit: true),
-            ),
-            const Spacer(),
-            Text(hasOutgoingSegment ? 'Segment' : 'End', style: textStyle),
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 126,
-              height: 28,
-              child: Select<CurveInterpolation>(
-                value: point.interpolation,
-                itemBuilder: (context, item) => Text(_interpolationName(item)),
-                onChanged: hasOutgoingSegment
-                    ? (next) {
-                        if (next != null) {
-                          _changePointInterpolation(index, next);
+              AppTooltip(
+                message: _isLockedEndpoint(index)
+                    ? 'Endpoint X is locked'
+                    : 'Drag or type point X',
+                child: _CurveCoordinateField(
+                  label: 'X',
+                  value: point.x,
+                  enabled: !_isLockedEndpoint(index),
+                  onChanged: (next) =>
+                      _changePointCoordinate(index, x: next, commit: false),
+                  onCommitted: (next) =>
+                      _changePointCoordinate(index, x: next, commit: true),
+                ),
+              ),
+              const SizedBox(width: 4),
+              AppTooltip(
+                message: 'Drag or type point Y',
+                child: _CurveCoordinateField(
+                  label: 'Y',
+                  value: point.y,
+                  enabled: true,
+                  onChanged: (next) =>
+                      _changePointCoordinate(index, y: next, commit: false),
+                  onCommitted: (next) =>
+                      _changePointCoordinate(index, y: next, commit: true),
+                ),
+              ),
+              const Spacer(),
+              Text(hasOutgoingSegment ? 'Segment' : 'End', style: textStyle),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 126,
+                height: 28,
+                child: Select<CurveInterpolation>(
+                  value: point.interpolation,
+                  itemBuilder: (context, item) =>
+                      Text(_interpolationName(item)),
+                  onChanged: hasOutgoingSegment
+                      ? (next) {
+                          if (next != null) {
+                            _changePointInterpolation(index, next);
+                          }
                         }
-                      }
-                    : null,
-                popup: SelectPopup(
-                  items: SelectItemList(
-                    children: [
-                      for (final item in CurveInterpolation.values)
-                        SelectItemButton(
-                          value: item,
-                          child: Text(_interpolationName(item)),
-                        ),
-                    ],
-                  ),
-                ).call,
+                      : null,
+                  popup: SelectPopup(
+                    items: SelectItemList(
+                      children: [
+                        for (final item in CurveInterpolation.values)
+                          SelectItemButton(
+                            value: item,
+                            child: Text(_interpolationName(item)),
+                          ),
+                      ],
+                    ),
+                  ).call,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  void _updateHover(Offset local, Size size) {
+    final nextPoint = _nearestPointIndex(local, size);
+    final nextSegment = nextPoint == null
+        ? _nearestSegmentIndex(local, size)
+        : _segmentForPoint(nextPoint);
+    if (nextPoint == _hoverIndex && nextSegment == _hoverSegmentIndex) {
+      return;
+    }
+    setState(() {
+      _hoverIndex = nextPoint;
+      _hoverSegmentIndex = nextSegment;
+    });
+  }
+
+  void _clearHover() {
+    if (_hoverIndex == null && _hoverSegmentIndex == null) {
+      return;
+    }
+    setState(() {
+      _hoverIndex = null;
+      _hoverSegmentIndex = null;
+    });
+  }
+
+  int? _segmentForPoint(int index) {
+    if (index < _points.length - 1) {
+      return index;
+    }
+    if (index > 0) {
+      return index - 1;
+    }
+    return null;
+  }
+
+  int? _selectedSegmentIndex() {
+    final index = _activeIndex;
+    if (index == null) {
+      return null;
+    }
+    return _segmentForPoint(index);
+  }
+
+  int? _nearestSegmentIndex(Offset offset, Size size) {
+    final points = _points;
+    if (points.length < 2) {
+      return null;
+    }
+    final plot = _curvePlotRect(size);
+    var nearestDistance = double.infinity;
+    int? nearest;
+    for (var i = 0; i < points.length - 1; i++) {
+      final start = _pointOffset(points[i], plot);
+      final end = _pointOffset(points[i + 1], plot);
+      final distance = _distanceToSegment(offset, start, end);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = i;
+      }
+    }
+    return nearestDistance <= _segmentHitRadius ? nearest : null;
+  }
+
+  double _distanceToSegment(Offset point, Offset start, Offset end) {
+    final segment = end - start;
+    final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
+    if (lengthSquared <= 0.0001) {
+      return (point - start).distance;
+    }
+    final t =
+        (((point.dx - start.dx) * segment.dx +
+                    (point.dy - start.dy) * segment.dy) /
+                lengthSquared)
+            .clamp(0.0, 1.0);
+    final projection = Offset(
+      start.dx + segment.dx * t,
+      start.dy + segment.dy * t,
+    );
+    return (point - projection).distance;
+  }
+
+  int _bestInsertionSegment() {
+    final points = _points;
+    final selected = _selectedSegmentIndex();
+    if (selected != null && selected >= 0 && selected < points.length - 1) {
+      return selected;
+    }
+    var widestIndex = 0;
+    var widest = -1.0;
+    for (var i = 0; i < points.length - 1; i++) {
+      final width = points[i + 1].x - points[i].x;
+      if (width > widest) {
+        widest = width;
+        widestIndex = i;
+      }
+    }
+    return widestIndex;
+  }
+
+  CurvePoint _midpointForSegment(int index) {
+    final points = _points;
+    final start = points[index];
+    final end = points[index + 1];
+    return CurvePoint(
+      x: (start.x + end.x) / 2,
+      y: _interpolatedY(start, end, 0.5),
+      interpolation: start.interpolation,
+    );
+  }
+
+  double _interpolatedY(CurvePoint start, CurvePoint end, double t) {
+    if (start.interpolation == CurveInterpolation.off) {
+      return start.y;
+    }
+    return start.y + (end.y - start.y) * _shapeCurveT(start.interpolation, t);
   }
 
   String _interpolationName(CurveInterpolation interpolation) {
@@ -430,11 +590,7 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   void _addPoint() {
-    final point = CurvePoint(
-      x: 0.5,
-      y: 0.5,
-      interpolation: widget.interpolation,
-    );
+    final point = _midpointForSegment(_bestInsertionSegment());
     final next = _withCurvePoint(_points, _points.length, point);
     _activeIndex = next.indexWhere((it) => it.x == point.x && it.y == point.y);
     _selectedIndices = {_activeIndex ?? 0};
@@ -875,6 +1031,8 @@ class _CurvePainter extends CustomPainter {
   const _CurvePainter({
     required this.points,
     required this.activeIndex,
+    required this.hoverIndex,
+    required this.hoverSegmentIndex,
     required this.selectedIndices,
     required this.selectionBox,
     required this.bounds,
@@ -883,6 +1041,8 @@ class _CurvePainter extends CustomPainter {
 
   final List<CurvePoint> points;
   final int? activeIndex;
+  final int? hoverIndex;
+  final int? hoverSegmentIndex;
   final Set<int> selectedIndices;
   final Rect? selectionBox;
   final CurveFieldBounds bounds;
@@ -921,6 +1081,10 @@ class _CurvePainter extends CustomPainter {
       ..color = colors.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = _pointStrokeWidth;
+    final hoverPointStroke = Paint()
+      ..color = colors.foreground
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _pointStrokeWidth;
     final selectedPointStroke = Paint()
       ..color = colors.foreground
       ..style = PaintingStyle.stroke
@@ -948,7 +1112,7 @@ class _CurvePainter extends CustomPainter {
     final curvePath = _curvePath(points, plot);
     canvas.drawPath(_curveShadePath(curvePath, offsets, plot), shade);
     canvas.drawPath(curvePath, curve);
-    _paintSegmentBadges(canvas, plot);
+    _paintSegmentBadge(canvas, plot, _visibleSegmentBadgeIndex());
 
     final box = selectionBox;
     if (box != null && box.width.abs() > 2 && box.height.abs() > 2) {
@@ -958,17 +1122,22 @@ class _CurvePainter extends CustomPainter {
 
     for (var i = 0; i < offsets.length; i++) {
       final isActive = i == activeIndex;
+      final isHovered = i == hoverIndex;
       final isSelected = selectedIndices.contains(i);
-      final radius = isActive ? _activePointRadius : _pointRadius;
+      final radius = isActive || isHovered ? _activePointRadius : _pointRadius;
       canvas.drawCircle(
         offsets[i],
         radius,
-        isActive || isSelected ? activePointFill : pointFill,
+        isActive || isSelected || isHovered ? activePointFill : pointFill,
       );
       canvas.drawCircle(
         offsets[i],
         radius,
-        isSelected && !isActive ? selectedPointStroke : pointStroke,
+        isHovered && !isActive
+            ? hoverPointStroke
+            : isSelected && !isActive
+            ? selectedPointStroke
+            : pointStroke,
       );
     }
     canvas.drawRRect(
@@ -985,14 +1154,37 @@ class _CurvePainter extends CustomPainter {
   bool shouldRepaint(covariant _CurvePainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.activeIndex != activeIndex ||
+        oldDelegate.hoverIndex != hoverIndex ||
+        oldDelegate.hoverSegmentIndex != hoverSegmentIndex ||
         oldDelegate.selectedIndices != selectedIndices ||
         oldDelegate.selectionBox != selectionBox ||
         oldDelegate.bounds != bounds ||
         oldDelegate.colors != colors;
   }
 
-  void _paintSegmentBadges(Canvas canvas, Rect plot) {
+  int? _visibleSegmentBadgeIndex() {
     if (points.length < 2) {
+      return null;
+    }
+    final hovered = hoverSegmentIndex;
+    if (hovered != null && hovered >= 0 && hovered < points.length - 1) {
+      return hovered;
+    }
+    final active = activeIndex;
+    if (active == null) {
+      return null;
+    }
+    if (active < points.length - 1) {
+      return active;
+    }
+    if (active > 0) {
+      return active - 1;
+    }
+    return null;
+  }
+
+  void _paintSegmentBadge(Canvas canvas, Rect plot, int? index) {
+    if (index == null || index < 0 || index >= points.length - 1) {
       return;
     }
     final badgeFill = Paint()
@@ -1008,31 +1200,29 @@ class _CurvePainter extends CustomPainter {
       height: 1,
       fontWeight: FontWeight.w800,
     );
-    for (var i = 0; i < points.length - 1; i++) {
-      final start = _pointOffset(points[i], plot);
-      final end = _pointOffset(points[i + 1], plot);
-      final label = _interpolationBadge(points[i].interpolation);
-      final painter = _labelPainter(label, style)..layout();
-      final center = Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
-      final rect = Rect.fromCenter(
-        center: center,
-        width: painter.width + 8,
-        height: painter.height + 5,
-      );
-      final rrect = RRect.fromRectAndRadius(
-        rect,
-        const Radius.circular(AppDims.radiusSm),
-      );
-      canvas.drawRRect(rrect, badgeFill);
-      canvas.drawRRect(rrect, badgeStroke);
-      painter.paint(
-        canvas,
-        Offset(
-          rect.left + (rect.width - painter.width) / 2,
-          rect.top + (rect.height - painter.height) / 2,
-        ),
-      );
-    }
+    final start = _pointOffset(points[index], plot);
+    final end = _pointOffset(points[index + 1], plot);
+    final label = _interpolationBadge(points[index].interpolation);
+    final painter = _labelPainter(label, style)..layout();
+    final center = Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
+    final rect = Rect.fromCenter(
+      center: center,
+      width: painter.width + 8,
+      height: painter.height + 5,
+    );
+    final rrect = RRect.fromRectAndRadius(
+      rect,
+      const Radius.circular(AppDims.radiusSm),
+    );
+    canvas.drawRRect(rrect, badgeFill);
+    canvas.drawRRect(rrect, badgeStroke);
+    painter.paint(
+      canvas,
+      Offset(
+        rect.left + (rect.width - painter.width) / 2,
+        rect.top + (rect.height - painter.height) / 2,
+      ),
+    );
   }
 
   void _paintBounds(Canvas canvas, Size size, Rect plot) {
@@ -1156,30 +1346,54 @@ class _CurveCoordinateFieldState extends State<_CurveCoordinateField> {
                 _commit();
               }
             },
-            child: TextField(
-              controller: _controller,
-              enabled: widget.enabled,
-              textAlign: TextAlign.right,
-              style: style,
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-              ],
-              onChanged: (raw) {
-                final parsed = _parse(raw);
-                if (parsed != null) {
-                  widget.onChanged(parsed);
-                }
-              },
-              onSubmitted: (_) => _commit(),
-            ),
+            child: widget.enabled
+                ? Listener(
+                    onPointerUp: (_) => _commit(),
+                    onPointerCancel: (_) => _syncText(widget.value),
+                    child: DragInputField(
+                      controller: _controller,
+                      min: 0.0,
+                      max: 1.0,
+                      step: 0.002,
+                      wholeNumbers: false,
+                      decimalPlaces: 3,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 4,
+                      ),
+                      style: style,
+                      textAlign: TextAlign.right,
+                      onChanged: _handleTextChanged,
+                      onSubmitted: (_) => _commit(),
+                    ),
+                  )
+                : TextField(
+                    controller: _controller,
+                    enabled: false,
+                    textAlign: TextAlign.right,
+                    style: style,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 4,
+                    ),
+                  ),
           ),
         ),
       ],
     );
+  }
+
+  void _handleTextChanged(String raw) {
+    final parsed = _parse(raw);
+    if (parsed != null) {
+      widget.onChanged(parsed);
+    }
   }
 
   void _commit() {

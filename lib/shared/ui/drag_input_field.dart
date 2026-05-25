@@ -21,6 +21,8 @@ class DragInputField extends StatefulWidget {
     this.borderRadius,
     this.padding,
     this.style,
+    this.textAlign = TextAlign.start,
+    this.onSubmitted,
     super.key,
   });
 
@@ -40,6 +42,8 @@ class DragInputField extends StatefulWidget {
   final BorderRadius? borderRadius;
   final EdgeInsetsGeometry? padding;
   final TextStyle? style;
+  final TextAlign textAlign;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<DragInputField> createState() => _DragInputFieldState();
@@ -84,6 +88,7 @@ class _DragInputFieldState extends State<DragInputField> {
           borderRadius: widget.borderRadius,
           padding: widget.padding,
           style: widget.style,
+          textAlign: widget.textAlign,
           keyboardType:
               widget.keyboardType ??
               (widget.wholeNumbers
@@ -98,6 +103,7 @@ class _DragInputFieldState extends State<DragInputField> {
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
           onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
         ),
       ),
     );
