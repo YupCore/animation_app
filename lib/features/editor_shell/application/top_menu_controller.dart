@@ -116,6 +116,9 @@ class TopMenuController {
     final existing = engineState.currentFilePath;
     if (existing != null) {
       await _ref.read(engineServiceProvider.notifier).save(existing);
+      await _ref
+          .read(projectStartupControllerProvider.notifier)
+          .recordProjectPath(existing);
       return;
     }
     await _saveAsWithDialog();
@@ -129,6 +132,9 @@ class TopMenuController {
       return;
     }
     await _ref.read(engineServiceProvider.notifier).save(path);
+    await _ref
+        .read(projectStartupControllerProvider.notifier)
+        .recordProjectPath(path);
   }
 
   Future<void> _loadWithDialog() async {

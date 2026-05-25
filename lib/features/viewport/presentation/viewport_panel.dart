@@ -15,8 +15,10 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class ViewportPanel extends ConsumerStatefulWidget {
@@ -41,6 +43,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   bool _engineInitialized = false;
   bool _engineReadyForInput = false;
   bool _activeLayerAcceptsInput = false;
+  bool _restoreCandidateRequested = false;
   int _activeCompositionId = 0;
 
   @override
@@ -191,6 +194,17 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
     _activeCompositionId = viewportState.activeCompositionId;
+    if (engineInitialized && !_restoreCandidateRequested) {
+      _restoreCandidateRequested = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          ref
+              .read(projectStartupControllerProvider.notifier)
+              .loadRestoreCandidate(),
+        );
+      });
+    }
 
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -418,11 +432,23 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                               : const SizedBox.expand(),
                         )
                       else
-                        _ViewportEmptyProjectActions(
-                          engineInitialized: engineInitialized,
-                          busy: ref.watch(
-                            projectStartupControllerProvider.select(
-                              (state) => state.busy,
+                        Positioned.fill(
+                          child: ViewportEmptyProjectActions(
+                            engineInitialized: engineInitialized,
+                            busy: ref.watch(
+                              projectStartupControllerProvider.select(
+                                (state) => state.busy,
+                              ),
+                            ),
+                            restoreCandidateLoading: ref.watch(
+                              projectStartupControllerProvider.select(
+                                (state) => state.restoreCandidateLoading,
+                              ),
+                            ),
+                            lastProjectPath: ref.watch(
+                              projectStartupControllerProvider.select(
+                                (state) => state.lastProjectPath,
+                              ),
                             ),
                           ),
                         ),
@@ -534,64 +560,85 @@ class _ViewportCompositionDropTargetState
   }
 }
 
-class _ViewportEmptyProjectActions extends ConsumerWidget {
-  const _ViewportEmptyProjectActions({
+class ViewportEmptyProjectActions extends ConsumerWidget {
+  const ViewportEmptyProjectActions({
     required this.engineInitialized,
     required this.busy,
+    required this.restoreCandidateLoading,
+    required this.lastProjectPath,
+    super.key,
   });
 
   final bool engineInitialized;
   final bool busy;
+  final bool restoreCandidateLoading;
+  final String? lastProjectPath;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
-    final enabled = engineInitialized && !busy;
-    return Positioned.fill(
+    final enabled = engineInitialized && !busy && !restoreCandidateLoading;
+    final restorePath = lastProjectPath?.trim();
+    final restoreAvailable = restorePath != null && restorePath.isNotEmpty;
+    return ColoredBox(
       key: const ValueKey('viewport-empty-project-actions'),
-      child: ColoredBox(
-        color: Color.lerp(colors.viewport, colors.primary, 0.08)!,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 660),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppDims.panelPadLg,
-              runSpacing: AppDims.panelPadLg,
-              children: [
+      color: Color.lerp(colors.viewport, colors.primary, 0.08)!,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 660),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppDims.panelPadLg,
+            runSpacing: AppDims.panelPadLg,
+            children: [
+              if (restoreAvailable)
                 _ViewportProjectActionTile(
-                  key: const ValueKey('viewport-open-project'),
-                  icon: Icons.folder_open,
-                  label: 'Open Project',
+                  key: const ValueKey('viewport-restore-last-project'),
+                  icon: Icons.restore_page_outlined,
+                  label: 'Restore Last Project',
+                  subtitle: p.windows.basename(restorePath),
+                  tooltip: restorePath,
                   enabled: enabled,
                   onPressed: () {
                     unawaited(
                       ref
                           .read(projectStartupControllerProvider.notifier)
-                          .openProjectWithDialog(),
+                          .restoreLastProject(),
                     );
                   },
                 ),
-                _ViewportProjectActionTile(
-                  key: const ValueKey('viewport-new-project'),
-                  icon: Icons.add_box_outlined,
-                  label: 'New Project',
-                  enabled: enabled,
-                  onPressed: () {
+              _ViewportProjectActionTile(
+                key: const ValueKey('viewport-open-project'),
+                icon: Icons.folder_open,
+                label: 'Open Project',
+                enabled: enabled,
+                onPressed: () {
+                  unawaited(
                     ref
                         .read(projectStartupControllerProvider.notifier)
-                        .openCreateWindow();
-                  },
-                ),
-                const _ViewportProjectActionTile(
-                  key: ValueKey('viewport-new-project-from-footage'),
-                  icon: Icons.movie_filter_outlined,
-                  label: 'New Project from footage',
-                  enabled: false,
-                  onPressed: null,
-                ),
-              ],
-            ),
+                        .openProjectWithDialog(),
+                  );
+                },
+              ),
+              _ViewportProjectActionTile(
+                key: const ValueKey('viewport-new-project'),
+                icon: Icons.add_box_outlined,
+                label: 'New Project',
+                enabled: enabled,
+                onPressed: () {
+                  ref
+                      .read(projectStartupControllerProvider.notifier)
+                      .openCreateWindow();
+                },
+              ),
+              const _ViewportProjectActionTile(
+                key: ValueKey('viewport-new-project-from-footage'),
+                icon: Icons.movie_filter_outlined,
+                label: 'New Project from footage',
+                enabled: false,
+                onPressed: null,
+              ),
+            ],
           ),
         ),
       ),
@@ -605,11 +652,15 @@ class _ViewportProjectActionTile extends StatelessWidget {
     required this.label,
     required this.enabled,
     required this.onPressed,
+    this.subtitle,
+    this.tooltip,
     super.key,
   });
 
   final IconData icon;
   final String label;
+  final String? subtitle;
+  final String? tooltip;
   final bool enabled;
   final VoidCallback? onPressed;
 
@@ -629,7 +680,7 @@ class _ViewportProjectActionTile extends StatelessWidget {
     final foreground = enabled
         ? colors.foreground
         : colors.mutedForeground.withValues(alpha: 0.62);
-    return GestureDetector(
+    final tile = GestureDetector(
       onTap: enabled ? onPressed : null,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -656,16 +707,37 @@ class _ViewportProjectActionTile extends StatelessWidget {
               Icon(icon, size: 23, color: foreground),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppDims.gapMd),
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: foreground),
-                ).small(),
+                child: Column(
+                  spacing: 2,
+                  children: [
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: foreground),
+                    ).small(),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: foreground.withValues(alpha: 0.74),
+                          fontSize: 11,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
     );
+    final message = tooltip;
+    if (message == null || message.isEmpty) {
+      return tile;
+    }
+    return AppTooltip(message: message, child: tile);
   }
 }

@@ -61,6 +61,45 @@ void main() {
     },
   );
 
+  testWidgets('no-project viewport shows restore tile for last project', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: shadcn.ShadcnApp(
+          theme: shadcn.ThemeData.dark(
+            colorScheme: shadcn.ColorSchemes.darkSlate,
+            platform: TargetPlatform.windows,
+          ),
+          home: const EditorComponentThemes(
+            child: SizedBox(
+              width: 720,
+              height: 320,
+              child: Stack(
+                children: [
+                  ViewportEmptyProjectActions(
+                    engineInitialized: true,
+                    busy: false,
+                    restoreCandidateLoading: false,
+                    lastProjectPath: r'D:\projects\last_scene.animproj',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('viewport-restore-last-project')),
+      findsOneWidget,
+    );
+    expect(find.text('Restore Last Project'), findsOneWidget);
+    expect(find.text('last_scene.animproj'), findsOneWidget);
+  });
+
   testWidgets('new project viewport action opens floating project window', (
     WidgetTester tester,
   ) async {

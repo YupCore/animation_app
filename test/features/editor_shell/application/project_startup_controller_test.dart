@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
+import 'package:animation_app/features/editor_shell/application/project_session_store.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/project_session_state.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -10,6 +14,7 @@ import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   test('project window state allows one active create or settings window', () {
@@ -195,8 +200,8 @@ void main() {
     );
 
     final viewport = container.read(viewportPanelControllerProvider);
-    expect(viewport.compositionWidth, 1920);
-    expect(viewport.compositionHeight, 1080);
+    expect(viewport.compositionWidth, 0);
+    expect(viewport.compositionHeight, 0);
     expect(
       container.read(projectStartupControllerProvider).errorMessage,
       contains('native create failed'),
@@ -244,6 +249,152 @@ void main() {
       expect(container.read(timelinePanelControllerProvider).layers, isEmpty);
     },
   );
+
+  test('loadRestoreCandidate exposes existing last project path', () async {
+    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
+    addTearDown(() => dir.delete(recursive: true));
+    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
+    final projectFile = File(p.join(dir.path, 'restorable.animproj'));
+    await projectFile.writeAsString('placeholder');
+    final store = ProjectSessionStore(fileResolver: () async => sessionFile);
+    await store.saveSession(
+      ProjectSessionState(lastProjectPath: projectFile.path),
+    );
+    final engine = _FakeEngineService(initialized: true);
+    final container = ProviderContainer.test(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectSessionStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(projectStartupControllerProvider.notifier)
+        .loadRestoreCandidate();
+
+    final state = container.read(projectStartupControllerProvider);
+    expect(state.restoreCandidateLoading, isFalse);
+    expect(state.lastProjectPath, projectFile.path);
+  });
+
+  test('loadRestoreCandidate clears missing last project path', () async {
+    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
+    addTearDown(() => dir.delete(recursive: true));
+    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
+    final missingProject = File(p.join(dir.path, 'missing.animproj'));
+    final store = ProjectSessionStore(fileResolver: () async => sessionFile);
+    await store.saveSession(
+      ProjectSessionState(lastProjectPath: missingProject.path),
+    );
+    final engine = _FakeEngineService(initialized: true);
+    final container = ProviderContainer.test(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectSessionStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(projectStartupControllerProvider.notifier)
+        .loadRestoreCandidate();
+
+    expect(
+      container.read(projectStartupControllerProvider).lastProjectPath,
+      isNull,
+    );
+    expect((await store.loadSession()).lastProjectPath, isNull);
+  });
+
+  test('restoreLastProject loads saved path and applies project', () async {
+    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
+    addTearDown(() => dir.delete(recursive: true));
+    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
+    final projectFile = File(p.join(dir.path, 'restore.animproj'));
+    await projectFile.writeAsString('placeholder');
+    final store = ProjectSessionStore(fileResolver: () async => sessionFile);
+    await store.saveSession(
+      ProjectSessionState(lastProjectPath: projectFile.path),
+    );
+    final loadedSettings = const EngineCompositionSettings(
+      width: 1280,
+      height: 720,
+      fpsNumerator: 24,
+      fpsDenominator: 1,
+      durationFrames: 240,
+      backgroundR: 0,
+      backgroundG: 0,
+      backgroundB: 0,
+      backgroundA: 0,
+    );
+    final engine = _FakeEngineService(
+      initialized: true,
+      loadedSettings: loadedSettings,
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectSessionStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      projectStartupControllerProvider.notifier,
+    );
+    await controller.loadRestoreCandidate();
+    await controller.restoreLastProject();
+
+    expect(engine.loadedPaths, [projectFile.path]);
+    expect(
+      container.read(viewportPanelControllerProvider).compositionWidth,
+      1280,
+    );
+    expect(container.read(projectStartupControllerProvider).busy, isFalse);
+    expect(
+      container.read(projectStartupControllerProvider).errorMessage,
+      isNull,
+    );
+    expect((await store.loadSession()).lastProjectPath, projectFile.path);
+  });
+
+  test('restoreLastProject failure clears candidate and shows error', () async {
+    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
+    addTearDown(() => dir.delete(recursive: true));
+    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
+    final projectFile = File(p.join(dir.path, 'restore-fails.animproj'));
+    await projectFile.writeAsString('placeholder');
+    final store = ProjectSessionStore(fileResolver: () async => sessionFile);
+    await store.saveSession(
+      ProjectSessionState(lastProjectPath: projectFile.path),
+    );
+    final engine = _FakeEngineService(
+      initialized: true,
+      loadFailure: StateError('native load failed'),
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        engineServiceProvider.overrideWith(() => engine),
+        projectSessionStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      projectStartupControllerProvider.notifier,
+    );
+    await controller.loadRestoreCandidate();
+    await controller.restoreLastProject();
+
+    expect(engine.loadedPaths, [projectFile.path]);
+    final state = container.read(projectStartupControllerProvider);
+    expect(state.busy, isFalse);
+    expect(state.lastProjectPath, isNull);
+    expect(state.errorMessage, contains('native load failed'));
+    expect(container.read(engineServiceProvider).projectSnapshot, isNull);
+    expect((await store.loadSession()).lastProjectPath, isNull);
+  });
 
   test(
     'updateDefaultCompositionSettings reapplies root composition settings',
@@ -350,6 +501,7 @@ class _FakeEngineService extends EngineService {
     required this.initialized,
     this.createFailure,
     this.updateFailure,
+    this.loadFailure,
     this.loadedSettings,
     this.initialSettings,
   });
@@ -357,6 +509,7 @@ class _FakeEngineService extends EngineService {
   final bool initialized;
   final Object? createFailure;
   final Object? updateFailure;
+  final Object? loadFailure;
   final EngineCompositionSettings? loadedSettings;
   final EngineCompositionSettings? initialSettings;
   final List<EngineCompositionSettings> createdSettings =
@@ -559,6 +712,10 @@ class _FakeEngineService extends EngineService {
   @override
   Future<void> load(String path) async {
     loadedPaths.add(path);
+    final failure = loadFailure;
+    if (failure != null) {
+      throw failure;
+    }
     final settings = loadedSettings;
     state = state.copyWith(
       currentFilePath: () => path,

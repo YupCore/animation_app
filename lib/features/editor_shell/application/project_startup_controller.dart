@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
+import 'package:animation_app/features/editor_shell/application/project_session_store.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
+import 'package:animation_app/features/editor_shell/domain/project_session_state.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -11,6 +15,78 @@ part 'project_startup_controller.g.dart';
 class ProjectStartupController extends _$ProjectStartupController {
   @override
   ProjectStartupState build() => const ProjectStartupState();
+
+  Future<void> loadRestoreCandidate() async {
+    if (state.restoreCandidateLoading || state.lastProjectPath != null) {
+      return;
+    }
+    state = state.copyWith(
+      restoreCandidateLoading: true,
+      errorMessage: () => null,
+    );
+    final session = await ref.read(projectSessionStoreProvider).loadSession();
+    final path = session.lastProjectPath?.trim();
+    if (path == null || path.isEmpty || !await _fileExists(path)) {
+      state = state.copyWith(
+        restoreCandidateLoading: false,
+        lastProjectPath: () => null,
+      );
+      if (path != null && path.isNotEmpty) {
+        await _saveSession(null);
+      }
+      return;
+    }
+    state = state.copyWith(
+      restoreCandidateLoading: false,
+      lastProjectPath: () => path,
+    );
+  }
+
+  Future<void> restoreLastProject() async {
+    if (state.busy) {
+      return;
+    }
+    final path = state.lastProjectPath?.trim();
+    if (path == null || path.isEmpty) {
+      return;
+    }
+    if (!await _fileExists(path)) {
+      await clearRestoreCandidate();
+      return;
+    }
+
+    state = state.copyWith(busy: true, errorMessage: () => null);
+    try {
+      await ref.read(editorProjectSessionControllerProvider).loadProject(path);
+      state = state.copyWith(
+        busy: false,
+        activeWindow: () => null,
+        errorMessage: () => null,
+        lastProjectPath: () => path,
+      );
+      await recordProjectPath(path);
+    } catch (error) {
+      state = state.copyWith(
+        busy: false,
+        errorMessage: () => 'Restore project failed: $error',
+      );
+      await clearRestoreCandidate();
+    }
+  }
+
+  Future<void> recordProjectPath(String path) async {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    state = state.copyWith(lastProjectPath: () => trimmed);
+    await _saveSession(trimmed);
+  }
+
+  Future<void> clearRestoreCandidate() async {
+    state = state.copyWith(lastProjectPath: () => null);
+    await _saveSession(null);
+  }
 
   void openCreateWindow() {
     state = state.copyWith(
@@ -137,6 +213,7 @@ class ProjectStartupController extends _$ProjectStartupController {
     state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await ref.read(editorProjectSessionControllerProvider).loadProject(path);
+      await recordProjectPath(path);
       state = state.copyWith(
         busy: false,
         activeWindow: () => null,
@@ -145,6 +222,24 @@ class ProjectStartupController extends _$ProjectStartupController {
     } catch (error) {
       state = state.copyWith(busy: false, errorMessage: () => error.toString());
       rethrow;
+    }
+  }
+
+  Future<void> _saveSession(String? path) async {
+    try {
+      await ref
+          .read(projectSessionStoreProvider)
+          .saveSession(ProjectSessionState(lastProjectPath: path));
+    } catch (_) {
+      // Session restore must never make project open/save fail.
+    }
+  }
+
+  Future<bool> _fileExists(String path) async {
+    try {
+      return File(path).exists();
+    } catch (_) {
+      return false;
     }
   }
 }
