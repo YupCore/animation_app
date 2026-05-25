@@ -95,6 +95,7 @@ namespace AnimationAPP
         m_thumbnailCanvasUniform = -1;
         m_thumbnailCropMinUniform = -1;
         m_thumbnailCropMaxUniform = -1;
+        m_thumbnailSourceSizeUniform = -1;
         m_thumbnailBoundsInitCanvasUniform = -1;
         m_thumbnailBoundsInitSourceSizeUniform = -1;
         m_thumbnailBoundsReduceSourceUniform = -1;
@@ -1886,9 +1887,12 @@ namespace AnimationAPP
                 glGetUniformLocation(m_thumbnailShader.getProgram(), "uCropMin");
             m_thumbnailCropMaxUniform =
                 glGetUniformLocation(m_thumbnailShader.getProgram(), "uCropMax");
+            m_thumbnailSourceSizeUniform =
+                glGetUniformLocation(m_thumbnailShader.getProgram(), "uSourceSize");
             if (m_thumbnailCanvasUniform < 0 ||
                 m_thumbnailCropMinUniform < 0 ||
-                m_thumbnailCropMaxUniform < 0) {
+                m_thumbnailCropMaxUniform < 0 ||
+                m_thumbnailSourceSizeUniform < 0) {
                 ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - shader uniform missing");
                 return false;
             }
@@ -2197,6 +2201,10 @@ namespace AnimationAPP
                 static_cast<float>(source_width),
             static_cast<float>(crop_bounds.max_y_exclusive) /
                 static_cast<float>(source_height));
+        glUniform2f(
+            m_thumbnailSourceSizeUniform,
+            static_cast<float>(source_width),
+            static_cast<float>(source_height));
         gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
         m_thumbnailTriangle.draw();
         render_debug_log_gl_errors("Renderer::renderThumbnailFromFramebuffer draw");

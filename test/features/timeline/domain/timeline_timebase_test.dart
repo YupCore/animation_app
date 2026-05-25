@@ -94,6 +94,31 @@ void main() {
       expect(clock.nextFrameForElapsed(const Duration(milliseconds: 50)), 3);
     });
 
+    test('18ms callback cadence does not stretch a 10 second 60fps loop', () {
+      final clock = PreviewPlaybackClock(
+        timebase: const CompositionTimebase(
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          durationFrames: 600,
+        ),
+        startFrame: 0,
+      );
+      var elapsed = Duration.zero;
+      var lastCommittedFrame = 0;
+
+      while (elapsed < const Duration(seconds: 10)) {
+        elapsed += const Duration(milliseconds: 18);
+        final nextFrame = clock.nextFrameForElapsed(elapsed);
+        if (nextFrame == null) {
+          continue;
+        }
+        clock.markFrameCommitted(nextFrame);
+        lastCommittedFrame = nextFrame;
+      }
+
+      expect(lastCommittedFrame, 0);
+    });
+
     test('does not issue another frame while one is pending', () {
       final clock = PreviewPlaybackClock(
         timebase: const CompositionTimebase(

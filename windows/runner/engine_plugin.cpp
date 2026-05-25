@@ -1104,8 +1104,12 @@ void EnginePlugin::MarkLiveThumbnailsDirtyLocked(
         thumbnail->ref_count <= 0) {
       continue;
     }
+    if (!thumbnail->thumbnail_dirty ||
+        thumbnail->thumbnail_due_time ==
+            std::chrono::steady_clock::time_point{}) {
+      thumbnail->thumbnail_due_time = due_time;
+    }
     thumbnail->thumbnail_dirty = true;
-    thumbnail->thumbnail_due_time = due_time;
   }
 }
 

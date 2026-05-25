@@ -5680,6 +5680,66 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
     std::filesystem::remove(import_png, ec);
 }
 
+TEST_F(WglOpenGLFixture, CompositionThumbnailPreservesSourceAspectRatio) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = 64;
+    params.viewport_height = 36;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 64u;
+    settings.height = 36u;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 48u;
+    settings.bg_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
+    request.source_kind = ENGINE_THUMBNAIL_SOURCE_COMPOSITION;
+    request.source_id = 1u;
+    request.output_size = 32u;
+    request.crop_mode = ENGINE_THUMBNAIL_CROP_FULL_FRAME;
+    std::vector<std::uint8_t> thumbnail_pixels(32u * 32u * 4u);
+    EngineThumbnailResult thumbnail_result = engine_thumbnail_result_defaults_v1();
+    ASSERT_TRUE(renderer.renderThumbnailRgba8(
+        request,
+        thumbnail_pixels.data(),
+        thumbnail_pixels.size(),
+        &thumbnail_result));
+    EXPECT_EQ(thumbnail_result.width, 32u);
+    EXPECT_EQ(thumbnail_result.height, 32u);
+
+    auto pixel_at = [&](int x, int y) -> const std::uint8_t* {
+        return &thumbnail_pixels[static_cast<std::size_t>((y * 32 + x) * 4)];
+    };
+
+    const std::uint8_t* center = pixel_at(16, 16);
+    EXPECT_GT(center[0], 220u);
+    EXPECT_LT(center[1], 40u);
+    EXPECT_LT(center[2], 40u);
+
+    const std::uint8_t* top_bar = pixel_at(16, 1);
+    const std::uint8_t* bottom_bar = pixel_at(16, 30);
+    EXPECT_LT(top_bar[0], 220u);
+    EXPECT_GT(top_bar[1], 100u);
+    EXPECT_GT(top_bar[2], 100u);
+    EXPECT_LT(bottom_bar[0], 220u);
+    EXPECT_GT(bottom_bar[1], 100u);
+    EXPECT_GT(bottom_bar[2], 100u);
+}
+
 TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

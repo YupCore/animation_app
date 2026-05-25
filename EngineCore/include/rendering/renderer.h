@@ -238,6 +238,7 @@ private:
     GLint m_thumbnailCanvasUniform = -1;
     GLint m_thumbnailCropMinUniform = -1;
     GLint m_thumbnailCropMaxUniform = -1;
+    GLint m_thumbnailSourceSizeUniform = -1;
     GLint m_thumbnailBoundsInitCanvasUniform = -1;
     GLint m_thumbnailBoundsInitSourceSizeUniform = -1;
     GLint m_thumbnailBoundsReduceSourceUniform = -1;

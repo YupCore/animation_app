@@ -6,6 +6,7 @@ out vec4 FragColor;
 uniform sampler2D uCanvas;
 uniform vec2 uCropMin;
 uniform vec2 uCropMax;
+uniform vec2 uSourceSize;
 
 vec3 linearToSrgb(vec3 c) {
     c = clamp(c, 0.0, 1.0);
@@ -17,7 +18,8 @@ vec3 linearToSrgb(vec3 c) {
 void main() {
     vec2 displayUv = vec2(fragmentUv.x, 1.0 - fragmentUv.y);
     vec2 cropSize = max(uCropMax - uCropMin, vec2(0.0001));
-    float cropAspect = cropSize.x / cropSize.y;
+    vec2 cropPixelSize = max(cropSize * uSourceSize, vec2(1.0));
+    float cropAspect = cropPixelSize.x / cropPixelSize.y;
 
     vec2 contentSize = cropAspect >= 1.0
         ? vec2(1.0, 1.0 / cropAspect)
