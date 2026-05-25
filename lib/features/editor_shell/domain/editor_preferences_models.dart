@@ -22,28 +22,36 @@ class EditorPreferences {
   const EditorPreferences({
     required this.labelPalette,
     required this.labelDefaults,
+    required this.historyLimit,
   });
 
   static const noneLabelName = 'None';
   static const noneLabelSlot = 0;
   static const maxLabelSlot = 16;
   static const missingLabelColorArgb = 0xFF5A5A5A;
+  static const defaultHistoryLimit = 100;
+  static const minHistoryLimit = 1;
+  static const maxHistoryLimit = 500;
 
   final List<EditorLabelPaletteEntry> labelPalette;
   final Map<String, int> labelDefaults;
+  final int historyLimit;
 
   factory EditorPreferences.defaults() => const EditorPreferences(
     labelPalette: defaultEditorLabelPalette,
     labelDefaults: defaultEditorLabelDefaults,
+    historyLimit: defaultHistoryLimit,
   );
 
   EditorPreferences copyWith({
     List<EditorLabelPaletteEntry>? labelPalette,
     Map<String, int>? labelDefaults,
+    int? historyLimit,
   }) {
     return EditorPreferences(
       labelPalette: labelPalette ?? this.labelPalette,
       labelDefaults: labelDefaults ?? this.labelDefaults,
+      historyLimit: historyLimit ?? this.historyLimit,
     );
   }
 }

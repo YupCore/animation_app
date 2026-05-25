@@ -1,9 +1,11 @@
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -34,6 +36,31 @@ void main() {
     await _sendShortcut(tester, LogicalKeyboardKey.keyQ, ctrl: true);
 
     expect(exitClient.quitCalls, 1);
+  });
+
+  testWidgets('Ctrl+Z and Ctrl+Y dispatch undo redo through history', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Test Edit',
+            undo: (_) => calls.add('undo'),
+            redo: (_) => calls.add('redo'),
+          ),
+        );
+    await _pumpHotkeyHost(tester, container);
+
+    await _sendShortcut(tester, LogicalKeyboardKey.keyZ, ctrl: true);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyY, ctrl: true);
+
+    expect(calls, <String>['undo', 'redo']);
   });
 
   testWidgets('Ctrl+N opens the create composition window', (tester) async {

@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 
 enum HotkeyCommandId {
+  undo,
+  redo,
   quitEditor,
   newProject,
   openProject,
@@ -151,6 +153,8 @@ class HotkeyBinding {
 }
 
 const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
+  HotkeyCommandId.undo: HotkeyBinding(key: 'Z', ctrl: true),
+  HotkeyCommandId.redo: HotkeyBinding(key: 'Y', ctrl: true),
   HotkeyCommandId.quitEditor: HotkeyBinding(key: 'Q', ctrl: true),
   HotkeyCommandId.newProject: HotkeyBinding(key: 'N', ctrl: true, shift: true),
   HotkeyCommandId.openProject: HotkeyBinding(key: 'O', ctrl: true),
@@ -257,6 +261,8 @@ String hotkeyCommandIniName(HotkeyCommandId command) {
 }
 
 const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
+  'undo': HotkeyCommandId.undo,
+  'redo': HotkeyCommandId.redo,
   'quitEditor': HotkeyCommandId.quitEditor,
   'newProject': HotkeyCommandId.newProject,
   'openProject': HotkeyCommandId.openProject,

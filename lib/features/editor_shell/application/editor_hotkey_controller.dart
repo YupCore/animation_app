@@ -98,6 +98,14 @@ class EditorHotkeyDispatcher {
 
   KeyEventResult _dispatch(HotkeyCommandId command) {
     switch (command) {
+      case HotkeyCommandId.undo:
+        unawaited(
+          _ref.read(topMenuControllerProvider).run(TopMenuActionId.undo),
+        );
+      case HotkeyCommandId.redo:
+        unawaited(
+          _ref.read(topMenuControllerProvider).run(TopMenuActionId.redo),
+        );
       case HotkeyCommandId.quitEditor:
         unawaited(_ref.read(editorAppExitClientProvider).quitEditor());
       case HotkeyCommandId.newProject:

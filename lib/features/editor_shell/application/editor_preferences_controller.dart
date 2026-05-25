@@ -1,3 +1,4 @@
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_store.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,9 @@ class EditorPreferencesController extends _$EditorPreferencesController {
     final preferences = await ref
         .watch(editorPreferencesStoreProvider)
         .loadPreferences();
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .setLimit(preferences.historyLimit);
     return EditorPreferencesState(preferences: preferences);
   }
 
@@ -50,6 +54,9 @@ class EditorPreferencesController extends _$EditorPreferencesController {
       await ref
           .read(editorPreferencesStoreProvider)
           .savePreferences(preferences);
+      ref
+          .read(editorHistoryControllerProvider.notifier)
+          .setLimit(preferences.historyLimit);
       state = AsyncData(
         current.copyWith(
           preferences: preferences,

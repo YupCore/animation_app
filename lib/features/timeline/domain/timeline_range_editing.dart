@@ -10,6 +10,16 @@ class TimelineFrameRange {
   final int endFrameExclusive;
 
   int get length => endFrameExclusive - startFrame;
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineFrameRange &&
+        other.startFrame == startFrame &&
+        other.endFrameExclusive == endFrameExclusive;
+  }
+
+  @override
+  int get hashCode => Object.hash(startFrame, endFrameExclusive);
 }
 
 TimelineFrameRange? timelineExposureContentBounds(

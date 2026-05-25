@@ -39,7 +39,7 @@ final class EditorPreferencesControllerProvider
 }
 
 String _$editorPreferencesControllerHash() =>
-    r'5205b0352f0fb5068805c9008eddaf4e952818f8';
+    r'2c48e5d098dfb84d308287d819fe076b576b6005';
 
 abstract class _$EditorPreferencesController
     extends $AsyncNotifier<EditorPreferencesState> {

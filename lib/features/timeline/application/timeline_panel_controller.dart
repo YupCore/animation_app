@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
@@ -276,7 +278,38 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final existing = state.layers.where((layer) => layer.id == layerId);
+    if (existing.isEmpty) {
+      return;
+    }
     if (existing.isNotEmpty && existing.first.name == trimmed) {
+      return;
+    }
+    final before = existing.first.name;
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<String>(
+            label: 'Rename Layer',
+            before: before,
+            after: trimmed,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerName(
+                  compositionId: compositionId,
+                  layerId: layerId,
+                  name: value,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyLayerName({
+    required int compositionId,
+    required int layerId,
+    required String name,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
       return;
     }
     try {
@@ -308,14 +341,49 @@ class TimelinePanelController extends _$TimelinePanelController {
     final targetLayerIds = state.selectedLayerIds.contains(layer.id)
         ? state.selectedLayerIds
         : {layer.id};
+    final before = <int, int>{
+      for (final entry in state.layers)
+        if (targetLayerIds.contains(entry.id)) entry.id: entry.labelSlot,
+    };
+    final after = <int, int>{
+      for (final layerId in before.keys) layerId: labelSlot,
+    };
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          CallbackHistoryCommand(
+            label: 'Set Layer Label',
+            isNoop: before.entries.every(
+              (entry) => after[entry.key] == entry.value,
+            ),
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerLabelSlots(
+                  compositionId: compositionId,
+                  labelSlotsByLayerId: before,
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerLabelSlots(
+                  compositionId: compositionId,
+                  labelSlotsByLayerId: after,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyLayerLabelSlots({
+    required int compositionId,
+    required Map<int, int> labelSlotsByLayerId,
+  }) async {
     try {
-      for (final layerId in targetLayerIds) {
+      for (final entry in labelSlotsByLayerId.entries) {
         await ref
             .read(engineServiceProvider.notifier)
             .setLayerLabelSlot(
               compositionId: compositionId,
-              layerId: layerId,
-              labelSlot: labelSlot,
+              layerId: entry.key,
+              labelSlot: entry.value,
             );
       }
     } catch (error) {
@@ -416,6 +484,42 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
+    final movingLayer = layers[oldIndex];
+    final compositionId = _activeCompositionIdForLayer(movingLayer);
+    if (compositionId == null) {
+      return;
+    }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          CallbackHistoryCommand(
+            label: 'Move Layer',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerMoveToIndex(layerId: layerId, targetIndex: oldIndex),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerMoveToIndex(
+                  layerId: layerId,
+                  targetIndex: boundedTargetIndex,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyLayerMoveToIndex({
+    required int layerId,
+    required int targetIndex,
+  }) async {
+    final layers = state.layers;
+    final oldIndex = layers.indexWhere((layer) => layer.id == layerId);
+    if (oldIndex < 0 || layers.length < 2) {
+      return;
+    }
+    final boundedTargetIndex = targetIndex.clamp(0, layers.length);
+    if (boundedTargetIndex == oldIndex || boundedTargetIndex == oldIndex + 1) {
+      return;
+    }
     final movingLayer = layers[oldIndex];
     final compositionId = _activeCompositionIdForLayer(movingLayer);
     if (compositionId == null) {
@@ -1019,17 +1123,50 @@ class TimelinePanelController extends _$TimelinePanelController {
       );
       return;
     }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          CallbackHistoryCommand(
+            label: 'Paste Cels',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterCelEdit(
+                  compositionId: compositionId,
+                  operation: EngineRasterCelEditOperation.delete,
+                  spans: _deleteSpansForTargets(spans),
+                  clearSelection: true,
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterCelEdit(
+                  compositionId: compositionId,
+                  operation: EngineRasterCelEditOperation.pasteReference,
+                  spans: spans,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyRasterCelEdit({
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+    bool clearSelection = false,
+  }) async {
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .batchEditRasterExposures(
             compositionId: compositionId,
-            operation: EngineRasterCelEditOperation.pasteReference,
+            operation: operation,
             spans: spans,
           );
     } catch (error) {
-      state = state.copyWith(errorMessage: () => 'Paste cels failed: $error');
+      state = state.copyWith(errorMessage: () => 'Cel command failed: $error');
       return;
+    }
+    if (clearSelection) {
+      state = state.copyWith(selectedCels: const {});
     }
     await _refreshTimelineOnly(compositionId);
   }
@@ -1040,31 +1177,29 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || selected.isEmpty) {
       return;
     }
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .batchEditRasterExposures(
-            compositionId: compositionId,
-            operation: EngineRasterCelEditOperation.delete,
-            spans: [
-              for (final cel in selected)
-                EngineRasterCelEditSpan(
-                  sourceLayerId: cel.layerId,
-                  sourceStartFrame: cel.start,
-                  sourceLength: cel.length,
-                  drawingId: cel.payloadId,
-                  targetLayerId: 0,
-                  targetStartFrame: 0,
-                  targetLength: cel.length,
+    final spans = _deleteSpansForSelections(selected);
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          CallbackHistoryCommand(
+            label: 'Delete Cels',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterCelEdit(
+                  compositionId: compositionId,
+                  operation: EngineRasterCelEditOperation.pasteReference,
+                  spans: _pasteSpansForSelections(selected),
                 ),
-            ],
-          );
-    } catch (error) {
-      state = state.copyWith(errorMessage: () => 'Delete cels failed: $error');
-      return;
-    }
-    state = state.copyWith(selectedCels: const {});
-    await _refreshTimelineOnly(compositionId);
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterCelEdit(
+                  compositionId: compositionId,
+                  operation: EngineRasterCelEditOperation.delete,
+                  spans: spans,
+                  clearSelection: true,
+                ),
+          ),
+        );
   }
 
   Future<void> moveSelectedCelsBy({
@@ -1088,20 +1223,29 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (spans.isEmpty) {
       return;
     }
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .batchEditRasterExposures(
-            compositionId: compositionId,
-            operation: EngineRasterCelEditOperation.move,
-            spans: spans,
-          );
-    } catch (error) {
-      state = state.copyWith(errorMessage: () => 'Move cels failed: $error');
-      return;
-    }
-    state = state.copyWith(selectedCels: const {});
-    await _refreshTimelineOnly(compositionId);
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          CallbackHistoryCommand(
+            label: 'Move Cels',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterCelEdit(
+                  compositionId: compositionId,
+                  operation: EngineRasterCelEditOperation.move,
+                  spans: _inverseMoveSpans(spans),
+                  clearSelection: true,
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterCelEdit(
+                  compositionId: compositionId,
+                  operation: EngineRasterCelEditOperation.move,
+                  spans: spans,
+                  clearSelection: true,
+                ),
+          ),
+        );
   }
 
   Future<void> setExposureCreationMode(
@@ -1162,16 +1306,49 @@ class TimelinePanelController extends _$TimelinePanelController {
         boundedEnd == exposure.start + exposure.length) {
       return;
     }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          CallbackHistoryCommand(
+            label: 'Exposure Range',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterExposureFrameRange(
+                  compositionId: compositionId,
+                  layerId: exposure.layerId,
+                  originalStartFrame: boundedStart,
+                  startFrame: exposure.start,
+                  endFrameExclusive: exposure.endExclusive,
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterExposureFrameRange(
+                  compositionId: compositionId,
+                  layerId: exposure.layerId,
+                  originalStartFrame: exposure.start,
+                  startFrame: boundedStart,
+                  endFrameExclusive: boundedEnd,
+                ),
+          ),
+        );
+  }
 
+  Future<void> applyRasterExposureFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setRasterExposureFrameRange(
             compositionId: compositionId,
-            layerId: exposure.layerId,
-            originalStartFrame: exposure.start,
-            startFrame: boundedStart,
-            endFrameExclusive: boundedEnd,
+            layerId: layerId,
+            originalStartFrame: originalStartFrame,
+            startFrame: startFrame,
+            endFrameExclusive: endFrameExclusive,
           );
     } catch (error) {
       state = state.copyWith(
@@ -1228,13 +1405,36 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null) {
       return;
     }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<bool>(
+            label: 'Layer Visibility',
+            before: layer.visible,
+            after: !layer.visible,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerVisibility(
+                  compositionId: compositionId,
+                  layerId: layer.id,
+                  visible: value,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyLayerVisibility({
+    required int compositionId,
+    required int layerId,
+    required bool visible,
+  }) async {
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setLayerVisible(
             compositionId: compositionId,
-            layerId: layer.id,
-            visible: !layer.visible,
+            layerId: layerId,
+            visible: visible,
           );
     } catch (error) {
       state = state.copyWith(
@@ -1306,23 +1506,61 @@ class TimelinePanelController extends _$TimelinePanelController {
         layer.endFrameExclusive == boundedEnd) {
       return;
     }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<TimelineFrameRange>(
+            label: 'Layer Range',
+            before: TimelineFrameRange(
+              startFrame: layer.startFrame,
+              endFrameExclusive: layer.endFrameExclusive,
+            ),
+            after: TimelineFrameRange(
+              startFrame: boundedStart,
+              endFrameExclusive: boundedEnd,
+            ),
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerFrameRange(
+                  layerId: layer.id,
+                  startFrame: value.startFrame,
+                  endFrameExclusive: value.endFrameExclusive,
+                ),
+          ),
+        );
+  }
 
+  Future<void> applyLayerFrameRange({
+    required int layerId,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    final matching = state.layers.where((layer) => layer.id == layerId);
+    if (matching.isEmpty) {
+      return;
+    }
+    final layer = matching.first;
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setLayerFrameRange(
             compositionId: compositionId,
             layerId: layer.id,
-            startFrame: boundedStart,
-            endFrameExclusive: boundedEnd,
+            startFrame: startFrame,
+            endFrameExclusive: endFrameExclusive,
           );
-      if (state.activeFrame < boundedStart || state.activeFrame >= boundedEnd) {
+      if (state.activeFrame < startFrame ||
+          state.activeFrame >= endFrameExclusive) {
         await ref
             .read(engineServiceProvider.notifier)
             .setActiveFrame(
               compositionId: compositionId,
               frameIndex: state.activeFrame
-                  .clamp(boundedStart, boundedEnd - 1)
+                  .clamp(startFrame, endFrameExclusive - 1)
                   .toInt(),
             );
       }
@@ -1459,6 +1697,74 @@ class TimelinePanelController extends _$TimelinePanelController {
       }
     }
     return const [];
+  }
+
+  List<EngineRasterCelEditSpan> _deleteSpansForSelections(
+    Iterable<TimelineCelSelection> cels,
+  ) {
+    return [
+      for (final cel in cels)
+        EngineRasterCelEditSpan(
+          sourceLayerId: cel.layerId,
+          sourceStartFrame: cel.start,
+          sourceLength: cel.length,
+          drawingId: cel.payloadId,
+          targetLayerId: 0,
+          targetStartFrame: 0,
+          targetLength: cel.length,
+        ),
+    ];
+  }
+
+  List<EngineRasterCelEditSpan> _pasteSpansForSelections(
+    Iterable<TimelineCelSelection> cels,
+  ) {
+    return [
+      for (final cel in cels)
+        EngineRasterCelEditSpan(
+          sourceLayerId: cel.layerId,
+          sourceStartFrame: cel.start,
+          sourceLength: cel.length,
+          drawingId: cel.payloadId,
+          targetLayerId: cel.layerId,
+          targetStartFrame: cel.start,
+          targetLength: cel.length,
+        ),
+    ];
+  }
+
+  List<EngineRasterCelEditSpan> _deleteSpansForTargets(
+    Iterable<EngineRasterCelEditSpan> spans,
+  ) {
+    return [
+      for (final span in spans)
+        EngineRasterCelEditSpan(
+          sourceLayerId: span.targetLayerId,
+          sourceStartFrame: span.targetStartFrame,
+          sourceLength: span.targetLength,
+          drawingId: span.drawingId,
+          targetLayerId: 0,
+          targetStartFrame: 0,
+          targetLength: span.targetLength,
+        ),
+    ];
+  }
+
+  List<EngineRasterCelEditSpan> _inverseMoveSpans(
+    Iterable<EngineRasterCelEditSpan> spans,
+  ) {
+    return [
+      for (final span in spans)
+        EngineRasterCelEditSpan(
+          sourceLayerId: span.targetLayerId,
+          sourceStartFrame: span.targetStartFrame,
+          sourceLength: span.targetLength,
+          drawingId: span.drawingId,
+          targetLayerId: span.sourceLayerId,
+          targetStartFrame: span.sourceStartFrame,
+          targetLength: span.sourceLength,
+        ),
+    ];
   }
 
   Iterable<int> _moveFrameDeltas(int preferred) sync* {
@@ -1631,20 +1937,69 @@ class TimelinePanelController extends _$TimelinePanelController {
         timeline == null) {
       return;
     }
+    final nextCreationMode = creationMode ?? timeline.creationMode;
+    final nextFixedExposureLength =
+        (fixedExposureLength ?? timeline.fixedExposureLength)
+            .clamp(1, 999)
+            .toInt();
+    final before = (
+      creationMode: timeline.creationMode,
+      fixedExposureLength: timeline.fixedExposureLength,
+      preBehavior: timeline.preBehavior,
+      postBehavior: timeline.postBehavior,
+    );
+    final after = (
+      creationMode: nextCreationMode,
+      fixedExposureLength: nextFixedExposureLength,
+      preBehavior: EnginePrePostBehavior.none,
+      postBehavior: EnginePrePostBehavior.none,
+    );
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<
+            ({
+              EngineExposureCreationMode creationMode,
+              int fixedExposureLength,
+              EnginePrePostBehavior preBehavior,
+              EnginePrePostBehavior postBehavior,
+            })
+          >(
+            label: 'Exposure Options',
+            before: before,
+            after: after,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyRasterExposureOptions(
+                  compositionId: compositionId,
+                  layerId: layerId,
+                  creationMode: value.creationMode,
+                  fixedExposureLength: value.fixedExposureLength,
+                  preBehavior: value.preBehavior,
+                  postBehavior: value.postBehavior,
+                ),
+          ),
+        );
+  }
 
+  Future<void> applyRasterExposureOptions({
+    required int compositionId,
+    required int layerId,
+    required EngineExposureCreationMode creationMode,
+    required int fixedExposureLength,
+    required EnginePrePostBehavior preBehavior,
+    required EnginePrePostBehavior postBehavior,
+  }) async {
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setPaintLayerExposureOptions(
             compositionId: compositionId,
             layerId: layerId,
-            creationMode: creationMode ?? timeline.creationMode,
-            fixedExposureLength:
-                (fixedExposureLength ?? timeline.fixedExposureLength)
-                    .clamp(1, 999)
-                    .toInt(),
-            preBehavior: EnginePrePostBehavior.none,
-            postBehavior: EnginePrePostBehavior.none,
+            creationMode: creationMode,
+            fixedExposureLength: fixedExposureLength.clamp(1, 999).toInt(),
+            preBehavior: preBehavior,
+            postBehavior: postBehavior,
           );
     } catch (error) {
       state = state.copyWith(
@@ -1655,12 +2010,10 @@ class TimelinePanelController extends _$TimelinePanelController {
 
     _applyActiveRasterExposureOptions(
       layerId: layerId,
-      creationMode: creationMode ?? timeline.creationMode,
-      fixedExposureLength: (fixedExposureLength ?? timeline.fixedExposureLength)
-          .clamp(1, 999)
-          .toInt(),
-      preBehavior: EnginePrePostBehavior.none,
-      postBehavior: EnginePrePostBehavior.none,
+      creationMode: creationMode,
+      fixedExposureLength: fixedExposureLength.clamp(1, 999).toInt(),
+      preBehavior: preBehavior,
+      postBehavior: postBehavior,
     );
 
     try {
@@ -1825,21 +2178,54 @@ class TimelinePanelController extends _$TimelinePanelController {
       fallback: current.nextTintRgba,
     );
     final nextSampling = sampling ?? current.sampling;
+    final next = EngineOnionSkinSettingsSnapshot(
+      enabled: nextEnabled,
+      previousCount: nextPreviousCount,
+      nextCount: nextNextCount,
+      colorMode: nextColorMode,
+      opacityLevelsEnabled: nextOpacityLevelsEnabled,
+      opacityStart: nextOpacityStart,
+      opacityStep: nextOpacityStep,
+      previousTintRgba: nextPreviousTintRgba,
+      nextTintRgba: nextNextTintRgba,
+      sampling: nextSampling,
+    );
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<EngineOnionSkinSettingsSnapshot>(
+            label: 'Onion Skin Settings',
+            before: current,
+            after: next,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyOnionSkinSettingsSnapshot(
+                  compositionId: compositionId,
+                  settings: value,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyOnionSkinSettingsSnapshot({
+    required int compositionId,
+    required EngineOnionSkinSettingsSnapshot settings,
+  }) async {
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setOnionSkinSettings(
             compositionId: compositionId,
-            enabled: nextEnabled,
-            previousCount: nextPreviousCount,
-            nextCount: nextNextCount,
-            colorMode: nextColorMode,
-            opacityLevelsEnabled: nextOpacityLevelsEnabled,
-            opacityStart: nextOpacityStart,
-            opacityStep: nextOpacityStep,
-            previousTintRgba: nextPreviousTintRgba,
-            nextTintRgba: nextNextTintRgba,
-            sampling: nextSampling,
+            enabled: settings.enabled,
+            previousCount: settings.previousCount,
+            nextCount: settings.nextCount,
+            colorMode: settings.colorMode,
+            opacityLevelsEnabled: settings.opacityLevelsEnabled,
+            opacityStart: settings.opacityStart,
+            opacityStep: settings.opacityStep,
+            previousTintRgba: settings.previousTintRgba,
+            nextTintRgba: settings.nextTintRgba,
+            sampling: settings.sampling,
           );
     } catch (error) {
       state = state.copyWith(
@@ -1848,21 +2234,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
-    state = state.copyWith(
-      onionSkin: EngineOnionSkinSettingsSnapshot(
-        enabled: nextEnabled,
-        previousCount: nextPreviousCount,
-        nextCount: nextNextCount,
-        colorMode: nextColorMode,
-        opacityLevelsEnabled: nextOpacityLevelsEnabled,
-        opacityStart: nextOpacityStart,
-        opacityStep: nextOpacityStep,
-        previousTintRgba: nextPreviousTintRgba,
-        nextTintRgba: nextNextTintRgba,
-        sampling: nextSampling,
-      ),
-      errorMessage: () => null,
-    );
+    state = state.copyWith(onionSkin: settings, errorMessage: () => null);
 
     try {
       await _refreshTimelineOnly(compositionId);

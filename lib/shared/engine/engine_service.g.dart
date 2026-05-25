@@ -41,7 +41,7 @@ final class EngineServiceProvider
   }
 }
 
-String _$engineServiceHash() => r'34be429427bd42d5271ecc0be3a8dfbcebb15099';
+String _$engineServiceHash() => r'aa48b78af63168c41f27410d20425e285f18c934';
 
 abstract class _$EngineService extends $Notifier<EngineState> {
   EngineState build();

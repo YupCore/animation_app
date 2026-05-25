@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
@@ -23,10 +24,13 @@ final topMenuGroupsProvider = Provider<List<TopMenuGroup>>((ref) {
       (state) => (state.projectSnapshot?.activeCompositionId ?? 0) > 0,
     ),
   );
+  final history = ref.watch(editorHistoryControllerProvider);
   return buildTopMenuGroups(
     engineInitialized: engineInitialized,
     projectReady: projectReady,
     hasActiveComposition: hasActiveComposition,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
   );
 });
 
@@ -46,6 +50,8 @@ class TopMenuController {
       projectReady: engineState.projectReady,
       hasActiveComposition:
           (engineState.projectSnapshot?.activeCompositionId ?? 0) > 0,
+      canUndo: _ref.read(editorHistoryControllerProvider).canUndo,
+      canRedo: _ref.read(editorHistoryControllerProvider).canRedo,
     );
   }
 
@@ -55,6 +61,10 @@ class TopMenuController {
     }
 
     switch (action) {
+      case TopMenuActionId.undo:
+        await _ref.read(editorHistoryControllerProvider.notifier).undo();
+      case TopMenuActionId.redo:
+        await _ref.read(editorHistoryControllerProvider.notifier).redo();
       case TopMenuActionId.newProject:
         _ref.read(projectStartupControllerProvider.notifier).openCreateWindow();
       case TopMenuActionId.openProject:

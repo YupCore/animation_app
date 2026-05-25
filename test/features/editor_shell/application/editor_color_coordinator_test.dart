@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
@@ -102,5 +103,32 @@ void main() {
     final toolbarState = container.read(toolbarControllerProvider);
     expect(brushState.settings.color, brushColor);
     expect(toolbarState.primary, const EditorColor(0xFF4080BF));
+  });
+
+  test('toolbar color commit undoes and redoes brush sync', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final coordinator = container.read(editorColorCoordinatorProvider);
+
+    await coordinator.commitToolbarSlotColor(
+      ColorSlot.primary,
+      const EditorColor(0xFF3366AA),
+      commit: true,
+    );
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+    expect(
+      container.read(toolbarControllerProvider).primary,
+      EditorColor.black,
+    );
+
+    await container.read(editorHistoryControllerProvider.notifier).redo();
+    expect(
+      container.read(toolbarControllerProvider).primary,
+      const EditorColor(0xFF3366AA),
+    );
+    expect(
+      container.read(rightPanelBrushControllerProvider).settings.color.b,
+      closeTo(0xAA / 255.0, 0.0001),
+    );
   });
 }

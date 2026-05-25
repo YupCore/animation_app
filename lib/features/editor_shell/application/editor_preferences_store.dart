@@ -100,9 +100,13 @@ EditorPreferences _parsePreferencesIni(String source) {
       final value = rawDefaults[entry.key]?.trim();
       labelDefaults[entry.key] = _parseLabelSlot(value, palette) ?? entry.value;
     }
+    final history = values['history'] ?? const <String, String>{};
+    final historyLimit =
+        _parseHistoryLimit(history['undoLimit']) ?? defaults.historyLimit;
     return EditorPreferences(
       labelPalette: List.unmodifiable(palette),
       labelDefaults: Map.unmodifiable(labelDefaults),
+      historyLimit: historyLimit,
     );
   } catch (_) {
     return EditorPreferences.defaults();
@@ -124,7 +128,26 @@ String _encodePreferencesIni(EditorPreferences preferences) {
         preferences.labelDefaults[key] ?? defaultEditorLabelDefaults[key]!;
     buffer.writeln('$key=$value');
   }
+  buffer
+    ..writeln()
+    ..writeln('[history]')
+    ..writeln(
+      'undoLimit=${preferences.historyLimit.clamp(EditorPreferences.minHistoryLimit, EditorPreferences.maxHistoryLimit)}',
+    );
   return buffer.toString();
+}
+
+int? _parseHistoryLimit(String? value) {
+  final parsed = int.tryParse(value?.trim() ?? '');
+  if (parsed == null) {
+    return null;
+  }
+  return parsed
+      .clamp(
+        EditorPreferences.minHistoryLimit,
+        EditorPreferences.maxHistoryLimit,
+      )
+      .toInt();
 }
 
 int? _parseArgb(String? value) {

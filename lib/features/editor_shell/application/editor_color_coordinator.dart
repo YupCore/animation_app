@@ -1,3 +1,5 @@
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
@@ -19,6 +21,39 @@ class EditorColorCoordinator {
     EditorColor color, {
     bool commit = true,
   }) async {
+    if (!commit) {
+      await applyToolbarSlotColor(slot, color, commit: false);
+      return;
+    }
+    final toolbar = _ref.read(toolbarControllerProvider);
+    final before = slot == ColorSlot.primary
+        ? toolbar.primary
+        : toolbar.secondary;
+    if (before == color) {
+      await applyToolbarSlotColor(slot, color, commit: true);
+      return;
+    }
+    await applyToolbarSlotColor(slot, color, commit: true);
+    _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Set Color',
+            undo: (ref) => ref
+                .read(editorColorCoordinatorProvider)
+                .applyToolbarSlotColor(slot, before, commit: true),
+            redo: (ref) => ref
+                .read(editorColorCoordinatorProvider)
+                .applyToolbarSlotColor(slot, color, commit: true),
+          ),
+        );
+  }
+
+  Future<void> applyToolbarSlotColor(
+    ColorSlot slot,
+    EditorColor color, {
+    bool commit = true,
+  }) async {
     _ref
         .read(toolbarControllerProvider.notifier)
         .setSlotColor(slot, color, commit: commit);
@@ -27,7 +62,7 @@ class EditorColorCoordinator {
     }
     await _ref
         .read(rightPanelBrushControllerProvider.notifier)
-        .syncPrimaryColor(color);
+        .syncPrimaryColorRaw(color);
   }
 
   Future<void> commitToolbarActiveSlotColor(
@@ -47,16 +82,76 @@ class EditorColorCoordinator {
     _ref.read(toolbarControllerProvider.notifier).swapPrimarySecondary();
     await _ref
         .read(rightPanelBrushControllerProvider.notifier)
-        .syncPrimaryColor(nextPrimary);
+        .syncPrimaryColorRaw(nextPrimary);
+    _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Swap Colors',
+            undo: (ref) => ref
+                .read(editorColorCoordinatorProvider)
+                .applyToolbarColorSwap(),
+            redo: (ref) => ref
+                .read(editorColorCoordinatorProvider)
+                .applyToolbarColorSwap(),
+          ),
+        );
+  }
+
+  Future<void> applyToolbarColorSwap() async {
+    final toolbar = _ref.read(toolbarControllerProvider);
+    if (toolbar.primary == toolbar.secondary) {
+      return;
+    }
+    final nextPrimary = toolbar.secondary;
+    _ref.read(toolbarControllerProvider.notifier).swapPrimarySecondary();
+    await _ref
+        .read(rightPanelBrushControllerProvider.notifier)
+        .syncPrimaryColorRaw(nextPrimary);
   }
 
   Future<void> commitBrushColor(BrushColor color) async {
+    final beforeBrush = _ref.read(rightPanelBrushControllerProvider).settings;
+    final beforeToolbar = _ref.read(toolbarControllerProvider).primary;
+    await applyBrushColor(color);
+    _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Brush Color',
+            undo: (ref) => ref
+                .read(editorColorCoordinatorProvider)
+                .applyBrushAndToolbarColor(beforeBrush, beforeToolbar),
+            redo: (ref) =>
+                ref.read(editorColorCoordinatorProvider).applyBrushColor(color),
+          ),
+        );
+  }
+
+  Future<void> applyBrushColor(BrushColor color) async {
     await _ref
         .read(rightPanelBrushControllerProvider.notifier)
-        .updateSetting((settings) => settings.copyWith(color: color));
+        .applySettingsRaw(
+          _ref
+              .read(rightPanelBrushControllerProvider)
+              .settings
+              .copyWith(color: color),
+        );
     _ref
         .read(toolbarControllerProvider.notifier)
         .setSlotColor(ColorSlot.primary, _toEditorColor(color), commit: true);
+  }
+
+  Future<void> applyBrushAndToolbarColor(
+    BrushSettings brushSettings,
+    EditorColor toolbarColor,
+  ) async {
+    await _ref
+        .read(rightPanelBrushControllerProvider.notifier)
+        .applySettingsRaw(brushSettings);
+    _ref
+        .read(toolbarControllerProvider.notifier)
+        .setSlotColor(ColorSlot.primary, toolbarColor, commit: true);
   }
 
   EditorColor _toEditorColor(BrushColor color) {

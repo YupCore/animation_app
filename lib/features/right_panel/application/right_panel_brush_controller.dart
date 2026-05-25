@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/right_panel/domain/right_panel_brush_state.dart';
 import 'package:animation_app/shared/engine/brush_preset_names.dart';
@@ -28,6 +30,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   ActiveBrushToolSlot _activeToolSlot = ActiveBrushToolSlot.paint;
   Timer? _debounceTimer;
   BrushSettings? _debouncedSettings;
+  BrushSettings? _historyDraftBase;
   BrushSettings? _paintToolSettings;
   BrushSettings? _smudgeToolSettings;
   BrushSettings? _blurToolSettings;
@@ -38,6 +41,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       _debounceTimer?.cancel();
       _debounceTimer = null;
       _debouncedSettings = null;
+      _historyDraftBase = null;
     });
     return RightPanelBrushState.initial();
   }
@@ -159,6 +163,12 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   }
 
   Future<void> applySettings(BrushSettings settings) async {
+    final before = state.settings;
+    await applySettingsRaw(settings);
+    _recordBrushHistory(before, settings);
+  }
+
+  Future<void> applySettingsRaw(BrushSettings settings) async {
     await _flushDebouncedSettings();
     if (!ref.read(engineServiceProvider).initialized) {
       state = state.copyWith(settings: settings);
@@ -174,19 +184,29 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     BrushSettings Function(BrushSettings) updater, {
     BrushApplyMode applyMode = BrushApplyMode.immediate,
   }) async {
+    final before = _historyDraftBase ?? state.settings;
     final next = updater(state.settings);
     if (!ref.read(engineServiceProvider).initialized) {
       state = state.copyWith(settings: next);
       _cacheActiveSettings(next);
+      if (applyMode == BrushApplyMode.immediate) {
+        _historyDraftBase = null;
+        _recordBrushHistory(before, next);
+      } else {
+        _historyDraftBase ??= before;
+      }
       return;
     }
     state = state.copyWith(settings: next);
     _cacheActiveSettings(next);
     if (applyMode == BrushApplyMode.immediate) {
+      _historyDraftBase = null;
       await _flushDebouncedSettings();
       await _applyToEngine(next, busy: true);
+      _recordBrushHistory(before, next);
       return;
     }
+    _historyDraftBase ??= before;
     _debouncedSettings = next;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(_debounceDelay, () {
@@ -243,6 +263,12 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   }
 
   Future<void> syncPrimaryColor(EditorColor color) async {
+    final before = state.settings;
+    await syncPrimaryColorRaw(color);
+    _recordBrushHistory(before, state.settings);
+  }
+
+  Future<void> syncPrimaryColorRaw(EditorColor color) async {
     final nextColor = BrushColor(
       r: color.red8 / 255.0,
       g: color.green8 / 255.0,
@@ -260,7 +286,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         state.settings.color.a == nextColor.a) {
       return;
     }
-    await updateSetting((current) => current.copyWith(color: nextColor));
+    await applySettingsRaw(state.settings.copyWith(color: nextColor));
   }
 
   Future<void> activateSmudgeTool() async {
@@ -322,6 +348,26 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       return;
     }
     await _applyToEngine(settings, busy: false);
+    final before = _historyDraftBase;
+    _historyDraftBase = null;
+    if (before != null) {
+      _recordBrushHistory(before, settings);
+    }
+  }
+
+  void _recordBrushHistory(BrushSettings before, BrushSettings after) {
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          ValueChangeHistoryCommand<BrushSettings>(
+            label: 'Brush Settings',
+            before: before,
+            after: after,
+            apply: (ref, value) => ref
+                .read(rightPanelBrushControllerProvider.notifier)
+                .applySettingsRaw(value),
+          ),
+        );
   }
 
   Future<void> _applyToEngine(

@@ -1,8 +1,10 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/application/top_menu_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -28,6 +30,40 @@ void main() {
     expect(state.toolsVisible, isFalse);
     expect(state.mediaVisible, isFalse);
     expect(state.effectsVisible, isFalse);
+  });
+
+  test('edit menu undo redo actions reflect history availability', () async {
+    final calls = <String>[];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final history = container.read(editorHistoryControllerProvider.notifier);
+
+    var editItems = container
+        .read(topMenuGroupsProvider)
+        .firstWhere((group) => group.label == 'Edit')
+        .items;
+    expect(editItems[0].action, TopMenuActionId.undo);
+    expect(editItems[0].enabled, isFalse);
+    expect(editItems[1].action, TopMenuActionId.redo);
+    expect(editItems[1].enabled, isFalse);
+
+    history.recordApplied(
+      CallbackHistoryCommand(
+        label: 'Menu Edit',
+        undo: (_) => calls.add('undo'),
+        redo: (_) => calls.add('redo'),
+      ),
+    );
+    editItems = container
+        .read(topMenuGroupsProvider)
+        .firstWhere((group) => group.label == 'Edit')
+        .items;
+    expect(editItems[0].enabled, isTrue);
+
+    await container.read(topMenuControllerProvider).run(TopMenuActionId.undo);
+    await container.read(topMenuControllerProvider).run(TopMenuActionId.redo);
+
+    expect(calls, <String>['undo', 'redo']);
   });
 
   test('top menu reset layout action bumps layout revision', () async {

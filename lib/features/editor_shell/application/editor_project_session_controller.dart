@@ -1,3 +1,5 @@
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_defaults.dart';
@@ -33,12 +35,14 @@ class EditorProjectSessionController {
       snapshot = await _currentSnapshot('renameComposition');
     }
     await applyProjectSnapshot(snapshot);
+    _ref.read(editorHistoryControllerProvider.notifier).clear();
   }
 
   Future<void> loadProject(String path) async {
     await _engine.load(path);
     final snapshot = await _currentSnapshot('load');
     await applyProjectSnapshot(snapshot);
+    _ref.read(editorHistoryControllerProvider.notifier).clear();
   }
 
   Future<void> openComposition(int compositionId) async {
@@ -95,6 +99,36 @@ class EditorProjectSessionController {
     if (!_hasComposition(snapshot, compositionId)) {
       return;
     }
+    final existing = snapshot!.compositions.firstWhere(
+      (composition) => composition.id == compositionId,
+    );
+    final before = compositionSettingsFromSnapshot(existing);
+    final after = settings;
+    await _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<EngineCompositionSettings>(
+            label: 'Composition Settings',
+            before: before,
+            after: after,
+            apply: (ref, value) => ref
+                .read(editorProjectSessionControllerProvider)
+                .applyCompositionSettings(
+                  compositionId: compositionId,
+                  settings: value,
+                ),
+          ),
+        );
+  }
+
+  Future<void> applyCompositionSettings({
+    required int compositionId,
+    required EngineCompositionSettings settings,
+  }) async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (!_hasComposition(snapshot, compositionId)) {
+      return;
+    }
     await _engine.updateCompositionSettings(
       compositionId: compositionId,
       settings: settings,
@@ -133,7 +167,32 @@ class EditorProjectSessionController {
     if (existing.name == trimmed) {
       return;
     }
+    await _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<String>(
+            label: 'Rename Composition',
+            before: existing.name,
+            after: trimmed,
+            apply: (ref, value) => ref
+                .read(editorProjectSessionControllerProvider)
+                .applyCompositionName(
+                  compositionId: compositionId,
+                  name: value,
+                ),
+          ),
+        );
+  }
 
+  Future<void> applyCompositionName({
+    required int compositionId,
+    required String name,
+  }) async {
+    final trimmed = name.trim();
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (trimmed.isEmpty || !_hasComposition(snapshot, compositionId)) {
+      return;
+    }
     await _engine.renameComposition(
       compositionId: compositionId,
       name: trimmed,
@@ -150,7 +209,30 @@ class EditorProjectSessionController {
         snapshot!.defaultCompositionId == compositionId) {
       return;
     }
+    await _ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<int>(
+            label: 'Set Default Composition',
+            before: snapshot.defaultCompositionId,
+            after: compositionId,
+            apply: (ref, value) => ref
+                .read(editorProjectSessionControllerProvider)
+                .applyDefaultComposition(value),
+          ),
+        );
+  }
+
+  Future<void> applyDefaultComposition(int compositionId) async {
+    final snapshot = _ref.read(engineServiceProvider).projectSnapshot;
+    if (!_hasComposition(snapshot, compositionId)) {
+      return;
+    }
     await _engine.setDefaultComposition(compositionId);
+    await applyProjectSnapshot(
+      await _currentSnapshot('setDefaultComposition'),
+      refreshLayers: false,
+    );
   }
 
   Future<void> deleteComposition(int compositionId) async {

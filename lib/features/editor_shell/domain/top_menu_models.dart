@@ -22,6 +22,8 @@ class TopMenuItem {
 }
 
 enum TopMenuActionId {
+  undo,
+  redo,
   newProject,
   openProject,
   saveProject,
@@ -44,8 +46,14 @@ bool isTopMenuActionEnabled(
   required bool engineInitialized,
   required bool projectReady,
   required bool hasActiveComposition,
+  bool canUndo = false,
+  bool canRedo = false,
 }) {
   switch (action) {
+    case TopMenuActionId.undo:
+      return canUndo;
+    case TopMenuActionId.redo:
+      return canRedo;
     case TopMenuActionId.newProject:
     case TopMenuActionId.openProject:
       return engineInitialized;
@@ -73,6 +81,8 @@ List<TopMenuGroup> buildTopMenuGroups({
   required bool engineInitialized,
   required bool projectReady,
   required bool hasActiveComposition,
+  bool canUndo = false,
+  bool canRedo = false,
 }) {
   return [
     TopMenuGroup(
@@ -140,6 +150,33 @@ List<TopMenuGroup> buildTopMenuGroups({
     TopMenuGroup(
       label: 'Edit',
       items: [
+        TopMenuItem(
+          action: TopMenuActionId.undo,
+          label: 'Undo',
+          shortcut: 'Ctrl+Z',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.undo,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+            canUndo: canUndo,
+            canRedo: canRedo,
+          ),
+        ),
+        TopMenuItem(
+          action: TopMenuActionId.redo,
+          label: 'Redo',
+          shortcut: 'Ctrl+Y',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.redo,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+            canUndo: canUndo,
+            canRedo: canRedo,
+          ),
+        ),
+        const TopMenuItem(divider: true),
         TopMenuItem(
           action: TopMenuActionId.preferences,
           label: 'Preferences...',

@@ -9,6 +9,7 @@ import 'package:animation_app/shared/ui/floating_editor_window.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:tabbed_view/tabbed_view.dart' as tv;
 
 class EditorPreferencesWindowHost extends ConsumerWidget {
   const EditorPreferencesWindowHost({super.key});
@@ -66,6 +67,8 @@ class _EditorPreferencesFormState
   late List<EditorLabelPaletteEntry> _palette;
   late Map<String, int> _defaults;
   late List<widgets.TextEditingController> _nameControllers;
+  late widgets.TextEditingController _historyLimitController;
+  late tv.TabbedViewController _tabs;
 
   @override
   void initState() {
@@ -78,6 +81,8 @@ class _EditorPreferencesFormState
     for (final controller in _nameControllers) {
       controller.dispose();
     }
+    _historyLimitController.dispose();
+    _tabs.dispose();
     super.dispose();
   }
 
@@ -97,81 +102,21 @@ class _EditorPreferencesFormState
       mainAxisSize: widgets.MainAxisSize.min,
       crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
       children: [
-        widgets.Padding(
-          padding: const widgets.EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: widgets.Column(
-            spacing: 14,
-            crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
-            children: [
-              _GroupBox(
-                title: 'Label Defaults',
-                child: widgets.Wrap(
-                  spacing: 20,
-                  runSpacing: 8,
-                  children: [
-                    for (final key in defaultEditorLabelDefaults.keys)
-                      _DefaultPicker(
-                        label: _defaultLabel(key),
-                        value:
-                            _defaults[key] ?? EditorPreferences.noneLabelSlot,
-                        palette: _palette,
-                        enabled: !busy,
-                        onChanged: (value) {
-                          setState(() => _defaults[key] = value);
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              _GroupBox(
-                title: 'Label Colors',
-                child: widgets.Column(
-                  spacing: 8,
-                  children: [
-                    for (
-                      var index = 0;
-                      index < _palette.length ~/ 2;
-                      index += 1
-                    )
-                      widgets.Row(
-                        spacing: 28,
-                        children: [
-                          widgets.Expanded(
-                            child: _PaletteEntryRow(
-                              entry: _palette[index],
-                              controller: _nameControllers[index],
-                              enabled: !busy,
-                              onNameChanged: (name) =>
-                                  _updatePaletteName(index, name),
-                              onColorChanged: (colorArgb) =>
-                                  _updatePaletteColor(index, colorArgb),
-                            ),
-                          ),
-                          widgets.Expanded(
-                            child: _PaletteEntryRow(
-                              entry: _palette[index + 8],
-                              controller: _nameControllers[index + 8],
-                              enabled: !busy,
-                              onNameChanged: (name) =>
-                                  _updatePaletteName(index + 8, name),
-                              onColorChanged: (colorArgb) =>
-                                  _updatePaletteColor(index + 8, colorArgb),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              if (state?.errorMessage != null)
-                widgets.Text(
-                  state!.errorMessage!,
-                  style: widgets.TextStyle(
-                    color: colors.destructive,
-                    fontSize: 11,
-                  ),
-                ),
-            ],
+        widgets.SizedBox(
+          height: 430,
+          child: tv.TabbedView(
+            controller: _tabs,
+            tabReorderEnabled: false,
+            contentClip: true,
+            viewBuilder: (_, tab) {
+              return widgets.Padding(
+                padding: const widgets.EdgeInsets.fromLTRB(16, 14, 16, 12),
+                child: switch (tab.id) {
+                  'general' => _buildGeneralTab(busy),
+                  _ => _buildLabelsTab(busy, state?.errorMessage, colors),
+                },
+              );
+            },
           ),
         ),
         widgets.DecoratedBox(
@@ -229,6 +174,143 @@ class _EditorPreferencesFormState
       for (final entry in _palette)
         widgets.TextEditingController(text: entry.name),
     ];
+    _historyLimitController = widgets.TextEditingController(
+      text: preferences.historyLimit.toString(),
+    );
+    _tabs = tv.TabbedViewController([
+      tv.TabData(
+        id: 'general',
+        text: 'General',
+        closable: false,
+        draggable: false,
+      ),
+      tv.TabData(
+        id: 'labels',
+        text: 'Labels',
+        closable: false,
+        draggable: false,
+      ),
+    ]);
+  }
+
+  widgets.Widget _buildGeneralTab(bool busy) {
+    final colors = ColorScheme.of(context);
+    return widgets.Column(
+      crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
+      children: [
+        _GroupBox(
+          title: 'History',
+          child: widgets.Row(
+            children: [
+              widgets.SizedBox(
+                width: 126,
+                child: widgets.Text(
+                  'Undo steps:',
+                  textAlign: widgets.TextAlign.right,
+                  style: widgets.TextStyle(
+                    color: colors.mutedForeground,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              const widgets.SizedBox(width: 8),
+              widgets.SizedBox(
+                width: 96,
+                height: 26,
+                child: TextField(
+                  key: const widgets.ValueKey('history-undo-limit'),
+                  controller: _historyLimitController,
+                  enabled: !busy,
+                  filled: true,
+                  border: widgets.Border.all(color: colors.editorControlBorder),
+                  borderRadius: widgets.BorderRadius.circular(AppDims.radiusSm),
+                  padding: const widgets.EdgeInsets.fromLTRB(6, 2, 6, 3),
+                  style: widgets.TextStyle(
+                    color: colors.foreground,
+                    fontSize: 12,
+                  ),
+                  maxLines: 1,
+                  keyboardType: widgets.TextInputType.number,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  widgets.Widget _buildLabelsTab(
+    bool busy,
+    String? errorMessage,
+    ColorScheme colors,
+  ) {
+    return widgets.Column(
+      spacing: 14,
+      crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
+      children: [
+        _GroupBox(
+          title: 'Label Defaults',
+          child: widgets.Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            children: [
+              for (final key in defaultEditorLabelDefaults.keys)
+                _DefaultPicker(
+                  label: _defaultLabel(key),
+                  value: _defaults[key] ?? EditorPreferences.noneLabelSlot,
+                  palette: _palette,
+                  enabled: !busy,
+                  onChanged: (value) {
+                    setState(() => _defaults[key] = value);
+                  },
+                ),
+            ],
+          ),
+        ),
+        _GroupBox(
+          title: 'Label Colors',
+          child: widgets.Column(
+            spacing: 8,
+            children: [
+              for (var index = 0; index < _palette.length ~/ 2; index += 1)
+                widgets.Row(
+                  spacing: 28,
+                  children: [
+                    widgets.Expanded(
+                      child: _PaletteEntryRow(
+                        entry: _palette[index],
+                        controller: _nameControllers[index],
+                        enabled: !busy,
+                        onNameChanged: (name) =>
+                            _updatePaletteName(index, name),
+                        onColorChanged: (colorArgb) =>
+                            _updatePaletteColor(index, colorArgb),
+                      ),
+                    ),
+                    widgets.Expanded(
+                      child: _PaletteEntryRow(
+                        entry: _palette[index + 8],
+                        controller: _nameControllers[index + 8],
+                        enabled: !busy,
+                        onNameChanged: (name) =>
+                            _updatePaletteName(index + 8, name),
+                        onColorChanged: (colorArgb) =>
+                            _updatePaletteColor(index + 8, colorArgb),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        if (errorMessage != null)
+          widgets.Text(
+            errorMessage,
+            style: widgets.TextStyle(color: colors.destructive, fontSize: 11),
+          ),
+      ],
+    );
   }
 
   void _updatePaletteName(int index, String name) {
@@ -253,6 +335,7 @@ class _EditorPreferencesFormState
     final preferences = EditorPreferences(
       labelPalette: List.unmodifiable(_palette),
       labelDefaults: Map.unmodifiable(_defaults),
+      historyLimit: _parseHistoryLimit(_historyLimitController.text),
     );
     try {
       await ref
@@ -528,4 +611,13 @@ int _argbFromDerivative(ColorDerivative color) {
   final green = color.green.clamp(0, 255).round();
   final blue = color.blue.clamp(0, 255).round();
   return (alpha << 24) | (red << 16) | (green << 8) | blue;
+}
+
+int _parseHistoryLimit(String value) {
+  return (int.tryParse(value.trim()) ?? EditorPreferences.defaultHistoryLimit)
+      .clamp(
+        EditorPreferences.minHistoryLimit,
+        EditorPreferences.maxHistoryLimit,
+      )
+      .toInt();
 }
