@@ -56,6 +56,9 @@ class _MediaHeader extends ConsumerWidget {
         .watch(projectFrameLibraryProvider)
         .maybeWhen(data: (value) => value, orElse: () => null);
     final canGoUp = state.location != MediaBrowserLocationKind.root;
+    final unusedCount = library?.unusedFrames.length ?? 0;
+    final showClearUnused =
+        state.location != MediaBrowserLocationKind.root && unusedCount > 0;
     return Container(
       height: AppDims.editorTabBarHeight,
       padding: const EdgeInsets.symmetric(horizontal: AppDims.panelPadLg),
@@ -71,6 +74,10 @@ class _MediaHeader extends ConsumerWidget {
             child: _MediaBreadcrumb(state: state, library: library),
           ),
           const SizedBox(width: AppDims.gapMd),
+          if (showClearUnused) ...[
+            _ClearUnusedFramesButton(unusedCount: unusedCount),
+            const SizedBox(width: AppDims.gapMd),
+          ],
           SizedBox(
             width: 82,
             height: 18,
@@ -207,80 +214,81 @@ class _MediaBreadcrumbSeparator extends StatelessWidget {
   }
 }
 
-class _ClearUnusedFramesTile extends ConsumerWidget {
-  const _ClearUnusedFramesTile({
-    required this.unusedCount,
-    required this.itemSize,
-  });
+class _ClearUnusedFramesButton extends ConsumerWidget {
+  const _ClearUnusedFramesButton({required this.unusedCount});
 
   final int unusedCount;
-  final double itemSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
-    return GestureDetector(
-      key: const ValueKey('media-clear-unused-frames'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _confirmClearUnusedFrames(context, ref, unusedCount),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox.square(
-            dimension: itemSize,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.destructive.withValues(alpha: 0.16),
-                border: Border.all(
-                  color: colors.destructive.withValues(alpha: 0.62),
+    return AppTooltip(
+      message: 'Clear unused frames',
+      child: GestureDetector(
+        key: const ValueKey('media-clear-unused-frames'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _confirmClearUnusedFrames(context, ref, unusedCount),
+        child: SizedBox(
+          width: 122,
+          height: 22,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.destructive.withValues(alpha: 0.18),
+              border: Border.all(
+                color: colors.destructive.withValues(alpha: 0.72),
+              ),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.delete_sweep_rounded,
+                  size: 14,
+                  color: colors.destructive,
                 ),
-                borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              ),
-              child: Icon(
-                Icons.delete_sweep_rounded,
-                size: (itemSize * 0.38).clamp(26, 58),
-                color: colors.destructive,
-              ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    'Clear Unused',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.destructive,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 5),
-          const Text(
-            'Clear Unused',
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall.singleLine.ellipsis.foreground,
-          Text(
-            '$unusedCount frame${unusedCount == 1 ? '' : 's'}',
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall.singleLine.ellipsis.muted,
-        ],
+        ),
       ),
     );
   }
+}
 
-  void _confirmClearUnusedFrames(
-    BuildContext context,
-    WidgetRef ref,
-    int unusedCount,
-  ) {
-    unawaited(
-      showFloatingConfirmationWindow(
-        context: context,
-        title: 'Clear unused frames',
-        message:
-            'Delete $unusedCount unused frame${unusedCount == 1 ? '' : 's'} from the frame library?',
-        confirmLabel: 'OK',
-        destructive: true,
-        onConfirm: () async {
-          await ref
-              .read(engineServiceProvider.notifier)
-              .deleteUnusedRasterPayloads();
-          ref.invalidate(projectFrameLibraryProvider);
-        },
-      ),
-    );
-  }
+void _confirmClearUnusedFrames(
+  BuildContext context,
+  WidgetRef ref,
+  int unusedCount,
+) {
+  unawaited(
+    showFloatingConfirmationWindow(
+      context: context,
+      title: 'Clear unused frames',
+      message:
+          'Delete $unusedCount unused frame${unusedCount == 1 ? '' : 's'} from the frame library?',
+      confirmLabel: 'OK',
+      destructive: true,
+      onConfirm: () async {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .deleteUnusedRasterPayloads();
+        ref.invalidate(projectFrameLibraryProvider);
+      },
+    ),
+  );
 }
 
 class _MediaBrowser extends ConsumerWidget {
@@ -387,11 +395,6 @@ class _MediaBrowser extends ConsumerWidget {
             .read(mediaBrowserControllerProvider.notifier)
             .openUnusedFrames(),
       ),
-      if (library.unusedFrames.isNotEmpty)
-        _ClearUnusedFramesTile(
-          unusedCount: library.unusedFrames.length,
-          itemSize: itemSize,
-        ),
       for (final folder in library.layerFolders)
         _FolderTile(
           key: ValueKey('media-frame-folder-layer-${folder.layerId}'),

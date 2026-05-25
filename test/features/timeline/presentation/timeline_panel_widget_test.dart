@@ -944,6 +944,45 @@ void main() {
     expect(find.text('Hold+'), findsNothing);
   });
 
+  testWidgets('timeline paint options hide for composition layer selection', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(
+          id: 21,
+          name: 'Nested Comp',
+          kind: EngineLayerKind.composition,
+          sourceCompositionId: 2,
+        ),
+      ],
+    );
+
+    expect(
+      find.byKey(const ValueKey('timeline-frame-readout')),
+      findsOneWidget,
+    );
+    expect(find.text('Cel'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('timeline-command-create-blank')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-command-duplicate')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('timeline-command-hold')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-command-clear')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('timeline-exposure-popover')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('timeline-onion-toggle')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-onion-settings')), findsNothing);
+  });
+
   testWidgets('timeline exposure option controls call native setter', (
     WidgetTester tester,
   ) async {

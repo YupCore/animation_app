@@ -31,10 +31,8 @@ class TimelineCommandStrip extends ConsumerWidget {
     final rasterTimeline = timeline.$3[timeline.$1];
     final layer = activeLayer.isEmpty ? null : activeLayer.first;
     final frameInLayer = layer?.containsFrame(timeline.$6) ?? false;
-    final enabled =
-        layer != null &&
-        layer.kind == EngineLayerKind.raster &&
-        rasterTimeline != null;
+    final paintLayerSelected = layer?.kind == EngineLayerKind.raster;
+    final enabled = paintLayerSelected && rasterTimeline != null;
     final celEnabled = enabled && frameInLayer;
 
     return DecoratedBox(
@@ -52,7 +50,7 @@ class TimelineCommandStrip extends ConsumerWidget {
             children: [
               Positioned(
                 left: 0,
-                right: 170,
+                right: paintLayerSelected ? 170 : 0,
                 top: 0,
                 bottom: 0,
                 child: SingleChildScrollView(
@@ -77,55 +75,64 @@ class TimelineCommandStrip extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      TimelineCommandGroup(
-                        label: 'Cel',
-                        children: [
-                          TimelineCommandButton(
-                            key: const ValueKey(
-                              'timeline-command-create-blank',
+                      if (paintLayerSelected)
+                        TimelineCommandGroup(
+                          label: 'Cel',
+                          children: [
+                            TimelineCommandButton(
+                              key: const ValueKey(
+                                'timeline-command-create-blank',
+                              ),
+                              label: 'Blank Cel',
+                              icon: Icons.add_rounded,
+                              enabled: celEnabled,
+                              onTap: () => ref
+                                  .read(
+                                    timelinePanelControllerProvider.notifier,
+                                  )
+                                  .createBlankFrameAtActiveFrame(),
                             ),
-                            label: 'Blank Cel',
-                            icon: Icons.add_rounded,
-                            enabled: celEnabled,
-                            onTap: () => ref
-                                .read(timelinePanelControllerProvider.notifier)
-                                .createBlankFrameAtActiveFrame(),
-                          ),
-                          TimelineCommandButton(
-                            key: const ValueKey('timeline-command-duplicate'),
-                            label: 'Copy Cel',
-                            icon: Icons.content_copy_rounded,
-                            enabled: celEnabled,
-                            onTap: () => ref
-                                .read(timelinePanelControllerProvider.notifier)
-                                .duplicateDrawingAtActiveFrame(),
-                          ),
-                          TimelineCommandButton(
-                            key: const ValueKey('timeline-command-hold'),
-                            label: 'Extend Hold',
-                            icon: Icons.keyboard_tab_rounded,
-                            enabled: celEnabled,
-                            onTap: () => ref
-                                .read(timelinePanelControllerProvider.notifier)
-                                .insertHoldFrameAtActiveFrame(),
-                          ),
-                          TimelineCommandButton(
-                            key: const ValueKey('timeline-command-clear'),
-                            label: 'Clear',
-                            icon: Icons.delete_outline,
-                            enabled: celEnabled,
-                            onTap: () => ref
-                                .read(timelinePanelControllerProvider.notifier)
-                                .clearExposureAtActiveFrame(),
-                          ),
-                        ],
-                      ),
+                            TimelineCommandButton(
+                              key: const ValueKey('timeline-command-duplicate'),
+                              label: 'Copy Cel',
+                              icon: Icons.content_copy_rounded,
+                              enabled: celEnabled,
+                              onTap: () => ref
+                                  .read(
+                                    timelinePanelControllerProvider.notifier,
+                                  )
+                                  .duplicateDrawingAtActiveFrame(),
+                            ),
+                            TimelineCommandButton(
+                              key: const ValueKey('timeline-command-hold'),
+                              label: 'Extend Hold',
+                              icon: Icons.keyboard_tab_rounded,
+                              enabled: celEnabled,
+                              onTap: () => ref
+                                  .read(
+                                    timelinePanelControllerProvider.notifier,
+                                  )
+                                  .insertHoldFrameAtActiveFrame(),
+                            ),
+                            TimelineCommandButton(
+                              key: const ValueKey('timeline-command-clear'),
+                              label: 'Clear',
+                              icon: Icons.delete_outline,
+                              enabled: celEnabled,
+                              onTap: () => ref
+                                  .read(
+                                    timelinePanelControllerProvider.notifier,
+                                  )
+                                  .clearExposureAtActiveFrame(),
+                            ),
+                          ],
+                        ),
                       if (layer != null)
                         TimelineLayerRangePopoverButton(
                           layer: layer,
                           durationFrames: timeline.$9,
                         ),
-                      if (rasterTimeline != null)
+                      if (paintLayerSelected && rasterTimeline != null)
                         TimelineExposurePopoverButton(
                           enabled: enabled,
                           rasterTimeline: rasterTimeline,
@@ -134,13 +141,16 @@ class TimelineCommandStrip extends ConsumerWidget {
                   ),
                 ),
               ),
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: 166,
-                child: TimelineOnionSkinHeaderControls(onionSkin: timeline.$5),
-              ),
+              if (paintLayerSelected)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 166,
+                  child: TimelineOnionSkinHeaderControls(
+                    onionSkin: timeline.$5,
+                  ),
+                ),
             ],
           ),
         ),

@@ -5,6 +5,7 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' as widgets;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const double _curveHeight = 96;
@@ -80,6 +81,7 @@ class CurveField extends StatefulWidget {
 }
 
 class _CurveFieldState extends State<CurveField> {
+  late final widgets.FocusNode _focusNode;
   List<CurvePoint>? _draft;
   int? _activeIndex;
   Set<int> _selectedIndices = const {};
@@ -95,6 +97,18 @@ class _CurveFieldState extends State<CurveField> {
         widget.value,
         fallbackInterpolation: widget.interpolation,
       );
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = widgets.FocusNode(debugLabel: 'CurveField ${widget.fieldId}');
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant CurveField oldWidget) {
@@ -115,121 +129,187 @@ class _CurveFieldState extends State<CurveField> {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppDims.gapSm,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                widget.label,
-                style: TextStyle(
-                  color: colors.mutedForeground,
-                  fontSize: 11,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 126,
-              child: Select<CurveInterpolation>(
-                value: widget.interpolation,
-                itemBuilder: (context, item) => Text(_interpolationName(item)),
-                onChanged: (next) {
-                  if (next != null) {
-                    _applyInterpolationToAll(next);
-                  }
-                },
-                popup: SelectPopup(
-                  items: SelectItemList(
-                    children: [
-                      for (final item in CurveInterpolation.values)
-                        SelectItemButton(
-                          value: item,
-                          child: Text(_interpolationName(item)),
-                        ),
-                    ],
+    return widgets.Focus(
+      focusNode: _focusNode,
+      onKeyEvent: _handleKeyEvent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppDims.gapSm,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: TextStyle(
+                    color: colors.mutedForeground,
+                    fontSize: 11,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
                   ),
-                ).call,
-              ),
-            ),
-            AppTooltip(
-              message: 'Add curve point',
-              child: IconButton.ghost(
-                onPressed: _addPoint,
-                icon: const Icon(Icons.add),
-              ),
-            ),
-            AppTooltip(
-              message: 'Remove selected point',
-              child: IconButton.ghost(
-                onPressed:
-                    _points.length <= 2 ||
-                        !_selectedIndices.any(
-                          (index) => index > 0 && index < _points.length - 1,
-                        )
-                    ? null
-                    : () => _removeSelectedPoints(_selectedIndices),
-                icon: const Icon(Icons.remove),
-              ),
-            ),
-            AppTooltip(
-              message: 'Reset curve',
-              child: IconButton.ghost(
-                onPressed: () => _commit(const <CurvePoint>[]),
-                icon: const Icon(Icons.refresh),
-              ),
-            ),
-          ],
-        ),
-        SizedBox(
-          height: _curveHeight,
-          width: double.infinity,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return GestureDetector(
-                key: widget.fieldKey ?? Key('curve-${widget.fieldId}'),
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (details) => _selectOrAddPoint(
-                  details.localPosition,
-                  constraints.biggest,
                 ),
-                onDoubleTapDown: (details) => _removePointAtPosition(
-                  details.localPosition,
-                  constraints.biggest,
+              ),
+              SizedBox(
+                width: 126,
+                child: Select<CurveInterpolation>(
+                  value: widget.interpolation,
+                  itemBuilder: (context, item) =>
+                      Text(_interpolationName(item)),
+                  onChanged: (next) {
+                    if (next != null) {
+                      _requestFocus();
+                      _applyInterpolationToAll(next);
+                    }
+                  },
+                  popup: SelectPopup(
+                    items: SelectItemList(
+                      children: [
+                        for (final item in CurveInterpolation.values)
+                          SelectItemButton(
+                            value: item,
+                            child: Text(_interpolationName(item)),
+                          ),
+                      ],
+                    ),
+                  ).call,
                 ),
-                onPanStart: (details) {
-                  _startDragOrBoxSelection(
+              ),
+              AppTooltip(
+                message: 'Add curve point',
+                child: IconButton.ghost(
+                  onPressed: () {
+                    _requestFocus();
+                    _addPoint();
+                  },
+                  icon: const Icon(Icons.add),
+                ),
+              ),
+              AppTooltip(
+                message: 'Remove selected point',
+                child: IconButton.ghost(
+                  onPressed: !_hasRemovableSelection
+                      ? null
+                      : () {
+                          _requestFocus();
+                          _removeSelectedPoints(_selectedIndices);
+                        },
+                  icon: const Icon(Icons.remove),
+                ),
+              ),
+              AppTooltip(
+                message: 'Reset curve',
+                child: IconButton.ghost(
+                  onPressed: () {
+                    _requestFocus();
+                    _commit(const <CurvePoint>[]);
+                  },
+                  icon: const Icon(Icons.refresh),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: _curveHeight,
+            width: double.infinity,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return GestureDetector(
+                  key: widget.fieldKey ?? Key('curve-${widget.fieldId}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) => _selectOrAddPoint(
                     details.localPosition,
                     constraints.biggest,
-                  );
-                },
-                onPanUpdate: (details) => _updateDragOrBoxSelection(
-                  details.localPosition,
-                  constraints.biggest,
-                ),
-                onPanEnd: (_) => _finishDragOrBoxSelection(),
-                onPanCancel: _finishDragOrBoxSelection,
-                child: CustomPaint(
-                  painter: _CurvePainter(
-                    points: _points,
-                    activeIndex: _activeIndex,
-                    selectedIndices: _selectedIndices,
-                    selectionBox: _selectionBox,
-                    bounds: widget.bounds,
-                    colors: colors,
                   ),
-                  child: const SizedBox.expand(),
-                ),
-              );
-            },
+                  onDoubleTapDown: (details) => _removePointAtPosition(
+                    details.localPosition,
+                    constraints.biggest,
+                  ),
+                  onPanStart: (details) {
+                    _startDragOrBoxSelection(
+                      details.localPosition,
+                      constraints.biggest,
+                    );
+                  },
+                  onPanUpdate: (details) => _updateDragOrBoxSelection(
+                    details.localPosition,
+                    constraints.biggest,
+                  ),
+                  onPanEnd: (_) => _finishDragOrBoxSelection(),
+                  onPanCancel: _finishDragOrBoxSelection,
+                  child: CustomPaint(
+                    painter: _CurvePainter(
+                      points: _points,
+                      activeIndex: _activeIndex,
+                      selectedIndices: _selectedIndices,
+                      selectionBox: _selectionBox,
+                      bounds: widget.bounds,
+                      colors: colors,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                );
+              },
+            ),
           ),
-        ),
-        _buildPointModeRow(colors),
-      ],
+          _buildPointModeRow(colors),
+        ],
+      ),
     );
+  }
+
+  KeyEventResult _handleKeyEvent(widgets.FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.delete) {
+      return KeyEventResult.ignored;
+    }
+    if (_primaryFocusIsTextInput()) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isShiftPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (_hasRemovableSelection) {
+      _removeSelectedPoints(_selectedIndices);
+    }
+    return KeyEventResult.handled;
+  }
+
+  bool get _hasRemovableSelection {
+    return _points.length > 2 &&
+        _selectedIndices.any(
+          (index) => index > 0 && index < _points.length - 1,
+        );
+  }
+
+  bool _primaryFocusIsTextInput() {
+    final context = widgets.FocusManager.instance.primaryFocus?.context;
+    if (context == null) {
+      return false;
+    }
+    if (_contextIsEditableText(context)) {
+      return true;
+    }
+
+    var foundEditableAncestor = false;
+    context.visitAncestorElements((element) {
+      if (_contextIsEditableText(element)) {
+        foundEditableAncestor = true;
+        return false;
+      }
+      return true;
+    });
+    return foundEditableAncestor;
+  }
+
+  void _requestFocus() {
+    if (!_focusNode.hasFocus) {
+      _focusNode.requestFocus();
+    }
   }
 
   Rect? get _selectionBox {
@@ -362,6 +442,7 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   void _selectOrAddPoint(Offset local, Size size) {
+    _requestFocus();
     if (_boxStart != null || _dragStartLocal != null) {
       return;
     }
@@ -386,6 +467,7 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   void _removePointAtPosition(Offset local, Size size) {
+    _requestFocus();
     final index = _nearestPointIndex(local, size);
     if (index == null || _isLockedEndpoint(index)) {
       return;
@@ -402,6 +484,7 @@ class _CurveFieldState extends State<CurveField> {
   }
 
   void _startDragOrBoxSelection(Offset local, Size size) {
+    _requestFocus();
     final index = _nearestPointIndex(local, size);
     setState(() {
       if (index == null) {
@@ -706,6 +789,9 @@ class _CurveFieldState extends State<CurveField> {
     }
   }
 }
+
+bool _contextIsEditableText(widgets.BuildContext context) =>
+    context.widget is widgets.EditableText;
 
 Rect _curvePlotRect(Size size) {
   final inset = math.min(_plotInset, math.min(size.width, size.height) / 2);

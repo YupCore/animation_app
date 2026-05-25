@@ -5,6 +5,8 @@ import 'package:animation_app/features/right_panel/application/media_panel_contr
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_frame_library.dart';
+import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -89,9 +91,7 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
-          rasterTimelines: {
-            10: _mediaTimeline(compositionId: 1, layerId: 10),
-          },
+          rasterTimelines: {10: _mediaTimeline(compositionId: 1, layerId: 10)},
         ),
       ],
     );
@@ -177,9 +177,7 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
-          rasterTimelines: {
-            10: _mediaTimeline(compositionId: 1, layerId: 10),
-          },
+          rasterTimelines: {10: _mediaTimeline(compositionId: 1, layerId: 10)},
         ),
       ],
     );
@@ -251,9 +249,7 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
-          rasterTimelines: {
-            10: _mediaTimeline(compositionId: 1, layerId: 10),
-          },
+          rasterTimelines: {10: _mediaTimeline(compositionId: 1, layerId: 10)},
         ),
       ],
     );
@@ -285,6 +281,58 @@ void main() {
     expect(tester.getSize(preview), const Size.square(140));
   });
 
+  testWidgets(
+    'clear unused frames is a header action before item size slider',
+    (WidgetTester tester) async {
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: _twoCompositionSnapshot(),
+          ),
+          projectFrameLibraryProvider.overrideWith(
+            (ref) async => _libraryWithUnusedFrame(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaPanelWithContainer(tester, container);
+
+      await tester.tap(
+        find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(
+        find.byKey(const ValueKey('media-frame-folder-paint-layer-frames')),
+      );
+      await tester.pumpAndSettle();
+
+      final clearButton = find.byKey(
+        const ValueKey('media-clear-unused-frames'),
+      );
+      expect(clearButton, findsOneWidget);
+      expect(find.text('Clear Unused'), findsOneWidget);
+      expect(find.text('1 frame'), findsNothing);
+
+      final clearRight = tester.getTopRight(clearButton).dx;
+      final sliderThumbLeft = tester
+          .getTopLeft(
+            find.byKey(const ValueKey('media-item-size-slider-thumb')),
+          )
+          .dx;
+      expect(clearRight, lessThan(sliderThumbLeft));
+
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Clear unused frames'), findsOneWidget);
+      expect(
+        find.text('Delete 1 unused frame from the frame library?'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('frame tile delete warns and dispatches payload deletion', (
     WidgetTester tester,
   ) async {
@@ -297,9 +345,7 @@ void main() {
           timelineLayers: [
             _mediaLayer(compositionId: 1, id: 10, name: 'Layer1'),
           ],
-          rasterTimelines: {
-            10: _mediaTimeline(compositionId: 1, layerId: 10),
-          },
+          rasterTimelines: {10: _mediaTimeline(compositionId: 1, layerId: 10)},
           deleteRasterPayloadCalls: deleteCalls,
         ),
       ],
@@ -968,6 +1014,22 @@ EngineProjectSnapshot _twoCompositionSnapshot() {
         backgroundA: 1.0,
       ),
     ],
+  );
+}
+
+EngineFrameLibrarySnapshot _libraryWithUnusedFrame() {
+  const frame = EngineFrameLibraryFrame(
+    payloadId: 77,
+    ordinal: 0,
+    displayName: '0000',
+    references: [],
+  );
+  return const EngineFrameLibrarySnapshot(
+    frames: [frame],
+    framesByPayloadId: {77: frame},
+    sharedFrames: [],
+    unusedFrames: [frame],
+    layerFolders: [],
   );
 }
 
