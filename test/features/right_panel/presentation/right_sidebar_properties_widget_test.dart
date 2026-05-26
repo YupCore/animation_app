@@ -92,6 +92,12 @@ void main() {
     await tester.tap(toolButtons.at(5));
     await tester.pumpAndSettle();
 
-    expect(find.text('Eraser properties scaffold'), findsOneWidget);
+    expect(
+      find.byKey(const Key('eraser-tool-section-essentials')),
+      findsOneWidget,
+    );
+    expect(find.text('Strength'), findsOneWidget);
+    expect(find.text('Blend Mode'), findsNothing);
+    expect(find.text('Color Blend'), findsNothing);
   });
 }

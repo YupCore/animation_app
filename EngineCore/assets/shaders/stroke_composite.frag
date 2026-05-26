@@ -95,6 +95,14 @@ void main() {
         ? ((coverage > 1e-6) ? (scratch.rgb / coverage) : vec3(0.0))
         : srgbToLinear(bufferUniformColor.rgb);
 
+    if (bufferUniformMode == -1) {
+        float eraseStrength = clamp(strokeAlpha, 0.0, 1.0);
+        float outAlpha = D.a * (1.0 - eraseStrength);
+        vec3 outRgb = outAlpha <= 1e-6 ? vec3(0.0) : D.rgb;
+        FragColor = vec4(outRgb, outAlpha);
+        return;
+    }
+
     if (bufferUniformMode == 0) {
         FragColor = alphaOverStraight(S, strokeAlpha, D);
         return;

@@ -10,6 +10,8 @@ String brushTypeName(BrushType value) {
       return 'Smudge';
     case BrushType.blur:
       return 'Blur';
+    case BrushType.eraser:
+      return 'Eraser';
   }
 }
 

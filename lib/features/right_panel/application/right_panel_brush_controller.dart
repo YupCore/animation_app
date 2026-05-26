@@ -14,7 +14,7 @@ part 'right_panel_brush_controller.g.dart';
 
 enum BrushApplyMode { immediate, debounced }
 
-enum ActiveBrushToolSlot { paint, smudge, blur }
+enum ActiveBrushToolSlot { paint, smudge, blur, eraser }
 
 @Riverpod(keepAlive: true)
 class RightPanelBrushController extends _$RightPanelBrushController {
@@ -34,6 +34,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   BrushSettings? _paintToolSettings;
   BrushSettings? _smudgeToolSettings;
   BrushSettings? _blurToolSettings;
+  BrushSettings? _eraserToolSettings;
 
   @override
   RightPanelBrushState build() {
@@ -68,6 +69,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         nextSettings = switch (_activeToolSlot) {
           ActiveBrushToolSlot.smudge => _smudgeToolSettings ?? state.settings,
           ActiveBrushToolSlot.blur => _blurToolSettings ?? state.settings,
+          ActiveBrushToolSlot.eraser => _eraserToolSettings ?? state.settings,
           ActiveBrushToolSlot.paint => _paintToolSettings ?? state.settings,
         };
         _cacheActiveSettings(nextSettings);
@@ -325,6 +327,21 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     await applySettings(next);
   }
 
+  Future<void> activateEraserTool() async {
+    await _flushDebouncedSettings();
+    if (_activeToolSlot == ActiveBrushToolSlot.paint) {
+      _paintToolSettings = state.settings;
+    } else {
+      _cacheActiveSettings(state.settings);
+    }
+    _activeToolSlot = ActiveBrushToolSlot.eraser;
+    final next =
+        _eraserToolSettings ??
+        _normalizeEraserSettings(_paintToolSettings ?? state.settings);
+    _eraserToolSettings = next;
+    await applySettings(next);
+  }
+
   Future<void> activatePaintTool() async {
     await _flushDebouncedSettings();
     if (_activeToolSlot != ActiveBrushToolSlot.paint) {
@@ -414,6 +431,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         _smudgeToolSettings = settings;
       case ActiveBrushToolSlot.blur:
         _blurToolSettings = settings;
+      case ActiveBrushToolSlot.eraser:
+        _eraserToolSettings = settings;
     }
   }
 
@@ -497,6 +516,9 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           slot,
           defaults.blurToolSettings,
         ),
+        ActiveBrushToolSlot.eraser => _normalizeEraserSettings(
+          _paintToolSettings ?? state.settings,
+        ),
         ActiveBrushToolSlot.paint => state.settings,
       };
     }
@@ -516,6 +538,9 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           type: BrushType.blur,
           color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
         ),
+      ),
+      ActiveBrushToolSlot.eraser => _normalizeEraserSettings(
+        _paintToolSettings ?? state.settings,
       ),
       ActiveBrushToolSlot.paint => state.settings,
     };
@@ -540,7 +565,24 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         maskUri: '',
         color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
       ),
+      ActiveBrushToolSlot.eraser => _normalizeEraserSettings(settings),
       ActiveBrushToolSlot.paint => settings,
     };
+  }
+
+  BrushSettings _normalizeEraserSettings(BrushSettings settings) {
+    return settings.copyWith(
+      name: 'Eraser Tool',
+      blendMode: BrushBlendMode.normal,
+      type: BrushType.eraser,
+      brushTipUri: '',
+      maskUri: '',
+      accumulationMode: AccumulationMode.normal,
+      colorDynamics: const ColorDynamics(),
+      colorMix: const ColorMixSettings(),
+      smudge: const SmudgeSettings(),
+      blur: const BlurSettings(),
+      color: const BrushColor(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+    );
   }
 }

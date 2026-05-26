@@ -165,7 +165,9 @@ namespace AnimationAPP {
             settings.bufferUniformStrokeOpacity = 1.0f;
             settings.bufferUniformSharpness = brush_settings.sharpness.baseValue;
             settings.bufferUniformHardness = brush_settings.hardness.baseValue;
-            settings.bufferUniformMode = static_cast<int>(brush_settings.blendMode);
+            settings.bufferUniformMode = brush_settings.type == BrushType::Eraser
+                ? -1
+                : static_cast<int>(brush_settings.blendMode);
             settings.bufferUniformAccumulationMode =
                 static_cast<int>(brush_settings.accumulationMode);
             settings.bufferUniformSoftness = brush_settings.softness.baseValue;

@@ -148,6 +148,29 @@ void main() {
     expect(decoded.smoothing, closeTo(source.smoothing, 0.0001));
   });
 
+  test('BrushSettings binary round-trip keeps eraser type', () {
+    const source = BrushSettings(
+      name: 'Binary Eraser',
+      blendMode: BrushBlendMode.normal,
+      type: BrushType.eraser,
+      opacity: ParameterSettings(baseValue: 0.65),
+      flow: ParameterSettings(baseValue: 0.8),
+    );
+
+    final writer = BinaryWriter();
+    source.writeTo(writer);
+
+    final reader = BinaryReader(writer.toBytes());
+    final decoded = BrushSettings.readFrom(reader);
+
+    expect(reader.isAtEnd, isTrue);
+    expect(decoded.type, BrushType.eraser);
+    expect(decoded.type.value, 4);
+    expect(decoded.blendMode, BrushBlendMode.normal);
+    expect(decoded.opacity.baseValue, closeTo(0.65, 0.0001));
+    expect(decoded.flow.baseValue, closeTo(0.8, 0.0001));
+  });
+
   test('BinaryReader throws on truncated payload', () {
     final writer = BinaryWriter();
     const settings = BrushSettings(name: 'truncate');

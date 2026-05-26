@@ -107,6 +107,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_EQ(static_cast<int>(BrushType::Texture), 1);
     EXPECT_EQ(static_cast<int>(BrushType::Smudge), 2);
     EXPECT_EQ(static_cast<int>(BrushType::Blur), 3);
+    EXPECT_EQ(static_cast<int>(BrushType::Eraser), 4);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Smear), 0);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Blender), 2);
     EXPECT_EQ(static_cast<int>(SmudgeMode::KritaSmear), 3);

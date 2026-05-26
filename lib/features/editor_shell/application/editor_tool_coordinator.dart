@@ -29,6 +29,13 @@ class EditorToolCoordinator {
       return;
     }
 
+    if (tool == ToolId.eraser) {
+      await _ref
+          .read(rightPanelBrushControllerProvider.notifier)
+          .activateEraserTool();
+      return;
+    }
+
     if (tool == ToolId.brush) {
       await _ref
           .read(rightPanelBrushControllerProvider.notifier)

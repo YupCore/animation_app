@@ -32,7 +32,8 @@ class ViewportInputContext {
 bool isEngineBrushTool(ToolId tool) =>
     tool == ToolId.brush ||
     tool == ToolId.handMovingRight ||
-    tool == ToolId.droplet;
+    tool == ToolId.droplet ||
+    tool == ToolId.eraser;
 
 bool canForwardEngineViewportPointer({
   required EnginePointerEventType type,

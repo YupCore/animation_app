@@ -242,7 +242,7 @@ void main() {
     ]);
   });
 
-  test('tool switch sends cancel once for active stroke', () {
+  test('tool switch sends cancel once when leaving engine brush tools', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];
     final frame = context(tool: ToolId.brush, engineInitialized: true);
@@ -259,13 +259,13 @@ void main() {
 
     session.handleToolSelectionChange(
       previous: ToolId.brush,
-      next: ToolId.eraser,
+      next: ToolId.cursor,
       engineInitialized: true,
       postPointer: posted.add,
     );
     session.handleToolSelectionChange(
       previous: ToolId.brush,
-      next: ToolId.eraser,
+      next: ToolId.cursor,
       engineInitialized: true,
       postPointer: posted.add,
     );
@@ -274,6 +274,47 @@ void main() {
         .where((event) => event.type == EnginePointerEventType.cancel)
         .toList();
     expect(cancelEvents, hasLength(1));
+  });
+
+  test('eraser forwards pointer stroke like brush', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(tool: ToolId.eraser, engineInitialized: true);
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 3,
+        position: Offset(20, 20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+    session.handlePointerMove(
+      const PointerMoveEvent(
+        pointer: 3,
+        position: Offset(24, 24),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      panBy: (_) {},
+      postPointer: posted.add,
+    );
+    session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 3,
+        position: Offset(28, 28),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.move,
+      EnginePointerEventType.up,
+    ]);
   });
 
   test(

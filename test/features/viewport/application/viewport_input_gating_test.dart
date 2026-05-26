@@ -43,6 +43,15 @@ void main() {
         ),
         isTrue,
       );
+      expect(
+        canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
+          selectedTool: ToolId.eraser,
+          activeLayerAcceptsInput: true,
+          forwardedEngineStrokeActive: false,
+        ),
+        isTrue,
+      );
     },
   );
 
@@ -127,7 +136,7 @@ void main() {
       shouldCancelForwardedEngineStrokeOnToolSwitch(
         previous: ToolId.handMovingRight,
         next: ToolId.eraser,
-        forwardedEngineStrokeActive: false,
+        forwardedEngineStrokeActive: true,
       ),
       isFalse,
     );

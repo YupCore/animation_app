@@ -81,6 +81,7 @@ enum class BrushType {
   Texture,  // Bitmap Mask
   Smudge,   // Canvas-sampling smudge brush
   Blur,     // Canvas-sampling local blur brush
+  Eraser,   // Alpha-removing coverage brush
 };
 
 enum class SmudgeMode : int {

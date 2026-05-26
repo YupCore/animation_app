@@ -1199,6 +1199,97 @@ TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
     glDeleteBuffers(1, &ubo);
 }
 
+TEST_F(WglOpenGLFixture, CompositeShaderEraserReducesAlphaOnly) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string compositeVert = readTextFile(root / "assets" / "shaders" / "composite.vert");
+    const std::string compositeFrag = readTextFile(root / "assets" / "shaders" / "stroke_composite.frag");
+    ASSERT_FALSE(compositeVert.empty());
+    ASSERT_FALSE(compositeFrag.empty());
+
+    AnimationAPP::Shader compositeShader;
+    compositeShader.setName("composite_eraser_alpha");
+    ASSERT_TRUE(compositeShader.loadFromSource(compositeVert, compositeFrag));
+
+    AnimationAPP::BrushSettingsLayout uboData{};
+    uboData.bufferUniformColor = glm::vec4(1.0f);
+    uboData.bufferUniformStrokeOpacity = 1.0f;
+    uboData.bufferUniformSharpness = 1.0f;
+    uboData.bufferUniformHardness = 1.0f;
+    uboData.bufferUniformMode = -1;
+    uboData.bufferUniformAccumulationMode = 0;
+    uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
+    uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
+
+    GLuint ubo = 0;
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(uboData), &uboData, GL_STATIC_DRAW);
+    const GLuint blockIndex = glGetUniformBlockIndex(compositeShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(blockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(compositeShader.getID(), blockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+
+    const std::array<unsigned char, 4> red = {255, 0, 0, 255};
+    const float halfCoverage = 0.5f;
+    const std::array<unsigned char, 4> noiseWhite = {255, 255, 255, 255};
+
+    AnimationAPP::Texture2D canvasTex;
+    ASSERT_TRUE(canvasTex.create("eraser_canvas_red", 1, 1, red.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+    AnimationAPP::Texture2D scratchTex;
+    ASSERT_TRUE(scratchTex.create("eraser_scratch_half", 1, 1, &halfCoverage, GL_R16F, GL_RED, GL_FLOAT));
+    AnimationAPP::Texture2D noiseTex;
+    ASSERT_TRUE(noiseTex.create("eraser_noise_white", 1, 1, noiseWhite.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+
+    AnimationAPP::Framebuffer outFbo;
+    ASSERT_TRUE(outFbo.create("eraser_out", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    outFbo.bind();
+    glViewport(0, 0, 1, 1);
+    glDisable(GL_BLEND);
+
+    GLuint vao = 0;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+
+    compositeShader.use();
+    compositeShader.setInt("uCanvas", 0);
+    compositeShader.setInt("uScratch", 1);
+    compositeShader.setInt("uNoiseMap", 2);
+    compositeShader.setInt("uScratchStoresColor", 0);
+    canvasTex.bind(0);
+    scratchTex.bind(1);
+    noiseTex.bind(2);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    std::vector<unsigned char> pixel = outFbo.getColorTexture()->read(0, 0, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[0], 240u);
+    EXPECT_LT(pixel[1], 16u);
+    EXPECT_LT(pixel[2], 16u);
+    EXPECT_NEAR(static_cast<int>(pixel[3]), 128, 3);
+
+    const float fullCoverage = 1.0f;
+    ASSERT_TRUE(scratchTex.create("eraser_scratch_full", 1, 1, &fullCoverage, GL_R16F, GL_RED, GL_FLOAT));
+    outFbo.bind();
+    glViewport(0, 0, 1, 1);
+    canvasTex.bind(0);
+    scratchTex.bind(1);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    pixel = outFbo.getColorTexture()->read(0, 0, 1, 1);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 8u);
+    EXPECT_LT(pixel[1], 8u);
+    EXPECT_LT(pixel[2], 8u);
+    EXPECT_LT(pixel[3], 8u);
+
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &ubo);
+}
+
 TEST_F(WglOpenGLFixture, FilterApplyIgnoresInvalidMask) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -4500,6 +4591,69 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     const int outputTopDark = countDarkPixels(outputTextureId, kSize / 2, kSize);
     EXPECT_GT(outputBottomDark, 20);
     EXPECT_LT(outputTopDark, outputBottomDark / 4);
+}
+
+TEST_F(WglOpenGLFixture, EraserStrokeClearsActiveLayerAlpha) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> red(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int i = 0; i < kSize * kSize; ++i) {
+        const std::size_t index = static_cast<std::size_t>(i) * 4u;
+        red[index + 0u] = 255u;
+        red[index + 3u] = 255u;
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        red.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::BrushSettings eraser;
+    eraser.name = "Alpha Eraser";
+    eraser.type = AnimationAPP::BrushType::Eraser;
+    eraser.blendMode = AnimationAPP::BlendMode::Normal;
+    eraser.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    eraser.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    eraser.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    eraser.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    eraser.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    eraser.rotationMode = AnimationAPP::RotationMode::Fixed;
+    eraser.color = glm::vec4(1.0f);
+    ASSERT_EQ(canvas->applyBrushSettings(eraser), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(16.0f, 16.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->update();
+    canvas->endStroke();
+
+    const GLuint erasedTextureId = canvas->getDisplayTextureID();
+    ASSERT_NE(erasedTextureId, 0u);
+    const std::vector<unsigned char> center =
+        readTexturePixel(erasedTextureId, kSize / 2, kSize / 2);
+    ASSERT_EQ(center.size(), 4u);
+    EXPECT_LT(center[0], 8u);
+    EXPECT_LT(center[1], 8u);
+    EXPECT_LT(center[2], 8u);
+    EXPECT_LT(center[3], 8u);
+
+    const std::vector<unsigned char> corner = readTexturePixel(erasedTextureId, 0, 0);
+    ASSERT_EQ(corner.size(), 4u);
+    EXPECT_GT(corner[0], 240u);
+    EXPECT_LT(corner[1], 8u);
+    EXPECT_LT(corner[2], 8u);
+    EXPECT_GT(corner[3], 240u);
 }
 
 TEST_F(WglOpenGLFixture, BlurStrokePreservesUntouchedLivePixelsAcrossPingPongSwaps) {

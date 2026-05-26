@@ -89,4 +89,32 @@ void main() {
       BrushType.texture,
     );
   });
+
+  test('eraser tool selects toolbar item and owns eraser settings', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    await container
+        .read(rightPanelBrushControllerProvider.notifier)
+        .applySettings(
+          const BrushSettings(
+            type: BrushType.texture,
+            size: ParameterSettings(baseValue: 47.0),
+            color: BrushColor(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+          ),
+        );
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.eraser);
+
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.eraser,
+    );
+    final eraser = container.read(rightPanelBrushControllerProvider).settings;
+    expect(eraser.type, BrushType.eraser);
+    expect(eraser.blendMode, BrushBlendMode.normal);
+    expect(eraser.size.baseValue, 47.0);
+    expect(eraser.color.a, 1.0);
+  });
 }

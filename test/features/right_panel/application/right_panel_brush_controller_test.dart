@@ -588,6 +588,71 @@ void main() {
       expect(appliedSmudge.size.baseValue, closeTo(42.0, 0.0001));
     },
   );
+
+  test('eraser clones paint geometry once and keeps its own cache', () async {
+    final appliedPayloads = <Uint8List>[];
+    final engine = _FakeEngineService(
+      onInvoke: (type, payload) {
+        if (type == EngineCommandType.brushSettingsSet) {
+          appliedPayloads.add(payload!);
+        }
+        return const EngineResponse(statusCode: 0);
+      },
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => engine)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      rightPanelBrushControllerProvider.notifier,
+    );
+    await controller.applySettings(
+      const BrushSettings(
+        name: 'Paint Brush',
+        type: BrushType.texture,
+        blendMode: BrushBlendMode.multiply,
+        size: ParameterSettings(baseValue: 47.0),
+        hardness: ParameterSettings(baseValue: 0.42),
+        colorMix: ColorMixSettings(mix: ParameterSettings(baseValue: 0.6)),
+        color: BrushColor(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+      ),
+    );
+    await controller.activateEraserTool();
+
+    final eraser = container.read(rightPanelBrushControllerProvider).settings;
+    expect(eraser.name, 'Eraser Tool');
+    expect(eraser.type, BrushType.eraser);
+    expect(eraser.blendMode, BrushBlendMode.normal);
+    expect(eraser.size.baseValue, closeTo(47.0, 0.0001));
+    expect(eraser.hardness.baseValue, closeTo(0.42, 0.0001));
+    expect(eraser.colorMix.mix.baseValue, 0.0);
+    expect(eraser.brushTipUri, isEmpty);
+    expect(eraser.maskUri, isEmpty);
+
+    await controller.updateSetting(
+      (current) =>
+          current.copyWith(size: const ParameterSettings(baseValue: 12.0)),
+    );
+    await controller.activatePaintTool();
+    await controller.updateSetting(
+      (current) =>
+          current.copyWith(size: const ParameterSettings(baseValue: 91.0)),
+    );
+    await controller.activateEraserTool();
+
+    final restoredEraser = container
+        .read(rightPanelBrushControllerProvider)
+        .settings;
+    expect(restoredEraser.type, BrushType.eraser);
+    expect(restoredEraser.size.baseValue, closeTo(12.0, 0.0001));
+
+    final appliedEraser = BrushSettings.readFrom(
+      BinaryReader(appliedPayloads.last),
+    );
+    expect(appliedEraser.type, BrushType.eraser);
+    expect(appliedEraser.blendMode, BrushBlendMode.normal);
+  });
 }
 
 class _FakeEngineService extends EngineService {

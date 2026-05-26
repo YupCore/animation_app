@@ -8,6 +8,7 @@ void main() {
     expect(BrushType.texture.value, 1);
     expect(BrushType.smudge.value, 2);
     expect(BrushType.blur.value, 3);
+    expect(BrushType.eraser.value, 4);
     expect(AccumulationMode.normal.value, 0);
     expect(AccumulationMode.smoothAdditive.value, 1);
     expect(AccumulationMode.sweptSoftMask.value, 2);
@@ -16,7 +17,7 @@ void main() {
   test('BrushSettings parses C++-style payload shape', () {
     final map = <String, dynamic>{
       'name': 'Hard Round',
-      'type': 0,
+      'type': 4,
       'blend_mode': 3,
       'size': <String, dynamic>{
         'baseValue': 42.0,
@@ -47,6 +48,7 @@ void main() {
 
     final settings = BrushSettings.fromMap(map);
     expect(settings.name, 'Hard Round');
+    expect(settings.type, BrushType.eraser);
     expect(settings.blendMode, BrushBlendMode.multiply);
     expect(settings.size.baseValue, 42.0);
     expect(settings.size.source, InputSource.pressure);
