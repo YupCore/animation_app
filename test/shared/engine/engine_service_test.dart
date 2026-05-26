@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
+import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
@@ -17,6 +18,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const lifecycleChannel = MethodChannel('engine/lifecycle');
+  const inputChannel = MethodChannel('engine/input');
   const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 
   final messenger =
@@ -114,6 +116,7 @@ void main() {
 
   tearDown(() {
     messenger.setMockMethodCallHandler(lifecycleChannel, null);
+    messenger.setMockMethodCallHandler(inputChannel, null);
     messenger.setMockMethodCallHandler(pathProviderChannel, null);
   });
 
@@ -1270,6 +1273,7 @@ void main() {
     final commandPayloads = <EngineCommandType, List<Uint8List>>{};
     final snapshot = Uint8List.fromList(<int>[1, 2, 3, 4]);
     final frameSnapshotPair = Uint8List.fromList(<int>[9, 8, 7, 6]);
+    final brushSnapshot = Uint8List.fromList(<int>[5, 4, 3, 2, 1]);
     setLifecycleHandler((call) async {
       switch (call.method) {
         case 'engineCommand':
@@ -1283,6 +1287,7 @@ void main() {
             EngineCommandType.deleteCompositionForUndo => snapshot,
             EngineCommandType.createBlankFrameForUndo ||
             EngineCommandType.duplicateDrawingForUndo => frameSnapshotPair,
+            EngineCommandType.consumeBrushStrokeUndo => brushSnapshot,
             _ => Uint8List(0),
           };
           return <String, Object>{
@@ -1334,6 +1339,9 @@ void main() {
     await service.restoreCompositionFromUndoSnapshot(snapshot);
     await service.undoFrameCreation(frameSnapshotPair);
     await service.redoFrameCreation(frameSnapshotPair);
+    expect(await service.takeCommittedBrushStrokeUndo(), brushSnapshot);
+    await service.undoBrushStroke(brushSnapshot);
+    await service.redoBrushStroke(brushSnapshot);
 
     expect(
       _readLayerIdCommand(
@@ -1371,6 +1379,87 @@ void main() {
       commandPayloads[EngineCommandType.redoFrameCreation]!.single,
       frameSnapshotPair,
     );
+    expect(
+      commandPayloads[EngineCommandType.consumeBrushStrokeUndo]!.single,
+      isEmpty,
+    );
+    expect(
+      commandPayloads[EngineCommandType.undoBrushStroke]!.single,
+      brushSnapshot,
+    );
+    expect(
+      commandPayloads[EngineCommandType.redoBrushStroke]!.single,
+      brushSnapshot,
+    );
+  });
+
+  test(
+    'consume brush stroke undo returns null for empty native payload',
+    () async {
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'engineCommand':
+            return <String, Object>{
+              'statusCode': 0,
+              'payload': Uint8List(0),
+              'payloadSize': 0,
+            };
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          default:
+            return <String, Object>{'statusCode': 0};
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+
+      expect(await service.takeCommittedBrushStrokeUndo(), isNull);
+    },
+  );
+
+  test('postPointerAwaited uses synchronous input lane', () async {
+    final inputCalls = <MethodCall>[];
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        default:
+          return <String, Object>{'statusCode': 0};
+      }
+    });
+    messenger.setMockMethodCallHandler(inputChannel, (call) async {
+      inputCalls.add(call);
+      return null;
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.postPointerAwaited(
+      const EnginePointerEvent(
+        type: EnginePointerEventType.up,
+        kind: EnginePointerKind.stylus,
+        x: 12,
+        y: 34,
+      ),
+    );
+
+    expect(inputCalls, hasLength(1));
+    expect(inputCalls.single.method, 'pointerBatchSync');
+    expect(inputCalls.single.arguments, isA<Uint8List>());
+    expect((inputCalls.single.arguments as Uint8List).length, greaterThan(0));
   });
 
   test('setActiveFrame rejects nonzero engine status', () async {

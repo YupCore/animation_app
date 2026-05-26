@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
@@ -162,6 +166,60 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     _engine.postPointerUnawaited(event);
   }
 
+  Future<void> _postPointerAwaited(EnginePointerEvent event) async {
+    if (_disposed) {
+      return;
+    }
+    await _engine.postPointerAwaited(event);
+  }
+
+  Future<void> _recordCommittedBrushStroke(ToolId selectedTool) async {
+    final snapshot = await _engine.takeCommittedBrushStrokeUndo();
+    if (_disposed || snapshot == null || snapshot.isEmpty) {
+      return;
+    }
+    final historyPayload = Uint8List.fromList(snapshot);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: _brushStrokeHistoryLabel(selectedTool),
+            undo: (ref) => ref
+                .read(engineServiceProvider.notifier)
+                .undoBrushStroke(historyPayload),
+            redo: (ref) => ref
+                .read(engineServiceProvider.notifier)
+                .redoBrushStroke(historyPayload),
+          ),
+        );
+  }
+
+  String _brushStrokeHistoryLabel(ToolId selectedTool) =>
+      switch (selectedTool) {
+        ToolId.droplet => 'Blur stroke',
+        ToolId.handMovingRight => 'Smudge stroke',
+        _ => 'Brush stroke',
+      };
+
+  Future<void> _finishPointerStroke(
+    Future<void> terminalPointer,
+    ToolId selectedTool,
+  ) async {
+    try {
+      await terminalPointer;
+      await _recordCommittedBrushStroke(selectedTool);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'viewport',
+          context: ErrorDescription('while committing a brush stroke'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
@@ -177,8 +235,11 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
+    final historyBusy = ref.watch(
+      editorHistoryControllerProvider.select((state) => state.busy),
+    );
     final viewportState = ref.watch(viewportPanelControllerProvider);
-    final activeLayerAcceptsInput = ref.watch(
+    final timelineActiveLayerAcceptsInput = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => _activeLayerAcceptsInputForTimelineState(
           state,
@@ -186,6 +247,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
         ),
       ),
     );
+    final activeLayerAcceptsInput =
+        timelineActiveLayerAcceptsInput && !historyBusy;
     final compositionSize = Size(
       viewportState.compositionWidth.toDouble(),
       viewportState.compositionHeight.toDouble(),
@@ -381,34 +444,44 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
               if (_disposed) {
                 return;
               }
-              _inputSession.handlePointerUp(
-                event,
-                context: ViewportInputContext(
-                  selectedTool: selectedTool,
-                  engineInitialized: engineInitialized && projectReady,
-                  activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: viewportState.activeCompositionId,
-                  compositionSize: compositionSize,
-                  metrics: metrics,
+              unawaited(
+                _finishPointerStroke(
+                  _inputSession.handlePointerUp(
+                    event,
+                    context: ViewportInputContext(
+                      selectedTool: selectedTool,
+                      engineInitialized: engineInitialized && projectReady,
+                      activeLayerAcceptsInput: activeLayerAcceptsInput,
+                      activeCompositionId: viewportState.activeCompositionId,
+                      compositionSize: compositionSize,
+                      metrics: metrics,
+                    ),
+                    postPointer: _postPointerAwaited,
+                  ),
+                  selectedTool,
                 ),
-                postPointer: _postPointer,
               );
             },
             onPointerCancel: (event) {
               if (_disposed) {
                 return;
               }
-              _inputSession.handlePointerCancel(
-                event,
-                context: ViewportInputContext(
-                  selectedTool: selectedTool,
-                  engineInitialized: engineInitialized && projectReady,
-                  activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: viewportState.activeCompositionId,
-                  compositionSize: compositionSize,
-                  metrics: metrics,
+              unawaited(
+                _finishPointerStroke(
+                  _inputSession.handlePointerCancel(
+                    event,
+                    context: ViewportInputContext(
+                      selectedTool: selectedTool,
+                      engineInitialized: engineInitialized && projectReady,
+                      activeLayerAcceptsInput: activeLayerAcceptsInput,
+                      activeCompositionId: viewportState.activeCompositionId,
+                      compositionSize: compositionSize,
+                      metrics: metrics,
+                    ),
+                    postPointer: _postPointerAwaited,
+                  ),
+                  selectedTool,
                 ),
-                postPointer: _postPointer,
               );
             },
             child: _ViewportCompositionDropTarget(

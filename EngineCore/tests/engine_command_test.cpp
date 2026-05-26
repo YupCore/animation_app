@@ -514,6 +514,34 @@ TEST_F(EngineCommandFixture, EngineDefaultsCommandReturnsVersionedSnapshot) {
     EXPECT_FLOAT_EQ(defaults.blur_tool.blur.strength.baseValue, 0.75f);
 }
 
+TEST_F(EngineCommandFixture, BrushStrokeUndoCommandsUseOpaquePayloads) {
+    create_engine();
+
+    EngineResponse consume_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_CONSUME_BRUSH_STROKE_UNDO,
+        nullptr,
+        0u);
+    ASSERT_EQ(consume_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(consume_response.payload_size, 0u);
+
+    const std::vector<std::uint8_t> malformed{1u, 2u, 3u, 4u};
+    EngineResponse undo_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_UNDO_BRUSH_STROKE,
+        malformed.data(),
+        malformed.size());
+    EXPECT_NE(undo_response.statusCode, 0);
+
+    EngineResponse redo_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_REDO_BRUSH_STROKE,
+        malformed.data(),
+        malformed.size());
+    EXPECT_NE(redo_response.statusCode, 0);
+}
+
 TEST_F(EngineCommandFixture, BrushSettingsCommandsUseGlobalBrushState) {
     create_engine();
 

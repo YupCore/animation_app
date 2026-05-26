@@ -50,7 +50,10 @@ enum EngineCommandType {
   createBlankFrameForUndo(27),
   duplicateDrawingForUndo(28),
   undoFrameCreation(29),
-  redoFrameCreation(30);
+  redoFrameCreation(30),
+  consumeBrushStrokeUndo(31),
+  undoBrushStroke(32),
+  redoBrushStroke(33);
 
   const EngineCommandType(this.value);
   final int value;
@@ -663,6 +666,48 @@ class EngineService extends _$EngineService {
         snapshot: snapshotPair,
       );
 
+  Future<Uint8List?> takeCommittedBrushStrokeUndo() async {
+    _requireProjectReady();
+    final response = await _invokeEngineCommand(
+      EngineCommandType.consumeBrushStrokeUndo,
+    );
+    if (response.failure != null) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_TRANSPORT',
+        message: response.failure!.message,
+        details: response.failure!.details,
+      );
+    }
+    if (response.statusCode != _engineStatusOk) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_STATUS_${response.statusCode}',
+        message:
+            response.errorMessage ??
+            'Engine consumeBrushStrokeUndo command failed with '
+                'status=${response.statusCode}',
+        details: <String, Object?>{
+          'operation': 'consumeBrushStrokeUndo',
+          'type': EngineCommandType.consumeBrushStrokeUndo.value,
+          'statusCode': response.statusCode,
+        },
+      );
+    }
+    final payload = response.payload;
+    return payload == null || payload.isEmpty ? null : payload;
+  }
+
+  Future<void> undoBrushStroke(Uint8List snapshot) => _invokeSnapshotCommand(
+    EngineCommandType.undoBrushStroke,
+    operation: 'undoBrushStroke',
+    snapshot: snapshot,
+  );
+
+  Future<void> redoBrushStroke(Uint8List snapshot) => _invokeSnapshotCommand(
+    EngineCommandType.redoBrushStroke,
+    operation: 'redoBrushStroke',
+    snapshot: snapshot,
+  );
+
   Future<void> createFrameReference({
     required int compositionId,
     required int layerId,
@@ -1226,6 +1271,15 @@ class EngineService extends _$EngineService {
     BridgeTransportMetrics.instance.recordPointerEvent();
     _input.invokeMethod<void>(
       'pointerBatch',
+      EnginePointerInputBatchV2.encode([event]),
+    );
+  }
+
+  Future<void> postPointerAwaited(EnginePointerEvent event) async {
+    if (!state.initialized) return;
+    BridgeTransportMetrics.instance.recordPointerEvent();
+    await _input.invokeMethod<void>(
+      'pointerBatchSync',
       EnginePointerInputBatchV2.encode([event]),
     );
   }

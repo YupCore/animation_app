@@ -2767,6 +2767,7 @@ void EnginePlugin::HandleLifecycleCall(
       if (resp.payload != nullptr && resp.payload_size > 0) {
         payload_bytes.assign(resp.payload, resp.payload + resp.payload_size);
       }
+      engine_release_command_response_payload();
 
       flutter::EncodableMap resp_map{
           {flutter::EncodableValue("statusCode"), flutter::EncodableValue(resp.statusCode)},
@@ -2795,7 +2796,9 @@ void EnginePlugin::HandleLifecycleCall(
 void EnginePlugin::HandleInputCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-  if (call.method_name() != "pointerBatch" || !engine_) {
+  const std::string& method_name = call.method_name();
+  const bool sync_terminal = method_name == "pointerBatchSync";
+  if ((method_name != "pointerBatch" && !sync_terminal) || !engine_) {
     result->NotImplemented();
     return;
   }
@@ -2818,13 +2821,52 @@ void EnginePlugin::HandleInputCall(
   }
 
   const std::size_t event_size = static_cast<std::size_t>(view.header.event_size);
+  std::vector<EnginePointerEvent> events;
+  events.reserve(view.header.event_count);
   for (std::size_t index = 0; index < view.header.event_count; ++index) {
     EnginePointerEvent event{};
     std::memcpy(
         &event,
         view.events_bytes + index * event_size,
         sizeof(event));
-    EnqueueInputEvent(event);
+    events.push_back(event);
+  }
+
+  if (!sync_terminal) {
+    for (const EnginePointerEvent& event : events) {
+      EnqueueInputEvent(event);
+    }
+    result->Success();
+    return;
+  }
+
+  EngineStatus status = ENGINE_STATUS_OK;
+  std::string detail;
+  try {
+    RunEngineTaskSync([this, &events, &status, &detail]() {
+      DrainInputEvents();
+      for (const EnginePointerEvent& event : events) {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          detail = "engine is not initialized";
+          return;
+        }
+        status = engine_post_movement(engine_, &event);
+        if (status != ENGINE_STATUS_OK) {
+          detail = ReadEngineLastError();
+          return;
+        }
+      }
+    });
+  } catch (const std::exception& e) {
+    result->Error("ENGINE_POINTER_SYNC_FAILED", e.what());
+    return;
+  }
+  if (status != ENGINE_STATUS_OK) {
+    result->Error(
+        "ENGINE_POINTER_SYNC_STATUS",
+        detail.empty() ? "synchronous pointer processing failed" : detail);
+    return;
   }
   result->Success();
 }

@@ -29,6 +29,15 @@ struct PaintLayerUpdateResult {
     std::vector<RasterTileCoord> changed_tiles;
 };
 
+struct PaintStrokeTileChange {
+    RasterTileCoord coord;
+    RasterIntRect bounds;
+    bool before_present = false;
+    bool after_present = false;
+    std::vector<std::uint8_t> before_rgba8;
+    std::vector<std::uint8_t> after_rgba8;
+};
+
 /**
  * @brief PaintLayerRuntime for 2D painting operations
  * Manages a paintable surface with brush tools
@@ -168,6 +177,8 @@ public:
     RasterIntRect getWorkspaceRect() const { return m_workspaceRect; }
     bool usesBoundedWorkspace() const { return m_usesBoundedWorkspace; }
     void setCanonicalRuntime(TiledRasterRuntime* runtime) { m_canonicalRuntime = runtime; }
+    bool refreshWorkspaceFromCanonical();
+    std::vector<PaintStrokeTileChange> consumeCommittedStrokeTileChanges();
     const BrushSettings& getBrushSettings() const { return brushSettings(); }
     glm::vec2 getLastPointPos() const {
         if (!m_strokeState.currentStroke.empty()) {
@@ -226,6 +237,8 @@ private:
     bool m_usesBoundedWorkspace = false;
     RasterIntRect m_workspaceRect;
     glm::mat4 m_projection = glm::mat4(1.0f);
+    std::vector<PaintStrokeTileChange> m_activeStrokeTileChanges;
+    std::vector<PaintStrokeTileChange> m_committedStrokeTileChanges;
 
     /**
      * @brief Initialize shaders for rendering
@@ -240,6 +253,9 @@ private:
     bool rebuildWorkspace(RasterIntRect workspace_rect);
     bool importWorkspacePixels(const std::uint8_t* pixels, int width, int height);
     bool flushWorkspaceDirtyRect(RasterIntRect dirty_rect, PaintLayerUpdateResult* result);
+    bool recordStrokeTileBefore(RasterTileCoord coord);
+    bool recordStrokeTileAfter(RasterTileCoord coord);
+    void finalizeStrokeTileHistory();
     RasterIntRect workspaceRectForWriteRect(RasterIntRect write_rect) const;
     RasterIntRect inflateForSourceSampling(RasterIntRect write_rect) const;
     std::vector<std::uint32_t> translatedInstanceData(

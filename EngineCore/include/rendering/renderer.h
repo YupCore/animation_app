@@ -160,6 +160,9 @@ public:
     bool restoreUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
     bool restoreUndoSnapshotPairBefore(const std::vector<std::uint8_t>& snapshot_pair);
     bool restoreUndoSnapshotPairAfter(const std::vector<std::uint8_t>& snapshot_pair);
+    bool consumeBrushStrokeUndoSnapshot(std::vector<std::uint8_t>* out_snapshot);
+    bool undoBrushStroke(const std::vector<std::uint8_t>& snapshot);
+    bool redoBrushStroke(const std::vector<std::uint8_t>& snapshot);
     bool moveLayer(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -276,6 +279,7 @@ private:
     EnginePointerEvent m_lastBrushPreviewEvent{};
     bool m_hasBrushPreviewEvent = false;
     bool m_brushPreviewDirty = false;
+    std::vector<std::uint8_t> m_pendingBrushStrokeUndoSnapshot;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -286,6 +290,11 @@ private:
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
     bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
+    bool captureCommittedBrushStrokeUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id,
+        const std::vector<PaintStrokeTileChange>& changes);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
     bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
     bool ensureThumbnailResources(int output_size);

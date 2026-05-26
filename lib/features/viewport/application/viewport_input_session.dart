@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -8,7 +9,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 typedef ViewportPanCallback = void Function(Offset delta);
-typedef ViewportPointerPost = void Function(EnginePointerEvent event);
+typedef ViewportPointerPost = FutureOr<void> Function(EnginePointerEvent event);
 
 class ViewportInputContext {
   const ViewportInputContext({
@@ -303,11 +304,11 @@ class ViewportInputSession {
     );
   }
 
-  void handlePointerUp(
+  Future<void> handlePointerUp(
     PointerUpEvent event, {
     required ViewportInputContext context,
     required ViewportPointerPost postPointer,
-  }) {
+  }) async {
     if (_panPointer == event.pointer) {
       _panPointer = null;
       return;
@@ -342,13 +343,16 @@ class ViewportInputSession {
         next: canvasPoint,
         displayScale: context.metrics.displayScale,
       );
-      postPointer(
+      final posted = postPointer(
         _toEnginePointerEvent(
           type: EnginePointerEventType.up,
           event: event,
           canvasPoint: _smoothedCanvasPoint!,
         ),
       );
+      if (posted is Future<void>) {
+        await posted;
+      }
     } finally {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;
@@ -357,11 +361,11 @@ class ViewportInputSession {
     }
   }
 
-  void handlePointerCancel(
+  Future<void> handlePointerCancel(
     PointerCancelEvent event, {
     required ViewportInputContext context,
     required ViewportPointerPost postPointer,
-  }) {
+  }) async {
     if (_panPointer == event.pointer) {
       _panPointer = null;
       return;
@@ -391,13 +395,16 @@ class ViewportInputSession {
         return;
       }
 
-      postPointer(
+      final posted = postPointer(
         _toEnginePointerEvent(
           type: EnginePointerEventType.cancel,
           event: event,
           canvasPoint: _smoothedCanvasPoint ?? canvasPoint,
         ),
       );
+      if (posted is Future<void>) {
+        await posted;
+      }
     } finally {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;

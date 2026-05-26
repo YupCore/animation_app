@@ -1738,6 +1738,47 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             response.statusCode = static_cast<int>(status);
             return response;
         }
+        case ENGINE_COMMAND_CONSUME_BRUSH_STROKE_UNDO: {
+            const char* context = "engine_post_command: consume brush stroke undo";
+            std::vector<std::uint8_t> snapshot;
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (payload && payload_size != 0u) {
+                SetLastError(std::string(context) + ": expected empty payload");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else if (!renderer->consumeBrushStrokeUndoSnapshot(&snapshot)) {
+                SetLastError(std::string(context) + ": renderer failed to consume stroke snapshot");
+                status = ENGINE_STATUS_ENGINE_FAILURE;
+            } else {
+                ClearLastError();
+                set_raw_payload(std::move(snapshot));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_UNDO_BRUSH_STROKE:
+        case ENGINE_COMMAND_REDO_BRUSH_STROKE: {
+            const char* context = type == ENGINE_COMMAND_UNDO_BRUSH_STROKE
+                ? "engine_post_command: undo brush stroke"
+                : "engine_post_command: redo brush stroke";
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!payload || payload_size == 0u) {
+                SetLastError(std::string(context) + ": payload is empty");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else {
+                const std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
+                const bool restored = type == ENGINE_COMMAND_UNDO_BRUSH_STROKE
+                    ? renderer->undoBrushStroke(snapshot)
+                    : renderer->redoBrushStroke(snapshot);
+                if (!restored) {
+                    SetLastError(std::string(context) + ": renderer failed to restore brush stroke");
+                    status = ENGINE_STATUS_ENGINE_FAILURE;
+                } else {
+                    ClearLastError();
+                }
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
         case ENGINE_COMMAND_MOVE_LAYER: {
             LayerMoveCommandPayloadV1 move_payload;
             const char* context = "engine_post_command: move layer";
@@ -2645,6 +2686,10 @@ EngineResponse engine_post_command(void* handle, const EngineCommandType type, c
         ClearLastError();
     }
     return response;
+}
+
+void engine_release_command_response_payload(void) {
+    std::vector<std::uint8_t>().swap(g_command_response_scratch);
 }
 
 const char* engine_last_error(void) {

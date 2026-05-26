@@ -760,6 +760,9 @@ typedef enum {
     ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO = 28,
     ENGINE_COMMAND_UNDO_FRAME_CREATION = 29,
     ENGINE_COMMAND_REDO_FRAME_CREATION = 30,
+    ENGINE_COMMAND_CONSUME_BRUSH_STROKE_UNDO = 31,
+    ENGINE_COMMAND_UNDO_BRUSH_STROKE = 32,
+    ENGINE_COMMAND_REDO_BRUSH_STROKE = 33,
 } EngineCommandType;
 
 typedef struct {
@@ -810,6 +813,7 @@ EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
+void engine_release_command_response_payload(void);
 
 const char* engine_last_error(void);
 size_t engine_last_error_copy(char* out_buffer, size_t out_buffer_size);

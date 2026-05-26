@@ -6046,6 +6046,103 @@ TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
     EXPECT_EQ(runtime->getWorkspaceRect(), (AnimationAPP::RasterIntRect{0, 0, 256, 256}));
 }
 
+TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 512;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{2}));
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{2}));
+
+    AnimationAPP::BrushSettings brush;
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(24.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.y = 128.0f;
+    pointer.x = 244.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 268.0f;
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    std::vector<std::uint8_t> snapshot;
+    ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&snapshot));
+    ASSERT_FALSE(snapshot.empty());
+    std::vector<std::uint8_t> consumed_again;
+    ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&consumed_again));
+    EXPECT_TRUE(consumed_again.empty());
+
+    AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    std::vector<std::uint8_t> painted_pixels;
+    ASSERT_TRUE(runtime->exportSrgbRgba8(&painted_pixels));
+    auto alpha_at = [=](const std::vector<std::uint8_t>& pixels, int x, int y) {
+        return pixels[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
+    };
+    EXPECT_GT(alpha_at(painted_pixels, 252, 128), 180u);
+    EXPECT_GT(alpha_at(painted_pixels, 260, 128), 180u);
+
+    ASSERT_TRUE(renderer.undoBrushStroke(snapshot));
+    runtime = renderer.getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    std::vector<std::uint8_t> undone_pixels;
+    ASSERT_TRUE(runtime->exportSrgbRgba8(&undone_pixels));
+    EXPECT_LT(alpha_at(undone_pixels, 252, 128), 8u);
+    EXPECT_LT(alpha_at(undone_pixels, 260, 128), 8u);
+
+    ASSERT_TRUE(renderer.redoBrushStroke(snapshot));
+    runtime = renderer.getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    std::vector<std::uint8_t> redone_pixels;
+    ASSERT_TRUE(runtime->exportSrgbRgba8(&redone_pixels));
+    EXPECT_EQ(redone_pixels, painted_pixels);
+}
+
 TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
     constexpr int kSize = 1024;
     AnimationAPP::Renderer renderer;

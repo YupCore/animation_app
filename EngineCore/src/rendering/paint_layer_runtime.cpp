@@ -486,6 +486,17 @@ namespace AnimationAPP {
             }
             return rect_from_float_bounds(min_point, max_point, width, height);
         }
+
+        PaintStrokeTileChange* find_tile_change(
+            std::vector<PaintStrokeTileChange>& changes,
+            RasterTileCoord coord) {
+            for (PaintStrokeTileChange& change : changes) {
+                if (change.coord == coord) {
+                    return &change;
+                }
+            }
+            return nullptr;
+        }
     }
 
     #pragma region Constructors Destructors
@@ -518,7 +529,13 @@ namespace AnimationAPP {
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
+        , m_layerWidth(std::exchange(other.m_layerWidth, 0))
+        , m_layerHeight(std::exchange(other.m_layerHeight, 0))
+        , m_usesBoundedWorkspace(std::exchange(other.m_usesBoundedWorkspace, false))
+        , m_workspaceRect(std::exchange(other.m_workspaceRect, RasterIntRect{}))
         , m_projection(other.m_projection)
+        , m_activeStrokeTileChanges(std::move(other.m_activeStrokeTileChanges))
+        , m_committedStrokeTileChanges(std::move(other.m_committedStrokeTileChanges))
         , m_quadMesh(std::move(other.m_quadMesh))
         , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
         , m_colorMixQuadMesh(std::move(other.m_colorMixQuadMesh))
@@ -563,7 +580,13 @@ namespace AnimationAPP {
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
+            m_layerWidth = std::exchange(other.m_layerWidth, 0);
+            m_layerHeight = std::exchange(other.m_layerHeight, 0);
+            m_usesBoundedWorkspace = std::exchange(other.m_usesBoundedWorkspace, false);
+            m_workspaceRect = std::exchange(other.m_workspaceRect, RasterIntRect{});
             m_projection = other.m_projection;
+            m_activeStrokeTileChanges = std::move(other.m_activeStrokeTileChanges);
+            m_committedStrokeTileChanges = std::move(other.m_committedStrokeTileChanges);
             m_quadMesh = std::move(other.m_quadMesh);
             m_colorQuadMesh = std::move(other.m_colorQuadMesh);
             m_colorMixQuadMesh = std::move(other.m_colorMixQuadMesh);
@@ -714,6 +737,11 @@ namespace AnimationAPP {
         m_workspaceRect = RasterIntRect{};
         m_width = 0;
         m_height = 0;
+        m_layerWidth = 0;
+        m_layerHeight = 0;
+        m_usesBoundedWorkspace = false;
+        m_activeStrokeTileChanges.clear();
+        m_committedStrokeTileChanges.clear();
     }
 
     bool PaintLayerRuntime::initializeSharedResources()
@@ -928,6 +956,20 @@ namespace AnimationAPP {
         return true;
     }
 
+    bool PaintLayerRuntime::refreshWorkspaceFromCanonical()
+    {
+        if (!m_usesBoundedWorkspace) {
+            return true;
+        }
+        if (!m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
+            return false;
+        }
+        if (raster_rect_empty(m_workspaceRect)) {
+            return true;
+        }
+        return rebuildWorkspace(m_workspaceRect);
+    }
+
     bool PaintLayerRuntime::ensureWorkspaceForRect(RasterIntRect write_rect)
     {
         if (!m_usesBoundedWorkspace) {
@@ -992,6 +1034,13 @@ namespace AnimationAPP {
             }
         }
 
+        const std::vector<RasterTileCoord> changed_tiles =
+            raster_tiles_for_rect(dirty_rect, getLayerWidth(), getLayerHeight());
+        for (RasterTileCoord coord : changed_tiles) {
+            if (!recordStrokeTileBefore(coord)) {
+                return false;
+            }
+        }
         if (!m_canonicalRuntime->importSrgbRgba8Subrect(
                 dirty_pixels.data(),
                 dirty_rect.width,
@@ -1000,12 +1049,86 @@ namespace AnimationAPP {
                 dirty_rect)) {
             return false;
         }
+        for (RasterTileCoord coord : changed_tiles) {
+            if (!recordStrokeTileAfter(coord)) {
+                return false;
+            }
+        }
         if (result) {
             result->dirty_rect = dirty_rect;
-            result->changed_tiles =
-                raster_tiles_for_rect(dirty_rect, getLayerWidth(), getLayerHeight());
+            result->changed_tiles = changed_tiles;
         }
         return true;
+    }
+
+    bool PaintLayerRuntime::recordStrokeTileBefore(RasterTileCoord coord)
+    {
+        if (!m_isDrawing || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
+            return true;
+        }
+        if (find_tile_change(m_activeStrokeTileChanges, coord)) {
+            return true;
+        }
+        PaintStrokeTileChange change;
+        change.coord = coord;
+        change.bounds =
+            raster_tile_bounds(coord, getLayerWidth(), getLayerHeight());
+        if (raster_rect_empty(change.bounds)) {
+            return true;
+        }
+        change.before_present = m_canonicalRuntime->findTile(coord) != nullptr;
+        if (change.before_present &&
+            !m_canonicalRuntime->exportTileSrgbRgba8(coord, &change.before_rgba8)) {
+            return false;
+        }
+        m_activeStrokeTileChanges.push_back(std::move(change));
+        return true;
+    }
+
+    bool PaintLayerRuntime::recordStrokeTileAfter(RasterTileCoord coord)
+    {
+        if (!m_isDrawing || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
+            return true;
+        }
+        PaintStrokeTileChange* change =
+            find_tile_change(m_activeStrokeTileChanges, coord);
+        if (!change) {
+            if (!recordStrokeTileBefore(coord)) {
+                return false;
+            }
+            change = find_tile_change(m_activeStrokeTileChanges, coord);
+            if (!change) {
+                return false;
+            }
+        }
+        change->after_present = m_canonicalRuntime->findTile(coord) != nullptr;
+        change->after_rgba8.clear();
+        if (change->after_present &&
+            !m_canonicalRuntime->exportTileSrgbRgba8(coord, &change->after_rgba8)) {
+            return false;
+        }
+        return true;
+    }
+
+    void PaintLayerRuntime::finalizeStrokeTileHistory()
+    {
+        m_committedStrokeTileChanges.clear();
+        for (PaintStrokeTileChange& change : m_activeStrokeTileChanges) {
+            if (change.before_present == change.after_present &&
+                change.before_rgba8 == change.after_rgba8) {
+                continue;
+            }
+            m_committedStrokeTileChanges.push_back(std::move(change));
+        }
+        m_activeStrokeTileChanges.clear();
+    }
+
+    std::vector<PaintStrokeTileChange> PaintLayerRuntime::consumeCommittedStrokeTileChanges()
+    {
+        std::vector<PaintStrokeTileChange> changes =
+            std::move(m_committedStrokeTileChanges);
+        m_committedStrokeTileChanges.clear();
+        return changes;
     }
 
     std::vector<std::uint32_t> PaintLayerRuntime::translatedInstanceData(
@@ -1666,6 +1789,8 @@ namespace AnimationAPP {
     void PaintLayerRuntime::beginStroke(const StrokePoint& point)
     {
         resetStroke();
+        m_activeStrokeTileChanges.clear();
+        m_committedStrokeTileChanges.clear();
 
         if (m_usesBoundedWorkspace) {
             const float radius = std::max(1.0f, brushSettings().size.baseValue) * 0.5f + 8.0f;
@@ -2466,6 +2591,7 @@ namespace AnimationAPP {
         m_isDrawing = false;
 
         m_paintTargets.swapCanvasPingPong();
+        finalizeStrokeTileHistory();
 
         resetStroke();
 
@@ -2578,6 +2704,9 @@ namespace AnimationAPP {
             return false;
         }
         out_pixels->clear();
+        if (m_usesBoundedWorkspace && m_canonicalRuntime) {
+            return m_canonicalRuntime->exportSrgbRgba8(out_pixels);
+        }
         if (!isValid()) {
             return false;
         }

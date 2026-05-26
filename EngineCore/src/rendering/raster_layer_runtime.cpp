@@ -642,7 +642,7 @@ bool sync_paint_workspace_from_tiled_runtime(RasterLayerRuntimeState& runtime) {
     }
     runtime.paint_workspace->setCanonicalRuntime(runtime.tiled_runtime.get());
     if (runtime.paint_workspace->usesBoundedWorkspace()) {
-        return true;
+        return runtime.paint_workspace->refreshWorkspaceFromCanonical();
     }
     std::vector<std::uint8_t> pixels;
     if (!runtime.tiled_runtime->exportSrgbRgba8(&pixels)) {
