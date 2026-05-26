@@ -683,12 +683,21 @@ void main() {
       find.byKey(const ValueKey('media-composition-settings-2')),
       findsOneWidget,
     );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('project-width-field')),
+        matching: find.byType(EditableText),
+      ),
+      '1281',
+    );
+    await tester.pump();
+
     await tester.tap(find.byKey(const ValueKey('project-settings-submit')));
     await tester.pumpAndSettle();
 
     expect(updateCalls, hasLength(1));
     expect(updateCalls.single.compositionId, 2);
-    expect(updateCalls.single.settings.width, 1280);
+    expect(updateCalls.single.settings.width, 1281);
     expect(updateCalls.single.settings.durationFrames, 240);
   });
 

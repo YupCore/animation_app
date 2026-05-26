@@ -305,18 +305,18 @@ class ViewportInputSession {
     );
   }
 
-  Future<void> handlePointerUp(
+  Future<bool> handlePointerUp(
     PointerUpEvent event, {
     required ViewportInputContext context,
     required ViewportPointerPost postPointer,
   }) async {
     if (_panPointer == event.pointer) {
       _panPointer = null;
-      return;
+      return false;
     }
 
     if (_strokePointer != event.pointer) {
-      return;
+      return false;
     }
     try {
       if (!context.engineInitialized ||
@@ -326,7 +326,7 @@ class ViewportInputSession {
             activeLayerAcceptsInput: context.activeLayerAcceptsInput,
             forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
           )) {
-        return;
+        return false;
       }
 
       final canvasPoint = _mapCanvasPoint(
@@ -336,7 +336,7 @@ class ViewportInputSession {
         clampToBounds: true,
       );
       if (canvasPoint == null) {
-        return;
+        return false;
       }
 
       _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
@@ -354,6 +354,7 @@ class ViewportInputSession {
       if (posted is Future<void>) {
         await posted;
       }
+      return true;
     } finally {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;
@@ -362,18 +363,18 @@ class ViewportInputSession {
     }
   }
 
-  Future<void> handlePointerCancel(
+  Future<bool> handlePointerCancel(
     PointerCancelEvent event, {
     required ViewportInputContext context,
     required ViewportPointerPost postPointer,
   }) async {
     if (_panPointer == event.pointer) {
       _panPointer = null;
-      return;
+      return false;
     }
 
     if (_strokePointer != event.pointer) {
-      return;
+      return false;
     }
     try {
       if (!context.engineInitialized ||
@@ -383,7 +384,7 @@ class ViewportInputSession {
             activeLayerAcceptsInput: context.activeLayerAcceptsInput,
             forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
           )) {
-        return;
+        return false;
       }
 
       final canvasPoint = _mapCanvasPoint(
@@ -393,7 +394,7 @@ class ViewportInputSession {
         clampToBounds: true,
       );
       if (canvasPoint == null) {
-        return;
+        return false;
       }
 
       final posted = postPointer(
@@ -406,6 +407,7 @@ class ViewportInputSession {
       if (posted is Future<void>) {
         await posted;
       }
+      return true;
     } finally {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;

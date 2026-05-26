@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:animation_app/app.dart';
 import 'package:animation_app/shared/engine/engine_defaults.dart';
 import 'package:animation_app/shared/engine/engine_frame_library.dart';
@@ -631,6 +633,36 @@ class _HarnessEngineService extends EngineService {
         ],
       ),
     );
+  }
+
+  @override
+  Future<Uint8List> deleteCompositionForUndo(int compositionId) async {
+    deleteCompositionCalls?.add(
+      EngineDeleteCompositionCall(compositionId: compositionId),
+    );
+    final snapshot = state.projectSnapshot;
+    if (snapshot == null ||
+        snapshot.defaultCompositionId == compositionId ||
+        !snapshot.compositions.any(
+          (composition) => composition.id == compositionId,
+        )) {
+      return Uint8List(0);
+    }
+    final nextActiveCompositionId =
+        snapshot.activeCompositionId == compositionId
+        ? snapshot.defaultCompositionId
+        : snapshot.activeCompositionId;
+    state = state.copyWith(
+      projectSnapshot: () => _copyProjectSnapshot(
+        snapshot,
+        activeCompositionId: nextActiveCompositionId,
+        compositions: [
+          for (final composition in snapshot.compositions)
+            if (composition.id != compositionId) composition,
+        ],
+      ),
+    );
+    return Uint8List.fromList([compositionId & 0xff]);
   }
 
   @override
@@ -1352,6 +1384,11 @@ class _HarnessEngineService extends EngineService {
 
   @override
   void postPointerUnawaited(EnginePointerEvent event) {
+    pointerEvents?.add(event);
+  }
+
+  @override
+  Future<void> postPointerAwaited(EnginePointerEvent event) async {
     pointerEvents?.add(event);
   }
 

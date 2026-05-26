@@ -207,16 +207,20 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   String _brushStrokeHistoryLabel(ToolId selectedTool) =>
       switch (selectedTool) {
         ToolId.droplet => 'Blur stroke',
+        ToolId.eraser => 'Eraser stroke',
         ToolId.handMovingRight => 'Smudge stroke',
         _ => 'Brush stroke',
       };
 
   Future<void> _finishPointerStroke(
-    Future<void> terminalPointer,
+    Future<bool> terminalPointer,
     ToolId selectedTool,
   ) async {
     try {
-      await terminalPointer;
+      final postedTerminalPointer = await terminalPointer;
+      if (!postedTerminalPointer) {
+        return;
+      }
       await _recordCommittedBrushStroke(selectedTool);
     } catch (error, stackTrace) {
       FlutterError.reportError(
@@ -660,7 +664,8 @@ class ViewportEmptyProjectActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
-    final enabled = engineInitialized && !busy && !restoreCandidateLoading;
+    final commandEnabled = engineInitialized && !busy;
+    final restoreEnabled = commandEnabled && !restoreCandidateLoading;
     final restorePath = lastProjectPath?.trim();
     final restoreAvailable = restorePath != null && restorePath.isNotEmpty;
     return ColoredBox(
@@ -681,7 +686,7 @@ class ViewportEmptyProjectActions extends ConsumerWidget {
                   label: 'Restore Last Project',
                   subtitle: p.windows.basename(restorePath),
                   tooltip: restorePath,
-                  enabled: enabled,
+                  enabled: restoreEnabled,
                   onPressed: () {
                     unawaited(
                       ref
@@ -694,7 +699,7 @@ class ViewportEmptyProjectActions extends ConsumerWidget {
                 key: const ValueKey('viewport-open-project'),
                 icon: Icons.folder_open,
                 label: 'Open Project',
-                enabled: enabled,
+                enabled: commandEnabled,
                 onPressed: () {
                   unawaited(
                     ref
@@ -707,7 +712,7 @@ class ViewportEmptyProjectActions extends ConsumerWidget {
                 key: const ValueKey('viewport-new-project'),
                 icon: Icons.add_box_outlined,
                 label: 'New Project',
-                enabled: enabled,
+                enabled: commandEnabled,
                 onPressed: () {
                   ref
                       .read(projectStartupControllerProvider.notifier)
