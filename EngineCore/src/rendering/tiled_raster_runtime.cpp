@@ -671,6 +671,228 @@ bool TiledRasterRuntime::exportSrgbRgba8Rect(
     return true;
 }
 
+bool TiledRasterRuntime::copyRectToFramebuffer(
+    RasterIntRect source_rect,
+    Framebuffer& target,
+    RasterIntRect target_rect) const {
+    if (!isInitialized() || !target.isValid()) {
+        return false;
+    }
+    if (source_rect.width != target_rect.width ||
+        source_rect.height != target_rect.height) {
+        return false;
+    }
+
+    const RasterIntRect original_source_rect = source_rect;
+    source_rect = raster_rect_intersection(
+        source_rect,
+        raster_layer_bounds(m_width, m_height));
+    if (raster_rect_empty(source_rect)) {
+        return true;
+    }
+    target_rect.x += source_rect.x - original_source_rect.x;
+    target_rect.y += source_rect.y - original_source_rect.y;
+    target_rect.width = source_rect.width;
+    target_rect.height = source_rect.height;
+
+    const RasterIntRect original_target_rect = target_rect;
+    target_rect = raster_rect_intersection(
+        target_rect,
+        RasterIntRect{0, 0, target.getWidth(), target.getHeight()});
+    if (raster_rect_empty(target_rect)) {
+        return true;
+    }
+    source_rect.x += target_rect.x - original_target_rect.x;
+    source_rect.y += target_rect.y - original_target_rect.y;
+    source_rect.width = target_rect.width;
+    source_rect.height = target_rect.height;
+
+    for (const RasterTileRuntime& tile : m_tiles) {
+        if (!tile.framebuffer.isValid()) {
+            continue;
+        }
+        const RasterIntRect tile_bounds = raster_tile_bounds(tile.coord, m_width, m_height);
+        const RasterIntRect overlap = raster_rect_intersection(tile_bounds, source_rect);
+        if (raster_rect_empty(overlap)) {
+            continue;
+        }
+
+        const int src_x0 = overlap.x - tile_bounds.x;
+        const int src_y_top = overlap.y - tile_bounds.y;
+        const int src_y0 = tile_bounds.height - src_y_top - overlap.height;
+        const int src_y1 = tile_bounds.height - src_y_top;
+
+        const int dst_x = target_rect.x + (overlap.x - source_rect.x);
+        const int dst_y_top = target_rect.y + (overlap.y - source_rect.y);
+        const int dst_y0 = target.getHeight() - dst_y_top - overlap.height;
+        const int dst_y1 = target.getHeight() - dst_y_top;
+
+        tile.framebuffer.bind(false, GL_READ_FRAMEBUFFER);
+        target.bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(
+            src_x0,
+            src_y0,
+            src_x0 + overlap.width,
+            src_y1,
+            dst_x,
+            dst_y0,
+            dst_x + overlap.width,
+            dst_y1,
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+    }
+    Framebuffer::bindDefault();
+    return true;
+}
+
+bool TiledRasterRuntime::copyFramebufferRectToTiles(
+    const Framebuffer& source,
+    RasterIntRect source_rect,
+    RasterIntRect dest_rect) {
+    if (!isInitialized() || !source.isValid()) {
+        return false;
+    }
+    if (source_rect.width != dest_rect.width ||
+        source_rect.height != dest_rect.height) {
+        return false;
+    }
+
+    const RasterIntRect original_dest_rect = dest_rect;
+    dest_rect = raster_rect_intersection(dest_rect, raster_layer_bounds(m_width, m_height));
+    if (raster_rect_empty(dest_rect)) {
+        return true;
+    }
+    source_rect.x += dest_rect.x - original_dest_rect.x;
+    source_rect.y += dest_rect.y - original_dest_rect.y;
+    source_rect.width = dest_rect.width;
+    source_rect.height = dest_rect.height;
+
+    const RasterIntRect original_source_rect = source_rect;
+    source_rect = raster_rect_intersection(
+        source_rect,
+        RasterIntRect{0, 0, source.getWidth(), source.getHeight()});
+    if (raster_rect_empty(source_rect)) {
+        return true;
+    }
+    dest_rect.x += source_rect.x - original_source_rect.x;
+    dest_rect.y += source_rect.y - original_source_rect.y;
+    dest_rect.width = source_rect.width;
+    dest_rect.height = source_rect.height;
+
+    for (RasterTileCoord coord : raster_tiles_for_rect(dest_rect, m_width, m_height)) {
+        const RasterIntRect tile_bounds = raster_tile_bounds(coord, m_width, m_height);
+        const RasterIntRect overlap = raster_rect_intersection(tile_bounds, dest_rect);
+        if (raster_rect_empty(overlap)) {
+            continue;
+        }
+        RasterTileRuntime* tile = ensureTile(coord);
+        if (!tile || !tile->framebuffer.isValid()) {
+            return false;
+        }
+
+        const int src_x = source_rect.x + (overlap.x - dest_rect.x);
+        const int src_y_top = source_rect.y + (overlap.y - dest_rect.y);
+        const int src_y0 = source.getHeight() - src_y_top - overlap.height;
+        const int src_y1 = source.getHeight() - src_y_top;
+
+        const int dst_x = overlap.x - tile_bounds.x;
+        const int dst_y_top = overlap.y - tile_bounds.y;
+        const int dst_y0 = tile_bounds.height - dst_y_top - overlap.height;
+        const int dst_y1 = tile_bounds.height - dst_y_top;
+
+        source.bind(false, GL_READ_FRAMEBUFFER);
+        tile->framebuffer.bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(
+            src_x,
+            src_y0,
+            src_x + overlap.width,
+            src_y1,
+            dst_x,
+            dst_y0,
+            dst_x + overlap.width,
+            dst_y1,
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+        markTileModified(*tile, overlap);
+    }
+    Framebuffer::bindDefault();
+    return true;
+}
+
+bool TiledRasterRuntime::copyTileToFramebuffer(
+    RasterTileCoord coord,
+    Framebuffer& target) const {
+    if (!isInitialized() || !target.isValid()) {
+        return false;
+    }
+    const RasterIntRect bounds = raster_tile_bounds(coord, m_width, m_height);
+    if (raster_rect_empty(bounds) ||
+        target.getWidth() != bounds.width ||
+        target.getHeight() != bounds.height) {
+        return false;
+    }
+    const RasterTileRuntime* tile = findTile(coord);
+    if (!tile || !tile->framebuffer.isValid()) {
+        target.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        return true;
+    }
+    tile->framebuffer.bind(false, GL_READ_FRAMEBUFFER);
+    target.bind(false, GL_DRAW_FRAMEBUFFER);
+    glBlitFramebuffer(
+        0,
+        0,
+        bounds.width,
+        bounds.height,
+        0,
+        0,
+        bounds.width,
+        bounds.height,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    Framebuffer::bindDefault();
+    return true;
+}
+
+bool TiledRasterRuntime::restoreTileFromFramebuffer(
+    RasterTileCoord coord,
+    const Framebuffer* source) {
+    if (!isInitialized()) {
+        return false;
+    }
+    const RasterIntRect bounds = raster_tile_bounds(coord, m_width, m_height);
+    if (raster_rect_empty(bounds)) {
+        return false;
+    }
+    if (!source) {
+        return clearTile(coord) || !findTile(coord);
+    }
+    if (!source->isValid() ||
+        source->getWidth() != bounds.width ||
+        source->getHeight() != bounds.height) {
+        return false;
+    }
+    RasterTileRuntime* tile = ensureTile(coord);
+    if (!tile || !tile->framebuffer.isValid()) {
+        return false;
+    }
+    source->bind(false, GL_READ_FRAMEBUFFER);
+    tile->framebuffer.bind(false, GL_DRAW_FRAMEBUFFER);
+    glBlitFramebuffer(
+        0,
+        0,
+        bounds.width,
+        bounds.height,
+        0,
+        0,
+        bounds.width,
+        bounds.height,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    Framebuffer::bindDefault();
+    markTileModified(*tile, bounds);
+    return true;
+}
+
 bool TiledRasterRuntime::restoreTileSrgbRgba8(
     RasterTileCoord coord,
     const std::uint8_t* pixels,

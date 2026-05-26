@@ -6192,6 +6192,8 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
     ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
 
+    AnimationAPP::PaintLayerRuntime::debugResetGpuReadbackCount();
+
     auto pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
@@ -6209,7 +6211,8 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
 
     std::vector<std::uint8_t> snapshot;
     ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&snapshot));
-    ASSERT_FALSE(snapshot.empty());
+    ASSERT_EQ(snapshot.size(), 24u);
+    EXPECT_EQ(AnimationAPP::PaintLayerRuntime::debugGpuReadbackCount(), 0u);
     std::vector<std::uint8_t> consumed_again;
     ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&consumed_again));
     EXPECT_TRUE(consumed_again.empty());
@@ -6238,6 +6241,9 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     std::vector<std::uint8_t> redone_pixels;
     ASSERT_TRUE(runtime->exportSrgbRgba8(&redone_pixels));
     EXPECT_EQ(redone_pixels, painted_pixels);
+
+    ASSERT_TRUE(renderer.releaseBrushStrokeUndoSnapshot(snapshot));
+    EXPECT_FALSE(renderer.undoBrushStroke(snapshot));
 }
 
 TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {

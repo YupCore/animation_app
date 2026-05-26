@@ -53,7 +53,8 @@ enum EngineCommandType {
   redoFrameCreation(30),
   consumeBrushStrokeUndo(31),
   undoBrushStroke(32),
-  redoBrushStroke(33);
+  redoBrushStroke(33),
+  releaseBrushStrokeUndo(34);
 
   const EngineCommandType(this.value);
   final int value;
@@ -707,6 +708,17 @@ class EngineService extends _$EngineService {
     operation: 'redoBrushStroke',
     snapshot: snapshot,
   );
+
+  Future<void> releaseBrushStrokeUndo(Uint8List snapshot) async {
+    if (!state.initialized || snapshot.isEmpty) {
+      return;
+    }
+    await _invokeEngineStatusCommand(
+      EngineCommandType.releaseBrushStrokeUndo,
+      operation: 'releaseBrushStrokeUndo',
+      payload: snapshot,
+    );
+  }
 
   Future<void> createFrameReference({
     required int compositionId,

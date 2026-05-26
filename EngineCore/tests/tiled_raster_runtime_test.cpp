@@ -1,6 +1,7 @@
 #include "rendering/tiled_raster_runtime.h"
 
 #include "rendering/layer_composite_pass.h"
+#include "rendering/render_target_desc.h"
 #include "utils/utilities.h"
 #include "wgl_test_context.h"
 
@@ -235,6 +236,101 @@ TEST_F(TiledRasterRuntimeGlTest, SubrectImportClipsDestinationAndKeepsSourceOffs
     const std::size_t wrong_unclipped_destination =
         static_cast<std::size_t>((2 * kWidth + 2) * 4);
     EXPECT_EQ(exported[wrong_unclipped_destination + 3u], 0u);
+}
+
+TEST_F(TiledRasterRuntimeGlTest, FramebufferCopyToTilesClipsDestinationAndKeepsSourceOffset) {
+    constexpr int kLayerSize = 8;
+    constexpr int kSourceSize = 4;
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(kSourceSize) *
+        static_cast<std::size_t>(kSourceSize) *
+        4u,
+        0u);
+    const std::size_t visible_source =
+        static_cast<std::size_t>((2 * kSourceSize + 2) * 4);
+    pixels[visible_source + 0u] = 255u;
+    pixels[visible_source + 3u] = 255u;
+
+    AnimationAPP::TiledRasterRuntime source_runtime;
+    ASSERT_TRUE(source_runtime.importSrgbRgba8(
+        pixels.data(),
+        kSourceSize,
+        kSourceSize,
+        true));
+    AnimationAPP::Framebuffer source_framebuffer;
+    ASSERT_TRUE(source_framebuffer.create(
+        "copy_source",
+        AnimationAPP::make_linear_canvas_desc(kSourceSize, kSourceSize)));
+    ASSERT_TRUE(source_runtime.copyRectToFramebuffer(
+        AnimationAPP::RasterIntRect{0, 0, kSourceSize, kSourceSize},
+        source_framebuffer,
+        AnimationAPP::RasterIntRect{0, 0, kSourceSize, kSourceSize}));
+
+    AnimationAPP::TiledRasterRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(kLayerSize, kLayerSize));
+    ASSERT_TRUE(runtime.copyFramebufferRectToTiles(
+        source_framebuffer,
+        AnimationAPP::RasterIntRect{0, 0, kSourceSize, kSourceSize},
+        AnimationAPP::RasterIntRect{-2, -2, kSourceSize, kSourceSize}));
+
+    std::vector<std::uint8_t> exported;
+    ASSERT_TRUE(runtime.exportSrgbRgba8(&exported));
+    const std::size_t clipped_destination =
+        static_cast<std::size_t>((0 * kLayerSize + 0) * 4);
+    EXPECT_EQ(exported[clipped_destination + 0u], 255u);
+    EXPECT_EQ(exported[clipped_destination + 3u], 255u);
+
+    const std::size_t wrong_unclipped_destination =
+        static_cast<std::size_t>((2 * kLayerSize + 2) * 4);
+    EXPECT_EQ(exported[wrong_unclipped_destination + 3u], 0u);
+}
+
+TEST_F(TiledRasterRuntimeGlTest, CopyRectToFramebufferClipsSourceAndKeepsTargetOffset) {
+    constexpr int kLayerSize = 8;
+    constexpr int kTargetSize = 4;
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(kLayerSize) *
+        static_cast<std::size_t>(kLayerSize) *
+        4u,
+        0u);
+    const std::size_t visible_source =
+        static_cast<std::size_t>((0 * kLayerSize + 0) * 4);
+    pixels[visible_source + 0u] = 255u;
+    pixels[visible_source + 3u] = 255u;
+
+    AnimationAPP::TiledRasterRuntime source_runtime;
+    ASSERT_TRUE(source_runtime.importSrgbRgba8(
+        pixels.data(),
+        kLayerSize,
+        kLayerSize,
+        true));
+    AnimationAPP::Framebuffer target_framebuffer;
+    ASSERT_TRUE(target_framebuffer.create(
+        "copy_target",
+        AnimationAPP::make_linear_canvas_desc(kTargetSize, kTargetSize)));
+    target_framebuffer.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(source_runtime.copyRectToFramebuffer(
+        AnimationAPP::RasterIntRect{-2, -2, kTargetSize, kTargetSize},
+        target_framebuffer,
+        AnimationAPP::RasterIntRect{0, 0, kTargetSize, kTargetSize}));
+
+    AnimationAPP::TiledRasterRuntime copied_runtime;
+    ASSERT_TRUE(copied_runtime.initialize(kTargetSize, kTargetSize));
+    ASSERT_TRUE(copied_runtime.copyFramebufferRectToTiles(
+        target_framebuffer,
+        AnimationAPP::RasterIntRect{0, 0, kTargetSize, kTargetSize},
+        AnimationAPP::RasterIntRect{0, 0, kTargetSize, kTargetSize}));
+
+    std::vector<std::uint8_t> exported;
+    ASSERT_TRUE(copied_runtime.exportSrgbRgba8(&exported));
+    const std::size_t adjusted_destination =
+        static_cast<std::size_t>((2 * kTargetSize + 2) * 4);
+    EXPECT_EQ(exported[adjusted_destination + 0u], 255u);
+    EXPECT_EQ(exported[adjusted_destination + 3u], 255u);
+
+    const std::size_t wrong_unadjusted_destination =
+        static_cast<std::size_t>((0 * kTargetSize + 0) * 4);
+    EXPECT_EQ(exported[wrong_unadjusted_destination + 3u], 0u);
 }
 
 TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesTileSourceOrigin) {

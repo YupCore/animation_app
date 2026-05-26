@@ -10,7 +10,6 @@
 #include "rendering/viewport_overlay.h"
 #include "platform/log.h"
 #include "platform/time.h"
-#include "utils/compression.h"
 #include "utils/utilities.h"
 #include <glm.hpp>
 #include "utils/icon_lib.h"
@@ -20,7 +19,6 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,7 +28,10 @@ namespace AnimationAPP
     namespace {
 
     constexpr std::uint32_t kUndoSnapshotVersion = 1u;
-    constexpr std::uint32_t kBrushStrokeUndoSnapshotVersion = 1u;
+    constexpr std::uint32_t kBrushStrokeUndoTokenMagic = 0x54534842u; // BSHT
+    constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
+    constexpr std::size_t kBrushStrokeUndoTokenSize =
+        sizeof(std::uint32_t) * 2u + sizeof(std::uint64_t) * 2u;
 
     struct UndoRasterPayloadPixels {
         friend zpp::serializer::access;
@@ -70,74 +71,6 @@ namespace AnimationAPP
         }
     };
 
-    struct BrushStrokeUndoTile {
-        friend zpp::serializer::access;
-
-        std::int32_t coord_x = 0;
-        std::int32_t coord_y = 0;
-        std::int32_t bounds_x = 0;
-        std::int32_t bounds_y = 0;
-        std::int32_t bounds_width = 0;
-        std::int32_t bounds_height = 0;
-        bool before_present = false;
-        bool after_present = false;
-        std::uint32_t before_uncompressed_size = 0u;
-        std::uint32_t after_uncompressed_size = 0u;
-        std::vector<std::uint8_t> before_compressed_rgba8;
-        std::vector<std::uint8_t> after_compressed_rgba8;
-
-        template <typename Archive, typename Self>
-        static void serialize(Archive& archive, Self& self) {
-            archive(self.coord_x,
-                    self.coord_y,
-                    self.bounds_x,
-                    self.bounds_y,
-                    self.bounds_width,
-                    self.bounds_height,
-                    self.before_present,
-                    self.after_present,
-                    self.before_uncompressed_size,
-                    self.after_uncompressed_size,
-                    self.before_compressed_rgba8,
-                    self.after_compressed_rgba8);
-        }
-    };
-
-    struct BrushStrokeUndoSnapshot {
-        friend zpp::serializer::access;
-
-        std::uint32_t version = kBrushStrokeUndoSnapshotVersion;
-        std::uint32_t composition_id = 0u;
-        std::uint32_t layer_id = 0u;
-        DrawingId drawing_id = kInvalidDrawingId;
-        std::uint32_t layer_width = 0u;
-        std::uint32_t layer_height = 0u;
-        std::uint32_t brush_type = 0u;
-        std::string label;
-        std::vector<BrushStrokeUndoTile> tiles;
-
-        template <typename Archive, typename Self>
-        static void serialize(Archive& archive, Self& self) {
-            archive(self.version,
-                    self.composition_id,
-                    self.layer_id,
-                    self.drawing_id,
-                    self.layer_width,
-                    self.layer_height,
-                    self.brush_type,
-                    self.label,
-                    self.tiles);
-        }
-    };
-
-    struct PreparedBrushStrokeUndoTile {
-        RasterTileCoord coord;
-        bool present = false;
-        int width = 0;
-        int height = 0;
-        std::vector<std::uint8_t> pixels;
-    };
-
     template <typename TValue>
     bool encode_renderer_payload(
         const TValue& value,
@@ -174,6 +107,72 @@ namespace AnimationAPP
         } catch (...) {
             return false;
         }
+    }
+
+    void write_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
+        std::memcpy(bytes.data() + offset, &value, sizeof(value));
+    }
+
+    void write_u64(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint64_t value) {
+        std::memcpy(bytes.data() + offset, &value, sizeof(value));
+    }
+
+    bool read_u32(
+        const std::vector<std::uint8_t>& bytes,
+        std::size_t offset,
+        std::uint32_t* out_value) {
+        if (!out_value || bytes.size() < offset + sizeof(*out_value)) {
+            return false;
+        }
+        std::memcpy(out_value, bytes.data() + offset, sizeof(*out_value));
+        return true;
+    }
+
+    bool read_u64(
+        const std::vector<std::uint8_t>& bytes,
+        std::size_t offset,
+        std::uint64_t* out_value) {
+        if (!out_value || bytes.size() < offset + sizeof(*out_value)) {
+            return false;
+        }
+        std::memcpy(out_value, bytes.data() + offset, sizeof(*out_value));
+        return true;
+    }
+
+    bool encode_brush_stroke_token(
+        std::uint64_t id,
+        std::uint64_t generation,
+        std::vector<std::uint8_t>* out_payload) {
+        if (!out_payload || id == 0u || generation == 0u) {
+            return false;
+        }
+        out_payload->assign(kBrushStrokeUndoTokenSize, 0u);
+        write_u32(*out_payload, 0u, kBrushStrokeUndoTokenMagic);
+        write_u32(*out_payload, 4u, kBrushStrokeUndoTokenVersion);
+        write_u64(*out_payload, 8u, id);
+        write_u64(*out_payload, 16u, generation);
+        return true;
+    }
+
+    bool decode_brush_stroke_token(
+        const std::vector<std::uint8_t>& payload,
+        std::uint64_t* out_id,
+        std::uint64_t* out_generation) {
+        if (!out_id || !out_generation || payload.size() != kBrushStrokeUndoTokenSize) {
+            return false;
+        }
+        std::uint32_t magic = 0u;
+        std::uint32_t version = 0u;
+        if (!read_u32(payload, 0u, &magic) ||
+            !read_u32(payload, 4u, &version) ||
+            !read_u64(payload, 8u, out_id) ||
+            !read_u64(payload, 16u, out_generation)) {
+            return false;
+        }
+        return magic == kBrushStrokeUndoTokenMagic &&
+               version == kBrushStrokeUndoTokenVersion &&
+               *out_id != 0u &&
+               *out_generation != 0u;
     }
 
     bool capture_undo_snapshot(
@@ -245,188 +244,6 @@ namespace AnimationAPP
             true);
     }
 
-    bool encode_tile_pixels(
-        const std::vector<std::uint8_t>& pixels,
-        std::uint32_t* out_uncompressed_size,
-        std::vector<std::uint8_t>* out_compressed) {
-        if (!out_uncompressed_size || !out_compressed) {
-            return false;
-        }
-        *out_uncompressed_size = static_cast<std::uint32_t>(pixels.size());
-        out_compressed->clear();
-        if (pixels.empty()) {
-            return true;
-        }
-        *out_compressed = Compression::compress(pixels);
-        return !out_compressed->empty();
-    }
-
-    bool decode_tile_pixels(
-        bool present,
-        std::uint32_t uncompressed_size,
-        const std::vector<std::uint8_t>& compressed,
-        std::vector<std::uint8_t>* out_pixels) {
-        if (!out_pixels) {
-            return false;
-        }
-        out_pixels->clear();
-        if (!present) {
-            return uncompressed_size == 0u && compressed.empty();
-        }
-        if (uncompressed_size == 0u || compressed.empty()) {
-            return false;
-        }
-        *out_pixels = Compression::decompress(compressed, uncompressed_size);
-        return out_pixels->size() == uncompressed_size;
-    }
-
-    bool prepare_brush_stroke_tile_restore(
-        const BrushStrokeUndoSnapshot& snapshot,
-        bool restore_after,
-        std::vector<PreparedBrushStrokeUndoTile>* out_tiles) {
-        if (!out_tiles ||
-            snapshot.layer_width > static_cast<std::uint32_t>((std::numeric_limits<int>::max)()) ||
-            snapshot.layer_height > static_cast<std::uint32_t>((std::numeric_limits<int>::max)())) {
-            return false;
-        }
-        out_tiles->clear();
-        const int layer_width = static_cast<int>(snapshot.layer_width);
-        const int layer_height = static_cast<int>(snapshot.layer_height);
-        constexpr std::uint64_t tile_size =
-            static_cast<std::uint64_t>(kRasterTileSize);
-        const std::uint64_t tile_columns =
-            (static_cast<std::uint64_t>(snapshot.layer_width) + tile_size - 1u) /
-            tile_size;
-        const std::uint64_t tile_rows =
-            (static_cast<std::uint64_t>(snapshot.layer_height) + tile_size - 1u) /
-            tile_size;
-        if (snapshot.tiles.size() >
-            static_cast<std::size_t>(tile_columns * tile_rows)) {
-            return false;
-        }
-
-        std::vector<RasterTileCoord> seen_coords;
-        seen_coords.reserve(snapshot.tiles.size());
-        out_tiles->reserve(snapshot.tiles.size());
-        for (const BrushStrokeUndoTile& tile : snapshot.tiles) {
-            const RasterTileCoord coord{tile.coord_x, tile.coord_y};
-            if (coord.x < 0 || coord.y < 0 ||
-                static_cast<std::uint64_t>(coord.x) >= tile_columns ||
-                static_cast<std::uint64_t>(coord.y) >= tile_rows) {
-                return false;
-            }
-            if (std::find(seen_coords.begin(), seen_coords.end(), coord) !=
-                seen_coords.end()) {
-                return false;
-            }
-            seen_coords.push_back(coord);
-
-            const RasterIntRect bounds{
-                tile.bounds_x,
-                tile.bounds_y,
-                tile.bounds_width,
-                tile.bounds_height,
-            };
-            const RasterIntRect expected_bounds = raster_tile_bounds(
-                coord,
-                layer_width,
-                layer_height);
-            if (expected_bounds.x != bounds.x ||
-                expected_bounds.y != bounds.y ||
-                expected_bounds.width != bounds.width ||
-                expected_bounds.height != bounds.height ||
-                raster_rect_empty(bounds)) {
-                return false;
-            }
-            const bool present = restore_after ? tile.after_present : tile.before_present;
-            const std::uint32_t uncompressed_size = restore_after
-                ? tile.after_uncompressed_size
-                : tile.before_uncompressed_size;
-            const std::vector<std::uint8_t>& compressed = restore_after
-                ? tile.after_compressed_rgba8
-                : tile.before_compressed_rgba8;
-            const std::size_t expected_size =
-                static_cast<std::size_t>(bounds.width) *
-                static_cast<std::size_t>(bounds.height) *
-                4u;
-            if (!present) {
-                if (uncompressed_size != 0u || !compressed.empty()) {
-                    return false;
-                }
-                out_tiles->push_back(PreparedBrushStrokeUndoTile{
-                    coord,
-                    false,
-                    bounds.width,
-                    bounds.height,
-                    {},
-                });
-                continue;
-            }
-            if (uncompressed_size != expected_size || compressed.empty()) {
-                return false;
-            }
-            std::vector<std::uint8_t> pixels;
-            if (!decode_tile_pixels(present, uncompressed_size, compressed, &pixels)) {
-                return false;
-            }
-            if (pixels.size() != expected_size) {
-                return false;
-            }
-            out_tiles->push_back(PreparedBrushStrokeUndoTile{
-                coord,
-                true,
-                bounds.width,
-                bounds.height,
-                std::move(pixels),
-            });
-        }
-        return true;
-    }
-
-    bool restore_prepared_brush_stroke_tiles(
-        TiledRasterRuntime& runtime,
-        const std::vector<PreparedBrushStrokeUndoTile>& tiles) {
-        for (const PreparedBrushStrokeUndoTile& tile : tiles) {
-            if (!tile.present) {
-                if (!runtime.clearTile(tile.coord)) {
-                    return false;
-                }
-                continue;
-            }
-            if (!runtime.restoreTileSrgbRgba8(
-                    tile.coord,
-                    tile.pixels.data(),
-                    tile.width,
-                    tile.height,
-                    true)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    bool apply_brush_stroke_snapshot(
-        RasterLayerRuntimeState& state,
-        const BrushStrokeUndoSnapshot& snapshot,
-        bool restore_after) {
-        if (!state.tiled_runtime) {
-            return false;
-        }
-        std::vector<PreparedBrushStrokeUndoTile> prepared_tiles;
-        if (!prepare_brush_stroke_tile_restore(
-                snapshot,
-                restore_after,
-                &prepared_tiles)) {
-            return false;
-        }
-        if (!restore_prepared_brush_stroke_tiles(
-                *state.tiled_runtime,
-                prepared_tiles)) {
-            return false;
-        }
-        return sync_paint_workspace_from_tiled_runtime(state);
-    }
-
     bool raster_layer_contains_drawing(
         const RasterLayer& raster,
         DrawingId drawing_id) {
@@ -443,7 +260,7 @@ namespace AnimationAPP
 
     bool validate_brush_stroke_target(
         ProjectDocument& document,
-        const BrushStrokeUndoSnapshot& snapshot,
+        const BrushStrokeHistoryEntry& entry,
         Composition** out_composition,
         Layer** out_layer) {
         if (!out_composition || !out_layer) {
@@ -452,22 +269,44 @@ namespace AnimationAPP
         *out_composition = nullptr;
         *out_layer = nullptr;
         Composition* composition =
-            find_composition_by_id(document, snapshot.composition_id);
+            find_composition_by_id(document, entry.composition_id);
         Layer* layer = composition
-            ? find_layer_by_id(*composition, snapshot.layer_id)
+            ? find_layer_by_id(*composition, entry.layer_id)
             : nullptr;
         const RasterLayer* raster = composition
-            ? find_raster_layer_by_layer_id(*composition, snapshot.layer_id)
+            ? find_raster_layer_by_layer_id(*composition, entry.layer_id)
             : nullptr;
         if (!composition || !layer || !raster ||
-            !raster_layer_contains_drawing(*raster, snapshot.drawing_id) ||
-            raster->width != snapshot.layer_width ||
-            raster->height != snapshot.layer_height) {
+            !raster_layer_contains_drawing(*raster, entry.drawing_id) ||
+            raster->width != entry.layer_width ||
+            raster->height != entry.layer_height) {
             return false;
         }
         *out_composition = composition;
         *out_layer = layer;
         return true;
+    }
+
+    bool apply_brush_stroke_history_entry(
+        RasterLayerRuntimeState& state,
+        const BrushStrokeHistoryEntry& entry,
+        bool restore_after) {
+        if (!state.tiled_runtime) {
+            return false;
+        }
+        for (const PaintStrokeTileChange& tile : entry.tiles) {
+            const bool present = restore_after ? tile.after_present : tile.before_present;
+            const Framebuffer* source = restore_after
+                ? (tile.after_present ? &tile.after_framebuffer : nullptr)
+                : (tile.before_present ? &tile.before_framebuffer : nullptr);
+            if (present && (!source || !source->isValid())) {
+                return false;
+            }
+            if (!state.tiled_runtime->restoreTileFromFramebuffer(tile.coord, source)) {
+                return false;
+            }
+        }
+        return sync_paint_workspace_from_tiled_runtime(state);
     }
 
     }  // namespace
@@ -525,6 +364,7 @@ namespace AnimationAPP
 
     void Renderer::shutdown()
     {
+        clearBrushStrokeHistory();
         m_rasterLayerRuntimes.shutdown();
         m_viewportOverlay.shutdown();
 
@@ -689,6 +529,7 @@ namespace AnimationAPP
     void Renderer::onContextLost()
     {
         ENGINE_LOG("App entering background - Backing up canvas...");
+        clearBrushStrokeHistory();
         m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
@@ -889,6 +730,12 @@ namespace AnimationAPP
         m_hasBrushPreviewEvent = false;
         m_brushPreviewDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
+    }
+
+    void Renderer::clearBrushStrokeHistory()
+    {
+        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
+        m_brushStrokeHistory.clear();
     }
 
     void Renderer::invalidateCompositionAndParents(std::uint32_t composition_id)
@@ -1159,6 +1006,7 @@ namespace AnimationAPP
 
         m_projectDocument = std::move(document);
         m_rasterLayerRuntimes = std::move(runtimes);
+        clearBrushStrokeHistory();
         resetEditPreviewState();
         requestFrame();
         m_hasActiveProject = true;
@@ -2162,8 +2010,8 @@ namespace AnimationAPP
         if (!out_snapshot) {
             return false;
         }
-        *out_snapshot = std::move(m_pendingBrushStrokeUndoSnapshot);
-        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoSnapshot);
+        *out_snapshot = std::move(m_pendingBrushStrokeUndoToken);
+        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
         return true;
     }
 
@@ -2171,9 +2019,23 @@ namespace AnimationAPP
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         DrawingId drawing_id,
-        const std::vector<PaintStrokeTileChange>& changes)
+        std::vector<PaintStrokeTileChange> changes)
     {
-        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoSnapshot);
+        if (!m_pendingBrushStrokeUndoToken.empty()) {
+            std::uint64_t pending_id = 0u;
+            std::uint64_t pending_generation = 0u;
+            if (decode_brush_stroke_token(
+                    m_pendingBrushStrokeUndoToken,
+                    &pending_id,
+                    &pending_generation)) {
+                auto pending_it = m_brushStrokeHistory.find(pending_id);
+                if (pending_it != m_brushStrokeHistory.end() &&
+                    pending_it->second.generation == pending_generation) {
+                    m_brushStrokeHistory.erase(pending_it);
+                }
+            }
+        }
+        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
         if (changes.empty() || drawing_id == kInvalidDrawingId) {
             return true;
         }
@@ -2187,55 +2049,57 @@ namespace AnimationAPP
             return false;
         }
 
-        BrushStrokeUndoSnapshot snapshot;
-        snapshot.composition_id = composition_id;
-        snapshot.layer_id = layer_id;
-        snapshot.drawing_id = drawing_id;
-        snapshot.layer_width = raster->width;
-        snapshot.layer_height = raster->height;
-        snapshot.brush_type =
+        BrushStrokeHistoryEntry entry;
+        entry.id = m_nextBrushStrokeHistoryId++;
+        if (m_nextBrushStrokeHistoryId == 0u) {
+            m_nextBrushStrokeHistoryId = 1u;
+        }
+        entry.generation = m_nextBrushStrokeHistoryGeneration++;
+        if (m_nextBrushStrokeHistoryGeneration == 0u) {
+            m_nextBrushStrokeHistoryGeneration = 1u;
+        }
+        entry.composition_id = composition_id;
+        entry.layer_id = layer_id;
+        entry.drawing_id = drawing_id;
+        entry.layer_width = raster->width;
+        entry.layer_height = raster->height;
+        entry.brush_type =
             static_cast<std::uint32_t>(active_runtime->getBrushSettings().type);
-        snapshot.label = active_runtime->getBrushSettings().name;
-        snapshot.tiles.reserve(changes.size());
+        entry.label = active_runtime->getBrushSettings().name;
+        entry.tiles.reserve(changes.size());
 
-        for (const PaintStrokeTileChange& change : changes) {
+        for (PaintStrokeTileChange& change : changes) {
             if (raster_rect_empty(change.bounds)) {
                 continue;
             }
-            BrushStrokeUndoTile tile;
-            tile.coord_x = change.coord.x;
-            tile.coord_y = change.coord.y;
-            tile.bounds_x = change.bounds.x;
-            tile.bounds_y = change.bounds.y;
-            tile.bounds_width = change.bounds.width;
-            tile.bounds_height = change.bounds.height;
-            tile.before_present = change.before_present;
-            tile.after_present = change.after_present;
-            const std::size_t expected_size =
-                static_cast<std::size_t>(change.bounds.width) *
-                static_cast<std::size_t>(change.bounds.height) *
-                4u;
-            if ((change.before_present && change.before_rgba8.size() != expected_size) ||
-                (change.after_present && change.after_rgba8.size() != expected_size)) {
+            const RasterIntRect expected_bounds = raster_tile_bounds(
+                change.coord,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height));
+            if (change.bounds.x != expected_bounds.x ||
+                change.bounds.y != expected_bounds.y ||
+                change.bounds.width != expected_bounds.width ||
+                change.bounds.height != expected_bounds.height) {
                 return false;
             }
-            if (!encode_tile_pixels(
-                    change.before_rgba8,
-                    &tile.before_uncompressed_size,
-                    &tile.before_compressed_rgba8) ||
-                !encode_tile_pixels(
-                    change.after_rgba8,
-                    &tile.after_uncompressed_size,
-                    &tile.after_compressed_rgba8)) {
+            if ((change.before_present && !change.before_framebuffer.isValid()) ||
+                (change.after_present && !change.after_framebuffer.isValid())) {
                 return false;
             }
-            snapshot.tiles.push_back(std::move(tile));
+            entry.tiles.push_back(std::move(change));
         }
 
-        if (snapshot.tiles.empty()) {
+        if (entry.tiles.empty()) {
             return true;
         }
-        return encode_renderer_payload(snapshot, &m_pendingBrushStrokeUndoSnapshot);
+        std::vector<std::uint8_t> token;
+        if (!encode_brush_stroke_token(entry.id, entry.generation, &token)) {
+            return false;
+        }
+        const std::uint64_t entry_id = entry.id;
+        m_brushStrokeHistory.emplace(entry_id, std::move(entry));
+        m_pendingBrushStrokeUndoToken = std::move(token);
+        return true;
     }
 
     bool Renderer::undoBrushStroke(const std::vector<std::uint8_t>& snapshot_payload)
@@ -2243,42 +2107,43 @@ namespace AnimationAPP
         if (!m_hasActiveProject || m_paintEditSession.isDrawing()) {
             return false;
         }
-        BrushStrokeUndoSnapshot snapshot;
-        if (!decode_renderer_payload(snapshot_payload, &snapshot) ||
-            snapshot.version != kBrushStrokeUndoSnapshotVersion ||
-            snapshot.composition_id == 0u ||
-            snapshot.layer_id == 0u ||
-            snapshot.drawing_id == kInvalidDrawingId ||
-            snapshot.layer_width == 0u ||
-            snapshot.layer_height == 0u ||
-            snapshot.tiles.empty()) {
+        std::uint64_t id = 0u;
+        std::uint64_t generation = 0u;
+        if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
             return false;
         }
+        auto history_it = m_brushStrokeHistory.find(id);
+        if (history_it == m_brushStrokeHistory.end() ||
+            history_it->second.generation != generation ||
+            history_it->second.tiles.empty()) {
+            return false;
+        }
+        BrushStrokeHistoryEntry& entry = history_it->second;
         Composition* composition = nullptr;
         Layer* layer = nullptr;
         if (!validate_brush_stroke_target(
                 m_projectDocument,
-                snapshot,
+                entry,
                 &composition,
                 &layer)) {
             return false;
         }
         if (!m_rasterLayerRuntimes.ensurePayloadRuntime(
-                snapshot.drawing_id,
-                snapshot.layer_width,
-                snapshot.layer_height)) {
+                entry.drawing_id,
+                entry.layer_width,
+                entry.layer_height)) {
             return false;
         }
         RasterLayerRuntimeState* state =
-            m_rasterLayerRuntimes.findByDrawingId(snapshot.drawing_id);
-        if (!state || !apply_brush_stroke_snapshot(*state, snapshot, false)) {
+            m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
+        if (!state || !apply_brush_stroke_history_entry(*state, entry, false)) {
             return false;
         }
         ++layer->render_revision;
         ++layer->content_revision;
         ++composition->render_revision;
         resetEditPreviewState();
-        invalidateCompositionAndParents(snapshot.composition_id);
+        invalidateCompositionAndParents(entry.composition_id);
         requestFrame();
         return true;
     }
@@ -2288,43 +2153,60 @@ namespace AnimationAPP
         if (!m_hasActiveProject || m_paintEditSession.isDrawing()) {
             return false;
         }
-        BrushStrokeUndoSnapshot snapshot;
-        if (!decode_renderer_payload(snapshot_payload, &snapshot) ||
-            snapshot.version != kBrushStrokeUndoSnapshotVersion ||
-            snapshot.composition_id == 0u ||
-            snapshot.layer_id == 0u ||
-            snapshot.drawing_id == kInvalidDrawingId ||
-            snapshot.layer_width == 0u ||
-            snapshot.layer_height == 0u ||
-            snapshot.tiles.empty()) {
+        std::uint64_t id = 0u;
+        std::uint64_t generation = 0u;
+        if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
             return false;
         }
+        auto history_it = m_brushStrokeHistory.find(id);
+        if (history_it == m_brushStrokeHistory.end() ||
+            history_it->second.generation != generation ||
+            history_it->second.tiles.empty()) {
+            return false;
+        }
+        BrushStrokeHistoryEntry& entry = history_it->second;
         Composition* composition = nullptr;
         Layer* layer = nullptr;
         if (!validate_brush_stroke_target(
                 m_projectDocument,
-                snapshot,
+                entry,
                 &composition,
                 &layer)) {
             return false;
         }
         if (!m_rasterLayerRuntimes.ensurePayloadRuntime(
-                snapshot.drawing_id,
-                snapshot.layer_width,
-                snapshot.layer_height)) {
+                entry.drawing_id,
+                entry.layer_width,
+                entry.layer_height)) {
             return false;
         }
         RasterLayerRuntimeState* state =
-            m_rasterLayerRuntimes.findByDrawingId(snapshot.drawing_id);
-        if (!state || !apply_brush_stroke_snapshot(*state, snapshot, true)) {
+            m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
+        if (!state || !apply_brush_stroke_history_entry(*state, entry, true)) {
             return false;
         }
         ++layer->render_revision;
         ++layer->content_revision;
         ++composition->render_revision;
         resetEditPreviewState();
-        invalidateCompositionAndParents(snapshot.composition_id);
+        invalidateCompositionAndParents(entry.composition_id);
         requestFrame();
+        return true;
+    }
+
+    bool Renderer::releaseBrushStrokeUndoSnapshot(
+        const std::vector<std::uint8_t>& snapshot_payload)
+    {
+        std::uint64_t id = 0u;
+        std::uint64_t generation = 0u;
+        if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
+            return false;
+        }
+        auto history_it = m_brushStrokeHistory.find(id);
+        if (history_it != m_brushStrokeHistory.end() &&
+            history_it->second.generation == generation) {
+            m_brushStrokeHistory.erase(history_it);
+        }
         return true;
     }
 
@@ -3410,6 +3292,7 @@ namespace AnimationAPP
             return false;
         }
 
+        clearBrushStrokeHistory();
         m_frameCache.invalidateAll();
         requestFrame();
         m_hasActiveProject = true;
@@ -3739,13 +3622,13 @@ namespace AnimationAPP
                 ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to resolve committed drawing id");
                 return false;
             }
-            const std::vector<PaintStrokeTileChange> stroke_changes =
+            std::vector<PaintStrokeTileChange> stroke_changes =
                 active_runtime->consumeCommittedStrokeTileChanges();
             if (!captureCommittedBrushStrokeUndo(
                     m_projectDocument.active_composition_id,
                     active_composition->active_layer_id,
                     committed_drawing_id,
-                    stroke_changes)) {
+                    std::move(stroke_changes))) {
                 ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to capture brush stroke undo");
                 return false;
             }

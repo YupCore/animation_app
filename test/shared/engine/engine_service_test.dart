@@ -1273,7 +1273,7 @@ void main() {
     final commandPayloads = <EngineCommandType, List<Uint8List>>{};
     final snapshot = Uint8List.fromList(<int>[1, 2, 3, 4]);
     final frameSnapshotPair = Uint8List.fromList(<int>[9, 8, 7, 6]);
-    final brushSnapshot = Uint8List.fromList(<int>[5, 4, 3, 2, 1]);
+    final brushSnapshot = Uint8List.fromList(List<int>.generate(24, (i) => i));
     setLifecycleHandler((call) async {
       switch (call.method) {
         case 'engineCommand':
@@ -1342,6 +1342,7 @@ void main() {
     expect(await service.takeCommittedBrushStrokeUndo(), brushSnapshot);
     await service.undoBrushStroke(brushSnapshot);
     await service.redoBrushStroke(brushSnapshot);
+    await service.releaseBrushStrokeUndo(brushSnapshot);
 
     expect(
       _readLayerIdCommand(
@@ -1389,6 +1390,10 @@ void main() {
     );
     expect(
       commandPayloads[EngineCommandType.redoBrushStroke]!.single,
+      brushSnapshot,
+    );
+    expect(
+      commandPayloads[EngineCommandType.releaseBrushStrokeUndo]!.single,
       brushSnapshot,
     );
   });

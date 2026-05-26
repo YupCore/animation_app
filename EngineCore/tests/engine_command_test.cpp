@@ -540,6 +540,13 @@ TEST_F(EngineCommandFixture, BrushStrokeUndoCommandsUseOpaquePayloads) {
         malformed.data(),
         malformed.size());
     EXPECT_NE(redo_response.statusCode, 0);
+
+    EngineResponse release_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_RELEASE_BRUSH_STROKE_UNDO,
+        malformed.data(),
+        malformed.size());
+    EXPECT_NE(release_response.statusCode, 0);
 }
 
 TEST_F(EngineCommandFixture, BrushSettingsCommandsUseGlobalBrushState) {

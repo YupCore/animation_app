@@ -28,23 +28,31 @@ class EditorHistoryController extends Notifier<EditorHistoryState> {
 
   Future<void> perform(EditorHistoryCommand command) async {
     if (command.isNoop || state.busy) {
+      command.dispose(ref);
       return;
     }
     if (state.replaying) {
-      await command.redo(ref);
+      try {
+        await command.redo(ref);
+      } finally {
+        command.dispose(ref);
+      }
       return;
     }
 
     state = state.copyWith(busy: true, errorMessage: () => null);
     try {
       await command.redo(ref);
+      final oldRedoStack = state.redoStack;
+      _disposeCommands(oldRedoStack);
       state = state.copyWith(
-        undoStack: _pushLimited(state.undoStack, command),
+        undoStack: _pushLimited(state.undoStack, command, disposeDropped: true),
         redoStack: const <EditorHistoryCommand>[],
         busy: false,
         errorMessage: () => null,
       );
     } catch (error) {
+      command.dispose(ref);
       state = state.copyWith(
         busy: false,
         errorMessage: () => 'Command failed: $error',
@@ -55,10 +63,13 @@ class EditorHistoryController extends Notifier<EditorHistoryState> {
 
   void recordApplied(EditorHistoryCommand command) {
     if (command.isNoop || state.busy || state.replaying) {
+      command.dispose(ref);
       return;
     }
+    final oldRedoStack = state.redoStack;
+    _disposeCommands(oldRedoStack);
     state = state.copyWith(
-      undoStack: _pushLimited(state.undoStack, command),
+      undoStack: _pushLimited(state.undoStack, command, disposeDropped: true),
       redoStack: const <EditorHistoryCommand>[],
       errorMessage: () => null,
     );
@@ -114,7 +125,11 @@ class EditorHistoryController extends Notifier<EditorHistoryState> {
     try {
       await command.redo(ref);
       state = state.copyWith(
-        undoStack: _trimToLimit([...undoStack, command], state.limit),
+        undoStack: _trimToLimit(
+          [...undoStack, command],
+          state.limit,
+          disposeDropped: true,
+        ),
         redoStack: List<EditorHistoryCommand>.unmodifiable(
           redoStack.take(redoStack.length - 1),
         ),
@@ -137,6 +152,8 @@ class EditorHistoryController extends Notifier<EditorHistoryState> {
         state.errorMessage == null) {
       return;
     }
+    _disposeCommands(state.undoStack);
+    _disposeCommands(state.redoStack);
     state = state.copyWith(
       undoStack: const <EditorHistoryCommand>[],
       redoStack: const <EditorHistoryCommand>[],
@@ -155,29 +172,43 @@ class EditorHistoryController extends Notifier<EditorHistoryState> {
     }
     state = state.copyWith(
       limit: bounded,
-      undoStack: _trimToLimit(state.undoStack, bounded),
-      redoStack: _trimToLimit(state.redoStack, bounded),
+      undoStack: _trimToLimit(state.undoStack, bounded, disposeDropped: true),
+      redoStack: _trimToLimit(state.redoStack, bounded, disposeDropped: true),
     );
   }
 
   List<EditorHistoryCommand> _pushLimited(
     List<EditorHistoryCommand> stack,
-    EditorHistoryCommand command,
-  ) {
-    return _trimToLimit([...stack, command], state.limit);
+    EditorHistoryCommand command, {
+    bool disposeDropped = false,
+  }) {
+    return _trimToLimit(
+      [...stack, command],
+      state.limit,
+      disposeDropped: disposeDropped,
+    );
   }
 
   List<EditorHistoryCommand> _trimToLimit(
     List<EditorHistoryCommand> stack,
-    int limit,
-  ) {
+    int limit, {
+    bool disposeDropped = false,
+  }) {
     final bounded = _boundedLimit(limit);
     if (stack.length <= bounded) {
       return List<EditorHistoryCommand>.unmodifiable(stack);
     }
-    return List<EditorHistoryCommand>.unmodifiable(
-      stack.skip(stack.length - bounded),
-    );
+    final dropCount = stack.length - bounded;
+    if (disposeDropped) {
+      _disposeCommands(stack.take(dropCount));
+    }
+    return List<EditorHistoryCommand>.unmodifiable(stack.skip(dropCount));
+  }
+
+  void _disposeCommands(Iterable<EditorHistoryCommand> commands) {
+    for (final command in commands) {
+      command.dispose(ref);
+    }
   }
 
   int _boundedLimit(int limit) {

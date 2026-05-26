@@ -1779,6 +1779,24 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             response.statusCode = static_cast<int>(status);
             return response;
         }
+        case ENGINE_COMMAND_RELEASE_BRUSH_STROKE_UNDO: {
+            const char* context = "engine_post_command: release brush stroke undo";
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!payload || payload_size == 0u) {
+                SetLastError(std::string(context) + ": payload is empty");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else {
+                const std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
+                if (!renderer->releaseBrushStrokeUndoSnapshot(snapshot)) {
+                    SetLastError(std::string(context) + ": renderer failed to release brush stroke");
+                    status = ENGINE_STATUS_ENGINE_FAILURE;
+                } else {
+                    ClearLastError();
+                }
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
         case ENGINE_COMMAND_MOVE_LAYER: {
             LayerMoveCommandPayloadV1 move_payload;
             const char* context = "engine_post_command: move layer";

@@ -34,8 +34,8 @@ struct PaintStrokeTileChange {
     RasterIntRect bounds;
     bool before_present = false;
     bool after_present = false;
-    std::vector<std::uint8_t> before_rgba8;
-    std::vector<std::uint8_t> after_rgba8;
+    Framebuffer before_framebuffer;
+    Framebuffer after_framebuffer;
 };
 
 /**
@@ -202,6 +202,8 @@ public:
         return m_isDrawing &&
                (brushSettings().airbrush.enabled || brushSettings().dabsPerSecond > 0.0f);
     }
+    static void debugResetGpuReadbackCount();
+    static std::uint64_t debugGpuReadbackCount();
 
 private:
     RasterPaintTargets m_paintTargets;
@@ -253,6 +255,8 @@ private:
     bool rebuildWorkspace(RasterIntRect workspace_rect);
     bool importWorkspacePixels(const std::uint8_t* pixels, int width, int height);
     bool flushWorkspaceDirtyRect(RasterIntRect dirty_rect, PaintLayerUpdateResult* result);
+    bool copyCanonicalToWorkspace();
+    bool snapshotStrokeTile(RasterTileCoord coord, Framebuffer* target);
     bool recordStrokeTileBefore(RasterTileCoord coord);
     bool recordStrokeTileAfter(RasterTileCoord coord);
     bool finalizeStrokeTileHistory();

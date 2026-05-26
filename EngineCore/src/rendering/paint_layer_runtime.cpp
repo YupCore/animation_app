@@ -13,6 +13,7 @@
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
+#include "rendering/render_target_desc.h"
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
 #include "brush_engine/brush_runtime_resources.h"
@@ -23,6 +24,8 @@
 namespace AnimationAPP {
 
     namespace {
+        std::uint64_t g_paintLayerGpuReadbackCount = 0u;
+
         float srgbByteToLinearFloat(unsigned char value)
         {
             const float c = static_cast<float>(value) / 255.0f;
@@ -71,6 +74,7 @@ namespace AnimationAPP {
             std::vector<float> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
             source->bind(false, GL_READ_FRAMEBUFFER);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            ++g_paintLayerGpuReadbackCount;
             glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, pixels.data());
             glPixelStorei(GL_PACK_ALIGNMENT, 4);
             Framebuffer::bindDefault();
@@ -104,6 +108,7 @@ namespace AnimationAPP {
             const int gl_y = framebuffer_height - rect.y - rect.height;
             source->bind(false, GL_READ_FRAMEBUFFER);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            ++g_paintLayerGpuReadbackCount;
             glReadPixels(
                 rect.x,
                 gl_y,
@@ -993,11 +998,6 @@ namespace AnimationAPP {
             return false;
         }
 
-        std::vector<std::uint8_t> pixels;
-        if (!m_canonicalRuntime->exportSrgbRgba8Rect(workspace_rect, &pixels)) {
-            return false;
-        }
-
         m_rasterPaintPass.shutdown();
         m_paintTargets.shutdown();
         if (!m_paintTargets.initialize(workspace_rect.width, workspace_rect.height)) {
@@ -1016,7 +1016,7 @@ namespace AnimationAPP {
         if (!initializeRasterPaintPassResources()) {
             return false;
         }
-        if (!importWorkspacePixels(pixels.data(), workspace_rect.width, workspace_rect.height)) {
+        if (!copyCanonicalToWorkspace()) {
             return false;
         }
         if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
@@ -1025,6 +1025,43 @@ namespace AnimationAPP {
         if (samplesPaintLayerColor() && !m_paintTargets.ensureLiveSamplingTargets()) {
             return false;
         }
+        return true;
+    }
+
+    bool PaintLayerRuntime::copyCanonicalToWorkspace()
+    {
+        if (!m_canonicalRuntime ||
+            !m_canonicalRuntime->isInitialized() ||
+            !m_paintTargets.clean_source ||
+            !m_paintTargets.work_dest ||
+            !m_paintTargets.clean_source->isValid() ||
+            !m_paintTargets.work_dest->isValid() ||
+            raster_rect_empty(m_workspaceRect)) {
+            return false;
+        }
+        m_paintTargets.clean_source->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        m_paintTargets.work_dest->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        const RasterIntRect local_rect{0, 0, m_workspaceRect.width, m_workspaceRect.height};
+        if (!m_canonicalRuntime->copyRectToFramebuffer(
+                m_workspaceRect,
+                *m_paintTargets.clean_source,
+                local_rect)) {
+            return false;
+        }
+        m_paintTargets.clean_source->bind(false, GL_READ_FRAMEBUFFER);
+        m_paintTargets.work_dest->bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(
+            0,
+            0,
+            m_workspaceRect.width,
+            m_workspaceRect.height,
+            0,
+            0,
+            m_workspaceRect.width,
+            m_workspaceRect.height,
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+        Framebuffer::bindDefault();
         return true;
     }
 
@@ -1083,24 +1120,6 @@ namespace AnimationAPP {
             dirty_rect.width,
             dirty_rect.height,
         };
-        std::vector<float> linear_pixels =
-            readLinearPaintLayerPixelsRect(
-                m_paintTargets.work_dest,
-                m_width,
-                m_height,
-                local_dirty);
-        if (linear_pixels.empty()) {
-            return false;
-        }
-        std::vector<std::uint8_t> dirty_pixels =
-            linearFloatsGlRectToSrgbTopToBottom(
-                linear_pixels.data(),
-                dirty_rect.width,
-                dirty_rect.height);
-        if (dirty_pixels.empty()) {
-            return false;
-        }
-
         const std::vector<RasterTileCoord> changed_tiles =
             raster_tiles_for_rect(dirty_rect, getLayerWidth(), getLayerHeight());
         for (RasterTileCoord coord : changed_tiles) {
@@ -1108,11 +1127,9 @@ namespace AnimationAPP {
                 return false;
             }
         }
-        if (!m_canonicalRuntime->importSrgbRgba8Subrect(
-                dirty_pixels.data(),
-                dirty_rect.width,
-                dirty_rect.height,
-                true,
+        if (!m_canonicalRuntime->copyFramebufferRectToTiles(
+                *m_paintTargets.work_dest,
+                local_dirty,
                 dirty_rect)) {
             return false;
         }
@@ -1121,6 +1138,24 @@ namespace AnimationAPP {
             result->changed_tiles = changed_tiles;
         }
         return true;
+    }
+
+    bool PaintLayerRuntime::snapshotStrokeTile(RasterTileCoord coord, Framebuffer* target)
+    {
+        if (!target || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
+            return false;
+        }
+        const RasterIntRect bounds =
+            raster_tile_bounds(coord, getLayerWidth(), getLayerHeight());
+        if (raster_rect_empty(bounds)) {
+            return false;
+        }
+        if (!target->create(
+                "BrushStrokeUndoTile",
+                make_linear_canvas_desc(bounds.width, bounds.height))) {
+            return false;
+        }
+        return m_canonicalRuntime->copyTileToFramebuffer(coord, *target);
     }
 
     bool PaintLayerRuntime::recordStrokeTileBefore(RasterTileCoord coord)
@@ -1140,7 +1175,7 @@ namespace AnimationAPP {
         }
         change.before_present = m_canonicalRuntime->findTile(coord) != nullptr;
         if (change.before_present &&
-            !m_canonicalRuntime->exportTileSrgbRgba8(coord, &change.before_rgba8)) {
+            !snapshotStrokeTile(coord, &change.before_framebuffer)) {
             return false;
         }
         m_activeStrokeTileChanges.push_back(std::move(change));
@@ -1164,9 +1199,8 @@ namespace AnimationAPP {
             }
         }
         change->after_present = m_canonicalRuntime->findTile(coord) != nullptr;
-        change->after_rgba8.clear();
         if (change->after_present &&
-            !m_canonicalRuntime->exportTileSrgbRgba8(coord, &change->after_rgba8)) {
+            !snapshotStrokeTile(coord, &change->after_framebuffer)) {
             return false;
         }
         return true;
@@ -1181,8 +1215,7 @@ namespace AnimationAPP {
                 m_activeStrokeTileChanges.clear();
                 return false;
             }
-            if (change.before_present == change.after_present &&
-                change.before_rgba8 == change.after_rgba8) {
+            if (!change.before_present && !change.after_present) {
                 continue;
             }
             m_committedStrokeTileChanges.push_back(std::move(change));
@@ -1197,6 +1230,16 @@ namespace AnimationAPP {
             std::move(m_committedStrokeTileChanges);
         m_committedStrokeTileChanges.clear();
         return changes;
+    }
+
+    void PaintLayerRuntime::debugResetGpuReadbackCount()
+    {
+        g_paintLayerGpuReadbackCount = 0u;
+    }
+
+    std::uint64_t PaintLayerRuntime::debugGpuReadbackCount()
+    {
+        return g_paintLayerGpuReadbackCount;
     }
 
     std::vector<std::uint32_t> PaintLayerRuntime::translatedInstanceData(

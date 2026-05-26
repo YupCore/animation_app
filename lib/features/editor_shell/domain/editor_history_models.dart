@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef EditorHistoryAction = FutureOr<void> Function(Ref ref);
+typedef EditorHistoryDisposeAction = void Function(Ref ref);
 typedef EditorHistoryValueApply<T> = FutureOr<void> Function(Ref ref, T value);
 
 abstract class EditorHistoryCommand {
@@ -15,6 +16,8 @@ abstract class EditorHistoryCommand {
   FutureOr<void> undo(Ref ref);
 
   FutureOr<void> redo(Ref ref);
+
+  void dispose(Ref ref) {}
 }
 
 class CallbackHistoryCommand extends EditorHistoryCommand {
@@ -22,15 +25,18 @@ class CallbackHistoryCommand extends EditorHistoryCommand {
     required this.label,
     required EditorHistoryAction undo,
     required EditorHistoryAction redo,
+    EditorHistoryDisposeAction? dispose,
     bool isNoop = false,
   }) : _undo = undo,
        _redo = redo,
+       _dispose = dispose,
        _isNoop = isNoop;
 
   @override
   final String label;
   final EditorHistoryAction _undo;
   final EditorHistoryAction _redo;
+  final EditorHistoryDisposeAction? _dispose;
   final bool _isNoop;
 
   @override
@@ -41,6 +47,9 @@ class CallbackHistoryCommand extends EditorHistoryCommand {
 
   @override
   FutureOr<void> redo(Ref ref) => _redo(ref);
+
+  @override
+  void dispose(Ref ref) => _dispose?.call(ref);
 }
 
 class ValueChangeHistoryCommand<T> extends EditorHistoryCommand {
@@ -92,6 +101,13 @@ class CompositeHistoryCommand extends EditorHistoryCommand {
       if (!command.isNoop) {
         await command.redo(ref);
       }
+    }
+  }
+
+  @override
+  void dispose(Ref ref) {
+    for (final command in commands) {
+      command.dispose(ref);
     }
   }
 }

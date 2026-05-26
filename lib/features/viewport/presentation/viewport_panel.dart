@@ -190,6 +190,16 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
             redo: (ref) => ref
                 .read(engineServiceProvider.notifier)
                 .redoBrushStroke(historyPayload),
+            dispose: (ref) {
+              try {
+                unawaited(
+                  ref
+                      .read(engineServiceProvider.notifier)
+                      .releaseBrushStrokeUndo(historyPayload)
+                      .catchError((Object _) {}),
+                );
+              } catch (_) {}
+            },
           ),
         );
   }

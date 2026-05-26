@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 struct ImFont;
@@ -40,6 +41,19 @@ struct ThumbnailAlphaBounds {
     int max_x_exclusive = 0;
     int max_y_exclusive = 0;
     bool has_pixels = false;
+};
+
+struct BrushStrokeHistoryEntry {
+    std::uint64_t id = 0u;
+    std::uint64_t generation = 0u;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
+    std::uint32_t layer_width = 0u;
+    std::uint32_t layer_height = 0u;
+    std::uint32_t brush_type = 0u;
+    std::string label;
+    std::vector<PaintStrokeTileChange> tiles;
 };
 
 class Renderer {
@@ -163,6 +177,7 @@ public:
     bool consumeBrushStrokeUndoSnapshot(std::vector<std::uint8_t>* out_snapshot);
     bool undoBrushStroke(const std::vector<std::uint8_t>& snapshot);
     bool redoBrushStroke(const std::vector<std::uint8_t>& snapshot);
+    bool releaseBrushStrokeUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
     bool moveLayer(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -279,7 +294,10 @@ private:
     EnginePointerEvent m_lastBrushPreviewEvent{};
     bool m_hasBrushPreviewEvent = false;
     bool m_brushPreviewDirty = false;
-    std::vector<std::uint8_t> m_pendingBrushStrokeUndoSnapshot;
+    std::vector<std::uint8_t> m_pendingBrushStrokeUndoToken;
+    std::unordered_map<std::uint64_t, BrushStrokeHistoryEntry> m_brushStrokeHistory;
+    std::uint64_t m_nextBrushStrokeHistoryId = 1u;
+    std::uint64_t m_nextBrushStrokeHistoryGeneration = 1u;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -294,7 +312,7 @@ private:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         DrawingId drawing_id,
-        const std::vector<PaintStrokeTileChange>& changes);
+        std::vector<PaintStrokeTileChange> changes);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
     bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
     bool ensureThumbnailResources(int output_size);
@@ -310,6 +328,7 @@ private:
         std::size_t out_pixel_bytes);
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void resetEditPreviewState();
+    void clearBrushStrokeHistory();
 };
 
 } // namespace AnimationAPP

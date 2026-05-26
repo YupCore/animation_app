@@ -74,6 +74,20 @@ public:
     bool exportTileSrgbRgba8(
         RasterTileCoord coord,
         std::vector<std::uint8_t>* out_pixels) const;
+    bool copyRectToFramebuffer(
+        RasterIntRect source_rect,
+        Framebuffer& target,
+        RasterIntRect target_rect) const;
+    bool copyFramebufferRectToTiles(
+        const Framebuffer& source,
+        RasterIntRect source_rect,
+        RasterIntRect dest_rect);
+    bool copyTileToFramebuffer(
+        RasterTileCoord coord,
+        Framebuffer& target) const;
+    bool restoreTileFromFramebuffer(
+        RasterTileCoord coord,
+        const Framebuffer* source);
     bool restoreTileSrgbRgba8(
         RasterTileCoord coord,
         const std::uint8_t* pixels,
