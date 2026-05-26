@@ -5274,7 +5274,8 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
         0.7f,
         0.5f,
         0.0f,
-        glm::vec2(1.0f, 0.0f));
+        glm::vec2(1.0f, 0.0f),
+        glm::vec2(-2.0f, 0.0f));
 
     GLuint vao = 0;
     GLuint vbo = 0;
@@ -5340,9 +5341,14 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     const int kritaSmearRed = renderModeRed(3);
     const int kritaDullRed = renderModeRed(4);
 
-    EXPECT_LT(smearRed, blenderRed);
-    EXPECT_NE(blenderRed, kritaSmearRed);
-    EXPECT_NE(kritaSmearRed, kritaDullRed);
+    EXPECT_LT(smearRed, 40)
+        << "Smear should use the old long trailing source sample";
+    EXPECT_NEAR(blenderRed, 98, 8)
+        << "Blender should use the known-good short weighted source footprint";
+    EXPECT_NEAR(kritaSmearRed, 64, 8)
+        << "KritaSmear should sample from the previous dab offset";
+    EXPECT_NEAR(kritaDullRed, 115, 8)
+        << "KritaDull should use the old UV-space weighted center footprint";
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
@@ -6248,6 +6254,162 @@ TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
     EXPECT_LE(runtime->getWorkspaceWidth(), AnimationAPP::kRasterTileSize);
     EXPECT_LE(runtime->getWorkspaceHeight(), AnimationAPP::kRasterTileSize);
     EXPECT_EQ(runtime->getWorkspaceRect(), (AnimationAPP::RasterIntRect{0, 0, 256, 256}));
+}
+
+TEST_F(WglOpenGLFixture, BoundedSmudgeSamplesAcrossTileBoundary) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 512;
+    constexpr int kHeight = 128;
+    AnimationAPP::TiledRasterRuntime canonical;
+    ASSERT_TRUE(canonical.initialize(kWidth, kHeight));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kWidth * kHeight * 4), 0u);
+    for (int y = 48; y < 80; ++y) {
+        for (int x = 232; x < 256; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kWidth + x) * 4);
+            pixels[index + 0u] = 255u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(canonical.importSrgbRgba8(
+        pixels.data(),
+        kWidth,
+        kHeight,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::PaintLayerRuntime canvas;
+    ASSERT_TRUE(canvas.initializeLayerWorkspace(kWidth, kHeight));
+    canvas.setCanonicalRuntime(&canonical);
+
+    AnimationAPP::BrushSettings smudge;
+    smudge.name = "Tile Boundary Smudge";
+    smudge.type = AnimationAPP::BrushType::Smudge;
+    smudge.blendMode = AnimationAPP::BlendMode::Normal;
+    smudge.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    smudge.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    smudge.rotationMode = AnimationAPP::RotationMode::Fixed;
+    smudge.color = glm::vec4(0.0f);
+    smudge.smudge.mode = AnimationAPP::SmudgeMode::Smear;
+    smudge.smudge.pickup = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.length = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.radius = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas.applyBrushSettings(smudge), 0);
+
+    canvas.beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(248.0f, 64.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas.continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(280.0f, 64.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    const AnimationAPP::PaintLayerUpdateResult result = canvas.update();
+    EXPECT_TRUE(result.painted);
+    canvas.endStroke();
+
+    EXPECT_TRUE(canvas.usesBoundedWorkspace());
+    EXPECT_LE(canvas.getWorkspaceWidth(), AnimationAPP::kRasterTileSize * 2);
+
+    std::vector<std::uint8_t> output;
+    ASSERT_TRUE(canonical.exportSrgbRgba8(&output));
+    const auto pixel_at = [&](int x, int y) -> const std::uint8_t* {
+        return output.data() + static_cast<std::size_t>((y * kWidth + x) * 4);
+    };
+    const std::uint8_t* dragged = pixel_at(264, 64);
+    EXPECT_GT(dragged[3], 8u);
+    EXPECT_GT(dragged[0], dragged[1] + 24u);
+    EXPECT_GT(dragged[0], dragged[2] + 24u);
+}
+
+TEST_F(WglOpenGLFixture, BoundedSmudgeDoesNotBakeUniformUnderlayIntoActiveTiles) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 512;
+    constexpr int kHeight = 128;
+    AnimationAPP::TiledRasterRuntime canonical;
+    ASSERT_TRUE(canonical.initialize(kWidth, kHeight));
+
+    AnimationAPP::Framebuffer underlay;
+    ASSERT_TRUE(underlay.create(
+        "bounded_smudge_uniform_underlay",
+        kWidth,
+        kHeight,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    underlay.clear(0.0f, 1.0f, 0.0f, 1.0f);
+
+    AnimationAPP::PaintLayerRuntime canvas;
+    ASSERT_TRUE(canvas.initializeLayerWorkspace(kWidth, kHeight));
+    canvas.setCanonicalRuntime(&canonical);
+    canvas.setCanvasSampleUnderlay(&underlay);
+
+    AnimationAPP::BrushSettings smudge;
+    smudge.name = "Uniform Underlay Smudge";
+    smudge.type = AnimationAPP::BrushType::Smudge;
+    smudge.blendMode = AnimationAPP::BlendMode::Normal;
+    smudge.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    smudge.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    smudge.rotationMode = AnimationAPP::RotationMode::Fixed;
+    smudge.color = glm::vec4(0.0f);
+    smudge.smudge.mode = AnimationAPP::SmudgeMode::Smear;
+    smudge.smudge.pickup = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.length = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.radius = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas.applyBrushSettings(smudge), 0);
+
+    canvas.beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(248.0f, 64.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas.continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(280.0f, 64.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas.update();
+    canvas.endStroke();
+
+    std::vector<std::uint8_t> output;
+    ASSERT_TRUE(canonical.exportSrgbRgba8(&output));
+    for (std::size_t i = 3u; i < output.size(); i += 4u) {
+        ASSERT_LT(output[i], 8u)
+            << "uniform underlay source should not be baked into active raster tiles";
+    }
 }
 
 TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {

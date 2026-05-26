@@ -1,0 +1,2207 @@
+#include <cmath>
+#include <utility>
+#include <algorithm>
+#include <limits>
+#include <queue>
+#include <gtc/matrix_transform.hpp>
+#include <gtc/type_ptr.hpp>
+#include <stb_image.h>
+#include <cstdlib>
+#include <cstring>
+
+#include "platform/log.h"
+#include "rendering/paint_layer_runtime.h"
+#include "rendering/gl/pass_state.h"
+#include "rendering/render_debug.h"
+#include "rendering/renderer.h"
+#include "utils/utilities.h"
+#include "brush_engine/brush_runtime_resources.h"
+#include "brush_engine/stamp_packing.h"
+#include "brush_engine/stroke_pipeline.h"
+#include "core/constants.h"
+
+namespace AnimationAPP {
+
+    namespace {
+        float srgbByteToLinearFloat(unsigned char value)
+        {
+            const float c = static_cast<float>(value) / 255.0f;
+            return c <= 0.04045f
+                ? c / 12.92f
+                : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+
+        unsigned char linearFloatToSrgbByte(float value)
+        {
+            const float c = std::clamp(value, 0.0f, 1.0f);
+            const float encoded = c <= 0.0031308f
+                ? c * 12.92f
+                : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+            return static_cast<unsigned char>(
+                std::clamp(std::lround(encoded * 255.0f), 0l, 255l));
+        }
+
+        std::vector<float> srgbBytesToLinearFloats(const unsigned char* pixels, int width, int height)
+        {
+            std::vector<float> linear(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+            for (std::size_t i = 0; i < linear.size(); i += 4) {
+                linear[i + 0] = srgbByteToLinearFloat(pixels[i + 0]);
+                linear[i + 1] = srgbByteToLinearFloat(pixels[i + 1]);
+                linear[i + 2] = srgbByteToLinearFloat(pixels[i + 2]);
+                linear[i + 3] = static_cast<float>(pixels[i + 3]) / 255.0f;
+            }
+            return linear;
+        }
+
+        std::vector<unsigned char> linearFloatsToSrgbBytes(const float* pixels, int width, int height)
+        {
+            std::vector<unsigned char> srgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+            for (std::size_t i = 0; i < srgb.size(); i += 4) {
+                srgb[i + 0] = linearFloatToSrgbByte(pixels[i + 0]);
+                srgb[i + 1] = linearFloatToSrgbByte(pixels[i + 1]);
+                srgb[i + 2] = linearFloatToSrgbByte(pixels[i + 2]);
+                srgb[i + 3] = static_cast<unsigned char>(
+                    std::clamp(std::lround(std::clamp(pixels[i + 3], 0.0f, 1.0f) * 255.0f), 0l, 255l));
+            }
+            return srgb;
+        }
+
+        std::vector<float> readLinearPaintLayerPixels(const Framebuffer* source, int width, int height)
+        {
+            std::vector<float> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+            source->bind(false, GL_READ_FRAMEBUFFER);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, pixels.data());
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            Framebuffer::bindDefault();
+
+            if (glGetError() != GL_NO_ERROR) {
+                pixels.clear();
+            }
+            return pixels;
+        }
+
+        BrushSettingsLayout make_brush_settings_layout(const BrushSettings& brush_settings)
+        {
+            BrushSettingsLayout settings{};
+            settings.bufferUniformColor = brush_settings.color;
+            settings.bufferUniformStrokeOpacity = 1.0f;
+            settings.bufferUniformSharpness = brush_settings.sharpness.baseValue;
+            settings.bufferUniformHardness = brush_settings.hardness.baseValue;
+            settings.bufferUniformMode = static_cast<int>(brush_settings.blendMode);
+            settings.bufferUniformAccumulationMode =
+                static_cast<int>(brush_settings.accumulationMode);
+            settings.bufferUniformSoftness = brush_settings.softness.baseValue;
+            settings.bufferUniformSharpnessThreshold = brush_settings.sharpnessThreshold;
+            settings.bufferUniformDarken = brush_settings.colorMix.darken.baseValue;
+            settings.bufferUniformMix = brush_settings.colorMix.mix.baseValue;
+            settings.bufferUniformAntiAliasing = brush_settings.precision.antiAliasing;
+            settings.bufferUniformHSVShift = glm::vec3(
+                brush_settings.colorDynamics.hue.baseValue,
+                brush_settings.colorDynamics.saturation.baseValue,
+                brush_settings.colorDynamics.value.baseValue);
+            settings.bufferUniformTipShape0 = glm::vec4(
+                brush_settings.hfade,
+                brush_settings.vfade,
+                brush_settings.density,
+                brush_settings.randomness);
+            settings.bufferUniformTipShape1 = glm::vec4(
+                brush_settings.superellipsePower,
+                brush_settings.spikeCount,
+                brush_settings.spikeDepth,
+                static_cast<float>(brush_settings.dabShape));
+            return settings;
+        }
+
+        void coverage_to_outline(
+            const std::uint8_t* coverage,
+            int width,
+            int height,
+            std::vector<std::uint8_t>& outline)
+        {
+            outline.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+            if (!coverage || width <= 0 || height <= 0) {
+                return;
+            }
+
+            const std::size_t pixel_count =
+                static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+            std::vector<std::uint8_t> inside(pixel_count, 0u);
+            std::vector<std::uint8_t> outside(pixel_count, 0u);
+            std::queue<int> pending;
+
+            for (std::size_t i = 0; i < pixel_count; ++i) {
+                inside[i] = coverage[i] > 8u ? 1u : 0u;
+            }
+
+            const auto enqueue_outside = [&](int x, int y) {
+                if (x < 0 || y < 0 || x >= width || y >= height) {
+                    return;
+                }
+                const int index = y * width + x;
+                if (inside[static_cast<std::size_t>(index)] ||
+                    outside[static_cast<std::size_t>(index)]) {
+                    return;
+                }
+                outside[static_cast<std::size_t>(index)] = 1u;
+                pending.push(index);
+            };
+
+            for (int x = 0; x < width; ++x) {
+                enqueue_outside(x, 0);
+                enqueue_outside(x, height - 1);
+            }
+            for (int y = 0; y < height; ++y) {
+                enqueue_outside(0, y);
+                enqueue_outside(width - 1, y);
+            }
+
+            while (!pending.empty()) {
+                const int index = pending.front();
+                pending.pop();
+                const int x = index % width;
+                const int y = index / width;
+                enqueue_outside(x - 1, y);
+                enqueue_outside(x + 1, y);
+                enqueue_outside(x, y - 1);
+                enqueue_outside(x, y + 1);
+            }
+
+            const auto solid_at = [&](int x, int y) -> bool {
+                if (x < 0 || y < 0 || x >= width || y >= height) {
+                    return false;
+                }
+                return outside[static_cast<std::size_t>(y * width + x)] == 0u;
+            };
+
+            for (int y = 0; y < height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    bool has_solid = false;
+                    bool has_empty = false;
+                    for (int oy = -1; oy <= 1; ++oy) {
+                        for (int ox = -1; ox <= 1; ++ox) {
+                            const bool solid = solid_at(x + ox, y + oy);
+                            has_solid = has_solid || solid;
+                            has_empty = has_empty || !solid;
+                        }
+                    }
+                    if (has_solid && has_empty) {
+                        outline[static_cast<std::size_t>(y * width + x)] = 255u;
+                    }
+                }
+            }
+        }
+
+        void clear_brush_tip_outline_cache(BrushRuntimeResources& runtime)
+        {
+            runtime.brushTipOutlineTexture.reset();
+            runtime.brushTipOutlineTextureArray.reset();
+        }
+
+        bool create_outline_texture(
+            const char* name,
+            int width,
+            int height,
+            const std::vector<std::uint8_t>& outline,
+            std::shared_ptr<Texture2D>& out_texture)
+        {
+            auto texture = std::make_shared<Texture2D>();
+            if (!texture->create(
+                    name,
+                    width,
+                    height,
+                    outline.data(),
+                    GL_R8,
+                    GL_RED,
+                    GL_UNSIGNED_BYTE,
+                    true)) {
+                return false;
+            }
+            texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+            out_texture = std::move(texture);
+            return true;
+        }
+
+        bool create_outline_texture_array(
+            const char* name,
+            int width,
+            int height,
+            int layers,
+            const std::vector<std::uint8_t>& outline,
+            std::shared_ptr<Texture2DArray>& out_texture_array)
+        {
+            auto texture_array = std::make_shared<Texture2DArray>();
+            texture_array->setName(name);
+            if (!texture_array->createFromContiguousBuffer(
+                    outline.data(),
+                    width,
+                    height,
+                    layers,
+                    GL_R8,
+                    GL_RED,
+                    GL_UNSIGNED_BYTE)) {
+                return false;
+            }
+            texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+            out_texture_array = std::move(texture_array);
+            return true;
+        }
+
+        bool is_analytic_brush_tip_preview(
+            const BrushSettings& settings,
+            const BrushRuntimeResources& runtime)
+        {
+            return settings.dabShape == DabShape::Ellipse &&
+                   !runtime.brushTexture &&
+                   !runtime.brushTextureArray &&
+                   !runtime.maskTexture &&
+                   !runtime.maskTextureArray &&
+                   settings.density >= 0.999f &&
+                   settings.randomness <= 0.001f &&
+                   settings.hfade >= 0.999f &&
+                   settings.vfade >= 0.999f;
+        }
+
+        void flip_rows_rgba8(std::vector<std::uint8_t>* pixels, int width, int height)
+        {
+            if (!pixels || width <= 0 || height <= 1) {
+                return;
+            }
+            const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+            std::vector<std::uint8_t> temp(row_bytes);
+            for (int y = 0; y < height / 2; ++y) {
+                const std::size_t top = static_cast<std::size_t>(y) * row_bytes;
+                const std::size_t bottom =
+                    static_cast<std::size_t>(height - 1 - y) * row_bytes;
+                std::memcpy(temp.data(), pixels->data() + top, row_bytes);
+                std::memcpy(pixels->data() + top, pixels->data() + bottom, row_bytes);
+                std::memcpy(pixels->data() + bottom, temp.data(), row_bytes);
+            }
+        }
+    }
+
+    #pragma region Constructors Destructors
+    PaintLayerRuntime::PaintLayerRuntime()
+        : m_isDrawing(false)
+        , m_width(0)
+        , m_height(0)
+    {
+        m_ownedBrushToolState = std::make_unique<BrushToolState>();
+        m_brushToolState = m_ownedBrushToolState.get();
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+    }
+
+    PaintLayerRuntime::PaintLayerRuntime(PaintLayerRuntime&& other) noexcept
+        : m_paintTargets(std::move(other.m_paintTargets))
+        , m_brushPrograms(std::move(other.m_brushPrograms))
+        , m_brushDrawCache(other.m_brushDrawCache)
+        , m_rasterPaintPass(std::move(other.m_rasterPaintPass))
+        , m_brushSettingsUBO(std::exchange(other.m_brushSettingsUBO, nullptr))
+        , m_noiseMap(std::move(other.m_noiseMap))
+        , m_ownedBrushToolState(std::move(other.m_ownedBrushToolState))
+        , m_brushToolState(other.m_brushToolState)
+        , m_backupPixels(std::move(other.m_backupPixels))
+        , m_backupValid(std::exchange(other.m_backupValid, false))
+        , m_strokeState(std::move(other.m_strokeState))
+        , m_preStrokeVelocity(std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f)))
+        , m_lastHoverPos(std::exchange(other.m_lastHoverPos, glm::vec2(0.0f)))
+        , m_lastHoverTime(std::exchange(other.m_lastHoverTime, 0.0))
+        , m_hasPreStrokeVelocity(std::exchange(other.m_hasPreStrokeVelocity, false))
+        , m_isDrawing(std::exchange(other.m_isDrawing, false))
+        , m_width(std::exchange(other.m_width, 0))
+        , m_height(std::exchange(other.m_height, 0))
+        , m_projection(other.m_projection)
+        , m_quadMesh(std::move(other.m_quadMesh))
+        , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
+        , m_softMaskSegmentMesh(std::move(other.m_softMaskSegmentMesh))
+        , m_instanceData(std::move(other.m_instanceData))
+    {
+        if (!m_brushToolState) {
+            m_ownedBrushToolState = std::make_unique<BrushToolState>();
+            m_brushToolState = m_ownedBrushToolState.get();
+        }
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        other.m_strokeState.runtimeResources = nullptr;
+        other.m_brushToolState = nullptr;
+        other.m_rasterPaintPass.shutdown();
+        initializeRasterPaintPassResources();
+    }
+
+    PaintLayerRuntime& PaintLayerRuntime::operator=(PaintLayerRuntime&& other) noexcept
+    {
+        if (this != &other) {
+            shutdown();
+
+            m_paintTargets = std::move(other.m_paintTargets);
+            m_brushPrograms = std::move(other.m_brushPrograms);
+            m_brushDrawCache = other.m_brushDrawCache;
+            m_rasterPaintPass = std::move(other.m_rasterPaintPass);
+            m_brushSettingsUBO = std::exchange(other.m_brushSettingsUBO, nullptr);
+            m_noiseMap = std::move(other.m_noiseMap);
+            m_ownedBrushToolState = std::move(other.m_ownedBrushToolState);
+            m_brushToolState = other.m_brushToolState;
+            m_backupPixels = std::move(other.m_backupPixels);
+            m_backupValid = std::exchange(other.m_backupValid, false);
+            m_strokeState = std::move(other.m_strokeState);
+            m_preStrokeVelocity = std::exchange(other.m_preStrokeVelocity, glm::vec2(0.0f));
+            m_lastHoverPos = std::exchange(other.m_lastHoverPos, glm::vec2(0.0f));
+            m_lastHoverTime = std::exchange(other.m_lastHoverTime, 0.0);
+            m_hasPreStrokeVelocity = std::exchange(other.m_hasPreStrokeVelocity, false);
+            m_isDrawing = std::exchange(other.m_isDrawing, false);
+            m_width = std::exchange(other.m_width, 0);
+            m_height = std::exchange(other.m_height, 0);
+            m_projection = other.m_projection;
+            m_quadMesh = std::move(other.m_quadMesh);
+            m_colorQuadMesh = std::move(other.m_colorQuadMesh);
+            m_softMaskSegmentMesh = std::move(other.m_softMaskSegmentMesh);
+            m_instanceData = std::move(other.m_instanceData);
+
+            if (!m_brushToolState) {
+                m_ownedBrushToolState = std::make_unique<BrushToolState>();
+                m_brushToolState = m_ownedBrushToolState.get();
+            }
+            m_strokeState.runtimeResources = &brushRuntimeResources();
+            m_brushDrawCache.invalidate();
+            m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+            other.m_strokeState.runtimeResources = nullptr;
+            other.m_brushToolState = nullptr;
+            other.m_rasterPaintPass.shutdown();
+            initializeRasterPaintPassResources();
+        }
+        return *this;
+    }
+
+    PaintLayerRuntime::~PaintLayerRuntime()
+    {
+        shutdown();
+    }
+
+    #pragma region Initializers
+
+    bool PaintLayerRuntime::initialize(int width, int height)
+    {
+        if (width <= 0 || height <= 0) {
+            ENGINE_LOG("PaintLayerRuntime::initialize - Invalid dimensions: %dx%d", width, height);
+            return false;
+        }
+
+        m_width = width;
+        m_height = height;
+        m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
+
+        if (!m_paintTargets.initialize(width, height)) {
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize raster paint targets");
+            return false;
+        }
+
+        if (!m_brushPrograms.initialize()) {
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize brush programs");
+            return false;
+        }
+
+        // Set up GL state for brush rendering
+        setupBrushBlendState();
+
+        // Create instanced rendering resources
+        createMesh();
+        createBrushUBO();
+
+        clear();
+
+        checkGLError("PaintLayerRuntime::initialize - After resource creation");
+
+        if (!loadNoiseMap()) {
+            ENGINE_LOG("PaintLayerRuntime initialization FAILED: could not load \"assets/textures/noise.png\"");
+            return false;
+        }
+
+        if (!initializeRasterPaintPassResources()) {
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize raster paint pass");
+            return false;
+        }
+
+        if (!refreshBrushToolState()) {
+            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to bind brush tool state");
+            return false;
+        }
+
+        ENGINE_LOG("PaintLayerRuntime initialized: %dx%d (Instanced Rendering Enabled)", width, height);
+        return true;
+    }
+
+    bool PaintLayerRuntime::resize(int width, int height)
+    {
+        if (width <= 0 || height <= 0) {
+            ENGINE_LOG("PaintLayerRuntime::resize - Invalid dimensions: %dx%d", width, height);
+            return false;
+        }
+
+        if (width == m_width && height == m_height) {
+            return true;
+        }
+
+        if (!isValid()) {
+            return initialize(width, height);
+        }
+
+        if (!m_paintTargets.resize(width, height)) {
+            ENGINE_LOG("PaintLayerRuntime::resize - Failed to resize raster paint targets");
+            return false;
+        }
+        m_width = width;
+        m_height = height;
+        m_projection = glm::ortho(0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
+
+        m_isDrawing = false;
+        m_strokeState.currentStroke.clear();
+        m_strokeState.inputHistory.clear();
+        m_instanceData.clear();
+        reset_stroke_state(m_strokeState, m_width, m_height);
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
+        m_strokeState.usesSweptSoftMask = false;
+        m_backupValid = false;
+
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
+        setupBrushBlendState();
+        Framebuffer::bindDefault();
+
+        ENGINE_LOG("PaintLayerRuntime resized: %dx%d", width, height);
+        return true;
+    }
+
+    void PaintLayerRuntime::shutdown()
+    {
+        m_quadMesh.reset();
+        m_colorQuadMesh.reset();
+        m_softMaskSegmentMesh.reset();
+        m_brushSettingsUBO.reset();
+        m_noiseMap.reset();
+        m_paintTargets.shutdown();
+        m_brushPrograms.shutdown();
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.shutdown();
+    }
+
+    bool PaintLayerRuntime::loadNoiseMap()
+    {
+        std::vector<std::uint8_t> file_data;
+        if (!Utilities::LoadFile("assets/textures/noise.png", file_data)) {
+            return false;
+        }
+
+        int width = 0;
+        int height = 0;
+        int channels = 0;
+        std::uint8_t* pixels = stbi_load_from_memory(
+            file_data.data(),
+            static_cast<int>(file_data.size()),
+            &width,
+            &height,
+            &channels,
+            3);
+        if (!pixels) {
+            return false;
+        }
+
+        auto noise_map = std::make_unique<Texture2D>();
+        const bool created = noise_map->create(
+            "NoiseMap",
+            width,
+            height,
+            pixels,
+            GL_RGB8,
+            GL_RGB,
+            GL_UNSIGNED_BYTE,
+            true);
+        stbi_image_free(pixels);
+        if (!created) {
+            return false;
+        }
+
+        noise_map->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
+        m_noiseMap = std::move(noise_map);
+        return true;
+    }
+
+    bool PaintLayerRuntime::reloadBrushRuntimeResources()
+    {
+        if (m_brushToolState == m_ownedBrushToolState.get() &&
+            !brushToolState().reloadResources()) {
+            return false;
+        }
+        if (!rebuildBrushTipOutlineCache(brushRuntimeResources(), brushSettings())) {
+            return false;
+        }
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        return true;
+    }
+
+    bool PaintLayerRuntime::initializeRasterPaintPassResources()
+    {
+        if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
+            !m_colorQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
+            !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
+            !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid() ||
+            !m_brushPrograms.filter_apply_shader.isValid() ||
+            !m_brushPrograms.source_over_shader.isValid()) {
+            return false;
+        }
+
+        return m_rasterPaintPass.initialize(
+            &m_brushPrograms,
+            &m_paintTargets,
+            &m_brushDrawCache,
+            m_brushSettingsUBO.get(),
+            &brushRuntimeResources(),
+            m_noiseMap.get(),
+            m_quadMesh.get(),
+            m_colorQuadMesh.get(),
+            m_softMaskSegmentMesh.get());
+    }
+
+    bool PaintLayerRuntime::bakeBrushTipCoverageLayer(
+        const BrushRuntimeResources& runtime,
+        const BrushSettings& settings,
+        int width,
+        int height,
+        float layer_index,
+        std::vector<std::uint8_t>* out_coverage)
+    {
+        if (!out_coverage || width <= 0 || height <= 0 || !m_brushSettingsUBO ||
+            !m_quadMesh || !m_quadMesh->isValid()) {
+            return false;
+        }
+
+        BrushSettings bake_settings = settings;
+        bake_settings.maskingBrush.enabled = false;
+        bake_settings.colorMix = ColorMixSettings{};
+        bake_settings.type =
+            (runtime.brushTexture || runtime.brushTextureArray)
+                ? BrushType::Texture
+                : BrushType::Standard;
+
+        m_brushSettingsUBO->update(make_brush_settings_layout(bake_settings));
+        m_brushSettingsUBO->bindBase(0);
+
+        Framebuffer coverage_target;
+        if (!coverage_target.create(
+                "BrushTipCoverageBake",
+                width,
+                height,
+                false,
+                GL_R8,
+                GL_RED,
+                GL_UNSIGNED_BYTE,
+                GL_NEAREST,
+                GL_CLAMP_TO_EDGE)) {
+            return false;
+        }
+        coverage_target.bind(true);
+        coverage_target.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        coverage_target.bind(true);
+
+        const BrushProgramSelection program =
+            m_brushPrograms.currentBrushProgram(bake_settings, false);
+        Shader* shader = program.shader;
+        const BrushShaderUniformLocations* uniforms = program.uniforms;
+        if (!shader || !uniforms) {
+            return false;
+        }
+
+        shader->use();
+        const glm::mat4 projection =
+            glm::ortho(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, -1.0f, 1.0f);
+        if (uniforms->u_projection >= 0) {
+            glUniformMatrix4fv(uniforms->u_projection, 1, GL_FALSE, glm::value_ptr(projection));
+        }
+        if (uniforms->u_canvas_texel_size >= 0) {
+            glUniform2f(
+                uniforms->u_canvas_texel_size,
+                width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
+                height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
+        }
+        if (uniforms->u_scratch_stores_color >= 0) {
+            glUniform1i(uniforms->u_scratch_stores_color, 0);
+        }
+
+        const bool use_texture_array =
+            runtime.brushTextureArray && runtime.brushTextureArray->isValid();
+        const bool use_texture =
+            !use_texture_array && runtime.brushTexture && runtime.brushTexture->isValid();
+        if (uniforms->u_use_texture >= 0) {
+            glUniform1i(uniforms->u_use_texture, use_texture ? 1 : 0);
+        }
+        if (uniforms->u_use_texture_array >= 0) {
+            glUniform1i(uniforms->u_use_texture_array, use_texture_array ? 1 : 0);
+        }
+        if (uniforms->u_layer_count >= 0) {
+            glUniform1i(
+                uniforms->u_layer_count,
+                use_texture_array ? runtime.brushTextureArray->getLayerCount() : 0);
+        }
+        if (uniforms->u_masking_enabled >= 0) {
+            glUniform1i(uniforms->u_masking_enabled, 0);
+        }
+        if (uniforms->u_mask_use_texture >= 0) {
+            glUniform1i(uniforms->u_mask_use_texture, 0);
+        }
+        if (uniforms->u_mask_use_texture_array >= 0) {
+            glUniform1i(uniforms->u_mask_use_texture_array, 0);
+        }
+        if (uniforms->u_mask_layer_count >= 0) {
+            glUniform1i(uniforms->u_mask_layer_count, 0);
+        }
+        if (uniforms->u_mask_composite_op >= 0) {
+            glUniform1i(uniforms->u_mask_composite_op, 0);
+        }
+
+        if (use_texture_array) {
+            runtime.brushTextureArray->bind(gl_pass::kScratchTextureUnit);
+        } else if (use_texture) {
+            runtime.brushTexture->bind(gl_pass::kBrushTextureUnit);
+        }
+
+        gl_pass::setOverwriteState(false);
+
+        std::vector<std::uint32_t> stamp;
+        stamp.reserve(packed_stamp::kCoverageStampWordCount);
+        append_packed_coverage_stamp(
+            stamp,
+            glm::vec2(static_cast<float>(width) * 0.5f, static_cast<float>(height) * 0.5f),
+            static_cast<float>(width),
+            0.0f,
+            0.0f,
+            1.0f,
+            1.0f,
+            height > 0 ? static_cast<float>(height) / static_cast<float>(width) : 1.0f,
+            1.0f,
+            layer_index,
+            0.0f,
+            0.0f,
+            0.0f,
+            0u);
+
+        m_quadMesh->updateInstanceData(stamp.data(), stamp.size() * sizeof(std::uint32_t));
+        m_quadMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, 1);
+
+        Texture2D* coverage_texture = coverage_target.getColorTexture();
+        *out_coverage = coverage_texture ? coverage_texture->read() : std::vector<std::uint8_t>{};
+        Framebuffer::bindDefault();
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
+        return !out_coverage->empty();
+    }
+
+    bool PaintLayerRuntime::rebuildBrushTipOutlineCache(
+        BrushRuntimeResources& runtime,
+        const BrushSettings& settings)
+    {
+        clear_brush_tip_outline_cache(runtime);
+        if (is_analytic_brush_tip_preview(settings, runtime)) {
+            return true;
+        }
+
+        int width = 128;
+        int height = 128;
+        int layers = 1;
+        if (runtime.brushTextureArray && runtime.brushTextureArray->isValid()) {
+            width = runtime.brushTextureArray->getWidth();
+            height = runtime.brushTextureArray->getHeight();
+            layers = runtime.brushTextureArray->getLayerCount();
+        } else if (runtime.brushTexture && runtime.brushTexture->isValid()) {
+            width = runtime.brushTexture->getWidth();
+            height = runtime.brushTexture->getHeight();
+        }
+
+        const std::size_t layer_pixels =
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+        if (width <= 0 || height <= 0 || layers <= 0 || layer_pixels == 0u) {
+            return false;
+        }
+
+        if (layers > 1) {
+            std::vector<std::uint8_t> all_outlines(layer_pixels * static_cast<std::size_t>(layers));
+            std::vector<std::uint8_t> coverage;
+            std::vector<std::uint8_t> outline;
+            for (int layer = 0; layer < layers; ++layer) {
+                if (!bakeBrushTipCoverageLayer(
+                        runtime,
+                        settings,
+                        width,
+                        height,
+                        static_cast<float>(layer),
+                        &coverage)) {
+                    return false;
+                }
+                coverage_to_outline(coverage.data(), width, height, outline);
+                std::copy(
+                    outline.begin(),
+                    outline.end(),
+                    all_outlines.begin() + layer_pixels * static_cast<std::size_t>(layer));
+            }
+            return create_outline_texture_array(
+                "BrushTipOutlineArray",
+                width,
+                height,
+                layers,
+                all_outlines,
+                runtime.brushTipOutlineTextureArray);
+        }
+
+        std::vector<std::uint8_t> coverage;
+        if (!bakeBrushTipCoverageLayer(runtime, settings, width, height, 0.0f, &coverage)) {
+            return false;
+        }
+        std::vector<std::uint8_t> outline;
+        coverage_to_outline(coverage.data(), width, height, outline);
+        return create_outline_texture(
+            runtime.brushTexture ? "BrushTipOutline" : "BrushTipProceduralOutline",
+            width,
+            height,
+            outline,
+            runtime.brushTipOutlineTexture);
+    }
+
+    void PaintLayerRuntime::setupBrushBlendState()
+    {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glBlendEquation(GL_FUNC_ADD);
+    }
+
+    bool PaintLayerRuntime::usesColorScratch() const
+    {
+        return brushSettings().type == BrushType::Smudge ||
+               brushSettings().type == BrushType::Blur ||
+               !brushSettings().colorDynamics.isDefault() ||
+               !brushSettings().colorMix.isDefault();
+    }
+
+    bool PaintLayerRuntime::samplesPaintLayerColor() const
+    {
+        return brushSettings().type == BrushType::Smudge ||
+               brushSettings().type == BrushType::Blur ||
+               !brushSettings().colorMix.isDefault();
+    }
+
+    bool PaintLayerRuntime::usesSweptSoftMask() const
+    {
+        return brushSettings().accumulationMode == AccumulationMode::SweptSoftMask &&
+               !m_paintTargets.scratch_stores_color &&
+               brushSettings().type == BrushType::Standard &&
+               brushSettings().dabShape == DabShape::Ellipse &&
+               !brushSettings().maskingBrush.enabled &&
+               !brushRuntimeResources().brushTexture &&
+               !brushRuntimeResources().brushTextureArray &&
+               brushSettings().colorDynamics.isDefault() &&
+               brushSettings().colorMix.isDefault();
+    }
+
+    void PaintLayerRuntime::createMesh()
+    {
+        m_quadMesh = std::make_unique<Mesh>();
+        m_quadMesh->setName("BrushMesh");
+        m_colorQuadMesh = std::make_unique<Mesh>();
+        m_colorQuadMesh->setName("BrushColorMesh");
+        m_softMaskSegmentMesh = std::make_unique<Mesh>();
+        m_softMaskSegmentMesh->setName("SoftMaskSegmentMesh");
+        
+        // ============================================================================
+        // PACKED INSTANCE BUFFER (52 bytes / 13 uint32_t per instance)
+        // ============================================================================
+        // Layout:
+        //   [0-1]  Position.xy         (vec2 as 2 floats)
+        //   [2]    Size                (float)
+        //   [3]    RotationPacked      (mainRot[16] | maskRot[16])
+        //   [4]    OpacityFlow         (opacity[16] | flow[16])
+        //   [5]    AspectMaskScale     (aspect[16] | maskScale[16])
+        //   [6]    PackedFlags         (layerIdx[8] | maskLayerIdx[8] | seed[14] | flipH[1] | flipV[1])
+        //   [7]    PaintColor          (RGBA8)
+        //   [8]    MixDarken           (mix[16] | darken[16])
+        //   [9]    SmudgePickupLength  (pickup[16] | length[16])
+        //   [10]   SmudgeRadiusBlend   (radius[16] | colorBlend[16])
+        //   [11]   StrokeDirection     (snorm16 x/y)
+        //   [12]   PreviousDabOffset   (snorm16 x/y, normalized by stamp size)
+        // ============================================================================
+
+        constexpr std::size_t coverageStride =
+            packed_stamp::kCoverageStampWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> coverageAttribs{
+            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)coverageStride, (void*)0, 1},
+            {1,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageSizeWord * sizeof(uint32_t)),
+             1},
+            {2,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageRotationPackedWord * sizeof(uint32_t)),
+             1},
+            {3,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            {4,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageAspectMaskScaleWord * sizeof(uint32_t)),
+             1},
+            {5,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageFlagsWord * sizeof(uint32_t)),
+             1}
+        };
+
+        constexpr std::size_t softSegmentStride =
+            packed_stamp::kSoftSegmentWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> softSegmentAttribs{
+            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)softSegmentStride, (void*)0, 1},
+            {1,
+             2,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentEndXWord * sizeof(uint32_t)),
+             1},
+            {2,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentStartSizeWord * sizeof(uint32_t)),
+             1},
+            {3,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentEndSizeWord * sizeof(uint32_t)),
+             1},
+            {4,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentStartOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            {5,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)softSegmentStride,
+             (void*)(packed_stamp::kSegmentEndOpacityFlowWord * sizeof(uint32_t)),
+             1}
+        };
+
+        constexpr std::size_t stride =
+            packed_stamp::kColorStampWordCount * sizeof(uint32_t);
+        std::vector<VertexAttribute> instanceAttribs{
+            // Position (vec2 as 2 floats) - loc 0
+            {0, 2, GL_FLOAT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
+            // Size (float) - loc 1
+            {1,
+             1,
+             GL_FLOAT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSizeWord * sizeof(uint32_t)),
+             1},
+            // RotationPacked (uint) - loc 2
+            {2,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kRotationPackedWord * sizeof(uint32_t)),
+             1},
+            // OpacityFlow (uint) - loc 3
+            {3,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            // AspectMaskScale (uint) - loc 4
+            {4,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kAspectMaskScaleWord * sizeof(uint32_t)),
+             1},
+            // PackedFlags (uint) - loc 5
+            {5,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kFlagsWord * sizeof(uint32_t)),
+             1},
+            // PaintColor (uint RGBA8) - loc 6
+            {6,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kPaintColorWord * sizeof(uint32_t)),
+             1},
+            // MixDarken (uint unorm16 pair) - loc 7
+            {7,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMixDarkenWord * sizeof(uint32_t)),
+             1},
+            // SmudgePickupLength (uint unorm16 pair) - loc 8
+            {8,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSmudgePickupLengthWord * sizeof(uint32_t)),
+             1},
+            // SmudgeRadiusBlend (uint unorm16 pair) - loc 9
+            {9,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kSmudgeRadiusBlendWord * sizeof(uint32_t)),
+             1},
+            // StrokeDirection (uint snorm16 pair) - loc 10
+            {10,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kStrokeDirectionWord * sizeof(uint32_t)),
+             1},
+            // PreviousDabOffset (uint snorm16 pair) - loc 11
+            {11,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kPreviousDabOffsetWord * sizeof(uint32_t)),
+             1}
+			};
+        
+        // Initialize with empty capacity
+        m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);
+        m_colorQuadMesh->setInstanceData(nullptr, 0, instanceAttribs, GL_STREAM_DRAW);
+        m_softMaskSegmentMesh->setInstanceData(nullptr, 0, softSegmentAttribs, GL_STREAM_DRAW);
+    }
+
+    void PaintLayerRuntime::createBrushUBO()
+    {
+        m_brushSettingsUBO = std::make_unique<TypedUniformBuffer<BrushSettingsLayout>>();
+        m_brushSettingsUBO->setName("BrushSettingsUBO");
+    }
+
+    #pragma endregion
+
+    void PaintLayerRuntime::updateUBO()
+    {
+        m_brushSettingsUBO->update(make_brush_settings_layout(brushSettings()));
+    }
+
+    #pragma region Math
+
+    float PaintLayerRuntime::getInputValue(InputSource src, float pressure, float speed, float tiltMag) const
+    {
+        switch (src) {
+        case InputSource::Pressure: return pressure;
+        case InputSource::Speed: return speed;
+        case InputSource::Tilt: return tiltMag / 90.0f;
+        case InputSource::Random: return Utilities::randomFloat();
+        case InputSource::Constant: return 1.0f;
+        default: return 0.0f;
+        }
+    }
+
+    void PaintLayerRuntime::updateHoverPosition(glm::vec2 position, double timestamp)
+    {
+        // Calculate velocity from hover movement (for pre-stroke direction)
+        if (m_lastHoverTime > 0.0) {
+            double dt = timestamp - m_lastHoverTime;
+            if (dt > 0.001 && dt < 0.5) { // Valid time delta (not too small, not stale)
+                glm::vec2 delta = position - m_lastHoverPos;
+                float distance = glm::length(delta);
+                if (distance > 2.0f) { // Minimum movement threshold
+                    m_preStrokeVelocity = delta / static_cast<float>(dt);
+                    m_hasPreStrokeVelocity = true;
+                }
+            }
+        }
+        m_lastHoverPos = position;
+        m_lastHoverTime = timestamp;
+    }
+
+    static float calculateSpeed(const StrokePoint& p1, const StrokePoint& p2) {
+        float dist = glm::distance(p1.position, p2.position);
+        double dt = p2.timestamp - p1.timestamp;
+        if (dt <= 0.0001) return 0.0f;
+        return dist / static_cast<float>(dt);
+    }
+
+    static float normalizeSpeed(float speed) {
+        return speed / (speed + SPEED_NORMALIZE_FACTOR);
+    }
+
+    bool PaintLayerRuntime::buildBrushTipPreview(
+        const EnginePointerEvent& event,
+        const PaintEditSessionContext& context,
+        BrushTipPreview* out_preview)
+    {
+        (void)context;
+        if (!out_preview || m_width <= 0 || m_height <= 0) {
+            return false;
+        }
+        if (event.phase == ENGINE_POINTER_CANCEL) {
+            return false;
+        }
+
+        glm::vec2 position(event.x, event.y);
+        float pressure = event.pressure > 0.0f ? event.pressure : 1.0f;
+        glm::vec2 tilt(event.tilt_x, event.tilt_y);
+        double timestamp = event.timestamp_seconds;
+        float speed = 0.0f;
+        float strokeAngle = m_strokeState.hasSmoothedStrokeAngle
+            ? m_strokeState.smoothedStrokeAngle
+            : 0.0f;
+
+        if (m_isDrawing && !m_strokeState.currentStroke.empty()) {
+            const StrokePoint& last = m_strokeState.currentStroke.back();
+            position = last.position;
+            pressure = last.pressure;
+            tilt = last.tilt;
+            timestamp = last.timestamp;
+            if (m_strokeState.currentStroke.size() >= 2u) {
+                const StrokePoint& previous =
+                    m_strokeState.currentStroke[m_strokeState.currentStroke.size() - 2u];
+                const glm::vec2 direction = last.position - previous.position;
+                if (glm::length(direction) > 0.001f) {
+                    strokeAngle = std::atan2(direction.y, direction.x);
+                }
+                speed = normalizeSpeed(calculateSpeed(previous, last));
+            } else if (m_hasPreStrokeVelocity) {
+                const float rawSpeed = glm::length(m_preStrokeVelocity);
+                speed = normalizeSpeed(rawSpeed);
+                if (rawSpeed > 0.001f) {
+                    strokeAngle = std::atan2(m_preStrokeVelocity.y, m_preStrokeVelocity.x);
+                }
+            }
+        } else if (m_hasPreStrokeVelocity) {
+            const float rawSpeed = glm::length(m_preStrokeVelocity);
+            speed = normalizeSpeed(rawSpeed);
+            if (rawSpeed > 0.001f) {
+                strokeAngle = std::atan2(m_preStrokeVelocity.y, m_preStrokeVelocity.x);
+            }
+        }
+
+        StrokePoint source_point(
+            position,
+            pressure,
+            tilt,
+            event.orientation_radians,
+            event.tilt_radians,
+            event.input_flags,
+            timestamp);
+
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
+        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+
+        const BrushStampShape shape = compute_brush_stamp_shape(
+            brushSettings(),
+            &m_strokeState,
+            position,
+            pressure,
+            speed,
+            glm::length(tilt),
+            m_strokeState.strokeTotalDistance,
+            strokeAngle,
+            &source_point,
+            false);
+
+        BrushTipPreview preview;
+        preview.visible = true;
+        preview.layer_position = shape.position;
+        preview.output_position = shape.position;
+        preview.output_size = std::max(1.0f, shape.size);
+        preview.aspect = std::max(0.05f, shape.aspect);
+        preview.rotation = shape.rotation;
+        preview.layer_index = shape.layerIndex;
+
+        if (brushRuntimeResources().brushTipOutlineTextureArray &&
+            brushRuntimeResources().brushTipOutlineTextureArray->isValid()) {
+            preview.outline_texture_array =
+                brushRuntimeResources().brushTipOutlineTextureArray->getID();
+            preview.tip_width = brushRuntimeResources().brushTipOutlineTextureArray->getWidth();
+            preview.tip_height = brushRuntimeResources().brushTipOutlineTextureArray->getHeight();
+            preview.tip_layers =
+                brushRuntimeResources().brushTipOutlineTextureArray->getLayerCount();
+        } else if (brushRuntimeResources().brushTipOutlineTexture &&
+                   brushRuntimeResources().brushTipOutlineTexture->isValid()) {
+            preview.outline_texture = brushRuntimeResources().brushTipOutlineTexture->getID();
+            preview.tip_width = brushRuntimeResources().brushTipOutlineTexture->getWidth();
+            preview.tip_height = brushRuntimeResources().brushTipOutlineTexture->getHeight();
+            preview.tip_layers = 1;
+        }
+
+        *out_preview = preview;
+        return true;
+    }
+
+#pragma endregion
+
+    void PaintLayerRuntime::clear(float r, float g, float b, float a)
+    {
+        glDisable(GL_FRAMEBUFFER_SRGB);
+        if (m_paintTargets.coverage_scratch) {
+            m_paintTargets.coverage_scratch->clear(0, 0, 0, 0);
+        }
+        if (m_paintTargets.color_scratch) {
+            m_paintTargets.color_scratch->clear(0, 0, 0, 0);
+        }
+        m_paintTargets.filter_scratch_storage.clear(0, 0, 0, 0, 0);
+        m_paintTargets.buffer_a->bind();
+        m_paintTargets.buffer_a->clear(r, g, b, a);
+        m_paintTargets.buffer_b->bind();
+        m_paintTargets.buffer_b->clear(r, g, b, a);
+        glDisable(GL_FRAMEBUFFER_SRGB);
+    }
+
+    void PaintLayerRuntime::resetStroke()
+    {
+        reset_stroke_state(m_strokeState, m_width, m_height);
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
+        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+        m_strokeState.currentStroke.clear();
+        m_strokeState.inputHistory.clear();
+        m_paintTargets.scratch->bind();
+        m_paintTargets.scratch->clear(0, 0, 0, 0);
+    }
+
+    void PaintLayerRuntime::beginStroke(const StrokePoint& point)
+    {
+        resetStroke();
+
+        if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
+            ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
+            return;
+        }
+        const bool livePaintLayerSamplingBrush =
+            brushSettings().type == BrushType::Smudge ||
+            brushSettings().type == BrushType::Blur;
+        if (livePaintLayerSamplingBrush && !m_paintTargets.ensureLiveSamplingTargets()) {
+            ENGINE_LOG("PaintLayerRuntime::beginStroke - Live sampling framebuffer setup failed");
+            return;
+        }
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
+        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+        m_strokeState.hasPreviousSmudgeDab = false;
+        m_strokeState.previousSmudgeDabPos = point.position;
+
+        m_paintTargets.clean_source->bind(false, GL_READ_FRAMEBUFFER);
+        m_paintTargets.work_dest->bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(0, 0, m_width, m_height,
+            0, 0, m_width, m_height,
+            GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (livePaintLayerSamplingBrush) {
+            m_paintTargets.copyWorkRectToLive(0, 0, m_width, m_height);
+        }
+        Framebuffer::bindDefault();
+
+        m_strokeState.filteredPos = point.position;
+
+        m_strokeState.currentStroke.push_back(point);
+        m_strokeState.lastStrokePoint = point;
+        m_isDrawing = true;
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] PaintLayerRuntime::beginStroke brush='%s' type=%d smudge_mode=%d pos=(%.2f,%.2f) "
+                "scratch_color=%d clean_tex=%u work_tex=%u scratch_tex=%u canvas_sample_tex=%u underlay_fbo=%u underlay_tex=%u",
+                brushSettings().name.c_str(),
+                static_cast<int>(brushSettings().type),
+                static_cast<int>(brushSettings().smudge.mode),
+                point.position.x,
+                point.position.y,
+                m_paintTargets.scratch_stores_color ? 1 : 0,
+                m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()
+                    ? m_paintTargets.clean_source->getColorTexture()->getID()
+                    : 0,
+                m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
+                    ? m_paintTargets.work_dest->getColorTexture()->getID()
+                    : 0,
+                m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
+                    ? m_paintTargets.scratch->getColorTexture()->getID()
+                    : 0,
+                m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
+                    ? m_paintTargets.canvas_sample->getColorTexture()->getID()
+                    : 0,
+                m_canvasSampleUnderlay ? m_canvasSampleUnderlay->getID() : 0,
+                m_canvasSampleUnderlay && m_canvasSampleUnderlay->getColorTexture()
+                    ? m_canvasSampleUnderlay->getColorTexture()->getID()
+                    : 0);
+        }
+        if (brushSettings().dabsPerSecond > 0.0f) {
+            m_strokeState.nextTimedDabTime =
+                point.timestamp + (1.0 / static_cast<double>(brushSettings().dabsPerSecond));
+        }
+
+        // Force-fade rerender works only when per-stamp color does not depend on
+        // live PaintLayerRuntime sampling.
+        const bool hasColorMixSampling =
+            std::abs(brushSettings().colorMix.darken.baseValue) > 0.001f ||
+            std::abs(brushSettings().colorMix.mix.baseValue) > 0.001f ||
+            brushSettings().colorMix.pressureDarken ||
+            brushSettings().colorMix.pressureMix;
+        const bool hasLivePaintLayerSampling =
+            brushSettings().type == BrushType::Smudge ||
+            brushSettings().type == BrushType::Blur;
+        const bool allowsFadeRerender = !hasColorMixSampling && !hasLivePaintLayerSampling;
+
+        // Cache fade-out need for Conditional Single Storage optimization.
+        m_strokeState.needsFadeOut = allowsFadeRerender &&
+                                     ((brushSettings().sizeFade.forceFadeOut &&
+                                       std::abs(brushSettings().sizeFade.end - 1.0f) > 0.001f) ||
+                                      (brushSettings().opacityFade.forceFadeOut &&
+                                       std::abs(brushSettings().opacityFade.end - 1.0f) > 0.001f));
+        
+        // For direction-driven rotation modes: defer first stamp until a tangent exists.
+        if (brushSettings().rotationMode == RotationMode::StrokeDirection ||
+            brushSettings().rotationMode == RotationMode::DrawingAngle) {
+            m_strokeState.firstStampDeferred = true;
+            m_strokeState.deferredFirstPoint = point;
+        } else {
+            m_strokeState.firstStampDeferred = false;
+        }
+    }
+
+    void PaintLayerRuntime::continueStroke(const StrokePoint& point, float dt)
+    {
+        if (!m_isDrawing) {
+            return;
+        }
+
+        if (brushSettings().precision.useWeightedSmoothing) {
+            // Weighted Moving Average (WMA) Stabilizer
+            m_strokeState.inputHistory.push_back(point);
+            if (m_strokeState.inputHistory.size() > 10) { // Keep last 10 points
+                m_strokeState.inputHistory.pop_front();
+            }
+
+            glm::vec2 weightedPos(0.0f);
+            float totalWeight = 0.0f;
+            float currentWeight = 1.0f;
+            float decay = 0.8f; // Tunable decay factor
+
+            // Iterate backwards (most recent points have highest weight)
+            for (auto it = m_strokeState.inputHistory.rbegin(); it != m_strokeState.inputHistory.rend(); ++it) {
+                weightedPos += it->position * currentWeight;
+                totalWeight += currentWeight;
+                currentWeight *= decay;
+            }
+
+            m_strokeState.filteredPos = weightedPos / totalWeight;
+        } 
+        else {
+            // Simple Exponential Smoothing (Legacy/Fast)
+            float smoothFactor = glm::clamp(brushSettings().smoothing, 0.0f, 0.95f);
+            float baseAlpha = 1.0f - smoothFactor;
+
+            if (dt <= 0.0001f) dt = 1.0f / TARGET_SMOOTHING_FPS;
+
+            float targetDt = 1.0f / TARGET_SMOOTHING_FPS;
+            float adjustedAlpha = 1.0f - std::pow(1.0f - baseAlpha, dt / targetDt);
+            const float brushSize = std::max(
+                1.0f,
+                brushSettings().size.compute(
+                    getInputValue(brushSettings().size.source, point.pressure, 0.0f, glm::length(point.tilt))));
+            const float sampleDistance = glm::distance(m_strokeState.filteredPos, point.position);
+            const float denseDistance = std::max(1.0f, brushSize * 0.20f);
+            const float sparseDistance = std::max(denseDistance + 1.0f, brushSize * 1.25f);
+            const float sparseT = glm::clamp(
+                (sampleDistance - denseDistance) / (sparseDistance - denseDistance),
+                0.0f,
+                1.0f);
+            const float spacingAlphaLimit = glm::mix(1.0f, 0.42f, sparseT);
+            adjustedAlpha = std::min(adjustedAlpha, spacingAlphaLimit);
+
+            m_strokeState.filteredPos = glm::mix(m_strokeState.filteredPos, point.position, adjustedAlpha);
+        }
+
+        StrokePoint p = point;
+        p.position = m_strokeState.filteredPos;
+
+        // === Precision: Limit Pressure Delta ===
+        if (brushSettings().precision.maxPressureDelta < 1.0f && !m_strokeState.currentStroke.empty()) {
+            float lastPressure = m_strokeState.currentStroke.back().pressure;
+            float delta = p.pressure - lastPressure;
+            float maxDelta = brushSettings().precision.maxPressureDelta;
+            
+            // Allow larger jumps if maxDelta is high, smooth more if low
+            // Here we clamp per-event change
+            if (std::abs(delta) > maxDelta) {
+                p.pressure = lastPressure + glm::clamp(delta, -maxDelta, maxDelta);
+            }
+        }
+
+        if (!m_strokeState.currentStroke.empty()) {
+            const float moveDistance = glm::distance(m_strokeState.currentStroke.back().position, p.position);
+            if (moveDistance > 0.01f) {
+                m_strokeState.hasMovementSinceTimedDab = true;
+            }
+        }
+        m_strokeState.currentStroke.push_back(p);
+
+        // Store for airbrush mode
+        m_strokeState.lastStrokePoint = p;
+    }
+
+    PaintLayerUpdateResult PaintLayerRuntime::update()
+    {
+        PaintLayerUpdateResult result;
+        result.stroke_active = m_isDrawing;
+
+        if (!m_isDrawing || m_strokeState.currentStroke.empty() || !isValid()) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] PaintLayerRuntime::update skipped drawing=%d stroke_points=%zu valid=%d",
+                    m_isDrawing ? 1 : 0,
+                    m_strokeState.currentStroke.size(),
+                    isValid() ? 1 : 0);
+            }
+            return result;
+        }
+
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
+        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+
+        // Reserve memory to prevent stuttering from reallocations
+        // Packed coverage or color/smudge stamp words, typical stroke = 200 stamps.
+        constexpr size_t TYPICAL_STROKE_STAMPS = 200;
+        const std::size_t reserveWordsPerStamp = m_strokeState.usesSweptSoftMask
+            ? PACKED_SOFT_SEGMENT_SIZE
+            : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+        if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
+            m_instanceData.reserve(TYPICAL_STROKE_STAMPS * reserveWordsPerStamp);
+        }
+
+        if (m_strokeState.lastDrawnIndex >= m_strokeState.currentStroke.size()) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] PaintLayerRuntime::update skipped no-new-points last_drawn=%zu stroke_points=%zu",
+                    m_strokeState.lastDrawnIndex,
+                    m_strokeState.currentStroke.size());
+            }
+            return result;
+        }
+
+        m_instanceData.clear();
+
+        // === Airbrush Mode: Emit extra stamps when stationary ===
+        if ((brushSettings().airbrush.enabled || brushSettings().dabsPerSecond > 0.0f) &&
+            m_strokeState.currentStroke.size() > 0) {
+            emit_timed_dab_if_due(
+                brushSettings(),
+                m_strokeState,
+                m_strokeState.lastStrokePoint.timestamp,
+                m_instanceData);
+        }
+
+        // First point stamp handling
+        if (m_strokeState.lastDrawnIndex == 0 && !m_strokeState.currentStroke.empty()) {
+            if (m_strokeState.firstStampDeferred) {
+                // Wait for 3+ points to get accurate direction using Catmull-Rom tangent
+                // This matches how subsequent stamps calculate their direction
+                if (m_strokeState.currentStroke.size() >= 3) {
+                    // Use Catmull-Rom tangent at t=0 for consistency with rest of stroke
+                    const auto& p0 = m_strokeState.currentStroke[0];
+                    const auto& p2 = m_strokeState.currentStroke[1];
+                    glm::vec2 tangent = 0.5f * (p2.position - p0.position);
+                    
+                    // If tangent is too small, use direction to next point as fallback
+                    if (glm::length(tangent) < 0.5f) {
+                        tangent = p2.position - p0.position;
+                    }
+                    
+                    if (glm::length(tangent) > 0.5f) {
+                        float strokeAngle = std::atan2(tangent.y, tangent.x);
+                        
+                        float currentSpeed = 0.0f;
+                        if (m_strokeState.currentStroke.size() > 1) {
+                            currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
+                        }
+
+                        emit_brush_stamp(
+                            brushSettings(),
+                            m_strokeState,
+                            m_instanceData,
+                            m_strokeState.deferredFirstPoint.position,
+                            m_strokeState.deferredFirstPoint.pressure,
+                            currentSpeed,
+                            glm::length(m_strokeState.deferredFirstPoint.tilt),
+                            0.0f,
+                            strokeAngle,
+                            &m_strokeState.deferredFirstPoint);
+                        m_strokeState.firstStampDeferred = false;
+                    }
+                }
+                else if (m_strokeState.currentStroke.size() >= 2) {
+                    // Fallback for 2 points: check if we have enough distance
+                    glm::vec2 direction = m_strokeState.currentStroke[1].position - m_strokeState.currentStroke[0].position;
+                    float dist = glm::length(direction);
+                    // Require more distance for accuracy when we only have 2 points
+                    if (dist > 5.0f) {
+                        float strokeAngle = std::atan2(direction.y, direction.x);
+                        
+                        float currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
+
+                        emit_brush_stamp(
+                            brushSettings(),
+                            m_strokeState,
+                            m_instanceData,
+                            m_strokeState.deferredFirstPoint.position,
+                            m_strokeState.deferredFirstPoint.pressure,
+                            currentSpeed,
+                            glm::length(m_strokeState.deferredFirstPoint.tilt),
+                            0.0f,
+                            strokeAngle,
+                            &m_strokeState.deferredFirstPoint);
+                        m_strokeState.firstStampDeferred = false;
+                    }
+                }
+                if (m_strokeState.firstStampDeferred && m_strokeState.finishingStroke) {
+                    glm::vec2 direction(1.0f, 0.0f);
+                    float currentSpeed = 0.0f;
+                    if (m_strokeState.currentStroke.size() >= 2) {
+                        direction = m_strokeState.currentStroke[1].position - m_strokeState.currentStroke[0].position;
+                        currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
+                    }
+                    if (glm::length(direction) < 0.5f) {
+                        direction = glm::vec2(1.0f, 0.0f);
+                    }
+                    float strokeAngle = std::atan2(direction.y, direction.x);
+                    emit_brush_stamp(
+                        brushSettings(),
+                        m_strokeState,
+                        m_instanceData,
+                        m_strokeState.deferredFirstPoint.position,
+                        m_strokeState.deferredFirstPoint.pressure,
+                        currentSpeed,
+                        glm::length(m_strokeState.deferredFirstPoint.tilt),
+                        0.0f,
+                        strokeAngle,
+                        &m_strokeState.deferredFirstPoint);
+                    m_strokeState.firstStampDeferred = false;
+                }
+            } else {
+                // Not deferred - render immediately (non-StrokeDirection modes)
+                const auto& p = m_strokeState.currentStroke[0];
+                float currentSpeed = 0.0f;
+                if (m_strokeState.currentStroke.size() > 1) {
+                    currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
+                }
+                emit_brush_stamp(
+                    brushSettings(),
+                    m_strokeState,
+                    m_instanceData,
+                    p.position,
+                    p.pressure,
+                    currentSpeed,
+                    glm::length(p.tilt),
+                    0.0f,
+                    0.0f,
+                    &p);
+            }
+        }
+
+        size_t strokeSize = m_strokeState.currentStroke.size();
+        size_t startIndex = (m_strokeState.lastDrawnIndex == 0) ? 0 : m_strokeState.lastDrawnIndex - 1;
+
+        size_t limit = strokeSize - 1;
+        if (m_isDrawing && !m_strokeState.finishingStroke && strokeSize > 2) {
+            limit = strokeSize - 2;
+        }
+
+        bool skipSegments = false;
+        if (limit <= startIndex) {
+            const bool hasPendingStampData =
+                !m_instanceData.empty() ||
+                (m_strokeState.needsFadeOut &&
+                 m_strokeState.lastRenderedStamp < m_strokeState.strokeStamps.size());
+            if (!hasPendingStampData) {
+                if (render_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[render.debug] PaintLayerRuntime::update skipped no-pending-stamps start=%zu limit=%zu stroke_points=%zu first_deferred=%d finishing=%d",
+                        startIndex,
+                        limit,
+                        m_strokeState.currentStroke.size(),
+                        m_strokeState.firstStampDeferred ? 1 : 0,
+                        m_strokeState.finishingStroke ? 1 : 0);
+                }
+                return result;
+            }
+            skipSegments = true;
+        }
+
+        if (!skipSegments) {
+            for (size_t i = startIndex; i < limit; ++i) {
+
+            size_t i0 = (i > 0) ? i - 1 : 0;
+            size_t i1 = i;
+            size_t i2 = i + 1;
+            size_t i3 = (i + 2 < strokeSize) ? i + 2 : strokeSize - 1;
+
+            const auto& p0 = m_strokeState.currentStroke[i0];
+            const auto& p1 = m_strokeState.currentStroke[i1];
+            const auto& p2 = m_strokeState.currentStroke[i2];
+            const auto& p3 = m_strokeState.currentStroke[i3];
+            sample_stroke_segment_catmull_rom(
+                brushSettings(),
+                m_strokeState,
+                p0,
+                p1,
+                p2,
+                p3,
+                m_instanceData);
+            }
+        }
+        // === Fade-out mode: Generate packed instance data from strokeStamps ===
+        if (m_strokeState.needsFadeOut &&
+            m_strokeState.lastRenderedStamp < m_strokeState.strokeStamps.size()) {
+            for (size_t i = m_strokeState.lastRenderedStamp;
+                 i < m_strokeState.strokeStamps.size();
+                 ++i) {
+                const auto& s = m_strokeState.strokeStamps[i];
+                if (m_strokeState.usesSweptSoftMask) {
+                    const auto& start = (i > 0) ? m_strokeState.strokeStamps[i - 1] : s;
+                    append_packed_soft_segment(
+                        m_instanceData,
+                        start.position,
+                        s.position,
+                        start.size,
+                        s.size,
+                        start.opacity,
+                        start.flow,
+                        s.opacity,
+                        s.flow);
+                } else if (m_paintTargets.scratch_stores_color) {
+                    append_packed_stamp(m_instanceData,
+                        s.position, s.size,
+                        s.rotation, s.maskRotation,
+                        s.opacity, s.flow,
+                        s.aspect, s.maskScale,
+                        s.layerIndex, s.maskLayerIndex,
+                        s.flipH, s.flipV,
+                        s.paintColor,
+                        s.mixAmount, s.darkenAmount,
+                        s.smudgePickup, s.smudgeLength,
+                        s.smudgeRadius, s.smudgeColorBlend,
+                        s.strokeDirection,
+                        s.previousDabOffset,
+                        s.seed);
+                } else {
+                    append_packed_coverage_stamp(m_instanceData,
+                        s.position, s.size,
+                        s.rotation, s.maskRotation,
+                        s.opacity, s.flow,
+                        s.aspect, s.maskScale,
+                        s.layerIndex, s.maskLayerIndex,
+                        s.flipH, s.flipV,
+                        s.seed);
+                }
+            }
+            m_strokeState.lastRenderedStamp = m_strokeState.strokeStamps.size();
+        }
+
+        const bool sweptSoftMask = m_strokeState.usesSweptSoftMask;
+        const std::size_t wordsPerStamp = sweptSoftMask
+            ? PACKED_SOFT_SEGMENT_SIZE
+            : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+        int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] PaintLayerRuntime::update stamps instances=%d words=%zu words_per_stamp=%zu stroke_points=%zu "
+                "last_drawn=%zu start=%zu limit=%zu dirty=(%.1f,%.1f)-(%.1f,%.1f) scratch_color=%d swept=%d brush='%s'",
+                totalInstances,
+                m_instanceData.size(),
+                wordsPerStamp,
+                m_strokeState.currentStroke.size(),
+                m_strokeState.lastDrawnIndex,
+                startIndex,
+                limit,
+                m_strokeState.dirtyMin.x,
+                m_strokeState.dirtyMin.y,
+                m_strokeState.dirtyMax.x,
+                m_strokeState.dirtyMax.y,
+                m_paintTargets.scratch_stores_color ? 1 : 0,
+                sweptSoftMask ? 1 : 0,
+                brushSettings().name.c_str());
+        }
+
+        if (totalInstances > 0) {
+            m_paintTargets.scratch->bind();
+
+            // Use incremental dirty rect (calculated in emitStamp) instead of post-render loop
+            int scX = std::max(0, static_cast<int>(std::floor(m_strokeState.dirtyMin.x)));
+            int scY = std::max(0, static_cast<int>(std::floor(m_strokeState.dirtyMin.y)));
+            int scW = std::min(m_width - scX, static_cast<int>(std::ceil(m_strokeState.dirtyMax.x - m_strokeState.dirtyMin.x)));
+            int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_strokeState.dirtyMax.y - m_strokeState.dirtyMin.y)));
+
+            if (samplesPaintLayerColor()) {
+                const bool livePaintLayerSamplingBrush =
+                    brushSettings().type == BrushType::Smudge ||
+                    brushSettings().type == BrushType::Blur;
+                for (int i = 0; i < totalInstances; ++i) {
+                    const uint32_t* stampData =
+                        m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
+                    float stampX = 0.0f;
+                    float stampY = 0.0f;
+                    float stampSize = 0.0f;
+                    std::memcpy(&stampX, stampData, sizeof(float));
+                    std::memcpy(&stampY, stampData + 1, sizeof(float));
+                    std::memcpy(&stampSize, stampData + 2, sizeof(float));
+
+                    const float stampRadius = stampSize * 0.5f + 10.0f;
+                    const int stampScX = std::max(0, static_cast<int>(std::floor(stampX - stampRadius)));
+                    const int stampScY = std::max(0, static_cast<int>(std::floor(stampY - stampRadius)));
+                    const int stampScMaxX = std::min(m_width, static_cast<int>(std::ceil(stampX + stampRadius)));
+                    const int stampScMaxY = std::min(m_height, static_cast<int>(std::ceil(stampY + stampRadius)));
+                    const int stampScW = stampScMaxX - stampScX;
+                    const int stampScH = stampScMaxY - stampScY;
+                    if (stampScW <= 0 || stampScH <= 0) {
+                        continue;
+                    }
+
+                    if (!livePaintLayerSamplingBrush) {
+                        m_rasterPaintPass.clearScratchRect(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
+                    }
+                    if (livePaintLayerSamplingBrush) {
+                        m_rasterPaintPass.composeCanvasSampleRect(
+                            m_canvasSampleUnderlay,
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
+                        render_debug_log_texture_summary(
+                            "canvas_sample after compose",
+                            m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
+                                ? m_paintTargets.canvas_sample->getColorTexture()->getID()
+                                : 0,
+                            m_width,
+                            m_height);
+                        // composeCanvasSampleRect binds canvas_sample as a framebuffer; source-driven
+                        // tools write their explicit result/mask into the filter scratch.
+                        m_rasterPaintPass.clearFilterScratchRect(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH);
+                        m_paintTargets.filter_scratch_storage.bind();
+                    }
+                    updateUBO();
+                    m_rasterPaintPass.renderBrushInstances(
+                        stampData,
+                        wordsPerStamp,
+                        1,
+                        m_projection,
+                        brushSettings());
+                    render_debug_log_texture_summary(
+                        "scratch after stamp",
+                        m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
+                            ? m_paintTargets.scratch->getColorTexture()->getID()
+                            : 0,
+                        m_width,
+                        m_height);
+                    if (livePaintLayerSamplingBrush) {
+                        m_rasterPaintPass.applyFilterScratchToLive(
+                            scX,
+                            scY,
+                            scW,
+                            scH,
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH,
+                            brushSettings());
+                        render_debug_log_texture_summary(
+                            "live_next after source-driven composite",
+                            m_paintTargets.live_next && m_paintTargets.live_next->getColorTexture()
+                                ? m_paintTargets.live_next->getColorTexture()->getID()
+                                : 0,
+                            m_width,
+                            m_height);
+                        m_paintTargets.swapWorkAndLiveNext();
+                    } else {
+                        m_rasterPaintPass.compositeToCanvas(
+                            stampScX,
+                            stampScY,
+                            stampScW,
+                            stampScH,
+                            brushSettings());
+                        render_debug_log_texture_summary(
+                            "work_dest after color-mix composite",
+                            m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
+                                ? m_paintTargets.work_dest->getColorTexture()->getID()
+                                : 0,
+                            m_width,
+                            m_height);
+                    }
+                }
+            } else {
+                if (sweptSoftMask) {
+                    updateUBO();
+                    m_rasterPaintPass.renderSoftMaskSegments(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection,
+                        brushSettings());
+                } else {
+                    updateUBO();
+                    m_rasterPaintPass.renderBrushInstances(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection,
+                        brushSettings());
+                }
+                render_debug_log_texture_summary(
+                    "scratch after batched stamp",
+                    m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
+                        ? m_paintTargets.scratch->getColorTexture()->getID()
+                        : 0,
+                    m_width,
+                    m_height);
+                m_rasterPaintPass.compositeToCanvas(scX, scY, scW, scH, brushSettings());
+                render_debug_log_texture_summary(
+                    "work_dest after batched composite",
+                    m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
+                        ? m_paintTargets.work_dest->getColorTexture()->getID()
+                        : 0,
+                    m_width,
+                    m_height);
+            }
+
+            Framebuffer::bindDefault();
+            render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
+            result.painted = true;
+        }
+
+        m_strokeState.lastDrawnIndex = limit + 1;
+        return result;
+    }
+
+    void PaintLayerRuntime::endStroke()
+    {
+        if (!m_isDrawing) return;
+
+        m_strokeState.finishingStroke = true;
+        update(); // Process any remaining points
+        m_strokeState.finishingStroke = false;
+
+        // Apply retroactive end fade if Force Fade Out is enabled
+        bool needsSizeFade = brushSettings().sizeFade.forceFadeOut &&
+                              std::abs(brushSettings().sizeFade.end - 1.0f) > 0.001f;
+        bool needsOpacityFade = brushSettings().opacityFade.forceFadeOut &&
+                                 std::abs(brushSettings().opacityFade.end - 1.0f) > 0.001f;
+
+        if (m_strokeState.needsFadeOut &&
+            (needsSizeFade || needsOpacityFade) &&
+            !m_strokeState.strokeStamps.empty()) {
+            float totalDistance = m_strokeState.strokeTotalDistance;
+
+            m_paintTargets.scratch->clear(0, 0, 0, 0);
+            m_paintTargets.scratch->bind();
+
+            // Rebuild packed instance data with end fade applied
+            m_instanceData.clear();
+            const bool sweptSoftMask = usesSweptSoftMask();
+            const std::size_t reserveWordsPerStamp = sweptSoftMask
+                ? PACKED_SOFT_SEGMENT_SIZE
+                : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+            m_instanceData.reserve(m_strokeState.strokeStamps.size() * reserveWordsPerStamp);
+
+            // Use base brush size for proportional fade zone calculation
+            float brushBaseSize = brushSettings().size.baseValue;
+            bool hasPreviousSoftSegment = false;
+            glm::vec2 previousSoftPos(0.0f);
+            float previousSoftSize = 1.0f;
+            float previousSoftOpacity = 1.0f;
+            float previousSoftFlow = 1.0f;
+            
+            for (const auto& stamp : m_strokeState.strokeStamps) {
+                // Compute end fade multipliers
+                float sizeFadeMult = needsSizeFade
+                    ? compute_end_fade_multiplier(stamp.distance, totalDistance, brushSettings().sizeFade, brushBaseSize)
+                    : 1.0f;
+                float opacityFadeMult = needsOpacityFade
+                    ? compute_end_fade_multiplier(stamp.distance, totalDistance, brushSettings().opacityFade, brushBaseSize)
+                    : 1.0f;
+                const float fadedSize = stamp.size * sizeFadeMult;
+                const float fadedOpacity = stamp.opacity * opacityFadeMult;
+
+                if (sweptSoftMask) {
+                    append_packed_soft_segment(
+                        m_instanceData,
+                        hasPreviousSoftSegment ? previousSoftPos : stamp.position,
+                        stamp.position,
+                        hasPreviousSoftSegment ? previousSoftSize : fadedSize,
+                        fadedSize,
+                        hasPreviousSoftSegment ? previousSoftOpacity : fadedOpacity,
+                        hasPreviousSoftSegment ? previousSoftFlow : stamp.flow,
+                        fadedOpacity,
+                        stamp.flow);
+                    previousSoftPos = stamp.position;
+                    previousSoftSize = fadedSize;
+                    previousSoftOpacity = fadedOpacity;
+                    previousSoftFlow = stamp.flow;
+                    hasPreviousSoftSegment = true;
+                } else if (m_paintTargets.scratch_stores_color) {
+                    append_packed_stamp(m_instanceData,
+                        stamp.position, fadedSize,
+                        stamp.rotation, stamp.maskRotation,
+                        fadedOpacity, stamp.flow,
+                        stamp.aspect, stamp.maskScale,
+                        stamp.layerIndex, stamp.maskLayerIndex,
+                        stamp.flipH, stamp.flipV,
+                        stamp.paintColor,
+                        stamp.mixAmount, stamp.darkenAmount,
+                        stamp.smudgePickup, stamp.smudgeLength,
+                        stamp.smudgeRadius, stamp.smudgeColorBlend,
+                        stamp.strokeDirection,
+                        stamp.previousDabOffset,
+                        stamp.seed);
+                } else {
+                    append_packed_coverage_stamp(m_instanceData,
+                        stamp.position, fadedSize,
+                        stamp.rotation, stamp.maskRotation,
+                        fadedOpacity, stamp.flow,
+                        stamp.aspect, stamp.maskScale,
+                        stamp.layerIndex, stamp.maskLayerIndex,
+                        stamp.flipH, stamp.flipV,
+                        stamp.seed);
+                }
+            }
+
+            const std::size_t wordsPerStamp = sweptSoftMask
+                ? PACKED_SOFT_SEGMENT_SIZE
+                : (m_paintTargets.scratch_stores_color ? PACKED_STAMP_SIZE : PACKED_COVERAGE_STAMP_SIZE);
+            int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
+
+            if (totalInstances > 0) {
+                if (sweptSoftMask) {
+                    updateUBO();
+                    m_rasterPaintPass.renderSoftMaskSegments(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection,
+                        brushSettings());
+                } else {
+                    updateUBO();
+                    m_rasterPaintPass.renderBrushInstances(
+                        m_instanceData.data(),
+                        m_instanceData.size(),
+                        totalInstances,
+                        m_projection,
+                        brushSettings());
+                }
+
+                // Full PaintLayerRuntime composite (no scissor)
+                m_rasterPaintPass.compositeToCanvas(0, 0, 0, 0, brushSettings());
+            }
+        }
+
+        m_isDrawing = false;
+
+        m_paintTargets.swapCanvasPingPong();
+
+        resetStroke();
+
+        Framebuffer::bindDefault();
+
+#ifdef PLATFORM_ANDROID
+        // Proactive backup: On Android, context loss can happen at any time
+        // (not just when going to background). Keep a fresh backup after each stroke
+        // so we can restore if context is lost unexpectedly.
+        backup();
+#endif
+    }
+
+    void PaintLayerRuntime::onResourcesRecreated()
+    {
+        ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring PaintLayerRuntime state after context loss...");
+
+        if (!m_paintTargets.recreate(m_width, m_height)) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate raster paint targets");
+            return;
+        }
+        if (!m_brushPrograms.recreate()) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate brush program set");
+            return;
+        }
+        createMesh();
+        createBrushUBO();
+        if (!loadNoiseMap()) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload noise map");
+            return;
+        }
+        if (!reloadBrushRuntimeResources()) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload brush runtime resources");
+            return;
+        }
+        if (!initializeRasterPaintPassResources()) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to rewire raster paint pass resources");
+            return;
+        }
+
+        updateUBO();
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
+
+        // Restore PaintLayerRuntime content from backup
+        if (m_backupValid && !m_backupPixels.empty()) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
+            
+            if (m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()) {
+                m_paintTargets.clean_source->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
+            }
+            
+            glFinish();
+            
+            GLenum error = glGetError();
+            if (error != GL_NO_ERROR) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
+                clear();
+            } else {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
+            }
+        } else {
+            if (!m_backupPixels.empty()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Backup exists but marked invalid, clearing PaintLayerRuntime");
+            } else {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - No backup available, clearing PaintLayerRuntime");
+            }
+            clear();
+        }
+
+        // Reset GL State for brush rendering
+        setupBrushBlendState();
+
+        ENGINE_LOG("PaintLayerRuntime restoration complete");
+    }
+
+    void PaintLayerRuntime::releaseGpuResourcesForContextLoss()
+    {
+        m_rasterPaintPass.shutdown();
+        m_paintTargets.shutdown();
+        m_brushPrograms.shutdown();
+        m_quadMesh.reset();
+        m_colorQuadMesh.reset();
+        m_softMaskSegmentMesh.reset();
+        m_brushSettingsUBO.reset();
+        m_noiseMap.reset();
+        if (m_brushToolState == m_ownedBrushToolState.get()) {
+            brushToolState().releaseGpuResourcesForContextLoss();
+        }
+        m_brushDrawCache.invalidate();
+    }
+
+    bool PaintLayerRuntime::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const
+    {
+        if (!out_pixels) {
+            return false;
+        }
+        out_pixels->clear();
+        if (!isValid()) {
+            return false;
+        }
+        if (m_width <= 0 || m_height <= 0) {
+            return false;
+        }
+
+        std::vector<float> linear_pixels =
+            readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
+        if (linear_pixels.empty()) {
+            return false;
+        }
+
+        *out_pixels = linearFloatsToSrgbBytes(linear_pixels.data(), m_width, m_height);
+        if (out_pixels->empty()) {
+            return false;
+        }
+        flip_rows_rgba8(out_pixels, m_width, m_height);
+        return true;
+    }
+
+    bool PaintLayerRuntime::importSrgbRgba8(
+        const std::uint8_t* pixels,
+        int width,
+        int height,
+        bool pixels_top_to_bottom)
+    {
+        if (!pixels || width <= 0 || height <= 0) {
+            return false;
+        }
+
+        const std::size_t width_size = static_cast<std::size_t>(width);
+        const std::size_t height_size = static_cast<std::size_t>(height);
+        if (width_size > (std::numeric_limits<std::size_t>::max() / 4u)) {
+            return false;
+        }
+        const std::size_t total_size = width_size * height_size * 4u;
+        std::vector<std::uint8_t> pixel_copy(total_size);
+        std::memcpy(pixel_copy.data(), pixels, total_size);
+        if (pixels_top_to_bottom) {
+            flip_rows_rgba8(&pixel_copy, width, height);
+        }
+
+        if (!initialize(width, height)) {
+            return false;
+        }
+        std::vector<float> linear_pixels =
+            srgbBytesToLinearFloats(pixel_copy.data(), width, height);
+        m_paintTargets.clean_source->getColorTexture()->update(
+            linear_pixels.data(),
+            0,
+            0,
+            width,
+            height);
+        return true;
+    }
+
+    int PaintLayerRuntime::applyBrushSettings(const BrushSettings& settings)
+    {
+        const int status = brushToolState().applySettings(settings);
+        if (status != 0) {
+            return status;
+        }
+        return refreshBrushToolState() ? 0 : 2;
+    }
+
+    bool PaintLayerRuntime::setBrushToolState(BrushToolState* brush_tool_state)
+    {
+        if (!brush_tool_state) {
+            if (!m_ownedBrushToolState) {
+                m_ownedBrushToolState = std::make_unique<BrushToolState>();
+            }
+            brush_tool_state = m_ownedBrushToolState.get();
+        }
+        m_brushToolState = brush_tool_state;
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        return refreshBrushToolState();
+    }
+
+    bool PaintLayerRuntime::refreshBrushToolState()
+    {
+        if (!m_brushToolState) {
+            return setBrushToolState(nullptr);
+        }
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        if (m_brushSettingsUBO) {
+            updateUBO();
+        }
+        if (m_brushSettingsUBO && m_quadMesh && m_quadMesh->isValid() &&
+            !rebuildBrushTipOutlineCache(brushRuntimeResources(), brushSettings())) {
+            return false;
+        }
+        m_brushDrawCache.invalidate();
+        m_rasterPaintPass.resetDrawCache();
+        return true;
+    }
+
+    BrushToolState& PaintLayerRuntime::brushToolState()
+    {
+        if (!m_brushToolState) {
+            if (!m_ownedBrushToolState) {
+                m_ownedBrushToolState = std::make_unique<BrushToolState>();
+            }
+            m_brushToolState = m_ownedBrushToolState.get();
+        }
+        return *m_brushToolState;
+    }
+
+    const BrushToolState& PaintLayerRuntime::brushToolState() const
+    {
+        return const_cast<PaintLayerRuntime*>(this)->brushToolState();
+    }
+
+    const BrushSettings& PaintLayerRuntime::brushSettings() const
+    {
+        return brushToolState().settings();
+    }
+
+    BrushRuntimeResources& PaintLayerRuntime::brushRuntimeResources()
+    {
+        return brushToolState().resources();
+    }
+
+    const BrushRuntimeResources& PaintLayerRuntime::brushRuntimeResources() const
+    {
+        return brushToolState().resources();
+    }
+
+    void PaintLayerRuntime::setCanvasSampleUnderlay(const Framebuffer* underlay)
+    {
+        m_canvasSampleUnderlay = underlay;
+    }
+
+    void PaintLayerRuntime::clearCanvasSampleUnderlay()
+    {
+        m_canvasSampleUnderlay = nullptr;
+    }
+
+    void PaintLayerRuntime::backup()
+    {
+        if (!m_paintTargets.clean_source || !m_paintTargets.clean_source->isValid()) {
+            ENGINE_LOG("PaintLayerRuntime::backup - No valid source to backup from");
+            return;
+        }
+
+        const Texture2D* texture = m_paintTargets.clean_source->getColorTexture();
+        if (!texture || !texture->isValid()) {
+            ENGINE_LOG("PaintLayerRuntime::backup - No valid PaintLayerRuntime texture to read");
+            return;
+        }
+
+        m_backupPixels = readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
+        if (m_backupPixels.empty()) {
+            ENGINE_LOG("PaintLayerRuntime::backup - Texture readback failed, backup may be invalid");
+            return;
+        }
+
+        m_backupValid = true;
+        ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
+    }
+} // namespace AnimationAPP
