@@ -386,6 +386,106 @@ namespace AnimationAPP {
                 std::memcpy(pixels->data() + bottom, temp.data(), row_bytes);
             }
         }
+
+        RasterIntRect rect_from_float_bounds(
+            glm::vec2 min_point,
+            glm::vec2 max_point,
+            int width,
+            int height) {
+            const int x = std::max(0, static_cast<int>(std::floor(min_point.x)));
+            const int y = std::max(0, static_cast<int>(std::floor(min_point.y)));
+            const int max_x = std::min(width, static_cast<int>(std::ceil(max_point.x)));
+            const int max_y = std::min(height, static_cast<int>(std::ceil(max_point.y)));
+            return RasterIntRect{x, y, std::max(0, max_x - x), std::max(0, max_y - y)};
+        }
+
+        RasterIntRect inflate_rect(RasterIntRect rect, int amount) {
+            if (raster_rect_empty(rect) || amount <= 0) {
+                return rect;
+            }
+            return RasterIntRect{
+                rect.x - amount,
+                rect.y - amount,
+                rect.width + amount * 2,
+                rect.height + amount * 2,
+            };
+        }
+
+        RasterIntRect align_rect_to_tiles(RasterIntRect rect, int layer_width, int layer_height) {
+            rect = raster_rect_intersection(rect, raster_layer_bounds(layer_width, layer_height));
+            if (raster_rect_empty(rect)) {
+                return rect;
+            }
+            const int x0 = (rect.x / kRasterTileSize) * kRasterTileSize;
+            const int y0 = (rect.y / kRasterTileSize) * kRasterTileSize;
+            const int x1 =
+                ((rect.x + rect.width + kRasterTileSize - 1) / kRasterTileSize) *
+                kRasterTileSize;
+            const int y1 =
+                ((rect.y + rect.height + kRasterTileSize - 1) / kRasterTileSize) *
+                kRasterTileSize;
+            return raster_rect_intersection(
+                RasterIntRect{x0, y0, x1 - x0, y1 - y0},
+                raster_layer_bounds(layer_width, layer_height));
+        }
+
+        bool rect_contains(RasterIntRect outer, RasterIntRect inner) {
+            if (raster_rect_empty(inner)) {
+                return true;
+            }
+            return inner.x >= outer.x &&
+                   inner.y >= outer.y &&
+                   inner.x + inner.width <= outer.x + outer.width &&
+                   inner.y + inner.height <= outer.y + outer.height;
+        }
+
+        float packed_float_word(const std::uint32_t* words, std::size_t index) {
+            float value = 0.0f;
+            std::memcpy(&value, words + index, sizeof(float));
+            return value;
+        }
+
+        RasterIntRect rect_from_packed_instances(
+            const std::vector<std::uint32_t>& words,
+            std::size_t words_per_instance,
+            bool soft_segments,
+            int width,
+            int height) {
+            if (words.empty() || words_per_instance == 0u) {
+                return RasterIntRect{};
+            }
+            glm::vec2 min_point(static_cast<float>(width), static_cast<float>(height));
+            glm::vec2 max_point(0.0f);
+            bool any = false;
+            for (std::size_t i = 0; i + words_per_instance <= words.size(); i += words_per_instance) {
+                const std::uint32_t* instance = words.data() + i;
+                if (soft_segments) {
+                    const glm::vec2 start =
+                        Utilities::unpackFixed13_3s(instance[packed_stamp::kSegmentStartPositionWord]);
+                    const glm::vec2 end =
+                        Utilities::unpackFixed13_3s(instance[packed_stamp::kSegmentEndPositionWord]);
+                    const float start_size =
+                        packed_float_word(instance, packed_stamp::kSegmentStartSizeWord);
+                    const float end_size =
+                        packed_float_word(instance, packed_stamp::kSegmentEndSizeWord);
+                    const float radius = std::max(start_size, end_size) * 0.5f + 10.0f;
+                    min_point = glm::min(min_point, glm::min(start, end) - radius);
+                    max_point = glm::max(max_point, glm::max(start, end) + radius);
+                } else {
+                    const glm::vec2 position =
+                        Utilities::unpackFixed13_3s(instance[packed_stamp::kPositionWord]);
+                    const float size = packed_float_word(instance, packed_stamp::kSizeWord);
+                    const float radius = size * 0.5f + 10.0f;
+                    min_point = glm::min(min_point, position - radius);
+                    max_point = glm::max(max_point, position + radius);
+                }
+                any = true;
+            }
+            if (!any) {
+                return RasterIntRect{};
+            }
+            return rect_from_float_bounds(min_point, max_point, width, height);
+        }
     }
 
     #pragma region Constructors Destructors
@@ -500,6 +600,10 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::initialize - Invalid dimensions: %dx%d", width, height);
             return false;
         }
+        shutdown();
+        m_usesBoundedWorkspace = false;
+        m_layerWidth = width;
+        m_layerHeight = height;
 
         m_width = width;
         m_height = height;
@@ -510,28 +614,9 @@ namespace AnimationAPP {
             return false;
         }
 
-        if (!m_brushPrograms.initialize()) {
-            ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize brush programs");
-            return false;
-        }
-
-        // Set up GL state for brush rendering
-        setupBrushBlendState();
-
-        // Create instanced rendering resources
-        createMesh();
-        createBrushUBO();
-
         clear();
 
-        checkGLError("PaintLayerRuntime::initialize - After resource creation");
-
-        if (!loadNoiseMap()) {
-            ENGINE_LOG("PaintLayerRuntime initialization FAILED: could not load \"assets/textures/noise.png\"");
-            return false;
-        }
-
-        if (!initializeRasterPaintPassResources()) {
+        if (!initializeSharedResources() || !initializeRasterPaintPassResources()) {
             ENGINE_LOG("PaintLayerRuntime::initialize - Failed to initialize raster paint pass");
             return false;
         }
@@ -545,8 +630,33 @@ namespace AnimationAPP {
         return true;
     }
 
+    bool PaintLayerRuntime::initializeLayerWorkspace(int width, int height)
+    {
+        if (width <= 0 || height <= 0) {
+            ENGINE_LOG("PaintLayerRuntime::initializeLayerWorkspace - Invalid dimensions: %dx%d", width, height);
+            return false;
+        }
+        shutdown();
+        m_usesBoundedWorkspace = true;
+        m_layerWidth = width;
+        m_layerHeight = height;
+        m_width = 0;
+        m_height = 0;
+        m_workspaceRect = RasterIntRect{};
+        if (!initializeSharedResources()) {
+            return false;
+        }
+        reset_stroke_state(m_strokeState, m_layerWidth, m_layerHeight);
+        m_strokeState.runtimeResources = &brushRuntimeResources();
+        ENGINE_LOG("PaintLayerRuntime layer workspace initialized: %dx%d", width, height);
+        return true;
+    }
+
     bool PaintLayerRuntime::resize(int width, int height)
     {
+        if (m_usesBoundedWorkspace) {
+            return initializeLayerWorkspace(width, height);
+        }
         if (width <= 0 || height <= 0) {
             ENGINE_LOG("PaintLayerRuntime::resize - Invalid dimensions: %dx%d", width, height);
             return false;
@@ -601,6 +711,34 @@ namespace AnimationAPP {
         m_brushPrograms.shutdown();
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.shutdown();
+        m_workspaceRect = RasterIntRect{};
+        m_width = 0;
+        m_height = 0;
+    }
+
+    bool PaintLayerRuntime::initializeSharedResources()
+    {
+        if (!m_brushPrograms.initialize()) {
+            ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to initialize brush programs");
+            return false;
+        }
+
+        setupBrushBlendState();
+        createMesh();
+        createBrushUBO();
+
+        checkGLError("PaintLayerRuntime::initializeSharedResources - After resource creation");
+
+        if (!loadNoiseMap()) {
+            ENGINE_LOG("PaintLayerRuntime initialization FAILED: could not load \"assets/textures/noise.png\"");
+            return false;
+        }
+
+        if (!refreshBrushToolState()) {
+            ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to bind brush tool state");
+            return false;
+        }
+        return true;
     }
 
     bool PaintLayerRuntime::loadNoiseMap()
@@ -682,6 +820,223 @@ namespace AnimationAPP {
             m_blurQuadMesh.get(),
             m_smudgeQuadMesh.get(),
             m_softMaskSegmentMesh.get());
+    }
+
+    bool PaintLayerRuntime::importWorkspacePixels(
+        const std::uint8_t* pixels,
+        int width,
+        int height)
+    {
+        if (!pixels || width <= 0 || height <= 0 ||
+            !m_paintTargets.clean_source || !m_paintTargets.work_dest) {
+            return false;
+        }
+        std::vector<std::uint8_t> pixel_copy(
+            static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) *
+            4u);
+        std::memcpy(pixel_copy.data(), pixels, pixel_copy.size());
+        flip_rows_rgba8(&pixel_copy, width, height);
+        std::vector<float> linear_pixels =
+            srgbBytesToLinearFloats(pixel_copy.data(), width, height);
+        m_paintTargets.clean_source->getColorTexture()->update(
+            linear_pixels.data(),
+            0,
+            0,
+            width,
+            height);
+        m_paintTargets.work_dest->getColorTexture()->update(
+            linear_pixels.data(),
+            0,
+            0,
+            width,
+            height);
+        return true;
+    }
+
+    RasterIntRect PaintLayerRuntime::inflateForSourceSampling(RasterIntRect write_rect) const
+    {
+        if (!samplesPaintLayerColor()) {
+            return write_rect;
+        }
+        float factor = 0.0f;
+        if (brushSettings().type == BrushType::Blur) {
+            factor = std::max(2.0f, brushSettings().blur.radius.baseValue * 2.5f);
+        } else if (brushSettings().type == BrushType::Smudge) {
+            factor = std::max(
+                brushSettings().smudge.length.baseValue,
+                brushSettings().smudge.radius.baseValue) + 1.0f;
+        }
+        const float brush_size = std::max(1.0f, brushSettings().size.baseValue);
+        const int padding =
+            std::max(8, static_cast<int>(std::ceil(brush_size * factor + 8.0f)));
+        return inflate_rect(write_rect, padding);
+    }
+
+    RasterIntRect PaintLayerRuntime::workspaceRectForWriteRect(RasterIntRect write_rect) const
+    {
+        const int layer_width = getLayerWidth();
+        const int layer_height = getLayerHeight();
+        RasterIntRect read_rect = inflateForSourceSampling(write_rect);
+        return align_rect_to_tiles(read_rect, layer_width, layer_height);
+    }
+
+    bool PaintLayerRuntime::rebuildWorkspace(RasterIntRect workspace_rect)
+    {
+        if (!m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
+            return false;
+        }
+        workspace_rect = raster_rect_intersection(
+            workspace_rect,
+            raster_layer_bounds(getLayerWidth(), getLayerHeight()));
+        if (raster_rect_empty(workspace_rect)) {
+            return false;
+        }
+
+        std::vector<std::uint8_t> pixels;
+        if (!m_canonicalRuntime->exportSrgbRgba8Rect(workspace_rect, &pixels)) {
+            return false;
+        }
+
+        m_rasterPaintPass.shutdown();
+        m_paintTargets.shutdown();
+        if (!m_paintTargets.initialize(workspace_rect.width, workspace_rect.height)) {
+            return false;
+        }
+        m_width = workspace_rect.width;
+        m_height = workspace_rect.height;
+        m_workspaceRect = workspace_rect;
+        m_projection = glm::ortho(
+            0.0f,
+            static_cast<float>(m_width),
+            static_cast<float>(m_height),
+            0.0f,
+            -1.0f,
+            1.0f);
+        if (!initializeRasterPaintPassResources()) {
+            return false;
+        }
+        if (!importWorkspacePixels(pixels.data(), workspace_rect.width, workspace_rect.height)) {
+            return false;
+        }
+        if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
+            return false;
+        }
+        if (samplesPaintLayerColor() && !m_paintTargets.ensureLiveSamplingTargets()) {
+            return false;
+        }
+        return true;
+    }
+
+    bool PaintLayerRuntime::ensureWorkspaceForRect(RasterIntRect write_rect)
+    {
+        if (!m_usesBoundedWorkspace) {
+            return true;
+        }
+        RasterIntRect workspace_rect = workspaceRectForWriteRect(write_rect);
+        if (raster_rect_empty(workspace_rect)) {
+            return false;
+        }
+        if (m_paintTargets.clean_source &&
+            m_paintTargets.clean_source->isValid() &&
+            rect_contains(m_workspaceRect, workspace_rect)) {
+            return true;
+        }
+        return rebuildWorkspace(workspace_rect);
+    }
+
+    bool PaintLayerRuntime::flushWorkspaceDirtyRect(
+        RasterIntRect dirty_rect,
+        PaintLayerUpdateResult* result)
+    {
+        if (!m_usesBoundedWorkspace) {
+            return true;
+        }
+        if (!m_canonicalRuntime || !m_paintTargets.work_dest || !m_paintTargets.work_dest->isValid()) {
+            return false;
+        }
+        dirty_rect = raster_rect_intersection(
+            dirty_rect,
+            raster_layer_bounds(getLayerWidth(), getLayerHeight()));
+        if (raster_rect_empty(dirty_rect)) {
+            return true;
+        }
+
+        std::vector<float> linear_pixels =
+            readLinearPaintLayerPixels(m_paintTargets.work_dest, m_width, m_height);
+        if (linear_pixels.empty()) {
+            return false;
+        }
+        std::vector<std::uint8_t> srgb =
+            linearFloatsToSrgbBytes(linear_pixels.data(), m_width, m_height);
+        flip_rows_rgba8(&srgb, m_width, m_height);
+
+        const RasterIntRect local_dirty{
+            dirty_rect.x - m_workspaceRect.x,
+            dirty_rect.y - m_workspaceRect.y,
+            dirty_rect.width,
+            dirty_rect.height,
+        };
+        std::vector<std::uint8_t> dirty_pixels(
+            static_cast<std::size_t>(dirty_rect.width) *
+            static_cast<std::size_t>(dirty_rect.height) *
+            4u,
+            0u);
+        for (int y = 0; y < dirty_rect.height; ++y) {
+            for (int x = 0; x < dirty_rect.width; ++x) {
+                const std::size_t src =
+                    static_cast<std::size_t>(((local_dirty.y + y) * m_width + local_dirty.x + x) * 4);
+                const std::size_t dst =
+                    static_cast<std::size_t>((y * dirty_rect.width + x) * 4);
+                std::memcpy(dirty_pixels.data() + dst, srgb.data() + src, 4u);
+            }
+        }
+
+        if (!m_canonicalRuntime->importSrgbRgba8Subrect(
+                dirty_pixels.data(),
+                dirty_rect.width,
+                dirty_rect.height,
+                true,
+                dirty_rect)) {
+            return false;
+        }
+        if (result) {
+            result->dirty_rect = dirty_rect;
+            result->changed_tiles =
+                raster_tiles_for_rect(dirty_rect, getLayerWidth(), getLayerHeight());
+        }
+        return true;
+    }
+
+    std::vector<std::uint32_t> PaintLayerRuntime::translatedInstanceData(
+        const std::vector<std::uint32_t>& source,
+        std::size_t words_per_instance,
+        bool soft_segments) const
+    {
+        if (!m_usesBoundedWorkspace || raster_rect_empty(m_workspaceRect)) {
+            return source;
+        }
+        std::vector<std::uint32_t> translated = source;
+        if (words_per_instance == 0u) {
+            return translated;
+        }
+        const glm::vec2 origin(
+            static_cast<float>(m_workspaceRect.x),
+            static_cast<float>(m_workspaceRect.y));
+        for (std::size_t i = 0; i + words_per_instance <= translated.size(); i += words_per_instance) {
+            const std::size_t first =
+                soft_segments ? packed_stamp::kSegmentStartPositionWord : packed_stamp::kPositionWord;
+            glm::vec2 p = Utilities::unpackFixed13_3s(translated[i + first]) - origin;
+            translated[i + first] = Utilities::packFixed13_3s(p.x, p.y);
+            if (soft_segments) {
+                glm::vec2 end =
+                    Utilities::unpackFixed13_3s(translated[i + packed_stamp::kSegmentEndPositionWord]) -
+                    origin;
+                translated[i + packed_stamp::kSegmentEndPositionWord] =
+                    Utilities::packFixed13_3s(end.x, end.y);
+            }
+        }
+        return translated;
     }
 
     bool PaintLayerRuntime::bakeBrushTipCoverageLayer(
@@ -1173,7 +1528,7 @@ namespace AnimationAPP {
         BrushTipPreview* out_preview)
     {
         (void)context;
-        if (!out_preview || m_width <= 0 || m_height <= 0) {
+        if (!out_preview || getLayerWidth() <= 0 || getLayerHeight() <= 0) {
             return false;
         }
         if (event.phase == ENGINE_POINTER_CANCEL) {
@@ -1276,6 +1631,9 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::clear(float r, float g, float b, float a)
     {
+        if (m_usesBoundedWorkspace && (!m_paintTargets.buffer_a || !m_paintTargets.buffer_b)) {
+            return;
+        }
         glDisable(GL_FRAMEBUFFER_SRGB);
         if (m_paintTargets.coverage_scratch) {
             m_paintTargets.coverage_scratch->clear(0, 0, 0, 0);
@@ -1293,19 +1651,34 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::resetStroke()
     {
-        reset_stroke_state(m_strokeState, m_width, m_height);
+        reset_stroke_state(m_strokeState, getLayerWidth(), getLayerHeight());
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
         m_strokeState.currentStroke.clear();
         m_strokeState.inputHistory.clear();
-        m_paintTargets.scratch->bind();
-        m_paintTargets.scratch->clear(0, 0, 0, 0);
+        if (m_paintTargets.scratch) {
+            m_paintTargets.scratch->bind();
+            m_paintTargets.scratch->clear(0, 0, 0, 0);
+        }
     }
 
     void PaintLayerRuntime::beginStroke(const StrokePoint& point)
     {
         resetStroke();
+
+        if (m_usesBoundedWorkspace) {
+            const float radius = std::max(1.0f, brushSettings().size.baseValue) * 0.5f + 8.0f;
+            const RasterIntRect initial_write = rect_from_float_bounds(
+                point.position - glm::vec2(radius),
+                point.position + glm::vec2(radius),
+                getLayerWidth(),
+                getLayerHeight());
+            if (!ensureWorkspaceForRect(initial_write)) {
+                ENGINE_LOG("PaintLayerRuntime::beginStroke - workspace setup failed");
+                return;
+            }
+        }
 
         if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
@@ -1758,15 +2131,41 @@ namespace AnimationAPP {
         }
 
         if (totalInstances > 0) {
-            m_paintTargets.scratch->bind();
-
             // Use incremental dirty rect (calculated in emitStamp) instead of post-render loop
-            int scX = std::max(0, static_cast<int>(std::floor(m_strokeState.dirtyMin.x)));
-            int scY = std::max(0, static_cast<int>(std::floor(m_strokeState.dirtyMin.y)));
-            int scW = std::min(m_width - scX, static_cast<int>(std::ceil(m_strokeState.dirtyMax.x - m_strokeState.dirtyMin.x)));
-            int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_strokeState.dirtyMax.y - m_strokeState.dirtyMin.y)));
-            result.dirty_rect = RasterIntRect{scX, scY, scW, scH};
-            result.changed_tiles = raster_tiles_for_rect(result.dirty_rect, m_width, m_height);
+            RasterIntRect layer_dirty = rect_from_packed_instances(
+                m_instanceData,
+                wordsPerStamp,
+                sweptSoftMask,
+                getLayerWidth(),
+                getLayerHeight());
+            if (raster_rect_empty(layer_dirty)) {
+                layer_dirty = rect_from_float_bounds(
+                    m_strokeState.dirtyMin,
+                    m_strokeState.dirtyMax,
+                    getLayerWidth(),
+                    getLayerHeight());
+            }
+            if (m_usesBoundedWorkspace && !ensureWorkspaceForRect(layer_dirty)) {
+                ENGINE_LOG("PaintLayerRuntime::update - failed to prepare bounded workspace");
+                return result;
+            }
+            if (!m_paintTargets.scratch) {
+                ENGINE_LOG("PaintLayerRuntime::update - missing scratch target");
+                return result;
+            }
+            m_paintTargets.scratch->bind();
+            int scX = layer_dirty.x - (m_usesBoundedWorkspace ? m_workspaceRect.x : 0);
+            int scY = layer_dirty.y - (m_usesBoundedWorkspace ? m_workspaceRect.y : 0);
+            int scW = layer_dirty.width;
+            int scH = layer_dirty.height;
+            result.dirty_rect = layer_dirty;
+            result.changed_tiles =
+                raster_tiles_for_rect(result.dirty_rect, getLayerWidth(), getLayerHeight());
+            const std::vector<std::uint32_t> translated_data = translatedInstanceData(
+                m_instanceData,
+                wordsPerStamp,
+                sweptSoftMask);
+            const std::uint32_t* draw_words = translated_data.data();
 
             if (samplesPaintLayerColor()) {
                 const bool livePaintLayerSamplingBrush =
@@ -1774,7 +2173,7 @@ namespace AnimationAPP {
                     brushSettings().type == BrushType::Blur;
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =
-                        m_instanceData.data() + static_cast<std::size_t>(i) * wordsPerStamp;
+                        draw_words + static_cast<std::size_t>(i) * wordsPerStamp;
                     float stampX = 0.0f;
                     float stampY = 0.0f;
                     float stampSize = 0.0f;
@@ -1807,7 +2206,9 @@ namespace AnimationAPP {
                             stampScX,
                             stampScY,
                             stampScW,
-                            stampScH);
+                            stampScH,
+                            stampScX + (m_usesBoundedWorkspace ? m_workspaceRect.x : 0),
+                            stampScY + (m_usesBoundedWorkspace ? m_workspaceRect.y : 0));
                         render_debug_log_texture_summary(
                             "canvas_sample after compose",
                             m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
@@ -1877,16 +2278,16 @@ namespace AnimationAPP {
                 if (sweptSoftMask) {
                     updateUBO();
                     m_rasterPaintPass.renderSoftMaskSegments(
-                        m_instanceData.data(),
-                        m_instanceData.size(),
+                        draw_words,
+                        translated_data.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
                 } else {
                     updateUBO();
                     m_rasterPaintPass.renderBrushInstances(
-                        m_instanceData.data(),
-                        m_instanceData.size(),
+                        draw_words,
+                        translated_data.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
@@ -1910,6 +2311,11 @@ namespace AnimationAPP {
 
             Framebuffer::bindDefault();
             render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
+            if (m_usesBoundedWorkspace &&
+                !flushWorkspaceDirtyRect(layer_dirty, &result)) {
+                ENGINE_LOG("PaintLayerRuntime::update - failed to flush bounded workspace");
+                return result;
+            }
             result.painted = true;
         }
 
@@ -1935,6 +2341,17 @@ namespace AnimationAPP {
             (needsSizeFade || needsOpacityFade) &&
             !m_strokeState.strokeStamps.empty()) {
             float totalDistance = m_strokeState.strokeTotalDistance;
+            RasterIntRect fade_dirty = rect_from_float_bounds(
+                m_strokeState.dirtyMin,
+                m_strokeState.dirtyMax,
+                getLayerWidth(),
+                getLayerHeight());
+            if (m_usesBoundedWorkspace && !ensureWorkspaceForRect(fade_dirty)) {
+                ENGINE_LOG("PaintLayerRuntime::endStroke - failed to prepare fade workspace");
+                m_isDrawing = false;
+                resetStroke();
+                return;
+            }
 
             m_paintTargets.scratch->clear(0, 0, 0, 0);
             m_paintTargets.scratch->bind();
@@ -2009,26 +2426,40 @@ namespace AnimationAPP {
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
+                const std::vector<std::uint32_t> translated_data = translatedInstanceData(
+                    m_instanceData,
+                    wordsPerStamp,
+                    sweptSoftMask);
                 if (sweptSoftMask) {
                     updateUBO();
                     m_rasterPaintPass.renderSoftMaskSegments(
-                        m_instanceData.data(),
-                        m_instanceData.size(),
+                        translated_data.data(),
+                        translated_data.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
                 } else {
                     updateUBO();
                     m_rasterPaintPass.renderBrushInstances(
-                        m_instanceData.data(),
-                        m_instanceData.size(),
+                        translated_data.data(),
+                        translated_data.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
                 }
 
-                // Full PaintLayerRuntime composite (no scissor)
-                m_rasterPaintPass.compositeToCanvas(0, 0, 0, 0, brushSettings());
+                const int sc_x = fade_dirty.x - (m_usesBoundedWorkspace ? m_workspaceRect.x : 0);
+                const int sc_y = fade_dirty.y - (m_usesBoundedWorkspace ? m_workspaceRect.y : 0);
+                m_rasterPaintPass.compositeToCanvas(
+                    sc_x,
+                    sc_y,
+                    fade_dirty.width,
+                    fade_dirty.height,
+                    brushSettings());
+                if (m_usesBoundedWorkspace) {
+                    PaintLayerUpdateResult ignored;
+                    (void)flushWorkspaceDirtyRect(fade_dirty, &ignored);
+                }
             }
         }
 
@@ -2051,6 +2482,17 @@ namespace AnimationAPP {
     void PaintLayerRuntime::onResourcesRecreated()
     {
         ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring PaintLayerRuntime state after context loss...");
+
+        if (m_usesBoundedWorkspace) {
+            TiledRasterRuntime* canonical = m_canonicalRuntime;
+            const int layer_width = m_layerWidth;
+            const int layer_height = m_layerHeight;
+            if (!initializeLayerWorkspace(layer_width, layer_height)) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate bounded workspace resources");
+            }
+            m_canonicalRuntime = canonical;
+            return;
+        }
 
         if (!m_paintTargets.recreate(m_width, m_height)) {
             ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate raster paint targets");

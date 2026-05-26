@@ -16,7 +16,7 @@ struct RasterLayerRuntimeState {
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
     std::unique_ptr<TiledRasterRuntime> tiled_runtime;
-    std::unique_ptr<PaintLayerRuntime> paint_runtime;
+    std::unique_ptr<PaintLayerRuntime> paint_workspace;
 };
 
 struct RasterLayerBinding {
@@ -157,7 +157,7 @@ bool import_raster_runtime_srgb_rgba8(
     int width,
     int height,
     bool pixels_top_to_bottom);
-bool sync_paint_runtime_from_tiled_runtime(RasterLayerRuntimeState& runtime);
-bool flush_paint_runtime_to_tiled_runtime(RasterLayerRuntimeState& runtime);
+bool sync_paint_workspace_from_tiled_runtime(RasterLayerRuntimeState& runtime);
+bool flush_paint_workspace_to_tiled_runtime(RasterLayerRuntimeState& runtime);
 
 } // namespace AnimationAPP

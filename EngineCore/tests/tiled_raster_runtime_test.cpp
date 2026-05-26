@@ -124,6 +124,42 @@ TEST_F(TiledRasterRuntimeGlTest, PartialRectImportPreservesExistingPixelsOutside
     EXPECT_EQ(runtime.tileCount(), 1u);
 }
 
+TEST_F(TiledRasterRuntimeGlTest, SubrectImportClipsDestinationAndKeepsSourceOffset) {
+    constexpr int kWidth = 8;
+    constexpr int kHeight = 8;
+    constexpr int kSourceWidth = 4;
+    constexpr int kSourceHeight = 4;
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(kSourceWidth) *
+        static_cast<std::size_t>(kSourceHeight) *
+        4u,
+        0u);
+    const std::size_t visible_source =
+        static_cast<std::size_t>((2 * kSourceWidth + 2) * 4);
+    pixels[visible_source + 0u] = 255u;
+    pixels[visible_source + 3u] = 255u;
+
+    AnimationAPP::TiledRasterRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(kWidth, kHeight));
+    ASSERT_TRUE(runtime.importSrgbRgba8Subrect(
+        pixels.data(),
+        kSourceWidth,
+        kSourceHeight,
+        true,
+        AnimationAPP::RasterIntRect{-2, -2, kSourceWidth, kSourceHeight}));
+
+    std::vector<std::uint8_t> exported;
+    ASSERT_TRUE(runtime.exportSrgbRgba8(&exported));
+    ASSERT_EQ(exported.size(), static_cast<std::size_t>(kWidth * kHeight * 4));
+    const std::size_t clipped_destination = static_cast<std::size_t>((0 * kWidth + 0) * 4);
+    EXPECT_EQ(exported[clipped_destination + 0u], 255u);
+    EXPECT_EQ(exported[clipped_destination + 3u], 255u);
+
+    const std::size_t wrong_unclipped_destination =
+        static_cast<std::size_t>((2 * kWidth + 2) * 4);
+    EXPECT_EQ(exported[wrong_unclipped_destination + 3u], 0u);
+}
+
 TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesTileSourceOrigin) {
     AnimationAPP::TiledRasterRuntime runtime;
     ASSERT_TRUE(runtime.initialize(300, 260));

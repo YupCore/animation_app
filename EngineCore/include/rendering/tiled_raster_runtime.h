@@ -48,7 +48,16 @@ public:
         int height,
         bool pixels_top_to_bottom,
         RasterIntRect rect);
+    bool importSrgbRgba8Subrect(
+        const std::uint8_t* pixels,
+        int source_width,
+        int source_height,
+        bool pixels_top_to_bottom,
+        RasterIntRect dest_rect);
     bool exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const;
+    bool exportSrgbRgba8Rect(
+        RasterIntRect rect,
+        std::vector<std::uint8_t>* out_pixels) const;
     bool exportTileSrgbRgba8(
         RasterTileCoord coord,
         std::vector<std::uint8_t>* out_pixels) const;

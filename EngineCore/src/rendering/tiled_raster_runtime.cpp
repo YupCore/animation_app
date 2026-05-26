@@ -292,6 +292,106 @@ bool TiledRasterRuntime::importSrgbRgba8Rect(
     return true;
 }
 
+bool TiledRasterRuntime::importSrgbRgba8Subrect(
+    const std::uint8_t* pixels,
+    int source_width,
+    int source_height,
+    bool pixels_top_to_bottom,
+    RasterIntRect dest_rect) {
+    if (!pixels || source_width <= 0 || source_height <= 0 || !isInitialized()) {
+        return false;
+    }
+    const RasterIntRect requested_dest = dest_rect;
+    if (requested_dest.width > source_width || requested_dest.height > source_height) {
+        return false;
+    }
+    const RasterIntRect clipped_dest =
+        raster_rect_intersection(requested_dest, raster_layer_bounds(m_width, m_height));
+    if (raster_rect_empty(clipped_dest)) {
+        return true;
+    }
+
+    for (RasterTileCoord coord : raster_tiles_for_rect(clipped_dest, m_width, m_height)) {
+        const RasterIntRect tile_bounds = raster_tile_bounds(coord, m_width, m_height);
+        const RasterIntRect update_bounds = raster_rect_intersection(tile_bounds, clipped_dest);
+        if (raster_rect_empty(update_bounds)) {
+            continue;
+        }
+
+        const RasterIntRect source_update{
+            update_bounds.x - requested_dest.x,
+            update_bounds.y - requested_dest.y,
+            update_bounds.width,
+            update_bounds.height,
+        };
+        const bool update_is_zero = rgba8_region_is_zero(
+            pixels,
+            source_width,
+            source_height,
+            pixels_top_to_bottom,
+            source_update);
+        RasterTileRuntime* existing_tile = findTile(coord);
+        if (!existing_tile && update_is_zero) {
+            continue;
+        }
+
+        RasterTileRuntime* tile = ensureTile(coord);
+        if (!tile || !tile->framebuffer.isValid()) {
+            return false;
+        }
+
+        const int tile_width = tile->framebuffer.getWidth();
+        const int tile_height = tile->framebuffer.getHeight();
+        std::vector<float> linear(
+            static_cast<std::size_t>(tile_width) *
+            static_cast<std::size_t>(tile_height) *
+            4u,
+            0.0f);
+
+        if (existing_tile && existing_tile->framebuffer.isValid()) {
+            linear = read_linear_tile_pixels(existing_tile->framebuffer);
+            if (linear.empty()) {
+                return false;
+            }
+        }
+
+        for (int y = 0; y < update_bounds.height; ++y) {
+            const int global_y = update_bounds.y + y;
+            const int src_y_in_region = global_y - requested_dest.y;
+            const int src_y = pixels_top_to_bottom
+                ? src_y_in_region
+                : source_height - 1 - src_y_in_region;
+            const int local_y = global_y - tile_bounds.y;
+            const int gl_y = tile_height - 1 - local_y;
+            for (int x = 0; x < update_bounds.width; ++x) {
+                const int global_x = update_bounds.x + x;
+                const int src_x = global_x - requested_dest.x;
+                const int local_x = global_x - tile_bounds.x;
+                const std::size_t src =
+                    static_cast<std::size_t>((src_y * source_width + src_x) * 4);
+                const std::size_t dst =
+                    static_cast<std::size_t>((gl_y * tile_width + local_x) * 4);
+                linear[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
+                linear[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
+                linear[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+                linear[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
+            }
+        }
+
+        if (linear_rgba_region_is_zero(linear)) {
+            clearTile(coord);
+            continue;
+        }
+
+        Texture2D* texture = tile->framebuffer.getColorTexture();
+        if (!texture) {
+            return false;
+        }
+        texture->update(linear.data(), 0, 0, tile_width, tile_height);
+    }
+    return true;
+}
+
 bool TiledRasterRuntime::exportTileSrgbRgba8(
     RasterTileCoord coord,
     std::vector<std::uint8_t>* out_pixels) const {
@@ -360,6 +460,55 @@ bool TiledRasterRuntime::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) 
                     static_cast<std::size_t>((y * bounds.width + x) * 4);
                 const std::size_t dst =
                     static_cast<std::size_t>(((bounds.y + y) * m_width + bounds.x + x) * 4);
+                std::memcpy(out_pixels->data() + dst, tile_pixels.data() + src, 4u);
+            }
+        }
+    }
+    return true;
+}
+
+bool TiledRasterRuntime::exportSrgbRgba8Rect(
+    RasterIntRect rect,
+    std::vector<std::uint8_t>* out_pixels) const {
+    if (!out_pixels || !isInitialized()) {
+        return false;
+    }
+    rect = raster_rect_intersection(rect, raster_layer_bounds(m_width, m_height));
+    if (raster_rect_empty(rect)) {
+        out_pixels->clear();
+        return true;
+    }
+    out_pixels->assign(
+        static_cast<std::size_t>(rect.width) *
+        static_cast<std::size_t>(rect.height) *
+        4u,
+        0u);
+
+    for (const RasterTileRuntime& tile : m_tiles) {
+        const RasterIntRect tile_bounds = raster_tile_bounds(tile.coord, m_width, m_height);
+        const RasterIntRect overlap = raster_rect_intersection(tile_bounds, rect);
+        if (raster_rect_empty(overlap)) {
+            continue;
+        }
+        std::vector<std::uint8_t> tile_pixels;
+        if (!exportTileSrgbRgba8(tile.coord, &tile_pixels)) {
+            return false;
+        }
+        if (tile_pixels.empty()) {
+            continue;
+        }
+        for (int y = 0; y < overlap.height; ++y) {
+            for (int x = 0; x < overlap.width; ++x) {
+                const int global_x = overlap.x + x;
+                const int global_y = overlap.y + y;
+                const int tile_x = global_x - tile_bounds.x;
+                const int tile_y = global_y - tile_bounds.y;
+                const int dst_x = global_x - rect.x;
+                const int dst_y = global_y - rect.y;
+                const std::size_t src =
+                    static_cast<std::size_t>((tile_y * tile_bounds.width + tile_x) * 4);
+                const std::size_t dst =
+                    static_cast<std::size_t>((dst_y * rect.width + dst_x) * 4);
                 std::memcpy(out_pixels->data() + dst, tile_pixels.data() + src, 4u);
             }
         }

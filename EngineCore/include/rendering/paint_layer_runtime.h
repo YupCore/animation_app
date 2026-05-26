@@ -11,6 +11,7 @@
 #include "rendering/raster_paint_pass.h"
 #include "rendering/raster_paint_targets.h"
 #include "rendering/raster_tile.h"
+#include "rendering/tiled_raster_runtime.h"
 #include <cassert>
 #include <cstdint>
 #include <glm.hpp>
@@ -52,6 +53,7 @@ public:
      * @return true if initialization successful
      */
     bool initialize(int width, int height);
+    bool initializeLayerWorkspace(int width, int height);
 
     /**
      * @brief Resize this raster payload's GPU surfaces.
@@ -138,7 +140,6 @@ public:
 
     // Get texture for display
     GLuint getDisplayTextureID() const {
-        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
         if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) return 0;
         const Framebuffer* displayFBO =
             m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
@@ -147,7 +148,6 @@ public:
         return texture && texture->isValid() ? texture->getID() : 0;
     }
     const Framebuffer* getDisplayFramebuffer() const {
-        assert(m_paintTargets.clean_source && m_paintTargets.work_dest);
         if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) {
             return nullptr;
         }
@@ -161,6 +161,13 @@ public:
 
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
+    int getLayerWidth() const { return m_layerWidth > 0 ? m_layerWidth : m_width; }
+    int getLayerHeight() const { return m_layerHeight > 0 ? m_layerHeight : m_height; }
+    int getWorkspaceWidth() const { return m_width; }
+    int getWorkspaceHeight() const { return m_height; }
+    RasterIntRect getWorkspaceRect() const { return m_workspaceRect; }
+    bool usesBoundedWorkspace() const { return m_usesBoundedWorkspace; }
+    void setCanonicalRuntime(TiledRasterRuntime* runtime) { m_canonicalRuntime = runtime; }
     const BrushSettings& getBrushSettings() const { return brushSettings(); }
     glm::vec2 getLastPointPos() const {
         if (!m_strokeState.currentStroke.empty()) {
@@ -169,6 +176,12 @@ public:
         return glm::vec2(0.0f);
 	}
 	bool isValid() const {
+        if (m_usesBoundedWorkspace) {
+            return m_quadMesh && m_quadMesh->isValid() &&
+                   m_brushSettingsUBO &&
+                   m_noiseMap && m_noiseMap->isValid() &&
+                   m_brushPrograms.composite_shader.isValid();
+        }
         return m_paintTargets.scratch && m_paintTargets.scratch->isValid() &&
                m_paintTargets.buffer_a && m_paintTargets.buffer_a->isValid() &&
                m_paintTargets.buffer_b && m_paintTargets.buffer_b->isValid();
@@ -192,6 +205,7 @@ private:
     std::unique_ptr<BrushToolState> m_ownedBrushToolState;
     BrushToolState* m_brushToolState = nullptr;
     const Framebuffer* m_canvasSampleUnderlay = nullptr;
+    TiledRasterRuntime* m_canonicalRuntime = nullptr;
 
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data
@@ -204,9 +218,13 @@ private:
     bool m_hasPreStrokeVelocity = false;               // Whether we have valid pre-stroke velocity
 
     bool m_isDrawing;
-    
+
     int m_width;
     int m_height;
+    int m_layerWidth = 0;
+    int m_layerHeight = 0;
+    bool m_usesBoundedWorkspace = false;
+    RasterIntRect m_workspaceRect;
     glm::mat4 m_projection = glm::mat4(1.0f);
 
     /**
@@ -217,6 +235,17 @@ private:
     bool reloadBrushRuntimeResources();
     bool rebuildBrushTipOutlineCache(BrushRuntimeResources& runtime,
                                      const BrushSettings& settings);
+    bool initializeSharedResources();
+    bool ensureWorkspaceForRect(RasterIntRect write_rect);
+    bool rebuildWorkspace(RasterIntRect workspace_rect);
+    bool importWorkspacePixels(const std::uint8_t* pixels, int width, int height);
+    bool flushWorkspaceDirtyRect(RasterIntRect dirty_rect, PaintLayerUpdateResult* result);
+    RasterIntRect workspaceRectForWriteRect(RasterIntRect write_rect) const;
+    RasterIntRect inflateForSourceSampling(RasterIntRect write_rect) const;
+    std::vector<std::uint32_t> translatedInstanceData(
+        const std::vector<std::uint32_t>& source,
+        std::size_t words_per_instance,
+        bool soft_segments) const;
     bool bakeBrushTipCoverageLayer(const BrushRuntimeResources& runtime,
                                    const BrushSettings& settings,
                                    int width,

@@ -32,9 +32,9 @@ PaintEditSessionResult PaintEditSession::handlePointer(
     if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
         if (context.viewport_width > 0 && context.viewport_height > 0) {
             canvas_x = event.x / static_cast<float>(context.viewport_width) *
-                       static_cast<float>(runtime.getWidth());
+                       static_cast<float>(runtime.getLayerWidth());
             canvas_y = event.y / static_cast<float>(context.viewport_height) *
-                       static_cast<float>(runtime.getHeight());
+                       static_cast<float>(runtime.getLayerHeight());
         } else {
             canvas_x = 0.0f;
             canvas_y = 0.0f;
@@ -56,8 +56,8 @@ PaintEditSessionResult PaintEditSession::handlePointer(
             event.buttons,
             context.composition_id,
             context.layer_id,
-            runtime.getWidth(),
-            runtime.getHeight(),
+            runtime.getLayerWidth(),
+            runtime.getLayerHeight(),
             m_isDrawing ? 1 : 0,
             runtime.isDrawing() ? 1 : 0);
     }
@@ -82,8 +82,8 @@ PaintEditSessionResult PaintEditSession::handlePointer(
                 event.tilt_radians,
                 event.input_flags,
                 context.now_seconds));
-            result.frame_dirty = true;
-            m_isDrawing = true;
+            result.frame_dirty = runtime.isDrawing();
+            m_isDrawing = runtime.isDrawing();
             if (render_debug_enabled()) {
                 ENGINE_LOG(
                     "[render.debug] PaintEditSession::pointer began stroke session_drawing=%d runtime_drawing=%d display_tex=%u",
@@ -142,8 +142,8 @@ PaintEditSessionResult PaintEditSession::handlePointer(
                 render_debug_log_texture_summary(
                     "active paint runtime after endStroke",
                     runtime.getDisplayTextureID(),
-                    runtime.getWidth(),
-                    runtime.getHeight());
+                    runtime.getLayerWidth(),
+                    runtime.getLayerHeight());
             }
         }
         break;

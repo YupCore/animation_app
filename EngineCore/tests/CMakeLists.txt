@@ -99,7 +99,6 @@ if(WIN32)
         ../src/brush_engine/brush_preset_store.cpp
         ../src/assets/asset_resolver.cpp
         ../src/io/animated_brush_tip_loader.cpp
-        ../src/io/paint_layer_runtime_io.cpp
         ../src/io/png_io.cpp
         ../src/io/project_io.cpp
         ../src/io/project_runtime_payload_io.cpp

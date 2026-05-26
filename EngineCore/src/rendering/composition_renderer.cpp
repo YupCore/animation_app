@@ -324,7 +324,7 @@ bool resolve_layer_render_source(
         runtime->tiled_runtime->isInitialized() &&
         runtime->tiled_runtime->tileCount() > 0u;
     const bool has_paint_source =
-        runtime->paint_runtime && runtime->paint_runtime->isValid();
+        runtime->paint_workspace && runtime->paint_workspace->isValid();
     if (!has_tiled_source && !has_paint_source) {
         *out_source = std::move(result);
         return true;
@@ -335,14 +335,18 @@ bool resolve_layer_render_source(
 
     result.runtime_state = runtime;
     result.identity.drawing_id = current_drawing_id;
-    if (runtime->paint_runtime && runtime->paint_runtime->isDrawing()) {
-        const Framebuffer* source_framebuffer = runtime->paint_runtime->getDisplayFramebuffer();
+    if (runtime->paint_workspace &&
+        runtime->paint_workspace->isDrawing() &&
+        !runtime->paint_workspace->usesBoundedWorkspace()) {
+        const Framebuffer* source_framebuffer = runtime->paint_workspace->getDisplayFramebuffer();
         if (!source_framebuffer || !source_framebuffer->isValid()) {
             return false;
         }
         result.source_framebuffer = source_framebuffer;
-    } else if (!has_tiled_source && runtime->paint_runtime) {
-        const Framebuffer* source_framebuffer = runtime->paint_runtime->getDisplayFramebuffer();
+    } else if (!has_tiled_source &&
+               runtime->paint_workspace &&
+               !runtime->paint_workspace->usesBoundedWorkspace()) {
+        const Framebuffer* source_framebuffer = runtime->paint_workspace->getDisplayFramebuffer();
         if (!source_framebuffer || !source_framebuffer->isValid()) {
             return false;
         }
@@ -1072,9 +1076,11 @@ bool CompositionRenderer::renderCompositionToTarget(
             onion_state.opacity =
                 std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
 
-            if (overlay_runtime->paint_runtime && overlay_runtime->paint_runtime->isDrawing()) {
+            if (overlay_runtime->paint_workspace &&
+                overlay_runtime->paint_workspace->isDrawing() &&
+                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
                 const Framebuffer* overlay_source =
-                    overlay_runtime->paint_runtime->getDisplayFramebuffer();
+                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
                 if (!overlay_source || !overlay_source->isValid()) {
                     return true;
                 }
@@ -1129,9 +1135,11 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return true;
             }
 
-            if (overlay_runtime->paint_runtime && overlay_runtime->paint_runtime->isValid()) {
+            if (overlay_runtime->paint_workspace &&
+                overlay_runtime->paint_workspace->isValid() &&
+                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
                 const Framebuffer* overlay_source =
-                    overlay_runtime->paint_runtime->getDisplayFramebuffer();
+                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
                 if (!overlay_source || !overlay_source->isValid()) {
                     return true;
                 }
@@ -1204,8 +1212,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                     static_cast<unsigned long long>(source.identity.drawing_id),
                     static_cast<long long>(source.identity.frame_index),
                     static_cast<const void*>(source.runtime_state),
-                    source.runtime_state && source.runtime_state->paint_runtime
-                        ? static_cast<const void*>(source.runtime_state->paint_runtime.get())
+                    source.runtime_state && source.runtime_state->paint_workspace
+                        ? static_cast<const void*>(source.runtime_state->paint_workspace.get())
                         : nullptr,
                     source.runtime_state ? source.runtime_state->width : 0u,
                     source.runtime_state ? source.runtime_state->height : 0u,

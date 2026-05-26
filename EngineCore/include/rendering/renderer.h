@@ -250,6 +250,7 @@ private:
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     Framebuffer m_activeLayerUnderlayFBO;
     Framebuffer m_thumbnailFBO;
+    Framebuffer m_thumbnailSourceFBO;
     std::vector<Framebuffer> m_thumbnailBoundsFBOs;
     FullscreenTriangle m_thumbnailTriangle;
     Shader m_thumbnailShader;

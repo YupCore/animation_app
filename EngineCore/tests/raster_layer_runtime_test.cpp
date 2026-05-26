@@ -211,16 +211,16 @@ TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
     ASSERT_TRUE(runtimes.ensureDrawingRuntime(key, 16u, 16u));
     AnimationAPP::RasterLayerRuntimeState* runtime = runtimes.find(key);
     ASSERT_NE(runtime, nullptr);
-    ASSERT_NE(runtime->paint_runtime, nullptr);
-    ASSERT_TRUE(runtime->paint_runtime->isValid());
+    ASSERT_NE(runtime->paint_workspace, nullptr);
+    ASSERT_TRUE(runtime->paint_workspace->isValid());
 
     runtimes.backupAndReleaseGpuResourcesForContextLoss();
     runtimes.recreateGpuResourcesForContextRestore();
 
     runtime = runtimes.find(key);
     ASSERT_NE(runtime, nullptr);
-    ASSERT_NE(runtime->paint_runtime, nullptr);
-    EXPECT_TRUE(runtime->paint_runtime->isValid());
+    ASSERT_NE(runtime->paint_workspace, nullptr);
+    EXPECT_TRUE(runtime->paint_workspace->isValid());
 }
 
 #endif

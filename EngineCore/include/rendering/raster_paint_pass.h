@@ -85,7 +85,9 @@ public:
         int sc_x,
         int sc_y,
         int sc_w,
-        int sc_h);
+        int sc_h,
+        int source_x = -1,
+        int source_y = -1);
 
     // Contract: copies the preserved work rect into live_next, then applies the
     // explicit filter result/mask only inside the apply rect.

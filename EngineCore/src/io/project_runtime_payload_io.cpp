@@ -338,7 +338,7 @@ bool import_png_to_active_paint_payload(
         active_drawing_id,
     };
     RasterLayerRuntimeState* runtime = runtimes.find(key);
-    if (!runtime || !runtime->paint_runtime || !runtime->paint_runtime->isValid()) {
+    if (!runtime || !runtime->tiled_runtime || !runtime->tiled_runtime->isInitialized()) {
         return false;
     }
 

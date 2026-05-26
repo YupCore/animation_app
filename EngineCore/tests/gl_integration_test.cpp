@@ -2820,7 +2820,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -2855,7 +2855,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
     EXPECT_LT(first_pixel[1], 20u);
     EXPECT_LT(first_pixel[2], 20u);
 
-    runtime_states[0].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(0u, 255u, 0u);
 
     cache.beginFrameTick();
     ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
@@ -2929,10 +2929,10 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(2);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
     runtime_states[1].width = kSize;
     runtime_states[1].height = kSize;
-    runtime_states[1].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[1].paint_workspace = make_canvas(0u, 255u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({composition->id, layer->id, 0u, 0u});
@@ -3034,10 +3034,10 @@ TEST_F(WglOpenGLFixture, SameCompositionCanPresentExplicitFramesToSeparateOutput
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(2);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
     runtime_states[1].width = kSize;
     runtime_states[1].height = kSize;
-    runtime_states[1].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[1].paint_workspace = make_canvas(0u, 255u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({composition->id, layer->id, 0u, 0u});
@@ -3143,10 +3143,10 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(2);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
     runtime_states[1].width = kSize;
     runtime_states[1].height = kSize;
-    runtime_states[1].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[1].paint_workspace = make_canvas(0u, 255u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({detached->id, layer->id, 0u, 0u});
@@ -3219,7 +3219,7 @@ TEST_F(WglOpenGLFixture, CompositionLayerRendersChildPixels) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = makeSolidCanvas(kSize, kSize, 255u, 0u, 0u);
+    runtime_states[0].paint_workspace = makeSolidCanvas(kSize, kSize, 255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({child_id, child_layer_id, 0u, 0u});
@@ -3353,7 +3353,7 @@ TEST_F(WglOpenGLFixture, NestedCompositionLayerRendersGrandchildPixels) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = makeSolidCanvas(kSize, kSize, 0u, 0u, 255u);
+    runtime_states[0].paint_workspace = makeSolidCanvas(kSize, kSize, 0u, 0u, 255u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({grandchild_id, grandchild_layer_id, 0u, 0u});
@@ -3438,10 +3438,10 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(2);
     runtime_states[0].width = 4u;
     runtime_states[0].height = 4u;
-    runtime_states[0].paint_runtime = makeSolidCanvas(4, 4, 255u, 0u, 0u);
+    runtime_states[0].paint_workspace = makeSolidCanvas(4, 4, 255u, 0u, 0u);
     runtime_states[1].width = 8u;
     runtime_states[1].height = 4u;
-    runtime_states[1].paint_runtime = makeSolidCanvas(8, 4, 0u, 255u, 0u);
+    runtime_states[1].paint_workspace = makeSolidCanvas(8, 4, 0u, 255u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({red_comp_id, red_layer_id, 0u, 0u});
@@ -3520,7 +3520,7 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = makeSolidCanvas(kSize, kSize, 255u, 0u, 0u);
+    runtime_states[0].paint_workspace = makeSolidCanvas(kSize, kSize, 255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({child_id, child_layer_id, 0u, 0u});
@@ -3602,7 +3602,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -3629,7 +3629,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     cache.beginFrameTick();
     ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
 
-    runtime_states[0].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(0u, 255u, 0u);
     cache.invalidateLayer(document.active_composition_id, composition->active_layer_id);
 
     cache.beginFrameTick();
@@ -3694,7 +3694,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -3743,7 +3743,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
     EXPECT_LT(first_pixel[1], 20u);
     EXPECT_LT(first_pixel[2], 20u);
 
-    runtime_states[0].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(0u, 255u, 0u);
     cache.beginFrameTick();
     ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
     const AnimationAPP::Framebuffer* cached_composition = composition_renderer.currentOutput();
@@ -3816,13 +3816,13 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(3);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
     runtime_states[1].width = kSize;
     runtime_states[1].height = kSize;
-    runtime_states[1].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[1].paint_workspace = make_canvas(0u, 255u, 0u);
     runtime_states[2].width = kSize;
     runtime_states[2].height = kSize;
-    runtime_states[2].paint_runtime = make_canvas(0u, 0u, 255u);
+    runtime_states[2].paint_workspace = make_canvas(0u, 0u, 255u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -3921,13 +3921,13 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(3);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(255u, 255u, 255u); // previous frame
+    runtime_states[0].paint_workspace = make_canvas(255u, 255u, 255u); // previous frame
     runtime_states[1].width = kSize;
     runtime_states[1].height = kSize;
-    runtime_states[1].paint_runtime = make_canvas(0u, 0u, 0u, 0u); // transparent current frame
+    runtime_states[1].paint_workspace = make_canvas(0u, 0u, 0u, 0u); // transparent current frame
     runtime_states[2].width = kSize;
     runtime_states[2].height = kSize;
-    runtime_states[2].paint_runtime = make_canvas(255u, 255u, 255u); // next frame
+    runtime_states[2].paint_workspace = make_canvas(255u, 255u, 255u); // next frame
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -4039,7 +4039,7 @@ TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = std::move(canvas);
+    runtime_states[0].paint_workspace = std::move(canvas);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, inactive_layer->id, 0u, 0u});
@@ -4126,10 +4126,10 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(2);
     runtime_states[0].width = kWidth;
     runtime_states[0].height = kHeight;
-    runtime_states[0].paint_runtime = make_canvas(255u, 0u, 0u);
+    runtime_states[0].paint_workspace = make_canvas(255u, 0u, 0u);
     runtime_states[1].width = kWidth;
     runtime_states[1].height = kHeight;
-    runtime_states[1].paint_runtime = make_canvas(0u, 255u, 0u);
+    runtime_states[1].paint_workspace = make_canvas(0u, 255u, 0u);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -4228,10 +4228,10 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(2);
     runtime_states[0].width = kSize;
     runtime_states[0].height = kSize;
-    runtime_states[0].paint_runtime = make_canvas(0u, 0u, 0u, 255u); // black source alpha mask
+    runtime_states[0].paint_workspace = make_canvas(0u, 0u, 0u, 255u); // black source alpha mask
     runtime_states[1].width = kSize;
     runtime_states[1].height = kSize;
-    runtime_states[1].paint_runtime = make_canvas(0u, 0u, 0u, 0u);   // transparent current
+    runtime_states[1].paint_workspace = make_canvas(0u, 0u, 0u, 0u);   // transparent current
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({document.active_composition_id, composition->active_layer_id, 0u, 0u});
@@ -4346,7 +4346,7 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     runtimeStates.emplace_back();
     runtimeStates[0].width = kSize;
     runtimeStates[0].height = kSize;
-    runtimeStates[0].paint_runtime = std::move(canvas);
+    runtimeStates[0].paint_workspace = std::move(canvas);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
@@ -4846,7 +4846,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     source_runtime_states.emplace_back();
     source_runtime_states[0].width = static_cast<std::uint32_t>(kWidth);
     source_runtime_states[0].height = static_cast<std::uint32_t>(kHeight);
-    source_runtime_states[0].paint_runtime = std::move(source_canvas);
+    source_runtime_states[0].paint_workspace = std::move(source_canvas);
 
     std::vector<AnimationAPP::RasterLayerBinding> source_bindings;
     source_bindings.push_back(AnimationAPP::RasterLayerBinding{
@@ -4952,7 +4952,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     loaded_runtime_states.emplace_back();
     loaded_runtime_states[0].width = static_cast<std::uint32_t>(kWidth);
     loaded_runtime_states[0].height = static_cast<std::uint32_t>(kHeight);
-    loaded_runtime_states[0].paint_runtime = std::move(restored_canvas);
+    loaded_runtime_states[0].paint_workspace = std::move(restored_canvas);
 
     std::vector<AnimationAPP::RasterLayerBinding> loaded_bindings;
     loaded_bindings.push_back(AnimationAPP::RasterLayerBinding{
@@ -5488,6 +5488,10 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
         AnimationAPP::ExposureCreationMode::HoldUntilNext,
         0u,
         &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
     ASSERT_NE(raster_layer_id, 0u);
 
     AnimationAPP::ImageRgba8 image;
@@ -5973,6 +5977,154 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     EXPECT_GT(pixels[index + 3u], 180u);
 }
 
+TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
+    constexpr int kSize = 512;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+
+    AnimationAPP::BrushSettings brush;
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(16.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
+
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{2}));
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{2}));
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 24.0f;
+    pointer.y = 24.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+
+    AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    EXPECT_TRUE(runtime->usesBoundedWorkspace());
+    EXPECT_EQ(runtime->getLayerWidth(), kSize);
+    EXPECT_EQ(runtime->getLayerHeight(), kSize);
+    EXPECT_LE(runtime->getWorkspaceWidth(), AnimationAPP::kRasterTileSize);
+    EXPECT_LE(runtime->getWorkspaceHeight(), AnimationAPP::kRasterTileSize);
+    EXPECT_EQ(runtime->getWorkspaceRect(), (AnimationAPP::RasterIntRect{0, 0, 256, 256}));
+}
+
+TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
+    constexpr int kSize = 1024;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{2}));
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{2}));
+
+    AnimationAPP::BrushSettings brush;
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.y = 128.0f;
+    pointer.x = 24.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 280.0f;
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+
+    pointer.x = 536.0f;
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+
+    pointer.x = 792.0f;
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+
+    AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
+    ASSERT_NE(runtime, nullptr);
+    EXPECT_TRUE(runtime->usesBoundedWorkspace());
+    EXPECT_LE(runtime->getWorkspaceWidth(), AnimationAPP::kRasterTileSize * 2);
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+}
+
 TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -6010,7 +6162,7 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
     AnimationAPP::RasterLayerRuntimeState runtime;
     runtime.width = 4u;
     runtime.height = 4u;
-    runtime.paint_runtime = std::move(canvas);
+    runtime.paint_workspace = std::move(canvas);
 
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
     runtime_states.push_back(std::move(runtime));
@@ -6085,7 +6237,7 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     AnimationAPP::RasterLayerRuntimeState runtime;
     runtime.width = 4u;
     runtime.height = 4u;
-    runtime.paint_runtime = std::move(canvas);
+    runtime.paint_workspace = std::move(canvas);
 
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
     runtime_states.push_back(std::move(runtime));

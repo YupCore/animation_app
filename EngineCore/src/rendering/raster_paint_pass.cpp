@@ -568,9 +568,17 @@ void RasterPaintPass::composeCanvasSampleRect(
     int sc_x,
     int sc_y,
     int sc_w,
-    int sc_h) {
+    int sc_h,
+    int source_x,
+    int source_y) {
     if (sc_w <= 0 || sc_h <= 0) {
         return;
+    }
+    if (source_x < 0) {
+        source_x = sc_x;
+    }
+    if (source_y < 0) {
+        source_y = sc_y;
     }
     if (!hasRequiredState() || !m_targets->canvas_sample ||
         !m_targets->filter_scratch_storage.isValid() ||
@@ -610,14 +618,16 @@ void RasterPaintPass::composeCanvasSampleRect(
     glViewport(0, 0, m_targets->width, m_targets->height);
     gl_pass::setOverwriteState(false);
     if (underlay && underlay->isValid()) {
+        const int underlay_y0 = underlay->getHeight() - (source_y + sc_h);
+        const int underlay_y1 = underlay->getHeight() - source_y;
         underlay->bind(false, GL_READ_FRAMEBUFFER);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
         glDrawBuffer(GL_COLOR_ATTACHMENT0);
         glBlitFramebuffer(
-            sc_x,
-            gl_y0,
-            sc_x + sc_w,
-            gl_y1,
+            source_x,
+            underlay_y0,
+            source_x + sc_w,
+            underlay_y1,
             sc_x,
             gl_y0,
             sc_x + sc_w,
