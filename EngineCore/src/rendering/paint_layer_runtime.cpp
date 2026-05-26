@@ -516,6 +516,72 @@ namespace AnimationAPP {
                    inner.y + inner.height <= outer.y + outer.height;
         }
 
+        int source_sampling_padding(
+            const BrushSettings& settings,
+            float brush_size)
+        {
+            if (settings.type != BrushType::Blur &&
+                settings.type != BrushType::Smudge &&
+                settings.colorMix.isDefault()) {
+                return 0;
+            }
+            float factor = 0.0f;
+            if (settings.type == BrushType::Blur) {
+                factor = std::max(2.0f, settings.blur.radius.baseValue * 2.5f);
+            } else if (settings.type == BrushType::Smudge) {
+                factor = std::max(
+                    settings.smudge.length.baseValue,
+                    settings.smudge.radius.baseValue) + 1.0f;
+            }
+            brush_size = std::max(1.0f, brush_size);
+            return std::max(8, static_cast<int>(std::ceil(brush_size * factor + 8.0f)));
+        }
+
+        glm::vec2 unpack_snorm_pair(std::uint32_t packed)
+        {
+            const auto unpack_one = [](std::uint32_t bits) {
+                const auto signed_bits = static_cast<std::int16_t>(bits & 0xFFFFu);
+                return std::clamp(
+                    static_cast<float>(signed_bits) / 32767.0f,
+                    -1.0f,
+                    1.0f);
+            };
+            return glm::vec2(
+                unpack_one((packed >> 16u) & 0xFFFFu),
+                unpack_one(packed & 0xFFFFu));
+        }
+
+        RasterIntRect stamp_source_sampling_rect(
+            const BrushSettings& settings,
+            const std::uint32_t* instance,
+            glm::vec2 position,
+            float size,
+            int width,
+            int height)
+        {
+            const float stamp_radius = size * 0.5f + 10.0f;
+            RasterIntRect rect = rect_from_float_bounds(
+                position - stamp_radius,
+                position + stamp_radius,
+                width,
+                height);
+            rect = inflate_rect(rect, source_sampling_padding(settings, size));
+            if (settings.type == BrushType::Smudge &&
+                settings.smudge.mode == SmudgeMode::KritaSmear &&
+                instance != nullptr) {
+                const glm::vec2 previous_offset =
+                    unpack_snorm_pair(instance[packed_stamp::kPreviousDabOffsetWord]) *
+                    std::max(1.0f, std::abs(size));
+                const RasterIntRect previous_rect = rect_from_float_bounds(
+                    position + previous_offset - stamp_radius,
+                    position + previous_offset + stamp_radius,
+                    width,
+                    height);
+                rect = raster_rect_union(rect, previous_rect);
+            }
+            return raster_rect_intersection(rect, raster_layer_bounds(width, height));
+        }
+
         float packed_float_word(const std::uint32_t* words, std::size_t index) {
             float value = 0.0f;
             std::memcpy(&value, words + index, sizeof(float));
@@ -555,6 +621,69 @@ namespace AnimationAPP {
                     const float radius = size * 0.5f + 10.0f;
                     min_point = glm::min(min_point, position - radius);
                     max_point = glm::max(max_point, position + radius);
+                }
+                any = true;
+            }
+            if (!any) {
+                return RasterIntRect{};
+            }
+            return rect_from_float_bounds(min_point, max_point, width, height);
+        }
+
+        RasterIntRect source_sampling_rect_from_packed_instances(
+            const std::vector<std::uint32_t>& words,
+            std::size_t words_per_instance,
+            bool soft_segments,
+            const BrushSettings& settings,
+            int width,
+            int height) {
+            if (words.empty() || words_per_instance == 0u) {
+                return RasterIntRect{};
+            }
+            glm::vec2 min_point(static_cast<float>(width), static_cast<float>(height));
+            glm::vec2 max_point(0.0f);
+            bool any = false;
+            for (std::size_t i = 0; i + words_per_instance <= words.size(); i += words_per_instance) {
+                const std::uint32_t* instance = words.data() + i;
+                if (soft_segments) {
+                    const glm::vec2 start =
+                        Utilities::unpackFixed13_3s(instance[packed_stamp::kSegmentStartPositionWord]);
+                    const glm::vec2 end =
+                        Utilities::unpackFixed13_3s(instance[packed_stamp::kSegmentEndPositionWord]);
+                    const float start_size =
+                        packed_float_word(instance, packed_stamp::kSegmentStartSizeWord);
+                    const float end_size =
+                        packed_float_word(instance, packed_stamp::kSegmentEndSizeWord);
+                    const float size = std::max(start_size, end_size);
+                    const float radius =
+                        size * 0.5f + 10.0f +
+                        static_cast<float>(source_sampling_padding(settings, size));
+                    min_point = glm::min(min_point, glm::min(start, end) - radius);
+                    max_point = glm::max(max_point, glm::max(start, end) + radius);
+                } else {
+                    const glm::vec2 position =
+                        Utilities::unpackFixed13_3s(instance[packed_stamp::kPositionWord]);
+                    const float size = packed_float_word(instance, packed_stamp::kSizeWord);
+                    const RasterIntRect stamp_rect = stamp_source_sampling_rect(
+                        settings,
+                        instance,
+                        position,
+                        size,
+                        width,
+                        height);
+                    if (raster_rect_empty(stamp_rect)) {
+                        continue;
+                    }
+                    min_point = glm::min(
+                        min_point,
+                        glm::vec2(
+                            static_cast<float>(stamp_rect.x),
+                            static_cast<float>(stamp_rect.y)));
+                    max_point = glm::max(
+                        max_point,
+                        glm::vec2(
+                            static_cast<float>(stamp_rect.x + stamp_rect.width),
+                            static_cast<float>(stamp_rect.y + stamp_rect.height)));
                 }
                 any = true;
             }
@@ -964,18 +1093,9 @@ namespace AnimationAPP {
         if (!samplesPaintLayerColor()) {
             return write_rect;
         }
-        float factor = 0.0f;
-        if (brushSettings().type == BrushType::Blur) {
-            factor = std::max(2.0f, brushSettings().blur.radius.baseValue * 2.5f);
-        } else if (brushSettings().type == BrushType::Smudge) {
-            factor = std::max(
-                brushSettings().smudge.length.baseValue,
-                brushSettings().smudge.radius.baseValue) + 1.0f;
-        }
-        const float brush_size = std::max(1.0f, brushSettings().size.baseValue);
-        const int padding =
-            std::max(8, static_cast<int>(std::ceil(brush_size * factor + 8.0f)));
-        return inflate_rect(write_rect, padding);
+        return inflate_rect(
+            write_rect,
+            source_sampling_padding(brushSettings(), brushSettings().size.baseValue));
     }
 
     RasterIntRect PaintLayerRuntime::workspaceRectForWriteRect(RasterIntRect write_rect) const
@@ -2381,9 +2501,32 @@ namespace AnimationAPP {
                     getLayerWidth(),
                     getLayerHeight());
             }
-            if (m_usesBoundedWorkspace && !ensureWorkspaceForRect(layer_dirty)) {
-                ENGINE_LOG("PaintLayerRuntime::update - failed to prepare bounded workspace");
-                return result;
+            if (m_usesBoundedWorkspace) {
+                RasterIntRect workspace_rect = workspaceRectForWriteRect(layer_dirty);
+                if (samplesPaintLayerColor()) {
+                    const RasterIntRect source_sampling_rect =
+                        source_sampling_rect_from_packed_instances(
+                            m_instanceData,
+                            wordsPerStamp,
+                            sweptSoftMask,
+                            brushSettings(),
+                            getLayerWidth(),
+                            getLayerHeight());
+                    if (!raster_rect_empty(source_sampling_rect)) {
+                        workspace_rect = align_rect_to_tiles(
+                            source_sampling_rect,
+                            getLayerWidth(),
+                            getLayerHeight());
+                    }
+                }
+                if (raster_rect_empty(workspace_rect) ||
+                    ((!m_paintTargets.clean_source ||
+                      !m_paintTargets.clean_source->isValid() ||
+                      !rect_contains(m_workspaceRect, workspace_rect)) &&
+                     !rebuildWorkspace(workspace_rect))) {
+                    ENGINE_LOG("PaintLayerRuntime::update - failed to prepare bounded workspace");
+                    return result;
+                }
             }
             if (!m_paintTargets.scratch) {
                 ENGINE_LOG("PaintLayerRuntime::update - missing scratch target");
@@ -2407,6 +2550,14 @@ namespace AnimationAPP {
                 const bool livePaintLayerSamplingBrush =
                     brushSettings().type == BrushType::Smudge ||
                     brushSettings().type == BrushType::Blur;
+                const RasterIntRect workspace_bounds{0, 0, m_width, m_height};
+                RasterIntRect accumulated_live_dirty{};
+                if (livePaintLayerSamplingBrush) {
+                    // Source-driven brushes ping-pong between work_dest and live_next after
+                    // every stamp. Seed live_next with the current layer so source samples
+                    // outside the write footprint still see valid WYSIWYG layer pixels.
+                    m_paintTargets.copyWorkRectToLive(0, 0, m_width, m_height);
+                }
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =
                         draw_words + static_cast<std::size_t>(i) * wordsPerStamp;
@@ -2437,14 +2588,37 @@ namespace AnimationAPP {
                             stampScH);
                     }
                     if (livePaintLayerSamplingBrush) {
+                        const int workspaceOffsetX =
+                            m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                        const int workspaceOffsetY =
+                            m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                        RasterIntRect sampleLayer = stamp_source_sampling_rect(
+                            brushSettings(),
+                            stampData,
+                            glm::vec2(
+                                stampX + static_cast<float>(workspaceOffsetX),
+                                stampY + static_cast<float>(workspaceOffsetY)),
+                            stampSize,
+                            getLayerWidth(),
+                            getLayerHeight());
+                        RasterIntRect sampleLocal{
+                            sampleLayer.x - workspaceOffsetX,
+                            sampleLayer.y - workspaceOffsetY,
+                            sampleLayer.width,
+                            sampleLayer.height,
+                        };
+                        sampleLocal = raster_rect_intersection(sampleLocal, workspace_bounds);
+                        if (raster_rect_empty(sampleLocal)) {
+                            continue;
+                        }
                         m_rasterPaintPass.composeCanvasSampleRect(
                             m_canvasSampleUnderlay,
-                            stampScX,
-                            stampScY,
-                            stampScW,
-                            stampScH,
-                            stampScX + (m_usesBoundedWorkspace ? m_workspaceRect.x : 0),
-                            stampScY + (m_usesBoundedWorkspace ? m_workspaceRect.y : 0));
+                            sampleLocal.x,
+                            sampleLocal.y,
+                            sampleLocal.width,
+                            sampleLocal.height,
+                            sampleLocal.x + workspaceOffsetX,
+                            sampleLocal.y + workspaceOffsetY);
                         render_debug_log_texture_summary(
                             "canvas_sample after compose",
                             m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
@@ -2476,11 +2650,12 @@ namespace AnimationAPP {
                         m_width,
                         m_height);
                     if (livePaintLayerSamplingBrush) {
+                        const RasterIntRect preserveRect = accumulated_live_dirty;
                         m_rasterPaintPass.applyFilterScratchToLive(
-                            scX,
-                            scY,
-                            scW,
-                            scH,
+                            preserveRect.x,
+                            preserveRect.y,
+                            preserveRect.width,
+                            preserveRect.height,
                             stampScX,
                             stampScY,
                             stampScW,
@@ -2494,6 +2669,9 @@ namespace AnimationAPP {
                             m_width,
                             m_height);
                         m_paintTargets.swapWorkAndLiveNext();
+                        accumulated_live_dirty = raster_rect_union(
+                            accumulated_live_dirty,
+                            RasterIntRect{stampScX, stampScY, stampScW, stampScH});
                     } else {
                         m_rasterPaintPass.compositeToCanvas(
                             stampScX,

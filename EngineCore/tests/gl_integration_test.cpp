@@ -4805,6 +4805,113 @@ TEST_F(WglOpenGLFixture, SmudgeStrokeDoesNotPullRgbFromTransparentWhiteUnderlay)
     EXPECT_GT(pixel[0], pixel[2] + 32u);
 }
 
+TEST_F(WglOpenGLFixture, FastSmudgeStrokeKeepsInflatedSourceSamplesValid) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 192;
+    constexpr int kHeight = 96;
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kWidth, kHeight));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kWidth * kHeight * 4), 0u);
+    for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)) * 4u;
+            pixels[index + 1u] = 255u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        pixels.data(),
+        kWidth,
+        kHeight,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::Framebuffer underlay;
+    ASSERT_TRUE(underlay.create(
+        "fast_smudge_transparent_white_underlay",
+        kWidth,
+        kHeight,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    underlay.clear(1.0f, 1.0f, 1.0f, 0.0f);
+    canvas->setCanvasSampleUnderlay(&underlay);
+
+    AnimationAPP::BrushSettings smudge;
+    smudge.name = "Fast Source Sampling Smudge";
+    smudge.type = AnimationAPP::BrushType::Smudge;
+    smudge.blendMode = AnimationAPP::BlendMode::Normal;
+    smudge.size = AnimationAPP::ParameterSettings(30.0f, AnimationAPP::InputSource::Constant);
+    smudge.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.spacing = AnimationAPP::ParameterSettings(0.08f, AnimationAPP::InputSource::Constant);
+    smudge.rotationMode = AnimationAPP::RotationMode::Fixed;
+    smudge.color = glm::vec4(0.0f);
+    smudge.smudge.mode = AnimationAPP::SmudgeMode::Smear;
+    smudge.smudge.pickup = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.length = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.radius = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(smudge), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(22.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(82.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.008),
+        0.008f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(142.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.008f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(170.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.024),
+        0.008f);
+    canvas->update();
+    canvas->endStroke();
+
+    for (int x = 32; x <= 160; x += 16) {
+        const std::vector<unsigned char> pixel =
+            readTexturePixel(canvas->getDisplayTextureID(), x, 48);
+        ASSERT_EQ(pixel.size(), 4u);
+        EXPECT_GT(pixel[3], 220u) << "x=" << x;
+        EXPECT_GT(pixel[1], 220u) << "x=" << x;
+        EXPECT_LT(pixel[0], 48u) << "x=" << x;
+        EXPECT_LT(pixel[2], 48u) << "x=" << x;
+    }
+}
+
 TEST_F(WglOpenGLFixture, MediumMarkerStyleSmudgeBrushPaintsColorOnBlankCanvas) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

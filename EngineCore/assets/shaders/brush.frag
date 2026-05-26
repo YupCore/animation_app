@@ -201,6 +201,10 @@ vec4 sampleCanvasPremul(vec2 uv) {
     return sampleCanvasPremulLinear(uv);
 }
 
+vec4 sampleCanvasAtLayerPointPremul(vec2 point) {
+    return sampleCanvasPremul(canvasUvFromPoint(point));
+}
+
 vec3 unpremulOr(vec4 c, vec3 fallback) {
     if (c.a <= 1e-5) {
         return fallback;
@@ -414,39 +418,40 @@ vec4 sampleBlenderPremul(vec2 texelSize, float lengthFactor, float radiusFactor,
     }
 
     vec2 perp = vec2(-dir.y, dir.x);
-    float trailPx = lengthFactor * vInstanceSize * 0.65;
-    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.65;
+    float trailPx = lengthFactor * vInstanceSize * 0.45;
+    float sampleRadiusPx = max(1.0, radiusFactor * vInstanceSize * 0.35);
     vec2 fragUv = gl_FragCoord.xy * texelSize;
     vec2 trailUv = trailPx * texelSize;
     vec2 radiusUv = sampleRadiusPx * texelSize;
 
-    vec4 sum = sampleCanvasPremulLinear(fragUv) * 1.5;
-    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.25);
-    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.50);
-    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.85);
-    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.45 + perp * radiusUv);
-    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.45 - perp * radiusUv);
-    sum += sampleCanvasPremulLinear(fragUv + perp * radiusUv * 0.5);
-    sum += sampleCanvasPremulLinear(fragUv - perp * radiusUv * 0.5);
+    vec4 sum = sampleCanvasPremulLinear(fragUv) * 4.0;
+    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.35) * 2.0;
+    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.70);
+    sum += sampleCanvasPremulLinear(fragUv + dir * radiusUv * 0.35);
+    sum += sampleCanvasPremulLinear(fragUv + perp * radiusUv) * 1.5;
+    sum += sampleCanvasPremulLinear(fragUv - perp * radiusUv) * 1.5;
+    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.45 + perp * radiusUv * 0.75);
+    sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.45 - perp * radiusUv * 0.75);
 
-    return sum / 8.5;
+    return sum / 13.0;
 }
 
 vec4 sampleKritaDullPremul(vec2 texelSize, float radiusFactor) {
-    float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
-    vec2 centerUv = canvasUvFromPoint(vInstanceCenter);
-    vec2 radiusUv = sampleRadiusPx * texelSize;
+    float sampleRadiusPx = max(1.0, mix(1.0, vInstanceSize * 0.5, radiusFactor));
+    vec2 center = vInstanceCenter;
+    vec2 axis = vec2(sampleRadiusPx, 0.0);
+    vec2 diag = vec2(sampleRadiusPx * 0.7071);
 
-    vec4 sum = sampleCanvasPremulLinear(centerUv) * 2.0;
-    sum += sampleCanvasPremulLinear(centerUv + vec2(radiusUv.x, 0.0));
-    sum += sampleCanvasPremulLinear(centerUv - vec2(radiusUv.x, 0.0));
-    sum += sampleCanvasPremulLinear(centerUv + vec2(0.0, radiusUv.y));
-    sum += sampleCanvasPremulLinear(centerUv - vec2(0.0, radiusUv.y));
-    sum += sampleCanvasPremulLinear(centerUv + radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(centerUv - radiusUv * 0.7071);
-    sum += sampleCanvasPremulLinear(centerUv + vec2(radiusUv.x, -radiusUv.y) * 0.7071);
-    sum += sampleCanvasPremulLinear(centerUv + vec2(-radiusUv.x, radiusUv.y) * 0.7071);
-    return sum / 10.0;
+    vec4 sum = sampleCanvasAtLayerPointPremul(center) * 6.0;
+    sum += sampleCanvasAtLayerPointPremul(center + axis) * 2.0;
+    sum += sampleCanvasAtLayerPointPremul(center - axis) * 2.0;
+    sum += sampleCanvasAtLayerPointPremul(center + axis.yx) * 2.0;
+    sum += sampleCanvasAtLayerPointPremul(center - axis.yx) * 2.0;
+    sum += sampleCanvasAtLayerPointPremul(center + diag);
+    sum += sampleCanvasAtLayerPointPremul(center - diag);
+    sum += sampleCanvasAtLayerPointPremul(center + vec2(diag.x, -diag.y));
+    sum += sampleCanvasAtLayerPointPremul(center + vec2(-diag.x, diag.y));
+    return sum / 18.0;
 }
 
 vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage, out bool hasResult) {

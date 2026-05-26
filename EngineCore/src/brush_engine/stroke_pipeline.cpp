@@ -695,6 +695,9 @@ float emit_brush_stamp(const BrushSettings& settings,
 
     const std::uint16_t dabSeed = static_cast<std::uint16_t>(rand() & 0x3FFF);
     const float effectiveSmudgePickup = firstSmudgeStamp ? 0.0f : smudgePickup;
+    if (firstSmudgeStamp && !state.needsFadeOut) {
+        return finalSize;
+    }
 
     if (state.needsFadeOut) {
         state.strokeStamps.push_back({
