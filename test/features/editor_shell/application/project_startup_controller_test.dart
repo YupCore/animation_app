@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
@@ -307,6 +308,40 @@ void main() {
     expect((await store.loadSession()).lastProjectPath, isNull);
   });
 
+  test(
+    'in-flight restore candidate does not overwrite explicitly recorded path',
+    () async {
+      final store = _ControlledSessionStore();
+      final engine = _FakeEngineService(initialized: true);
+      final container = ProviderContainer.test(
+        overrides: [
+          engineServiceProvider.overrideWith(() => engine),
+          projectSessionStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        projectStartupControllerProvider.notifier,
+      );
+      final pendingCandidate = controller.loadRestoreCandidate();
+      await Future<void>.delayed(Duration.zero);
+
+      await controller.recordProjectPath('D:/projects/new.animproj');
+      store.completeLoad(
+        const ProjectSessionState(lastProjectPath: 'D:/projects/old.animproj'),
+      );
+      await pendingCandidate;
+
+      final state = container.read(projectStartupControllerProvider);
+      expect(state.restoreCandidateLoading, isFalse);
+      expect(state.lastProjectPath, 'D:/projects/new.animproj');
+      expect(store.savedSessions.map((session) => session.lastProjectPath), [
+        'D:/projects/new.animproj',
+      ]);
+    },
+  );
+
   test('restoreLastProject loads saved path and applies project', () async {
     final dir = await Directory.systemTemp.createTemp('animation_app_session_');
     addTearDown(() => dir.delete(recursive: true));
@@ -482,6 +517,24 @@ void main() {
       );
     },
   );
+}
+
+class _ControlledSessionStore extends ProjectSessionStore {
+  final Completer<ProjectSessionState> _loadCompleter =
+      Completer<ProjectSessionState>();
+  final List<ProjectSessionState> savedSessions = <ProjectSessionState>[];
+
+  @override
+  Future<ProjectSessionState> loadSession() => _loadCompleter.future;
+
+  @override
+  Future<void> saveSession(ProjectSessionState session) async {
+    savedSessions.add(session);
+  }
+
+  void completeLoad(ProjectSessionState session) {
+    _loadCompleter.complete(session);
+  }
 }
 
 class _FakeProjectFileDialogClient implements ProjectFileDialogClient {

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/project_session_store.dart';
+import 'package:animation_app/features/editor_shell/domain/project_session_state.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -98,6 +100,36 @@ void main() {
     );
     expect(find.text('Restore Last Project'), findsOneWidget);
     expect(find.text('last_scene.animproj'), findsOneWidget);
+  });
+
+  testWidgets('viewport requests restore candidate only with no open project', (
+    WidgetTester tester,
+  ) async {
+    final readyStore = _CountingSessionStore();
+    final readyContainer = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(initialized: true),
+        projectSessionStoreProvider.overrideWithValue(readyStore),
+      ],
+    );
+    addTearDown(readyContainer.dispose);
+
+    await pumpAnimationApp(tester, container: readyContainer);
+
+    expect(readyStore.loadCount, 0);
+
+    final emptyStore = _CountingSessionStore();
+    final emptyContainer = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(projectReady: false, initialized: true),
+        projectSessionStoreProvider.overrideWithValue(emptyStore),
+      ],
+    );
+    addTearDown(emptyContainer.dispose);
+
+    await pumpAnimationApp(tester, container: emptyContainer);
+
+    expect(emptyStore.loadCount, 1);
   });
 
   testWidgets('new project viewport action opens floating project window', (
@@ -474,6 +506,16 @@ void main() {
       EnginePointerEventType.down,
     ]);
   });
+}
+
+class _CountingSessionStore extends ProjectSessionStore {
+  int loadCount = 0;
+
+  @override
+  Future<ProjectSessionState> loadSession() async {
+    loadCount += 1;
+    return const ProjectSessionState();
+  }
 }
 
 Future<void> _pumpMediaAndViewport(

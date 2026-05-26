@@ -25,6 +25,10 @@ class ProjectStartupController extends _$ProjectStartupController {
       errorMessage: () => null,
     );
     final session = await ref.read(projectSessionStoreProvider).loadSession();
+    if (state.lastProjectPath != null) {
+      state = state.copyWith(restoreCandidateLoading: false);
+      return;
+    }
     final path = session.lastProjectPath?.trim();
     if (path == null || path.isEmpty || !await _fileExists(path)) {
       state = state.copyWith(

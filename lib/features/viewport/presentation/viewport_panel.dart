@@ -271,7 +271,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
     _activeCompositionId = viewportState.activeCompositionId;
-    if (engineInitialized && !_restoreCandidateRequested) {
+    if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
       _restoreCandidateRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
