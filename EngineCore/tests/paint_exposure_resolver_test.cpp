@@ -6,7 +6,6 @@ namespace {
 
 AnimationAPP::RasterLayer MakeRasterWithSpans() {
     AnimationAPP::RasterLayer raster;
-    raster.layer_id = 1u;
     raster.width = 16u;
     raster.height = 16u;
     raster.exposures.push_back({2, 3, 10u});
@@ -111,11 +110,11 @@ TEST(PaintExposureResolverTest, InvalidOverlappingSpansRejected) {
         AnimationAPP::ExposureCreationMode::HoldUntilNext);
     ASSERT_NE(layer, nullptr);
 
-    AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->raster_layer_index];
-    raster.exposures.clear();
-    raster.exposures.push_back({0, 4, 1u});
-    raster.exposures.push_back({3, 2, 2u});
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 4, 1u});
+    raster->exposures.push_back({3, 2, 2u});
 
     EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(document));
 }

@@ -76,7 +76,6 @@ struct Composition {
   std::uint64_t render_revision = 0u;
   std::uint64_t structure_revision = 0u;
   std::vector<Layer> layers;
-  std::vector<RasterLayer> raster_layers;
 
   bool set_active_frame(FrameTime frame) {
     if (duration_frames == 0u) {
@@ -106,8 +105,7 @@ struct Composition {
         self.onion_skin,
         self.render_revision,
         self.structure_revision,
-        self.layers,
-        self.raster_layers);
+        self.layers);
   }
 };
 

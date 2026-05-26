@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 10u;
+constexpr std::uint32_t kProjectFileVersion = 11u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -146,7 +146,7 @@ bool find_raster_dimensions(
             if (!raster) {
                 return false;
             }
-            if (raster->layer_id != layer.id || raster->width == 0u || raster->height == 0u) {
+            if (raster->width == 0u || raster->height == 0u) {
                 return false;
             }
             bool payload_found = false;
@@ -212,23 +212,20 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
                 layer.frame_range.end_frame_exclusive > static_cast<std::int64_t>(composition.duration_frames)) {
                 return false;
             }
-            if (layer.kind == LayerKind::Composition) {
-                if (!find_composition_by_id(document, layer.source_composition_id)) {
+            if (const CompositionLayerContent* content = composition_content(layer)) {
+                if (!find_composition_by_id(document, content->source_composition_id)) {
                     return false;
                 }
                 continue;
             }
-            if (layer.kind != LayerKind::Raster) {
+            const RasterLayer* canonical = raster_content(layer);
+            if (!canonical) {
                 continue;
             }
-            if (layer.raster_layer_index >= composition.raster_layers.size()) {
+            if (canonical->width == 0u || canonical->height == 0u) {
                 return false;
             }
-            const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-            if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
-                return false;
-            }
-            for (const ExposureSpan& exposure : canonical.exposures) {
+            for (const ExposureSpan& exposure : canonical->exposures) {
                 if (exposure.start < 0 ||
                     exposure.length <= 0 ||
                     exposure.start + exposure.length > static_cast<std::int64_t>(composition.duration_frames)) {
@@ -239,14 +236,14 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
     }
     for (const Composition& composition : document.compositions) {
         for (const Layer& layer : composition.layers) {
-            if (layer.kind != LayerKind::Composition ||
-                layer.source_composition_id == 0u) {
+            const CompositionLayerContent* content = composition_content(layer);
+            if (!content || content->source_composition_id == 0u) {
                 continue;
             }
             if (composition_reference_would_cycle(
                     document,
                     composition.id,
-                    layer.source_composition_id)) {
+                    content->source_composition_id)) {
                 return false;
             }
         }
@@ -280,26 +277,20 @@ bool collect_raster_payload_refs(
     std::vector<DrawingId> seen_drawing_ids;
     for (const Composition& composition : document.compositions) {
         for (const Layer& layer : composition.layers) {
-            if (layer.kind != LayerKind::Raster) {
+            const RasterLayer* canonical = raster_content(layer);
+            if (!canonical) {
                 continue;
             }
-            if (layer.raster_layer_index >= composition.raster_layers.size()) {
-                return false;
-            }
-            const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-            if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
+            if (canonical->width == 0u || canonical->height == 0u) {
                 return false;
             }
 
             std::vector<DrawingId> drawing_ids;
-            if (!collect_raster_drawing_ids(canonical, &drawing_ids)) {
+            if (!collect_raster_drawing_ids(*canonical, &drawing_ids)) {
                 return false;
             }
 
             for (const DrawingId drawing_id : drawing_ids) {
-                if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
-                    return false;
-                }
                 auto seen_it = std::find(
                     seen_drawing_ids.begin(),
                     seen_drawing_ids.end(),
@@ -312,15 +303,15 @@ bool collect_raster_payload_refs(
                             return payload.drawing_id == drawing_id;
                         });
                     if (payload_it == out_payloads->end() ||
-                        payload_it->width != canonical.width ||
-                        payload_it->height != canonical.height) {
+                        payload_it->width != canonical->width ||
+                        payload_it->height != canonical->height) {
                         return false;
                     }
                     continue;
                 }
                 seen_drawing_ids.push_back(drawing_id);
                 out_payloads->push_back(
-                    {composition.id, layer.id, drawing_id, canonical.width, canonical.height});
+                    {composition.id, layer.id, drawing_id, canonical->width, canonical->height});
             }
         }
     }

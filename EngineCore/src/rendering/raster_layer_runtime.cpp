@@ -11,17 +11,9 @@ namespace AnimationAPP {
 namespace {
 
 bool raster_layer_entry_is_valid(const Composition& composition, const Layer& layer) {
-    if (layer.kind != LayerKind::Raster) {
-        return false;
-    }
-    if (layer.raster_layer_index >= composition.raster_layers.size()) {
-        return false;
-    }
-    const RasterLayer& raster = composition.raster_layers[layer.raster_layer_index];
-    if (raster.layer_id != layer.id) {
-        return false;
-    }
-    return raster.width > 0u && raster.height > 0u;
+    (void)composition;
+    const RasterLayer* raster = raster_content(layer);
+    return raster && raster->width > 0u && raster->height > 0u;
 }
 
 bool ensure_runtime_dimensions(
@@ -85,24 +77,19 @@ bool resolve_active_raster_drawing_id(
         return false;
     }
     const Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
-    if (!layer || layer->kind != LayerKind::Raster || !layer->visible) {
+    const RasterLayer* canonical = layer ? raster_content(*layer) : nullptr;
+    if (!layer || !canonical || !layer->visible || layer->locked) {
         return false;
     }
     if (!layer->frame_range.contains(composition->active_frame)) {
         return false;
     }
-    if (layer->raster_layer_index >= composition->raster_layers.size()) {
-        return false;
-    }
-    const RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
-    if (canonical.layer_id != layer->id ||
-        canonical.width == 0u ||
-        canonical.height == 0u) {
+    if (canonical->width == 0u || canonical->height == 0u) {
         return false;
     }
     DrawingId drawing_id = kInvalidDrawingId;
     if (!resolve_raster_drawing_for_frame(
-            canonical,
+            *canonical,
             composition->active_frame,
             &drawing_id)) {
         return false;
@@ -344,16 +331,9 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
     for (Composition& composition : document.compositions) {
         for (Layer& layer : composition.layers) {
             if (!raster_layer_entry_is_valid(composition, layer)) {
-                if (layer.kind == LayerKind::Raster) {
+                if (raster_content(layer)) {
                     ENGINE_LOG_ERROR(
                         "RasterLayerRuntimeTable::rebuild - invalid raster layer entry (composition=%u layer=%u)",
-                        composition.id,
-                        layer.id);
-                    return false;
-                }
-                if (layer.raster_layer_index != kInvalidRasterLayerIndex) {
-                    ENGINE_LOG_ERROR(
-                        "RasterLayerRuntimeTable::rebuild - non-raster layer has raster layer index (composition=%u layer=%u)",
                         composition.id,
                         layer.id);
                     return false;
@@ -361,16 +341,14 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
                 continue;
             }
 
-            const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
+            const RasterLayer& canonical = layer.content.raster;
             std::vector<DrawingId> drawing_ids;
             if (!collect_raster_drawing_ids(canonical, &drawing_ids)) {
                 return false;
             }
 
             for (const DrawingId drawing_id : drawing_ids) {
-                if (canonical.layer_id != layer.id ||
-                    canonical.width == 0u ||
-                    canonical.height == 0u) {
+                if (canonical.width == 0u || canonical.height == 0u) {
                     ENGINE_LOG_ERROR(
                         "RasterLayerRuntimeTable::rebuild - invalid raster drawing binding (composition=%u layer=%u drawing=%llu)",
                         composition.id,
@@ -456,19 +434,14 @@ bool RasterLayerRuntimeTable::ensureActive(
     if (!active_layer) {
         return false;
     }
-    if (active_layer->kind != LayerKind::Raster ||
+    RasterLayer* active_raster = raster_content(*active_layer);
+    if (!active_raster ||
         !active_layer->visible ||
+        active_layer->locked ||
         !active_layer->frame_range.contains(active_composition->active_frame)) {
         return true;
     }
-    if (active_layer->raster_layer_index >= active_composition->raster_layers.size()) {
-        return false;
-    }
-    RasterLayer& active_raster =
-        active_composition->raster_layers[active_layer->raster_layer_index];
-    if (active_raster.layer_id != active_layer->id ||
-        active_raster.width == 0u ||
-        active_raster.height == 0u) {
+    if (active_raster->width == 0u || active_raster->height == 0u) {
         return false;
     }
 
@@ -494,8 +467,8 @@ bool RasterLayerRuntimeTable::ensureActive(
 
     return ensureDrawingRuntime(
         key,
-        active_raster.width,
-        active_raster.height,
+        active_raster->width,
+        active_raster->height,
         brush_tool_state);
 }
 

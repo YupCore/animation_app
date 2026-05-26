@@ -22,23 +22,22 @@ TEST(OnionSkinTest, FindRasterExposureReturnsContainingSpan) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
-    AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->raster_layer_index];
-    raster.exposures.clear();
-    raster.exposures.push_back({0, 2, 0u});
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 2, 0u});
 
     const AnimationAPP::ExposureSpan* frame0 =
-        AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{0});
+        AnimationAPP::find_raster_exposure(*raster, AnimationAPP::FrameTime{0});
     ASSERT_NE(frame0, nullptr);
     EXPECT_EQ(frame0->start, 0);
 
     EXPECT_NE(
-        AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{1}),
+        AnimationAPP::find_raster_exposure(*raster, AnimationAPP::FrameTime{1}),
         nullptr);
     EXPECT_EQ(
-        AnimationAPP::find_raster_exposure(raster, AnimationAPP::FrameTime{2}),
+        AnimationAPP::find_raster_exposure(*raster, AnimationAPP::FrameTime{2}),
         nullptr);
 }
 
@@ -57,12 +56,11 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
 
-    AnimationAPP::RasterLayer& canonical =
-        composition->raster_layers[layer->raster_layer_index];
-    canonical.exposures.clear();
-    canonical.exposures.push_back({2, 1, 1u});
+    AnimationAPP::RasterLayer* canonical = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(canonical, nullptr);
+    canonical->exposures.clear();
+    canonical->exposures.push_back({2, 1, 1u});
 
     ASSERT_TRUE(composition->set_active_frame(AnimationAPP::FrameTime{2}));
     AnimationAPP::RasterLayer* resolved =
@@ -71,7 +69,7 @@ TEST(OnionSkinTest, EditableRasterLayerFollowsActiveFrameExposure) {
             document.active_composition_id,
             composition->active_layer_id);
     ASSERT_NE(resolved, nullptr);
-    EXPECT_EQ(resolved->layer_id, layer->id);
+    EXPECT_EQ(resolved, canonical);
 
     ASSERT_TRUE(composition->set_active_frame(AnimationAPP::FrameTime{1}));
     EXPECT_EQ(
@@ -98,21 +96,21 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
-    AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->raster_layer_index];
-    raster.exposures.clear();
-    raster.exposures.push_back({0, 3, 7u});
-    raster.exposures.push_back({3, 2, 9u});
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 3, 7u});
+    raster->exposures.push_back({3, 2, 9u});
 
     AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
     ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
-        raster,
+        *raster,
         AnimationAPP::FrameTime{2},
         &payload_id));
     EXPECT_EQ(payload_id, 7u);
 
     ASSERT_TRUE(AnimationAPP::resolve_raster_drawing_for_frame(
-        raster,
+        *raster,
         AnimationAPP::FrameTime{3},
         &payload_id));
     EXPECT_EQ(payload_id, 9u);
@@ -120,7 +118,6 @@ TEST(OnionSkinTest, HoldUntilNextExposureUsesPreviousPayload) {
 
 TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldCurrentDrawing) {
     AnimationAPP::RasterLayer raster;
-    raster.layer_id = 1u;
     raster.width = 8u;
     raster.height = 8u;
     raster.exposures = {
@@ -153,7 +150,6 @@ TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldCurrentDrawing) {
 
 TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldRunsInPlanExample) {
     AnimationAPP::RasterLayer raster;
-    raster.layer_id = 1u;
     raster.width = 8u;
     raster.height = 8u;
     raster.exposures = {
@@ -186,7 +182,6 @@ TEST(OnionSkinTest, DistinctDrawingSamplingSkipsHeldRunsInPlanExample) {
 
 TEST(OnionSkinTest, DistinctDrawingSamplingDoesNotReturnSameDrawingOnBothSides) {
     AnimationAPP::RasterLayer raster;
-    raster.layer_id = 1u;
     raster.width = 8u;
     raster.height = 8u;
     raster.exposures = {
@@ -220,7 +215,6 @@ TEST(OnionSkinTest, DistinctDrawingSamplingDoesNotReturnSameDrawingOnBothSides) 
 
 TEST(OnionSkinTest, TimelineFrameSamplingSkipsDuplicateAndCurrentDrawingIds) {
     AnimationAPP::RasterLayer raster;
-    raster.layer_id = 1u;
     raster.width = 8u;
     raster.height = 8u;
     raster.exposures = {
@@ -253,7 +247,6 @@ TEST(OnionSkinTest, TimelineFrameSamplingSkipsDuplicateAndCurrentDrawingIds) {
 
 TEST(OnionSkinTest, DisabledSamplingReturnsNoPayloads) {
     AnimationAPP::RasterLayer raster;
-    raster.layer_id = 1u;
     raster.width = 8u;
     raster.height = 8u;
     raster.exposures = {

@@ -7,9 +7,10 @@
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <cmath>
 #include <limits>
 #include <vector>
 
@@ -80,6 +81,15 @@ std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
     return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
 }
 
+std::size_t count_raster_layers(const Composition& composition) {
+    return static_cast<std::size_t>(std::count_if(
+        composition.layers.begin(),
+        composition.layers.end(),
+        [](const Layer& layer) {
+            return raster_content(layer) != nullptr;
+        }));
+}
+
 std::uint64_t build_layer_stack_revision(
     const ProjectDocument& document,
     const Composition& composition,
@@ -110,19 +120,32 @@ std::uint64_t build_layer_stack_revision(
         hash = hash_combine(hash, float_bits(layer.transform.anchor[1]));
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.start_frame));
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.frame_range.end_frame_exclusive));
-        hash = hash_combine(hash, layer.raster_layer_index);
-        hash = hash_combine(hash, layer.source_composition_id);
         hash = hash_combine(hash, layer.render_revision);
         hash = hash_combine(hash, layer.transform_revision);
         hash = hash_combine(hash, layer.content_revision);
         hash = hash_combine(hash, layer.mask_stack_revision);
         hash = hash_combine(hash, layer.effect_stack.revision);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.effect_stack.effects.size()));
-        if (layer.kind == LayerKind::Composition) {
-            hash = hash_combine(hash, layer.source_composition_id);
+        if (const RasterLayer* raster = raster_content(layer)) {
+            hash = hash_combine(hash, raster->width);
+            hash = hash_combine(hash, raster->height);
+            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->creation_mode));
+            hash = hash_combine(hash, raster->fixed_exposure_length);
+            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->pre_behavior));
+            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->post_behavior));
+            hash = hash_combine(hash, raster->drawing_token);
+            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->exposures.size()));
+            for (const ExposureSpan& exposure : raster->exposures) {
+                hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.start));
+                hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.length));
+                hash = hash_combine(hash, exposure.drawing_id);
+            }
+        }
+        if (const CompositionLayerContent* content = composition_content(layer)) {
+            hash = hash_combine(hash, content->source_composition_id);
             hash = hash_combine(hash, static_cast<std::uint64_t>(frame.frame_index));
             const Composition* source =
-                find_composition_by_id(document, layer.source_composition_id);
+                find_composition_by_id(document, content->source_composition_id);
             if (source) {
                 hash = hash_combine(hash, source->render_revision);
                 hash = hash_combine(
@@ -141,23 +164,6 @@ std::uint64_t build_layer_stack_revision(
             hash = hash_combine(hash, float_bits(effect.param1));
             hash = hash_combine(hash, float_bits(effect.param2));
             hash = hash_combine(hash, float_bits(effect.param3));
-        }
-    }
-    hash = hash_combine(hash, static_cast<std::uint64_t>(composition.raster_layers.size()));
-    for (const RasterLayer& raster : composition.raster_layers) {
-        hash = hash_combine(hash, raster.layer_id);
-        hash = hash_combine(hash, raster.width);
-        hash = hash_combine(hash, raster.height);
-        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.creation_mode));
-        hash = hash_combine(hash, raster.fixed_exposure_length);
-        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.pre_behavior));
-        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.post_behavior));
-        hash = hash_combine(hash, raster.drawing_token);
-        hash = hash_combine(hash, static_cast<std::uint64_t>(raster.exposures.size()));
-        for (const ExposureSpan& exposure : raster.exposures) {
-            hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.start));
-            hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.length));
-            hash = hash_combine(hash, exposure.drawing_id);
         }
     }
     recursion_stack.pop_back();
@@ -239,18 +245,12 @@ void collect_onion_drawings(
     if (layer.id != composition.active_layer_id) {
         return;
     }
-    if (layer.kind != LayerKind::Raster) {
-        return;
-    }
-    if (layer.raster_layer_index >= composition.raster_layers.size()) {
-        return;
-    }
-    const RasterLayer& raster = composition.raster_layers[layer.raster_layer_index];
-    if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
         return;
     }
     collect_raster_drawings_for_onion_skin(
-        raster,
+        *raster,
         frame,
         static_cast<std::int64_t>(composition.duration_frames),
         settings,
@@ -268,18 +268,15 @@ bool resolve_layer_render_source(
         return false;
     }
 
-    if (layer.kind != LayerKind::Raster) {
+    const RasterLayer* canonical = raster_content(layer);
+    if (!canonical) {
         return false;
     }
     if (!layer.frame_range.contains(frame)) {
         *out_source = LayerRenderSourceResult{};
         return true;
     }
-    if (layer.raster_layer_index >= composition.raster_layers.size()) {
-        return false;
-    }
-    const RasterLayer& canonical = composition.raster_layers[layer.raster_layer_index];
-    if (canonical.layer_id != layer.id || canonical.width == 0u || canonical.height == 0u) {
+    if (canonical->width == 0u || canonical->height == 0u) {
         return false;
     }
 
@@ -287,7 +284,6 @@ bool resolve_layer_render_source(
     if (!buildLayerCompositeStateForPayload(
             layer,
             composition,
-            layer.raster_layer_index,
             &state)) {
         return false;
     }
@@ -309,7 +305,7 @@ bool resolve_layer_render_source(
 
     DrawingId current_drawing_id = kInvalidDrawingId;
     if (!resolve_raster_drawing_for_frame(
-            canonical,
+            *canonical,
             frame,
             &current_drawing_id) ||
         current_drawing_id == kInvalidDrawingId) {
@@ -787,7 +783,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             composition.width,
             composition.height,
             std::min(layer_end_exclusive, composition.layers.size()),
-            composition.raster_layers.size(),
+            count_raster_layers(composition),
             output_target.getID(),
             output_target.getWidth(),
             output_target.getHeight(),
@@ -831,12 +827,16 @@ bool CompositionRenderer::renderCompositionToTarget(
         }
 
         if (layer.kind == LayerKind::Composition) {
+            const CompositionLayerContent* content = composition_content(layer);
+            if (!content) {
+                return false;
+            }
             const Composition* source_composition =
-                find_composition_by_id(document, layer.source_composition_id);
+                find_composition_by_id(document, content->source_composition_id);
             if (!source_composition) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - source composition %u not found for layer %u",
-                    layer.source_composition_id,
+                    content->source_composition_id,
                     layer.id);
                 return false;
             }

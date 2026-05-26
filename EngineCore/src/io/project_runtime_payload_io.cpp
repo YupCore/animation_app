@@ -85,14 +85,11 @@ bool find_raster_payload(
         return false;
     }
     Layer* layer = find_layer_by_id(*composition, layer_id);
-    if (!layer || layer->kind != LayerKind::Raster) {
+    RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
+    if (!layer || !raster) {
         return false;
     }
-    if (layer->raster_layer_index >= composition->raster_layers.size()) {
-        return false;
-    }
-    RasterLayer* raster = &composition->raster_layers[layer->raster_layer_index];
-    if (raster->layer_id != layer->id || raster->width == 0u || raster->height == 0u) {
+    if (raster->width == 0u || raster->height == 0u) {
         return false;
     }
     bool payload_found = false;
@@ -371,8 +368,8 @@ bool import_png_to_active_paint_payload(
         return false;
     }
 
-    if (layer->raster_layer_index < composition->raster_layers.size()) {
-        ++composition->raster_layers[layer->raster_layer_index].drawing_token;
+    if (RasterLayer* raster = raster_content(*layer)) {
+        ++raster->drawing_token;
     }
     ++layer->render_revision;
     ++layer->content_revision;

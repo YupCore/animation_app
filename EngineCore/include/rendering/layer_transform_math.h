@@ -21,20 +21,12 @@ struct LayerRect {
 inline bool build_layer_to_composition_matrix(
     const Layer& layer,
     const Composition& composition,
-    std::uint32_t raster_layer_index,
     glm::mat3* out_matrix) {
   if (!out_matrix) {
     return false;
   }
-  if (layer.kind != LayerKind::Raster) {
-    return false;
-  }
-  if (raster_layer_index >= composition.raster_layers.size()) {
-    return false;
-  }
-
-  const RasterLayer& raster = composition.raster_layers[raster_layer_index];
-  if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+  const RasterLayer* raster = raster_content(layer);
+  if (!raster || raster->width == 0u || raster->height == 0u) {
     return false;
   }
 
@@ -44,9 +36,9 @@ inline bool build_layer_to_composition_matrix(
 
   glm::mat3 translation_to_center(1.0f);
   translation_to_center[2][0] =
-      (static_cast<float>(composition.width) - static_cast<float>(raster.width)) * 0.5f;
+      (static_cast<float>(composition.width) - static_cast<float>(raster->width)) * 0.5f;
   translation_to_center[2][1] =
-      (static_cast<float>(composition.height) - static_cast<float>(raster.height)) * 0.5f;
+      (static_cast<float>(composition.height) - static_cast<float>(raster->height)) * 0.5f;
 
   glm::mat3 translation_to_anchor(1.0f);
   translation_to_anchor[2][0] = layer.transform.anchor[0];
@@ -88,12 +80,12 @@ inline bool build_layer_to_composition_matrix(
 inline bool build_layer_rect(
     const Layer& layer,
     const Composition& composition,
-    std::uint32_t raster_layer_index,
     LayerRect* out_rect) {
   if (!out_rect) {
     return false;
   }
-  if (raster_layer_index >= composition.raster_layers.size()) {
+  const RasterLayer* raster = raster_content(layer);
+  if (!raster) {
     return false;
   }
 
@@ -101,14 +93,12 @@ inline bool build_layer_rect(
   if (!build_layer_to_composition_matrix(
           layer,
           composition,
-          raster_layer_index,
           &layer_to_composition)) {
     return false;
   }
 
-  const RasterLayer& raster = composition.raster_layers[raster_layer_index];
-  const float width = static_cast<float>(raster.width);
-  const float height = static_cast<float>(raster.height);
+  const float width = static_cast<float>(raster->width);
+  const float height = static_cast<float>(raster->height);
 
   const glm::vec3 top_left = layer_to_composition * glm::vec3(0.0f, 0.0f, 1.0f);
   const glm::vec3 top_right = layer_to_composition * glm::vec3(width, 0.0f, 1.0f);

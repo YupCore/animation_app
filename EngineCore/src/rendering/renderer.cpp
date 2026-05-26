@@ -601,8 +601,9 @@ namespace AnimationAPP
                 }
                 bool references_child = false;
                 for (const Layer& layer : composition.layers) {
-                    if (layer.kind == LayerKind::Composition &&
-                        layer.source_composition_id == child_id) {
+                    const CompositionLayerContent* content =
+                        composition_content(layer);
+                    if (content && content->source_composition_id == child_id) {
                         references_child = true;
                         break;
                     }
@@ -752,7 +753,6 @@ namespace AnimationAPP
         if (!build_layer_to_composition_matrix(
                 *layer,
                 *composition,
-                layer->raster_layer_index,
                 &layer_to_composition)) {
             return false;
         }
@@ -830,14 +830,11 @@ namespace AnimationAPP
         Composition& composition = document.compositions[0];
         composition.onion_skin.enabled = false;
         for (Layer& layer : composition.layers) {
-            if (layer.kind != LayerKind::Raster) {
+            const RasterLayer* raster = raster_content(layer);
+            if (!raster) {
                 continue;
             }
-            if (layer.raster_layer_index >= composition.raster_layers.size()) {
-                return false;
-            }
-            RasterLayer& raster = composition.raster_layers[layer.raster_layer_index];
-            if (raster.layer_id != layer.id) {
+            if (raster->width == 0u || raster->height == 0u) {
                 return false;
             }
         }
@@ -962,10 +959,13 @@ namespace AnimationAPP
             summary.order = static_cast<std::uint32_t>(index);
             summary.kind = static_cast<std::uint32_t>(layer.kind);
             summary.visible = layer.visible ? 1u : 0u;
-            summary.locked = 0u;
+            summary.locked = layer.locked ? 1u : 0u;
             summary.fx_count =
                 static_cast<std::uint32_t>(layer.effect_stack.effects.size());
-            summary.source_composition_id = layer.source_composition_id;
+            if (const CompositionLayerContent* content =
+                    composition_content(layer)) {
+                summary.source_composition_id = content->source_composition_id;
+            }
             summary.start_frame = layer.frame_range.start_frame;
             summary.end_frame_exclusive =
                 layer.frame_range.end_frame_exclusive;
@@ -1010,13 +1010,9 @@ namespace AnimationAPP
         std::uint32_t raster_layer_count = 0u;
         std::uint32_t exposure_count = 0u;
         for (const Layer& layer : composition->layers) {
-            if (layer.kind != LayerKind::Raster) {
-                continue;
-            }
-            const RasterLayer* raster =
-                find_raster_layer_by_layer_id(*composition, layer.id);
+            const RasterLayer* raster = raster_content(layer);
             if (!raster) {
-                return false;
+                continue;
             }
             ++raster_layer_count;
             exposure_count += static_cast<std::uint32_t>(
@@ -1066,20 +1062,16 @@ namespace AnimationAPP
         std::uint32_t raster_index = 0u;
         std::uint32_t exposure_index = 0u;
         for (const Layer& layer : composition->layers) {
-            if (layer.kind != LayerKind::Raster) {
-                continue;
-            }
-            const RasterLayer* raster =
-                find_raster_layer_by_layer_id(*composition, layer.id);
+            const RasterLayer* raster = raster_content(layer);
             if (!raster) {
-                return false;
+                continue;
             }
 
             if (out_layers) {
                 EngineRasterLayerTimeline layer_timeline =
                     engine_raster_layer_timeline_defaults_v1();
                 layer_timeline.composition_id = composition->id;
-                layer_timeline.layer_id = raster->layer_id;
+                layer_timeline.layer_id = layer.id;
                 layer_timeline.creation_mode =
                     static_cast<std::uint32_t>(raster->creation_mode);
                 layer_timeline.fixed_exposure_length =
@@ -1099,7 +1091,7 @@ namespace AnimationAPP
                     EngineExposureSpanSummary summary =
                         engine_exposure_span_summary_defaults_v1();
                     summary.composition_id = composition->id;
-                    summary.layer_id = raster->layer_id;
+                    summary.layer_id = layer.id;
                     summary.start = exposure.start;
                     summary.length = exposure.length;
                     summary.drawing_id = exposure.drawing_id;
@@ -1155,7 +1147,11 @@ namespace AnimationAPP
             !fps_changed) {
             return true;
         }
-        if (size_changed && !composition->raster_layers.empty()) {
+        if (size_changed &&
+            std::any_of(
+                composition->layers.begin(),
+                composition->layers.end(),
+                [](const Layer& layer) { return raster_content(layer) != nullptr; })) {
             return false;
         }
 
@@ -1200,17 +1196,15 @@ namespace AnimationAPP
 
         if (duration_changed) {
             for (Layer& layer : composition->layers) {
-                if (layer.kind != LayerKind::Raster ||
-                    layer.raster_layer_index >= composition->raster_layers.size()) {
+                RasterLayer* canonical = raster_content(layer);
+                if (!canonical) {
                     continue;
                 }
-                RasterLayer& canonical =
-                    composition->raster_layers[layer.raster_layer_index];
                 std::size_t write_index = 0u;
                 for (std::size_t read_index = 0u;
-                     read_index < canonical.exposures.size();
+                     read_index < canonical->exposures.size();
                      ++read_index) {
-                    ExposureSpan exposure = canonical.exposures[read_index];
+                    ExposureSpan exposure = canonical->exposures[read_index];
                     if (exposure.start >= 0 && exposure.start < end_frame) {
                         const FrameIndex clamped_end =
                             std::min<FrameIndex>(
@@ -1218,11 +1212,11 @@ namespace AnimationAPP
                                 end_frame);
                         exposure.length = clamped_end - exposure.start;
                         if (exposure.length > 0) {
-                            canonical.exposures[write_index++] = exposure;
+                            canonical->exposures[write_index++] = exposure;
                         }
                     }
                 }
-                canonical.exposures.resize(write_index);
+                canonical->exposures.resize(write_index);
             }
         }
 
@@ -1240,7 +1234,11 @@ namespace AnimationAPP
             m_frameDirty = previous_frame_dirty;
         };
 
-        if (duration_changed && !composition->raster_layers.empty()) {
+        if (duration_changed &&
+            std::any_of(
+                composition->layers.begin(),
+                composition->layers.end(),
+                [](const Layer& layer) { return raster_content(layer) != nullptr; })) {
             if (!updated_runtimes.rebuild(m_projectDocument)) {
                 rollback();
                 return false;
@@ -1254,14 +1252,12 @@ namespace AnimationAPP
                 return false;
             }
             for (const Layer& layer : composition->layers) {
-                if (layer.kind != LayerKind::Raster ||
-                    layer.raster_layer_index >= composition->raster_layers.size()) {
+                const RasterLayer* canonical = raster_content(layer);
+                if (!canonical) {
                     continue;
                 }
-                const RasterLayer& canonical =
-                    composition->raster_layers[layer.raster_layer_index];
                 for (const ExposureSpan& exposure :
-                     canonical.exposures) {
+                     canonical->exposures) {
                     if (exposure.drawing_id == kInvalidDrawingId) {
                         continue;
                     }
@@ -1272,8 +1268,8 @@ namespace AnimationAPP
                     };
                     if (!updated_runtimes.ensureDrawingRuntime(
                             exposure_key,
-                            canonical.width,
-                            canonical.height,
+                            canonical->width,
+                            canonical->height,
                             &m_brushToolState)) {
                         rollback();
                         return false;
@@ -1399,8 +1395,7 @@ namespace AnimationAPP
         Composition* composition = find_composition_by_id(
             m_projectDocument,
             composition_id);
-        if (!composition ||
-            layer->raster_layer_index >= composition->raster_layers.size()) {
+        if (!composition || !raster_content(*layer)) {
             return false;
         }
 
@@ -1549,7 +1544,10 @@ namespace AnimationAPP
         m_projectDocument.active_composition_id = composition_id;
         const std::uint32_t previous_layer_id = composition->active_layer_id;
         composition->active_layer_id = active_layer ? active_layer->id : 0u;
-        if (active_layer && active_layer->visible && !ensureActivePaintLayerRuntime()) {
+        if (active_layer &&
+            active_layer->visible &&
+            !active_layer->locked &&
+            !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;
@@ -1583,7 +1581,10 @@ namespace AnimationAPP
         m_projectDocument.active_composition_id = composition_id;
         composition->active_layer_id = layer_id;
 
-        if (layer && layer->kind == LayerKind::Raster && layer->visible &&
+        if (layer &&
+            raster_content(*layer) &&
+            layer->visible &&
+            !layer->locked &&
             !ensureActivePaintLayerRuntime()) {
             m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
@@ -3051,7 +3052,6 @@ namespace AnimationAPP
             if (!buildLayerCompositeStateForPayload(
                     *layer,
                     *composition,
-                    layer->raster_layer_index,
                     &composite_state)) {
                 return false;
             }
@@ -3337,7 +3337,7 @@ namespace AnimationAPP
             return true;
         }
         Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
-        if (!layer || layer->kind != LayerKind::Raster || !layer->visible) {
+        if (!layer || !raster_content(*layer) || !layer->visible || layer->locked) {
             return true;
         }
 

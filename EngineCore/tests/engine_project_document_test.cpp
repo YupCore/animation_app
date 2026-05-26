@@ -5,11 +5,21 @@
 
 #include <serializer.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace {
+
+std::size_t CountRasterLayers(const AnimationAPP::Composition& composition) {
+  return static_cast<std::size_t>(std::count_if(
+      composition.layers.begin(),
+      composition.layers.end(),
+      [](const AnimationAPP::Layer& layer) {
+        return AnimationAPP::raster_content(layer) != nullptr;
+      }));
+}
 
 template <typename TValue>
 bool Encode(const TValue& value,
@@ -85,7 +95,7 @@ TEST(EngineProjectDocumentTest, DefaultBootstrapSatisfiesInvariants) {
   EXPECT_EQ(composition->active_layer_id, 0u);
 
   EXPECT_TRUE(composition->layers.empty());
-  EXPECT_TRUE(composition->raster_layers.empty());
+  EXPECT_EQ(CountRasterLayers(*composition), 0u);
   EXPECT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
 }
 
@@ -122,7 +132,7 @@ TEST(EngineProjectDocumentTest, EmptyCompositionSerializationRoundTrip) {
   ASSERT_NE(composition, nullptr);
   EXPECT_EQ(composition->active_layer_id, 0u);
   EXPECT_TRUE(composition->layers.empty());
-  EXPECT_TRUE(composition->raster_layers.empty());
+  EXPECT_EQ(CountRasterLayers(*composition), 0u);
   EXPECT_EQ(composition->fps_num, source.compositions[0].fps_num);
   EXPECT_EQ(composition->fps_den, source.compositions[0].fps_den);
   EXPECT_EQ(composition->bg_rgba, source.compositions[0].bg_rgba);
@@ -174,7 +184,7 @@ TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet)
   EXPECT_NE(detached->id, document.default_composition_id);
   EXPECT_EQ(detached->active_layer_id, 0u);
   EXPECT_TRUE(detached->layers.empty());
-  EXPECT_TRUE(detached->raster_layers.empty());
+  EXPECT_EQ(CountRasterLayers(*detached), 0u);
   EXPECT_EQ(detached->fps_num, params.fps_num);
   EXPECT_EQ(detached->fps_den, params.fps_den);
   EXPECT_EQ(AnimationAPP::find_default_composition(document)->id, 1u);
@@ -201,7 +211,10 @@ TEST(EngineProjectDocumentTest, CompositionLayerRejectsCycles) {
       child->id);
   ASSERT_NE(root_layer, nullptr);
   EXPECT_EQ(root_layer->kind, AnimationAPP::LayerKind::Composition);
-  EXPECT_EQ(root_layer->source_composition_id, child->id);
+  const AnimationAPP::CompositionLayerContent* root_layer_content =
+      AnimationAPP::composition_content(*root_layer);
+  ASSERT_NE(root_layer_content, nullptr);
+  EXPECT_EQ(root_layer_content->source_composition_id, child->id);
 
   EXPECT_TRUE(AnimationAPP::composition_reference_would_cycle(
       document,
@@ -276,15 +289,17 @@ TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewCompos
   AnimationAPP::Layer* middle_for_exposure =
       AnimationAPP::find_layer_by_id(*root, middle_id);
   ASSERT_NE(middle_for_exposure, nullptr);
-  ASSERT_LT(middle_for_exposure->raster_layer_index, root->raster_layers.size());
-  root->raster_layers[middle_for_exposure->raster_layer_index].exposures.push_back(
-      {0, 48, 1u});
+  AnimationAPP::RasterLayer* middle_raster =
+      AnimationAPP::raster_content(*middle_for_exposure);
+  ASSERT_NE(middle_raster, nullptr);
+  middle_raster->exposures.push_back({0, 48, 1u});
   AnimationAPP::Layer* top_for_exposure =
       AnimationAPP::find_layer_by_id(*root, top_id);
   ASSERT_NE(top_for_exposure, nullptr);
-  ASSERT_LT(top_for_exposure->raster_layer_index, root->raster_layers.size());
-  root->raster_layers[top_for_exposure->raster_layer_index].exposures.push_back(
-      {0, 48, 2u});
+  AnimationAPP::RasterLayer* top_raster =
+      AnimationAPP::raster_content(*top_for_exposure);
+  ASSERT_NE(top_raster, nullptr);
+  top_raster->exposures.push_back({0, 48, 2u});
 
   EXPECT_NE(bottom_id, middle_id);
   const std::uint32_t selected_layers[] = {middle_id, top_id};
@@ -306,7 +321,10 @@ TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewCompos
   EXPECT_EQ(root->layers[0].name, "Bottom");
   EXPECT_EQ(root->layers[1].kind, AnimationAPP::LayerKind::Composition);
   EXPECT_EQ(root->layers[1].name, "Lineart Pre-comp");
-  EXPECT_EQ(root->layers[1].source_composition_id, result.composition_id);
+  const AnimationAPP::CompositionLayerContent* precomp_layer_content =
+      AnimationAPP::composition_content(root->layers[1]);
+  ASSERT_NE(precomp_layer_content, nullptr);
+  EXPECT_EQ(precomp_layer_content->source_composition_id, result.composition_id);
   EXPECT_EQ(root->active_layer_id, result.layer_id);
 
   AnimationAPP::Composition* precomp =
@@ -367,9 +385,10 @@ TEST(EngineProjectDocumentTest, SingleFrameCreationAllocatesSpanAtEditFrame) {
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
-  AnimationAPP::RasterLayer& raster = composition->raster_layers[0];
-  raster.exposures.clear();
-  raster.creation_mode = AnimationAPP::ExposureCreationMode::SingleFrame;
+  AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+  ASSERT_NE(raster, nullptr);
+  raster->exposures.clear();
+  raster->creation_mode = AnimationAPP::ExposureCreationMode::SingleFrame;
 
   AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
   ASSERT_TRUE(AnimationAPP::ensure_raster_drawing_for_edit(
@@ -379,10 +398,10 @@ TEST(EngineProjectDocumentTest, SingleFrameCreationAllocatesSpanAtEditFrame) {
       AnimationAPP::FrameTime{4},
       &payload_id));
   EXPECT_EQ(payload_id, 1u);
-  ASSERT_EQ(raster.exposures.size(), 1u);
-  EXPECT_EQ(raster.exposures.back().start, 4);
-  EXPECT_EQ(raster.exposures.back().length, 1);
-  EXPECT_EQ(raster.exposures.back().drawing_id, 1u);
+  ASSERT_EQ(raster->exposures.size(), 1u);
+  EXPECT_EQ(raster->exposures.back().start, 4);
+  EXPECT_EQ(raster->exposures.back().length, 1);
+  EXPECT_EQ(raster->exposures.back().drawing_id, 1u);
 }
 
 TEST(EngineProjectDocumentTest, PaintOnBlankSpanUsesCreationModeAndSplitsBlank) {
@@ -396,9 +415,7 @@ TEST(EngineProjectDocumentTest, PaintOnBlankSpanUsesCreationModeAndSplitsBlank) 
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
-  const std::uint32_t raster_index = layer->raster_layer_index;
-  AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[raster_index];
+  AnimationAPP::RasterLayer& raster = layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, AnimationAPP::kInvalidDrawingId});
   raster.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
@@ -437,9 +454,7 @@ TEST(EngineProjectDocumentTest, BlankFrameUsesFixedExposureLength) {
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
-  const std::uint32_t raster_index = layer->raster_layer_index;
-  AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[raster_index];
+  AnimationAPP::RasterLayer& raster = layer->content.raster;
   raster.exposures.clear();
   raster.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
   raster.fixed_exposure_length = 4u;
@@ -470,9 +485,7 @@ TEST(EngineProjectDocumentTest, FixedExposureRejectsExactOneFrameOverwrite) {
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
-  const std::uint32_t raster_index = layer->raster_layer_index;
-  AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[raster_index];
+  AnimationAPP::RasterLayer& raster = layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({2, 1, 7u});
   raster.exposures.push_back({5, 2, 9u});
@@ -510,7 +523,7 @@ TEST(EngineProjectDocumentTest, FixedExposureDoesNotShiftWhenItHitsSingleFrame) 
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 10, 7u});
   raster.exposures.push_back({10, 1, 9u});
@@ -554,7 +567,7 @@ TEST(EngineProjectDocumentTest, FixedExposureTruncatesBeforeDeletingMultiFrameCe
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({4, 3, 7u});
   raster.creation_mode = AnimationAPP::ExposureCreationMode::FixedExposure;
@@ -590,7 +603,7 @@ TEST(EngineProjectDocumentTest, DuplicateDrawingUsesCreationModeLength) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, 7u});
   raster.exposures.push_back({6, 2, 9u});
@@ -636,7 +649,7 @@ TEST(EngineProjectDocumentTest, DuplicateDrawingUsesHoldUntilNext) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, 7u});
   raster.exposures.push_back({8, 2, 9u});
@@ -677,7 +690,7 @@ TEST(EngineProjectDocumentTest, DuplicateDrawingUsesShiftReplace) {
       AnimationAPP::ExposureCreationMode::ShiftReplace);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, 7u});
   raster.exposures.push_back({8, 2, 9u});
@@ -721,7 +734,7 @@ TEST(EngineProjectDocumentTest, HoldAtCelStartKeepsPreviousCelBeforeNextCel) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, 7u});
   raster.exposures.push_back({6, 1, 9u});
@@ -759,7 +772,7 @@ TEST(EngineProjectDocumentTest, HoldAtSingleFrameBeforeNextCelKeepsNextCelFixed)
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 1, 7u});
   raster.exposures.push_back({1, 2, 9u});
@@ -795,17 +808,19 @@ TEST(
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(source_layer, nullptr);
-  const std::uint32_t source_raster_index = source_layer->raster_layer_index;
+  const std::uint32_t source_layer_id = source_layer->id;
   AnimationAPP::Layer* target_layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(target_layer, nullptr);
-  const std::uint32_t target_raster_index = target_layer->raster_layer_index;
-  AnimationAPP::RasterLayer& source =
-      composition->raster_layers[source_raster_index];
-  AnimationAPP::RasterLayer& target =
-      composition->raster_layers[target_raster_index];
+  const std::uint32_t target_layer_id = target_layer->id;
+  source_layer = AnimationAPP::find_layer_by_id(*composition, source_layer_id);
+  target_layer = AnimationAPP::find_layer_by_id(*composition, target_layer_id);
+  ASSERT_NE(source_layer, nullptr);
+  ASSERT_NE(target_layer, nullptr);
+  AnimationAPP::RasterLayer& source = source_layer->content.raster;
+  AnimationAPP::RasterLayer& target = target_layer->content.raster;
   source.exposures.clear();
   target.exposures.clear();
   source.exposures.push_back({0, 12, 0u});
@@ -814,7 +829,7 @@ TEST(
   ASSERT_TRUE(AnimationAPP::create_frame_reference_at_frame(
       document,
       composition->id,
-      target_layer->id,
+      target_layer_id,
       AnimationAPP::FrameTime{0},
       0u));
 
@@ -843,17 +858,19 @@ TEST(EngineProjectDocumentTest, FrameReferenceUsesFixedExposureWithoutShifting) 
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(source_layer, nullptr);
-  const std::uint32_t source_raster_index = source_layer->raster_layer_index;
+  const std::uint32_t source_layer_id = source_layer->id;
   AnimationAPP::Layer* target_layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
       AnimationAPP::ExposureCreationMode::FixedExposure);
   ASSERT_NE(target_layer, nullptr);
-  const std::uint32_t target_raster_index = target_layer->raster_layer_index;
-  AnimationAPP::RasterLayer& source =
-      composition->raster_layers[source_raster_index];
-  AnimationAPP::RasterLayer& target =
-      composition->raster_layers[target_raster_index];
+  const std::uint32_t target_layer_id = target_layer->id;
+  source_layer = AnimationAPP::find_layer_by_id(*composition, source_layer_id);
+  target_layer = AnimationAPP::find_layer_by_id(*composition, target_layer_id);
+  ASSERT_NE(source_layer, nullptr);
+  ASSERT_NE(target_layer, nullptr);
+  AnimationAPP::RasterLayer& source = source_layer->content.raster;
+  AnimationAPP::RasterLayer& target = target_layer->content.raster;
   source.exposures.clear();
   target.exposures.clear();
   source.exposures.push_back({0, 20, 0u});
@@ -864,7 +881,7 @@ TEST(EngineProjectDocumentTest, FrameReferenceUsesFixedExposureWithoutShifting) 
   ASSERT_TRUE(AnimationAPP::create_frame_reference_at_frame(
       document,
       composition->id,
-      target_layer->id,
+      target_layer_id,
       AnimationAPP::FrameTime{5},
       0u));
 
@@ -893,7 +910,7 @@ TEST(EngineProjectDocumentTest, ShiftReplaceCutsCurrentCelAndShiftsLaterCels) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 6, 7u});
   raster.exposures.push_back({6, 2, 9u});
@@ -935,7 +952,7 @@ TEST(EngineProjectDocumentTest, ShiftReplaceRejectsWhenCutTailWouldLeaveLayer) {
       AnimationAPP::ExposureCreationMode::ShiftReplace);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 10, 7u});
 
@@ -967,18 +984,18 @@ TEST(EngineProjectDocumentTest, BatchMoveCelsAcrossRasterLayersPreservesPayload)
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(source_layer, nullptr);
   const std::uint32_t source_layer_id = source_layer->id;
-  const std::uint32_t source_raster_index = source_layer->raster_layer_index;
   AnimationAPP::Layer* target_layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(target_layer, nullptr);
   const std::uint32_t target_layer_id = target_layer->id;
-  const std::uint32_t target_raster_index = target_layer->raster_layer_index;
-  AnimationAPP::RasterLayer& source =
-      composition->raster_layers[source_raster_index];
-  AnimationAPP::RasterLayer& target =
-      composition->raster_layers[target_raster_index];
+  source_layer = AnimationAPP::find_layer_by_id(*composition, source_layer_id);
+  target_layer = AnimationAPP::find_layer_by_id(*composition, target_layer_id);
+  ASSERT_NE(source_layer, nullptr);
+  ASSERT_NE(target_layer, nullptr);
+  AnimationAPP::RasterLayer& source = source_layer->content.raster;
+  AnimationAPP::RasterLayer& target = target_layer->content.raster;
   source.exposures.clear();
   target.exposures.clear();
   source.exposures.push_back({2, 3, 7u});
@@ -996,10 +1013,14 @@ TEST(EngineProjectDocumentTest, BatchMoveCelsAcrossRasterLayersPreservesPayload)
 
   composition = AnimationAPP::find_default_composition(document);
   ASSERT_NE(composition, nullptr);
+  source_layer = AnimationAPP::find_layer_by_id(*composition, source_layer_id);
+  target_layer = AnimationAPP::find_layer_by_id(*composition, target_layer_id);
+  ASSERT_NE(source_layer, nullptr);
+  ASSERT_NE(target_layer, nullptr);
   const AnimationAPP::RasterLayer& moved_source =
-      composition->raster_layers[source_raster_index];
+      source_layer->content.raster;
   const AnimationAPP::RasterLayer& moved_target =
-      composition->raster_layers[target_raster_index];
+      target_layer->content.raster;
   EXPECT_TRUE(moved_source.exposures.empty());
   ASSERT_EQ(moved_target.exposures.size(), 2u);
   EXPECT_EQ(moved_target.exposures[0].start, 4);
@@ -1022,7 +1043,7 @@ TEST(EngineProjectDocumentTest, BatchPasteReferencesRejectsOverlapAtomically) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 2, 7u});
   raster.exposures.push_back({4, 2, 9u});
@@ -1056,15 +1077,14 @@ TEST(EngineProjectDocumentTest, BatchDeleteRemovesWholeCel) {
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
-  const std::uint32_t raster_index = layer->raster_layer_index;
-  AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[raster_index];
+  const std::uint32_t layer_id = layer->id;
+  AnimationAPP::RasterLayer& raster = layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 2, 7u});
   raster.exposures.push_back({4, 2, 9u});
 
   const AnimationAPP::RasterCelEditSpan spans[] = {
-      {layer->id, 0, 2, 7u, 0u, 0, 2},
+      {layer_id, 0, 2, 7u, 0u, 0, 2},
   };
   ASSERT_TRUE(AnimationAPP::batch_edit_raster_exposures(
       document,
@@ -1075,8 +1095,10 @@ TEST(EngineProjectDocumentTest, BatchDeleteRemovesWholeCel) {
 
   composition = AnimationAPP::find_default_composition(document);
   ASSERT_NE(composition, nullptr);
+  layer = AnimationAPP::find_layer_by_id(*composition, layer_id);
+  ASSERT_NE(layer, nullptr);
   const AnimationAPP::RasterLayer& updated_raster =
-      composition->raster_layers[raster_index];
+      layer->content.raster;
   ASSERT_EQ(updated_raster.exposures.size(), 1u);
   EXPECT_EQ(updated_raster.exposures[0].start, 4);
   EXPECT_EQ(updated_raster.exposures[0].drawing_id, 9u);
@@ -1102,18 +1124,20 @@ TEST(EngineProjectDocumentTest, DeleteRasterPayloadReferencesRipplesLayerGaps) {
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(first_layer, nullptr);
-  const std::uint32_t first_raster_index = first_layer->raster_layer_index;
+  const std::uint32_t first_layer_id = first_layer->id;
   AnimationAPP::Layer* second_layer = AnimationAPP::create_raster_layer(
       document,
       composition->id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(second_layer, nullptr);
-  const std::uint32_t second_raster_index = second_layer->raster_layer_index;
+  const std::uint32_t second_layer_id = second_layer->id;
 
-  AnimationAPP::RasterLayer& first_raster =
-      composition->raster_layers[first_raster_index];
-  AnimationAPP::RasterLayer& second_raster =
-      composition->raster_layers[second_raster_index];
+  first_layer = AnimationAPP::find_layer_by_id(*composition, first_layer_id);
+  second_layer = AnimationAPP::find_layer_by_id(*composition, second_layer_id);
+  ASSERT_NE(first_layer, nullptr);
+  ASSERT_NE(second_layer, nullptr);
+  AnimationAPP::RasterLayer& first_raster = first_layer->content.raster;
+  AnimationAPP::RasterLayer& second_raster = second_layer->content.raster;
   first_raster.exposures.clear();
   first_raster.exposures.push_back({0, 4, 7u});
   first_raster.exposures.push_back({10, 2, 9u});
@@ -1131,10 +1155,14 @@ TEST(EngineProjectDocumentTest, DeleteRasterPayloadReferencesRipplesLayerGaps) {
 
   composition = AnimationAPP::find_default_composition(document);
   ASSERT_NE(composition, nullptr);
+  first_layer = AnimationAPP::find_layer_by_id(*composition, first_layer_id);
+  second_layer = AnimationAPP::find_layer_by_id(*composition, second_layer_id);
+  ASSERT_NE(first_layer, nullptr);
+  ASSERT_NE(second_layer, nullptr);
   const AnimationAPP::RasterLayer& updated_first =
-      composition->raster_layers[first_raster_index];
+      first_layer->content.raster;
   const AnimationAPP::RasterLayer& updated_second =
-      composition->raster_layers[second_raster_index];
+      second_layer->content.raster;
   ASSERT_EQ(changed_compositions.size(), 1u);
   EXPECT_EQ(changed_compositions[0], composition->id);
   ASSERT_EQ(updated_first.exposures.size(), 2u);
@@ -1250,7 +1278,7 @@ TEST(EngineProjectDocumentTest, FrameCommandsMutateExposureSpans) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 4, 1u});
   raster.exposures.push_back({4, 2, 2u});
@@ -1367,7 +1395,7 @@ TEST(EngineProjectDocumentTest, AdjacentBlankSpansCoalesceAfterClearEdits) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 4, 7u});
 
@@ -1407,7 +1435,7 @@ TEST(EngineProjectDocumentTest, SetRasterExposureFrameRangeResizesSpan) {
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 4, 7u});
   raster.exposures.push_back({8, 2, 9u});
@@ -1445,7 +1473,7 @@ TEST(EngineProjectDocumentTest, SetLayerFrameRangeRejectsHidingRasterExposures) 
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({4, 3, 7u});
   raster.exposures.push_back({12, 2, AnimationAPP::kInvalidDrawingId});
@@ -1489,7 +1517,7 @@ TEST(EngineProjectDocumentTest, SetRasterExposureFrameRangeRejectsNeighborOverla
       AnimationAPP::ExposureCreationMode::HoldUntilNext);
   ASSERT_NE(layer, nullptr);
   AnimationAPP::RasterLayer& raster =
-      composition->raster_layers[layer->raster_layer_index];
+      layer->content.raster;
   raster.exposures.clear();
   raster.exposures.push_back({0, 4, 7u});
   raster.exposures.push_back({8, 4, 9u});
@@ -1534,7 +1562,7 @@ TEST(EngineProjectDocumentTest, DrawingIdsResolveBeyondUint32Range) {
   EXPECT_EQ(drawing_id, wide_id);
 }
 
-TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {
+TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsInvalidRasterContent) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
   AnimationAPP::Composition* composition =
@@ -1549,12 +1577,7 @@ TEST(EngineProjectDocumentTest, RasterLayerSchemaRejectsOrphanMetadata) {
   ASSERT_NE(layer, nullptr);
   ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(document));
 
-  AnimationAPP::RasterLayer orphan;
-  orphan.layer_id = 999u;
-  orphan.width = composition->width;
-  orphan.height = composition->height;
-  orphan.exposures.push_back({0, 1, 3u});
-  composition->raster_layers.push_back(orphan);
+  layer->content.raster.width = 0u;
 
   EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(document));
 }

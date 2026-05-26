@@ -19,15 +19,10 @@ AnimationAPP::Composition makeCompositionWithOneRasterLayer() {
   layer.kind = AnimationAPP::LayerKind::Raster;
   layer.visible = true;
   layer.opacity = 1.0f;
-  layer.raster_layer_index = 0u;
-
-  AnimationAPP::RasterLayer raster;
-  raster.layer_id = layer.id;
-  raster.width = composition.width;
-  raster.height = composition.height;
+  layer.content.raster.width = composition.width;
+  layer.content.raster.height = composition.height;
 
   composition.layers.push_back(layer);
-  composition.raster_layers.push_back(raster);
   return composition;
 }
 
@@ -49,12 +44,12 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsInvalidPayload) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];
 
-  layer.raster_layer_index = 99u;
+  layer.kind = AnimationAPP::LayerKind::Composition;
   AnimationAPP::LayerCompositeState state;
   EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
 
-  layer.raster_layer_index = 0u;
-  composition.raster_layers[0].layer_id = 22u;
+  layer.kind = AnimationAPP::LayerKind::Raster;
+  layer.content.raster.width = 0u;
   EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
 }
 
@@ -78,7 +73,7 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateCentersSmallerRasterPayloa
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   composition.width = 64u;
   composition.height = 32u;
-  AnimationAPP::RasterLayer& raster = composition.raster_layers[0];
+  AnimationAPP::RasterLayer& raster = composition.layers[0].content.raster;
   raster.width = 32u;
   raster.height = 16u;
 
@@ -96,7 +91,7 @@ TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   composition.width = 64u;
   composition.height = 32u;
-  AnimationAPP::RasterLayer& raster = composition.raster_layers[0];
+  AnimationAPP::RasterLayer& raster = composition.layers[0].content.raster;
   raster.width = 32u;
   raster.height = 16u;
 
@@ -104,7 +99,6 @@ TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
   ASSERT_TRUE(AnimationAPP::build_layer_rect(
       composition.layers[0],
       composition,
-      0u,
       &rect));
 
   EXPECT_NEAR(rect.top_left.x, 16.0f, 1e-4f);

@@ -61,7 +61,9 @@ RasterRuntimeDocument make_raster_runtime_document(
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     EXPECT_NE(layer, nullptr);
-    if (!layer || layer->raster_layer_index >= composition->raster_layers.size()) {
+    AnimationAPP::RasterLayer* raster =
+        layer ? AnimationAPP::raster_content(*layer) : nullptr;
+    if (!layer || !raster) {
         return result;
     }
 
@@ -70,11 +72,9 @@ RasterRuntimeDocument make_raster_runtime_document(
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 12;
 
-    AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->raster_layer_index];
-    raster.width = 16u;
-    raster.height = 16u;
-    raster.exposures = std::move(exposures);
+    raster->width = 16u;
+    raster->height = 16u;
+    raster->exposures = std::move(exposures);
 
     result.composition_id = composition->id;
     result.layer_id = layer->id;
@@ -171,12 +171,12 @@ TEST(RasterLayerRuntimeTest, CrossLayerReferencesShareOneRuntimeState) {
         AnimationAPP::ExposureCreationMode::HoldUntilNext);
     ASSERT_NE(second_layer, nullptr);
     const std::uint32_t second_layer_id = second_layer->id;
-    ASSERT_LT(second_layer->raster_layer_index, composition->raster_layers.size());
-    AnimationAPP::RasterLayer& second_raster =
-        composition->raster_layers[second_layer->raster_layer_index];
-    second_raster.width = 16u;
-    second_raster.height = 16u;
-    second_raster.exposures = {{4, 2, 7u}};
+    AnimationAPP::RasterLayer* second_raster =
+        AnimationAPP::raster_content(*second_layer);
+    ASSERT_NE(second_raster, nullptr);
+    second_raster->width = 16u;
+    second_raster->height = 16u;
+    second_raster->exposures = {{4, 2, 7u}};
 
     EXPECT_EQ(AnimationAPP::count_raster_runtime_entries(fixture.document), 1u);
 

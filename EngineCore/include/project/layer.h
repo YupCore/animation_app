@@ -66,56 +66,6 @@ struct LayerTransform {
   }
 };
 
-struct Layer {
-  friend zpp::serializer::access;
-
-  std::uint32_t id = 0u;
-  std::string name;
-  std::uint32_t label_slot = 0u;
-  LayerKind kind = LayerKind::Raster;
-  bool visible = true;
-  float opacity = 1.0f;
-  LayerTransform transform;
-  FrameRange frame_range;
-  std::uint32_t raster_layer_index =
-      (std::numeric_limits<std::uint32_t>::max)();
-  std::uint32_t source_composition_id = 0u;
-  std::uint64_t render_revision = 0u;
-  std::uint64_t transform_revision = 0u;
-  std::uint64_t content_revision = 0u;
-  std::uint64_t mask_stack_revision = 0u;
-  EffectStack effect_stack;
-
-  template <typename Archive, typename Self>
-  static void serialize(Archive& archive, Self& self) {
-    archive(self.id, self.name, self.label_slot);
-
-    std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
-    std::uint8_t visible = self.visible ? 1u : 0u;
-    archive(
-        kind,
-        visible,
-        self.opacity,
-        self.transform,
-        self.frame_range,
-        self.raster_layer_index,
-        self.source_composition_id,
-        self.render_revision,
-        self.transform_revision,
-        self.content_revision,
-        self.mask_stack_revision,
-        self.effect_stack);
-
-    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
-      self.kind = static_cast<LayerKind>(kind);
-      self.visible = visible != 0u;
-    }
-  }
-};
-
-constexpr std::uint32_t kInvalidRasterLayerIndex =
-    (std::numeric_limits<std::uint32_t>::max)();
-
 struct ExposureSpan {
   friend zpp::serializer::access;
 
@@ -162,10 +112,9 @@ enum class OnionSkinColorMode : std::uint8_t {
   Monochrome = 2u,
 };
 
-struct RasterLayer {
+struct RasterLayerContent {
   friend zpp::serializer::access;
 
-  std::uint32_t layer_id = 0u;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
   ExposureCreationMode creation_mode =
@@ -188,7 +137,6 @@ struct RasterLayer {
     std::uint8_t post_behavior_value =
         static_cast<std::uint8_t>(self.post_behavior);
     archive(
-        self.layer_id,
         self.width,
         self.height,
         creation_mode_value,
@@ -205,6 +153,93 @@ struct RasterLayer {
     }
   }
 };
+
+using RasterLayer = RasterLayerContent;
+
+struct CompositionLayerContent {
+  friend zpp::serializer::access;
+
+  std::uint32_t source_composition_id = 0u;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.source_composition_id);
+  }
+};
+
+struct LayerContent {
+  friend zpp::serializer::access;
+
+  RasterLayerContent raster;
+  CompositionLayerContent composition;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.raster, self.composition);
+  }
+};
+
+struct Layer {
+  friend zpp::serializer::access;
+
+  std::uint32_t id = 0u;
+  std::string name;
+  std::uint32_t label_slot = 0u;
+  LayerKind kind = LayerKind::Raster;
+  bool visible = true;
+  bool locked = false;
+  float opacity = 1.0f;
+  LayerTransform transform;
+  FrameRange frame_range;
+  LayerContent content;
+  std::uint64_t render_revision = 0u;
+  std::uint64_t transform_revision = 0u;
+  std::uint64_t content_revision = 0u;
+  std::uint64_t mask_stack_revision = 0u;
+  EffectStack effect_stack;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.id, self.name, self.label_slot);
+
+    std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
+    std::uint8_t visible = self.visible ? 1u : 0u;
+    archive(
+        kind,
+        visible,
+        self.locked,
+        self.opacity,
+        self.transform,
+        self.frame_range,
+        self.content,
+        self.render_revision,
+        self.transform_revision,
+        self.content_revision,
+        self.mask_stack_revision,
+        self.effect_stack);
+
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.kind = static_cast<LayerKind>(kind);
+      self.visible = visible != 0u;
+    }
+  }
+};
+
+inline RasterLayerContent* raster_content(Layer& layer) {
+  return layer.kind == LayerKind::Raster ? &layer.content.raster : nullptr;
+}
+
+inline const RasterLayerContent* raster_content(const Layer& layer) {
+  return layer.kind == LayerKind::Raster ? &layer.content.raster : nullptr;
+}
+
+inline CompositionLayerContent* composition_content(Layer& layer) {
+  return layer.kind == LayerKind::Composition ? &layer.content.composition : nullptr;
+}
+
+inline const CompositionLayerContent* composition_content(const Layer& layer) {
+  return layer.kind == LayerKind::Composition ? &layer.content.composition : nullptr;
+}
 
 enum class ExposureResolveState : std::uint8_t {
   InRange = 0u,

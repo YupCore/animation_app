@@ -2704,8 +2704,13 @@ TEST_F(WglOpenGLFixture, CompositionRendererFailsOnMissingVisibleRuntime) {
                   composition->id,
                   AnimationAPP::ExposureCreationMode::HoldUntilNext),
               nullptr);
-    ASSERT_FALSE(composition->raster_layers.empty());
-    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->exposures.push_back({0, 1, 0u});
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back(AnimationAPP::RasterLayerBinding{
@@ -2788,11 +2793,10 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
     composition->height = kSize;
     composition->duration_frames = 1u;
     composition->onion_skin.enabled = false;
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].layer_id = layer->id;
-    composition->raster_layers[0].exposures.clear();
-    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
+    layer->content.raster.exposures.clear();
+    layer->content.raster.exposures.push_back({0, 1, 0u});
 
     auto make_canvas = [&](
         std::uint8_t r,
@@ -2895,10 +2899,9 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 6;
 
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.width = kSize;
     raster.height = kSize;
-    raster.layer_id = layer->id;
     raster.exposures.clear();
     raster.exposures.push_back({0, 1, 0u});
     raster.exposures.push_back({5, 1, 1u});
@@ -3001,10 +3004,9 @@ TEST_F(WglOpenGLFixture, SameCompositionCanPresentExplicitFramesToSeparateOutput
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 6;
 
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.width = kSize;
     raster.height = kSize;
-    raster.layer_id = layer->id;
     raster.exposures.clear();
     raster.exposures.push_back({0, 1, 0u});
     raster.exposures.push_back({5, 1, 1u});
@@ -3113,7 +3115,7 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
     detached = AnimationAPP::find_composition_by_id(document, detached->id);
     ASSERT_NE(detached, nullptr);
 
-    AnimationAPP::RasterLayer& raster = detached->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.exposures.clear();
     raster.exposures.push_back({0, 1, 0u});
     raster.exposures.push_back({5, 1, 1u});
@@ -3209,8 +3211,8 @@ TEST_F(WglOpenGLFixture, CompositionLayerRendersChildPixels) {
     const std::uint32_t child_layer_id = child_layer->id;
     child = AnimationAPP::find_composition_by_id(document, child_id);
     ASSERT_NE(child, nullptr);
-    child->raster_layers[child_layer->raster_layer_index].exposures.clear();
-    child->raster_layers[child_layer->raster_layer_index].exposures.push_back({0, 1, 0u});
+    child_layer->content.raster.exposures.clear();
+    child_layer->content.raster.exposures.push_back({0, 1, 0u});
 
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
 
@@ -3273,8 +3275,8 @@ TEST_F(WglOpenGLFixture, CompositionLayerWithUninitializedChildDrawingRendersAsE
     ASSERT_NE(child_layer, nullptr);
     child = AnimationAPP::find_composition_by_id(document, child_id);
     ASSERT_NE(child, nullptr);
-    child->raster_layers[child_layer->raster_layer_index].exposures.clear();
-    child->raster_layers[child_layer->raster_layer_index].exposures.push_back({0, 1, 0u});
+    child_layer->content.raster.exposures.clear();
+    child_layer->content.raster.exposures.push_back({0, 1, 0u});
 
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
 
@@ -3342,8 +3344,8 @@ TEST_F(WglOpenGLFixture, NestedCompositionLayerRendersGrandchildPixels) {
     const std::uint32_t grandchild_layer_id = grandchild_layer->id;
     grandchild = AnimationAPP::find_composition_by_id(document, grandchild_id);
     ASSERT_NE(grandchild, nullptr);
-    grandchild->raster_layers[grandchild_layer->raster_layer_index].exposures.clear();
-    grandchild->raster_layers[grandchild_layer->raster_layer_index].exposures.push_back({0, 1, 0u});
+    grandchild_layer->content.raster.exposures.clear();
+    grandchild_layer->content.raster.exposures.push_back({0, 1, 0u});
 
     ASSERT_NE(AnimationAPP::create_composition_layer(document, child_id, grandchild_id), nullptr);
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
@@ -3405,8 +3407,8 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     const std::uint32_t red_layer_id = red_layer->id;
     red_comp = AnimationAPP::find_composition_by_id(document, red_comp_id);
     ASSERT_NE(red_comp, nullptr);
-    red_comp->raster_layers[red_layer->raster_layer_index].exposures.clear();
-    red_comp->raster_layers[red_layer->raster_layer_index].exposures.push_back({0, 1, 0u});
+    red_layer->content.raster.exposures.clear();
+    red_layer->content.raster.exposures.push_back({0, 1, 0u});
 
     AnimationAPP::Composition* green_comp = AnimationAPP::create_composition(
         document,
@@ -3421,8 +3423,8 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
     const std::uint32_t green_layer_id = green_layer->id;
     green_comp = AnimationAPP::find_composition_by_id(document, green_comp_id);
     ASSERT_NE(green_comp, nullptr);
-    green_comp->raster_layers[green_layer->raster_layer_index].exposures.clear();
-    green_comp->raster_layers[green_layer->raster_layer_index].exposures.push_back({0, 1, 0u});
+    green_layer->content.raster.exposures.clear();
+    green_layer->content.raster.exposures.push_back({0, 1, 0u});
 
     AnimationAPP::Layer* red_comp_layer =
         AnimationAPP::create_composition_layer(document, root_id, red_comp_id);
@@ -3497,8 +3499,8 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     const std::uint32_t child_layer_id = child_layer->id;
     child = AnimationAPP::find_composition_by_id(document, child_id);
     ASSERT_NE(child, nullptr);
-    child->raster_layers[child_layer->raster_layer_index].exposures.clear();
-    child->raster_layers[child_layer->raster_layer_index].exposures.push_back({0, 1, 0u});
+    child_layer->content.raster.exposures.clear();
+    child_layer->content.raster.exposures.push_back({0, 1, 0u});
     ASSERT_NE(AnimationAPP::create_composition_layer(document, root_id, child_id), nullptr);
 
     AnimationAPP::Layer cycle_layer;
@@ -3509,8 +3511,7 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
     cycle_layer.opacity = 1.0f;
     cycle_layer.frame_range.start_frame = 0;
     cycle_layer.frame_range.end_frame_exclusive = 1;
-    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterLayerIndex;
-    cycle_layer.source_composition_id = root_id;
+    cycle_layer.content.composition.source_composition_id = root_id;
     cycle_layer.transform.anchor = {
         static_cast<float>(kSize) * 0.5f,
         static_cast<float>(kSize) * 0.5f};
@@ -3578,11 +3579,10 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
     composition->height = kSize;
     composition->duration_frames = 1u;
     composition->onion_skin.enabled = false;
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].layer_id = layer->id;
-    composition->raster_layers[0].exposures.clear();
-    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
+    layer->content.raster.exposures.clear();
+    layer->content.raster.exposures.push_back({0, 1, 0u});
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
         auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
@@ -3671,11 +3671,10 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
     composition->height = kSize;
     composition->duration_frames = 1u;
     composition->onion_skin.enabled = false;
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].layer_id = layer->id;
-    composition->raster_layers[0].exposures.clear();
-    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
+    layer->content.raster.exposures.clear();
+    layer->content.raster.exposures.push_back({0, 1, 0u});
 
     auto make_canvas = [&](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
         auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
@@ -3777,7 +3776,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->raster_layer_index, 0u);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
     composition->width = kSize;
     composition->height = kSize;
@@ -3786,11 +3785,10 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 4;
 
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].layer_id = layer->id;
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& canonical = layer->content.raster;
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 1, 0u});
     canonical.exposures.push_back({1, 1, 1u});
@@ -3875,7 +3873,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->raster_layer_index, 0u);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
     composition->width = kSize;
     composition->height = kSize;
@@ -3884,11 +3882,10 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 5;
 
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].layer_id = layer->id;
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& canonical = layer->content.raster;
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 1, 0u});
     canonical.exposures.push_back({1, 1, 1u});
@@ -4012,21 +4009,19 @@ TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
     active_layer->frame_range.start_frame = 0;
     active_layer->frame_range.end_frame_exclusive = 3;
 
-    ASSERT_LT(inactive_layer->raster_layer_index, composition->raster_layers.size());
-    ASSERT_LT(active_layer->raster_layer_index, composition->raster_layers.size());
+    ASSERT_NE(AnimationAPP::raster_content(*inactive_layer), nullptr);
+    ASSERT_NE(AnimationAPP::raster_content(*active_layer), nullptr);
     AnimationAPP::RasterLayer& inactive_raster =
-        composition->raster_layers[inactive_layer->raster_layer_index];
+        inactive_layer->content.raster;
     inactive_raster.width = kSize;
     inactive_raster.height = kSize;
-    inactive_raster.layer_id = inactive_layer->id;
     inactive_raster.exposures.clear();
     inactive_raster.exposures.push_back({0, 1, 0u});
 
     AnimationAPP::RasterLayer& active_raster =
-        composition->raster_layers[active_layer->raster_layer_index];
+        active_layer->content.raster;
     active_raster.width = kSize;
     active_raster.height = kSize;
-    active_raster.layer_id = active_layer->id;
     active_raster.exposures.clear();
 
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
@@ -4094,7 +4089,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->raster_layer_index, 0u);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
     composition->width = kWidth;
     composition->height = kHeight;
@@ -4102,11 +4097,10 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 3;
 
-    composition->raster_layers[0].width = kWidth;
-    composition->raster_layers[0].height = kHeight;
-    composition->raster_layers[0].layer_id = layer->id;
+    layer->content.raster.width = kWidth;
+    layer->content.raster.height = kHeight;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& canonical = layer->content.raster;
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 1, 0u});
     canonical.exposures.push_back({1, 1, 1u});
@@ -4193,7 +4187,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     AnimationAPP::Layer* layer =
         AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_EQ(layer->raster_layer_index, 0u);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
     composition->width = kSize;
     composition->height = kSize;
@@ -4202,11 +4196,10 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
     layer->frame_range.start_frame = 0;
     layer->frame_range.end_frame_exclusive = 3;
 
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].layer_id = layer->id;
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
 
-    AnimationAPP::RasterLayer& canonical = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& canonical = layer->content.raster;
     canonical.exposures.clear();
     canonical.exposures.push_back({0, 1, 0u});
     canonical.exposures.push_back({1, 1, 1u});
@@ -4338,15 +4331,16 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     composition->width = kSize;
     composition->height = kSize;
     composition->bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
-    ASSERT_NE(AnimationAPP::create_raster_layer(
+    AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
         document,
         composition->id,
-        AnimationAPP::ExposureCreationMode::HoldUntilNext), nullptr);
+        AnimationAPP::ExposureCreationMode::HoldUntilNext);
+    ASSERT_NE(layer, nullptr);
     ASSERT_EQ(composition->layers.size(), 1u);
-    ASSERT_EQ(composition->raster_layers.size(), 1u);
-    composition->raster_layers[0].width = kSize;
-    composition->raster_layers[0].height = kSize;
-    composition->raster_layers[0].exposures.push_back({0, 1, 0u});
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
+    layer->content.raster.width = kSize;
+    layer->content.raster.height = kSize;
+    layer->content.raster.exposures.push_back({0, 1, 0u});
 
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtimeStates;
     runtimeStates.emplace_back();
@@ -4814,16 +4808,16 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
     source_composition->fps_den = 1u;
     source_composition->duration_frames = 120u;
     source_composition->bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
-    ASSERT_NE(AnimationAPP::create_raster_layer(
+    AnimationAPP::Layer* source_layer = AnimationAPP::create_raster_layer(
                   source_document,
                   source_composition->id,
-                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
-              nullptr);
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext);
+    ASSERT_NE(source_layer, nullptr);
     ASSERT_EQ(source_composition->layers.size(), 1u);
-    ASSERT_EQ(source_composition->raster_layers.size(), 1u);
-    source_composition->raster_layers[0].width = static_cast<std::uint32_t>(kWidth);
-    source_composition->raster_layers[0].height = static_cast<std::uint32_t>(kHeight);
-    source_composition->raster_layers[0].exposures.push_back({0, 120, 0u});
+    ASSERT_NE(AnimationAPP::raster_content(*source_layer), nullptr);
+    source_layer->content.raster.width = static_cast<std::uint32_t>(kWidth);
+    source_layer->content.raster.height = static_cast<std::uint32_t>(kHeight);
+    source_layer->content.raster.exposures.push_back({0, 120, 0u});
 
     auto source_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(source_canvas->initialize(kWidth, kHeight));
@@ -5994,11 +5988,11 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
         *composition,
         composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
     composition->width = 4u;
     composition->height = 4u;
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.width = 4u;
     raster.height = 4u;
     raster.exposures.push_back({0, 1, 1u});
@@ -6074,11 +6068,11 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
         *composition,
         composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
     composition->width = 4u;
     composition->height = 4u;
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.width = 4u;
     raster.height = 4u;
     raster.exposures.push_back({0, 1, 1u});

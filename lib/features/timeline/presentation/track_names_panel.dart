@@ -2134,6 +2134,12 @@ Color _colorFromArgb(int argb) {
 String _layerKindLabel(EngineLayerKind kind) {
   return switch (kind) {
     EngineLayerKind.raster => 'Normal',
+    EngineLayerKind.image => 'Image',
+    EngineLayerKind.video => 'Video',
+    EngineLayerKind.text => 'Text',
+    EngineLayerKind.shape => 'Shape',
+    EngineLayerKind.adjustment => 'Adjust',
+    EngineLayerKind.audio => 'Audio',
     EngineLayerKind.composition => 'Comp',
   };
 }

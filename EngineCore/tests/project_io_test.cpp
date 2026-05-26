@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -14,6 +15,15 @@
 #include <serializer.h>
 
 namespace {
+
+std::size_t CountRasterLayers(const AnimationAPP::Composition& composition) {
+    return static_cast<std::size_t>(std::count_if(
+        composition.layers.begin(),
+        composition.layers.end(),
+        [](const AnimationAPP::Layer& layer) {
+            return AnimationAPP::raster_content(layer) != nullptr;
+        }));
+}
 
 struct SourceContext {
     std::uint32_t composition_id = 0u;
@@ -270,8 +280,8 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.width = 8u;
     raster.height = 6u;
     composition->width = raster.width;
@@ -356,7 +366,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
         AnimationAPP::find_default_composition(source_document);
     ASSERT_NE(source_root, nullptr);
     ASSERT_TRUE(source_root->layers.empty());
-    ASSERT_TRUE(source_root->raster_layers.empty());
+    ASSERT_EQ(CountRasterLayers(*source_root), 0u);
     ASSERT_EQ(source_root->active_layer_id, 0u);
 
     AnimationAPP::ProjectRuntimeRasterSource source;
@@ -387,7 +397,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
         AnimationAPP::find_default_composition(loaded_document);
     ASSERT_NE(loaded_root, nullptr);
     EXPECT_TRUE(loaded_root->layers.empty());
-    EXPECT_TRUE(loaded_root->raster_layers.empty());
+    EXPECT_EQ(CountRasterLayers(*loaded_root), 0u);
     EXPECT_EQ(loaded_root->active_layer_id, 0u);
     EXPECT_EQ(loaded_root->fps_num, source_root->fps_num);
     EXPECT_EQ(loaded_root->fps_den, source_root->fps_den);
@@ -411,9 +421,9 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
 
-    AnimationAPP::RasterLayer canonical = composition->raster_layers[layer->raster_layer_index];
+    AnimationAPP::RasterLayer canonical = layer->content.raster;
     canonical.width = 8u;
     canonical.height = 6u;
     canonical.creation_mode = AnimationAPP::ExposureCreationMode::ShiftReplace;
@@ -424,7 +434,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     canonical.exposures.push_back({2, 2, 1u});
     canonical.exposures.push_back({4, 2, 1u});
     canonical.exposures.push_back({6, 2, AnimationAPP::kInvalidDrawingId});
-    composition->raster_layers[layer->raster_layer_index] = canonical;
+    layer->content.raster = canonical;
 
     composition->width = 8u;
     composition->height = 6u;
@@ -517,7 +527,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveRejectsOrphanRasterLayerMetadata) {
+TEST(ProjectIoTest, SaveRejectsInvalidRasterLayerContent) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -532,12 +542,7 @@ TEST(ProjectIoTest, SaveRejectsOrphanRasterLayerMetadata) {
         *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
 
-    AnimationAPP::RasterLayer orphan;
-    orphan.layer_id = 999u;
-    orphan.width = composition->width;
-    orphan.height = composition->height;
-    orphan.exposures.push_back({0, 1, 3u});
-    composition->raster_layers.push_back(orphan);
+    layer->content.raster.width = 0u;
 
     SourceContext source_context;
     source_context.composition_id = composition->id;
@@ -595,8 +600,8 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
-    AnimationAPP::RasterLayer& raster = composition->raster_layers[layer->raster_layer_index];
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
     raster.width = 4u;
     raster.height = 4u;
     raster.exposures.clear();
@@ -649,9 +654,9 @@ TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
     AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
         *composition, composition->active_layer_id);
     ASSERT_NE(layer, nullptr);
-    ASSERT_LT(layer->raster_layer_index, composition->raster_layers.size());
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
     AnimationAPP::RasterLayer& raster =
-        composition->raster_layers[layer->raster_layer_index];
+        layer->content.raster;
     raster.width = 4u;
     raster.height = 4u;
     raster.exposures.clear();
@@ -806,8 +811,9 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     ASSERT_NE(loaded_root, nullptr);
     bool found_composition_layer = false;
     for (const AnimationAPP::Layer& layer : loaded_root->layers) {
-        if (layer.kind == AnimationAPP::LayerKind::Composition &&
-            layer.source_composition_id == detached_id) {
+        const AnimationAPP::CompositionLayerContent* content =
+            AnimationAPP::composition_content(layer);
+        if (content && content->source_composition_id == detached_id) {
             found_composition_layer = true;
             break;
         }
@@ -917,8 +923,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
     cycle_layer.frame_range.start_frame = 0;
     cycle_layer.frame_range.end_frame_exclusive =
         static_cast<std::int64_t>(corrupt_child->duration_frames);
-    cycle_layer.raster_layer_index = AnimationAPP::kInvalidRasterLayerIndex;
-    cycle_layer.source_composition_id = root_id;
+    cycle_layer.content.composition.source_composition_id = root_id;
     cycle_layer.transform.anchor = {
         static_cast<float>(corrupt_root->width) * 0.5f,
         static_cast<float>(corrupt_root->height) * 0.5f};

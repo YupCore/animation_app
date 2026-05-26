@@ -80,33 +80,24 @@ private:
 inline bool buildLayerCompositeStateForPayload(
     const Layer& layer,
     const Composition& composition,
-    std::uint32_t raster_layer_index,
     LayerCompositeState* out_state) {
     if (!out_state) {
         return false;
     }
-    if (layer.kind != LayerKind::Raster) {
-        return false;
-    }
-    if (raster_layer_index >= composition.raster_layers.size()) {
-        return false;
-    }
-
-    const RasterLayer& raster = composition.raster_layers[raster_layer_index];
-    if (raster.layer_id != layer.id || raster.width == 0u || raster.height == 0u) {
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
         return false;
     }
 
     out_state->layer_id = layer.id;
     out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
-    out_state->source_width = raster.width;
-    out_state->source_height = raster.height;
+    out_state->source_width = raster->width;
+    out_state->source_height = raster->height;
 
     glm::mat3 layer_to_composition(1.0f);
     if (!build_layer_to_composition_matrix(
             layer,
             composition,
-            raster_layer_index,
             &layer_to_composition)) {
         return false;
     }
@@ -121,7 +112,6 @@ inline bool buildLayerCompositeState(
     return buildLayerCompositeStateForPayload(
         layer,
         composition,
-        layer.raster_layer_index,
         out_state);
 }
 
