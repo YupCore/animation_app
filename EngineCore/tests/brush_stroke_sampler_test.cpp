@@ -1,6 +1,8 @@
 #include "brush_engine/stroke_pipeline.h"
 
+#include "brush_engine/stamp_packing.h"
 #include "core/constants.h"
+#include "utils/utilities.h"
 
 #include <gtest/gtest.h>
 
@@ -101,6 +103,87 @@ TEST(BrushStrokeSamplerTest, TimedDabEmitsOnCadenceWithoutDuplicateTimestampDab)
 
     AnimationAPP::emit_timed_dab_if_due(settings, state, 0.5, packed);
     EXPECT_EQ(packed.size(), AnimationAPP::PACKED_COVERAGE_STAMP_SIZE * 2u);
+}
+
+TEST(BrushStrokeSamplerTest, FirstSmudgeStampEmitsWithPickupSuppressed) {
+    AnimationAPP::BrushSettings settings = makeCoverageBrush();
+    settings.type = AnimationAPP::BrushType::Smudge;
+    settings.smudge.pickup = AnimationAPP::ParameterSettings(
+        0.8f,
+        AnimationAPP::InputSource::Constant);
+    settings.smudge.length = AnimationAPP::ParameterSettings(
+        0.5f,
+        AnimationAPP::InputSource::Constant);
+    settings.smudge.radius = AnimationAPP::ParameterSettings(
+        0.5f,
+        AnimationAPP::InputSource::Constant);
+    settings.smudge.colorBlend = AnimationAPP::ParameterSettings(
+        0.0f,
+        AnimationAPP::InputSource::Constant);
+
+    AnimationAPP::BrushStrokeState state;
+    AnimationAPP::reset_stroke_state(state, 512, 512);
+    state.scratchStoresColor = true;
+
+    std::vector<std::uint32_t> packed;
+
+    AnimationAPP::StrokePoint firstPoint(
+        glm::vec2(32.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0);
+    AnimationAPP::emit_brush_stamp(
+        settings,
+        state,
+        packed,
+        glm::vec2(32.0f, 32.0f),
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        &firstPoint);
+
+    ASSERT_EQ(packed.size(), AnimationAPP::PACKED_SMUDGE_STAMP_SIZE);
+    EXPECT_TRUE(state.hasPreviousSmudgeDab);
+    EXPECT_EQ(
+        packed[AnimationAPP::packed_stamp::kSmudgePickupLengthWord],
+        AnimationAPP::Utilities::packUnorms(0.0f, 0.5f));
+    EXPECT_EQ(
+        packed[AnimationAPP::packed_stamp::kPreviousDabOffsetWord],
+        AnimationAPP::Utilities::packSnorm2x16(0.0f, 0.0f));
+
+    AnimationAPP::StrokePoint secondPoint(
+        glm::vec2(40.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.1);
+    AnimationAPP::emit_brush_stamp(
+        settings,
+        state,
+        packed,
+        glm::vec2(40.0f, 32.0f),
+        1.0f,
+        0.0f,
+        0.0f,
+        8.0f,
+        0.0f,
+        &secondPoint);
+
+    ASSERT_EQ(packed.size(), AnimationAPP::PACKED_SMUDGE_STAMP_SIZE * 2u);
+    const std::size_t secondStamp = AnimationAPP::PACKED_SMUDGE_STAMP_SIZE;
+    EXPECT_EQ(
+        packed[secondStamp + AnimationAPP::packed_stamp::kSmudgePickupLengthWord],
+        AnimationAPP::Utilities::packUnorms(0.8f, 0.5f));
+    EXPECT_EQ(
+        packed[secondStamp + AnimationAPP::packed_stamp::kPreviousDabOffsetWord],
+        AnimationAPP::Utilities::packSnorm2x16(-8.0f / 20.0f, 0.0f));
 }
 
 TEST(BrushStrokeSamplerTest, FadeMultipliersMatchStartAndEndZones) {

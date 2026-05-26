@@ -3,6 +3,7 @@ set(IMGUIZMO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imguizmo/src")
 add_executable(engine_core_tests
     asset_uri_test.cpp
     bridge_serialization_test.cpp
+    brush_preset_store_test.cpp
     brush_stamp_packing_test.cpp
     brush_stroke_sampler_test.cpp
     composition_renderer_test.cpp
@@ -25,6 +26,7 @@ add_executable(engine_core_tests
     ../src/io/png_io.cpp
     ../src/io/project_io.cpp
     ../src/brush_engine/parameter_curve.cpp
+    ../src/brush_engine/brush_preset_store.cpp
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp

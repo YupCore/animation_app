@@ -5345,10 +5345,10 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
         << "Smear should use the old long trailing source sample";
     EXPECT_NEAR(blenderRed, 98, 8)
         << "Blender should use the known-good short weighted source footprint";
-    EXPECT_NEAR(kritaSmearRed, 64, 8)
-        << "KritaSmear should sample from the previous dab offset";
-    EXPECT_NEAR(kritaDullRed, 115, 8)
-        << "KritaDull should use the old UV-space weighted center footprint";
+    EXPECT_NEAR(kritaSmearRed, 36, 8)
+        << "KritaSmear should combine the previous dab offset with the carry trail";
+    EXPECT_NEAR(kritaDullRed, 81, 8)
+        << "Dull should use the directional partial-follow footprint";
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
@@ -6336,6 +6336,140 @@ TEST_F(WglOpenGLFixture, BoundedSmudgeSamplesAcrossTileBoundary) {
     EXPECT_GT(dragged[3], 8u);
     EXPECT_GT(dragged[0], dragged[1] + 24u);
     EXPECT_GT(dragged[0], dragged[2] + 24u);
+}
+
+TEST_F(WglOpenGLFixture, SmudgeHqAndDullCarryColorAcrossEdgeInTiledRuntime) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 256;
+    constexpr int kHeight = 128;
+
+    auto render_mode = [&](AnimationAPP::SmudgeMode mode, bool tiled) {
+        AnimationAPP::TiledRasterRuntime canonical;
+
+        std::vector<std::uint8_t> pixels(
+            static_cast<std::size_t>(kWidth * kHeight * 4),
+            0u);
+        for (int y = 0; y < kHeight; ++y) {
+            for (int x = 0; x < kWidth; ++x) {
+                const std::size_t index =
+                    static_cast<std::size_t>((y * kWidth + x) * 4);
+                if (x < 128) {
+                    pixels[index + 0u] = 255u;
+                } else {
+                    pixels[index + 1u] = 255u;
+                }
+                pixels[index + 3u] = 255u;
+            }
+        }
+
+        AnimationAPP::PaintLayerRuntime canvas;
+        if (tiled) {
+            EXPECT_TRUE(canonical.initialize(kWidth, kHeight));
+            EXPECT_TRUE(canonical.importSrgbRgba8(
+                pixels.data(),
+                kWidth,
+                kHeight,
+                /*pixels_top_to_bottom=*/true));
+            EXPECT_TRUE(canvas.initializeLayerWorkspace(kWidth, kHeight));
+            canvas.setCanonicalRuntime(&canonical);
+        } else {
+            EXPECT_TRUE(canvas.initialize(kWidth, kHeight));
+            EXPECT_TRUE(canvas.importSrgbRgba8(
+                pixels.data(),
+                kWidth,
+                kHeight,
+                /*pixels_top_to_bottom=*/true));
+        }
+
+        AnimationAPP::BrushSettings smudge;
+        smudge.name = "Carry Regression Smudge";
+        smudge.type = AnimationAPP::BrushType::Smudge;
+        smudge.blendMode = AnimationAPP::BlendMode::Normal;
+        smudge.size = AnimationAPP::ParameterSettings(42.0f, AnimationAPP::InputSource::Constant);
+        smudge.opacity = AnimationAPP::ParameterSettings(0.85f, AnimationAPP::InputSource::Constant);
+        smudge.flow = AnimationAPP::ParameterSettings(0.95f, AnimationAPP::InputSource::Constant);
+        smudge.hardness = AnimationAPP::ParameterSettings(0.35f, AnimationAPP::InputSource::Constant);
+        smudge.spacing = AnimationAPP::ParameterSettings(0.025f, AnimationAPP::InputSource::Constant);
+        smudge.rotationMode = AnimationAPP::RotationMode::Fixed;
+        smudge.color = glm::vec4(0.0f);
+        smudge.smudge.mode = mode;
+        smudge.smudge.pickup = AnimationAPP::ParameterSettings(0.82f, AnimationAPP::InputSource::Constant);
+        smudge.smudge.length = AnimationAPP::ParameterSettings(0.45f, AnimationAPP::InputSource::Constant);
+        smudge.smudge.radius = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+        smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+        EXPECT_EQ(canvas.applyBrushSettings(smudge), 0);
+
+        canvas.beginStroke(AnimationAPP::StrokePoint(
+            glm::vec2(96.0f, 64.0f),
+            1.0f,
+            glm::vec2(0.0f),
+            0.0f,
+            0.0f,
+            0u,
+            0.0));
+        for (int i = 1; i <= 12; ++i) {
+            const float t = static_cast<float>(i) / 12.0f;
+            const glm::vec2 pos(
+                glm::mix(96.0f, 176.0f, t),
+                64.0f + std::sin(t * 3.14159265f) * 10.0f);
+            canvas.continueStroke(AnimationAPP::StrokePoint(
+                pos,
+                1.0f,
+                glm::vec2(0.0f),
+                0.0f,
+                0.0f,
+                0u,
+                static_cast<double>(i) * 0.016),
+                0.016f);
+            (void)canvas.update();
+        }
+        canvas.endStroke();
+
+        std::vector<std::uint8_t> output;
+        if (tiled) {
+            EXPECT_TRUE(canonical.exportSrgbRgba8(&output));
+        } else {
+            EXPECT_TRUE(canvas.exportSrgbRgba8(&output));
+        }
+        const auto pixel_at = [&](int x, int y) -> std::array<std::uint8_t, 4> {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kWidth + x) * 4);
+            return {
+                output[index + 0u],
+                output[index + 1u],
+                output[index + 2u],
+                output[index + 3u],
+            };
+        };
+        return pixel_at(156, 68);
+    };
+
+    const std::array<std::uint8_t, 4> hq =
+        render_mode(AnimationAPP::SmudgeMode::KritaSmear, true);
+    const std::array<std::uint8_t, 4> dull =
+        render_mode(AnimationAPP::SmudgeMode::KritaDull, true);
+    const std::array<std::uint8_t, 4> hqFullCanvas =
+        render_mode(AnimationAPP::SmudgeMode::KritaSmear, false);
+    const std::array<std::uint8_t, 4> dullFullCanvas =
+        render_mode(AnimationAPP::SmudgeMode::KritaDull, false);
+
+    EXPECT_GT(hq[0], 180u)
+        << "Smear HQ/KritaSmear should visibly carry red into the green side, got rgba=("
+        << static_cast<int>(hq[0]) << ", " << static_cast<int>(hq[1]) << ", "
+        << static_cast<int>(hq[2]) << ", " << static_cast<int>(hq[3]) << ")";
+    EXPECT_GT(hq[0], hq[1])
+        << "Smear HQ should transport the source color strongly, not just blur the edge";
+    EXPECT_GT(dull[0], 110u)
+        << "Dull should carry the center color with partial follow, got rgba=("
+        << static_cast<int>(dull[0]) << ", " << static_cast<int>(dull[1]) << ", "
+        << static_cast<int>(dull[2]) << ", " << static_cast<int>(dull[3]) << ")";
+    EXPECT_LT(dull[0], hq[0])
+        << "Dull should remain softer than Smear HQ";
+    EXPECT_NEAR(hq[0], hqFullCanvas[0], 8);
+    EXPECT_NEAR(dull[0], dullFullCanvas[0], 8);
 }
 
 TEST_F(WglOpenGLFixture, BoundedSmudgeDoesNotBakeUniformUnderlayIntoActiveTiles) {

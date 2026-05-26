@@ -13,6 +13,34 @@
 namespace AnimationAPP {
 namespace {
 
+bool write_preset_to_preferences(
+    const std::string& preset_name,
+    const BrushSettings& settings,
+    bool overwrite_existing) {
+    const std::string brush_dir = Utilities::getPrefDir("brushes/");
+    if (brush_dir.empty()) {
+        return false;
+    }
+
+    const std::string path = brush_dir + preset_name + BRUSH_FILE_EXT;
+    if (!overwrite_existing && std::filesystem::exists(path)) {
+        return false;
+    }
+    const std::vector<std::uint8_t> data = BrushPreset::serialize(settings);
+    if (data.empty()) {
+        ENGINE_LOG("save_brush_preset_to_preferences - failed to serialize preset: %s", preset_name.c_str());
+        return false;
+    }
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file.write(
+            reinterpret_cast<const char*>(data.data()),
+            static_cast<std::streamsize>(data.size()))) {
+        ENGINE_LOG("save_brush_preset_to_preferences - failed to write preset: %s", path.c_str());
+        return false;
+    }
+    return true;
+}
+
 bool merge_preset_with_current_color(
     const std::vector<std::uint8_t>& data,
     const BrushSettings& current_settings,
@@ -280,36 +308,15 @@ void ensure_default_brush_presets_in_preferences() {
         settings.randomness = 0.0f;
         save_brush_preset_to_preferences("Dry Marker", settings);
 
-        save_brush_preset_to_preferences("Smudge", make_smudge_tool_brush_settings());
-        save_brush_preset_to_preferences("Blur", make_blur_tool_brush_settings());
+        write_preset_to_preferences("Smudge", make_smudge_tool_brush_settings(), true);
+        write_preset_to_preferences("Blur", make_blur_tool_brush_settings(), true);
     });
 }
 
 bool save_brush_preset_to_preferences(
     const std::string& preset_name,
     const BrushSettings& settings) {
-    const std::string brush_dir = Utilities::getPrefDir("brushes/");
-    if (brush_dir.empty()) {
-        return false;
-    }
-
-    const std::string path = brush_dir + preset_name + BRUSH_FILE_EXT;
-    if (std::filesystem::exists(path)) {
-        return false;
-    }
-    const std::vector<std::uint8_t> data = BrushPreset::serialize(settings);
-    if (data.empty()) {
-        ENGINE_LOG("save_brush_preset_to_preferences - failed to serialize preset: %s", preset_name.c_str());
-        return false;
-    }
-    std::ofstream file(path, std::ios::binary);
-    if (!file.write(
-            reinterpret_cast<const char*>(data.data()),
-            static_cast<std::streamsize>(data.size()))) {
-        ENGINE_LOG("save_brush_preset_to_preferences - failed to write preset: %s", path.c_str());
-        return false;
-    }
-    return true;
+    return write_preset_to_preferences(preset_name, settings, false);
 }
 
 bool load_brush_preset_from_preferences(
