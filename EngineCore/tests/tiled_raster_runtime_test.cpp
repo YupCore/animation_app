@@ -124,6 +124,83 @@ TEST_F(TiledRasterRuntimeGlTest, PartialRectImportPreservesExistingPixelsOutside
     EXPECT_EQ(runtime.tileCount(), 1u);
 }
 
+TEST_F(TiledRasterRuntimeGlTest, DirtyRectSinceTracksSubTileImports) {
+    constexpr int kWidth = 300;
+    constexpr int kHeight = 300;
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(kWidth) *
+        static_cast<std::size_t>(kHeight) *
+        4u,
+        0u);
+    pixels[3u] = 255u;
+
+    AnimationAPP::TiledRasterRuntime runtime;
+    ASSERT_TRUE(runtime.importSrgbRgba8(pixels.data(), kWidth, kHeight, true));
+    const std::uint64_t clean_revision = runtime.revision();
+
+    std::fill(pixels.begin(), pixels.end(), 0u);
+    const AnimationAPP::RasterIntRect update_rect{20, 30, 7, 5};
+    for (int y = update_rect.y; y < update_rect.y + update_rect.height; ++y) {
+        for (int x = update_rect.x; x < update_rect.x + update_rect.width; ++x) {
+            const std::size_t index = static_cast<std::size_t>((y * kWidth + x) * 4);
+            pixels[index + 1u] = 255u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(runtime.importSrgbRgba8Rect(
+        pixels.data(),
+        kWidth,
+        kHeight,
+        true,
+        update_rect));
+
+    const AnimationAPP::RasterTileRuntime* tile = runtime.findTile({0, 0});
+    ASSERT_NE(tile, nullptr);
+    AnimationAPP::RasterIntRect dirty;
+    ASSERT_TRUE(runtime.dirtyRectSince(*tile, clean_revision, &dirty));
+    EXPECT_EQ(dirty, update_rect);
+}
+
+TEST_F(TiledRasterRuntimeGlTest, DirtyRectSinceCollapsesHistoryConservatively) {
+    constexpr int kWidth = 300;
+    constexpr int kHeight = 300;
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(kWidth) *
+        static_cast<std::size_t>(kHeight) *
+        4u,
+        0u);
+    pixels[3u] = 255u;
+
+    AnimationAPP::TiledRasterRuntime runtime;
+    ASSERT_TRUE(runtime.importSrgbRgba8(pixels.data(), kWidth, kHeight, true));
+
+    std::uint64_t revision_after_five_updates = 0u;
+    for (int index = 0; index < 40; ++index) {
+        std::fill(pixels.begin(), pixels.end(), 0u);
+        const AnimationAPP::RasterIntRect update_rect{index + 1, 1, 1, 1};
+        const std::size_t pixel_index =
+            static_cast<std::size_t>((update_rect.y * kWidth + update_rect.x) * 4);
+        pixels[pixel_index + 0u] = 255u;
+        pixels[pixel_index + 3u] = 255u;
+        ASSERT_TRUE(runtime.importSrgbRgba8Rect(
+            pixels.data(),
+            kWidth,
+            kHeight,
+            true,
+            update_rect));
+        if (index == 4) {
+            revision_after_five_updates = runtime.revision();
+        }
+    }
+
+    const AnimationAPP::RasterTileRuntime* tile = runtime.findTile({0, 0});
+    ASSERT_NE(tile, nullptr);
+    AnimationAPP::RasterIntRect dirty;
+    ASSERT_TRUE(runtime.dirtyRectSince(*tile, revision_after_five_updates, &dirty));
+    EXPECT_LE(dirty.x, 6);
+    EXPECT_GE(dirty.x + dirty.width, 41);
+}
+
 TEST_F(TiledRasterRuntimeGlTest, SubrectImportClipsDestinationAndKeepsSourceOffset) {
     constexpr int kWidth = 8;
     constexpr int kHeight = 8;
@@ -200,16 +277,85 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesTileSourceOrigin) {
         glm::vec4(0.0f),
         target));
 
-    std::vector<unsigned char> outside = target.getColorTexture()->read(255, 255, 1, 1);
+    std::vector<unsigned char> outside = target.getColorTexture()->read(255, 1, 1, 1);
     ASSERT_EQ(outside.size(), 4u);
     EXPECT_LT(outside[3], 8u);
 
-    std::vector<unsigned char> inside = target.getColorTexture()->read(299, 258, 1, 1);
+    std::vector<unsigned char> inside = target.getColorTexture()->read(299, 1, 1, 1);
     ASSERT_EQ(inside.size(), 4u);
     EXPECT_GT(inside[0], 247u);
     EXPECT_LT(inside[1], 8u);
     EXPECT_LT(inside[2], 8u);
     EXPECT_GT(inside[3], 247u);
+
+    std::vector<unsigned char> wrong_top = target.getColorTexture()->read(299, 258, 1, 1);
+    ASSERT_EQ(wrong_top.size(), 4u);
+    EXPECT_LT(wrong_top[3], 8u);
+}
+
+TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesSourceClipRect) {
+    AnimationAPP::TiledRasterRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(64, 64));
+    AnimationAPP::RasterTileRuntime* tile = runtime.ensureTile({0, 0});
+    ASSERT_NE(tile, nullptr);
+    ASSERT_TRUE(tile->framebuffer.isValid());
+    tile->framebuffer.clear(1.0f, 0.0f, 0.0f, 1.0f);
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    AnimationAPP::Framebuffer target;
+    ASSERT_TRUE(target.create(
+        "tiled_composite_clip_target",
+        64,
+        64,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::LayerCompositeState state;
+    state.source_width = static_cast<std::uint32_t>(runtime.width());
+    state.source_height = static_cast<std::uint32_t>(runtime.height());
+    state.source_texture_width = 64u;
+    state.source_texture_height = 64u;
+    state.source_clip_rect = AnimationAPP::RasterIntRect{10, 20, 8, 6};
+    state.composition_to_layer = glm::mat3(1.0f);
+
+    composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
+    ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+        state,
+        tile->framebuffer.getColorTexture()->getID(),
+        glm::vec4(0.0f),
+        target));
+
+    std::vector<unsigned char> above_clip = target.getColorTexture()->read(12, 44, 1, 1);
+    ASSERT_EQ(above_clip.size(), 4u);
+    EXPECT_LT(above_clip[3], 8u);
+
+    std::vector<unsigned char> inside_clip = target.getColorTexture()->read(12, 41, 1, 1);
+    ASSERT_EQ(inside_clip.size(), 4u);
+    EXPECT_GT(inside_clip[0], 247u);
+    EXPECT_LT(inside_clip[1], 8u);
+    EXPECT_LT(inside_clip[2], 8u);
+    EXPECT_GT(inside_clip[3], 247u);
+
+    std::vector<unsigned char> right_of_clip = target.getColorTexture()->read(18, 41, 1, 1);
+    ASSERT_EQ(right_of_clip.size(), 4u);
+    EXPECT_LT(right_of_clip[3], 8u);
+
+    state.source_clip_rect = AnimationAPP::RasterIntRect{70, 70, 4, 4};
+    composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
+    ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+        state,
+        tile->framebuffer.getColorTexture()->getID(),
+        glm::vec4(0.0f),
+        target));
+    std::vector<unsigned char> skipped_clip = target.getColorTexture()->read(12, 41, 1, 1);
+    ASSERT_EQ(skipped_clip.size(), 4u);
+    EXPECT_LT(skipped_clip[3], 8u);
 }
 
 } // namespace

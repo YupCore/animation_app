@@ -24,6 +24,16 @@ struct CompositionRenderRequest {
     std::uint32_t quality_tier = 0u;
 };
 
+struct TiledLayerSourceCache {
+    Framebuffer framebuffer;
+    std::uint32_t layer_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
+    std::uint64_t revision = 0u;
+    std::size_t tile_count = 0u;
+    std::uint64_t tile_coord_hash = 0u;
+    bool valid = false;
+};
+
 class CompositionRenderer {
 public:
     CompositionRenderer(
@@ -73,6 +83,7 @@ private:
     std::vector<Framebuffer> m_composite_scratch_by_depth;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
+    std::vector<TiledLayerSourceCache> m_tiled_layer_source_by_depth;
     std::vector<Framebuffer> m_composition_layer_output_by_depth;
     const Framebuffer* m_current_output = nullptr;
 };

@@ -45,6 +45,22 @@ inline RasterIntRect raster_rect_intersection(
     return RasterIntRect{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
 }
 
+inline RasterIntRect raster_rect_union(
+    const RasterIntRect& a,
+    const RasterIntRect& b) {
+    if (raster_rect_empty(a)) {
+        return b;
+    }
+    if (raster_rect_empty(b)) {
+        return a;
+    }
+    const int x0 = std::min(a.x, b.x);
+    const int y0 = std::min(a.y, b.y);
+    const int x1 = std::max(a.x + a.width, b.x + b.width);
+    const int y1 = std::max(a.y + a.height, b.y + b.height);
+    return RasterIntRect{x0, y0, x1 - x0, y1 - y0};
+}
+
 inline RasterIntRect raster_layer_bounds(int width, int height) {
     return RasterIntRect{0, 0, std::max(0, width), std::max(0, height)};
 }

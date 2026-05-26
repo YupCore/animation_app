@@ -5,6 +5,10 @@
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
 #include <string>
 #include <gtc/type_ptr.hpp>
 
@@ -13,6 +17,121 @@ namespace AnimationAPP {
 namespace {
 constexpr int kTintModeLinearColor = -1;
 constexpr int kTintModeMonochrome = 2;
+
+struct ScissorRect {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+};
+
+enum class SourceScissorMode {
+    None,
+    Applied,
+    SkipDraw,
+};
+
+SourceScissorMode compute_source_scissor(
+    const LayerCompositeState& state,
+    const Framebuffer& target,
+    ScissorRect* out_rect) {
+    if (!out_rect || target.getWidth() <= 0 || target.getHeight() <= 0) {
+        return SourceScissorMode::SkipDraw;
+    }
+
+    const std::uint32_t source_texture_width =
+        state.source_texture_width == 0u ? state.source_width : state.source_texture_width;
+    const std::uint32_t source_texture_height =
+        state.source_texture_height == 0u ? state.source_height : state.source_texture_height;
+    if (source_texture_width == 0u || source_texture_height == 0u) {
+        return SourceScissorMode::SkipDraw;
+    }
+    const bool has_source_clip = !raster_rect_empty(state.source_clip_rect);
+    if (!has_source_clip &&
+        state.source_origin.x == 0.0f &&
+        state.source_origin.y == 0.0f &&
+        source_texture_width == state.source_width &&
+        source_texture_height == state.source_height) {
+        return SourceScissorMode::None;
+    }
+
+    RasterIntRect source_rect{
+        static_cast<int>(std::floor(state.source_origin.x)),
+        static_cast<int>(std::floor(state.source_origin.y)),
+        static_cast<int>(source_texture_width),
+        static_cast<int>(source_texture_height),
+    };
+    if (has_source_clip) {
+        source_rect = raster_rect_intersection(source_rect, state.source_clip_rect);
+        if (raster_rect_empty(source_rect)) {
+            return SourceScissorMode::SkipDraw;
+        }
+    }
+
+    const glm::mat3 layer_to_composition = glm::inverse(state.composition_to_layer);
+    const float left = static_cast<float>(source_rect.x);
+    const float top = static_cast<float>(source_rect.y);
+    const float right = static_cast<float>(source_rect.x + source_rect.width);
+    const float bottom = static_cast<float>(source_rect.y + source_rect.height);
+    const std::array<glm::vec2, 4> corners = {
+        glm::vec2(left, top),
+        glm::vec2(right, top),
+        glm::vec2(right, bottom),
+        glm::vec2(left, bottom),
+    };
+
+    float min_x = std::numeric_limits<float>::infinity();
+    float min_y = std::numeric_limits<float>::infinity();
+    float max_x = -std::numeric_limits<float>::infinity();
+    float max_y = -std::numeric_limits<float>::infinity();
+    for (glm::vec2 corner : corners) {
+        const glm::vec3 p = layer_to_composition * glm::vec3(corner, 1.0f);
+        if (!std::isfinite(p.x) || !std::isfinite(p.y)) {
+            return SourceScissorMode::SkipDraw;
+        }
+        min_x = std::min(min_x, p.x);
+        min_y = std::min(min_y, p.y);
+        max_x = std::max(max_x, p.x);
+        max_y = std::max(max_y, p.y);
+    }
+
+    const int min_x_px = std::clamp(
+        static_cast<int>(std::floor(min_x)),
+        0,
+        target.getWidth());
+    const int max_x_px = std::clamp(
+        static_cast<int>(std::ceil(max_x)),
+        0,
+        target.getWidth());
+    const int min_y_top_px = std::clamp(
+        static_cast<int>(std::floor(min_y)),
+        0,
+        target.getHeight());
+    const int max_y_top_px = std::clamp(
+        static_cast<int>(std::ceil(max_y)),
+        0,
+        target.getHeight());
+    if (max_x_px <= min_x_px || max_y_top_px <= min_y_top_px) {
+        return SourceScissorMode::SkipDraw;
+    }
+
+    out_rect->x = min_x_px;
+    out_rect->y = target.getHeight() - max_y_top_px;
+    out_rect->width = max_x_px - min_x_px;
+    out_rect->height = max_y_top_px - min_y_top_px;
+    return SourceScissorMode::Applied;
+}
+
+SourceScissorMode apply_source_scissor(const LayerCompositeState& state, const Framebuffer& target) {
+    ScissorRect rect;
+    const SourceScissorMode mode = compute_source_scissor(state, target, &rect);
+    if (mode != SourceScissorMode::Applied) {
+        return mode;
+    }
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(rect.x, rect.y, rect.width, rect.height);
+    return SourceScissorMode::Applied;
+}
 }
 
 bool LayerCompositePass::initialize() {
@@ -37,6 +156,7 @@ bool LayerCompositePass::recreate() {
         m_uLayerTexture = glGetUniformLocation(m_shader.getProgram(), "uLayerTexture");
         m_uDestinationTexture = glGetUniformLocation(m_shader.getProgram(), "uDestinationTexture");
         m_uCompositionToLayer = glGetUniformLocation(m_shader.getProgram(), "uCompositionToLayer");
+        m_uTargetSize = glGetUniformLocation(m_shader.getProgram(), "uTargetSize");
         m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
         m_uSourceOrigin = glGetUniformLocation(m_shader.getProgram(), "uSourceOrigin");
         m_uSourceTextureSize = glGetUniformLocation(m_shader.getProgram(), "uSourceTextureSize");
@@ -48,6 +168,7 @@ bool LayerCompositePass::recreate() {
         if (m_uLayerTexture < 0 ||
             m_uDestinationTexture < 0 ||
             m_uCompositionToLayer < 0 ||
+            m_uTargetSize < 0 ||
             m_uLayerSize < 0 ||
             m_uSourceOrigin < 0 ||
             m_uSourceTextureSize < 0 ||
@@ -57,10 +178,11 @@ bool LayerCompositePass::recreate() {
             m_uTintMode < 0 ||
             m_uTint < 0) {
             ENGINE_LOG_ERROR(
-                "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+                "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
                 m_uLayerTexture,
                 m_uDestinationTexture,
                 m_uCompositionToLayer,
+                m_uTargetSize,
                 m_uLayerSize,
                 m_uSourceOrigin,
                 m_uSourceTextureSize,
@@ -82,6 +204,7 @@ void LayerCompositePass::shutdown() {
     m_uLayerTexture = -1;
     m_uDestinationTexture = -1;
     m_uCompositionToLayer = -1;
+    m_uTargetSize = -1;
     m_uLayerSize = -1;
     m_uSourceOrigin = -1;
     m_uSourceTextureSize = -1;
@@ -193,6 +316,10 @@ bool LayerCompositePass::compositeRasterLayer(
         GL_FALSE,
         glm::value_ptr(state.composition_to_layer));
     glUniform2f(
+        m_uTargetSize,
+        static_cast<float>(target.getWidth()),
+        static_cast<float>(target.getHeight()));
+    glUniform2f(
         m_uLayerSize,
         static_cast<float>(state.source_width),
         static_cast<float>(state.source_height));
@@ -212,7 +339,14 @@ bool LayerCompositePass::compositeRasterLayer(
     gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
     gl_pass::bindTexture2D(gl_pass::kScratchTextureUnit, source_texture_id);
 
+    const SourceScissorMode scissor_mode = apply_source_scissor(state, target);
+    if (scissor_mode == SourceScissorMode::SkipDraw) {
+        return true;
+    }
     m_fullscreen_triangle.draw();
+    if (scissor_mode == SourceScissorMode::Applied) {
+        glDisable(GL_SCISSOR_TEST);
+    }
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayer draw");
 
     return true;
@@ -361,6 +495,10 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         GL_FALSE,
         glm::value_ptr(state.composition_to_layer));
     glUniform2f(
+        m_uTargetSize,
+        static_cast<float>(target.getWidth()),
+        static_cast<float>(target.getHeight()));
+    glUniform2f(
         m_uLayerSize,
         static_cast<float>(state.source_width),
         static_cast<float>(state.source_height));
@@ -387,7 +525,15 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         gl_pass::kScratchTextureUnit,
         destination_texture ? destination_texture->getID() : source_texture_id);
 
+    const SourceScissorMode scissor_mode =
+        use_destination ? SourceScissorMode::None : apply_source_scissor(state, target);
+    if (scissor_mode == SourceScissorMode::SkipDraw) {
+        return true;
+    }
     m_fullscreen_triangle.draw();
+    if (scissor_mode == SourceScissorMode::Applied) {
+        glDisable(GL_SCISSOR_TEST);
+    }
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayerInternal draw");
     return true;
 }
@@ -413,6 +559,7 @@ bool LayerCompositePass::loadShader() {
     m_uLayerTexture = glGetUniformLocation(m_shader.getProgram(), "uLayerTexture");
     m_uDestinationTexture = glGetUniformLocation(m_shader.getProgram(), "uDestinationTexture");
     m_uCompositionToLayer = glGetUniformLocation(m_shader.getProgram(), "uCompositionToLayer");
+    m_uTargetSize = glGetUniformLocation(m_shader.getProgram(), "uTargetSize");
     m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
     m_uSourceOrigin = glGetUniformLocation(m_shader.getProgram(), "uSourceOrigin");
     m_uSourceTextureSize = glGetUniformLocation(m_shader.getProgram(), "uSourceTextureSize");
@@ -424,6 +571,7 @@ bool LayerCompositePass::loadShader() {
     if (m_uLayerTexture < 0 ||
         m_uDestinationTexture < 0 ||
         m_uCompositionToLayer < 0 ||
+        m_uTargetSize < 0 ||
         m_uLayerSize < 0 ||
         m_uSourceOrigin < 0 ||
         m_uSourceTextureSize < 0 ||
@@ -433,10 +581,11 @@ bool LayerCompositePass::loadShader() {
         m_uTintMode < 0 ||
         m_uTint < 0) {
         ENGINE_LOG_ERROR(
-            "LayerCompositePass::loadShader - required uniform missing layer=%d dst=%d matrix=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+            "LayerCompositePass::loadShader - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
             m_uLayerTexture,
             m_uDestinationTexture,
             m_uCompositionToLayer,
+            m_uTargetSize,
             m_uLayerSize,
             m_uSourceOrigin,
             m_uSourceTextureSize,

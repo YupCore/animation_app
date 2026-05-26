@@ -20,6 +20,7 @@
 #include "rendering/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/renderer.h"
+#include "rendering/tiled_raster_runtime.h"
 #include "utils/utilities.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stamp_packing.h"
@@ -2765,6 +2766,102 @@ TEST_F(WglOpenGLFixture, CompositionRendererSkipsInvisibleLayersWithoutRuntime) 
         document.active_composition_id,
         AnimationAPP::FrameTime{0},
         lookup));
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererCompositesMultiTileRasterAsOneLayer) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 300;
+    constexpr int kHeight = 260;
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    composition->width = kWidth;
+    composition->height = kHeight;
+    composition->duration_frames = 1u;
+    composition->bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+    composition->onion_skin.enabled = false;
+
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
+              nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->width = kWidth;
+    raster->height = kHeight;
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 1, 0u});
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
+    runtime_states[0].width = kWidth;
+    runtime_states[0].height = kHeight;
+    runtime_states[0].tiled_runtime =
+        std::make_unique<AnimationAPP::TiledRasterRuntime>();
+    ASSERT_TRUE(runtime_states[0].tiled_runtime->initialize(kWidth, kHeight));
+    AnimationAPP::RasterTileRuntime* first_tile =
+        runtime_states[0].tiled_runtime->ensureTile({0, 0});
+    ASSERT_NE(first_tile, nullptr);
+    first_tile->framebuffer.clear(1.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::RasterTileRuntime* second_tile =
+        runtime_states[0].tiled_runtime->ensureTile({1, 1});
+    ASSERT_NE(second_tile, nullptr);
+    second_tile->framebuffer.clear(0.0f, 1.0f, 0.0f, 1.0f);
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back({
+        document.active_composition_id,
+        composition->active_layer_id,
+        0u,
+        0u,
+    });
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    ASSERT_TRUE(composition_renderer.renderComposition(
+        document,
+        document.active_composition_id,
+        AnimationAPP::FrameTime{0},
+        lookup));
+
+    const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
+    ASSERT_NE(output, nullptr);
+    const AnimationAPP::Texture2D* output_texture = output->getColorTexture();
+    ASSERT_NE(output_texture, nullptr);
+
+    const std::vector<unsigned char> first =
+        readTexturePixel(output_texture->getID(), 12, kHeight - 1 - 12);
+    ASSERT_EQ(first.size(), 4u);
+    EXPECT_GT(first[0], 240u);
+    EXPECT_LT(first[1], 16u);
+    EXPECT_LT(first[2], 16u);
+    EXPECT_GT(first[3], 240u);
+
+    const std::vector<unsigned char> second =
+        readTexturePixel(output_texture->getID(), 299, 1);
+    ASSERT_EQ(second.size(), 4u);
+    EXPECT_LT(second[0], 16u);
+    EXPECT_GT(second[1], 240u);
+    EXPECT_LT(second[2], 16u);
+    EXPECT_GT(second[3], 240u);
 }
 
 TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {

@@ -81,6 +81,78 @@ namespace AnimationAPP {
             return pixels;
         }
 
+        std::vector<float> readLinearPaintLayerPixelsRect(
+            const Framebuffer* source,
+            int framebuffer_width,
+            int framebuffer_height,
+            RasterIntRect rect)
+        {
+            if (!source || framebuffer_width <= 0 || framebuffer_height <= 0 ||
+                rect.width <= 0 || rect.height <= 0) {
+                return {};
+            }
+            rect = raster_rect_intersection(
+                rect,
+                raster_layer_bounds(framebuffer_width, framebuffer_height));
+            if (raster_rect_empty(rect)) {
+                return {};
+            }
+            std::vector<float> pixels(
+                static_cast<std::size_t>(rect.width) *
+                static_cast<std::size_t>(rect.height) *
+                4u);
+            const int gl_y = framebuffer_height - rect.y - rect.height;
+            source->bind(false, GL_READ_FRAMEBUFFER);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(
+                rect.x,
+                gl_y,
+                rect.width,
+                rect.height,
+                GL_RGBA,
+                GL_FLOAT,
+                pixels.data());
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            Framebuffer::bindDefault();
+
+            if (glGetError() != GL_NO_ERROR) {
+                pixels.clear();
+            }
+            return pixels;
+        }
+
+        std::vector<unsigned char> linearFloatsGlRectToSrgbTopToBottom(
+            const float* pixels,
+            int width,
+            int height)
+        {
+            if (!pixels || width <= 0 || height <= 0) {
+                return {};
+            }
+            std::vector<unsigned char> srgb(
+                static_cast<std::size_t>(width) *
+                static_cast<std::size_t>(height) *
+                4u);
+            for (int y = 0; y < height; ++y) {
+                const int gl_y = height - 1 - y;
+                for (int x = 0; x < width; ++x) {
+                    const std::size_t src =
+                        static_cast<std::size_t>((gl_y * width + x) * 4);
+                    const std::size_t dst =
+                        static_cast<std::size_t>((y * width + x) * 4);
+                    srgb[dst + 0u] = linearFloatToSrgbByte(pixels[src + 0u]);
+                    srgb[dst + 1u] = linearFloatToSrgbByte(pixels[src + 1u]);
+                    srgb[dst + 2u] = linearFloatToSrgbByte(pixels[src + 2u]);
+                    srgb[dst + 3u] = static_cast<unsigned char>(
+                        std::clamp(
+                            std::lround(std::clamp(pixels[src + 3u], 0.0f, 1.0f) * 255.0f),
+                            0l,
+                            255l));
+                }
+            }
+            return srgb;
+        }
+
         BrushSettingsLayout make_brush_settings_layout(const BrushSettings& brush_settings)
         {
             BrushSettingsLayout settings{};
@@ -1000,18 +1072,10 @@ namespace AnimationAPP {
         dirty_rect = raster_rect_intersection(
             dirty_rect,
             raster_layer_bounds(getLayerWidth(), getLayerHeight()));
+        dirty_rect = raster_rect_intersection(dirty_rect, m_workspaceRect);
         if (raster_rect_empty(dirty_rect)) {
             return true;
         }
-
-        std::vector<float> linear_pixels =
-            readLinearPaintLayerPixels(m_paintTargets.work_dest, m_width, m_height);
-        if (linear_pixels.empty()) {
-            return false;
-        }
-        std::vector<std::uint8_t> srgb =
-            linearFloatsToSrgbBytes(linear_pixels.data(), m_width, m_height);
-        flip_rows_rgba8(&srgb, m_width, m_height);
 
         const RasterIntRect local_dirty{
             dirty_rect.x - m_workspaceRect.x,
@@ -1019,19 +1083,22 @@ namespace AnimationAPP {
             dirty_rect.width,
             dirty_rect.height,
         };
-        std::vector<std::uint8_t> dirty_pixels(
-            static_cast<std::size_t>(dirty_rect.width) *
-            static_cast<std::size_t>(dirty_rect.height) *
-            4u,
-            0u);
-        for (int y = 0; y < dirty_rect.height; ++y) {
-            for (int x = 0; x < dirty_rect.width; ++x) {
-                const std::size_t src =
-                    static_cast<std::size_t>(((local_dirty.y + y) * m_width + local_dirty.x + x) * 4);
-                const std::size_t dst =
-                    static_cast<std::size_t>((y * dirty_rect.width + x) * 4);
-                std::memcpy(dirty_pixels.data() + dst, srgb.data() + src, 4u);
-            }
+        std::vector<float> linear_pixels =
+            readLinearPaintLayerPixelsRect(
+                m_paintTargets.work_dest,
+                m_width,
+                m_height,
+                local_dirty);
+        if (linear_pixels.empty()) {
+            return false;
+        }
+        std::vector<std::uint8_t> dirty_pixels =
+            linearFloatsGlRectToSrgbTopToBottom(
+                linear_pixels.data(),
+                dirty_rect.width,
+                dirty_rect.height);
+        if (dirty_pixels.empty()) {
+            return false;
         }
 
         const std::vector<RasterTileCoord> changed_tiles =
@@ -1048,11 +1115,6 @@ namespace AnimationAPP {
                 true,
                 dirty_rect)) {
             return false;
-        }
-        for (RasterTileCoord coord : changed_tiles) {
-            if (!recordStrokeTileAfter(coord)) {
-                return false;
-            }
         }
         if (result) {
             result->dirty_rect = dirty_rect;
@@ -1110,10 +1172,15 @@ namespace AnimationAPP {
         return true;
     }
 
-    void PaintLayerRuntime::finalizeStrokeTileHistory()
+    bool PaintLayerRuntime::finalizeStrokeTileHistory()
     {
         m_committedStrokeTileChanges.clear();
         for (PaintStrokeTileChange& change : m_activeStrokeTileChanges) {
+            if (!recordStrokeTileAfter(change.coord)) {
+                m_committedStrokeTileChanges.clear();
+                m_activeStrokeTileChanges.clear();
+                return false;
+            }
             if (change.before_present == change.after_present &&
                 change.before_rgba8 == change.after_rgba8) {
                 continue;
@@ -1121,6 +1188,7 @@ namespace AnimationAPP {
             m_committedStrokeTileChanges.push_back(std::move(change));
         }
         m_activeStrokeTileChanges.clear();
+        return true;
     }
 
     std::vector<PaintStrokeTileChange> PaintLayerRuntime::consumeCommittedStrokeTileChanges()
@@ -2588,10 +2656,12 @@ namespace AnimationAPP {
             }
         }
 
-        m_isDrawing = false;
-
         m_paintTargets.swapCanvasPingPong();
-        finalizeStrokeTileHistory();
+        if (!finalizeStrokeTileHistory()) {
+            ENGINE_LOG("PaintLayerRuntime::endStroke - failed to finalize tile undo history");
+        }
+
+        m_isDrawing = false;
 
         resetStroke();
 

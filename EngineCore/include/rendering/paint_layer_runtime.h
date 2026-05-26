@@ -255,7 +255,7 @@ private:
     bool flushWorkspaceDirtyRect(RasterIntRect dirty_rect, PaintLayerUpdateResult* result);
     bool recordStrokeTileBefore(RasterTileCoord coord);
     bool recordStrokeTileAfter(RasterTileCoord coord);
-    void finalizeStrokeTileHistory();
+    bool finalizeStrokeTileHistory();
     RasterIntRect workspaceRectForWriteRect(RasterIntRect write_rect) const;
     RasterIntRect inflateForSourceSampling(RasterIntRect write_rect) const;
     std::vector<std::uint32_t> translatedInstanceData(

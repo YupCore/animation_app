@@ -8,10 +8,17 @@
 
 namespace AnimationAPP {
 
+struct RasterTileDirtyRecord {
+    std::uint64_t revision = 0u;
+    RasterIntRect rect;
+};
+
 struct RasterTileRuntime {
     RasterTileCoord coord;
     Framebuffer framebuffer;
     std::vector<std::uint8_t> backup_rgba8;
+    std::uint64_t revision = 0u;
+    std::vector<RasterTileDirtyRecord> dirty_history;
 };
 
 class TiledRasterRuntime {
@@ -29,11 +36,17 @@ public:
     bool isInitialized() const { return m_width > 0 && m_height > 0; }
     int width() const { return m_width; }
     int height() const { return m_height; }
+    std::uint64_t revision() const { return m_revision; }
+    std::uint64_t tileCoordHash() const { return m_tile_coord_hash; }
     const std::vector<RasterTileRuntime>& tiles() const { return m_tiles; }
     std::size_t tileCount() const { return m_tiles.size(); }
 
     const RasterTileRuntime* findTile(RasterTileCoord coord) const;
     RasterTileRuntime* findTile(RasterTileCoord coord);
+    bool dirtyRectSince(
+        const RasterTileRuntime& tile,
+        std::uint64_t revision,
+        RasterIntRect* out_rect) const;
     RasterTileRuntime* ensureTile(RasterTileCoord coord);
     bool clearTile(RasterTileCoord coord);
 
@@ -80,9 +93,13 @@ public:
 private:
     int m_width = 0;
     int m_height = 0;
+    std::uint64_t m_revision = 0u;
+    std::uint64_t m_tile_coord_hash = 0u;
     std::vector<RasterTileRuntime> m_tiles;
 
     bool createTileFramebuffer(RasterTileRuntime& tile);
+    void markTileModified(RasterTileRuntime& tile, RasterIntRect dirty_rect);
+    void rebuildTileCoordHash();
 };
 
 } // namespace AnimationAPP

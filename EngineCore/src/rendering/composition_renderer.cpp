@@ -389,6 +389,40 @@ Framebuffer* ensure_depth_framebuffer(
     return &target;
 }
 
+TiledLayerSourceCache* ensure_tiled_layer_source_cache(
+    std::vector<TiledLayerSourceCache>& caches,
+    std::size_t depth,
+    const RasterLayerRuntimeState& runtime) {
+    if (runtime.width == 0u || runtime.height == 0u) {
+        return nullptr;
+    }
+    if (depth >= caches.size()) {
+        caches.resize(depth + 1u);
+    }
+    TiledLayerSourceCache& cache = caches[depth];
+    const bool size_changed =
+        !cache.framebuffer.isValid() ||
+        cache.framebuffer.getWidth() != static_cast<int>(runtime.width) ||
+        cache.framebuffer.getHeight() != static_cast<int>(runtime.height);
+    if (!ensure_framebuffer_target(
+            cache.framebuffer,
+            "TiledLayerSource",
+            make_linear_canvas_desc(
+                static_cast<int>(runtime.width),
+                static_cast<int>(runtime.height)))) {
+        return nullptr;
+    }
+    if (size_changed) {
+        cache.layer_id = 0u;
+        cache.drawing_id = kInvalidDrawingId;
+        cache.revision = 0u;
+        cache.tile_count = 0u;
+        cache.tile_coord_hash = 0u;
+        cache.valid = false;
+    }
+    return &cache;
+}
+
 bool execute_layer_effect_chain(
     EffectPass* effect_pass,
     const Layer& layer,
@@ -491,6 +525,84 @@ LayerCompositeState state_for_source_tile(
     state.source_texture_width = static_cast<std::uint32_t>(bounds.width);
     state.source_texture_height = static_cast<std::uint32_t>(bounds.height);
     return state;
+}
+
+bool assemble_tiled_layer_source(
+    LayerCompositePass& composite_pass,
+    const RasterLayerRuntimeState& runtime,
+    std::uint32_t layer_id,
+    DrawingId drawing_id,
+    TiledLayerSourceCache& cache) {
+    if (!runtime.tiled_runtime ||
+        !runtime.tiled_runtime->isInitialized() ||
+        runtime.width == 0u ||
+        runtime.height == 0u ||
+        !cache.framebuffer.isValid()) {
+        return false;
+    }
+
+    const bool full_rebuild =
+        !cache.valid ||
+        cache.layer_id != layer_id ||
+        cache.drawing_id != drawing_id ||
+        cache.tile_count != runtime.tiled_runtime->tileCount() ||
+        cache.tile_coord_hash != runtime.tiled_runtime->tileCoordHash() ||
+        cache.revision > runtime.tiled_runtime->revision();
+    if (full_rebuild) {
+        composite_pass.beginCompositionTarget(cache.framebuffer, glm::vec4(0.0f));
+    } else if (cache.revision == runtime.tiled_runtime->revision()) {
+        return true;
+    }
+
+    LayerCompositeState tile_state;
+    tile_state.layer_id = layer_id;
+    tile_state.opacity = 1.0f;
+    tile_state.source_width = runtime.width;
+    tile_state.source_height = runtime.height;
+    tile_state.composition_to_layer = glm::mat3(1.0f);
+
+    for (const RasterTileRuntime& tile : runtime.tiled_runtime->tiles()) {
+        if (!full_rebuild && tile.revision <= cache.revision) {
+            continue;
+        }
+        RasterIntRect dirty_rect;
+        if (!full_rebuild &&
+            (!runtime.tiled_runtime->dirtyRectSince(tile, cache.revision, &dirty_rect) ||
+             raster_rect_empty(dirty_rect))) {
+            continue;
+        }
+        if (!tile.framebuffer.isValid()) {
+            continue;
+        }
+        const Texture2D* tile_texture = tile.framebuffer.getColorTexture();
+        const GLuint tile_texture_id = tile_texture ? tile_texture->getID() : 0u;
+        if (tile_texture_id == 0u) {
+            continue;
+        }
+        LayerCompositeState draw_state = state_for_source_tile(
+            tile_state,
+            tile.coord,
+            static_cast<int>(runtime.width),
+            static_cast<int>(runtime.height));
+        if (!full_rebuild) {
+            draw_state.source_clip_rect = dirty_rect;
+        }
+        if (!composite_pass.compositeRasterLayerOverColor(
+                draw_state,
+                tile_texture_id,
+                glm::vec4(0.0f),
+                cache.framebuffer)) {
+            return false;
+        }
+    }
+
+    cache.revision = runtime.tiled_runtime->revision();
+    cache.tile_count = runtime.tiled_runtime->tileCount();
+    cache.tile_coord_hash = runtime.tiled_runtime->tileCoordHash();
+    cache.layer_id = layer_id;
+    cache.drawing_id = drawing_id;
+    cache.valid = true;
+    return true;
 }
 
 bool composite_layer_texture(
@@ -661,6 +773,16 @@ void CompositionRenderer::shutdown() {
     m_composite_scratch_by_depth.clear();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
+    for (TiledLayerSourceCache& cache : m_tiled_layer_source_by_depth) {
+        cache.framebuffer.destroy();
+        cache.layer_id = 0u;
+        cache.drawing_id = kInvalidDrawingId;
+        cache.revision = 0u;
+        cache.tile_count = 0u;
+        cache.tile_coord_hash = 0u;
+        cache.valid = false;
+    }
+    m_tiled_layer_source_by_depth.clear();
     for (Framebuffer& target : m_composition_layer_output_by_depth) {
         target.destroy();
     }
@@ -809,6 +931,7 @@ bool CompositionRenderer::renderWithCache(
 
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
     m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_tiled_layer_source_by_depth.reserve(scratch_depth_count);
     m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
@@ -845,6 +968,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
     std::vector<std::uint32_t> recursion_stack;
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_tiled_layer_source_by_depth.reserve(scratch_depth_count);
     m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     return renderCompositionToTarget(
         document,
@@ -921,6 +1045,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     Framebuffer* current_target = &output_target;
     Framebuffer* next_target = composite_scratch;
     bool has_composited_layer = false;
+    TiledLayerSourceCache* tiled_layer_source = nullptr;
 
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
@@ -1105,34 +1230,38 @@ bool CompositionRenderer::renderCompositionToTarget(
             if (overlay_runtime->tiled_runtime &&
                 overlay_runtime->tiled_runtime->isInitialized() &&
                 overlay_runtime->tiled_runtime->tileCount() > 0u) {
-                for (const RasterTileRuntime& tile : overlay_runtime->tiled_runtime->tiles()) {
-                    if (!tile.framebuffer.isValid()) {
-                        continue;
-                    }
-                    const Texture2D* tile_texture = tile.framebuffer.getColorTexture();
-                    const GLuint tile_texture_id =
-                        tile_texture ? tile_texture->getID() : 0u;
-                    if (tile_texture_id == 0u) {
-                        continue;
-                    }
-                    if (!composite_onion_texture(
-                            *m_layer_composite_pass,
-                            state_for_source_tile(
-                                onion_state,
-                                tile.coord,
-                                static_cast<int>(overlay_runtime->width),
-                                static_cast<int>(overlay_runtime->height)),
-                            tile_texture_id,
-                            tint,
-                            onion_tint_mode,
-                            glm::vec4(bg[0], bg[1], bg[2], bg[3]),
-                            current_target,
-                            next_target,
-                            &has_composited_layer)) {
-                        return false;
-                    }
+                tiled_layer_source = ensure_tiled_layer_source_cache(
+                    m_tiled_layer_source_by_depth,
+                    render_depth,
+                    *overlay_runtime);
+                if (!tiled_layer_source ||
+                    !assemble_tiled_layer_source(
+                        *m_layer_composite_pass,
+                        *overlay_runtime,
+                        onion_state.layer_id,
+                        drawing_id,
+                        *tiled_layer_source)) {
+                    return false;
                 }
-                return true;
+                const Texture2D* source_texture =
+                    tiled_layer_source->framebuffer.getColorTexture();
+                const GLuint source_texture_id =
+                    source_texture ? source_texture->getID() : 0u;
+                if (source_texture_id == 0u) {
+                    return false;
+                }
+                return composite_onion_texture(
+                    *m_layer_composite_pass,
+                    state_for_source_framebuffer(
+                        onion_state,
+                        tiled_layer_source->framebuffer),
+                    source_texture_id,
+                    tint,
+                    onion_tint_mode,
+                    glm::vec4(bg[0], bg[1], bg[2], bg[3]),
+                    current_target,
+                    next_target,
+                    &has_composited_layer);
             }
 
             if (overlay_runtime->paint_workspace &&
@@ -1313,19 +1442,25 @@ bool CompositionRenderer::renderCompositionToTarget(
         } else if (source.runtime_state &&
                    source.runtime_state->tiled_runtime &&
                    source.runtime_state->tiled_runtime->tileCount() > 0u) {
-            for (const RasterTileRuntime& tile : source.runtime_state->tiled_runtime->tiles()) {
-                if (!tile.framebuffer.isValid()) {
-                    continue;
-                }
-                if (!composite_source_framebuffer(
-                        tile.framebuffer,
-                        state_for_source_tile(
-                            source.composite_state,
-                            tile.coord,
-                            static_cast<int>(source.runtime_state->width),
-                            static_cast<int>(source.runtime_state->height)))) {
-                    return false;
-                }
+            tiled_layer_source = ensure_tiled_layer_source_cache(
+                m_tiled_layer_source_by_depth,
+                render_depth,
+                *source.runtime_state);
+            if (!tiled_layer_source ||
+                !assemble_tiled_layer_source(
+                    *m_layer_composite_pass,
+                    *source.runtime_state,
+                    source.identity.layer_id,
+                    source.identity.drawing_id,
+                    *tiled_layer_source)) {
+                return false;
+            }
+            if (!composite_source_framebuffer(
+                    tiled_layer_source->framebuffer,
+                    state_for_source_framebuffer(
+                        source.composite_state,
+                        tiled_layer_source->framebuffer))) {
+                return false;
             }
         } else {
             continue;
