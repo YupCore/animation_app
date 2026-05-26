@@ -17,6 +17,7 @@ add_executable(engine_core_tests
     paint_exposure_resolver_test.cpp
     parameter_curve_test.cpp
     project_io_test.cpp
+    raster_tile_test.cpp
     readback_buffer_test.cpp
     render_target_desc_test.cpp
     renderer_raster_layer_test.cpp
@@ -62,6 +63,7 @@ if(WIN32)
         gl_resource_lifecycle_test.cpp
         image_import_test.cpp
         raster_layer_runtime_test.cpp
+        tiled_raster_runtime_test.cpp
         wgl_test_context.cpp
         ../src/engine_api.cpp
         ../src/rendering/renderer.cpp
@@ -88,6 +90,7 @@ if(WIN32)
         ../src/rendering/raster_layer_runtime.cpp
         ../src/rendering/render_debug.cpp
         ../src/rendering/readback_buffer.cpp
+        ../src/rendering/tiled_raster_runtime.cpp
         ../src/project/project_document.cpp
         ../src/brush_engine/parameter_curve.cpp
         ../src/brush_engine/stamp_packing.cpp

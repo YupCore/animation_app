@@ -4884,12 +4884,11 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
             }
             const AnimationAPP::RasterLayerRuntimeState& runtime =
                 (*context->runtime_states)[binding.runtime_index];
-            if (!runtime.paint_runtime) {
-                return false;
-            }
-            out_image->width = runtime.paint_runtime->getWidth();
-            out_image->height = runtime.paint_runtime->getHeight();
-            return runtime.paint_runtime->exportSrgbRgba8(&out_image->pixels);
+            out_image->width = static_cast<int>(runtime.width);
+            out_image->height = static_cast<int>(runtime.height);
+            return AnimationAPP::export_raster_runtime_srgb_rgba8(
+                runtime,
+                &out_image->pixels);
         }
         return false;
     };

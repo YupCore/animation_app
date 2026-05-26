@@ -15,6 +15,9 @@ struct LayerCompositeState {
     float opacity = 1.0f;
     std::uint32_t source_width = 0u;
     std::uint32_t source_height = 0u;
+    glm::vec2 source_origin = glm::vec2(0.0f);
+    std::uint32_t source_texture_width = 0u;
+    std::uint32_t source_texture_height = 0u;
     std::uint32_t layer_id = 0u;
 };
 
@@ -94,6 +97,8 @@ private:
     GLint m_uDestinationTexture = -1;
     GLint m_uCompositionToLayer = -1;
     GLint m_uLayerSize = -1;
+    GLint m_uSourceOrigin = -1;
+    GLint m_uSourceTextureSize = -1;
     GLint m_uOpacity = -1;
     GLint m_uUseDestination = -1;
     GLint m_uDestinationColor = -1;

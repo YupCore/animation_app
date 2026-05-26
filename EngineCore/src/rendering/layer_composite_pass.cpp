@@ -38,6 +38,8 @@ bool LayerCompositePass::recreate() {
         m_uDestinationTexture = glGetUniformLocation(m_shader.getProgram(), "uDestinationTexture");
         m_uCompositionToLayer = glGetUniformLocation(m_shader.getProgram(), "uCompositionToLayer");
         m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
+        m_uSourceOrigin = glGetUniformLocation(m_shader.getProgram(), "uSourceOrigin");
+        m_uSourceTextureSize = glGetUniformLocation(m_shader.getProgram(), "uSourceTextureSize");
         m_uOpacity = glGetUniformLocation(m_shader.getProgram(), "uOpacity");
         m_uUseDestination = glGetUniformLocation(m_shader.getProgram(), "uUseDestination");
         m_uDestinationColor = glGetUniformLocation(m_shader.getProgram(), "uDestinationColor");
@@ -47,17 +49,21 @@ bool LayerCompositePass::recreate() {
             m_uDestinationTexture < 0 ||
             m_uCompositionToLayer < 0 ||
             m_uLayerSize < 0 ||
+            m_uSourceOrigin < 0 ||
+            m_uSourceTextureSize < 0 ||
             m_uOpacity < 0 ||
             m_uUseDestination < 0 ||
             m_uDestinationColor < 0 ||
             m_uTintMode < 0 ||
             m_uTint < 0) {
             ENGINE_LOG_ERROR(
-                "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d size=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+                "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
                 m_uLayerTexture,
                 m_uDestinationTexture,
                 m_uCompositionToLayer,
                 m_uLayerSize,
+                m_uSourceOrigin,
+                m_uSourceTextureSize,
                 m_uOpacity,
                 m_uUseDestination,
                 m_uDestinationColor,
@@ -77,6 +83,8 @@ void LayerCompositePass::shutdown() {
     m_uDestinationTexture = -1;
     m_uCompositionToLayer = -1;
     m_uLayerSize = -1;
+    m_uSourceOrigin = -1;
+    m_uSourceTextureSize = -1;
     m_uOpacity = -1;
     m_uUseDestination = -1;
     m_uDestinationColor = -1;
@@ -188,6 +196,15 @@ bool LayerCompositePass::compositeRasterLayer(
         m_uLayerSize,
         static_cast<float>(state.source_width),
         static_cast<float>(state.source_height));
+    const std::uint32_t source_texture_width =
+        state.source_texture_width == 0u ? state.source_width : state.source_texture_width;
+    const std::uint32_t source_texture_height =
+        state.source_texture_height == 0u ? state.source_height : state.source_texture_height;
+    glUniform2f(m_uSourceOrigin, state.source_origin.x, state.source_origin.y);
+    glUniform2f(
+        m_uSourceTextureSize,
+        static_cast<float>(source_texture_width),
+        static_cast<float>(source_texture_height));
     glUniform1f(m_uOpacity, state.opacity);
     glUniform4f(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
     glUniform4f(m_uTint, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -347,6 +364,15 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         m_uLayerSize,
         static_cast<float>(state.source_width),
         static_cast<float>(state.source_height));
+    const std::uint32_t source_texture_width =
+        state.source_texture_width == 0u ? state.source_width : state.source_texture_width;
+    const std::uint32_t source_texture_height =
+        state.source_texture_height == 0u ? state.source_height : state.source_texture_height;
+    glUniform2f(m_uSourceOrigin, state.source_origin.x, state.source_origin.y);
+    glUniform2f(
+        m_uSourceTextureSize,
+        static_cast<float>(source_texture_width),
+        static_cast<float>(source_texture_height));
     glUniform1f(m_uOpacity, state.opacity);
     glUniform4f(m_uTint, tint.r, tint.g, tint.b, tint.a);
     glUniform4f(
@@ -388,6 +414,8 @@ bool LayerCompositePass::loadShader() {
     m_uDestinationTexture = glGetUniformLocation(m_shader.getProgram(), "uDestinationTexture");
     m_uCompositionToLayer = glGetUniformLocation(m_shader.getProgram(), "uCompositionToLayer");
     m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
+    m_uSourceOrigin = glGetUniformLocation(m_shader.getProgram(), "uSourceOrigin");
+    m_uSourceTextureSize = glGetUniformLocation(m_shader.getProgram(), "uSourceTextureSize");
     m_uOpacity = glGetUniformLocation(m_shader.getProgram(), "uOpacity");
     m_uUseDestination = glGetUniformLocation(m_shader.getProgram(), "uUseDestination");
     m_uDestinationColor = glGetUniformLocation(m_shader.getProgram(), "uDestinationColor");
@@ -397,17 +425,21 @@ bool LayerCompositePass::loadShader() {
         m_uDestinationTexture < 0 ||
         m_uCompositionToLayer < 0 ||
         m_uLayerSize < 0 ||
+        m_uSourceOrigin < 0 ||
+        m_uSourceTextureSize < 0 ||
         m_uOpacity < 0 ||
         m_uUseDestination < 0 ||
         m_uDestinationColor < 0 ||
         m_uTintMode < 0 ||
         m_uTint < 0) {
         ENGINE_LOG_ERROR(
-            "LayerCompositePass::loadShader - required uniform missing layer=%d dst=%d matrix=%d size=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+            "LayerCompositePass::loadShader - required uniform missing layer=%d dst=%d matrix=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
             m_uLayerTexture,
             m_uDestinationTexture,
             m_uCompositionToLayer,
             m_uLayerSize,
+            m_uSourceOrigin,
+            m_uSourceTextureSize,
             m_uOpacity,
             m_uUseDestination,
             m_uDestinationColor,

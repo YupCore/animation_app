@@ -124,11 +124,11 @@ namespace AnimationAPP
             payload.descriptor = descriptor;
             const RasterLayerRuntimeState* runtime =
                 runtimes.findByDrawingId(descriptor.drawing_id);
-            if (runtime && runtime->paint_runtime &&
-                !runtime->paint_runtime->exportSrgbRgba8(&payload.pixels)) {
+            if (runtime &&
+                !export_raster_runtime_srgb_rgba8(*runtime, &payload.pixels)) {
                 return false;
             }
-            if ((!runtime || !runtime->paint_runtime) &&
+            if (!runtime &&
                 raster_payload_is_referenced(document, descriptor.drawing_id)) {
                 return false;
             }
@@ -163,10 +163,11 @@ namespace AnimationAPP
         }
         RasterLayerRuntimeState* runtime =
             runtimes.findByDrawingId(payload.descriptor.drawing_id);
-        if (!runtime || !runtime->paint_runtime) {
+        if (!runtime) {
             return false;
         }
-        return runtime->paint_runtime->importSrgbRgba8(
+        return import_raster_runtime_srgb_rgba8(
+            *runtime,
             payload.pixels.data(),
             static_cast<int>(payload.descriptor.width),
             static_cast<int>(payload.descriptor.height),
@@ -304,6 +305,15 @@ namespace AnimationAPP
         PaintLayerUpdateResult paint_update;
         if (active_canvas) {
             paint_update = active_canvas->update();
+            if (paint_update.painted && !paint_update.stroke_active) {
+                if (RasterLayerRuntimeState* active_state =
+                        m_rasterLayerRuntimes.activeState(m_projectDocument)) {
+                    if (!flush_paint_runtime_to_tiled_runtime(*active_state)) {
+                        ENGINE_LOG_ERROR("Renderer::render - failed to flush paint runtime to tiled runtime");
+                        return RenderFrameResult::kFailed;
+                    }
+                }
+            }
         }
         if (render_debug_enabled()) {
             render_debug_log_gl_errors("Renderer::render after PaintLayerRuntime::update");
@@ -1988,11 +1998,11 @@ namespace AnimationAPP
         }
         const RasterLayerRuntimeState* source_state =
             lookup.find(composition_id, layer_id, resolved.drawing_id);
-        if (!source_state || !source_state->paint_runtime) {
+        if (!source_state) {
             return false;
         }
         std::vector<std::uint8_t> pixels;
-        if (!source_state->paint_runtime->exportSrgbRgba8(&pixels)) {
+        if (!export_raster_runtime_srgb_rgba8(*source_state, &pixels)) {
             return false;
         }
 
@@ -2019,8 +2029,9 @@ namespace AnimationAPP
         }
         RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
             RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id});
-        if (!new_state || !new_state->paint_runtime ||
-            !new_state->paint_runtime->importSrgbRgba8(
+        if (!new_state ||
+            !import_raster_runtime_srgb_rgba8(
+                *new_state,
                 pixels.data(),
                 static_cast<int>(updated_raster->width),
                 static_cast<int>(updated_raster->height),
@@ -3160,6 +3171,13 @@ namespace AnimationAPP
             active_runtime->clearCanvasSampleUnderlay();
         }
         if (result.stroke_committed) {
+            if (RasterLayerRuntimeState* active_state =
+                    m_rasterLayerRuntimes.activeState(m_projectDocument)) {
+                if (!flush_paint_runtime_to_tiled_runtime(*active_state)) {
+                    ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to flush committed stroke tiles");
+                    return false;
+                }
+            }
             Composition* composition = find_composition_by_id(
                 m_projectDocument,
                 m_projectDocument.active_composition_id);

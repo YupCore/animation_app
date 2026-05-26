@@ -1,0 +1,455 @@
+#include "rendering/tiled_raster_runtime.h"
+
+#include "platform/log.h"
+#include "rendering/render_target_desc.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+namespace AnimationAPP {
+
+namespace {
+
+float srgb_byte_to_linear_float(std::uint8_t value) {
+    const float c = static_cast<float>(value) / 255.0f;
+    return c <= 0.04045f
+        ? c / 12.92f
+        : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+std::uint8_t linear_float_to_srgb_byte(float value) {
+    const float c = std::clamp(value, 0.0f, 1.0f);
+    const float encoded = c <= 0.0031308f
+        ? c * 12.92f
+        : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+    return static_cast<std::uint8_t>(
+        std::clamp(std::lround(encoded * 255.0f), 0l, 255l));
+}
+
+bool rgba8_region_is_zero(
+    const std::uint8_t* pixels,
+    int image_width,
+    int image_height,
+    bool top_to_bottom,
+    RasterIntRect rect) {
+    if (!pixels || image_width <= 0 || image_height <= 0 || raster_rect_empty(rect)) {
+        return true;
+    }
+    for (int y = 0; y < rect.height; ++y) {
+        const int src_y = top_to_bottom
+            ? rect.y + y
+            : image_height - 1 - (rect.y + y);
+        for (int x = 0; x < rect.width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((src_y * image_width + rect.x + x) * 4);
+            if (pixels[index + 0u] != 0u ||
+                pixels[index + 1u] != 0u ||
+                pixels[index + 2u] != 0u ||
+                pixels[index + 3u] != 0u) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool linear_rgba_region_is_zero(const std::vector<float>& pixels) {
+    return std::all_of(
+        pixels.begin(),
+        pixels.end(),
+        [](float value) { return value == 0.0f; });
+}
+
+std::vector<float> read_linear_tile_pixels(const Framebuffer& source) {
+    std::vector<float> pixels(
+        static_cast<std::size_t>(source.getWidth()) *
+        static_cast<std::size_t>(source.getHeight()) *
+        4u);
+    source.bind(false, GL_READ_FRAMEBUFFER);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(
+        0,
+        0,
+        source.getWidth(),
+        source.getHeight(),
+        GL_RGBA,
+        GL_FLOAT,
+        pixels.data());
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    Framebuffer::bindDefault();
+    if (glGetError() != GL_NO_ERROR) {
+        pixels.clear();
+    }
+    return pixels;
+}
+
+} // namespace
+
+bool TiledRasterRuntime::initialize(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    if (width == m_width && height == m_height) {
+        return true;
+    }
+    shutdown();
+    m_width = width;
+    m_height = height;
+    return true;
+}
+
+void TiledRasterRuntime::shutdown() {
+    for (RasterTileRuntime& tile : m_tiles) {
+        tile.framebuffer.destroy();
+        tile.backup_rgba8.clear();
+    }
+    m_tiles.clear();
+    m_width = 0;
+    m_height = 0;
+}
+
+void TiledRasterRuntime::clear() {
+    for (RasterTileRuntime& tile : m_tiles) {
+        tile.framebuffer.destroy();
+        tile.backup_rgba8.clear();
+    }
+    m_tiles.clear();
+}
+
+const RasterTileRuntime* TiledRasterRuntime::findTile(RasterTileCoord coord) const {
+    for (const RasterTileRuntime& tile : m_tiles) {
+        if (tile.coord == coord) {
+            return &tile;
+        }
+    }
+    return nullptr;
+}
+
+RasterTileRuntime* TiledRasterRuntime::findTile(RasterTileCoord coord) {
+    return const_cast<RasterTileRuntime*>(
+        static_cast<const TiledRasterRuntime*>(this)->findTile(coord));
+}
+
+RasterTileRuntime* TiledRasterRuntime::ensureTile(RasterTileCoord coord) {
+    if (!isInitialized()) {
+        return nullptr;
+    }
+    RasterTileRuntime* existing = findTile(coord);
+    if (existing) {
+        if (existing->framebuffer.isValid() || createTileFramebuffer(*existing)) {
+            return existing;
+        }
+        return nullptr;
+    }
+
+    RasterTileRuntime tile;
+    tile.coord = coord;
+    if (!createTileFramebuffer(tile)) {
+        return nullptr;
+    }
+    m_tiles.push_back(std::move(tile));
+    return &m_tiles.back();
+}
+
+bool TiledRasterRuntime::clearTile(RasterTileCoord coord) {
+    auto it = std::find_if(
+        m_tiles.begin(),
+        m_tiles.end(),
+        [coord](const RasterTileRuntime& tile) { return tile.coord == coord; });
+    if (it == m_tiles.end()) {
+        return true;
+    }
+    it->framebuffer.destroy();
+    it->backup_rgba8.clear();
+    m_tiles.erase(it);
+    return true;
+}
+
+bool TiledRasterRuntime::createTileFramebuffer(RasterTileRuntime& tile) {
+    const RasterIntRect bounds = raster_tile_bounds(tile.coord, m_width, m_height);
+    if (raster_rect_empty(bounds)) {
+        return false;
+    }
+    if (!tile.framebuffer.create(
+            "RasterTile",
+            make_linear_canvas_desc(bounds.width, bounds.height))) {
+        return false;
+    }
+    tile.framebuffer.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    return true;
+}
+
+bool TiledRasterRuntime::importSrgbRgba8(
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom) {
+    if (!pixels || width <= 0 || height <= 0) {
+        return false;
+    }
+    if (!initialize(width, height)) {
+        return false;
+    }
+    clear();
+    m_width = width;
+    m_height = height;
+    return importSrgbRgba8Rect(
+        pixels,
+        width,
+        height,
+        pixels_top_to_bottom,
+        raster_layer_bounds(width, height));
+}
+
+bool TiledRasterRuntime::importSrgbRgba8Rect(
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom,
+    RasterIntRect rect) {
+    if (!pixels || width != m_width || height != m_height || !isInitialized()) {
+        return false;
+    }
+    rect = raster_rect_intersection(rect, raster_layer_bounds(m_width, m_height));
+    if (raster_rect_empty(rect)) {
+        return true;
+    }
+
+    for (RasterTileCoord coord : raster_tiles_for_rect(rect, m_width, m_height)) {
+        const RasterIntRect tile_bounds = raster_tile_bounds(coord, m_width, m_height);
+        const RasterIntRect update_bounds = raster_rect_intersection(tile_bounds, rect);
+        if (raster_rect_empty(update_bounds)) {
+            continue;
+        }
+
+        const bool update_is_zero = rgba8_region_is_zero(
+            pixels,
+            width,
+            height,
+            pixels_top_to_bottom,
+            update_bounds);
+        RasterTileRuntime* existing_tile = findTile(coord);
+        if (!existing_tile && update_is_zero) {
+            continue;
+        }
+
+        RasterTileRuntime* tile = ensureTile(coord);
+        if (!tile || !tile->framebuffer.isValid()) {
+            return false;
+        }
+
+        const int tile_width = tile->framebuffer.getWidth();
+        const int tile_height = tile->framebuffer.getHeight();
+        std::vector<float> linear(
+            static_cast<std::size_t>(tile_width) *
+            static_cast<std::size_t>(tile_height) *
+            4u,
+            0.0f);
+
+        if (existing_tile) {
+            if (existing_tile->framebuffer.isValid()) {
+                linear = read_linear_tile_pixels(existing_tile->framebuffer);
+                if (linear.empty()) {
+                    return false;
+                }
+            }
+        }
+
+        for (int y = 0; y < update_bounds.height; ++y) {
+            const int global_y = update_bounds.y + y;
+            const int src_y = pixels_top_to_bottom
+                ? global_y
+                : height - 1 - global_y;
+            const int local_y = global_y - tile_bounds.y;
+            const int gl_y = tile_height - 1 - local_y;
+            for (int x = 0; x < update_bounds.width; ++x) {
+                const int global_x = update_bounds.x + x;
+                const int local_x = global_x - tile_bounds.x;
+                const std::size_t src =
+                    static_cast<std::size_t>((src_y * width + global_x) * 4);
+                const std::size_t dst =
+                    static_cast<std::size_t>((gl_y * tile_width + local_x) * 4);
+                linear[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
+                linear[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
+                linear[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+                linear[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
+            }
+        }
+
+        if (linear_rgba_region_is_zero(linear)) {
+            clearTile(coord);
+            continue;
+        }
+
+        Texture2D* texture = tile->framebuffer.getColorTexture();
+        if (!texture) {
+            return false;
+        }
+        texture->update(linear.data(), 0, 0, tile_width, tile_height);
+    }
+    return true;
+}
+
+bool TiledRasterRuntime::exportTileSrgbRgba8(
+    RasterTileCoord coord,
+    std::vector<std::uint8_t>* out_pixels) const {
+    if (!out_pixels) {
+        return false;
+    }
+    out_pixels->clear();
+    const RasterTileRuntime* tile = findTile(coord);
+    if (!tile || !tile->framebuffer.isValid()) {
+        return true;
+    }
+    const int tile_width = tile->framebuffer.getWidth();
+    const int tile_height = tile->framebuffer.getHeight();
+    std::vector<float> linear = read_linear_tile_pixels(tile->framebuffer);
+    if (linear.empty()) {
+        return false;
+    }
+    out_pixels->resize(
+        static_cast<std::size_t>(tile_width) *
+        static_cast<std::size_t>(tile_height) *
+        4u);
+    for (int y = 0; y < tile_height; ++y) {
+        const int gl_y = tile_height - 1 - y;
+        for (int x = 0; x < tile_width; ++x) {
+            const std::size_t src =
+                static_cast<std::size_t>((gl_y * tile_width + x) * 4);
+            const std::size_t dst =
+                static_cast<std::size_t>((y * tile_width + x) * 4);
+            (*out_pixels)[dst + 0u] = linear_float_to_srgb_byte(linear[src + 0u]);
+            (*out_pixels)[dst + 1u] = linear_float_to_srgb_byte(linear[src + 1u]);
+            (*out_pixels)[dst + 2u] = linear_float_to_srgb_byte(linear[src + 2u]);
+            (*out_pixels)[dst + 3u] = static_cast<std::uint8_t>(
+                std::clamp(
+                    std::lround(std::clamp(linear[src + 3u], 0.0f, 1.0f) * 255.0f),
+                    0l,
+                    255l));
+        }
+    }
+    return true;
+}
+
+bool TiledRasterRuntime::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const {
+    if (!out_pixels || !isInitialized()) {
+        return false;
+    }
+    out_pixels->assign(
+        static_cast<std::size_t>(m_width) *
+        static_cast<std::size_t>(m_height) *
+        4u,
+        0u);
+    for (const RasterTileRuntime& tile : m_tiles) {
+        std::vector<std::uint8_t> tile_pixels;
+        if (!exportTileSrgbRgba8(tile.coord, &tile_pixels)) {
+            return false;
+        }
+        const RasterIntRect bounds = raster_tile_bounds(tile.coord, m_width, m_height);
+        if (tile_pixels.size() !=
+            static_cast<std::size_t>(bounds.width) *
+            static_cast<std::size_t>(bounds.height) *
+            4u) {
+            return false;
+        }
+        for (int y = 0; y < bounds.height; ++y) {
+            for (int x = 0; x < bounds.width; ++x) {
+                const std::size_t src =
+                    static_cast<std::size_t>((y * bounds.width + x) * 4);
+                const std::size_t dst =
+                    static_cast<std::size_t>(((bounds.y + y) * m_width + bounds.x + x) * 4);
+                std::memcpy(out_pixels->data() + dst, tile_pixels.data() + src, 4u);
+            }
+        }
+    }
+    return true;
+}
+
+bool TiledRasterRuntime::restoreTileSrgbRgba8(
+    RasterTileCoord coord,
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom) {
+    return importTileSrgbRgba8(coord, pixels, width, height, pixels_top_to_bottom);
+}
+
+bool TiledRasterRuntime::importTileSrgbRgba8(
+    RasterTileCoord coord,
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom) {
+    const RasterIntRect bounds = raster_tile_bounds(coord, m_width, m_height);
+    if (raster_rect_empty(bounds) || width != bounds.width || height != bounds.height) {
+        return false;
+    }
+    if (!pixels) {
+        return false;
+    }
+    if (rgba8_region_is_zero(pixels, width, height, pixels_top_to_bottom, {0, 0, width, height})) {
+        return clearTile(coord);
+    }
+
+    RasterTileRuntime* tile = ensureTile(coord);
+    if (!tile || !tile->framebuffer.isValid()) {
+        return false;
+    }
+
+    std::vector<float> linear(
+        static_cast<std::size_t>(width) *
+        static_cast<std::size_t>(height) *
+        4u,
+        0.0f);
+    for (int y = 0; y < height; ++y) {
+        const int src_y = pixels_top_to_bottom ? y : height - 1 - y;
+        const int gl_y = height - 1 - y;
+        for (int x = 0; x < width; ++x) {
+            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
+            const std::size_t dst = static_cast<std::size_t>((gl_y * width + x) * 4);
+            linear[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
+            linear[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
+            linear[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+            linear[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
+        }
+    }
+
+    Texture2D* texture = tile->framebuffer.getColorTexture();
+    if (!texture) {
+        return false;
+    }
+    texture->update(linear.data(), 0, 0, width, height);
+    return true;
+}
+
+void TiledRasterRuntime::backupAndReleaseGpuResourcesForContextLoss() {
+    for (RasterTileRuntime& tile : m_tiles) {
+        tile.backup_rgba8.clear();
+        (void)exportTileSrgbRgba8(tile.coord, &tile.backup_rgba8);
+        tile.framebuffer.destroy();
+    }
+}
+
+bool TiledRasterRuntime::recreateGpuResourcesForContextRestore() {
+    for (RasterTileRuntime& tile : m_tiles) {
+        std::vector<std::uint8_t> backup = std::move(tile.backup_rgba8);
+        if (!createTileFramebuffer(tile)) {
+            return false;
+        }
+        const RasterIntRect bounds = raster_tile_bounds(tile.coord, m_width, m_height);
+        if (!backup.empty() &&
+            !importTileSrgbRgba8(
+                tile.coord,
+                backup.data(),
+                bounds.width,
+                bounds.height,
+                true)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace AnimationAPP

@@ -93,6 +93,9 @@ inline bool buildLayerCompositeStateForPayload(
     out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
     out_state->source_width = raster->width;
     out_state->source_height = raster->height;
+    out_state->source_origin = glm::vec2(0.0f);
+    out_state->source_texture_width = raster->width;
+    out_state->source_texture_height = raster->height;
 
     glm::mat3 layer_to_composition(1.0f);
     if (!build_layer_to_composition_matrix(

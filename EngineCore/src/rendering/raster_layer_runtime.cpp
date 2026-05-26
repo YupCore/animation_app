@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/paint_layer_runtime.h"
+#include "rendering/tiled_raster_runtime.h"
 
 #include <algorithm>
 #include <limits>
@@ -31,15 +32,38 @@ bool ensure_runtime_dimensions(
     }
 
     const bool needs_init =
+        !runtime->tiled_runtime ||
         !runtime->paint_runtime ||
         runtime->width != width ||
         runtime->height != height;
     if (!needs_init) {
+        if (!runtime->tiled_runtime->isInitialized() &&
+            !runtime->tiled_runtime->initialize(
+                static_cast<int>(width),
+                static_cast<int>(height))) {
+            return false;
+        }
         if (runtime->paint_runtime && brush_tool_state &&
             !runtime->paint_runtime->setBrushToolState(brush_tool_state)) {
             return false;
         }
         return runtime->paint_runtime && runtime->paint_runtime->isValid();
+    }
+
+    if (!runtime->tiled_runtime) {
+        runtime->tiled_runtime = std::make_unique<TiledRasterRuntime>();
+    }
+    const bool preserve_tiled_content =
+        runtime->tiled_runtime->isInitialized() &&
+        runtime->tiled_runtime->width() == static_cast<int>(width) &&
+        runtime->tiled_runtime->height() == static_cast<int>(height) &&
+        runtime->tiled_runtime->tileCount() > 0u;
+    if (!preserve_tiled_content &&
+        !runtime->tiled_runtime->initialize(
+            static_cast<int>(width),
+            static_cast<int>(height))) {
+        ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to initialize tiled runtime");
+        return false;
     }
 
     if (!runtime->paint_runtime) {
@@ -59,6 +83,9 @@ bool ensure_runtime_dimensions(
     }
     runtime->width = width;
     runtime->height = height;
+    if (preserve_tiled_content && !sync_paint_runtime_from_tiled_runtime(*runtime)) {
+        return false;
+    }
     return runtime->paint_runtime->isValid();
 }
 
@@ -116,31 +143,38 @@ void RasterLayerRuntimeTable::clear() {
 
 void RasterLayerRuntimeTable::shutdown() {
     for (RasterLayerRuntimeState& runtime_state : m_runtimeStates) {
-        if (!runtime_state.paint_runtime) {
-            continue;
+        if (runtime_state.paint_runtime) {
+            runtime_state.paint_runtime->shutdown();
+            runtime_state.paint_runtime.reset();
         }
-        runtime_state.paint_runtime->shutdown();
-        runtime_state.paint_runtime.reset();
+        if (runtime_state.tiled_runtime) {
+            runtime_state.tiled_runtime->shutdown();
+            runtime_state.tiled_runtime.reset();
+        }
     }
     clear();
 }
 
 void RasterLayerRuntimeTable::backupAndReleaseGpuResourcesForContextLoss() {
     for (RasterLayerRuntimeState& runtime_state : m_runtimeStates) {
-        if (!runtime_state.paint_runtime) {
-            continue;
+        if (runtime_state.tiled_runtime) {
+            runtime_state.tiled_runtime->backupAndReleaseGpuResourcesForContextLoss();
         }
-        runtime_state.paint_runtime->backup();
-        runtime_state.paint_runtime->releaseGpuResourcesForContextLoss();
+        if (runtime_state.paint_runtime) {
+            runtime_state.paint_runtime->backup();
+            runtime_state.paint_runtime->releaseGpuResourcesForContextLoss();
+        }
     }
 }
 
 void RasterLayerRuntimeTable::recreateGpuResourcesForContextRestore() {
     for (RasterLayerRuntimeState& runtime_state : m_runtimeStates) {
-        if (!runtime_state.paint_runtime) {
-            continue;
+        if (runtime_state.tiled_runtime) {
+            (void)runtime_state.tiled_runtime->recreateGpuResourcesForContextRestore();
         }
-        runtime_state.paint_runtime->onResourcesRecreated();
+        if (runtime_state.paint_runtime) {
+            runtime_state.paint_runtime->onResourcesRecreated();
+        }
     }
 }
 
@@ -214,12 +248,13 @@ bool RasterLayerRuntimeTable::transferRuntimeFrom(
     if (!source_state) {
         source_state = source.findByDrawingId(source_key.drawing_id);
     }
-    if (!source_state || !source_state->paint_runtime) {
+    if (!source_state || (!source_state->paint_runtime && !source_state->tiled_runtime)) {
         return true;
     }
     destination->drawing_id = destination_key.drawing_id;
     destination->width = source_state->width;
     destination->height = source_state->height;
+    destination->tiled_runtime = std::move(source_state->tiled_runtime);
     destination->paint_runtime = std::move(source_state->paint_runtime);
     return true;
 }
@@ -232,11 +267,12 @@ void RasterLayerRuntimeTable::transferMatchingRuntimesFrom(
         }
         RasterLayerRuntimeState* source_state =
             source.findByDrawingId(destination.drawing_id);
-        if (!source_state || !source_state->paint_runtime) {
+        if (!source_state || (!source_state->paint_runtime && !source_state->tiled_runtime)) {
             continue;
         }
         destination.width = source_state->width;
         destination.height = source_state->height;
+        destination.tiled_runtime = std::move(source_state->tiled_runtime);
         destination.paint_runtime = std::move(source_state->paint_runtime);
     }
     for (const RasterLayerBinding& source_binding : source.m_bindings) {
@@ -291,9 +327,10 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
         RasterLayerRuntimeState runtime_state;
         RasterLayerRuntimeState* old_state = findByDrawingId(drawing_id);
         runtime_state.drawing_id = drawing_id;
-        if (old_state && old_state->paint_runtime) {
+        if (old_state && (old_state->paint_runtime || old_state->tiled_runtime)) {
             runtime_state.width = old_state->width;
             runtime_state.height = old_state->height;
+            runtime_state.tiled_runtime = std::move(old_state->tiled_runtime);
             runtime_state.paint_runtime = std::move(old_state->paint_runtime);
         } else {
             runtime_state.width = width;
@@ -473,6 +510,17 @@ bool RasterLayerRuntimeTable::ensureActive(
 }
 
 PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
+    RasterLayerRuntimeState* state = activeState(document);
+    return state ? state->paint_runtime.get() : nullptr;
+}
+
+const PaintLayerRuntime* RasterLayerRuntimeTable::active(
+    const ProjectDocument& document) const {
+    const RasterLayerRuntimeState* state = activeState(document);
+    return state ? state->paint_runtime.get() : nullptr;
+}
+
+RasterLayerRuntimeState* RasterLayerRuntimeTable::activeState(ProjectDocument& document) {
     DrawingId active_drawing_id = kInvalidDrawingId;
     if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
         return nullptr;
@@ -488,11 +536,10 @@ PaintLayerRuntime* RasterLayerRuntimeTable::active(ProjectDocument& document) {
         active_composition->active_layer_id,
         active_drawing_id,
     };
-    RasterLayerRuntimeState* state = find(key);
-    return state ? state->paint_runtime.get() : nullptr;
+    return find(key);
 }
 
-const PaintLayerRuntime* RasterLayerRuntimeTable::active(
+const RasterLayerRuntimeState* RasterLayerRuntimeTable::activeState(
     const ProjectDocument& document) const {
     DrawingId active_drawing_id = kInvalidDrawingId;
     if (!resolve_active_raster_drawing_id(document, &active_drawing_id)) {
@@ -509,8 +556,7 @@ const PaintLayerRuntime* RasterLayerRuntimeTable::active(
         active_composition->active_layer_id,
         active_drawing_id,
     };
-    const RasterLayerRuntimeState* state = find(key);
-    return state ? state->paint_runtime.get() : nullptr;
+    return find(key);
 }
 
 RasterLayerRuntimeLookup RasterLayerRuntimeTable::lookup() const {
@@ -518,6 +564,90 @@ RasterLayerRuntimeLookup RasterLayerRuntimeTable::lookup() const {
     result.bindings = &m_bindings;
     result.runtime_states = &m_runtimeStates;
     return result;
+}
+
+bool export_raster_runtime_srgb_rgba8(
+    const RasterLayerRuntimeState& runtime,
+    std::vector<std::uint8_t>* out_pixels) {
+    if (!out_pixels) {
+        return false;
+    }
+    if (runtime.paint_runtime && runtime.paint_runtime->isDrawing()) {
+        return runtime.paint_runtime->exportSrgbRgba8(out_pixels);
+    }
+    if (runtime.tiled_runtime && runtime.tiled_runtime->isInitialized()) {
+        return runtime.tiled_runtime->exportSrgbRgba8(out_pixels);
+    }
+    if (runtime.paint_runtime) {
+        return runtime.paint_runtime->exportSrgbRgba8(out_pixels);
+    }
+    return false;
+}
+
+bool import_raster_runtime_srgb_rgba8(
+    RasterLayerRuntimeState& runtime,
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom) {
+    if (!pixels || width <= 0 || height <= 0) {
+        return false;
+    }
+    if (!runtime.tiled_runtime) {
+        runtime.tiled_runtime = std::make_unique<TiledRasterRuntime>();
+    }
+    if (!runtime.tiled_runtime->importSrgbRgba8(
+            pixels,
+            width,
+            height,
+            pixels_top_to_bottom)) {
+        return false;
+    }
+    if (runtime.paint_runtime &&
+        !runtime.paint_runtime->importSrgbRgba8(
+            pixels,
+            width,
+            height,
+            pixels_top_to_bottom)) {
+        return false;
+    }
+    runtime.width = static_cast<std::uint32_t>(width);
+    runtime.height = static_cast<std::uint32_t>(height);
+    return true;
+}
+
+bool sync_paint_runtime_from_tiled_runtime(RasterLayerRuntimeState& runtime) {
+    if (!runtime.tiled_runtime || !runtime.tiled_runtime->isInitialized() ||
+        !runtime.paint_runtime) {
+        return true;
+    }
+    std::vector<std::uint8_t> pixels;
+    if (!runtime.tiled_runtime->exportSrgbRgba8(&pixels)) {
+        return false;
+    }
+    return runtime.paint_runtime->importSrgbRgba8(
+        pixels.data(),
+        runtime.tiled_runtime->width(),
+        runtime.tiled_runtime->height(),
+        true);
+}
+
+bool flush_paint_runtime_to_tiled_runtime(RasterLayerRuntimeState& runtime) {
+    if (!runtime.paint_runtime || !runtime.paint_runtime->isValid()) {
+        return true;
+    }
+    if (!runtime.tiled_runtime) {
+        runtime.tiled_runtime = std::make_unique<TiledRasterRuntime>();
+    }
+    std::vector<std::uint8_t> pixels;
+    if (!runtime.paint_runtime->exportSrgbRgba8(&pixels)) {
+        return false;
+    }
+    return runtime.tiled_runtime->importSrgbRgba8(
+        pixels.data(),
+        runtime.paint_runtime->getWidth(),
+        runtime.paint_runtime->getHeight(),
+        true);
 }
 
 } // namespace AnimationAPP

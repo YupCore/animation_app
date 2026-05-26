@@ -3,6 +3,7 @@
 #include "project/project_document.h"
 #include "rendering/brush_tool_state.h"
 #include "rendering/paint_layer_runtime.h"
+#include "rendering/tiled_raster_runtime.h"
 
 #include <cstdint>
 #include <memory>
@@ -14,6 +15,7 @@ struct RasterLayerRuntimeState {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
+    std::unique_ptr<TiledRasterRuntime> tiled_runtime;
     std::unique_ptr<PaintLayerRuntime> paint_runtime;
 };
 
@@ -119,6 +121,8 @@ public:
 
     PaintLayerRuntime* active(ProjectDocument& document);
     const PaintLayerRuntime* active(const ProjectDocument& document) const;
+    RasterLayerRuntimeState* activeState(ProjectDocument& document);
+    const RasterLayerRuntimeState* activeState(const ProjectDocument& document) const;
     RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key);
     const RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key) const;
     RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id);
@@ -143,5 +147,17 @@ bool resolve_active_raster_drawing_id(
     DrawingId* out_drawing_id);
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document);
+
+bool export_raster_runtime_srgb_rgba8(
+    const RasterLayerRuntimeState& runtime,
+    std::vector<std::uint8_t>* out_pixels);
+bool import_raster_runtime_srgb_rgba8(
+    RasterLayerRuntimeState& runtime,
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom);
+bool sync_paint_runtime_from_tiled_runtime(RasterLayerRuntimeState& runtime);
+bool flush_paint_runtime_to_tiled_runtime(RasterLayerRuntimeState& runtime);
 
 } // namespace AnimationAPP

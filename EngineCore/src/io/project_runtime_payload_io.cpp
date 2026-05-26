@@ -169,13 +169,13 @@ bool save_project_runtime_payloads(
         } else {
             runtime = context->second->findByDrawingId(drawing_id);
         }
-        if (!runtime || !runtime->paint_runtime) {
+        if (!runtime) {
             return false;
         }
 
-        out_image->width = runtime->paint_runtime->getWidth();
-        out_image->height = runtime->paint_runtime->getHeight();
-        return runtime->paint_runtime->exportSrgbRgba8(&out_image->pixels);
+        out_image->width = static_cast<int>(runtime->width);
+        out_image->height = static_cast<int>(runtime->height);
+        return export_raster_runtime_srgb_rgba8(*runtime, &out_image->pixels);
     };
 
     std::pair<ProjectDocument*, RasterLayerRuntimeTable*> context{&document, &runtimes};
@@ -254,7 +254,7 @@ bool import_project_runtime_payloads(
         } else {
             runtime = runtimes.findByDrawingId(payload.drawing_id);
         }
-        if (!runtime || !runtime->paint_runtime) {
+        if (!runtime) {
             std::uint32_t width = 0u;
             std::uint32_t height = 0u;
             for (const RasterPayloadDescriptor& descriptor : document.raster_payloads) {
@@ -271,12 +271,13 @@ bool import_project_runtime_payloads(
                 return false;
             }
             runtime = runtimes.findByDrawingId(payload.drawing_id);
-            if (!runtime || !runtime->paint_runtime) {
+            if (!runtime) {
                 return false;
             }
         }
 
-        if (!runtime->paint_runtime->importSrgbRgba8(
+        if (!import_raster_runtime_srgb_rgba8(
+                *runtime,
                 payload.image.pixels.data(),
                 payload.image.width,
                 payload.image.height,
@@ -360,7 +361,8 @@ bool import_png_to_active_paint_payload(
         import_image = std::move(fitted);
     }
 
-    if (!runtime->paint_runtime->importSrgbRgba8(
+    if (!import_raster_runtime_srgb_rgba8(
+            *runtime,
             import_image.pixels.data(),
             import_image.width,
             import_image.height,

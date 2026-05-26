@@ -7,6 +7,8 @@ uniform sampler2D uLayerTexture;
 uniform sampler2D uDestinationTexture;
 uniform mat3 uCompositionToLayer;
 uniform vec2 uLayerSize;
+uniform vec2 uSourceOrigin;
+uniform vec2 uSourceTextureSize;
 uniform float uOpacity;
 uniform bool uUseDestination;
 uniform vec4 uDestinationColor;
@@ -63,7 +65,16 @@ void main() {
         return;
     }
 
-    vec2 uv = (layer_pixel.xy + vec2(0.5)) / uLayerSize;
+    vec2 source_pixel = layer_pixel.xy - uSourceOrigin;
+    if (source_pixel.x < 0.0 ||
+        source_pixel.y < 0.0 ||
+        source_pixel.x >= uSourceTextureSize.x ||
+        source_pixel.y >= uSourceTextureSize.y) {
+        FragColor = destination;
+        return;
+    }
+
+    vec2 uv = (source_pixel + vec2(0.5)) / uSourceTextureSize;
     vec4 source = texture(uLayerTexture, uv);
     source.a = clamp(source.a * uOpacity, 0.0, 1.0);
     if (uTintMode == TINT_MODE_LINEAR_COLOR) {

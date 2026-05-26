@@ -10,6 +10,7 @@
 #include "rendering/brush_tip_preview.h"
 #include "rendering/raster_paint_pass.h"
 #include "rendering/raster_paint_targets.h"
+#include "rendering/raster_tile.h"
 #include <cassert>
 #include <cstdint>
 #include <glm.hpp>
@@ -23,6 +24,8 @@ struct PaintEditSessionContext;
 struct PaintLayerUpdateResult {
     bool painted = false;
     bool stroke_active = false;
+    RasterIntRect dirty_rect;
+    std::vector<RasterTileCoord> changed_tiles;
 };
 
 /**

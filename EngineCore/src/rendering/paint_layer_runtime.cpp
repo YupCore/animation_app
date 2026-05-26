@@ -1765,6 +1765,8 @@ namespace AnimationAPP {
             int scY = std::max(0, static_cast<int>(std::floor(m_strokeState.dirtyMin.y)));
             int scW = std::min(m_width - scX, static_cast<int>(std::ceil(m_strokeState.dirtyMax.x - m_strokeState.dirtyMin.x)));
             int scH = std::min(m_height - scY, static_cast<int>(std::ceil(m_strokeState.dirtyMax.y - m_strokeState.dirtyMin.y)));
+            result.dirty_rect = RasterIntRect{scX, scY, scW, scH};
+            result.changed_tiles = raster_tiles_for_rect(result.dirty_rect, m_width, m_height);
 
             if (samplesPaintLayerColor()) {
                 const bool livePaintLayerSamplingBrush =
