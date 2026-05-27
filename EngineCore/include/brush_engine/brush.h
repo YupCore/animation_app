@@ -525,7 +525,9 @@ struct MaskingBrushSettings {
   ParameterSettings maskRatio;
 
   float maskAngle = 0.0f;    // Base angle in radians
-  float maskSpacing = 0.25f; // Spacing for mask stamps
+  // Serialized for UI/preset parity. Current renderer modulates each main
+  // stamp with the mask, so separate mask-stamp cadence is deferred.
+  float maskSpacing = 0.25f;
 
   // Pressure flags for mask dynamics
   bool pressureSize = false;

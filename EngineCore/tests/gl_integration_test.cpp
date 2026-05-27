@@ -336,6 +336,58 @@ std::vector<uint32_t> makePackedStamp(
         smudgeBlend,
         direction,
         previousDabOffset,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u);
+    return stamp;
+}
+
+std::vector<uint32_t> makePackedColorStamp(
+    const glm::vec2& position,
+    float size,
+    const glm::vec4& paintColor,
+    float hardness = 1.0f,
+    float softness = 0.0f,
+    float sharpness = 8.0f,
+    float maskOpacity = 1.0f,
+    float maskFlow = 1.0f,
+    float maskRatio = 1.0f,
+    const glm::vec2& maskScatter = glm::vec2(0.0f),
+    float maskFlipH = 0.0f,
+    float maskFlipV = 0.0f) {
+    std::vector<uint32_t> stamp;
+    stamp.reserve(AnimationAPP::PACKED_COLOR_STAMP_SIZE);
+    AnimationAPP::append_packed_color_stamp(
+        stamp,
+        position,
+        size,
+        0.0f,
+        0.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        paintColor,
+        hardness,
+        softness,
+        sharpness,
+        maskOpacity,
+        maskFlow,
+        maskRatio,
+        maskScatter,
+        maskFlipH,
+        maskFlipV,
         0u);
     return stamp;
 }
@@ -363,6 +415,15 @@ std::vector<uint32_t> makePackedBlurStamp(
         0.0f,
         strength,
         radius,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         0u);
     return stamp;
 }
@@ -433,7 +494,7 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
     glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(sizeof(uint32_t)));
     glVertexAttribDivisor(1, 1);
 
-    const std::array<std::size_t, 9> offsets = {
+    const std::array<std::size_t, 14> offsets = {
         2u * sizeof(uint32_t),
         3u * sizeof(uint32_t),
         4u * sizeof(uint32_t),
@@ -443,6 +504,11 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
         8u * sizeof(uint32_t),
         9u * sizeof(uint32_t),
         10u * sizeof(uint32_t),
+        11u * sizeof(uint32_t),
+        12u * sizeof(uint32_t),
+        13u * sizeof(uint32_t),
+        14u * sizeof(uint32_t),
+        15u * sizeof(uint32_t),
     };
     for (GLuint attr = 0; attr < offsets.size(); ++attr) {
         const GLuint index = attr + 2u;
@@ -460,6 +526,38 @@ void setupPackedInstanceLayout(GLuint vao, GLuint vbo) {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
+void setupPackedColorLayout(GLuint vao, GLuint vbo) {
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_COLOR_STAMP_SIZE * sizeof(uint32_t));
+
+    glEnableVertexAttribArray(0);
+    glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(0));
+    glVertexAttribDivisor(0, 1);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(sizeof(uint32_t)));
+    glVertexAttribDivisor(1, 1);
+
+    const std::array<std::size_t, 10> offsets = {
+        2u * sizeof(uint32_t),
+        3u * sizeof(uint32_t),
+        4u * sizeof(uint32_t),
+        5u * sizeof(uint32_t),
+        6u * sizeof(uint32_t),
+        7u * sizeof(uint32_t),
+        8u * sizeof(uint32_t),
+        9u * sizeof(uint32_t),
+        10u * sizeof(uint32_t),
+        11u * sizeof(uint32_t),
+    };
+    for (GLuint attr = 0; attr < offsets.size(); ++attr) {
+        const GLuint index = attr + 2u;
+        glEnableVertexAttribArray(index);
+        glVertexAttribIPointer(index, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(offsets[attr]));
+        glVertexAttribDivisor(index, 1);
+    }
+}
+
 void setupPackedBlurLayout(GLuint vao, GLuint vbo) {
     constexpr GLsizei stride = static_cast<GLsizei>(AnimationAPP::PACKED_BLUR_STAMP_SIZE * sizeof(uint32_t));
     glBindVertexArray(vao);
@@ -473,12 +571,17 @@ void setupPackedBlurLayout(GLuint vao, GLuint vbo) {
     glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(sizeof(uint32_t)));
     glVertexAttribDivisor(1, 1);
 
-    const std::array<std::size_t, 5> offsets = {
+    const std::array<std::size_t, 10> offsets = {
         2u * sizeof(uint32_t),
         3u * sizeof(uint32_t),
         4u * sizeof(uint32_t),
         5u * sizeof(uint32_t),
         6u * sizeof(uint32_t),
+        7u * sizeof(uint32_t),
+        8u * sizeof(uint32_t),
+        9u * sizeof(uint32_t),
+        10u * sizeof(uint32_t),
+        11u * sizeof(uint32_t),
     };
     for (GLuint attr = 0; attr < offsets.size(); ++attr) {
         const GLuint index = attr + 2u;
@@ -1477,6 +1580,109 @@ TEST_F(WglOpenGLFixture, FilterApplyCanReduceDestinationAlpha) {
         << "Filter result replacement must be able to reduce opaque destination alpha";
 
     glDeleteVertexArrays(1, &vao);
+}
+
+TEST_F(WglOpenGLFixture, BrushShaderMaskOpacityFlowReduceCoverage) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    const auto root = engineCoreRoot();
+    const std::string brushVert = readTextFile(root / "assets" / "shaders" / "brush.vert");
+    const std::string brushFrag = readTextFile(root / "assets" / "shaders" / "brush.frag");
+    ASSERT_FALSE(brushVert.empty());
+    ASSERT_FALSE(brushFrag.empty());
+
+    AnimationAPP::Shader brushShader;
+    brushShader.setName("brush_mask_opacity_flow");
+    ASSERT_TRUE(brushShader.loadFromSource(
+        staticBrushVertexSource(brushVert, false, true, false, false, false),
+        staticBrushFragmentSource(brushFrag, 1, 0, 0, 0)));
+
+    AnimationAPP::BrushSettingsLayout uboData{};
+    uboData.bufferUniformColor = glm::vec4(1.0f);
+    uboData.bufferUniformStrokeOpacity = 1.0f;
+    uboData.bufferUniformSharpness = 1.0f;
+    uboData.bufferUniformHardness = 1.0f;
+    uboData.bufferUniformMode = 0;
+    uboData.bufferUniformAccumulationMode = 0;
+    uboData.bufferUniformSoftness = 0.0f;
+    uboData.bufferUniformSharpnessThreshold = 0.0f;
+    uboData.bufferUniformAntiAliasing = 1.0f;
+    uboData.bufferUniformTipShape0 = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
+    uboData.bufferUniformTipShape1 = glm::vec4(2.0f, 5.0f, 0.5f, 0.0f);
+
+    GLuint ubo = 0;
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(uboData), &uboData, GL_STATIC_DRAW);
+    const GLuint blockIndex = glGetUniformBlockIndex(brushShader.getID(), "bufferBrushSettings");
+    ASSERT_NE(blockIndex, GL_INVALID_INDEX);
+    glUniformBlockBinding(brushShader.getID(), blockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+
+    const std::array<unsigned char, 4> whiteMask{255u, 255u, 255u, 255u};
+    AnimationAPP::Texture2D maskTex;
+    ASSERT_TRUE(maskTex.create("mask_white", 1, 1, whiteMask.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
+
+    AnimationAPP::Framebuffer outFbo;
+    ASSERT_TRUE(outFbo.create("brush_mask_out", 8, 8, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+
+    GLuint vao = 0;
+    GLuint vbo = 0;
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    setupPackedColorLayout(vao, vbo);
+
+    brushShader.use();
+    const glm::mat4 projection = glm::ortho(0.0f, 8.0f, 8.0f, 0.0f, -1.0f, 1.0f);
+    brushShader.setMat4("uProjection", glm::value_ptr(projection));
+    brushShader.setInt("uCanvasState", 6);
+    brushShader.setVec2("uCanvasTexelSize", 1.0f / 8.0f, 1.0f / 8.0f);
+    brushShader.setInt("uUseTexture", 0);
+    brushShader.setInt("uUseTextureArray", 0);
+    brushShader.setInt("uLayerCount", 0);
+    brushShader.setInt("uMaskingEnabled", 1);
+    brushShader.setInt("uMaskBrushTip", 7);
+    brushShader.setInt("uMaskUseTexture", 1);
+    brushShader.setInt("uMaskUseTextureArray", 0);
+    brushShader.setInt("uMaskLayerCount", 0);
+    brushShader.setInt("uMaskCompositeOp", 0);
+    maskTex.bind(7);
+
+    auto drawAndReadCenterAlpha = [&](const std::vector<uint32_t>& instance) -> unsigned char {
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, instance.size() * sizeof(uint32_t), instance.data(), GL_STREAM_DRAW);
+        outFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
+        outFbo.bind();
+        glViewport(0, 0, 8, 8);
+        glDisable(GL_BLEND);
+        glBindVertexArray(vao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
+        const std::vector<unsigned char> pixels = outFbo.getColorTexture()->read(0, 0, 8, 8);
+        EXPECT_EQ(pixels.size(), 8u * 8u * 4u);
+        return pixels[(4u * 8u + 4u) * 4u + 3u];
+    };
+
+    const unsigned char fullAlpha = drawAndReadCenterAlpha(
+        makePackedColorStamp(glm::vec2(4.0f, 4.0f), 7.0f, glm::vec4(1.0f)));
+    const unsigned char reducedAlpha = drawAndReadCenterAlpha(
+        makePackedColorStamp(
+            glm::vec2(4.0f, 4.0f),
+            7.0f,
+            glm::vec4(1.0f),
+            1.0f,
+            0.0f,
+            8.0f,
+            0.5f,
+            0.5f));
+
+    EXPECT_GT(fullAlpha, 200u);
+    EXPECT_LT(reducedAlpha, fullAlpha / 2u);
+
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &vbo);
+    glDeleteBuffers(1, &ubo);
 }
 
 TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {

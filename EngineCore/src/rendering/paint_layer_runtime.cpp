@@ -210,6 +210,15 @@ namespace AnimationAPP {
                     stamp.flipV,
                     stamp.smudgePickup,
                     stamp.smudgeRadius,
+                    stamp.hardness,
+                    stamp.softness,
+                    stamp.sharpness,
+                    stamp.maskOpacity,
+                    stamp.maskFlow,
+                    stamp.maskRatio,
+                    stamp.maskScatter,
+                    stamp.maskFlipH,
+                    stamp.maskFlipV,
                     stamp.seed);
                 return;
             }
@@ -235,6 +244,15 @@ namespace AnimationAPP {
                     stamp.smudgeColorBlend,
                     stamp.strokeDirection,
                     stamp.previousDabOffset,
+                    stamp.hardness,
+                    stamp.softness,
+                    stamp.sharpness,
+                    stamp.maskOpacity,
+                    stamp.maskFlow,
+                    stamp.maskRatio,
+                    stamp.maskScatter,
+                    stamp.maskFlipH,
+                    stamp.maskFlipV,
                     stamp.seed);
                 return;
             }
@@ -256,6 +274,15 @@ namespace AnimationAPP {
                     stamp.paintColor,
                     stamp.mixAmount,
                     stamp.darkenAmount,
+                    stamp.hardness,
+                    stamp.softness,
+                    stamp.sharpness,
+                    stamp.maskOpacity,
+                    stamp.maskFlow,
+                    stamp.maskRatio,
+                    stamp.maskScatter,
+                    stamp.maskFlipH,
+                    stamp.maskFlipV,
                     stamp.seed);
                 return;
             }
@@ -274,6 +301,15 @@ namespace AnimationAPP {
                 stamp.flipH,
                 stamp.flipV,
                 stamp.paintColor,
+                stamp.hardness,
+                stamp.softness,
+                stamp.sharpness,
+                stamp.maskOpacity,
+                stamp.maskFlow,
+                stamp.maskRatio,
+                stamp.maskScatter,
+                stamp.maskFlipH,
+                stamp.maskFlipV,
                 stamp.seed);
         }
 
@@ -1511,6 +1547,15 @@ namespace AnimationAPP {
             0.0f,
             0.0f,
             0.0f,
+            std::clamp(bake_settings.hardness.baseValue, 0.0f, 1.0f),
+            std::clamp(bake_settings.softness.baseValue, 0.0f, 1.0f),
+            std::clamp(bake_settings.sharpness.baseValue, 0.0f, 32.0f),
+            1.0f,
+            1.0f,
+            1.0f,
+            glm::vec2(0.0f),
+            0.0f,
+            0.0f,
             0u);
 
         m_quadMesh->updateInstanceData(stamp.data(), stamp.size() * sizeof(std::uint32_t));
@@ -1685,6 +1730,41 @@ namespace AnimationAPP {
              GL_FALSE,
              (GLsizei)coverageStride,
              (void*)(packed_stamp::kCoverageFlagsWord * sizeof(uint32_t)),
+             1},
+            {6,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageMaterialHardnessSoftnessWord * sizeof(uint32_t)),
+             1},
+            {7,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageMaterialSharpnessMaskRatioWord * sizeof(uint32_t)),
+             1},
+            {8,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageMaskOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            {9,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageMaskScatterWord * sizeof(uint32_t)),
+             1},
+            {10,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)coverageStride,
+             (void*)(packed_stamp::kCoverageMaskMirrorFlagsWord * sizeof(uint32_t)),
              1}
         };
 
@@ -1771,6 +1851,41 @@ namespace AnimationAPP {
              (GLsizei)stride,
              (void*)(packed_stamp::kFlagsWord * sizeof(uint32_t)),
              1},
+            {6,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMaterialHardnessSoftnessWord * sizeof(uint32_t)),
+             1},
+            {7,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMaterialSharpnessMaskRatioWord * sizeof(uint32_t)),
+             1},
+            {8,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMaskOpacityFlowWord * sizeof(uint32_t)),
+             1},
+            {9,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMaskScatterWord * sizeof(uint32_t)),
+             1},
+            {10,
+             1,
+             GL_UNSIGNED_INT,
+             GL_FALSE,
+             (GLsizei)stride,
+             (void*)(packed_stamp::kMaskMirrorFlagsWord * sizeof(uint32_t)),
+             1},
             };
         };
 
@@ -1791,27 +1906,27 @@ namespace AnimationAPP {
         constexpr std::size_t colorStride =
             packed_stamp::kColorStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> colorAttribs = makeCommonAttribs(colorStride);
-        appendUintAttrib(colorAttribs, colorStride, 6, packed_stamp::kPaintColorWord);
+        appendUintAttrib(colorAttribs, colorStride, 11, packed_stamp::kPaintColorWord);
 
         constexpr std::size_t colorMixStride =
             packed_stamp::kColorMixStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> colorMixAttribs = makeCommonAttribs(colorMixStride);
-        appendUintAttrib(colorMixAttribs, colorMixStride, 6, packed_stamp::kPaintColorWord);
-        appendUintAttrib(colorMixAttribs, colorMixStride, 7, packed_stamp::kMixDarkenWord);
+        appendUintAttrib(colorMixAttribs, colorMixStride, 11, packed_stamp::kPaintColorWord);
+        appendUintAttrib(colorMixAttribs, colorMixStride, 12, packed_stamp::kMixDarkenWord);
 
         constexpr std::size_t blurStride =
             packed_stamp::kBlurStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> blurAttribs = makeCommonAttribs(blurStride);
-        appendUintAttrib(blurAttribs, blurStride, 6, packed_stamp::kBlurStrengthRadiusWord);
+        appendUintAttrib(blurAttribs, blurStride, 11, packed_stamp::kBlurStrengthRadiusWord);
 
         constexpr std::size_t smudgeStride =
             packed_stamp::kSmudgeStampWordCount * sizeof(uint32_t);
         std::vector<VertexAttribute> smudgeAttribs = makeCommonAttribs(smudgeStride);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 6, packed_stamp::kPaintColorWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 7, packed_stamp::kSmudgePickupLengthWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 8, packed_stamp::kSmudgeRadiusBlendWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 9, packed_stamp::kStrokeDirectionWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 10, packed_stamp::kPreviousDabOffsetWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 11, packed_stamp::kPaintColorWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 12, packed_stamp::kSmudgePickupLengthWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 13, packed_stamp::kSmudgeRadiusBlendWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 14, packed_stamp::kStrokeDirectionWord);
+        appendUintAttrib(smudgeAttribs, smudgeStride, 15, packed_stamp::kPreviousDabOffsetWord);
         
         // Initialize with empty capacity
         m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);
@@ -2456,6 +2571,9 @@ namespace AnimationAPP {
                         s.aspect, s.maskScale,
                         s.layerIndex, s.maskLayerIndex,
                         s.flipH, s.flipV,
+                        s.hardness, s.softness, s.sharpness,
+                        s.maskOpacity, s.maskFlow, s.maskRatio,
+                        s.maskScatter, s.maskFlipH, s.maskFlipV,
                         s.seed);
                 }
             }
@@ -2831,6 +2949,9 @@ namespace AnimationAPP {
                         stamp.aspect, stamp.maskScale,
                         stamp.layerIndex, stamp.maskLayerIndex,
                         stamp.flipH, stamp.flipV,
+                        stamp.hardness, stamp.softness, stamp.sharpness,
+                        stamp.maskOpacity, stamp.maskFlow, stamp.maskRatio,
+                        stamp.maskScatter, stamp.maskFlipH, stamp.maskFlipV,
                         stamp.seed);
                 }
             }

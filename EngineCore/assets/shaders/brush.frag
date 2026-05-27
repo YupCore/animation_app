@@ -33,6 +33,11 @@ flat in vec2 vStrokeDirection;
 flat in vec2 vPreviousDabOffset;
 flat in float vInstanceSize;
 flat in vec2 vInstanceCenter;
+flat in float vHardness;
+flat in float vSoftness;
+flat in float vSharpness;
+flat in vec2 vMaskOpacityFlow;
+flat in vec2 vMaskMirror;
 
 flat in vec2 vSegmentStart;
 flat in vec2 vSegmentEnd;
@@ -87,6 +92,30 @@ uniform vec2 uCanvasTexelSize;
 #define BRUSH_SOFT_SEGMENT 0
 #endif
 
+float activeHardness() {
+#if BRUSH_SOFT_SEGMENT
+    return clamp(bufferUniformHardness, 0.0, 1.0);
+#else
+    return clamp(vHardness, 0.0, 1.0);
+#endif
+}
+
+float activeSoftness() {
+#if BRUSH_SOFT_SEGMENT
+    return clamp(bufferUniformSoftness, 0.0, 1.0);
+#else
+    return clamp(vSoftness, 0.0, 1.0);
+#endif
+}
+
+float activeSharpness() {
+#if BRUSH_SOFT_SEGMENT
+    return max(0.0, bufferUniformSharpness);
+#else
+    return max(0.0, vSharpness);
+#endif
+}
+
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
@@ -129,7 +158,7 @@ float shapeCoverage(vec2 uv) {
     float aa = max(fwidth(edgeMetric), 1e-4);
     aa *= mix(0.4, 1.8, clamp(bufferUniformAntiAliasing, 0.0, 1.0));
 
-    float hardness = clamp(bufferUniformHardness, 0.0, 1.0);
+    float hardness = activeHardness();
     float innerRadius = mix(0.0, 0.95, hardness * hardness);
     float outerRadius = 1.0 + aa;
     float coverage = 1.0 - smoothstep(innerRadius, outerRadius, edgeMetric);
@@ -161,7 +190,7 @@ float softSegmentCoverage() {
     float aa = max(fwidth(edgeMetric), 1e-4);
     aa *= mix(0.4, 1.8, clamp(bufferUniformAntiAliasing, 0.0, 1.0));
 
-    float hardness = clamp(bufferUniformHardness, 0.0, 1.0);
+    float hardness = activeHardness();
     float innerRadius = mix(0.0, 0.95, hardness * hardness);
     float outerRadius = 1.0 + aa;
     float coverage = 1.0 - smoothstep(innerRadius, outerRadius, edgeMetric);
@@ -584,6 +613,8 @@ void main()
     uv *= mix(vec2(1.0), vec2(-1.0), vec2(vFlipH, vFlipV));
 
     float threshold = bufferUniformSharpnessThreshold / 100.0;
+    float hardness = activeHardness();
+    float softness = activeSoftness();
 
     if (uUseTextureArray && uLayerCount > 0) {
         vec3 uvw = vec3(uv + 0.5, vLayerIndex);
@@ -594,10 +625,10 @@ void main()
         } else if (threshold > 0.0) {
             rawAlpha = (rawAlpha - threshold) / (1.0 - threshold);
         }
-        float gamma = 2.0 - bufferUniformHardness * 1.8;
+        float gamma = 2.0 - hardness * 1.8;
         coverage = pow(clamp(rawAlpha, 0.0, 1.0), gamma);
-        if (bufferUniformSoftness > 0.0) {
-            coverage = mix(coverage, smoothstep(0.0, 1.0, coverage), bufferUniformSoftness);
+        if (softness > 0.0) {
+            coverage = mix(coverage, smoothstep(0.0, 1.0, coverage), softness);
         }
     } else if (uUseTexture) {
         vec4 texColor = texture(uBrushTip, uv + 0.5);
@@ -614,9 +645,9 @@ void main()
                 rawAlpha = (rawAlpha - threshold) / (1.0 - threshold);
             }
         }
-        float gamma = 2.0 - bufferUniformHardness * 1.8;
+        float gamma = 2.0 - hardness * 1.8;
         coverage = pow(clamp(rawAlpha, 0.0, 1.0), gamma);
-        float effectiveSoftness = bufferUniformSoftness;
+        float effectiveSoftness = softness;
         if (effectiveSoftness <= 0.0 && bufferUniformAntiAliasing > 0.0) {
              effectiveSoftness = bufferUniformAntiAliasing * 0.05;
         }
@@ -646,7 +677,7 @@ void main()
     if (uMaskingEnabled && coverage > 0.0) {
         float maskValue = 1.0;
         vec2 maskUV = vMaskOffset;
-        maskUV *= mix(vec2(1.0), vec2(-1.0), vec2(vFlipH, vFlipV));
+        maskUV *= mix(vec2(1.0), vec2(-1.0), step(vec2(0.5), vMaskMirror));
 
         if (uMaskUseTextureArray && uMaskLayerCount > 0) {
             vec3 maskUVW = vec3(maskUV + 0.5, vMaskLayerIndex);
@@ -656,6 +687,7 @@ void main()
             vec4 maskColor = texture(uMaskBrushTip, maskUV + 0.5);
             maskValue = maskColor.r * maskColor.a;
         }
+        maskValue *= clamp(vMaskOpacityFlow.x * vMaskOpacityFlow.y, 0.0, 1.0);
 
         if (uMaskCompositeOp == 0) {
             coverage *= maskValue;
@@ -733,7 +765,7 @@ void main()
 
     float alphaOut;
     if (bufferUniformAccumulationMode == 1) {
-        alphaOut = exp(coverage * bufferUniformSharpness) - 1.0;
+        alphaOut = exp(coverage * activeSharpness()) - 1.0;
     } else {
         alphaOut = coverage;
     }

@@ -45,6 +45,11 @@ flat out vec2 vStrokeDirection;
 flat out vec2 vPreviousDabOffset;
 flat out float vInstanceSize;
 flat out vec2 vInstanceCenter;
+flat out float vHardness;
+flat out float vSoftness;
+flat out float vSharpness;
+flat out vec2 vMaskOpacityFlow;
+flat out vec2 vMaskMirror;
 
 flat out vec2 vSegmentStart;
 flat out vec2 vSegmentEnd;
@@ -93,6 +98,11 @@ void main()
     vPreviousDabOffset = vec2(0.0);
     vInstanceSize = max(aSegmentStartSize, aSegmentEndSize);
     vInstanceCenter = (aSegmentStart + aSegmentEnd) * 0.5;
+    vHardness = 1.0;
+    vSoftness = 0.0;
+    vSharpness = 8.0;
+    vMaskOpacityFlow = vec2(1.0);
+    vMaskMirror = vec2(0.0);
 
     vSegmentStart = aSegmentStart;
     vSegmentEnd = aSegmentEnd;
@@ -116,12 +126,17 @@ void main()
 //   [3] OpacityFlow
 //   [4] AspectMaskScale
 //   [5] PackedFlags
+//   [6] MaterialHardnessSoftness
+//   [7] MaterialSharpnessMaskRatio
+//   [8] MaskOpacityFlow
+//   [9] MaskScatter
+//   [10] MaskMirrorFlags
 // Optional words by shader variant:
-//   Color:    [6] PaintColor
-//   Blur:     [6] BlurStrengthRadius
-//   ColorMix: [6] PaintColor, [7] MixDarken
-//   Smudge:   [6] PaintColor, [7] SmudgePickupLength, [8] SmudgeRadiusBlend,
-//             [9] StrokeDirection, [10] PreviousDabOffset
+//   Color:    [11] PaintColor
+//   Blur:     [11] BlurStrengthRadius
+//   ColorMix: [11] PaintColor, [12] MixDarken
+//   Smudge:   [11] PaintColor, [12] SmudgePickupLength, [13] SmudgeRadiusBlend,
+//             [14] StrokeDirection, [15] PreviousDabOffset
 // ============================================================================
 
 layout(location = 0) in uint aInstancePosPacked;
@@ -130,20 +145,25 @@ layout(location = 2) in uint aRotationPacked;    // Packed: [mainRot:16][maskRot
 layout(location = 3) in uint aOpacityFlow;       // Packed: [opacity:16][flow:16] as unorm16
 layout(location = 4) in uint aAspectMaskScale;   // Packed: [aspect:16][maskScale:16] as fixed4.12
 layout(location = 5) in uint aPackedFlags;       // Packed: [layerIdx:8][maskLayerIdx:8][seed:14][flipH:1][flipV:1]
+layout(location = 6) in uint aMaterialHardnessSoftness;
+layout(location = 7) in uint aMaterialSharpnessMaskRatio;
+layout(location = 8) in uint aMaskOpacityFlow;
+layout(location = 9) in uint aMaskScatter;
+layout(location = 10) in uint aMaskMirrorFlags;
 #if BRUSH_STAMP_HAS_PAINT_COLOR
-layout(location = 6) in uint aPaintColor;        // Packed RGBA8
+layout(location = 11) in uint aPaintColor;       // Packed RGBA8
 #endif
 #if BRUSH_STAMP_HAS_BLUR_PARAMS
-layout(location = 6) in uint aBlurStrengthRadius;// Packed: [strength:16][radius:16] as unorm16
+layout(location = 11) in uint aBlurStrengthRadius;// Packed: [strength:16][radius:16] as unorm16
 #endif
 #if BRUSH_STAMP_HAS_MIX_DARKEN
-layout(location = 7) in uint aMixDarken;         // Packed: [mix:16][darken:16] as unorm16
+layout(location = 12) in uint aMixDarken;        // Packed: [mix:16][darken:16] as unorm16
 #endif
 #if BRUSH_STAMP_HAS_SMUDGE_PARAMS
-layout(location = 7) in uint aSmudgePickupLength;// Packed: [pickup:16][length:16] as unorm16
-layout(location = 8) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16] as unorm16
-layout(location = 9) in uint aStrokeDirection;   // Packed snorm16 x/y
-layout(location = 10) in uint aPreviousDabOffset;// Packed snorm16 x/y, normalized by stamp size
+layout(location = 12) in uint aSmudgePickupLength;// Packed: [pickup:16][length:16] as unorm16
+layout(location = 13) in uint aSmudgeRadiusBlend; // Packed: [radius:16][blend:16] as unorm16
+layout(location = 14) in uint aStrokeDirection;   // Packed snorm16 x/y
+layout(location = 15) in uint aPreviousDabOffset; // Packed snorm16 x/y, normalized by stamp size
 #endif
 
 uniform mat4 uProjection;
@@ -170,6 +190,11 @@ flat out vec2 vStrokeDirection;
 flat out vec2 vPreviousDabOffset;
 flat out float vInstanceSize;
 flat out vec2 vInstanceCenter;
+flat out float vHardness;
+flat out float vSoftness;
+flat out float vSharpness;
+flat out vec2 vMaskOpacityFlow;
+flat out vec2 vMaskMirror;
 
 vec2 unpackFixed13_3Pair(uint bits) {
     uint high = (bits >> 16u) & 0xFFFFu;
@@ -227,6 +252,11 @@ void main()
     float aDabSeed = float((aPackedFlags >> 2u) & 0x3FFFu);
     float aFlipH = float((aPackedFlags >> 1u) & 0x1u);
     float aFlipV = float(aPackedFlags & 0x1u);
+    vec2 materialHardnessSoftness = unpackUnormPair(aMaterialHardnessSoftness);
+    vec2 materialSharpnessMaskRatio = unpackUnormPair(aMaterialSharpnessMaskRatio);
+    vec2 maskOpacityFlow = unpackUnormPair(aMaskOpacityFlow);
+    vec2 maskScatter = unpackSnormPair(aMaskScatter) * 4.0;
+    vec2 maskMirror = unpackUnormPair(aMaskMirrorFlags);
 
     vec4 paintColor = vec4(0.0);
     vec2 mixDarken = vec2(0.0);
@@ -282,10 +312,12 @@ void main()
     vFlipV = aFlipV;
 
     // Mask brush UV with independent transform
+    vec2 maskOffset = offset;
+    maskOffset.y *= max(0.01, materialSharpnessMaskRatio.y * 16.0);
     float maskC = cos(aMaskRotation);
     float maskS = sin(aMaskRotation);
     mat2 maskRot = mat2(maskC, maskS, -maskS, maskC);
-    vMaskOffset = maskRot * (offset * aMaskScale);
+    vMaskOffset = maskRot * (maskOffset * aMaskScale) + maskScatter;
     vMaskLayerIndex = aMaskLayerIndex;
     vMaskScale = aMaskScale;
     vDabSeed = aDabSeed;
@@ -297,6 +329,11 @@ void main()
     vPreviousDabOffset = previousDabOffset;
     vInstanceSize = aInstanceSize;
     vInstanceCenter = aInstancePos;
+    vHardness = materialHardnessSoftness.x;
+    vSoftness = materialHardnessSoftness.y;
+    vSharpness = materialSharpnessMaskRatio.x * 32.0;
+    vMaskOpacityFlow = maskOpacityFlow;
+    vMaskMirror = maskMirror;
 
     gl_Position = uProjection * vec4(worldPos, 0.0, 1.0);
 }

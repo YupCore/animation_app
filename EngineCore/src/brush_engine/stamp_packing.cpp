@@ -30,6 +30,15 @@ void append_packed_shape(
     float maskLayerIndex,
     float flipH,
     float flipV,
+    float hardness,
+    float softness,
+    float sharpness,
+    float maskOpacity,
+    float maskFlow,
+    float maskRatio,
+    const glm::vec2& maskScatter,
+    float maskFlipH,
+    float maskFlipV,
     std::uint16_t seed14)
 {
     buffer.push_back(Utilities::packFixed13_3s(position.x, position.y));
@@ -38,6 +47,11 @@ void append_packed_shape(
     buffer.push_back(Utilities::packUnorms(opacity, flow));
     buffer.push_back(Utilities::packFixed4_12s(aspect, maskScale));
     buffer.push_back(Utilities::packFlags(layerIndex, maskLayerIndex, flipH, flipV, seed14));
+    buffer.push_back(Utilities::packUnorms(hardness, softness));
+    buffer.push_back(Utilities::packUnorms(sharpness / 32.0f, maskRatio / 16.0f));
+    buffer.push_back(Utilities::packUnorms(maskOpacity, maskFlow));
+    buffer.push_back(Utilities::packSnorm2x16(maskScatter.x / 4.0f, maskScatter.y / 4.0f));
+    buffer.push_back(Utilities::packUnorms(maskFlipH, maskFlipV));
 }
 
 } // namespace
@@ -57,6 +71,15 @@ void append_packed_color_stamp(
     float flipH,
     float flipV,
     const glm::vec4& paintColor,
+    float hardness,
+    float softness,
+    float sharpness,
+    float maskOpacity,
+    float maskFlow,
+    float maskRatio,
+    const glm::vec2& maskScatter,
+    float maskFlipH,
+    float maskFlipV,
     std::uint16_t seed14)
 {
     append_packed_shape(
@@ -73,6 +96,15 @@ void append_packed_color_stamp(
         maskLayerIndex,
         flipH,
         flipV,
+        hardness,
+        softness,
+        sharpness,
+        maskOpacity,
+        maskFlow,
+        maskRatio,
+        maskScatter,
+        maskFlipH,
+        maskFlipV,
         seed14);
     buffer.push_back(Utilities::packRgba8(paintColor.r, paintColor.g, paintColor.b, paintColor.a));
 }
@@ -94,6 +126,15 @@ void append_packed_color_mix_stamp(
     const glm::vec4& paintColor,
     float mixAmount,
     float darkenAmount,
+    float hardness,
+    float softness,
+    float sharpness,
+    float maskOpacity,
+    float maskFlow,
+    float maskRatio,
+    const glm::vec2& maskScatter,
+    float maskFlipH,
+    float maskFlipV,
     std::uint16_t seed14)
 {
     append_packed_color_stamp(
@@ -111,6 +152,15 @@ void append_packed_color_mix_stamp(
         flipH,
         flipV,
         paintColor,
+        hardness,
+        softness,
+        sharpness,
+        maskOpacity,
+        maskFlow,
+        maskRatio,
+        maskScatter,
+        maskFlipH,
+        maskFlipV,
         seed14);
     buffer.push_back(Utilities::packUnorms(mixAmount, darkenAmount));
 }
@@ -131,6 +181,15 @@ void append_packed_blur_stamp(
     float flipV,
     float strength,
     float radius,
+    float hardness,
+    float softness,
+    float sharpness,
+    float maskOpacity,
+    float maskFlow,
+    float maskRatio,
+    const glm::vec2& maskScatter,
+    float maskFlipH,
+    float maskFlipV,
     std::uint16_t seed14)
 {
     append_packed_shape(
@@ -147,6 +206,15 @@ void append_packed_blur_stamp(
         maskLayerIndex,
         flipH,
         flipV,
+        hardness,
+        softness,
+        sharpness,
+        maskOpacity,
+        maskFlow,
+        maskRatio,
+        maskScatter,
+        maskFlipH,
+        maskFlipV,
         seed14);
     buffer.push_back(Utilities::packUnorms(strength, radius));
 }
@@ -172,6 +240,15 @@ void append_packed_smudge_stamp(
     float smudgeColorBlend,
     const glm::vec2& strokeDirection,
     const glm::vec2& previousDabOffset,
+    float hardness,
+    float softness,
+    float sharpness,
+    float maskOpacity,
+    float maskFlow,
+    float maskRatio,
+    const glm::vec2& maskScatter,
+    float maskFlipH,
+    float maskFlipV,
     std::uint16_t seed14)
 {
     const float safeSize = std::max(1.0f, std::abs(size));
@@ -191,6 +268,15 @@ void append_packed_smudge_stamp(
         flipH,
         flipV,
         paintColor,
+        hardness,
+        softness,
+        sharpness,
+        maskOpacity,
+        maskFlow,
+        maskRatio,
+        maskScatter,
+        maskFlipH,
+        maskFlipV,
         seed14);
     buffer.push_back(Utilities::packUnorms(smudgePickup, smudgeLength));
     buffer.push_back(Utilities::packUnorms(smudgeRadius, smudgeColorBlend));
@@ -212,6 +298,15 @@ void append_packed_coverage_stamp(
     float maskLayerIndex,
     float flipH,
     float flipV,
+    float hardness,
+    float softness,
+    float sharpness,
+    float maskOpacity,
+    float maskFlow,
+    float maskRatio,
+    const glm::vec2& maskScatter,
+    float maskFlipH,
+    float maskFlipV,
     std::uint16_t seed14)
 {
     append_packed_shape(
@@ -228,6 +323,15 @@ void append_packed_coverage_stamp(
         maskLayerIndex,
         flipH,
         flipV,
+        hardness,
+        softness,
+        sharpness,
+        maskOpacity,
+        maskFlow,
+        maskRatio,
+        maskScatter,
+        maskFlipH,
+        maskFlipV,
         seed14);
 }
 

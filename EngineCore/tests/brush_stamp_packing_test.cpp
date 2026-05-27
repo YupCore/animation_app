@@ -16,6 +16,12 @@ float unpackFloat(std::uint32_t word) {
     return value;
 }
 
+glm::vec2 unpackUnormPair(std::uint32_t word) {
+    return glm::vec2(
+        static_cast<float>((word >> 16u) & 0xFFFFu) / 65535.0f,
+        static_cast<float>(word & 0xFFFFu) / 65535.0f);
+}
+
 } // namespace
 
 TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
@@ -35,6 +41,15 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         0.0f,
         1.0f,
         glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         123u);
 
     std::vector<std::uint32_t> colorMixStamp;
@@ -55,6 +70,15 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         glm::vec4(0.1f, 0.2f, 0.3f, 1.0f),
         0.4f,
         0.5f,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         123u);
 
     std::vector<std::uint32_t> blurStamp;
@@ -74,6 +98,15 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         1.0f,
         0.6f,
         0.2f,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         123u);
 
     std::vector<std::uint32_t> smudgeStamp;
@@ -98,6 +131,15 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         0.8f,
         glm::vec2(1.0f, 0.0f),
         glm::vec2(-4.0f, 2.0f),
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         123u);
 
     std::vector<std::uint32_t> coverageStamp;
@@ -115,6 +157,15 @@ TEST(BrushStampPackingTest, PackedWordCountsStayStable) {
         1.0f,
         0.0f,
         1.0f,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         123u);
 
     std::vector<std::uint32_t> softSegment;
@@ -160,6 +211,15 @@ TEST(BrushStampPackingTest, PackedColorStampFieldsMatchExpectedEncoding) {
         0.8f,
         glm::vec2(1.0f, 0.0f),
         glm::vec2(-4.0f, 2.0f),
+        0.65f,
+        0.25f,
+        12.0f,
+        0.75f,
+        0.5f,
+        1.5f,
+        glm::vec2(0.25f, -0.5f),
+        1.0f,
+        0.0f,
         123u);
 
     ASSERT_EQ(stamp.size(), AnimationAPP::PACKED_SMUDGE_STAMP_SIZE);
@@ -168,9 +228,16 @@ TEST(BrushStampPackingTest, PackedColorStampFieldsMatchExpectedEncoding) {
     EXPECT_EQ(stamp[2], AnimationAPP::Utilities::packRotations(0.2f, 0.1f));
     EXPECT_EQ(stamp[3], AnimationAPP::Utilities::packUnorms(0.9f, 0.7f));
     EXPECT_EQ(stamp[5], AnimationAPP::Utilities::packFlags(2.0f, 1.0f, 0.0f, 1.0f, 123u));
-    EXPECT_EQ(stamp[6], AnimationAPP::Utilities::packRgba8(0.1f, 0.2f, 0.3f, 1.0f));
-    EXPECT_EQ(stamp[9], AnimationAPP::Utilities::packSnorm2x16(1.0f, 0.0f));
-    EXPECT_EQ(stamp[10], AnimationAPP::Utilities::packSnorm2x16(-4.0f / 32.0f, 2.0f / 32.0f));
+    EXPECT_EQ(stamp[6], AnimationAPP::Utilities::packUnorms(0.65f, 0.25f));
+    const glm::vec2 sharpnessMaskRatio = unpackUnormPair(stamp[7]);
+    EXPECT_NEAR(sharpnessMaskRatio.x * 32.0f, 12.0f, 0.001f);
+    EXPECT_NEAR(sharpnessMaskRatio.y * 16.0f, 1.5f, 0.001f);
+    EXPECT_EQ(stamp[8], AnimationAPP::Utilities::packUnorms(0.75f, 0.5f));
+    EXPECT_EQ(stamp[9], AnimationAPP::Utilities::packSnorm2x16(0.25f / 4.0f, -0.5f / 4.0f));
+    EXPECT_EQ(stamp[10], AnimationAPP::Utilities::packUnorms(1.0f, 0.0f));
+    EXPECT_EQ(stamp[11], AnimationAPP::Utilities::packRgba8(0.1f, 0.2f, 0.3f, 1.0f));
+    EXPECT_EQ(stamp[14], AnimationAPP::Utilities::packSnorm2x16(1.0f, 0.0f));
+    EXPECT_EQ(stamp[15], AnimationAPP::Utilities::packSnorm2x16(-4.0f / 32.0f, 2.0f / 32.0f));
 }
 
 TEST(BrushStampPackingTest, RotationPackingWrapsFullTurns) {
@@ -191,6 +258,15 @@ TEST(BrushStampPackingTest, RotationPackingWrapsFullTurns) {
         0.0f,
         0.0f,
         0.0f,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
         1u);
 
     AnimationAPP::append_packed_coverage_stamp(
@@ -205,6 +281,15 @@ TEST(BrushStampPackingTest, RotationPackingWrapsFullTurns) {
         1.0f,
         0.0f,
         0.0f,
+        0.0f,
+        0.0f,
+        1.0f,
+        0.0f,
+        8.0f,
+        1.0f,
+        1.0f,
+        1.0f,
+        glm::vec2(0.0f),
         0.0f,
         0.0f,
         1u);

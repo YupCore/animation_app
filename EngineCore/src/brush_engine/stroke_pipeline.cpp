@@ -76,6 +76,64 @@ float get_input_value(InputSource src, float pressure, float speed, float tiltMa
     }
 }
 
+float compute_parameter_from_input(const ParameterSettings& parameter, float input) {
+    const float safeInput = std::clamp(input, 0.0f, 1.0f);
+    const float inputCurved = parameter.curve.evaluate(safeInput);
+    const float factor = parameter.minFactor + (1.0f - parameter.minFactor) * inputCurved;
+    return parameter.baseValue * factor;
+}
+
+float compute_parameter_with_pressure_override(const ParameterSettings& parameter,
+                                               bool pressureOverride,
+                                               float pressure,
+                                               float speed,
+                                               float tiltMag) {
+    const float input = pressureOverride
+        ? std::clamp(pressure, 0.0f, 1.0f)
+        : get_input_value(parameter.source, pressure, speed, tiltMag);
+    return pressureOverride ? compute_parameter_from_input(parameter, input) : parameter.compute(input);
+}
+
+float select_layer_index(LayerSelectionMode mode,
+                         int layerCount,
+                         float pressure,
+                         float speed,
+                         float strokeAngle,
+                         int* counter) {
+    if (layerCount <= 0) {
+        return 0.0f;
+    }
+
+    int layerIndex = 0;
+    switch (mode) {
+        case LayerSelectionMode::Random:
+            layerIndex = rand() % layerCount;
+            break;
+        case LayerSelectionMode::Incremental:
+            if (counter) {
+                layerIndex = *counter % layerCount;
+                *counter = (*counter + 1) % layerCount;
+            }
+            break;
+        case LayerSelectionMode::Pressure:
+            layerIndex = static_cast<int>(
+                std::floor(std::clamp(pressure, 0.0f, 1.0f) * (layerCount - 1)));
+            break;
+        case LayerSelectionMode::Velocity:
+            layerIndex = static_cast<int>(
+                std::floor(std::clamp(speed, 0.0f, 1.0f) * (layerCount - 1)));
+            break;
+        case LayerSelectionMode::Angular: {
+            const float normalizedAngle =
+                (strokeAngle + static_cast<float>(PI)) / static_cast<float>(TWO_PI);
+            layerIndex = static_cast<int>(
+                std::floor(std::clamp(normalizedAngle, 0.0f, 1.0f) * (layerCount - 1)));
+            break;
+        }
+    }
+    return static_cast<float>(std::clamp(layerIndex, 0, layerCount - 1));
+}
+
 float compute_curvature(const glm::vec2& A,
                         const glm::vec2& B,
                         const glm::vec2& C,
@@ -147,6 +205,15 @@ glm::vec3 hsv_to_rgb(const glm::vec3& hsv) {
 
 } // namespace
 
+float select_brush_texture_layer_index(LayerSelectionMode mode,
+                                       int layerCount,
+                                       float pressure,
+                                       float speed,
+                                       float strokeAngle,
+                                       int* counter) {
+    return select_layer_index(mode, layerCount, pressure, speed, strokeAngle, counter);
+}
+
 void reset_stroke_state(BrushStrokeState& state, int canvasWidth, int canvasHeight) {
     state.currentStroke.clear();
     state.inputHistory.clear();
@@ -181,6 +248,7 @@ void reset_stroke_state(BrushStrokeState& state, int canvasWidth, int canvasHeig
     state.previousSoftMaskSize = 1.0f;
     state.previousSoftMaskOpacity = 1.0f;
     state.previousSoftMaskFlow = 1.0f;
+    state.maskStampCounter = 0;
 
     state.dirtyMin = glm::vec2(static_cast<float>(canvasWidth), static_cast<float>(canvasHeight));
     state.dirtyMax = glm::vec2(0.0f);
@@ -249,6 +317,12 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
         get_input_value(settings.opacity.source, pressure, speed, tiltMag));
     const float pressureFlow = settings.flow.compute(
         get_input_value(settings.flow.source, pressure, speed, tiltMag));
+    const float dynamicHardness = settings.hardness.compute(
+        get_input_value(settings.hardness.source, pressure, speed, tiltMag));
+    const float dynamicSoftness = settings.softness.compute(
+        get_input_value(settings.softness.source, pressure, speed, tiltMag));
+    const float dynamicSharpness = settings.sharpness.compute(
+        get_input_value(settings.sharpness.source, pressure, speed, tiltMag));
 
     const float ratioInput = get_input_value(settings.ratio.source, pressure, speed, tiltMag);
     const float dynamicRatio = settings.ratio.compute(ratioInput);
@@ -483,6 +557,9 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
     shape.layerIndex = layerIndex;
     shape.flipH = flipH;
     shape.flipV = flipV;
+    shape.hardness = dynamicHardness;
+    shape.softness = dynamicSoftness;
+    shape.sharpness = dynamicSharpness;
     return shape;
 }
 
@@ -526,6 +603,9 @@ float emit_brush_stamp(const BrushSettings& settings,
     const float layerIndex = shape.layerIndex;
     const float flipH = shape.flipH;
     const float flipV = shape.flipV;
+    const float materialHardness = std::clamp(shape.hardness, 0.0f, 1.0f);
+    const float materialSoftness = std::clamp(shape.softness, 0.0f, 1.0f);
+    const float materialSharpness = std::clamp(shape.sharpness, 0.0f, 32.0f);
 
     glm::vec4 paintColor(settings.color);
     float mixAmount = 0.0f;
@@ -645,50 +725,106 @@ float emit_brush_stamp(const BrushSettings& settings,
     float maskLayerIndex = 0.0f;
     float maskScale = 1.0f;
     float maskRotation = 0.0f;
+    float maskOpacity = 1.0f;
+    float maskFlow = 1.0f;
+    float maskRatio = 1.0f;
+    glm::vec2 maskScatter(0.0f);
+    float maskFlipH = 0.0f;
+    float maskFlipV = 0.0f;
 
     if (settings.maskingBrush.enabled) {
         if (settings.maskingBrush.useMasterSize) {
             maskScale = settings.maskingBrush.masterSizeCoeff;
+            if (settings.maskingBrush.pressureSize) {
+                maskScale *= clampedPressure;
+            }
         } else {
-            maskScale = settings.maskingBrush.maskSize.compute(
-                get_input_value(settings.maskingBrush.maskSize.source, pressure, speed, tiltMag));
-        }
-
-        maskRotation = settings.maskingBrush.maskAngle;
-        if (settings.maskingBrush.pressureRotation) {
-            const float maskRotInput = get_input_value(
-                settings.maskingBrush.maskRotation.source,
+            maskScale = compute_parameter_with_pressure_override(
+                settings.maskingBrush.maskSize,
+                settings.maskingBrush.pressureSize,
                 pressure,
                 speed,
                 tiltMag);
-            maskRotation +=
-                settings.maskingBrush.maskRotation.compute(maskRotInput) *
-                static_cast<float>(TWO_PI);
+        }
+        maskScale = std::max(0.0f, maskScale);
+
+        maskOpacity = std::clamp(
+            settings.maskingBrush.maskOpacity.compute(
+                get_input_value(settings.maskingBrush.maskOpacity.source, pressure, speed, tiltMag)),
+            0.0f,
+            1.0f);
+        maskFlow = std::clamp(
+            settings.maskingBrush.maskFlow.compute(
+                get_input_value(settings.maskingBrush.maskFlow.source, pressure, speed, tiltMag)),
+            0.0f,
+            1.0f);
+        maskRatio = std::max(
+            0.01f,
+            compute_parameter_with_pressure_override(
+                settings.maskingBrush.maskRatio,
+                settings.maskingBrush.pressureRatio,
+                pressure,
+                speed,
+                tiltMag));
+
+        const float maskScatterAmount = std::max(
+            0.0f,
+            compute_parameter_with_pressure_override(
+                settings.maskingBrush.maskScatter,
+                settings.maskingBrush.pressureScatter,
+                pressure,
+                speed,
+                tiltMag));
+        if (maskScatterAmount > 0.0f) {
+            maskScatter = glm::vec2(
+                Utilities::randomFloatSigned() * maskScatterAmount,
+                Utilities::randomFloatSigned() * maskScatterAmount);
+        }
+
+        maskRotation = settings.maskingBrush.maskAngle;
+        maskRotation +=
+            compute_parameter_with_pressure_override(
+                settings.maskingBrush.maskRotation,
+                settings.maskingBrush.pressureRotation,
+                pressure,
+                speed,
+                tiltMag) *
+            static_cast<float>(TWO_PI);
+
+        if (settings.maskingBrush.maskMirror.horizontalEnabled) {
+            const float mirrorProb = compute_parameter_with_pressure_override(
+                settings.maskingBrush.maskMirror.sensor,
+                settings.maskingBrush.pressureMirror,
+                pressure,
+                speed,
+                tiltMag);
+            if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+                maskFlipH = 1.0f;
+            }
+        }
+        if (settings.maskingBrush.maskMirror.verticalEnabled) {
+            const float mirrorProb = compute_parameter_with_pressure_override(
+                settings.maskingBrush.maskMirror.sensor,
+                settings.maskingBrush.pressureMirror,
+                pressure,
+                speed,
+                tiltMag);
+            if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+                maskFlipV = 1.0f;
+            }
         }
 
         if (state.runtimeResources != nullptr && state.runtimeResources->maskTextureArray &&
             state.runtimeResources->maskTextureArray->isValid()) {
             const int maskLayerCount = state.runtimeResources->maskTextureArray->getLayerCount();
             if (maskLayerCount > 0) {
-                switch (state.runtimeResources->maskLayerSelection) {
-                    case LayerSelectionMode::Random:
-                        maskLayerIndex = static_cast<float>(rand() % maskLayerCount);
-                        break;
-                    case LayerSelectionMode::Incremental:
-                        maskLayerIndex = static_cast<float>(
-                            state.runtimeResources->stampCounter % maskLayerCount);
-                        break;
-                    case LayerSelectionMode::Pressure:
-                        maskLayerIndex = std::floor(pressure * (maskLayerCount - 1));
-                        break;
-                    default:
-                        maskLayerIndex = 0.0f;
-                        break;
-                }
-                maskLayerIndex = std::clamp(
-                    maskLayerIndex,
-                    0.0f,
-                    static_cast<float>(maskLayerCount - 1));
+                maskLayerIndex = select_layer_index(
+                    state.runtimeResources->maskLayerSelection,
+                    maskLayerCount,
+                    clampedPressure,
+                    speed,
+                    strokeAngle,
+                    &state.maskStampCounter);
             }
         }
     }
@@ -697,31 +833,40 @@ float emit_brush_stamp(const BrushSettings& settings,
     const float effectiveSmudgePickup = firstSmudgeStamp ? 0.0f : smudgePickup;
 
     if (state.needsFadeOut) {
-        state.strokeStamps.push_back({
-            finalPos,
-            finalSize,
-            finalFlow,
-            finalOpacity,
-            baseRot,
-            finalAspect,
-            layerIndex,
-            flipH,
-            flipV,
-            maskLayerIndex,
-            maskScale,
-            maskRotation,
-            paintColor,
-            mixAmount,
-            darkenAmount,
-            effectiveSmudgePickup,
-            smudgeLength,
-            smudgeRadius,
-            smudgeColorBlend,
-            previousDabOffset,
-            strokeDirection,
-            dabSeed,
-            distanceFromStart,
-        });
+        BrushStamp stamp;
+        stamp.position = finalPos;
+        stamp.size = finalSize;
+        stamp.flow = finalFlow;
+        stamp.opacity = finalOpacity;
+        stamp.rotation = baseRot;
+        stamp.aspect = finalAspect;
+        stamp.layerIndex = layerIndex;
+        stamp.flipH = flipH;
+        stamp.flipV = flipV;
+        stamp.hardness = materialHardness;
+        stamp.softness = materialSoftness;
+        stamp.sharpness = materialSharpness;
+        stamp.maskLayerIndex = maskLayerIndex;
+        stamp.maskScale = maskScale;
+        stamp.maskRotation = maskRotation;
+        stamp.maskOpacity = maskOpacity;
+        stamp.maskFlow = maskFlow;
+        stamp.maskRatio = maskRatio;
+        stamp.maskScatter = maskScatter;
+        stamp.maskFlipH = maskFlipH;
+        stamp.maskFlipV = maskFlipV;
+        stamp.paintColor = paintColor;
+        stamp.mixAmount = mixAmount;
+        stamp.darkenAmount = darkenAmount;
+        stamp.smudgePickup = effectiveSmudgePickup;
+        stamp.smudgeLength = smudgeLength;
+        stamp.smudgeRadius = smudgeRadius;
+        stamp.smudgeColorBlend = smudgeColorBlend;
+        stamp.previousDabOffset = previousDabOffset;
+        stamp.strokeDirection = strokeDirection;
+        stamp.seed = dabSeed;
+        stamp.distance = distanceFromStart;
+        state.strokeStamps.push_back(stamp);
     } else {
         if (sweptSoftMask) {
             append_packed_soft_segment(
@@ -752,6 +897,15 @@ float emit_brush_stamp(const BrushSettings& settings,
                     flipV,
                     effectiveSmudgePickup,
                     smudgeRadius,
+                    materialHardness,
+                    materialSoftness,
+                    materialSharpness,
+                    maskOpacity,
+                    maskFlow,
+                    maskRatio,
+                    maskScatter,
+                    maskFlipH,
+                    maskFlipV,
                     dabSeed);
             } else if (settings.type == BrushType::Smudge) {
                 append_packed_smudge_stamp(
@@ -775,6 +929,15 @@ float emit_brush_stamp(const BrushSettings& settings,
                     smudgeColorBlend,
                     strokeDirection,
                     previousDabOffset,
+                    materialHardness,
+                    materialSoftness,
+                    materialSharpness,
+                    maskOpacity,
+                    maskFlow,
+                    maskRatio,
+                    maskScatter,
+                    maskFlipH,
+                    maskFlipV,
                     dabSeed);
             } else if (!settings.colorMix.isDefault()) {
                 append_packed_color_mix_stamp(
@@ -794,6 +957,15 @@ float emit_brush_stamp(const BrushSettings& settings,
                     paintColor,
                     mixAmount,
                     darkenAmount,
+                    materialHardness,
+                    materialSoftness,
+                    materialSharpness,
+                    maskOpacity,
+                    maskFlow,
+                    maskRatio,
+                    maskScatter,
+                    maskFlipH,
+                    maskFlipV,
                     dabSeed);
             } else {
                 append_packed_color_stamp(
@@ -811,6 +983,15 @@ float emit_brush_stamp(const BrushSettings& settings,
                     flipH,
                     flipV,
                     paintColor,
+                    materialHardness,
+                    materialSoftness,
+                    materialSharpness,
+                    maskOpacity,
+                    maskFlow,
+                    maskRatio,
+                    maskScatter,
+                    maskFlipH,
+                    maskFlipV,
                     dabSeed);
             }
         } else {
@@ -828,6 +1009,15 @@ float emit_brush_stamp(const BrushSettings& settings,
                 maskLayerIndex,
                 flipH,
                 flipV,
+                materialHardness,
+                materialSoftness,
+                materialSharpness,
+                maskOpacity,
+                maskFlow,
+                maskRatio,
+                maskScatter,
+                maskFlipH,
+                maskFlipV,
                 dabSeed);
         }
     }

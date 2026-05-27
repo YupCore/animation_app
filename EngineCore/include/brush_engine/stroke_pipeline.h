@@ -20,9 +20,18 @@ struct BrushStamp {
     float layerIndex = 0.0f;
     float flipH = 0.0f;
     float flipV = 0.0f;
+    float hardness = 1.0f;
+    float softness = 0.0f;
+    float sharpness = 8.0f;
     float maskLayerIndex = 0.0f;
     float maskScale = 1.0f;
     float maskRotation = 0.0f;
+    float maskOpacity = 1.0f;
+    float maskFlow = 1.0f;
+    float maskRatio = 1.0f;
+    glm::vec2 maskScatter = glm::vec2(0.0f);
+    float maskFlipH = 0.0f;
+    float maskFlipV = 0.0f;
     glm::vec4 paintColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
     float mixAmount = 0.0f;
     float darkenAmount = 0.0f;
@@ -46,6 +55,9 @@ struct BrushStampShape {
     float layerIndex = 0.0f;
     float flipH = 0.0f;
     float flipV = 0.0f;
+    float hardness = 1.0f;
+    float softness = 0.0f;
+    float sharpness = 8.0f;
 };
 
 struct BrushStrokeState {
@@ -82,6 +94,7 @@ struct BrushStrokeState {
     float previousSoftMaskSize = 1.0f;
     float previousSoftMaskOpacity = 1.0f;
     float previousSoftMaskFlow = 1.0f;
+    int maskStampCounter = 0;
 
     glm::vec2 dirtyMin = glm::vec2(0.0f);
     glm::vec2 dirtyMax = glm::vec2(0.0f);
@@ -105,6 +118,13 @@ float compute_end_fade_multiplier(float distanceFromStart,
 float compute_curvature_spacing_factor(float curvature,
                                        float brushSize,
                                        float roundness);
+
+float select_brush_texture_layer_index(LayerSelectionMode mode,
+                                       int layerCount,
+                                       float pressure,
+                                       float speed,
+                                       float strokeAngle,
+                                       int* counter);
 
 BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
                                           BrushStrokeState* state,

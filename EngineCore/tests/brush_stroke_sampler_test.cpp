@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <cstdint>
 #include <vector>
 
@@ -39,6 +40,12 @@ AnimationAPP::BrushSettings makeCoverageBrush() {
 
 AnimationAPP::StrokePoint point(float x, double t) {
     return AnimationAPP::StrokePoint(glm::vec2(x, 0.0f), 1.0f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, t);
+}
+
+glm::vec2 unpackUnormPair(std::uint32_t word) {
+    return glm::vec2(
+        static_cast<float>((word >> 16u) & 0xFFFFu) / 65535.0f,
+        static_cast<float>(word & 0xFFFFu) / 65535.0f);
 }
 
 } // namespace
@@ -184,6 +191,155 @@ TEST(BrushStrokeSamplerTest, FirstSmudgeStampEmitsWithPickupSuppressed) {
     EXPECT_EQ(
         packed[secondStamp + AnimationAPP::packed_stamp::kPreviousDabOffsetWord],
         AnimationAPP::Utilities::packSnorm2x16(-8.0f / 20.0f, 0.0f));
+}
+
+TEST(BrushStrokeSamplerTest, DynamicMaterialParametersPackPerStamp) {
+    AnimationAPP::BrushSettings settings = makeCoverageBrush();
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Pressure);
+    settings.softness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Pressure);
+    settings.sharpness = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Pressure);
+
+    AnimationAPP::BrushStrokeState state;
+    AnimationAPP::reset_stroke_state(state, 256, 256);
+
+    std::vector<std::uint32_t> packed;
+    AnimationAPP::StrokePoint lowPoint(glm::vec2(16.0f), 0.25f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, 0.0);
+    AnimationAPP::emit_brush_stamp(
+        settings,
+        state,
+        packed,
+        lowPoint.position,
+        lowPoint.pressure,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        &lowPoint);
+    AnimationAPP::StrokePoint highPoint(glm::vec2(48.0f), 1.0f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, 0.1);
+    AnimationAPP::emit_brush_stamp(
+        settings,
+        state,
+        packed,
+        highPoint.position,
+        highPoint.pressure,
+        0.0f,
+        0.0f,
+        8.0f,
+        0.0f,
+        &highPoint);
+
+    ASSERT_EQ(packed.size(), AnimationAPP::PACKED_COVERAGE_STAMP_SIZE * 2u);
+    const auto lowHardSoft = unpackUnormPair(
+        packed[AnimationAPP::packed_stamp::kMaterialHardnessSoftnessWord]);
+    const auto highHardSoft = unpackUnormPair(
+        packed[AnimationAPP::PACKED_COVERAGE_STAMP_SIZE +
+               AnimationAPP::packed_stamp::kMaterialHardnessSoftnessWord]);
+    const auto lowSharpRatio = unpackUnormPair(
+        packed[AnimationAPP::packed_stamp::kMaterialSharpnessMaskRatioWord]);
+    const auto highSharpRatio = unpackUnormPair(
+        packed[AnimationAPP::PACKED_COVERAGE_STAMP_SIZE +
+               AnimationAPP::packed_stamp::kMaterialSharpnessMaskRatioWord]);
+
+    EXPECT_NEAR(lowHardSoft.x, 0.25f, 0.001f);
+    EXPECT_NEAR(lowHardSoft.y, 0.25f, 0.001f);
+    EXPECT_NEAR(highHardSoft.x, 1.0f, 0.001f);
+    EXPECT_NEAR(highHardSoft.y, 1.0f, 0.001f);
+    EXPECT_NEAR(lowSharpRatio.x * 32.0f, 8.0f, 0.01f);
+    EXPECT_NEAR(highSharpRatio.x * 32.0f, 32.0f, 0.01f);
+}
+
+TEST(BrushStrokeSamplerTest, MaskDynamicsPackPerStamp) {
+    AnimationAPP::BrushSettings settings = makeCoverageBrush();
+    settings.maskingBrush.enabled = true;
+    settings.maskingBrush.useMasterSize = false;
+    settings.maskingBrush.maskSize = AnimationAPP::ParameterSettings(2.0f, AnimationAPP::InputSource::Constant);
+    settings.maskingBrush.maskOpacity = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+    settings.maskingBrush.maskFlow = AnimationAPP::ParameterSettings(0.25f, AnimationAPP::InputSource::Constant);
+    settings.maskingBrush.maskScatter = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    settings.maskingBrush.maskRatio = AnimationAPP::ParameterSettings(2.0f, AnimationAPP::InputSource::Constant);
+    settings.maskingBrush.pressureRatio = true;
+    settings.maskingBrush.pressureMirror = true;
+    settings.maskingBrush.maskMirror.horizontalEnabled = true;
+    settings.maskingBrush.maskMirror.verticalEnabled = true;
+    settings.maskingBrush.maskMirror.sensor = AnimationAPP::ParameterSettings(2.0f, AnimationAPP::InputSource::Constant);
+
+    const unsigned int rngSeed = 7u;
+    std::srand(rngSeed);
+    const glm::vec2 expectedScatter(
+        AnimationAPP::Utilities::randomFloatSigned() * 0.75f,
+        AnimationAPP::Utilities::randomFloatSigned() * 0.75f);
+
+    AnimationAPP::BrushStrokeState state;
+    AnimationAPP::reset_stroke_state(state, 256, 256);
+
+    std::vector<std::uint32_t> packed;
+    AnimationAPP::StrokePoint samplePoint(glm::vec2(32.0f), 0.5f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, 0.0);
+    std::srand(rngSeed);
+    AnimationAPP::emit_brush_stamp(
+        settings,
+        state,
+        packed,
+        samplePoint.position,
+        samplePoint.pressure,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        &samplePoint);
+
+    ASSERT_EQ(packed.size(), AnimationAPP::PACKED_COVERAGE_STAMP_SIZE);
+    EXPECT_EQ(
+        packed[AnimationAPP::packed_stamp::kMaskOpacityFlowWord],
+        AnimationAPP::Utilities::packUnorms(0.5f, 0.25f));
+    const auto sharpnessMaskRatio =
+        unpackUnormPair(packed[AnimationAPP::packed_stamp::kMaterialSharpnessMaskRatioWord]);
+    EXPECT_NEAR(sharpnessMaskRatio.y * 16.0f, 1.0f, 0.001f);
+    EXPECT_EQ(
+        packed[AnimationAPP::packed_stamp::kMaskScatterWord],
+        AnimationAPP::Utilities::packSnorm2x16(expectedScatter.x / 4.0f, expectedScatter.y / 4.0f));
+    EXPECT_EQ(
+        packed[AnimationAPP::packed_stamp::kMaskMirrorFlagsWord],
+        AnimationAPP::Utilities::packUnorms(1.0f, 1.0f));
+}
+
+TEST(BrushStrokeSamplerTest, TextureLayerSelectionSupportsVelocityAndAngularModes) {
+    int counter = 0;
+    EXPECT_FLOAT_EQ(
+        AnimationAPP::select_brush_texture_layer_index(
+            AnimationAPP::LayerSelectionMode::Velocity,
+            5,
+            0.0f,
+            0.75f,
+            0.0f,
+            &counter),
+        3.0f);
+    EXPECT_FLOAT_EQ(
+        AnimationAPP::select_brush_texture_layer_index(
+            AnimationAPP::LayerSelectionMode::Angular,
+            5,
+            0.0f,
+            0.0f,
+            0.0f,
+            &counter),
+        2.0f);
+    EXPECT_FLOAT_EQ(
+        AnimationAPP::select_brush_texture_layer_index(
+            AnimationAPP::LayerSelectionMode::Incremental,
+            3,
+            0.0f,
+            0.0f,
+            0.0f,
+            &counter),
+        0.0f);
+    EXPECT_FLOAT_EQ(
+        AnimationAPP::select_brush_texture_layer_index(
+            AnimationAPP::LayerSelectionMode::Incremental,
+            3,
+            0.0f,
+            0.0f,
+            0.0f,
+            &counter),
+        1.0f);
 }
 
 TEST(BrushStrokeSamplerTest, FadeMultipliersMatchStartAndEndZones) {
