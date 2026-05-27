@@ -10,14 +10,14 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (228): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (142): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (229): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (146): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `docs/` (70): repo guidance and generated project index
-- `test/` (47): Flutter widget and controller tests
+- `test/` (50): Flutter widget and controller tests
 - `assets/` (26): Flutter app assets
+- `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
-- `windows/` (18): current wired host path and Flutter/native plugin glue
 - `.codex/` (2)
 - `.vscode/` (2)
 - `.gitignore` (1)
@@ -35,7 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (228)
+- `EngineCore/` (229)
   - `include/` (66)
     - `rendering/` (37)
       - `gl/` (12)
@@ -164,11 +164,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (34)
+  - `tests/` (35)
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
     - `asset_uri_test.cpp`
     - `bridge_serialization_test.cpp`
+    - `brush_preset_store_test.cpp`
     - `brush_stamp_packing_test.cpp`
     - `brush_stroke_sampler_test.cpp`
     - `composition_renderer_test.cpp`
@@ -176,8 +177,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `effect_pass_test.cpp`
     - `effect_stack_test.cpp`
     - `engine_command_test.cpp`
-    - `engine_input_batch_test.cpp`
-    - `...` (+0 dirs, +22 files)
+    - `...` (+0 dirs, +23 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`
@@ -218,29 +218,31 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (142)
-  - `features/` (97)
-    - `right_panel/` (33)
-      - `presentation/` (29)
+- `lib/` (146)
+  - `features/` (101)
+    - `right_panel/` (36)
+      - `presentation/` (31)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
-        - `brush_controls/` (9)
-          - `...` (0 dirs, 9 files)
+        - `brush_controls/` (10)
+          - `...` (0 dirs, 10 files)
         - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
+        - `eraser_tool_properties_panel.dart`
         - `right_fx_panel.dart`
         - `right_media_panel.dart`
         - `right_sidebar.dart`
         - `smudge_tool_properties_panel.dart`
         - `source_tool_shared_sections.dart`
-      - `application/` (2)
+      - `application/` (3)
+        - `brush_asset_library_controller.dart`
         - `media_panel_controller.dart`
         - `right_panel_brush_controller.dart`
       - `domain/` (2)
         - `right_panel_brush_state.dart`
         - `tool_properties_kind.dart`
-    - `editor_shell/` (30)
-      - `application/` (14)
+    - `editor_shell/` (31)
+      - `application/` (15)
         - `active_editor_window_controller.dart`
         - `editor_color_coordinator.dart`
         - `editor_dock_controller.dart`
@@ -250,10 +252,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `editor_preferences_store.dart`
         - `editor_project_session_controller.dart`
         - `editor_tool_coordinator.dart`
+        - `global_color_picker_client.dart`
         - `hotkey_preferences_store.dart`
         - `project_file_dialog_client.dart`
-        - `project_session_store.dart`
-        - `...` (+0 dirs, +2 files)
+        - `...` (+0 dirs, +3 files)
       - `presentation/` (9)
         - `active_editor_window_frame.dart`
         - `composition_settings_form.dart`
@@ -472,15 +474,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-- `test/` (47)
-  - `features/` (36)
-    - `editor_shell/` (15)
-      - `application/` (10)
+- `test/` (50)
+  - `features/` (38)
+    - `editor_shell/` (16)
+      - `application/` (11)
         - `editor_color_coordinator_test.dart`
         - `editor_history_controller_test.dart`
         - `editor_hotkey_controller_test.dart`
         - `editor_preferences_store_test.dart`
         - `editor_tool_coordinator_test.dart`
+        - `global_color_picker_client_test.dart`
         - `hotkey_preferences_store_test.dart`
         - `project_file_dialog_client_test.dart`
         - `project_session_store_test.dart`
@@ -493,7 +496,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `domain/` (2)
         - `hotkey_models_test.dart`
         - `top_menu_models_test.dart`
-    - `right_panel/` (7)
+    - `right_panel/` (8)
       - `presentation/` (6)
         - `brush_controls/` (2)
           - `...` (0 dirs, 2 files)
@@ -501,7 +504,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `right_media_panel_widget_test.dart`
         - `right_sidebar_properties_widget_test.dart`
         - `right_sidebar_widget_test.dart`
-      - `application/` (1)
+      - `application/` (2)
+        - `brush_asset_library_controller_test.dart`
         - `right_panel_brush_controller_test.dart`
     - `timeline/` (6)
       - `domain/` (4)
@@ -528,9 +532,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_widget_test.dart`
       - `application/` (1)
         - `toolbar_controller_test.dart`
-  - `shared/` (6)
-    - `engine/` (4)
+  - `shared/` (7)
+    - `engine/` (5)
       - `binary_codec_test.dart`
+      - `brush_settings_service_test.dart`
       - `brush_settings_test.dart`
       - `engine_input_test.dart`
       - `engine_service_test.dart`
@@ -547,9 +552,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `widget_test.dart`
 - `assets/` (26)
   - `icons/` (26)
-- `android/` (19)
-- `windows/` (18)
-  - `runner/` (15)
+- `windows/` (20)
+  - `runner/` (17)
     - `resources/` (1)
       - `app_icon.ico`
     - `CMakeLists.txt`
@@ -557,18 +561,19 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `engine_plugin.h`
     - `flutter_window.cpp`
     - `flutter_window.h`
+    - `global_color_picker_plugin.cpp`
+    - `global_color_picker_plugin.h`
     - `main.cpp`
     - `resource.h`
     - `utils.cpp`
     - `utils.h`
     - `win32_window.cpp`
-    - `win32_window.h`
-    - `.clangd`
-    - `...` (+0 dirs, +2 files)
+    - `...` (+0 dirs, +4 files)
   - `flutter/` (1)
     - `CMakeLists.txt`
   - `CMakeLists.txt`
   - `.gitignore`
+- `android/` (19)
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`
