@@ -857,6 +857,58 @@ void main() {
     expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 8, 23)]);
   });
 
+  test(
+    'setLayerProperties commits native command and refreshes state',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      await controller.setLayerProperties(
+        layer,
+        properties: const TimelineLayerProperties(
+          anchorX: 640,
+          anchorY: 360,
+          positionX: 120,
+          positionY: 80,
+          scaleX: 1.2,
+          scaleY: 0.8,
+          rotationDegrees: 12,
+          opacity: 0.5,
+        ),
+      );
+
+      expect(fakeEngine.layerPropertiesCalls, hasLength(1));
+      expect(fakeEngine.layerPropertiesCalls.single.$1, 1);
+      expect(fakeEngine.layerPropertiesCalls.single.$2, 12);
+      expect(fakeEngine.layerPropertiesCalls.single.$3, closeTo(120, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$4, closeTo(80, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$5, closeTo(1.2, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$6, closeTo(0.8, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$7, closeTo(12, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$8, closeTo(640, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$9, closeTo(360, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls.single.$10, closeTo(0.5, 0.0001));
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.layers.single.positionX, closeTo(120, 0.0001));
+      expect(state.layers.single.positionY, closeTo(80, 0.0001));
+      expect(state.layers.single.rotationDegrees, closeTo(12, 0.0001));
+      expect(state.layers.single.opacity, closeTo(0.5, 0.0001));
+    },
+  );
+
   test('setRasterExposureFrameRange clamps to neighboring exposures', () async {
     final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
     final exposures = [
@@ -1902,6 +1954,14 @@ EngineLayerSnapshot _copyLayer(
   int? order,
   int? startFrame,
   int? endFrameExclusive,
+  double? anchorX,
+  double? anchorY,
+  double? positionX,
+  double? positionY,
+  double? scaleX,
+  double? scaleY,
+  double? rotationDegrees,
+  double? opacity,
 }) {
   return EngineLayerSnapshot(
     compositionId: layer.compositionId,
@@ -1915,6 +1975,14 @@ EngineLayerSnapshot _copyLayer(
     sourceCompositionId: layer.sourceCompositionId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
+    anchorX: anchorX ?? layer.anchorX,
+    anchorY: anchorY ?? layer.anchorY,
+    positionX: positionX ?? layer.positionX,
+    positionY: positionY ?? layer.positionY,
+    scaleX: scaleX ?? layer.scaleX,
+    scaleY: scaleY ?? layer.scaleY,
+    rotationDegrees: rotationDegrees ?? layer.rotationDegrees,
+    opacity: opacity ?? layer.opacity,
   );
 }
 
@@ -1959,6 +2027,21 @@ class _TimelineEngineService extends EngineService {
   int previewStatusPollsSinceRequest = 0;
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
+  final List<
+    (
+      int compositionId,
+      int layerId,
+      double positionX,
+      double positionY,
+      double scaleX,
+      double scaleY,
+      double rotationDegrees,
+      double anchorX,
+      double anchorY,
+      double opacity,
+    )
+  >
+  layerPropertiesCalls = [];
   final List<
     (int compositionId, int layerId, int startFrame, int endFrameExclusive)
   >
@@ -2329,6 +2412,50 @@ class _TimelineEngineService extends EngineService {
             layer,
             startFrame: startFrame,
             endFrameExclusive: endFrameExclusive,
+          )
+        else
+          layer,
+    ];
+  }
+
+  @override
+  Future<void> setLayerProperties({
+    required int compositionId,
+    required int layerId,
+    required double positionX,
+    required double positionY,
+    required double scaleX,
+    required double scaleY,
+    required double rotationDegrees,
+    required double anchorX,
+    required double anchorY,
+    required double opacity,
+  }) async {
+    layerPropertiesCalls.add((
+      compositionId,
+      layerId,
+      positionX,
+      positionY,
+      scaleX,
+      scaleY,
+      rotationDegrees,
+      anchorX,
+      anchorY,
+      opacity,
+    ));
+    layers = [
+      for (final layer in layers)
+        if (layer.id == layerId)
+          _copyLayer(
+            layer,
+            positionX: positionX,
+            positionY: positionY,
+            scaleX: scaleX,
+            scaleY: scaleY,
+            rotationDegrees: rotationDegrees,
+            anchorX: anchorX,
+            anchorY: anchorY,
+            opacity: opacity,
           )
         else
           layer,

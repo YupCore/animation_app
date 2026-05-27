@@ -1126,6 +1126,16 @@ namespace AnimationAPP
             summary.start_frame = layer.frame_range.start_frame;
             summary.end_frame_exclusive =
                 layer.frame_range.end_frame_exclusive;
+            summary.position_x = layer.transform.position[0];
+            summary.position_y = layer.transform.position[1];
+            summary.scale_x = layer.transform.scale[0];
+            summary.scale_y = layer.transform.scale[1];
+            constexpr float kRadiansToDegrees = 57.29577951308232f;
+            summary.rotation_degrees =
+                layer.transform.rotation_radians * kRadiansToDegrees;
+            summary.anchor_x = layer.transform.anchor[0];
+            summary.anchor_y = layer.transform.anchor[1];
+            summary.opacity = layer.opacity;
             const std::size_t copy_size = (std::min)(
                 layer.name.size(),
                 static_cast<std::size_t>(
@@ -1834,6 +1844,28 @@ namespace AnimationAPP
             if (composition && composition->active_layer_id == layer_id) {
                 resetEditPreviewState();
             }
+        }
+        invalidateCompositionAndParents(composition_id);
+        requestFrame();
+        return true;
+    }
+
+    bool Renderer::setLayerProperties(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        const LayerTransform& transform,
+        float opacity)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::set_layer_properties(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                transform,
+                opacity)) {
+            return false;
         }
         invalidateCompositionAndParents(composition_id);
         requestFrame();

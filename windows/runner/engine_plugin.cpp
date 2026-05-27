@@ -524,6 +524,22 @@ static flutter::EncodableMap LayerSummaryMap(
        flutter::EncodableValue(static_cast<int64_t>(summary.start_frame))},
       {flutter::EncodableValue("endFrameExclusive"),
        flutter::EncodableValue(static_cast<int64_t>(summary.end_frame_exclusive))},
+      {flutter::EncodableValue("positionX"),
+       flutter::EncodableValue(static_cast<double>(summary.position_x))},
+      {flutter::EncodableValue("positionY"),
+       flutter::EncodableValue(static_cast<double>(summary.position_y))},
+      {flutter::EncodableValue("scaleX"),
+       flutter::EncodableValue(static_cast<double>(summary.scale_x))},
+      {flutter::EncodableValue("scaleY"),
+       flutter::EncodableValue(static_cast<double>(summary.scale_y))},
+      {flutter::EncodableValue("rotationDegrees"),
+       flutter::EncodableValue(static_cast<double>(summary.rotation_degrees))},
+      {flutter::EncodableValue("anchorX"),
+       flutter::EncodableValue(static_cast<double>(summary.anchor_x))},
+      {flutter::EncodableValue("anchorY"),
+       flutter::EncodableValue(static_cast<double>(summary.anchor_y))},
+      {flutter::EncodableValue("opacity"),
+       flutter::EncodableValue(static_cast<double>(summary.opacity))},
   };
 }
 

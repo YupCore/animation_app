@@ -864,6 +864,14 @@ void main() {
                   'sourceCompositionId': 0,
                   'startFrame': 3,
                   'endFrameExclusive': 48,
+                  'anchorX': 960.0,
+                  'anchorY': 540.0,
+                  'positionX': 0.0,
+                  'positionY': 0.0,
+                  'scaleX': 1.0,
+                  'scaleY': 1.0,
+                  'rotationDegrees': 0.0,
+                  'opacity': 1.0,
                 },
               ],
             },
@@ -1062,6 +1070,18 @@ void main() {
       startFrame: 3,
       endFrameExclusive: 48,
     );
+    await service.setLayerProperties(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      positionX: 120.0,
+      positionY: 80.0,
+      scaleX: 1.25,
+      scaleY: 0.75,
+      rotationDegrees: 15.0,
+      anchorX: 640.0,
+      anchorY: 360.0,
+      opacity: 0.5,
+    );
     await service.deleteLayer(
       compositionId: compositionId,
       layerId: compositionLayerId,
@@ -1125,6 +1145,7 @@ void main() {
         EngineCommandType.renameLayer,
         EngineCommandType.setLayerVisible,
         EngineCommandType.setLayerFrameRange,
+        EngineCommandType.setLayerProperties,
         EngineCommandType.deleteLayer,
         EngineCommandType.moveLayer,
         EngineCommandType.deleteRasterPayloadReferences,
@@ -1229,6 +1250,12 @@ void main() {
         commandPayloads[EngineCommandType.setLayerFrameRange]!,
       ),
       (2, 4, 3, 48),
+    );
+    expect(
+      _readLayerPropertiesCommand(
+        commandPayloads[EngineCommandType.setLayerProperties]!,
+      ),
+      (2, 4, 120.0, 80.0, 1.25, 0.75, 15.0, 640.0, 360.0, 0.5),
     );
     expect(
       _readLayerIdCommand(commandPayloads[EngineCommandType.deleteLayer]!),
@@ -1797,6 +1824,14 @@ void main() {
                     'sourceCompositionId': 2,
                     'startFrame': 0,
                     'endFrameExclusive': 120,
+                    'anchorX': 640.0,
+                    'anchorY': 360.0,
+                    'positionX': 0.0,
+                    'positionY': 0.0,
+                    'scaleX': 1.0,
+                    'scaleY': 1.0,
+                    'rotationDegrees': 0.0,
+                    'opacity': 1.0,
                   },
                 ],
               },
@@ -2072,6 +2107,37 @@ _readLayerFrameRangeCommand(Uint8List payload) {
     reader.readU32(),
     reader.readI64(),
     reader.readI64(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(
+  int compositionId,
+  int layerId,
+  double positionX,
+  double positionY,
+  double scaleX,
+  double scaleY,
+  double rotationDegrees,
+  double anchorX,
+  double anchorY,
+  double opacity,
+)
+_readLayerPropertiesCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readF32(),
+    reader.readF32(),
+    reader.readF32(),
+    reader.readF32(),
+    reader.readF32(),
+    reader.readF32(),
+    reader.readF32(),
+    reader.readF32(),
   );
   expect(reader.isAtEnd, isTrue);
   return result;

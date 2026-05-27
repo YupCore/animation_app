@@ -367,6 +367,37 @@ struct LayerFrameRangeCommandPayloadV1ForTest {
     }
 };
 
+struct LayerPropertiesCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    float position_x = 0.0f;
+    float position_y = 0.0f;
+    float scale_x = 1.0f;
+    float scale_y = 1.0f;
+    float rotation_degrees = 0.0f;
+    float anchor_x = 0.0f;
+    float anchor_y = 0.0f;
+    float opacity = 1.0f;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.position_x,
+                self.position_y,
+                self.scale_x,
+                self.scale_y,
+                self.rotation_degrees,
+                self.anchor_x,
+                self.anchor_y,
+                self.opacity);
+    }
+};
+
 struct LayerMoveCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -2655,6 +2686,101 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
                 invalid_range.start_frame,
                 invalid_range.end_frame_exclusive}),
         ENGINE_STATUS_ENGINE_FAILURE);
+}
+
+TEST_F(EngineCommandFixture, LayerPropertiesCommandUpdatesSummaryAndClampsOpacity) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 48u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 48u * 4u, 0u);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+    EXPECT_EQ(engine_render_frame(m_handle, 1u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_PROPERTIES,
+            LayerPropertiesCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                12.0f,
+                -8.0f,
+                1.2f,
+                0.8f,
+                30.0f,
+                32.0f,
+                24.0f,
+                1.5f}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    std::vector<EngineLayerSummary> layers(
+        1u,
+        engine_layer_summary_defaults_v1());
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, layers.data(), 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    ASSERT_EQ(layers[0].layer_id, raster_layer_id);
+    EXPECT_NEAR(layers[0].position_x, 12.0f, 0.0001f);
+    EXPECT_NEAR(layers[0].position_y, -8.0f, 0.0001f);
+    EXPECT_NEAR(layers[0].scale_x, 1.2f, 0.0001f);
+    EXPECT_NEAR(layers[0].scale_y, 0.8f, 0.0001f);
+    EXPECT_NEAR(layers[0].rotation_degrees, 30.0f, 0.0001f);
+    EXPECT_NEAR(layers[0].anchor_x, 32.0f, 0.0001f);
+    EXPECT_NEAR(layers[0].anchor_y, 24.0f, 0.0001f);
+    EXPECT_NEAR(layers[0].opacity, 1.0f, 0.0001f);
+
+    EXPECT_EQ(engine_render_frame(m_handle, 2u, pixels.data(), 0).rendered, 1);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_PROPERTIES,
+            LayerPropertiesCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                0.0f,
+                32.0f,
+                24.0f,
+                -0.25f}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, layers.data(), 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    EXPECT_NEAR(layers[0].opacity, 0.0f, 0.0001f);
 }
 
 TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsClean) {

@@ -37,6 +37,14 @@ class EngineLayerSnapshot {
     required this.sourceCompositionId,
     this.startFrame = 0,
     this.endFrameExclusive = 600,
+    this.anchorX = 0,
+    this.anchorY = 0,
+    this.positionX = 0,
+    this.positionY = 0,
+    this.scaleX = 1,
+    this.scaleY = 1,
+    this.rotationDegrees = 0,
+    this.opacity = 1,
   });
 
   final int compositionId;
@@ -51,6 +59,14 @@ class EngineLayerSnapshot {
   final int sourceCompositionId;
   final int startFrame;
   final int endFrameExclusive;
+  final double anchorX;
+  final double anchorY;
+  final double positionX;
+  final double positionY;
+  final double scaleX;
+  final double scaleY;
+  final double rotationDegrees;
+  final double opacity;
 
   int get durationFrames => endFrameExclusive - startFrame;
 
@@ -71,6 +87,14 @@ class EngineLayerSnapshot {
     final sourceCompositionId = map['sourceCompositionId'];
     final startFrame = map['startFrame'];
     final endFrameExclusive = map['endFrameExclusive'];
+    final anchorX = map['anchorX'];
+    final anchorY = map['anchorY'];
+    final positionX = map['positionX'];
+    final positionY = map['positionY'];
+    final scaleX = map['scaleX'];
+    final scaleY = map['scaleY'];
+    final rotationDegrees = map['rotationDegrees'];
+    final opacity = map['opacity'];
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('layer compositionId must be > 0');
     }
@@ -109,6 +133,32 @@ class EngineLayerSnapshot {
         'layer endFrameExclusive must be > startFrame',
       );
     }
+    if (anchorX is! num || !anchorX.isFinite) {
+      throw const FormatException('layer anchorX must be finite number');
+    }
+    if (anchorY is! num || !anchorY.isFinite) {
+      throw const FormatException('layer anchorY must be finite number');
+    }
+    if (positionX is! num || !positionX.isFinite) {
+      throw const FormatException('layer positionX must be finite number');
+    }
+    if (positionY is! num || !positionY.isFinite) {
+      throw const FormatException('layer positionY must be finite number');
+    }
+    if (scaleX is! num || !scaleX.isFinite) {
+      throw const FormatException('layer scaleX must be finite number');
+    }
+    if (scaleY is! num || !scaleY.isFinite) {
+      throw const FormatException('layer scaleY must be finite number');
+    }
+    if (rotationDegrees is! num || !rotationDegrees.isFinite) {
+      throw const FormatException(
+        'layer rotationDegrees must be finite number',
+      );
+    }
+    if (opacity is! num || !opacity.isFinite) {
+      throw const FormatException('layer opacity must be finite number');
+    }
 
     return EngineLayerSnapshot(
       compositionId: compositionId,
@@ -123,6 +173,14 @@ class EngineLayerSnapshot {
       sourceCompositionId: sourceCompositionId,
       startFrame: startFrame,
       endFrameExclusive: endFrameExclusive,
+      anchorX: anchorX.toDouble(),
+      anchorY: anchorY.toDouble(),
+      positionX: positionX.toDouble(),
+      positionY: positionY.toDouble(),
+      scaleX: scaleX.toDouble(),
+      scaleY: scaleY.toDouble(),
+      rotationDegrees: rotationDegrees.toDouble(),
+      opacity: opacity.toDouble(),
     );
   }
 
@@ -140,7 +198,15 @@ class EngineLayerSnapshot {
         other.fxCount == fxCount &&
         other.sourceCompositionId == sourceCompositionId &&
         other.startFrame == startFrame &&
-        other.endFrameExclusive == endFrameExclusive;
+        other.endFrameExclusive == endFrameExclusive &&
+        other.anchorX == anchorX &&
+        other.anchorY == anchorY &&
+        other.positionX == positionX &&
+        other.positionY == positionY &&
+        other.scaleX == scaleX &&
+        other.scaleY == scaleY &&
+        other.rotationDegrees == rotationDegrees &&
+        other.opacity == opacity;
   }
 
   @override
@@ -157,6 +223,14 @@ class EngineLayerSnapshot {
     sourceCompositionId,
     startFrame,
     endFrameExclusive,
+    anchorX,
+    anchorY,
+    positionX,
+    positionY,
+    scaleX,
+    scaleY,
+    rotationDegrees,
+    opacity,
   );
 }
 

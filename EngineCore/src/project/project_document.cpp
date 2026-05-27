@@ -1,6 +1,7 @@
 #include "project/project_document.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstddef>
 #include <limits>
@@ -1046,6 +1047,51 @@ bool set_layer_frame_range(
   ++layer->transform_revision;
   ++composition->render_revision;
   ++composition->structure_revision;
+  return true;
+}
+
+bool set_layer_properties(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    const LayerTransform& transform,
+    float opacity) {
+  if (layer_id == 0u || !std::isfinite(opacity)) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  if (!std::isfinite(transform.position[0]) ||
+      !std::isfinite(transform.position[1]) ||
+      !std::isfinite(transform.scale[0]) ||
+      !std::isfinite(transform.scale[1]) ||
+      !std::isfinite(transform.rotation_radians) ||
+      !std::isfinite(transform.anchor[0]) ||
+      !std::isfinite(transform.anchor[1])) {
+    return false;
+  }
+
+  const float clamped_opacity = std::clamp(opacity, 0.0f, 1.0f);
+  const bool changed = layer->transform.position != transform.position ||
+      layer->transform.scale != transform.scale ||
+      layer->transform.rotation_radians != transform.rotation_radians ||
+      layer->transform.anchor != transform.anchor ||
+      layer->opacity != clamped_opacity;
+  if (!changed) {
+    return true;
+  }
+
+  layer->transform = transform;
+  layer->opacity = clamped_opacity;
+  ++layer->transform_revision;
+  ++layer->render_revision;
+  ++composition->render_revision;
   return true;
 }
 

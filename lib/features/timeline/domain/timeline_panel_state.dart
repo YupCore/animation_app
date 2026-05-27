@@ -17,6 +17,7 @@ class TimelinePanelState {
   final int? activeCompositionId;
   final int activeLayerId;
   final Set<int> selectedLayerIds;
+  final Set<int> expandedLayerIds;
   final Set<TimelineCelSelection> selectedCels;
   final List<TimelineCelSelection> celClipboard;
   final int celClipboardAnchorLayerId;
@@ -50,6 +51,7 @@ class TimelinePanelState {
     required this.activeCompositionId,
     required this.activeLayerId,
     required this.selectedLayerIds,
+    required this.expandedLayerIds,
     required this.selectedCels,
     required this.celClipboard,
     required this.celClipboardAnchorLayerId,
@@ -83,6 +85,7 @@ class TimelinePanelState {
     activeCompositionId: null,
     activeLayerId: 0,
     selectedLayerIds: {},
+    expandedLayerIds: {},
     selectedCels: {},
     celClipboard: [],
     celClipboardAnchorLayerId: 0,
@@ -116,6 +119,7 @@ class TimelinePanelState {
     int? Function()? activeCompositionId,
     int? activeLayerId,
     Set<int>? selectedLayerIds,
+    Set<int>? expandedLayerIds,
     Set<TimelineCelSelection>? selectedCels,
     List<TimelineCelSelection>? celClipboard,
     int? celClipboardAnchorLayerId,
@@ -150,6 +154,7 @@ class TimelinePanelState {
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
       selectedLayerIds: selectedLayerIds ?? this.selectedLayerIds,
+      expandedLayerIds: expandedLayerIds ?? this.expandedLayerIds,
       selectedCels: selectedCels ?? this.selectedCels,
       celClipboard: celClipboard ?? this.celClipboard,
       celClipboardAnchorLayerId:
@@ -244,4 +249,51 @@ class TimelineCelSelection {
   @override
   int get hashCode =>
       Object.hash(compositionId, layerId, start, length, payloadId, isBlank);
+}
+
+class TimelineLayerProperties {
+  const TimelineLayerProperties({
+    required this.anchorX,
+    required this.anchorY,
+    required this.positionX,
+    required this.positionY,
+    required this.scaleX,
+    required this.scaleY,
+    required this.rotationDegrees,
+    required this.opacity,
+  });
+
+  final double anchorX;
+  final double anchorY;
+  final double positionX;
+  final double positionY;
+  final double scaleX;
+  final double scaleY;
+  final double rotationDegrees;
+  final double opacity;
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineLayerProperties &&
+        other.anchorX == anchorX &&
+        other.anchorY == anchorY &&
+        other.positionX == positionX &&
+        other.positionY == positionY &&
+        other.scaleX == scaleX &&
+        other.scaleY == scaleY &&
+        other.rotationDegrees == rotationDegrees &&
+        other.opacity == opacity;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    anchorX,
+    anchorY,
+    positionX,
+    positionY,
+    scaleX,
+    scaleY,
+    rotationDegrees,
+    opacity,
+  );
 }

@@ -17,6 +17,8 @@ import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
+const double _timelineLayerPropertiesExpandedHeight = 148;
+
 class TimelineTrackViewport extends StatelessWidget {
   const TimelineTrackViewport({required this.controller, super.key});
 
@@ -65,6 +67,9 @@ class TimelineTracks extends ConsumerWidget {
     final pixelsPerFrame = ref.watch(
       timelinePanelControllerProvider.select((state) => state.pixelsPerFrame),
     );
+    final expandedLayerIds = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
+    );
     final visualLayers = layers.reversed.toList(growable: false);
     if (visualLayers.isEmpty) {
       return GestureDetector(
@@ -97,6 +102,13 @@ class TimelineTracks extends ConsumerWidget {
               durationFrames: durationFrames,
               pixelsPerFrame: pixelsPerFrame,
             ),
+            if (expandedLayerIds.contains(visualLayers[index].id))
+              SizedBox(
+                key: ValueKey(
+                  'timeline-track-properties-spacer-${visualLayers[index].id}',
+                ),
+                height: _timelineLayerPropertiesExpandedHeight,
+              ),
             if (index != visualLayers.length - 1) const SizedBox(height: 4),
           ],
         ],

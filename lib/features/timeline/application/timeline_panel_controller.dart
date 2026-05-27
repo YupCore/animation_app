@@ -61,6 +61,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeCompositionId: () => compositionId,
       activeLayerId: keepCurrentRows ? state.activeLayerId : 0,
       selectedLayerIds: keepCurrentRows ? state.selectedLayerIds : const {},
+      expandedLayerIds: keepCurrentRows ? state.expandedLayerIds : const {},
       selectedCels: keepCurrentRows ? state.selectedCels : const {},
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       rasterLayerTimelinesByLayerId: keepCurrentRows
@@ -106,6 +107,12 @@ class TimelinePanelController extends _$TimelinePanelController {
               if (availableLayerIds.contains(layerId)) layerId,
           }
         : <int>{};
+    final retainedExpanded = sameComposition
+        ? {
+            for (final layerId in state.expandedLayerIds)
+              if (availableLayerIds.contains(layerId)) layerId,
+          }
+        : <int>{};
     final selectedLayerIds =
         activeLayerId != 0 && availableLayerIds.contains(activeLayerId)
         ? (retainedSelection.contains(activeLayerId)
@@ -128,6 +135,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: activeLayerId,
       selectedLayerIds: retainedCels.isEmpty ? selectedLayerIds : const {},
+      expandedLayerIds: retainedExpanded,
       selectedCels: retainedCels,
       durationFrames: durationFrames,
       activeFrame: _clampFrame(
@@ -1574,6 +1582,111 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
+  void toggleLayerExpanded(int layerId) {
+    if (layerId <= 0) {
+      return;
+    }
+    final next = Set<int>.from(state.expandedLayerIds);
+    if (!next.remove(layerId)) {
+      next.add(layerId);
+    }
+    state = state.copyWith(expandedLayerIds: next);
+  }
+
+  Future<void> setLayerProperties(
+    EngineLayerSnapshot layer, {
+    required TimelineLayerProperties properties,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    if (layer.locked) {
+      return;
+    }
+    final before = _propertiesFromLayer(layer);
+    final after = TimelineLayerProperties(
+      anchorX: properties.anchorX,
+      anchorY: properties.anchorY,
+      positionX: properties.positionX,
+      positionY: properties.positionY,
+      scaleX: properties.scaleX,
+      scaleY: properties.scaleY,
+      rotationDegrees: properties.rotationDegrees,
+      opacity: properties.opacity.clamp(0.0, 1.0).toDouble(),
+    );
+    if (before == after) {
+      return;
+    }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<TimelineLayerProperties>(
+            label: 'Layer Transform',
+            before: before,
+            after: after,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerProperties(layerId: layer.id, properties: value),
+          ),
+        );
+  }
+
+  Future<void> applyLayerProperties({
+    required int layerId,
+    required TimelineLayerProperties properties,
+  }) async {
+    final matching = state.layers.where((layer) => layer.id == layerId);
+    if (matching.isEmpty) {
+      return;
+    }
+    final layer = matching.first;
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerProperties(
+            compositionId: compositionId,
+            layerId: layer.id,
+            positionX: properties.positionX,
+            positionY: properties.positionY,
+            scaleX: properties.scaleX,
+            scaleY: properties.scaleY,
+            rotationDegrees: properties.rotationDegrees,
+            anchorX: properties.anchorX,
+            anchorY: properties.anchorY,
+            opacity: properties.opacity,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Layer transform command failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter(
+      'layer transform command',
+      compositionId,
+    );
+  }
+
+  Future<void> resetActiveLayerProperties() async {
+    final layerId = state.activeLayerId;
+    if (layerId == 0) {
+      return;
+    }
+    final activeLayer = state.layers.where((layer) => layer.id == layerId);
+    if (activeLayer.isEmpty) {
+      return;
+    }
+    final layer = activeLayer.first;
+    final defaults = _defaultLayerProperties(layer);
+    await setLayerProperties(layer, properties: defaults);
+  }
+
   Future<void> setActiveLayerFrameRange({
     required int startFrame,
     required int endFrameExclusive,
@@ -1692,6 +1805,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.selectedLayerIds.isEmpty &&
+        state.expandedLayerIds.isEmpty &&
         state.layers.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&
@@ -1705,6 +1819,54 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     state = TimelinePanelState.initial();
+  }
+
+  TimelineLayerProperties _propertiesFromLayer(EngineLayerSnapshot layer) {
+    return TimelineLayerProperties(
+      anchorX: layer.anchorX,
+      anchorY: layer.anchorY,
+      positionX: layer.positionX,
+      positionY: layer.positionY,
+      scaleX: layer.scaleX,
+      scaleY: layer.scaleY,
+      rotationDegrees: layer.rotationDegrees,
+      opacity: layer.opacity,
+    );
+  }
+
+  TimelineLayerProperties _defaultLayerProperties(EngineLayerSnapshot layer) {
+    final (anchorX, anchorY) = _defaultLayerAnchor(layer);
+    return TimelineLayerProperties(
+      anchorX: anchorX,
+      anchorY: anchorY,
+      positionX: 0,
+      positionY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotationDegrees: 0,
+      opacity: 1,
+    );
+  }
+
+  (double, double) _defaultLayerAnchor(EngineLayerSnapshot layer) {
+    final snapshot = ref.read(engineServiceProvider).projectSnapshot;
+    if (snapshot == null) {
+      return (layer.anchorX, layer.anchorY);
+    }
+    if (layer.kind == EngineLayerKind.composition &&
+        layer.sourceCompositionId > 0) {
+      for (final composition in snapshot.compositions) {
+        if (composition.id == layer.sourceCompositionId) {
+          return (composition.width * 0.5, composition.height * 0.5);
+        }
+      }
+    }
+    for (final composition in snapshot.compositions) {
+      if (composition.id == layer.compositionId) {
+        return (composition.width * 0.5, composition.height * 0.5);
+      }
+    }
+    return (layer.anchorX, layer.anchorY);
   }
 
   int? _activeCompositionIdForLayer(EngineLayerSnapshot layer) {

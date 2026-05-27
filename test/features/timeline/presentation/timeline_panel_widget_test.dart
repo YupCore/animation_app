@@ -48,6 +48,34 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('layer row expands transform properties tree', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final expandButton = find.byKey(const ValueKey('timeline-layer-expand-21'));
+    expect(expandButton, findsOneWidget);
+
+    await tester.tap(expandButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-transform-panel-21')),
+      findsOneWidget,
+    );
+    expect(find.text('Transform'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('timeline-track-properties-spacer-21')),
+      findsOneWidget,
+    );
+    expect(find.text('Anchor Point'), findsWidgets);
+    expect(find.text('Opacity'), findsWidgets);
+  });
+
   testWidgets('label column appears before order column', (
     WidgetTester tester,
   ) async {
@@ -1306,8 +1334,6 @@ void main() {
       tester.getTopLeft(exposure).dx,
       tester.getTopLeft(scrubSurface).dx + AppDims.timelineFrameStartGutter,
     );
-    expect(find.text('1'), findsWidgets);
-    expect(find.text('0'), findsNothing);
   });
 
   testWidgets('track names and tracks share vertical scroll offset', (

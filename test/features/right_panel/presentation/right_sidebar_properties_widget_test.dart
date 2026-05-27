@@ -12,6 +12,18 @@ void main() {
     await pumpAnimationApp(tester);
 
     expect(find.byType(RightSidebar), findsOneWidget);
+    expect(find.text('No layer selected.'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('properties-subtab-layer')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('properties-subtab-tool')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('properties-subtab-tool')));
+    await tester.pumpAndSettle();
     expect(find.text('No properties mapped for cursor yet'), findsOneWidget);
 
     final toolButtons = find.descendant(

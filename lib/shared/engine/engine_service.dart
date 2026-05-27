@@ -41,6 +41,7 @@ enum EngineCommandType {
   deleteLayer(17),
   moveLayer(18),
   batchEditRasterExposures(19),
+  setLayerProperties(20),
   deleteRasterPayloadReferences(21),
   getRasterPayloadLibrary(22),
   deleteUnusedRasterPayloads(23),
@@ -1195,6 +1196,39 @@ class EngineService extends _$EngineService {
                 ..writeU32(layerId)
                 ..writeI64(startFrame)
                 ..writeI64(endFrameExclusive))
+              .toBytes(),
+    );
+  }
+
+  Future<void> setLayerProperties({
+    required int compositionId,
+    required int layerId,
+    required double positionX,
+    required double positionY,
+    required double scaleX,
+    required double scaleY,
+    required double rotationDegrees,
+    required double anchorX,
+    required double anchorY,
+    required double opacity,
+  }) async {
+    _requireProjectReady();
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setLayerProperties,
+      operation: 'setLayerProperties',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeF32(positionX)
+                ..writeF32(positionY)
+                ..writeF32(scaleX)
+                ..writeF32(scaleY)
+                ..writeF32(rotationDegrees)
+                ..writeF32(anchorX)
+                ..writeF32(anchorY)
+                ..writeF32(opacity))
               .toBytes(),
     );
   }

@@ -156,6 +156,12 @@ bool set_layer_frame_range(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     FrameRange frame_range);
+bool set_layer_properties(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    const LayerTransform& transform,
+    float opacity);
 bool delete_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

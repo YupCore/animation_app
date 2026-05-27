@@ -1371,6 +1371,38 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setLayerProperties({
+    required int compositionId,
+    required int layerId,
+    required double positionX,
+    required double positionY,
+    required double scaleX,
+    required double scaleY,
+    required double rotationDegrees,
+    required double anchorX,
+    required double anchorY,
+    required double opacity,
+  }) async {
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.id == layerId)
+          _copyLayer(
+            layer,
+            positionX: positionX,
+            positionY: positionY,
+            scaleX: scaleX,
+            scaleY: scaleY,
+            rotationDegrees: rotationDegrees,
+            anchorX: anchorX,
+            anchorY: anchorY,
+            opacity: opacity,
+          )
+        else
+          layer,
+    ];
+  }
+
+  @override
   Future<void> setRasterExposureFrameRange({
     required int compositionId,
     required int layerId,
@@ -1449,6 +1481,14 @@ EngineLayerSnapshot _copyLayer(
   int? order,
   int? startFrame,
   int? endFrameExclusive,
+  double? anchorX,
+  double? anchorY,
+  double? positionX,
+  double? positionY,
+  double? scaleX,
+  double? scaleY,
+  double? rotationDegrees,
+  double? opacity,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId ?? layer.compositionId,
@@ -1463,6 +1503,14 @@ EngineLayerSnapshot _copyLayer(
     sourceCompositionId: layer.sourceCompositionId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
+    anchorX: anchorX ?? layer.anchorX,
+    anchorY: anchorY ?? layer.anchorY,
+    positionX: positionX ?? layer.positionX,
+    positionY: positionY ?? layer.positionY,
+    scaleX: scaleX ?? layer.scaleX,
+    scaleY: scaleY ?? layer.scaleY,
+    rotationDegrees: rotationDegrees ?? layer.rotationDegrees,
+    opacity: opacity ?? layer.opacity,
   );
 }
 

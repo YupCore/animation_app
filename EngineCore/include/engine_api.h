@@ -296,6 +296,14 @@ typedef struct {
     uint32_t reserved0;
     int64_t start_frame;
     int64_t end_frame_exclusive;
+    float position_x;
+    float position_y;
+    float scale_x;
+    float scale_y;
+    float rotation_degrees;
+    float anchor_x;
+    float anchor_y;
+    float opacity;
 } EngineLayerSummary;
 
 static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
@@ -315,6 +323,14 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.reserved0 = 0u;
     summary.start_frame = 0;
     summary.end_frame_exclusive = 1;
+    summary.position_x = 0.0f;
+    summary.position_y = 0.0f;
+    summary.scale_x = 1.0f;
+    summary.scale_y = 1.0f;
+    summary.rotation_degrees = 0.0f;
+    summary.anchor_x = 0.0f;
+    summary.anchor_y = 0.0f;
+    summary.opacity = 1.0f;
     return summary;
 }
 
@@ -750,6 +766,7 @@ typedef enum {
     ENGINE_COMMAND_DELETE_LAYER = 17,
     ENGINE_COMMAND_MOVE_LAYER = 18,
     ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES = 19,
+    ENGINE_COMMAND_SET_LAYER_PROPERTIES = 20,
     ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES = 21,
     ENGINE_COMMAND_GET_RASTER_PAYLOAD_LIBRARY = 22,
     ENGINE_COMMAND_DELETE_UNUSED_RASTER_PAYLOADS = 23,

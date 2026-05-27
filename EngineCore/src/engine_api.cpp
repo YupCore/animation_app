@@ -31,7 +31,7 @@ static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted
 static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settings params wire size drifted");
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
-static_assert(sizeof(EngineLayerSummary) == 192, "Layer summary wire size drifted");
+static_assert(sizeof(EngineLayerSummary) == 224, "Layer summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
 static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
@@ -276,6 +276,38 @@ struct LayerFrameRangeCommandPayloadV1 {
                 self.layer_id,
                 self.start_frame,
                 self.end_frame_exclusive);
+    }
+};
+
+struct LayerPropertiesCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    float position_x = 0.0f;
+    float position_y = 0.0f;
+    float scale_x = 1.0f;
+    float scale_y = 1.0f;
+    float rotation_degrees = 0.0f;
+    float anchor_x = 0.0f;
+    float anchor_y = 0.0f;
+    float opacity = 1.0f;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.position_x,
+            self.position_y,
+            self.scale_x,
+            self.scale_y,
+            self.rotation_degrees,
+            self.anchor_x,
+            self.anchor_y,
+            self.opacity);
     }
 };
 
@@ -1294,6 +1326,45 @@ EngineStatus ApplyLayerFrameRangeCommand(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus ApplyLayerPropertiesCommand(
+    AnimationAPP::Renderer* renderer,
+    const LayerPropertiesCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(payload.position_x) ||
+        !std::isfinite(payload.position_y) ||
+        !std::isfinite(payload.scale_x) ||
+        !std::isfinite(payload.scale_y) ||
+        !std::isfinite(payload.rotation_degrees) ||
+        !std::isfinite(payload.anchor_x) ||
+        !std::isfinite(payload.anchor_y) ||
+        !std::isfinite(payload.opacity)) {
+        SetLastError(std::string(context) + ": properties must be finite values");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    constexpr float kDegreesToRadians = 0.017453292519943295f;
+    AnimationAPP::LayerTransform transform;
+    transform.position = {payload.position_x, payload.position_y};
+    transform.scale = {payload.scale_x, payload.scale_y};
+    transform.rotation_radians = payload.rotation_degrees * kDegreesToRadians;
+    transform.anchor = {payload.anchor_x, payload.anchor_y};
+    const float clamped_opacity = std::clamp(payload.opacity, 0.0f, 1.0f);
+    if (!renderer->setLayerProperties(
+            payload.composition_id,
+            payload.layer_id,
+            transform,
+            clamped_opacity)) {
+        SetLastError(std::string(context) + ": renderer rejected layer properties");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus ApplyDeleteLayerCommand(
     AnimationAPP::Renderer* renderer,
     const LayerIdCommandPayloadV1& payload,
@@ -2082,6 +2153,23 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 DecodeCommandPayload(payload, payload_size, range_payload, context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyLayerFrameRangeCommand(renderer, range_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_PROPERTIES: {
+            LayerPropertiesCommandPayloadV1 properties_payload;
+            const char* context = "engine_post_command: set layer properties";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                properties_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerPropertiesCommand(
+                    renderer,
+                    properties_payload,
+                    context);
             }
             response.statusCode = static_cast<int>(status);
             return response;

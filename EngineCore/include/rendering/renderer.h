@@ -163,6 +163,11 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameRange frame_range);
+    bool setLayerProperties(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        const LayerTransform& transform,
+        float opacity);
     bool deleteLayer(std::uint32_t composition_id, std::uint32_t layer_id);
     bool deleteLayerForUndo(
         std::uint32_t composition_id,
