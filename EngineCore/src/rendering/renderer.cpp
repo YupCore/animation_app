@@ -391,6 +391,10 @@ namespace AnimationAPP
         m_thumbnailBoundsReduceSourceUniform = -1;
         m_thumbnailBoundsReduceSourceSizeUniform = -1;
         m_activeLayerUnderlayFBO.destroy();
+        m_renderFBO.destroy();
+        m_overlayFBO.destroy();
+        m_readbackBuffer = ReadbackBuffer{};
+        m_overlayReadbackBuffer = ReadbackBuffer{};
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
@@ -483,6 +487,20 @@ namespace AnimationAPP
             return RenderFrameResult::kUnchanged;
         }
 
+        const bool canvas_dirty = force_present || m_frameDirty || paint_update.painted;
+        if (!canvas_dirty && m_brushPreviewDirty) {
+            if (!renderViewportOverlayFrame()) {
+                ENGINE_LOG_ERROR("Renderer::render - failed to render viewport overlay");
+                Framebuffer::bindDefault();
+                return RenderFrameResult::kFailed;
+            }
+            m_strokeInputDirty = false;
+            m_brushPreviewDirty = false;
+            Framebuffer::bindDefault();
+            render_debug_log_gl_errors("Renderer::render overlay-only end");
+            return RenderFrameResult::kOverlayRendered;
+        }
+
         if (!renderActiveCompositionFrame()) {
             ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
             Framebuffer::bindDefault();
@@ -522,7 +540,7 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::initializeOverlay - failed to initialize viewport overlay");
             return false;
         }
-        m_viewportOverlay.setViewport(m_viewportWidth, m_viewportHeight);
+        m_viewportOverlay.setViewport(m_overlayWidth, m_overlayHeight);
         return true;
     }
 
@@ -534,8 +552,10 @@ namespace AnimationAPP
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         m_renderFBO.destroy();
+        m_overlayFBO.destroy();
         m_activeLayerUnderlayFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
+        m_overlayReadbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
         ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
         m_frameCache.shutdown();
@@ -591,7 +611,17 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::onContextRestored - frame cache initialization failed");
         }
 
-        setViewport(0, 0, m_viewportWidth, m_viewportHeight);
+        setViewportLayers(
+            0,
+            0,
+            m_viewportWidth,
+            m_viewportHeight,
+            m_overlayWidth,
+            m_overlayHeight,
+            m_overlayCanvasOrigin.x,
+            m_overlayCanvasOrigin.y,
+            m_overlayScale.x,
+            m_overlayScale.y);
 
         ENGINE_LOG("Context restoration complete");
     }
@@ -608,45 +638,109 @@ namespace AnimationAPP
 
     void Renderer::setViewport(int x, int y, int width, int height)
     {
-        if (width <= 0 || height <= 0) {
-            ENGINE_LOG("Renderer::setViewport - Invalid dimensions: %dx%d", width, height);
+        setViewportLayers(x, y, width, height, width, height);
+    }
+
+    void Renderer::setViewportLayers(
+        int x,
+        int y,
+        int canvas_width,
+        int canvas_height,
+        int overlay_width,
+        int overlay_height,
+        float overlay_canvas_origin_x,
+        float overlay_canvas_origin_y,
+        float overlay_scale_x,
+        float overlay_scale_y)
+    {
+        if (canvas_width <= 0 || canvas_height <= 0 ||
+            overlay_width <= 0 || overlay_height <= 0) {
+            ENGINE_LOG(
+                "Renderer::setViewportLayers - Invalid dimensions: canvas=%dx%d overlay=%dx%d",
+                canvas_width,
+                canvas_height,
+                overlay_width,
+                overlay_height);
             return;
         }
 
-        const bool size_unchanged =
-            width == m_viewportWidth &&
-            height == m_viewportHeight;
-        if (size_unchanged && m_renderFBO.isValid()) {
-            m_viewportOverlay.setViewport(width, height);
-            glViewport(x, y, width, height);
+        const bool canvas_size_unchanged =
+            canvas_width == m_viewportWidth &&
+            canvas_height == m_viewportHeight;
+        const bool overlay_size_unchanged =
+            overlay_width == m_overlayWidth &&
+            overlay_height == m_overlayHeight;
+        const bool overlay_transform_unchanged =
+            overlay_canvas_origin_x == m_overlayCanvasOrigin.x &&
+            overlay_canvas_origin_y == m_overlayCanvasOrigin.y &&
+            overlay_scale_x == m_overlayScale.x &&
+            overlay_scale_y == m_overlayScale.y;
+        if (canvas_size_unchanged &&
+            overlay_size_unchanged &&
+            overlay_transform_unchanged &&
+            m_renderFBO.isValid() &&
+            m_overlayFBO.isValid()) {
+            m_viewportOverlay.setViewport(overlay_width, overlay_height);
+            glViewport(x, y, canvas_width, canvas_height);
             return;
         }
 
-        m_viewportWidth  = width;
-        m_viewportHeight = height;
-        m_viewportOverlay.setViewport(width, height);
-        glViewport(x, y, width, height);
+        m_viewportWidth = canvas_width;
+        m_viewportHeight = canvas_height;
+        m_overlayWidth = overlay_width;
+        m_overlayHeight = overlay_height;
+        m_overlayCanvasOrigin = glm::vec2(
+            std::isfinite(overlay_canvas_origin_x) ? overlay_canvas_origin_x : 0.0f,
+            std::isfinite(overlay_canvas_origin_y) ? overlay_canvas_origin_y : 0.0f);
+        m_overlayScale = glm::vec2(
+            std::isfinite(overlay_scale_x) && overlay_scale_x > 0.0f ? overlay_scale_x : 1.0f,
+            std::isfinite(overlay_scale_y) && overlay_scale_y > 0.0f ? overlay_scale_y : 1.0f);
+        if (!overlay_size_unchanged || !overlay_transform_unchanged) {
+            m_brushPreviewDirty = true;
+        }
+        m_viewportOverlay.setViewport(overlay_width, overlay_height);
+        glViewport(x, y, canvas_width, canvas_height);
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Renderer::setViewport output_rect=(%d,%d %dx%d) render_fbo_valid=%d",
+                "[render.debug] Renderer::setViewportLayers output_rect=(%d,%d canvas=%dx%d overlay=%dx%d) render_fbo_valid=%d overlay_fbo_valid=%d",
                 x,
                 y,
-                width,
-                height,
-                m_renderFBO.isValid() ? 1 : 0);
+                canvas_width,
+                canvas_height,
+                overlay_width,
+                overlay_height,
+                m_renderFBO.isValid() ? 1 : 0,
+                m_overlayFBO.isValid() ? 1 : 0);
         }
 
-        m_renderFBO.destroy();
-        if (!m_renderFBO.create("RendererOutput", make_output_rgba8_desc(width, height))) {
-            ENGINE_LOG_ERROR("Renderer::setViewport - failed to recreate render FBO");
+        if (!canvas_size_unchanged || !m_renderFBO.isValid()) {
+            m_renderFBO.destroy();
+            if (!m_renderFBO.create(
+                    "RendererOutputCanvas",
+                    make_output_rgba8_desc(canvas_width, canvas_height))) {
+                ENGINE_LOG_ERROR("Renderer::setViewportLayers - failed to recreate canvas FBO");
+            }
+            m_readbackBuffer = ReadbackBuffer{};
         }
-
-        m_readbackBuffer = ReadbackBuffer{};
+        if (!overlay_size_unchanged || !m_overlayFBO.isValid()) {
+            m_overlayFBO.destroy();
+            if (!m_overlayFBO.create(
+                    "RendererOutputOverlay",
+                    make_output_rgba8_desc(overlay_width, overlay_height))) {
+                ENGINE_LOG_ERROR("Renderer::setViewportLayers - failed to recreate overlay FBO");
+            }
+            m_overlayReadbackBuffer = ReadbackBuffer{};
+        }
     }
 
     void Renderer::readPixels(void* dst, int stride)
     {
         readFramebufferPixels(m_renderFBO, m_readbackBuffer, dst, stride);
+    }
+
+    void Renderer::readOverlayPixels(void* dst, int stride)
+    {
+        readFramebufferPixels(m_overlayFBO, m_overlayReadbackBuffer, dst, stride);
     }
 
     bool Renderer::readFramebufferPixels(
@@ -775,7 +869,7 @@ namespace AnimationAPP
 
     bool Renderer::renderActiveCompositionFrame()
     {
-        if (!m_renderFBO.isValid()) {
+        if (!m_renderFBO.isValid() || !m_overlayFBO.isValid()) {
             return false;
         }
 
@@ -788,10 +882,13 @@ namespace AnimationAPP
 
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Renderer::renderActiveCompositionFrame output_fbo=%u output_size=%dx%d active_comp=%u active_layer=%u",
+                "[render.debug] Renderer::renderActiveCompositionFrame output_fbo=%u output_size=%dx%d overlay_fbo=%u overlay_size=%dx%d active_comp=%u active_layer=%u",
                 m_renderFBO.getID(),
                 m_renderFBO.getWidth(),
                 m_renderFBO.getHeight(),
+                m_overlayFBO.getID(),
+                m_overlayFBO.getWidth(),
+                m_overlayFBO.getHeight(),
                 m_projectDocument.active_composition_id,
                 active_composition ? active_composition->active_layer_id : 0u);
         }
@@ -846,13 +943,10 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
             return false;
         }
-        BrushTipPreview brush_preview;
-        if (buildActiveBrushTipPreview(&brush_preview)) {
-            m_viewportOverlay.setBrushTipPreview(brush_preview);
-        } else {
-            m_viewportOverlay.clearBrushTipPreview();
+        if (!renderViewportOverlayFrame()) {
+            ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - overlay render failed");
+            return false;
         }
-        m_viewportOverlay.render(m_renderFBO);
         if (render_debug_enabled()) {
             const Texture2D* render_texture = m_renderFBO.getColorTexture();
             render_debug_log_texture_summary(
@@ -862,6 +956,29 @@ namespace AnimationAPP
                 m_renderFBO.getHeight());
             render_debug_log_gl_errors("Renderer::renderActiveCompositionFrame");
         }
+        return true;
+    }
+
+    bool Renderer::renderViewportOverlayFrame()
+    {
+        if (!m_overlayFBO.isValid() || !m_renderFBO.isValid()) {
+            return false;
+        }
+
+        m_overlayFBO.bind(true, GL_FRAMEBUFFER);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_DEPTH_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        BrushTipPreview brush_preview;
+        if (buildActiveBrushTipPreview(&brush_preview)) {
+            m_viewportOverlay.setBrushTipPreview(brush_preview);
+        } else {
+            m_viewportOverlay.clearBrushTipPreview();
+        }
+        m_viewportOverlay.render(m_overlayFBO, &m_renderFBO);
         return true;
     }
 
@@ -935,12 +1052,8 @@ namespace AnimationAPP
             return false;
         }
 
-        const float output_scale_x =
-            static_cast<float>(m_renderFBO.getWidth()) /
-            static_cast<float>(composition->width);
-        const float output_scale_y =
-            static_cast<float>(m_renderFBO.getHeight()) /
-            static_cast<float>(composition->height);
+        const float output_scale_x = m_overlayScale.x;
+        const float output_scale_y = m_overlayScale.y;
         const glm::vec2 layer_x_axis =
             glm::vec2(layer_to_composition * glm::vec3(1.0f, 0.0f, 0.0f));
         const glm::vec2 layer_y_axis =
@@ -954,11 +1067,23 @@ namespace AnimationAPP
         }
 
         preview.output_position = {
-            composition_position.x * output_scale_x,
-            composition_position.y * output_scale_y};
+            (composition_position.x - m_overlayCanvasOrigin.x) * output_scale_x,
+            (composition_position.y - m_overlayCanvasOrigin.y) * output_scale_y};
         preview.output_size *= transformed_x_scale;
         preview.aspect *= transformed_y_scale / transformed_x_scale;
         preview.rotation += std::atan2(layer_x_axis.y, layer_x_axis.x);
+        const float canvas_scale_x =
+            static_cast<float>(m_renderFBO.getWidth()) /
+            static_cast<float>(composition->width);
+        const float canvas_scale_y =
+            static_cast<float>(m_renderFBO.getHeight()) /
+            static_cast<float>(composition->height);
+        preview.underlay_scale = glm::vec2(
+            canvas_scale_x / output_scale_x,
+            canvas_scale_y / output_scale_y);
+        preview.underlay_offset = glm::vec2(
+            m_overlayCanvasOrigin.x * canvas_scale_x,
+            m_overlayCanvasOrigin.y * canvas_scale_y);
         preview.visible =
             preview.output_size > 0.0f &&
             std::isfinite(preview.output_position.x) &&
@@ -3465,16 +3590,10 @@ namespace AnimationAPP
             if (composition &&
                 composition->width > 0u &&
                 composition->height > 0u &&
-                m_viewportWidth > 0 &&
-                m_viewportHeight > 0) {
-                const float scale_x =
-                    static_cast<float>(m_viewportWidth) /
-                    static_cast<float>(composition->width);
-                const float scale_y =
-                    static_cast<float>(m_viewportHeight) /
-                    static_cast<float>(composition->height);
-                output_x = event.x * scale_x;
-                output_y = event.y * scale_y;
+                m_overlayWidth > 0 &&
+                m_overlayHeight > 0) {
+                output_x = (event.x - m_overlayCanvasOrigin.x) * m_overlayScale.x;
+                output_y = (event.y - m_overlayCanvasOrigin.y) * m_overlayScale.y;
             }
         }
 
@@ -3773,6 +3892,8 @@ namespace AnimationAPP
     {
         m_viewportWidth  = params->viewport_width;
         m_viewportHeight = params->viewport_height;
+        m_overlayWidth = params->viewport_width;
+        m_overlayHeight = params->viewport_height;
 
         // GL function loading (desktop only — platform already bound the context)
         if (!initializeGLFunctions()) {

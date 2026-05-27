@@ -606,6 +606,8 @@ typedef struct {
     uint64_t render_time_us; // renderer render duration when rendered == 1
     uint32_t composition_id; // active composition rendered into dst
     int64_t frame_index; // active composition frame rendered into dst
+    int canvas_rendered;
+    int overlay_rendered;
 } EngineFrameInfo;
 
 typedef enum {
@@ -797,11 +799,28 @@ void*        engine_create(const EngineInitParams* params);
 void         engine_destroy(void* handle);
 
 EngineStatus engine_resize(void* handle, int width, int height);
+EngineStatus engine_resize_split(
+    void* handle,
+    int canvas_width,
+    int canvas_height,
+    int overlay_width,
+    int overlay_height,
+    float overlay_canvas_origin_x,
+    float overlay_canvas_origin_y,
+    float overlay_scale_x,
+    float overlay_scale_y);
 
 // Copy the last rendered frame into dst. dst must be at least width*height*4 bytes.
 void         engine_read_pixels(void* handle, void* dst, int stride);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
+EngineFrameInfo engine_render_frame_split(
+    void* handle,
+    uint64_t frame_id,
+    void* canvas_dst,
+    int canvas_stride,
+    void* overlay_dst,
+    int overlay_stride);
 EngineStatus engine_render_thumbnail_rgba8(
     void* handle,
     const EngineThumbnailRequest* request,

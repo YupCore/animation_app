@@ -20,7 +20,7 @@ public:
         float output_y);
     void setBrushTipPreview(const BrushTipPreview& preview);
     void clearBrushTipPreview();
-    void render(Framebuffer& output_target);
+    void render(Framebuffer& output_target, const Framebuffer* underlay_target = nullptr);
 
 private:
     int m_viewportWidth = 0;

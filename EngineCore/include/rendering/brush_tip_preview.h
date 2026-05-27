@@ -14,6 +14,8 @@ struct BrushTipPreview {
     float aspect = 1.0f;
     float rotation = 0.0f;
     float layer_index = 0.0f;
+    glm::vec2 underlay_scale = glm::vec2(1.0f);
+    glm::vec2 underlay_offset = glm::vec2(0.0f);
     GLuint outline_texture = 0u;
     GLuint outline_texture_array = 0u;
     int tip_width = 0;

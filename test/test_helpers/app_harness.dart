@@ -519,6 +519,7 @@ class _HarnessEngineService extends EngineService {
   EngineState build() => EngineState(
     initialized: initialized,
     textureId: initialized ? 1 : -1,
+    overlayTextureId: initialized ? 2 : -1,
     projectSnapshot: projectReady
         ? projectSnapshotOverride ?? defaultHarnessProjectSnapshot()
         : null,
@@ -526,7 +527,16 @@ class _HarnessEngineService extends EngineService {
   );
 
   @override
-  Future<int> init(int width, int height) async {
+  Future<int> init(
+    int width,
+    int height, {
+    int? overlayWidth,
+    int? overlayHeight,
+    double? overlayCanvasOriginX,
+    double? overlayCanvasOriginY,
+    double? overlayScaleX,
+    double? overlayScaleY,
+  }) async {
     resizeCalls?.add(
       EngineResizeCall(width: width, height: height, init: true),
     );
@@ -534,7 +544,16 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> resizeOutput(int width, int height) async {
+  Future<void> resizeOutput(
+    int width,
+    int height, {
+    int? overlayWidth,
+    int? overlayHeight,
+    double? overlayCanvasOriginX,
+    double? overlayCanvasOriginY,
+    double? overlayScaleX,
+    double? overlayScaleY,
+  }) async {
     resizeCalls?.add(
       EngineResizeCall(width: width, height: height, init: false),
     );

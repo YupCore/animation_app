@@ -13,12 +13,22 @@ public:
     bool recreate();
     void shutdown();
 
-    bool render(Framebuffer& output_target, const BrushTipPreview& preview);
+    bool render(
+        Framebuffer& output_target,
+        const BrushTipPreview& preview,
+        const Framebuffer* underlay_target = nullptr);
 
 private:
     bool loadShader();
     bool ensureScratch(int width, int height);
-    bool copyOutputToScratch(Framebuffer& output_target, int x, int y, int width, int height);
+    bool copyUnderlayToScratch(
+        Framebuffer& output_target,
+        const Framebuffer* underlay_target,
+        const BrushTipPreview& preview,
+        int x,
+        int y,
+        int width,
+        int height);
 
     Shader m_shader;
     FullscreenTriangle m_fullscreen_triangle;
@@ -27,7 +37,8 @@ private:
     GLint m_uUnderlay = -1;
     GLint m_uTipTexture = -1;
     GLint m_uTipTextureArray = -1;
-    GLint m_uOutputSize = -1;
+    GLint m_uUnderlayOrigin = -1;
+    GLint m_uUnderlaySize = -1;
     GLint m_uCenter = -1;
     GLint m_uSize = -1;
     GLint m_uAspect = -1;

@@ -2409,27 +2409,61 @@ void engine_destroy(void* handle) {
 }
 
 EngineStatus engine_resize(void* handle, int width, int height) {
+    return engine_resize_split(
+        handle,
+        width,
+        height,
+        width,
+        height,
+        0.0f,
+        0.0f,
+        1.0f,
+        1.0f);
+}
+
+EngineStatus engine_resize_split(
+    void* handle,
+    int canvas_width,
+    int canvas_height,
+    int overlay_width,
+    int overlay_height,
+    float overlay_canvas_origin_x,
+    float overlay_canvas_origin_y,
+    float overlay_scale_x,
+    float overlay_scale_y) {
     if (!handle) {
-        SetLastError("engine_resize: null engine handle");
+        SetLastError("engine_resize_split: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (width <= 0 || height <= 0) {
-        SetLastError("engine_resize: width and height must be > 0");
+    if (canvas_width <= 0 || canvas_height <= 0 ||
+        overlay_width <= 0 || overlay_height <= 0) {
+        SetLastError("engine_resize_split: dimensions must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!IsPresentationSizeAllowed(width, height)) {
+    if (!IsPresentationSizeAllowed(canvas_width, canvas_height) ||
+        !IsPresentationSizeAllowed(overlay_width, overlay_height)) {
         SetLastError(
-            "engine_resize: presentation size exceeds 67M pixel budget");
+            "engine_resize_split: presentation size exceeds 67M pixel budget");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer) {
-        SetLastError("engine_resize: invalid renderer handle");
+        SetLastError("engine_resize_split: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    renderer->setViewport(0, 0, width, height);
+    renderer->setViewportLayers(
+        0,
+        0,
+        canvas_width,
+        canvas_height,
+        overlay_width,
+        overlay_height,
+        overlay_canvas_origin_x,
+        overlay_canvas_origin_y,
+        overlay_scale_x,
+        overlay_scale_y);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -2479,6 +2513,9 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         SetLastError("engine_render_frame: renderer failed to render frame");
         return info;
     }
+    if (render_result == AnimationAPP::RenderFrameResult::kOverlayRendered) {
+        return info;
+    }
     const auto readback_start = std::chrono::steady_clock::now();
     renderer->readPixels(dst, stride);
     const auto readback_end = std::chrono::steady_clock::now();
@@ -2494,12 +2531,94 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.frame_index = renderer->activeFrameIndex();
 
     info.rendered = 1;
+    info.canvas_rendered = 1;
+    info.overlay_rendered = 0;
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] engine_render_frame rendered frame_id=%llu readback_us=%llu",
             static_cast<unsigned long long>(frame_id),
             static_cast<unsigned long long>(info.readback_time_us));
         AnimationAPP::render_debug_log_gl_errors("engine_render_frame");
+    }
+
+    return info;
+}
+
+EngineFrameInfo engine_render_frame_split(
+    void* handle,
+    uint64_t frame_id,
+    void* canvas_dst,
+    int canvas_stride,
+    void* overlay_dst,
+    int overlay_stride) {
+    EngineFrameInfo info{};
+    if (!handle || !canvas_dst || !overlay_dst) return info;
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) return info;
+
+    info.width = renderer->getViewportWidth();
+    info.height = renderer->getViewportHeight();
+    info.composition_id = renderer->activeCompositionId();
+    info.frame_index = renderer->activeFrameIndex();
+
+    if (!renderer->hasActiveProject()) {
+        return info;
+    }
+
+    const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
+    if (!shouldRender) return info;
+
+    const auto render_start = std::chrono::steady_clock::now();
+    const AnimationAPP::RenderFrameResult render_result =
+        renderer->renderFrame(frame_id == 0);
+    const auto render_end = std::chrono::steady_clock::now();
+    if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
+        return info;
+    }
+    if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
+        SetLastError("engine_render_frame_split: renderer failed to render frame");
+        return info;
+    }
+
+    const bool canvas_rendered =
+        render_result == AnimationAPP::RenderFrameResult::kRendered;
+    const bool overlay_rendered =
+        render_result == AnimationAPP::RenderFrameResult::kRendered ||
+        render_result == AnimationAPP::RenderFrameResult::kOverlayRendered;
+
+    const auto readback_start = std::chrono::steady_clock::now();
+    if (canvas_rendered) {
+        renderer->readPixels(canvas_dst, canvas_stride);
+    }
+    if (overlay_rendered) {
+        renderer->readOverlayPixels(overlay_dst, overlay_stride);
+    }
+    const auto readback_end = std::chrono::steady_clock::now();
+    info.render_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            render_end - render_start)
+            .count());
+    info.readback_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            readback_end - readback_start)
+            .count());
+    info.composition_id = renderer->activeCompositionId();
+    info.frame_index = renderer->activeFrameIndex();
+    info.rendered = 1;
+    info.canvas_rendered = canvas_rendered ? 1 : 0;
+    info.overlay_rendered = overlay_rendered ? 1 : 0;
+
+    if (AnimationAPP::render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] engine_render_frame_split rendered frame_id=%llu readback_us=%llu canvas=%dx%d overlay=%dx%d",
+            static_cast<unsigned long long>(frame_id),
+            static_cast<unsigned long long>(info.readback_time_us),
+            info.width,
+            info.height,
+            renderer->getOverlayWidth(),
+            renderer->getOverlayHeight());
+        AnimationAPP::render_debug_log_gl_errors("engine_render_frame_split");
     }
 
     return info;

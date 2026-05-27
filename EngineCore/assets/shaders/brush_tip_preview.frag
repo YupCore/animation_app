@@ -6,7 +6,8 @@ out vec4 FragColor;
 uniform sampler2D uUnderlay;
 uniform sampler2D uTipTexture;
 uniform sampler2DArray uTipTextureArray;
-uniform vec2 uOutputSize;
+uniform vec2 uUnderlayOrigin;
+uniform vec2 uUnderlaySize;
 uniform vec2 uCenter;
 uniform float uSize;
 uniform float uAspect;
@@ -58,7 +59,7 @@ void main() {
         discard;
     }
 
-    vec2 underlayUv = gl_FragCoord.xy / uOutputSize;
+    vec2 underlayUv = (gl_FragCoord.xy - uUnderlayOrigin) / uUnderlaySize;
     vec3 underlay = texture(uUnderlay, underlayUv).rgb;
     float luminance = dot(underlay, vec3(0.2126, 0.7152, 0.0722));
     vec3 cursorColor = luminance < 0.5 ? vec3(1.0) : vec3(0.0);

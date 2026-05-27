@@ -53,7 +53,7 @@ void ViewportOverlay::clearBrushTipPreview() {
     m_brushTipPreview = BrushTipPreview{};
 }
 
-void ViewportOverlay::render(Framebuffer& output_target) {
+void ViewportOverlay::render(Framebuffer& output_target, const Framebuffer* underlay_target) {
     if (!m_initialized) {
         return;
     }
@@ -67,7 +67,7 @@ void ViewportOverlay::render(Framebuffer& output_target) {
         return;
     }
 
-    if (!m_brushTipPreviewPass.render(output_target, m_brushTipPreview)) {
+    if (!m_brushTipPreviewPass.render(output_target, m_brushTipPreview, underlay_target)) {
         ENGINE_LOG_ERROR("ViewportOverlay::render - brush tip preview failed");
     }
 
