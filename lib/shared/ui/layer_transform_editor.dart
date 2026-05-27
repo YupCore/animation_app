@@ -150,11 +150,11 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
         : widget.compact
         ? 4.0
         : AppDims.gapSm;
-    final fieldWidth = _isTimelineTree || widget.compact ? 38.0 : 44.0;
+    final fieldWidth = _isTimelineTree || widget.compact ? 42.0 : 48.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_isTimelineTree) _buildTimelineHeader(colors),
+        if (_isTimelineTree) _buildTimelineHeader(),
         if (!_isTimelineTree && widget.showReset)
           Padding(
             padding: EdgeInsets.only(bottom: spacing),
@@ -162,10 +162,10 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
               children: [
                 Text('Layer Transform').small.foreground,
                 const Spacer(),
-                Button.ghost(
+                _TransformTextAction(
+                  label: 'Reset',
                   enabled: !widget.readOnly,
                   onPressed: _handleReset,
-                  child: const Text('Reset').small,
                 ),
               ],
             ),
@@ -290,35 +290,24 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
     );
   }
 
-  Widget _buildTimelineHeader(ColorScheme colors) {
+  Widget _buildTimelineHeader() {
     return SizedBox(
       height: 19,
       child: Row(
         children: [
           SizedBox(width: widget.timelineLeadingWidth),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onCollapse,
-            child: const SizedBox(
-              width: 16,
-              child: Center(child: Icon(LucideIcons.chevronDown, size: 13)),
-            ),
+          _TransformIconAction(
+            width: 16,
+            enabled: widget.onCollapse != null,
+            onPressed: widget.onCollapse,
+            child: const Icon(LucideIcons.chevronDown, size: 13),
           ),
           Text('Transform').xSmall.foreground,
           const SizedBox(width: 8),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.readOnly ? null : _handleReset,
-            child: Text(
-              'Reset',
-              style: TextStyle(
-                color: widget.readOnly
-                    ? colors.mutedForeground.withValues(alpha: 0.45)
-                    : colors.editorValueText,
-                fontSize: 11,
-                height: 1,
-              ),
-            ),
+          _TransformTextAction(
+            label: 'Reset',
+            enabled: !widget.readOnly,
+            onPressed: _handleReset,
           ),
         ],
       ),
@@ -588,16 +577,140 @@ class _ScaleLinkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: Center(
+    return _TransformIconAction(
+      enabled: enabled,
+      onPressed: onTap,
+      child: Opacity(
+        opacity: linked ? 1 : 0.68,
         child: Icon(
           linked ? LucideIcons.link : LucideIcons.unlink,
           size: 11,
-          color: linked
-              ? colors.editorValueText
-              : colors.mutedForeground.withValues(alpha: 0.7),
+          color: colors.editorValueText,
+        ),
+      ),
+    );
+  }
+}
+
+class _TransformTextAction extends StatefulWidget {
+  const _TransformTextAction({
+    required this.label,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  State<_TransformTextAction> createState() => _TransformTextActionState();
+}
+
+class _TransformTextActionState extends State<_TransformTextAction> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final enabled = widget.enabled;
+    final color = enabled
+        ? (_hovered ? colors.primary : colors.editorValueText)
+        : colors.mutedForeground.withValues(alpha: 0.45);
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) {
+        if (enabled) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? widget.onPressed : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 80),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          decoration: BoxDecoration(
+            color: _hovered && enabled
+                ? colors.editorValueText.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(color: color, fontSize: 11, height: 1),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TransformIconAction extends StatefulWidget {
+  const _TransformIconAction({
+    required this.enabled,
+    required this.onPressed,
+    required this.child,
+    this.width = 14,
+  });
+
+  final bool enabled;
+  final VoidCallback? onPressed;
+  final Widget child;
+  final double width;
+
+  @override
+  State<_TransformIconAction> createState() => _TransformIconActionState();
+}
+
+class _TransformIconActionState extends State<_TransformIconAction> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final enabled = widget.enabled && widget.onPressed != null;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) {
+        if (enabled) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? widget.onPressed : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 80),
+          curve: Curves.easeOut,
+          width: widget.width,
+          height: 16,
+          decoration: BoxDecoration(
+            color: _hovered && enabled
+                ? colors.editorValueText.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(
+              color: enabled
+                  ? (_hovered ? colors.primary : colors.editorValueText)
+                  : colors.mutedForeground.withValues(alpha: 0.45),
+              size: 11,
+            ),
+            child: Center(child: widget.child),
+          ),
         ),
       ),
     );
@@ -617,7 +730,7 @@ class _LayerTransformComma extends StatelessWidget {
         child: Text(
           ',',
           style: TextStyle(
-            color: colors.mutedForeground,
+            color: colors.editorValueText,
             fontSize: 11,
             height: 1,
           ),
@@ -634,11 +747,19 @@ class _LayerTransformUnit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
     return SizedBox(
       width: 11,
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Text(unit).xSmall.foreground,
+        child: Text(
+          unit,
+          style: TextStyle(
+            color: colors.editorValueText,
+            fontSize: 11,
+            height: 1,
+          ),
+        ),
       ),
     );
   }

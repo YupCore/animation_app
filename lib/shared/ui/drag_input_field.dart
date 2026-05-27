@@ -64,6 +64,7 @@ class _DragInputFieldState extends State<DragInputField> {
   bool _dragMoved = false;
   bool _editing = false;
   bool _disposed = false;
+  bool _hovered = false;
 
   @override
   void initState() {
@@ -86,6 +87,7 @@ class _DragInputFieldState extends State<DragInputField> {
   void dispose() {
     _disposed = true;
     _clearDrag();
+    _hovered = false;
     widget.controller.removeListener(_handleControllerChanged);
     _focusNode.removeListener(_handleFocusChange);
     _focusNode.dispose();
@@ -95,6 +97,7 @@ class _DragInputFieldState extends State<DragInputField> {
   @override
   void deactivate() {
     _clearDrag();
+    _hovered = false;
     super.deactivate();
   }
 
@@ -163,7 +166,7 @@ class _DragInputFieldState extends State<DragInputField> {
   Widget _buildDisplay(BuildContext context) {
     final colors = ColorScheme.of(context);
     final textColor = widget.enabled
-        ? colors.editorValueText
+        ? (_hovered ? colors.primary : colors.editorValueText)
         : colors.mutedForeground.withValues(alpha: 0.55);
     final baseStyle = widget.style ?? TextStyle(fontSize: 11);
     final textStyle = baseStyle.copyWith(color: textColor);
@@ -177,6 +180,16 @@ class _DragInputFieldState extends State<DragInputField> {
       cursor: switch (widget.direction) {
         DragInputDirection.horizontal => SystemMouseCursors.resizeLeftRight,
         DragInputDirection.vertical => SystemMouseCursors.resizeUpDown,
+      },
+      onEnter: (_) {
+        if (widget.enabled && !_hovered) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
       },
       child: Listener(
         behavior: HitTestBehavior.opaque,
@@ -219,10 +232,8 @@ class _DragInputFieldState extends State<DragInputField> {
           _clearDrag();
         },
         onPointerCancel: (_) => _clearDrag(),
-        child: AnimatedContainer(
+        child: Container(
           key: widget.fieldKey,
-          duration: const Duration(milliseconds: 80),
-          curve: Curves.easeOut,
           alignment: alignment,
           constraints: const BoxConstraints(minHeight: 18),
           padding:
@@ -360,7 +371,10 @@ class _DragInputFieldState extends State<DragInputField> {
     if (_editing) {
       return;
     }
-    setState(() => _editing = true);
+    setState(() {
+      _editing = true;
+      _hovered = false;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_editing) {
         return;
@@ -392,7 +406,10 @@ class _DragInputFieldState extends State<DragInputField> {
     if (!_editing) {
       return;
     }
-    setState(() => _editing = false);
+    setState(() {
+      _editing = false;
+      _hovered = false;
+    });
     _focusNode.unfocus();
   }
 
@@ -402,7 +419,10 @@ class _DragInputFieldState extends State<DragInputField> {
       if (text != null) {
         widget.onSubmitted?.call(text);
       }
-      setState(() => _editing = false);
+      setState(() {
+        _editing = false;
+        _hovered = false;
+      });
     }
   }
 
