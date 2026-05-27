@@ -156,10 +156,10 @@ void main() {
       'RightSidebar',
       'BrushPropertiesPanel',
       'BrushSection-[<\'brush-section-color-mix\'>]',
+      '_BaseColorControls',
     ]);
     expect(rebuildCount(logs, 'ToolbarColorSection'), 1);
     expect(rebuildCount(logs, 'ToolbarLastUsedGrid'), 1);
-    expect(rebuildCount(logs, '_BaseColorControls'), 1);
   });
 
   testWidgets('curve point drag keeps brush section out of provider churn', (

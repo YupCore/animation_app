@@ -1,13 +1,14 @@
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_asset_control.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_enum_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_text_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/engine/brush_settings_service.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -48,7 +49,6 @@ class _TipShapeBrushSection extends ConsumerWidget {
         sharpnessThreshold: s.sharpnessThreshold,
         textureScale: s.textureScale,
         brushTipUri: s.brushTipUri,
-        maskUri: s.maskUri,
         smoothing: s.smoothing,
       ),
     );
@@ -130,22 +130,13 @@ class _TipShapeBrushSection extends ConsumerWidget {
             child: Column(
               spacing: AppDims.gapSm,
               children: [
-                BrushTextField(
-                  fieldId: 'brushTipUri',
-                  label: 'Brush Tip URI',
-                  value: settings.brushTipUri,
-                  onChanged: (next) => brushPanelUpdate(
+                BrushAssetControl(
+                  kind: BrushAssetKind.tip,
+                  label: 'Brush Tip',
+                  uri: settings.brushTipUri,
+                  onUriChanged: (next) => brushPanelUpdate(
                     ref,
                     (current) => current.copyWith(brushTipUri: next),
-                  ),
-                ),
-                BrushTextField(
-                  fieldId: 'maskUri',
-                  label: 'Mask URI',
-                  value: settings.maskUri,
-                  onChanged: (next) => brushPanelUpdate(
-                    ref,
-                    (current) => current.copyWith(maskUri: next),
                   ),
                 ),
                 BrushFloatField(

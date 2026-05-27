@@ -46,3 +46,54 @@ TEST(BrushPresetStoreTest, EnsureDefaultsRefreshesHiddenSmudgeToolPreset)
     AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
     fs::remove_all(root);
 }
+
+TEST(BrushPresetStoreTest, PresetCrudOverwritesRenamesDeletesAndRejectsInvalidNames)
+{
+    namespace fs = std::filesystem;
+
+    const std::string previousAssets = AnimationAPP::Utilities::getAssetsBasePath();
+    const std::string previousDocs = AnimationAPP::Utilities::getDocsBasePath();
+    const fs::path root = fs::temp_directory_path() / "animation_app_brush_preset_crud_test";
+    fs::remove_all(root);
+    AnimationAPP::Utilities::setBasePaths(previousAssets, root.string());
+
+    AnimationAPP::BrushSettings first = AnimationAPP::make_default_brush_settings();
+    first.name = "My Brush";
+    first.size.baseValue = 12.0f;
+    ASSERT_TRUE(AnimationAPP::save_brush_preset_to_preferences_overwrite("My Brush", first));
+
+    AnimationAPP::BrushSettings second = first;
+    second.size.baseValue = 42.0f;
+    ASSERT_TRUE(AnimationAPP::save_brush_preset_to_preferences_overwrite("My Brush", second));
+
+    AnimationAPP::BrushSettings loaded;
+    ASSERT_TRUE(AnimationAPP::load_brush_preset_from_preferences(
+        "My Brush",
+        AnimationAPP::BrushSettings(),
+        &loaded));
+    EXPECT_EQ(loaded.name, "My Brush");
+    EXPECT_NEAR(loaded.size.baseValue, 42.0f, 0.0001f);
+
+    ASSERT_TRUE(AnimationAPP::rename_brush_preset_in_preferences("My Brush", "Renamed Brush"));
+    EXPECT_FALSE(AnimationAPP::load_brush_preset_from_preferences(
+        "My Brush",
+        AnimationAPP::BrushSettings(),
+        &loaded));
+    ASSERT_TRUE(AnimationAPP::load_brush_preset_from_preferences(
+        "Renamed Brush",
+        AnimationAPP::BrushSettings(),
+        &loaded));
+    EXPECT_EQ(loaded.name, "Renamed Brush");
+
+    EXPECT_FALSE(AnimationAPP::save_brush_preset_to_preferences_overwrite("../Bad", loaded));
+    EXPECT_FALSE(AnimationAPP::rename_brush_preset_in_preferences("Renamed Brush", "../Bad"));
+
+    ASSERT_TRUE(AnimationAPP::delete_brush_preset_from_preferences("Renamed Brush"));
+    EXPECT_FALSE(AnimationAPP::load_brush_preset_from_preferences(
+        "Renamed Brush",
+        AnimationAPP::BrushSettings(),
+        &loaded));
+
+    AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
+    fs::remove_all(root);
+}

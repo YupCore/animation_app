@@ -61,6 +61,12 @@ class _PresetRow extends ConsumerWidget {
     final presets = ref.watch(
       rightPanelBrushControllerProvider.select((state) => state.presetNames),
     );
+    final settingsName = ref.watch(
+      rightPanelBrushControllerProvider.select((state) => state.settings.name),
+    );
+    final busy = ref.watch(
+      rightPanelBrushControllerProvider.select((state) => state.busy),
+    );
     final selectedPreset = presets.contains(selectedPresetName)
         ? selectedPresetName
         : (presets.isEmpty ? null : presets.first);
@@ -94,11 +100,174 @@ class _PresetRow extends ConsumerWidget {
           ),
         ),
         IconButton.ghost(
+          enabled: !busy,
           onPressed: controller.resetSelectedPreset,
           icon: const Icon(Icons.refresh),
         ),
+        IconButton.ghost(
+          enabled: !busy,
+          onPressed: () async {
+            final name = await _showPresetNameDialog(
+              context,
+              title: 'Save Brush Preset',
+              initialName: selectedPreset ?? settingsName,
+              actionLabel: 'Save',
+            );
+            if (name != null) {
+              await controller.savePreset(name);
+            }
+          },
+          icon: const Icon(Icons.add),
+        ),
+        IconButton.ghost(
+          enabled: !busy && selectedPreset != null,
+          onPressed: selectedPreset == null
+              ? null
+              : () async {
+                  final name = await _showPresetNameDialog(
+                    context,
+                    title: 'Rename Brush Preset',
+                    initialName: selectedPreset,
+                    actionLabel: 'Rename',
+                  );
+                  if (name != null) {
+                    await controller.renamePreset(selectedPreset, name);
+                  }
+                },
+          icon: const Icon(Icons.edit),
+        ),
+        IconButton.ghost(
+          enabled: !busy && selectedPreset != null,
+          onPressed: selectedPreset == null
+              ? null
+              : () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('Delete Brush Preset'),
+                      content: Text('Delete "$selectedPreset"?'),
+                      actions: [
+                        Button.outline(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('Cancel').xSmall,
+                        ),
+                        Button.primary(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text('Delete').xSmall,
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await controller.deletePreset(selectedPreset);
+                  }
+                },
+          icon: const Icon(Icons.delete_outline),
+        ),
       ],
     );
+  }
+}
+
+Future<String?> _showPresetNameDialog(
+  BuildContext context, {
+  required String title,
+  required String initialName,
+  required String actionLabel,
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (context) => _PresetNameDialog(
+      title: title,
+      initialName: initialName,
+      actionLabel: actionLabel,
+    ),
+  );
+}
+
+class _PresetNameDialog extends StatefulWidget {
+  const _PresetNameDialog({
+    required this.title,
+    required this.initialName,
+    required this.actionLabel,
+  });
+
+  final String title;
+  final String initialName;
+  final String actionLabel;
+
+  @override
+  State<_PresetNameDialog> createState() => _PresetNameDialogState();
+}
+
+class _PresetNameDialogState extends State<_PresetNameDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppDims.gapSm,
+          children: [
+            TextField(
+              key: const ValueKey('brush-preset-name-dialog-field'),
+              controller: _controller,
+              autofocus: true,
+              filled: true,
+              onChanged: (_) {
+                if (_error != null) {
+                  setState(() => _error = null);
+                }
+              },
+              onSubmitted: (_) => _submit(),
+            ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: colors.destructive, fontSize: 12),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        Button.outline(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel').xSmall,
+        ),
+        Button.primary(
+          onPressed: _submit,
+          child: Text(widget.actionLabel).xSmall,
+        ),
+      ],
+    );
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Enter a preset name.');
+      return;
+    }
+    Navigator.pop(context, name);
   }
 }
 

@@ -6,11 +6,13 @@
 #include "utils/utilities.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
 
 namespace AnimationAPP {
+namespace fs = std::filesystem;
 namespace {
 
 bool write_preset_to_preferences(
@@ -59,6 +61,24 @@ bool merge_preset_with_current_color(
 }
 
 } // namespace
+
+bool is_valid_brush_preset_name(const std::string& preset_name) {
+    if (preset_name.empty() || preset_name.size() > 80u) {
+        return false;
+    }
+    const auto first = static_cast<unsigned char>(preset_name.front());
+    const auto last = static_cast<unsigned char>(preset_name.back());
+    if (std::isspace(first) || std::isspace(last)) {
+        return false;
+    }
+    for (const unsigned char c : preset_name) {
+        if (std::isalnum(c) || c == ' ' || c == '_' || c == '-') {
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
 
 BrushSettings make_default_brush_settings() {
     BrushSettings settings;
@@ -316,7 +336,71 @@ void ensure_default_brush_presets_in_preferences() {
 bool save_brush_preset_to_preferences(
     const std::string& preset_name,
     const BrushSettings& settings) {
+    if (!is_valid_brush_preset_name(preset_name)) {
+        return false;
+    }
     return write_preset_to_preferences(preset_name, settings, false);
+}
+
+bool save_brush_preset_to_preferences_overwrite(
+    const std::string& preset_name,
+    const BrushSettings& settings) {
+    if (!is_valid_brush_preset_name(preset_name)) {
+        return false;
+    }
+    BrushSettings named_settings = settings;
+    named_settings.name = preset_name;
+    return write_preset_to_preferences(preset_name, named_settings, true);
+}
+
+bool rename_brush_preset_in_preferences(
+    const std::string& old_name,
+    const std::string& new_name) {
+    if (!is_valid_brush_preset_name(old_name) ||
+        !is_valid_brush_preset_name(new_name) ||
+        old_name == new_name) {
+        return false;
+    }
+    const std::string brush_dir = Utilities::getPrefDir("brushes/");
+    if (brush_dir.empty()) {
+        return false;
+    }
+    const fs::path old_path = fs::path(brush_dir) / (old_name + BRUSH_FILE_EXT);
+    const fs::path new_path = fs::path(brush_dir) / (new_name + BRUSH_FILE_EXT);
+    if (!fs::exists(old_path)) {
+        return false;
+    }
+
+    BrushSettings loaded;
+    if (!load_brush_preset_from_preferences(
+            old_name,
+            BrushSettings(),
+            &loaded)) {
+        return false;
+    }
+    loaded.name = new_name;
+    if (!save_brush_preset_to_preferences_overwrite(new_name, loaded)) {
+        return false;
+    }
+    if (fs::exists(new_path) && !fs::remove(old_path)) {
+        return false;
+    }
+    return true;
+}
+
+bool delete_brush_preset_from_preferences(const std::string& preset_name) {
+    if (!is_valid_brush_preset_name(preset_name)) {
+        return false;
+    }
+    const std::string brush_dir = Utilities::getPrefDir("brushes/");
+    if (brush_dir.empty()) {
+        return false;
+    }
+    const fs::path path = fs::path(brush_dir) / (preset_name + BRUSH_FILE_EXT);
+    if (!fs::exists(path)) {
+        return false;
+    }
+    return fs::remove(path);
 }
 
 bool load_brush_preset_from_preferences(

@@ -164,6 +164,88 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     await loadPreset(presetName);
   }
 
+  Future<void> savePreset(String name) async {
+    await _flushDebouncedSettings();
+    final presetName = name.trim();
+    if (presetName.isEmpty) {
+      state = state.copyWith(lastError: () => 'Preset name is required.');
+      return;
+    }
+    state = state.copyWith(busy: true);
+    try {
+      final next = state.settings.copyWith(name: presetName);
+      await _service.savePreset(presetName, next);
+      state = state.copyWith(
+        settings: next,
+        selectedPresetName: () => presetName,
+      );
+      _cacheActiveSettings(next);
+      if (ref.read(engineServiceProvider).initialized) {
+        await _applyToEngine(next, busy: false);
+      }
+      await _refreshPresetsAfterMutation(selectedName: presetName);
+      _clearError();
+    } catch (error) {
+      _recordError('Failed to save brush preset "$presetName"', error);
+    } finally {
+      state = state.copyWith(busy: false);
+    }
+  }
+
+  Future<void> renamePreset(String oldName, String newName) async {
+    await _flushDebouncedSettings();
+    final from = oldName.trim();
+    final to = newName.trim();
+    if (from.isEmpty || to.isEmpty) {
+      state = state.copyWith(lastError: () => 'Preset name is required.');
+      return;
+    }
+    state = state.copyWith(busy: true);
+    try {
+      await _service.renamePreset(from, to);
+      final selected = state.selectedPresetName == from
+          ? to
+          : state.selectedPresetName;
+      final next = state.settings.name == from
+          ? state.settings.copyWith(name: to)
+          : state.settings;
+      state = state.copyWith(
+        settings: next,
+        selectedPresetName: () => selected,
+      );
+      _cacheActiveSettings(next);
+      await _refreshPresetsAfterMutation(selectedName: selected);
+      _clearError();
+    } catch (error) {
+      _recordError('Failed to rename brush preset "$from"', error);
+    } finally {
+      state = state.copyWith(busy: false);
+    }
+  }
+
+  Future<void> deletePreset(String name) async {
+    await _flushDebouncedSettings();
+    final presetName = name.trim();
+    if (presetName.isEmpty) {
+      state = state.copyWith(lastError: () => 'Preset name is required.');
+      return;
+    }
+    state = state.copyWith(busy: true);
+    try {
+      await _service.deletePreset(presetName);
+      await _refreshPresetsAfterMutation(
+        selectedName: state.selectedPresetName == presetName
+            ? null
+            : state.selectedPresetName,
+      );
+      _clearError();
+    } catch (error) {
+      _recordError('Failed to delete brush preset "$presetName"', error);
+    } finally {
+      state = state.copyWith(busy: false);
+    }
+  }
+
   Future<void> applySettings(BrushSettings settings) async {
     final before = state.settings;
     await applySettingsRaw(settings);
@@ -370,6 +452,20 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     if (before != null) {
       _recordBrushHistory(before, settings);
     }
+  }
+
+  Future<void> _refreshPresetsAfterMutation({String? selectedName}) async {
+    final presets = await _service.listPresets();
+    final visiblePresets = _visibleBrushPresetNames(presets);
+    state = state.copyWith(
+      presetNames: visiblePresets,
+      selectedPresetName: () {
+        if (selectedName != null && visiblePresets.contains(selectedName)) {
+          return selectedName;
+        }
+        return _selectedPresetAfterRefresh(visiblePresets, state.settings);
+      },
+    );
   }
 
   void _recordBrushHistory(BrushSettings before, BrushSettings after) {

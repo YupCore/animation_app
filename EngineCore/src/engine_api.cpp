@@ -1,13 +1,19 @@
 #include "engine_api.h"
+#include "assets/asset_resolver.h"
 #include "brush_engine/brush_preset_store.h"
+#include "io/animated_brush_tip_loader.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 
+#include <stb_image.h>
+
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cctype>
+#include <filesystem>
 #include <string>
 #include <cstdint>
 #include <chrono>
@@ -60,6 +66,105 @@ struct EngineDefaultsCommandPayloadV1 {
                 self.exposure,
                 self.smudge_tool,
                 self.blur_tool);
+    }
+};
+
+struct BrushPresetSaveCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::string preset_name;
+    AnimationAPP::BrushSettings settings;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.preset_name, self.settings);
+    }
+};
+
+struct BrushPresetRenameCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::string old_name;
+    std::string new_name;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.old_name, self.new_name);
+    }
+};
+
+struct BrushPresetNameCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::string preset_name;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.preset_name);
+    }
+};
+
+struct BrushAssetPreviewRequestPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t asset_kind = 0u;
+    std::uint32_t output_size = 64u;
+    std::uint32_t max_preview_frames = 24u;
+    std::string uri;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.asset_kind,
+            self.output_size,
+            self.max_preview_frames,
+            self.uri);
+    }
+};
+
+struct BrushAssetPreviewFramePayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::vector<std::uint8_t> rgba8;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.width, self.height, self.rgba8);
+    }
+};
+
+struct BrushAssetPreviewResponsePayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::string uri;
+    std::string name;
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::uint32_t layer_count = 0u;
+    std::uint32_t preview_frame_count = 0u;
+    std::uint32_t selection_mode = 0u;
+    std::vector<BrushAssetPreviewFramePayloadV1> frames;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.uri,
+            self.name,
+            self.width,
+            self.height,
+            self.layer_count,
+            self.preview_frame_count,
+            self.selection_mode,
+            self.frames);
     }
 };
 
@@ -1300,6 +1405,228 @@ EngineStatus ApplyMoveLayerCommand(
     return ENGINE_STATUS_OK;
 }
 
+std::string FileStemFromPath(const std::string& path) {
+    try {
+        return std::filesystem::path(path).stem().generic_string();
+    } catch (...) {
+        return "Brush Asset";
+    }
+}
+
+void ConvertPixelToRgba(
+    const std::uint8_t* src,
+    int bytes_per_pixel,
+    std::uint8_t* dst) {
+    if (bytes_per_pixel == 1) {
+        dst[0] = src[0];
+        dst[1] = src[0];
+        dst[2] = src[0];
+        dst[3] = src[0];
+        return;
+    }
+    if (bytes_per_pixel == 3) {
+        dst[0] = src[0];
+        dst[1] = src[1];
+        dst[2] = src[2];
+        dst[3] = 255u;
+        return;
+    }
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
+}
+
+std::vector<std::uint8_t> DownscaleRgbaNearest(
+    const std::uint8_t* source,
+    int source_width,
+    int source_height,
+    int output_size,
+    std::uint32_t* out_width,
+    std::uint32_t* out_height) {
+    if (!source ||
+        source_width <= 0 ||
+        source_height <= 0 ||
+        output_size <= 0 ||
+        !out_width ||
+        !out_height) {
+        return {};
+    }
+    const int longest = std::max(source_width, source_height);
+    const float scale = longest > output_size
+        ? static_cast<float>(output_size) / static_cast<float>(longest)
+        : 1.0f;
+    const int target_width = std::max(1, static_cast<int>(std::round(source_width * scale)));
+    const int target_height = std::max(1, static_cast<int>(std::round(source_height * scale)));
+    std::vector<std::uint8_t> result(
+        static_cast<std::size_t>(target_width) *
+        static_cast<std::size_t>(target_height) *
+        4u);
+    for (int y = 0; y < target_height; ++y) {
+        const int source_y = std::min(
+            source_height - 1,
+            static_cast<int>((static_cast<long long>(y) * source_height) / target_height));
+        for (int x = 0; x < target_width; ++x) {
+            const int source_x = std::min(
+                source_width - 1,
+                static_cast<int>((static_cast<long long>(x) * source_width) / target_width));
+            const std::size_t dst_index =
+                (static_cast<std::size_t>(y) * target_width + x) * 4u;
+            const std::size_t src_index =
+                (static_cast<std::size_t>(source_y) * source_width + source_x) * 4u;
+            result[dst_index + 0u] = source[src_index + 0u];
+            result[dst_index + 1u] = source[src_index + 1u];
+            result[dst_index + 2u] = source[src_index + 2u];
+            result[dst_index + 3u] = source[src_index + 3u];
+        }
+    }
+    *out_width = static_cast<std::uint32_t>(target_width);
+    *out_height = static_cast<std::uint32_t>(target_height);
+    return result;
+}
+
+BrushAssetPreviewFramePayloadV1 MakePreviewFrame(
+    const std::uint8_t* source_pixels,
+    int width,
+    int height,
+    int bytes_per_pixel,
+    int output_size) {
+    BrushAssetPreviewFramePayloadV1 frame;
+    if (!source_pixels || width <= 0 || height <= 0 || bytes_per_pixel <= 0) {
+        return frame;
+    }
+    std::vector<std::uint8_t> rgba(
+        static_cast<std::size_t>(width) *
+        static_cast<std::size_t>(height) *
+        4u);
+    for (int index = 0; index < width * height; ++index) {
+        ConvertPixelToRgba(
+            source_pixels + static_cast<std::size_t>(index) * bytes_per_pixel,
+            bytes_per_pixel,
+            rgba.data() + static_cast<std::size_t>(index) * 4u);
+    }
+    frame.rgba8 = DownscaleRgbaNearest(
+        rgba.data(),
+        width,
+        height,
+        output_size,
+        &frame.width,
+        &frame.height);
+    return frame;
+}
+
+bool BuildStaticAssetPreview(
+    const BrushAssetPreviewRequestPayloadV1& request,
+    const std::string& path,
+    BrushAssetPreviewResponsePayloadV1* out_response) {
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_set_flip_vertically_on_load(false);
+    std::uint8_t* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    if (!pixels) {
+        return false;
+    }
+    out_response->name = FileStemFromPath(path);
+    out_response->width = static_cast<std::uint32_t>(width);
+    out_response->height = static_cast<std::uint32_t>(height);
+    out_response->layer_count = 1u;
+    out_response->preview_frame_count = 1u;
+    out_response->selection_mode = static_cast<std::uint32_t>(
+        AnimationAPP::LayerSelectionMode::Random);
+    out_response->frames.push_back(MakePreviewFrame(
+        pixels,
+        width,
+        height,
+        4,
+        static_cast<int>(request.output_size)));
+    stbi_image_free(pixels);
+    return !out_response->frames.empty() &&
+           !out_response->frames.front().rgba8.empty();
+}
+
+bool BuildAnimatedAssetPreview(
+    const BrushAssetPreviewRequestPayloadV1& request,
+    const std::string& path,
+    BrushAssetPreviewResponsePayloadV1* out_response) {
+    const auto decoded = AnimationAPP::AnimatedBrushTipLoader::decode(path);
+    if (!decoded.has_value() || decoded->empty()) {
+        return false;
+    }
+    const int layer_count = decoded->cellCount;
+    const int width = decoded->cellWidth;
+    const int height = decoded->cellHeight;
+    const int bytes_per_pixel = decoded->bytesPerPixel;
+    if (layer_count <= 0 || width <= 0 || height <= 0 || bytes_per_pixel <= 0) {
+        return false;
+    }
+    const std::size_t layer_stride =
+        static_cast<std::size_t>(width) *
+        static_cast<std::size_t>(height) *
+        static_cast<std::size_t>(bytes_per_pixel);
+    if (layer_stride == 0u ||
+        decoded->layerPixels.size() < layer_stride * static_cast<std::size_t>(layer_count)) {
+        return false;
+    }
+
+    const int requested_frames = static_cast<int>(
+        std::min<std::uint32_t>(
+            std::max<std::uint32_t>(request.max_preview_frames, 1u),
+            24u));
+    const int frame_count = std::min(layer_count, requested_frames);
+    out_response->name = decoded->name.empty() ? FileStemFromPath(path) : decoded->name;
+    out_response->width = static_cast<std::uint32_t>(width);
+    out_response->height = static_cast<std::uint32_t>(height);
+    out_response->layer_count = static_cast<std::uint32_t>(layer_count);
+    out_response->preview_frame_count = static_cast<std::uint32_t>(frame_count);
+    out_response->selection_mode = static_cast<std::uint32_t>(decoded->selectionMode);
+
+    for (int frame_index = 0; frame_index < frame_count; ++frame_index) {
+        const int layer_index = frame_count == 1
+            ? 0
+            : static_cast<int>(
+                  (static_cast<long long>(frame_index) * (layer_count - 1)) /
+                  (frame_count - 1));
+        const std::uint8_t* layer_pixels =
+            decoded->layerPixels.data() +
+            static_cast<std::size_t>(layer_index) * layer_stride;
+        out_response->frames.push_back(MakePreviewFrame(
+            layer_pixels,
+            width,
+            height,
+            bytes_per_pixel,
+            static_cast<int>(request.output_size)));
+    }
+    return !out_response->frames.empty() &&
+           !out_response->frames.front().rgba8.empty();
+}
+
+bool BuildBrushAssetPreview(
+    const BrushAssetPreviewRequestPayloadV1& request,
+    BrushAssetPreviewResponsePayloadV1* out_response) {
+    if (!out_response ||
+        request.uri.empty() ||
+        request.output_size == 0u ||
+        request.output_size > 512u ||
+        request.max_preview_frames == 0u) {
+        return false;
+    }
+    const std::string path = AnimationAPP::AssetResolver::instance().resolve(request.uri);
+    if (path.empty()) {
+        return false;
+    }
+    std::string extension = std::filesystem::path(path).extension().generic_string();
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+
+    out_response->uri = request.uri;
+    if (extension == ".gih" || extension == ".abtt") {
+        return BuildAnimatedAssetPreview(request, path, out_response);
+    }
+    return BuildStaticAssetPreview(request, path, out_response);
+}
+
 EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
     EngineResponse response{};
     response.statusCode = -1;
@@ -1408,6 +1735,97 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 return response;
             }
             if (!set_payload(*settings, "engine_post_command: failed to encode loaded brush settings")) {
+                return response;
+            }
+            response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_BRUSH_PRESET_SAVE: {
+            BrushPresetSaveCommandPayloadV1 save_payload;
+            const char* context = "engine_post_command: save brush preset";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                save_payload,
+                context);
+            if (status != ENGINE_STATUS_OK) {
+                response.statusCode = static_cast<int>(status);
+                return response;
+            }
+            if (!AnimationAPP::save_brush_preset_to_preferences_overwrite(
+                    save_payload.preset_name,
+                    save_payload.settings)) {
+                response.statusCode = static_cast<int>(ENGINE_STATUS_INVALID_ARGUMENT);
+                SetLastError(std::string(context) + ": failed to save preset");
+                return response;
+            }
+            response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_BRUSH_PRESET_RENAME: {
+            BrushPresetRenameCommandPayloadV1 rename_payload;
+            const char* context = "engine_post_command: rename brush preset";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                rename_payload,
+                context);
+            if (status != ENGINE_STATUS_OK) {
+                response.statusCode = static_cast<int>(status);
+                return response;
+            }
+            if (!AnimationAPP::rename_brush_preset_in_preferences(
+                    rename_payload.old_name,
+                    rename_payload.new_name)) {
+                response.statusCode = static_cast<int>(ENGINE_STATUS_INVALID_ARGUMENT);
+                SetLastError(std::string(context) + ": failed to rename preset");
+                return response;
+            }
+            response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_BRUSH_PRESET_DELETE: {
+            BrushPresetNameCommandPayloadV1 delete_payload;
+            const char* context = "engine_post_command: delete brush preset";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                delete_payload,
+                context);
+            if (status != ENGINE_STATUS_OK) {
+                response.statusCode = static_cast<int>(status);
+                return response;
+            }
+            if (!AnimationAPP::delete_brush_preset_from_preferences(
+                    delete_payload.preset_name)) {
+                response.statusCode = static_cast<int>(ENGINE_STATUS_INVALID_ARGUMENT);
+                SetLastError(std::string(context) + ": failed to delete preset");
+                return response;
+            }
+            response.statusCode = 0;
+            return response;
+        }
+        case ENGINE_COMMAND_BRUSH_ASSET_PREVIEW: {
+            BrushAssetPreviewRequestPayloadV1 preview_request;
+            const char* context = "engine_post_command: brush asset preview";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                preview_request,
+                context);
+            if (status != ENGINE_STATUS_OK) {
+                response.statusCode = static_cast<int>(status);
+                return response;
+            }
+            BrushAssetPreviewResponsePayloadV1 preview_response;
+            if (!BuildBrushAssetPreview(preview_request, &preview_response)) {
+                response.statusCode = static_cast<int>(ENGINE_STATUS_INVALID_ARGUMENT);
+                SetLastError(std::string(context) + ": failed to decode asset");
+                return response;
+            }
+            if (!set_payload(
+                    preview_response,
+                    "engine_post_command: failed to encode brush asset preview")) {
                 return response;
             }
             response.statusCode = 0;

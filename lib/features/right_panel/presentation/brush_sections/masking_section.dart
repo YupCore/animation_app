@@ -1,10 +1,14 @@
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_asset_control.dart';
+import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_layout.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_labels.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_updates.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
+import 'package:animation_app/shared/engine/brush_settings_service.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -19,7 +23,11 @@ Widget _buildMaskingBrushSection(
   WidgetRef ref,
   Widget? child,
 ) {
-  final settings = brushPanelSelect(ref, (s) => s.maskingBrush);
+  final selected = brushPanelSelect(
+    ref,
+    (s) => (masking: s.maskingBrush, maskUri: s.maskUri),
+  );
+  final settings = selected.masking;
 
   BrushSettings updateMasking(
     BrushSettings current,
@@ -127,6 +135,15 @@ Widget _buildMaskingBrushSection(
     child: Column(
       spacing: AppDims.gapSm,
       children: [
+        BrushAssetControl(
+          kind: BrushAssetKind.mask,
+          label: 'Mask Asset',
+          uri: selected.maskUri,
+          onUriChanged: (next) => brushPanelUpdate(
+            ref,
+            (current) => current.copyWith(maskUri: next),
+          ),
+        ),
         maskBool(
           fieldId: 'masking-enabled',
           label: 'Masking Enabled',
@@ -167,13 +184,7 @@ Widget _buildMaskingBrushSection(
           specId: 'masking.maskAngle',
           set: (masking, next) => masking.copyWith(maskAngle: next),
         ),
-        maskFloat(
-          fieldId: 'masking-maskSpacing',
-          label: 'Mask Spacing',
-          value: settings.maskSpacing,
-          specId: 'masking.maskSpacing',
-          set: (masking, next) => masking.copyWith(maskSpacing: next),
-        ),
+        const _MaskSpacingDeferredRow(),
         maskParam(
           fieldId: 'masking.maskSize',
           label: 'Mask Size',
@@ -297,4 +308,32 @@ Widget _buildMaskingBrushSection(
       ],
     ),
   );
+}
+
+class _MaskSpacingDeferredRow extends StatelessWidget {
+  const _MaskSpacingDeferredRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return AppTooltip(
+      message:
+          'Deferred: native currently stamps mask texture with brush cadence.',
+      child: BrushControlRow(
+        label: 'Mask Spacing',
+        child: BrushControlFrame(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppDims.gapMd),
+              child: Text(
+                'Deferred',
+                style: TextStyle(color: colors.mutedForeground, fontSize: 12),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -179,6 +179,105 @@ struct RasterPayloadCommandPayloadV1ForTest {
     }
 };
 
+struct BrushPresetSaveCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::string preset_name;
+    AnimationAPP::BrushSettings settings;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.preset_name, self.settings);
+    }
+};
+
+struct BrushPresetRenameCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::string old_name;
+    std::string new_name;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.old_name, self.new_name);
+    }
+};
+
+struct BrushPresetNameCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::string preset_name;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version, self.preset_name);
+    }
+};
+
+struct BrushAssetPreviewRequestPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t asset_kind = 0u;
+    std::uint32_t output_size = 16u;
+    std::uint32_t max_preview_frames = 24u;
+    std::string uri;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.asset_kind,
+            self.output_size,
+            self.max_preview_frames,
+            self.uri);
+    }
+};
+
+struct BrushAssetPreviewFramePayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::vector<std::uint8_t> rgba8;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.width, self.height, self.rgba8);
+    }
+};
+
+struct BrushAssetPreviewResponsePayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = 0u;
+    std::string uri;
+    std::string name;
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::uint32_t layer_count = 0u;
+    std::uint32_t preview_frame_count = 0u;
+    std::uint32_t selection_mode = 0u;
+    std::vector<BrushAssetPreviewFramePayloadV1ForTest> frames;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.uri,
+            self.name,
+            self.width,
+            self.height,
+            self.layer_count,
+            self.preview_frame_count,
+            self.selection_mode,
+            self.frames);
+    }
+};
+
 struct LayerIdCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -3225,6 +3324,107 @@ TEST_F(EngineCommandFixture, BrushPresetListDoesNotNeedCommandPayload) {
     ASSERT_EQ(response.statusCode, 0) << (engine_last_error() ? engine_last_error() : "");
     ASSERT_NE(response.payload, nullptr);
     ASSERT_GT(response.payload_size, 0u);
+}
+
+TEST_F(EngineCommandFixture, BrushPresetCrudCommandsSaveRenameAndDelete) {
+    create_engine();
+
+    AnimationAPP::BrushSettings settings = AnimationAPP::BrushSettings();
+    settings.name = "Command Brush";
+    settings.size.baseValue = 33.0f;
+
+    BrushPresetSaveCommandPayloadV1ForTest save_payload;
+    save_payload.preset_name = "Command Brush";
+    save_payload.settings = settings;
+    EngineResponse save_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_PRESET_SAVE,
+        save_payload);
+    ASSERT_EQ(save_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::string error;
+    EngineResponse load_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_PRESET_LOAD,
+        std::string("Command Brush"));
+    ASSERT_EQ(load_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::BrushSettings loaded;
+    ASSERT_TRUE(decode_payload(
+        load_response.payload,
+        load_response.payload_size,
+        &loaded,
+        &error)) << error;
+    EXPECT_EQ(loaded.name, "Command Brush");
+    EXPECT_NEAR(loaded.size.baseValue, 33.0f, 0.0001f);
+
+    BrushPresetRenameCommandPayloadV1ForTest rename_payload;
+    rename_payload.old_name = "Command Brush";
+    rename_payload.new_name = "Renamed Command Brush";
+    EngineResponse rename_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_PRESET_RENAME,
+        rename_payload);
+    ASSERT_EQ(rename_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    BrushPresetNameCommandPayloadV1ForTest delete_payload;
+    delete_payload.preset_name = "Renamed Command Brush";
+    EngineResponse delete_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_PRESET_DELETE,
+        delete_payload);
+    ASSERT_EQ(delete_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    BrushPresetNameCommandPayloadV1ForTest bad_delete_payload;
+    bad_delete_payload.preset_name = "../Bad";
+    EngineResponse bad_delete_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_PRESET_DELETE,
+        bad_delete_payload);
+    EXPECT_EQ(
+        static_cast<EngineStatus>(bad_delete_response.statusCode),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST_F(EngineCommandFixture, BrushAssetPreviewCommandDecodesStaticImage) {
+    create_engine();
+
+    BrushAssetPreviewRequestPayloadV1ForTest request;
+    request.uri = "assets://brush_resources/brush_noise.png";
+    request.output_size = 16u;
+    request.max_preview_frames = 24u;
+
+    EngineResponse response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_ASSET_PREVIEW,
+        request);
+    ASSERT_EQ(response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(response.payload, nullptr);
+    ASSERT_GT(response.payload_size, 0u);
+
+    BrushAssetPreviewResponsePayloadV1ForTest preview;
+    std::string error;
+    ASSERT_TRUE(decode_payload(
+        response.payload,
+        response.payload_size,
+        &preview,
+        &error)) << error;
+    EXPECT_EQ(preview.version, kCommandPayloadVersion1ForTest);
+    EXPECT_EQ(preview.uri, request.uri);
+    EXPECT_EQ(preview.layer_count, 1u);
+    EXPECT_EQ(preview.preview_frame_count, 1u);
+    ASSERT_EQ(preview.frames.size(), 1u);
+    EXPECT_GT(preview.frames[0].width, 0u);
+    EXPECT_GT(preview.frames[0].height, 0u);
+    EXPECT_EQ(
+        preview.frames[0].rgba8.size(),
+        static_cast<std::size_t>(preview.frames[0].width) *
+            static_cast<std::size_t>(preview.frames[0].height) *
+            4u);
 }
 
 #endif // _WIN32

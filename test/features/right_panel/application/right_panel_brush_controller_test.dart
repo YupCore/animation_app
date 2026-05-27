@@ -653,6 +653,84 @@ void main() {
     expect(appliedEraser.type, BrushType.eraser);
     expect(appliedEraser.blendMode, BrushBlendMode.normal);
   });
+
+  test(
+    'preset save rename delete use bridge commands and refresh list',
+    () async {
+      final calls = <EngineCommandType>[];
+      final savedNames = <String>[];
+      final renamed = <(String, String)>[];
+      final deleted = <String>[];
+      var presetNames = ['HardRound'];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          calls.add(type);
+          if (type == EngineCommandType.brushPresetSave) {
+            final reader = BinaryReader(payload!);
+            expect(reader.readU32(), 1);
+            final name = reader.readStringUtf8();
+            savedNames.add(name);
+            final settings = BrushSettings.readFrom(reader);
+            expect(settings.name, name);
+            presetNames = [...presetNames, name];
+            return const EngineResponse(statusCode: 0);
+          }
+          if (type == EngineCommandType.brushPresetRename) {
+            final reader = BinaryReader(payload!);
+            expect(reader.readU32(), 1);
+            final oldName = reader.readStringUtf8();
+            final newName = reader.readStringUtf8();
+            renamed.add((oldName, newName));
+            presetNames = [
+              for (final name in presetNames)
+                if (name == oldName) newName else name,
+            ];
+            return const EngineResponse(statusCode: 0);
+          }
+          if (type == EngineCommandType.brushPresetDelete) {
+            final reader = BinaryReader(payload!);
+            expect(reader.readU32(), 1);
+            final name = reader.readStringUtf8();
+            deleted.add(name);
+            presetNames = [
+              for (final preset in presetNames)
+                if (preset != name) preset,
+            ];
+            return const EngineResponse(statusCode: 0);
+          }
+          if (type == EngineCommandType.brushPresetList) {
+            final writer = BinaryWriter();
+            writer.writeList(presetNames, writer.writeStringUtf8);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+
+      await controller.savePreset('My Brush');
+      await controller.renamePreset('My Brush', 'Better Brush');
+      await controller.deletePreset('Better Brush');
+
+      expect(savedNames, ['My Brush']);
+      expect(renamed, [('My Brush', 'Better Brush')]);
+      expect(deleted, ['Better Brush']);
+      expect(
+        calls,
+        containsAll(<EngineCommandType>[
+          EngineCommandType.brushPresetSave,
+          EngineCommandType.brushPresetRename,
+          EngineCommandType.brushPresetDelete,
+        ]),
+      );
+    },
+  );
 }
 
 class _FakeEngineService extends EngineService {
@@ -686,4 +764,20 @@ class _FakeEngineService extends EngineService {
   @override
   Future<EngineResponse> loadBrushPresetCommand(Uint8List payload) async =>
       onInvoke(EngineCommandType.brushPresetLoad, payload);
+
+  @override
+  Future<EngineResponse> saveBrushPresetCommand(Uint8List payload) async =>
+      onInvoke(EngineCommandType.brushPresetSave, payload);
+
+  @override
+  Future<EngineResponse> renameBrushPresetCommand(Uint8List payload) async =>
+      onInvoke(EngineCommandType.brushPresetRename, payload);
+
+  @override
+  Future<EngineResponse> deleteBrushPresetCommand(Uint8List payload) async =>
+      onInvoke(EngineCommandType.brushPresetDelete, payload);
+
+  @override
+  Future<EngineResponse> previewBrushAssetCommand(Uint8List payload) async =>
+      onInvoke(EngineCommandType.brushAssetPreview, payload);
 }

@@ -54,7 +54,11 @@ enum EngineCommandType {
   consumeBrushStrokeUndo(31),
   undoBrushStroke(32),
   redoBrushStroke(33),
-  releaseBrushStrokeUndo(34);
+  releaseBrushStrokeUndo(34),
+  brushPresetSave(35),
+  brushPresetRename(36),
+  brushPresetDelete(37),
+  brushAssetPreview(38);
 
   const EngineCommandType(this.value);
   final int value;
@@ -1314,6 +1318,34 @@ class EngineService extends _$EngineService {
   Future<EngineResponse> loadBrushPresetCommand(Uint8List payload) {
     return _invokeEngineCommand(
       EngineCommandType.brushPresetLoad,
+      payload: payload,
+    );
+  }
+
+  Future<EngineResponse> saveBrushPresetCommand(Uint8List payload) {
+    return _invokeEngineCommand(
+      EngineCommandType.brushPresetSave,
+      payload: payload,
+    );
+  }
+
+  Future<EngineResponse> renameBrushPresetCommand(Uint8List payload) {
+    return _invokeEngineCommand(
+      EngineCommandType.brushPresetRename,
+      payload: payload,
+    );
+  }
+
+  Future<EngineResponse> deleteBrushPresetCommand(Uint8List payload) {
+    return _invokeEngineCommand(
+      EngineCommandType.brushPresetDelete,
+      payload: payload,
+    );
+  }
+
+  Future<EngineResponse> previewBrushAssetCommand(Uint8List payload) {
+    return _invokeEngineCommand(
+      EngineCommandType.brushAssetPreview,
       payload: payload,
     );
   }

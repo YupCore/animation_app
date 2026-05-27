@@ -1,9 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
-import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
-import 'package:animation_app/features/toolbar/domain/color_state.dart';
-import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -108,8 +104,9 @@ void main() {
   ) async {
     await pumpAndSelectBrush(tester);
     await scrollToSection(tester, 'tip-shape');
-    expect(find.text('Brush Tip URI'), findsOneWidget);
-    expect(find.text('Mask URI'), findsOneWidget);
+    expect(find.text('Brush Tip'), findsOneWidget);
+    expect(find.text('Brush Tip URI'), findsNothing);
+    expect(find.text('Mask URI'), findsNothing);
     expect(find.text('Dab Shape'), findsOneWidget);
     expect(find.text('Dabs / Basic Radius'), findsOneWidget);
     expect(find.text('Dabs / Actual Radius'), findsOneWidget);
@@ -123,65 +120,29 @@ void main() {
     expect(find.text('Rotation Smoothing (s)'), findsOneWidget);
   });
 
-  testWidgets(
-    'color commit preserves latest channels and syncs toolbar primary',
-    (tester) async {
-      final container = await pumpAndSelectBrush(tester);
-      await scrollToSection(tester, 'color-mix');
-      final redSlider = find.byKey(const Key('brush-color-r-slider'));
-      expect(redSlider, findsOneWidget);
+  testWidgets('paint base color controls stay out of brush properties', (
+    tester,
+  ) async {
+    await pumpAndSelectBrush(tester);
+    await scrollToSection(tester, 'color-mix');
+    expect(find.text('Base Color'), findsNothing);
+    expect(find.byKey(const Key('brush-color-r-slider')), findsNothing);
+    expect(find.text('Color Dynamics'), findsOneWidget);
+  });
 
-      await container
-          .read(rightPanelBrushControllerProvider.notifier)
-          .applySettings(
-            container
-                .read(rightPanelBrushControllerProvider)
-                .settings
-                .copyWith(
-                  color: const BrushColor(r: 0.1, g: 0.2, b: 0.3, a: 1.0),
-                ),
-          );
-      container
-          .read(toolbarControllerProvider.notifier)
-          .setSlotColor(
-            ColorSlot.primary,
-            const EditorColor(0xFFAA5500),
-            commit: true,
-          );
-      await tester.pumpAndSettle();
-
-      final oldRedCommit = tester
-          .widget<BrushFloatField>(
-            find.ancestor(
-              of: redSlider,
-              matching: find.byType(BrushFloatField),
-            ),
-          )
-          .onChangeCommitted;
-      expect(oldRedCommit, isNotNull);
-
-      await container
-          .read(rightPanelBrushControllerProvider.notifier)
-          .updateSetting(
-            (current) =>
-                current.copyWith(color: current.color.copyWith(g: 0.9)),
-          );
-
-      oldRedCommit!.call(0.8);
-      await tester.pumpAndSettle();
-
-      final color = container
-          .read(rightPanelBrushControllerProvider)
-          .settings
-          .color;
-      final toolbar = container.read(toolbarControllerProvider);
-
-      expect(color.r, closeTo(0.8, 0.0001));
-      expect(color.g, closeTo(0.9, 0.0001));
-      expect(color.b, closeTo(0.3, 0.0001));
-      expect(toolbar.primary, const EditorColor(0xFFCCE64D));
-    },
-  );
+  testWidgets('masking section shows mask asset and deferred mask spacing', (
+    tester,
+  ) async {
+    await pumpAndSelectBrush(tester);
+    await scrollToSection(tester, 'masking');
+    expect(find.text('Mask Asset'), findsOneWidget);
+    expect(find.text('Mask Spacing'), findsOneWidget);
+    expect(find.text('Deferred'), findsOneWidget);
+    expect(
+      find.byKey(const Key('brush-masking-maskSpacing-input')),
+      findsNothing,
+    );
+  });
 
   testWidgets('smudge controls render and update settings', (tester) async {
     final container = await pumpAndSelectBrush(tester);

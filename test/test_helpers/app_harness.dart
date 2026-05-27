@@ -861,12 +861,40 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<Uint8List> createBlankFrameForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    await createBlankFrame(
+      compositionId: compositionId,
+      layerId: layerId,
+      frameIndex: frameIndex,
+    );
+    return Uint8List.fromList([1, compositionId, layerId, frameIndex]);
+  }
+
+  @override
   Future<void> duplicateDrawing({
     required int compositionId,
     required int layerId,
     required int frameIndex,
   }) async {
     _recordFrameCommand('duplicateDrawing', compositionId, layerId, frameIndex);
+  }
+
+  @override
+  Future<Uint8List> duplicateDrawingForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    await duplicateDrawing(
+      compositionId: compositionId,
+      layerId: layerId,
+      frameIndex: frameIndex,
+    );
+    return Uint8List.fromList([2, compositionId, layerId, frameIndex]);
   }
 
   @override
@@ -1264,6 +1292,15 @@ class _HarnessEngineService extends EngineService {
     if (activeLayerId == layerId) {
       activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id;
     }
+  }
+
+  @override
+  Future<Uint8List> deleteLayerForUndo({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    await deleteLayer(compositionId: compositionId, layerId: layerId);
+    return Uint8List.fromList([3, compositionId, layerId]);
   }
 
   @override

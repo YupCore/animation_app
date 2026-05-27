@@ -1,9 +1,3 @@
-import 'dart:async';
-
-import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
-import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_control_specs.dart';
-import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_float_field.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_controls/brush_section.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_panel_section_descriptor.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_sections/brush_section_fields.dart';
@@ -29,94 +23,7 @@ class _ColorDynamicsMixingSection extends StatelessWidget {
       title: 'Color Dynamics & Mixing',
       child: Column(
         spacing: AppDims.gapSm,
-        children: [
-          _BaseColorControls(),
-          _ColorDynamicsControls(),
-          _ColorMixControls(),
-        ],
-      ),
-    );
-  }
-}
-
-class _BaseColorControls extends ConsumerWidget {
-  const _BaseColorControls();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final color = brushPanelSelect(ref, (s) => s.color);
-
-    BrushSettings updateColor(
-      BrushSettings current,
-      BrushColor Function(BrushColor color) set,
-    ) {
-      return current.copyWith(color: set(current.color));
-    }
-
-    BrushFloatField colorChannel({
-      required String fieldId,
-      required String label,
-      required double value,
-      required String specId,
-      required BrushColor Function(BrushColor color, double next) set,
-    }) {
-      return BrushFloatField(
-        fieldId: fieldId,
-        label: label,
-        value: value,
-        spec: BrushControlSpecs.resolve(specId),
-        onChanged: (next) => brushPanelUpdateDebounced(
-          ref,
-          (current) => updateColor(current, (color) => set(color, next)),
-        ),
-        onChangeCommitted: (next) {
-          final currentColor = ref
-              .read(rightPanelBrushControllerProvider)
-              .settings
-              .color;
-          unawaited(
-            ref
-                .read(editorColorCoordinatorProvider)
-                .commitBrushColor(set(currentColor, next)),
-          );
-        },
-      );
-    }
-
-    return BrushSubsection(
-      title: 'Base Color',
-      child: Column(
-        spacing: AppDims.gapSm,
-        children: [
-          colorChannel(
-            fieldId: 'color-r',
-            label: 'Red',
-            value: color.r,
-            specId: 'color.r',
-            set: (color, next) => color.copyWith(r: next),
-          ),
-          colorChannel(
-            fieldId: 'color-g',
-            label: 'Green',
-            value: color.g,
-            specId: 'color.g',
-            set: (color, next) => color.copyWith(g: next),
-          ),
-          colorChannel(
-            fieldId: 'color-b',
-            label: 'Blue',
-            value: color.b,
-            specId: 'color.b',
-            set: (color, next) => color.copyWith(b: next),
-          ),
-          colorChannel(
-            fieldId: 'color-a',
-            label: 'Alpha',
-            value: color.a,
-            specId: 'color.a',
-            set: (color, next) => color.copyWith(a: next),
-          ),
-        ],
+        children: [_ColorDynamicsControls(), _ColorMixControls()],
       ),
     );
   }

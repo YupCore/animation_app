@@ -9,6 +9,8 @@ void main() {
         engineInitialized: true,
         projectReady: true,
         hasActiveComposition: true,
+        canUndo: true,
+        canRedo: true,
       );
 
       expect(groups.map((group) => group.label), <String>[
