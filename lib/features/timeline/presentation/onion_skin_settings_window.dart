@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/toolbar/presentation/editor_color_adapter.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -588,10 +591,23 @@ class _ColorSwatchButton extends widgets.StatelessWidget {
         heightConstraint: PopoverConstraint.flexible,
         modal: false,
         regionGroupId: 'timeline-onion-color-picker',
-        builder: (_) => ColorPickerPanel(
-          value: ColorDerivative.fromColor(_rgbaToColor(rgba)),
-          onChanging: (_) {},
-          onChanged: (color) => onChanged(_colorDerivativeToRgba(color)),
+        builder: (_) => Consumer(
+          builder: (context, ref, child) => ColorPickerPanel(
+            value: ColorDerivative.fromColor(_rgbaToColor(rgba)),
+            pickColor: () async {
+              final picked = await ref
+                  .read(globalColorPickerClientProvider)
+                  .pickGlobalColor();
+              return picked?.toColorDerivative().toColor();
+            },
+            onPicked: (color) => unawaited(
+              ref
+                  .read(editorColorCoordinatorProvider)
+                  .commitGlobalPickedPrimaryColor(color.toEditorColor()),
+            ),
+            onChanging: (_) {},
+            onChanged: (color) => onChanged(_colorDerivativeToRgba(color)),
+          ),
         ),
       ).future,
     );

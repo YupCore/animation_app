@@ -1,8 +1,13 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class EyeDropperButton extends StatelessWidget {
-  const EyeDropperButton({required this.onPicked, super.key});
+  const EyeDropperButton({
+    required this.pickColor,
+    required this.onPicked,
+    super.key,
+  });
 
+  final Future<Color?> Function()? pickColor;
   final ValueChanged<Color> onPicked;
 
   @override
@@ -11,12 +16,14 @@ class EyeDropperButton extends StatelessWidget {
       padding: const EdgeInsets.only(top: 13),
       child: IconButton.outline(
         icon: const Icon(Icons.colorize),
-        onPressed: () async {
-          final result = await pickColorFromScreen(context);
-          if (result != null) {
-            onPicked(result);
-          }
-        },
+        onPressed: pickColor == null
+            ? null
+            : () async {
+                final result = await pickColor!();
+                if (result != null) {
+                  onPicked(result);
+                }
+              },
       ),
     );
   }

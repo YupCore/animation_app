@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
+import 'package:animation_app/features/toolbar/presentation/editor_color_adapter.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -9,6 +12,7 @@ import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -1064,10 +1068,23 @@ class _CompositionBackgroundPickerState
       handler: OverlayHandler.popover,
       builder: (context) {
         final parentRegionGroupId = widget.regionGroupId;
-        final panel = ColorPickerPanel(
-          value: widget.color,
-          onChanging: widget.onChanging,
-          onChanged: widget.onChanged,
+        final panel = Consumer(
+          builder: (context, ref, _) => ColorPickerPanel(
+            value: widget.color,
+            pickColor: () async {
+              final picked = await ref
+                  .read(globalColorPickerClientProvider)
+                  .pickGlobalColor();
+              return picked?.toColorDerivative().toColor();
+            },
+            onPicked: (color) => unawaited(
+              ref
+                  .read(editorColorCoordinatorProvider)
+                  .commitGlobalPickedPrimaryColor(color.toEditorColor()),
+            ),
+            onChanging: widget.onChanging,
+            onChanged: widget.onChanged,
+          ),
         );
         if (parentRegionGroupId == null) {
           return panel;

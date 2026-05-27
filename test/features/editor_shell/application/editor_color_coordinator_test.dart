@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
@@ -131,4 +132,56 @@ void main() {
       closeTo(0xAA / 255.0, 0.0001),
     );
   });
+
+  test('global primary pick commits toolbar and brush color', () async {
+    final picker = _FakeGlobalColorPickerClient(const EditorColor(0xFF884422));
+    final container = ProviderContainer.test(
+      overrides: [globalColorPickerClientProvider.overrideWithValue(picker)],
+    );
+    addTearDown(container.dispose);
+
+    final picked = await container
+        .read(editorColorCoordinatorProvider)
+        .pickGlobalPrimaryColor();
+
+    expect(picked, const EditorColor(0xFF884422));
+    expect(
+      container.read(toolbarControllerProvider).primary,
+      const EditorColor(0xFF884422),
+    );
+    final brushColor = container
+        .read(rightPanelBrushControllerProvider)
+        .settings
+        .color;
+    expect(brushColor.r, closeTo(0x88 / 255.0, 0.0001));
+    expect(brushColor.g, closeTo(0x44 / 255.0, 0.0001));
+    expect(brushColor.b, closeTo(0x22 / 255.0, 0.0001));
+  });
+
+  test('cancelled global primary pick leaves color unchanged', () async {
+    final picker = _FakeGlobalColorPickerClient(null);
+    final container = ProviderContainer.test(
+      overrides: [globalColorPickerClientProvider.overrideWithValue(picker)],
+    );
+    addTearDown(container.dispose);
+
+    final picked = await container
+        .read(editorColorCoordinatorProvider)
+        .pickGlobalPrimaryColor();
+
+    expect(picked, isNull);
+    expect(
+      container.read(toolbarControllerProvider).primary,
+      EditorColor.black,
+    );
+  });
+}
+
+class _FakeGlobalColorPickerClient extends GlobalColorPickerClient {
+  const _FakeGlobalColorPickerClient(this.color);
+
+  final EditorColor? color;
+
+  @override
+  Future<EditorColor?> pickGlobalColor() async => color;
 }

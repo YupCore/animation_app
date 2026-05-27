@@ -60,6 +60,42 @@ void main() {
     expect(commits.single.green, 255);
   });
 
+  testWidgets('eyedropper uses injected picker and commits picked color', (
+    tester,
+  ) async {
+    var pickCalls = 0;
+    final commits = <ColorDerivative>[];
+    final pickedColors = <ColorDerivative>[];
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: ColorPickerPanel(
+            value: ColorDerivative.fromColor(const Color(0xFFFF0000)),
+            pickColor: () async {
+              pickCalls += 1;
+              return const Color(0xFF336699);
+            },
+            onPicked: pickedColors.add,
+            onChanged: commits.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.colorize));
+    await tester.pump();
+
+    expect(pickCalls, 1);
+    expect(commits, hasLength(1));
+    expect(pickedColors, hasLength(1));
+    expect(commits.single.red, 0x33);
+    expect(commits.single.green, 0x66);
+    expect(commits.single.blue, 0x99);
+    expect(pickedColors.single.toColor().toARGB32(), 0xFF336699);
+  });
+
   testWidgets('input keeps focused draft and refreshes once unfocused', (
     tester,
   ) async {

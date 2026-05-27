@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
+import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -117,4 +121,80 @@ void main() {
     expect(eraser.size.baseValue, 47.0);
     expect(eraser.color.a, 1.0);
   });
+
+  test('color picker tool commits sample and restores previous tool', () async {
+    final picker = _CompleterGlobalColorPickerClient();
+    final container = ProviderContainer.test(
+      overrides: [globalColorPickerClientProvider.overrideWithValue(picker)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
+
+    final selection = container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.colorPicker);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.colorPicker,
+    );
+
+    picker.complete(const EditorColor(0xFF22AA44));
+    await selection;
+
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.brush,
+    );
+    expect(
+      container.read(toolbarControllerProvider).primary,
+      const EditorColor(0xFF22AA44),
+    );
+    expect(
+      container.read(rightPanelBrushControllerProvider).settings.color.g,
+      closeTo(0xAA / 255.0, 0.0001),
+    );
+  });
+
+  test('color picker tool restores previous tool after cancel', () async {
+    final picker = _CompleterGlobalColorPickerClient();
+    final container = ProviderContainer.test(
+      overrides: [globalColorPickerClientProvider.overrideWithValue(picker)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
+
+    final selection = container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.colorPicker);
+    await Future<void>.delayed(Duration.zero);
+
+    picker.complete(null);
+    await selection;
+
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.brush,
+    );
+    expect(
+      container.read(toolbarControllerProvider).primary,
+      EditorColor.black,
+    );
+  });
+}
+
+class _CompleterGlobalColorPickerClient extends GlobalColorPickerClient {
+  final _completer = Completer<EditorColor?>();
+
+  void complete(EditorColor? color) => _completer.complete(color);
+
+  @override
+  Future<EditorColor?> pickGlobalColor() => _completer.future;
 }

@@ -5,6 +5,7 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/section_label.dart';
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
 import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
+import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
@@ -73,6 +74,15 @@ class _ToolbarState extends ConsumerState<Toolbar> {
                   .toColorDerivative();
           return ColorPickerPanel(
             value: value,
+            pickColor: () async {
+              final picked = await ref
+                  .read(globalColorPickerClientProvider)
+                  .pickGlobalColor();
+              return picked?.toColorDerivative().toColor();
+            },
+            onPicked: activeSlot == ColorSlot.primary
+                ? null
+                : (color) => _commitGlobalPrimaryColor(color),
             onChanging: (_) {},
             onChanged: (color) {
               _commitColorChange(activeSlot, color);
@@ -93,6 +103,14 @@ class _ToolbarState extends ConsumerState<Toolbar> {
       ref
           .read(editorColorCoordinatorProvider)
           .commitToolbarSlotColor(slot, color.toEditorColor(), commit: true),
+    );
+  }
+
+  void _commitGlobalPrimaryColor(ColorDerivative color) {
+    unawaited(
+      ref
+          .read(editorColorCoordinatorProvider)
+          .commitGlobalPickedPrimaryColor(color.toEditorColor()),
     );
   }
 

@@ -7,12 +7,16 @@ class ColorPickerPanel extends StatefulWidget {
   final ColorDerivative value;
   final ValueChanged<ColorDerivative> onChanged;
   final ValueChanged<ColorDerivative>? onChanging;
+  final Future<Color?> Function()? pickColor;
+  final ValueChanged<ColorDerivative>? onPicked;
 
   const ColorPickerPanel({
     super.key,
     required this.value,
     required this.onChanged,
     this.onChanging,
+    this.pickColor,
+    this.onPicked,
   });
 
   @override
@@ -139,8 +143,12 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
                   ),
                 ),
                 EyeDropperButton(
-                  onPicked: (color) =>
-                      _update(ColorDerivative.fromColor(color), commit: true),
+                  pickColor: widget.pickColor,
+                  onPicked: (color) {
+                    final picked = ColorDerivative.fromColor(color);
+                    _update(picked, commit: true);
+                    widget.onPicked?.call(picked);
+                  },
                 ),
               ],
             ),

@@ -1,4 +1,5 @@
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -71,6 +72,21 @@ class EditorColorCoordinator {
   }) {
     final slot = _ref.read(toolbarControllerProvider).activeSlot;
     return commitToolbarSlotColor(slot, color, commit: commit);
+  }
+
+  Future<EditorColor?> pickGlobalPrimaryColor() async {
+    final color = await _ref
+        .read(globalColorPickerClientProvider)
+        .pickGlobalColor();
+    if (color == null) {
+      return null;
+    }
+    await commitGlobalPickedPrimaryColor(color);
+    return color;
+  }
+
+  Future<void> commitGlobalPickedPrimaryColor(EditorColor color) {
+    return commitToolbarSlotColor(ColorSlot.primary, color, commit: true);
   }
 
   Future<void> swapToolbarPrimarySecondary() async {
