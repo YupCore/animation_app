@@ -1605,16 +1605,15 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final before = _propertiesFromLayer(layer);
-    final after = TimelineLayerProperties(
-      anchorX: properties.anchorX,
-      anchorY: properties.anchorY,
-      positionX: properties.positionX,
-      positionY: properties.positionY,
-      scaleX: properties.scaleX,
-      scaleY: properties.scaleY,
-      rotationDegrees: properties.rotationDegrees,
-      opacity: properties.opacity.clamp(0.0, 1.0).toDouble(),
-    );
+    final after = _normalizeLayerProperties(properties);
+    await _recordLayerPropertiesChange(layer, before: before, after: after);
+  }
+
+  Future<void> _recordLayerPropertiesChange(
+    EngineLayerSnapshot layer, {
+    required TimelineLayerProperties before,
+    required TimelineLayerProperties after,
+  }) async {
     if (before == after) {
       return;
     }
@@ -1645,20 +1644,21 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
+    final normalized = _normalizeLayerProperties(properties);
     try {
       await ref
           .read(engineServiceProvider.notifier)
           .setLayerProperties(
             compositionId: compositionId,
             layerId: layer.id,
-            positionX: properties.positionX,
-            positionY: properties.positionY,
-            scaleX: properties.scaleX,
-            scaleY: properties.scaleY,
-            rotationDegrees: properties.rotationDegrees,
-            anchorX: properties.anchorX,
-            anchorY: properties.anchorY,
-            opacity: properties.opacity,
+            positionX: normalized.positionX,
+            positionY: normalized.positionY,
+            scaleX: normalized.scaleX,
+            scaleY: normalized.scaleY,
+            rotationDegrees: normalized.rotationDegrees,
+            anchorX: normalized.anchorX,
+            anchorY: normalized.anchorY,
+            opacity: normalized.opacity,
           );
     } catch (error) {
       state = state.copyWith(
@@ -1673,6 +1673,41 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  Future<void> previewLayerProperties(
+    EngineLayerSnapshot layer, {
+    required TimelineLayerProperties properties,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    if (layer.locked) {
+      return;
+    }
+    final normalized = _normalizeLayerProperties(properties);
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerProperties(
+            compositionId: compositionId,
+            layerId: layer.id,
+            positionX: normalized.positionX,
+            positionY: normalized.positionY,
+            scaleX: normalized.scaleX,
+            scaleY: normalized.scaleY,
+            rotationDegrees: normalized.rotationDegrees,
+            anchorX: normalized.anchorX,
+            anchorY: normalized.anchorY,
+            opacity: normalized.opacity,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Layer transform preview failed: $error',
+      );
+    }
+  }
+
   Future<void> resetActiveLayerProperties() async {
     final layerId = state.activeLayerId;
     if (layerId == 0) {
@@ -1683,8 +1718,23 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final layer = activeLayer.first;
+    await resetLayerProperties(layer);
+  }
+
+  Future<void> resetLayerProperties(
+    EngineLayerSnapshot layer, {
+    TimelineLayerProperties? beforeProperties,
+  }) async {
     final defaults = _defaultLayerProperties(layer);
-    await setLayerProperties(layer, properties: defaults);
+    if (beforeProperties == null) {
+      await setLayerProperties(layer, properties: defaults);
+      return;
+    }
+    await _recordLayerPropertiesChange(
+      layer,
+      before: _normalizeLayerProperties(beforeProperties),
+      after: _normalizeLayerProperties(defaults),
+    );
   }
 
   Future<void> setActiveLayerFrameRange({
@@ -1831,6 +1881,21 @@ class TimelinePanelController extends _$TimelinePanelController {
       scaleY: layer.scaleY,
       rotationDegrees: layer.rotationDegrees,
       opacity: layer.opacity,
+    );
+  }
+
+  TimelineLayerProperties _normalizeLayerProperties(
+    TimelineLayerProperties properties,
+  ) {
+    return TimelineLayerProperties(
+      anchorX: properties.anchorX,
+      anchorY: properties.anchorY,
+      positionX: properties.positionX,
+      positionY: properties.positionY,
+      scaleX: properties.scaleX,
+      scaleY: properties.scaleY,
+      rotationDegrees: properties.rotationDegrees,
+      opacity: properties.opacity.clamp(0.0, 1.0).toDouble(),
     );
   }
 

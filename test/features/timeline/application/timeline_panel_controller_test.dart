@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
@@ -908,6 +909,82 @@ void main() {
       expect(state.layers.single.opacity, closeTo(0.5, 0.0001));
     },
   );
+
+  test('previewLayerProperties sends native command without history', () async {
+    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.previewLayerProperties(
+      layer,
+      properties: const TimelineLayerProperties(
+        anchorX: 640,
+        anchorY: 360,
+        positionX: 120,
+        positionY: 80,
+        scaleX: 1.2,
+        scaleY: 0.8,
+        rotationDegrees: 12,
+        opacity: 0.5,
+      ),
+    );
+
+    expect(fakeEngine.layerPropertiesCalls, hasLength(1));
+    expect(container.read(editorHistoryControllerProvider).undoStack, isEmpty);
+    expect(
+      container.read(timelinePanelControllerProvider).layers.single.positionX,
+      closeTo(layer.positionX, 0.0001),
+    );
+  });
+
+  test('resetLayerProperties can record from preview draft values', () async {
+    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.resetLayerProperties(
+      layer,
+      beforeProperties: const TimelineLayerProperties(
+        anchorX: 640,
+        anchorY: 360,
+        positionX: 438,
+        positionY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        rotationDegrees: 0,
+        opacity: 1,
+      ),
+    );
+
+    expect(
+      container.read(editorHistoryControllerProvider).undoStack,
+      hasLength(1),
+    );
+    expect(fakeEngine.layerPropertiesCalls, hasLength(1));
+    expect(fakeEngine.layerPropertiesCalls.single.$3, closeTo(0, 0.0001));
+  });
 
   test('setRasterExposureFrameRange clamps to neighboring exposures', () async {
     final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);

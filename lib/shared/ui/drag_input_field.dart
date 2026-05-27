@@ -27,6 +27,7 @@ class DragInputField extends StatefulWidget {
     this.onSubmitted,
     this.enabled = true,
     this.inlineEditing = false,
+    this.trimTrailingZeros = true,
     super.key,
   });
 
@@ -50,6 +51,7 @@ class DragInputField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
   final bool inlineEditing;
+  final bool trimTrailingZeros;
 
   @override
   State<DragInputField> createState() => _DragInputFieldState();
@@ -138,7 +140,12 @@ class _DragInputFieldState extends State<DragInputField> {
           _writeValue(startValue + delta * widget.step);
         },
         onPointerUp: (_) => _clearDrag(),
-        onPointerCancel: (_) => _clearDrag(),
+        onPointerCancel: (_) {
+          if (widget.enabled && _dragMoved) {
+            _submitCurrentText();
+          }
+          _clearDrag();
+        },
         child: _buildTextField(
           context,
           focusNode: null,
@@ -317,7 +324,7 @@ class _DragInputFieldState extends State<DragInputField> {
 
     final text = widget.wholeNumbers
         ? value.round().toString()
-        : _trimTrailingZeros(value.toStringAsFixed(widget.decimalPlaces));
+        : _formatDecimalValue(value);
     final currentText = _safeControllerText();
     if (currentText == null || text == currentText) {
       return;
@@ -342,6 +349,11 @@ class _DragInputFieldState extends State<DragInputField> {
 
   String _trimTrailingZeros(String text) {
     return text.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  String _formatDecimalValue(double value) {
+    final fixed = value.toStringAsFixed(widget.decimalPlaces);
+    return widget.trimTrailingZeros ? _trimTrailingZeros(fixed) : fixed;
   }
 
   void _enterEditing() {

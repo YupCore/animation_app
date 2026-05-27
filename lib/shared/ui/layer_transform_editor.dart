@@ -56,6 +56,7 @@ class LayerTransformEditor extends StatelessWidget {
   const LayerTransformEditor({
     required this.value,
     required this.onCommit,
+    this.onPreview,
     this.readOnly = false,
     this.showStopwatch = true,
     this.showReset = false,
@@ -67,6 +68,7 @@ class LayerTransformEditor extends StatelessWidget {
 
   final LayerTransformEditorValue value;
   final ValueChanged<LayerTransformEditorValue> onCommit;
+  final ValueChanged<LayerTransformEditorValue>? onPreview;
   final bool readOnly;
   final bool showStopwatch;
   final bool showReset;
@@ -78,7 +80,7 @@ class LayerTransformEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final spacing = compact ? 4.0 : AppDims.gapSm;
-    final fieldWidth = compact ? 54.0 : 62.0;
+    final fieldWidth = compact ? 38.0 : 44.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -105,7 +107,19 @@ class LayerTransformEditor extends StatelessWidget {
             id: '$keyPrefix-anchor-x',
             value: value.anchorX,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: next,
+                anchorY: value.anchorY,
+                positionX: value.positionX,
+                positionY: value.positionY,
+                scaleX: value.scaleX,
+                scaleY: value.scaleY,
+                rotationDegrees: value.rotationDegrees,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: next,
@@ -123,7 +137,19 @@ class LayerTransformEditor extends StatelessWidget {
             id: '$keyPrefix-anchor-y',
             value: value.anchorY,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: next,
+                positionX: value.positionX,
+                positionY: value.positionY,
+                scaleX: value.scaleX,
+                scaleY: value.scaleY,
+                rotationDegrees: value.rotationDegrees,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -147,7 +173,19 @@ class LayerTransformEditor extends StatelessWidget {
             id: '$keyPrefix-position-x',
             value: value.positionX,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: value.anchorY,
+                positionX: next,
+                positionY: value.positionY,
+                scaleX: value.scaleX,
+                scaleY: value.scaleY,
+                rotationDegrees: value.rotationDegrees,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -165,7 +203,19 @@ class LayerTransformEditor extends StatelessWidget {
             id: '$keyPrefix-position-y',
             value: value.positionY,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: value.anchorY,
+                positionX: value.positionX,
+                positionY: next,
+                scaleX: value.scaleX,
+                scaleY: value.scaleY,
+                rotationDegrees: value.rotationDegrees,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -185,12 +235,25 @@ class LayerTransformEditor extends StatelessWidget {
           label: 'Scale',
           showStopwatch: showStopwatch,
           fieldWidth: fieldWidth,
+          unit: '%',
           left: _FieldModel(
             id: '$keyPrefix-scale-x',
             value: value.scaleX,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
             percentMode: true,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: value.anchorY,
+                positionX: value.positionX,
+                positionY: value.positionY,
+                scaleX: next,
+                scaleY: value.scaleY,
+                rotationDegrees: value.rotationDegrees,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -208,8 +271,20 @@ class LayerTransformEditor extends StatelessWidget {
             id: '$keyPrefix-scale-y',
             value: value.scaleY,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
             percentMode: true,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: value.anchorY,
+                positionX: value.positionX,
+                positionY: value.positionY,
+                scaleX: value.scaleX,
+                scaleY: next,
+                rotationDegrees: value.rotationDegrees,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -233,7 +308,19 @@ class LayerTransformEditor extends StatelessWidget {
             id: '$keyPrefix-rotation',
             value: value.rotationDegrees,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: value.anchorY,
+                positionX: value.positionX,
+                positionY: value.positionY,
+                scaleX: value.scaleX,
+                scaleY: value.scaleY,
+                rotationDegrees: next,
+                opacity: value.opacity,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -253,14 +340,27 @@ class LayerTransformEditor extends StatelessWidget {
           label: 'Opacity',
           showStopwatch: showStopwatch,
           fieldWidth: fieldWidth,
+          unit: '%',
           field: _FieldModel(
             id: '$keyPrefix-opacity',
             value: value.opacity,
             readOnly: readOnly,
-            decimals: 2,
+            decimals: 1,
             percentMode: true,
             minValue: 0,
             maxValue: 1,
+            onPreview: (next) => onPreview?.call(
+              LayerTransformEditorValue(
+                anchorX: value.anchorX,
+                anchorY: value.anchorY,
+                positionX: value.positionX,
+                positionY: value.positionY,
+                scaleX: value.scaleX,
+                scaleY: value.scaleY,
+                rotationDegrees: value.rotationDegrees,
+                opacity: next,
+              ),
+            ),
             onCommit: (next) => onCommit(
               LayerTransformEditorValue(
                 anchorX: value.anchorX,
@@ -288,6 +388,7 @@ class _FieldModel {
     required this.value,
     required this.readOnly,
     required this.decimals,
+    required this.onPreview,
     required this.onCommit,
     this.percentMode = false,
     this.minValue,
@@ -301,6 +402,7 @@ class _FieldModel {
   final bool percentMode;
   final double? minValue;
   final double? maxValue;
+  final ValueChanged<double>? onPreview;
   final ValueChanged<double> onCommit;
 }
 
@@ -311,6 +413,7 @@ class _PairRow extends StatelessWidget {
     required this.fieldWidth,
     required this.left,
     required this.right,
+    this.unit,
   });
 
   final String label;
@@ -318,6 +421,7 @@ class _PairRow extends StatelessWidget {
   final double fieldWidth;
   final _FieldModel left;
   final _FieldModel right;
+  final String? unit;
 
   @override
   Widget build(BuildContext context) {
@@ -328,11 +432,12 @@ class _PairRow extends StatelessWidget {
           width: fieldWidth,
           child: _NumericField(model: left),
         ),
-        const SizedBox(width: 4),
+        const _LayerTransformComma(),
         SizedBox(
           width: fieldWidth,
           child: _NumericField(model: right),
         ),
+        if (unit != null) _LayerTransformUnit(unit!),
       ],
     );
   }
@@ -344,12 +449,14 @@ class _SingleRow extends StatelessWidget {
     required this.showStopwatch,
     required this.fieldWidth,
     required this.field,
+    this.unit,
   });
 
   final String label;
   final bool showStopwatch;
   final double fieldWidth;
   final _FieldModel field;
+  final String? unit;
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +467,48 @@ class _SingleRow extends StatelessWidget {
           width: fieldWidth,
           child: _NumericField(model: field),
         ),
+        if (unit != null) _LayerTransformUnit(unit!),
       ],
+    );
+  }
+}
+
+class _LayerTransformComma extends StatelessWidget {
+  const _LayerTransformComma();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return SizedBox(
+      width: 6,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          ',',
+          style: TextStyle(
+            color: colors.mutedForeground,
+            fontSize: 11,
+            height: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LayerTransformUnit extends StatelessWidget {
+  const _LayerTransformUnit(this.unit);
+
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 11,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(unit).xSmall.foreground,
+      ),
     );
   }
 }
@@ -447,19 +595,24 @@ class _NumericFieldState extends State<_NumericField> {
       step: 1,
       wholeNumbers: false,
       decimalPlaces: widget.model.decimals,
+      trimTrailingZeros: false,
       filled: true,
       border: Border.all(color: colors.primary),
       borderRadius: BorderRadius.circular(AppDims.radiusSm),
       padding: const EdgeInsets.fromLTRB(4, 1, 4, 2),
       style: TextStyle(color: colors.foreground, fontSize: 11),
-      textAlign: TextAlign.right,
-      onChanged: (_) {},
-      onSubmitted: (text) => _commitText(text, reformat: true),
+      textAlign: TextAlign.left,
+      onChanged: (text) => _commitText(text, reformat: false, preview: true),
+      onSubmitted: (text) => _commitText(text, reformat: true, preview: false),
       inlineEditing: true,
     );
   }
 
-  void _commitText(String text, {required bool reformat}) {
+  void _commitText(
+    String text, {
+    required bool reformat,
+    required bool preview,
+  }) {
     final parsed = double.tryParse(text.trim());
     if (parsed == null) {
       if (reformat) {
@@ -475,7 +628,11 @@ class _NumericFieldState extends State<_NumericField> {
         .toDouble();
     final epsilon = 0.000001;
     if ((clamped - widget.model.value).abs() > epsilon) {
-      widget.model.onCommit(clamped);
+      if (preview) {
+        widget.model.onPreview?.call(clamped);
+      } else {
+        widget.model.onCommit(clamped);
+      }
     }
     if (reformat) {
       _controller.text = _format(clamped);
@@ -484,8 +641,7 @@ class _NumericFieldState extends State<_NumericField> {
 
   String _format(double value) {
     final shown = widget.model.percentMode ? value * 100.0 : value;
-    final fixed = shown.toStringAsFixed(widget.model.decimals);
-    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+    return shown.toStringAsFixed(widget.model.decimals);
   }
 
   bool _controllerTextMatchesModel() {

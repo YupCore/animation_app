@@ -1223,6 +1223,44 @@ void main() {
     );
   });
 
+  testWidgets('expanded layer transform tree renders AE-style controls', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+
+    final transformPanel = find.byKey(
+      const ValueKey('timeline-layer-transform-panel-21'),
+    );
+    expect(transformPanel, findsOneWidget);
+    expect(
+      find.descendant(of: transformPanel, matching: find.text('Transform')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: transformPanel, matching: find.text('Reset')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: transformPanel, matching: find.text('Anchor Point')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: transformPanel, matching: find.text('Scale')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-21-scale-link')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('timeline layer header places timecode and search compactly', (
     WidgetTester tester,
   ) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -63,6 +65,25 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
             ref
                 .read(timelinePanelControllerProvider.notifier)
                 .resetActiveLayerProperties();
+          },
+          onPreview: (next) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .previewLayerProperties(
+                    activeLayer,
+                    properties: TimelineLayerProperties(
+                      anchorX: next.anchorX,
+                      anchorY: next.anchorY,
+                      positionX: next.positionX,
+                      positionY: next.positionY,
+                      scaleX: next.scaleX,
+                      scaleY: next.scaleY,
+                      rotationDegrees: next.rotationDegrees,
+                      opacity: next.opacity,
+                    ),
+                  ),
+            );
           },
           onCommit: (next) {
             ref
