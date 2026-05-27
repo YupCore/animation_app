@@ -4,6 +4,7 @@ import 'package:animation_app/features/editor_shell/application/editor_dock_cont
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_layout.dart';
 import 'package:animation_app/features/right_panel/presentation/right_fx_panel.dart';
+import 'package:animation_app/features/right_panel/presentation/right_layer_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
@@ -68,6 +69,7 @@ void main() {
     expect(find.byType(Toolbar), findsOneWidget);
     expect(find.byType(ViewportPanel), findsOneWidget);
     expect(find.byType(RightSidebar), findsOneWidget);
+    expect(find.byType(RightLayerPropertiesPanel), findsOneWidget);
     expect(find.byType(RightMediaPanel), findsNothing);
     expect(find.byType(RightFxPanel), findsNothing);
     expect(find.byType(TimelinePanel), findsOneWidget);
@@ -116,12 +118,16 @@ void main() {
     container
         .read(editorDockControllerProvider.notifier)
         .setPanelVisible(EditorDockPanelId.effects, false);
+    container
+        .read(editorDockControllerProvider.notifier)
+        .setPanelVisible(EditorDockPanelId.layerProperties, false);
     await tester.pumpAndSettle();
 
     expect(find.byType(Toolbar), findsNothing);
     expect(find.byType(TimelinePanel), findsNothing);
     expect(find.byType(ViewportPanel), findsOneWidget);
     expect(find.byType(RightSidebar), findsOneWidget);
+    expect(find.byType(RightLayerPropertiesPanel), findsNothing);
     expect(find.byType(RightMediaPanel), findsNothing);
     expect(find.byType(RightFxPanel), findsNothing);
     expect(
@@ -148,6 +154,7 @@ void main() {
       tester.getSize(find.byType(RightSidebar)).width,
       AppDims.rightPanelSidebarWidth,
     );
+    expect(find.byType(RightLayerPropertiesPanel), findsOneWidget);
     final timelineHeight = tester.getSize(find.byType(TimelinePanel)).height;
     expect(timelineHeight, lessThanOrEqualTo(AppDims.timelinePanelHeight));
     expect(timelineHeight, greaterThan(220));
@@ -264,4 +271,8 @@ void _expectDefaultSplitSizes(DockingLayout layout) {
   expect(topRow.controller.getArea(1).size, isNull);
   expect(topRow.childAt(2).size, AppDims.rightPanelSidebarWidth);
   expect(topRow.controller.getArea(2).size, AppDims.rightPanelSidebarWidth);
+
+  final rightColumn = topRow.childAt(2) as DockingColumn;
+  expect(rightColumn.childAt(1).size, 260);
+  expect(rightColumn.controller.getArea(1).size, 260);
 }

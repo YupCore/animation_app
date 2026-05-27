@@ -124,6 +124,10 @@ class TopPanel extends ConsumerWidget {
         dockState.mediaVisible ? const Icon(Icons.check, size: 16) : null,
       TopMenuActionId.toggleEffectsPanel =>
         dockState.effectsVisible ? const Icon(Icons.check, size: 16) : null,
+      TopMenuActionId.toggleLayerPropertiesPanel =>
+        dockState.layerPropertiesVisible
+            ? const Icon(Icons.check, size: 16)
+            : null,
       _ when item.shortcut != null => Text(item.shortcut!).textSmall().muted(),
       _ => null,
     };

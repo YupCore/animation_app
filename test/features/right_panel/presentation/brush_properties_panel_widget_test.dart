@@ -31,8 +31,6 @@ void main() {
         .read(editorToolCoordinatorProvider)
         .selectTool(ToolId.brush);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('properties-subtab-tool')));
-    await tester.pumpAndSettle();
     return container;
   }
 

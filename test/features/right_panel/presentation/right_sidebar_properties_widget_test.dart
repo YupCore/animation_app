@@ -1,3 +1,4 @@
+import 'package:animation_app/features/right_panel/presentation/right_layer_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
@@ -12,18 +13,8 @@ void main() {
     await pumpAnimationApp(tester);
 
     expect(find.byType(RightSidebar), findsOneWidget);
+    expect(find.byType(RightLayerPropertiesPanel), findsOneWidget);
     expect(find.text('No layer selected.'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('properties-subtab-layer')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('properties-subtab-tool')),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('properties-subtab-tool')));
-    await tester.pumpAndSettle();
     expect(find.text('No properties mapped for cursor yet'), findsOneWidget);
 
     final toolButtons = find.descendant(

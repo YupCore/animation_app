@@ -1,7 +1,8 @@
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:animation_app/shared/theme/icons.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
+import 'package:flutter_svg/flutter_svg.dart';
 
 class LayerTransformEditorValue {
   const LayerTransformEditorValue({
@@ -359,10 +360,14 @@ class _RowLabel extends StatelessWidget {
       child: Row(
         children: [
           if (showStopwatch)
-            Icon(
-              Icons.schedule,
-              size: 12,
-              color: colors.mutedForeground.withValues(alpha: 0.6),
+            SvgPicture.asset(
+              CustomIcon.stopwatch,
+              width: 12,
+              height: 12,
+              colorFilter: ColorFilter.mode(
+                colors.mutedForeground.withValues(alpha: 0.6),
+                BlendMode.srcIn,
+              ),
             ),
           if (showStopwatch) const SizedBox(width: 6),
           Expanded(child: Text(label).xSmall.foreground),

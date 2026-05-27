@@ -25,11 +25,13 @@ void main() {
     await controller.run(TopMenuActionId.toggleToolsPanel);
     await controller.run(TopMenuActionId.toggleMediaPanel);
     await controller.run(TopMenuActionId.toggleEffectsPanel);
+    await controller.run(TopMenuActionId.toggleLayerPropertiesPanel);
 
     final state = container.read(editorDockControllerProvider);
     expect(state.toolsVisible, isFalse);
     expect(state.mediaVisible, isFalse);
     expect(state.effectsVisible, isFalse);
+    expect(state.layerPropertiesVisible, isFalse);
   });
 
   test('edit menu undo redo actions reflect history availability', () async {
@@ -86,6 +88,7 @@ void main() {
     expect(after.propertiesVisible, isTrue);
     expect(after.mediaVisible, isTrue);
     expect(after.effectsVisible, isTrue);
+    expect(after.layerPropertiesVisible, isTrue);
   });
 
   test('save uses existing project path without save-as dialog', () async {

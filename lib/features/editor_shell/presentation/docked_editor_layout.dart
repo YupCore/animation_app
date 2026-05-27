@@ -2,6 +2,7 @@ import 'package:animation_app/features/editor_shell/application/active_editor_wi
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/presentation/active_editor_window_frame.dart';
 import 'package:animation_app/features/right_panel/presentation/right_fx_panel.dart';
+import 'package:animation_app/features/right_panel/presentation/right_layer_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
@@ -86,6 +87,14 @@ final List<_DockPanelMeta> _dockPanels = [
     iconBuilder: _effectsTabIcon,
     groupWithRightTabs: true,
   ),
+  _DockPanelMeta(
+    id: EditorDockPanelId.layerProperties,
+    title: 'Layer Properties',
+    windowTitleBuilder: _emptyWindowTitle,
+    widgetBuilder: _buildLayerPropertiesPanel,
+    defaultSize: 260,
+    iconBuilder: _layerPropertiesTabIcon,
+  ),
 ];
 
 final Map<EditorDockPanelId, _DockPanelMeta> _dockPanelById = {
@@ -101,26 +110,18 @@ DockingLayout buildDockingLayout(
     if (!state.visible(panel.id)) {
       continue;
     }
-    itemsById[panel.id] = DockingItem(
-      id: panel.id,
-      name: panel.windowTitleBuilder(''),
-      widget: RepaintBoundary(
-        child: ActiveEditorWindowFrame(
-          panelId: panel.id,
-          child: panel.widgetBuilder(),
-        ),
-      ),
-      size: panel.defaultSize,
-    );
+    if (_isRightSidePanel(panel)) {
+      continue;
+    }
+    itemsById[panel.id] = _buildDockingItem(panel, size: panel.defaultSize);
   }
-  _bindTabLeading(itemsById: itemsById);
 
   final tools = itemsById[EditorDockPanelId.tools];
   final viewport = state.viewportVisible
       ? _buildViewportDockArea(viewportState)
       : null;
   final timeline = itemsById[EditorDockPanelId.timeline];
-  final rightSide = _buildRightSideTabs(itemsById: itemsById);
+  final rightSide = _buildRightSideArea(state: state);
 
   final topRowChildren = <DockingArea>[
     ...[tools, viewport, rightSide].whereType<DockingArea>(),
@@ -157,16 +158,74 @@ DockingArea _buildViewportDockArea(ViewportPanelState viewportState) {
   );
 }
 
-void _bindTabLeading({required Map<EditorDockPanelId, DockingItem> itemsById}) {
-  for (final panel in _dockPanels) {
-    final item = itemsById[panel.id];
-    if (item == null) {
-      continue;
+DockingArea? _buildRightSideArea({required EditorDockState state}) {
+  final layerPanel = state.visible(EditorDockPanelId.layerProperties)
+      ? _dockPanelById[EditorDockPanelId.layerProperties]
+      : null;
+  final rightPanels = _dockPanels
+      .where((panel) => panel.groupWithRightTabs && state.visible(panel.id))
+      .toList(growable: false);
+
+  DockingArea? topTabsArea;
+  if (rightPanels.length >= 2) {
+    final tabs = DockingTabs(
+      [for (final panel in rightPanels) _buildDockingItem(panel)],
+      id: 'right-panel-tabs',
+      size: AppDims.rightPanelSidebarWidth,
+    );
+    tabs.selectedIndex = rightPanels.indexWhere(
+      (panel) => panel.id == EditorDockPanelId.properties,
+    );
+    if (tabs.selectedIndex < 0) {
+      tabs.selectedIndex = 0;
     }
-    final iconBuilder = panel.iconBuilder;
-    if (iconBuilder == null) {
-      continue;
-    }
+    topTabsArea = tabs;
+  } else if (rightPanels.isNotEmpty) {
+    topTabsArea = _buildDockingItem(
+      rightPanels.first,
+      size: layerPanel == null ? AppDims.rightPanelSidebarWidth : null,
+    );
+  }
+
+  final layerProperties = layerPanel == null
+      ? null
+      : _buildDockingItem(
+          layerPanel,
+          size: topTabsArea == null
+              ? AppDims.rightPanelSidebarWidth
+              : layerPanel.defaultSize,
+        );
+
+  if (topTabsArea != null && layerProperties != null) {
+    return DockingColumn([
+      topTabsArea,
+      layerProperties,
+    ], size: AppDims.rightPanelSidebarWidth);
+  }
+
+  if (topTabsArea != null) {
+    return topTabsArea;
+  }
+  if (layerProperties != null) {
+    return layerProperties;
+  }
+  return null;
+}
+
+DockingItem _buildDockingItem(_DockPanelMeta panel, {double? size}) {
+  final item = DockingItem(
+    id: panel.id,
+    name: panel.windowTitleBuilder(''),
+    widget: RepaintBoundary(
+      child: ActiveEditorWindowFrame(
+        panelId: panel.id,
+        child: panel.widgetBuilder(),
+      ),
+    ),
+    size: size,
+  );
+  final iconBuilder = panel.iconBuilder;
+  if (iconBuilder != null) {
     _bindDockTabLeading(
       item: item,
       panelId: panel.id,
@@ -174,38 +233,11 @@ void _bindTabLeading({required Map<EditorDockPanelId, DockingItem> itemsById}) {
       iconBuilder: iconBuilder,
     );
   }
+  return item;
 }
 
-DockingArea? _buildRightSideTabs({
-  required Map<EditorDockPanelId, DockingItem> itemsById,
-}) {
-  final rightChildren = <DockingItem>[];
-  for (final panel in _dockPanels.where((panel) => panel.groupWithRightTabs)) {
-    final item = itemsById[panel.id];
-    if (item != null) {
-      rightChildren.add(item);
-    }
-  }
-
-  if (rightChildren.length >= 2) {
-    final tabs = DockingTabs(
-      rightChildren,
-      id: 'right-panel-tabs',
-      size: AppDims.rightPanelSidebarWidth,
-    );
-    tabs.selectedIndex = rightChildren.indexWhere(
-      (item) => item.id == EditorDockPanelId.properties,
-    );
-    if (tabs.selectedIndex < 0) {
-      tabs.selectedIndex = 0;
-    }
-    return tabs;
-  }
-  if (rightChildren.isNotEmpty) {
-    return rightChildren.first;
-  }
-  return null;
-}
+bool _isRightSidePanel(_DockPanelMeta panel) =>
+    panel.groupWithRightTabs || panel.id == EditorDockPanelId.layerProperties;
 
 void _bindDockTabLeading({
   required DockingItem? item,
@@ -344,7 +376,8 @@ Key _dockTabContentKey(EditorDockPanelId panelId) {
 }
 
 bool _isRightDockPanel(EditorDockPanelId panelId) =>
-    _dockPanelById[panelId]?.groupWithRightTabs ?? false;
+    _dockPanelById[panelId]?.groupWithRightTabs == true ||
+    panelId == EditorDockPanelId.layerProperties;
 
 String _emptyWindowTitle(String viewportWindowTitle) => '';
 
@@ -353,6 +386,7 @@ Widget _buildTimelinePanel() => const TimelinePanel();
 Widget _buildPropertiesPanel() => const RightSidebar();
 Widget _buildMediaPanel() => const RightMediaPanel();
 Widget _buildEffectsPanel() => const RightFxPanel();
+Widget _buildLayerPropertiesPanel() => const RightLayerPropertiesPanel();
 
 Widget _toolsTabIcon(double size) =>
     m.Icon(m.Icons.handyman_rounded, size: size);
@@ -364,3 +398,5 @@ Widget _mediaTabIcon(double size) =>
     SvgPicture.asset(CustomIcon.picture, width: size, height: size);
 Widget _effectsTabIcon(double size) =>
     SvgPicture.asset(CustomIcon.fx, width: size, height: size);
+Widget _layerPropertiesTabIcon(double size) =>
+    m.Icon(m.Icons.tune_rounded, size: size);

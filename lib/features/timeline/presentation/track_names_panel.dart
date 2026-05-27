@@ -14,7 +14,6 @@ import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
 import 'package:animation_app/shared/ui/layer_transform_editor.dart';
-import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;

@@ -74,6 +74,7 @@ void main() {
     expect(actionStates[TopMenuActionId.togglePropertiesPanel], isTrue);
     expect(actionStates[TopMenuActionId.toggleMediaPanel], isTrue);
     expect(actionStates[TopMenuActionId.toggleEffectsPanel], isTrue);
+    expect(actionStates[TopMenuActionId.toggleLayerPropertiesPanel], isTrue);
     expect(actionStates[TopMenuActionId.resetLayout], isTrue);
   });
 

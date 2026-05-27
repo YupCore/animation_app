@@ -113,6 +113,10 @@ class TopMenuController {
         _ref
             .read(editorDockControllerProvider.notifier)
             .togglePanel(EditorDockPanelId.effects);
+      case TopMenuActionId.toggleLayerPropertiesPanel:
+        _ref
+            .read(editorDockControllerProvider.notifier)
+            .togglePanel(EditorDockPanelId.layerProperties);
       case TopMenuActionId.resetLayout:
         _ref.read(editorDockControllerProvider.notifier).resetLayout();
     }
