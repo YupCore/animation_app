@@ -1,5 +1,6 @@
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
 import 'package:flutter_svg/flutter_svg.dart';
@@ -77,6 +78,7 @@ class LayerTransformEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final spacing = compact ? 4.0 : AppDims.gapSm;
+    final fieldWidth = compact ? 54.0 : 62.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -98,6 +100,7 @@ class LayerTransformEditor extends StatelessWidget {
         _PairRow(
           label: 'Anchor Point',
           showStopwatch: showStopwatch,
+          fieldWidth: fieldWidth,
           left: _FieldModel(
             id: '$keyPrefix-anchor-x',
             value: value.anchorX,
@@ -139,6 +142,7 @@ class LayerTransformEditor extends StatelessWidget {
         _PairRow(
           label: 'Position',
           showStopwatch: showStopwatch,
+          fieldWidth: fieldWidth,
           left: _FieldModel(
             id: '$keyPrefix-position-x',
             value: value.positionX,
@@ -180,6 +184,7 @@ class LayerTransformEditor extends StatelessWidget {
         _PairRow(
           label: 'Scale',
           showStopwatch: showStopwatch,
+          fieldWidth: fieldWidth,
           left: _FieldModel(
             id: '$keyPrefix-scale-x',
             value: value.scaleX,
@@ -223,6 +228,7 @@ class LayerTransformEditor extends StatelessWidget {
         _SingleRow(
           label: 'Rotation',
           showStopwatch: showStopwatch,
+          fieldWidth: fieldWidth,
           field: _FieldModel(
             id: '$keyPrefix-rotation',
             value: value.rotationDegrees,
@@ -246,6 +252,7 @@ class LayerTransformEditor extends StatelessWidget {
         _SingleRow(
           label: 'Opacity',
           showStopwatch: showStopwatch,
+          fieldWidth: fieldWidth,
           field: _FieldModel(
             id: '$keyPrefix-opacity',
             value: value.opacity,
@@ -301,12 +308,14 @@ class _PairRow extends StatelessWidget {
   const _PairRow({
     required this.label,
     required this.showStopwatch,
+    required this.fieldWidth,
     required this.left,
     required this.right,
   });
 
   final String label;
   final bool showStopwatch;
+  final double fieldWidth;
   final _FieldModel left;
   final _FieldModel right;
 
@@ -315,9 +324,15 @@ class _PairRow extends StatelessWidget {
     return Row(
       children: [
         _RowLabel(label: label, showStopwatch: showStopwatch),
-        Expanded(child: _NumericField(model: left)),
+        SizedBox(
+          width: fieldWidth,
+          child: _NumericField(model: left),
+        ),
         const SizedBox(width: 4),
-        Expanded(child: _NumericField(model: right)),
+        SizedBox(
+          width: fieldWidth,
+          child: _NumericField(model: right),
+        ),
       ],
     );
   }
@@ -327,11 +342,13 @@ class _SingleRow extends StatelessWidget {
   const _SingleRow({
     required this.label,
     required this.showStopwatch,
+    required this.fieldWidth,
     required this.field,
   });
 
   final String label;
   final bool showStopwatch;
+  final double fieldWidth;
   final _FieldModel field;
 
   @override
@@ -339,8 +356,10 @@ class _SingleRow extends StatelessWidget {
     return Row(
       children: [
         _RowLabel(label: label, showStopwatch: showStopwatch),
-        const Spacer(),
-        SizedBox(width: 100, child: _NumericField(model: field)),
+        SizedBox(
+          width: fieldWidth,
+          child: _NumericField(model: field),
+        ),
       ],
     );
   }
@@ -388,63 +407,64 @@ class _NumericField extends StatefulWidget {
 
 class _NumericFieldState extends State<_NumericField> {
   late final TextEditingController _controller;
-  late final FocusNode _focusNode;
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: _format(widget.model.value));
-    _focusNode = FocusNode(debugLabel: widget.model.id);
-    _focusNode.addListener(_handleFocusChange);
   }
 
   @override
   void didUpdateWidget(covariant _NumericField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_focusNode.hasFocus && oldWidget.model.value != widget.model.value) {
+    if (oldWidget.model.value != widget.model.value &&
+        !_controllerTextMatchesModel()) {
       _controller.text = _format(widget.model.value);
     }
   }
 
   @override
   void dispose() {
-    _focusNode.removeListener(_handleFocusChange);
     _controller.dispose();
-    _focusNode.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return TextField(
-      key: ValueKey(widget.model.id),
+    final shownMin = widget.model.percentMode && widget.model.minValue != null
+        ? widget.model.minValue! * 100
+        : widget.model.minValue;
+    final shownMax = widget.model.percentMode && widget.model.maxValue != null
+        ? widget.model.maxValue! * 100
+        : widget.model.maxValue;
+    return DragInputField(
+      fieldKey: ValueKey(widget.model.id),
       controller: _controller,
-      focusNode: _focusNode,
-      filled: true,
       enabled: !widget.model.readOnly,
-      border: Border.all(color: colors.border),
+      min: shownMin,
+      max: shownMax,
+      step: 1,
+      wholeNumbers: false,
+      decimalPlaces: widget.model.decimals,
+      filled: true,
+      border: Border.all(color: colors.primary),
       borderRadius: BorderRadius.circular(AppDims.radiusSm),
       padding: const EdgeInsets.fromLTRB(4, 1, 4, 2),
       style: TextStyle(color: colors.foreground, fontSize: 11),
-      cursorColor: colors.primary,
-      cursorHeight: 12,
-      maxLines: 1,
       textAlign: TextAlign.right,
-      onSubmitted: (_) => _commit(),
+      onChanged: (_) {},
+      onSubmitted: (text) => _commitText(text, reformat: true),
+      inlineEditing: true,
     );
   }
 
-  void _handleFocusChange() {
-    if (!_focusNode.hasFocus) {
-      _commit();
-    }
-  }
-
-  void _commit() {
-    final parsed = double.tryParse(_controller.text.trim());
+  void _commitText(String text, {required bool reformat}) {
+    final parsed = double.tryParse(text.trim());
     if (parsed == null) {
-      _controller.text = _format(widget.model.value);
+      if (reformat) {
+        _controller.text = _format(widget.model.value);
+      }
       return;
     }
     final raw = widget.model.percentMode ? parsed / 100.0 : parsed;
@@ -457,12 +477,23 @@ class _NumericFieldState extends State<_NumericField> {
     if ((clamped - widget.model.value).abs() > epsilon) {
       widget.model.onCommit(clamped);
     }
-    _controller.text = _format(clamped);
+    if (reformat) {
+      _controller.text = _format(clamped);
+    }
   }
 
   String _format(double value) {
     final shown = widget.model.percentMode ? value * 100.0 : value;
     final fixed = shown.toStringAsFixed(widget.model.decimals);
     return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  bool _controllerTextMatchesModel() {
+    final parsed = double.tryParse(_controller.text.trim());
+    if (parsed == null) {
+      return false;
+    }
+    final raw = widget.model.percentMode ? parsed / 100.0 : parsed;
+    return (raw - widget.model.value).abs() <= 0.000001;
   }
 }

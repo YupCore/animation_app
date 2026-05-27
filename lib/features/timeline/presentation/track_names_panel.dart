@@ -1326,32 +1326,52 @@ class _TimelineLayerTableRowState
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: Draggable<int>(
-          data: widget.layer.id,
-          axis: Axis.vertical,
-          feedback: _buildDragFeedback(colors),
-          childWhenDragging: Opacity(
-            opacity: 0.35,
-            child: _buildRow(colors, rowColor, resolvedLabel, expanded),
-          ),
-          child: GestureDetector(
-            key: ValueKey('timeline-layer-row-${widget.layer.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (_isShiftPressed()) {
-                unawaited(timelineController.selectLayerRangeTo(widget.layer));
-                return;
-              }
-              if (_isControlPressed()) {
-                unawaited(
-                  timelineController.toggleLayerMultiSelection(widget.layer),
-                );
-                return;
-              }
-              unawaited(timelineController.selectLayer(widget.layer));
-            },
-            child: _buildRow(colors, rowColor, resolvedLabel, expanded),
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Draggable<int>(
+              data: widget.layer.id,
+              axis: Axis.vertical,
+              feedback: _buildDragFeedback(colors),
+              childWhenDragging: Opacity(
+                opacity: 0.35,
+                child: _buildRowHeader(
+                  colors,
+                  rowColor,
+                  resolvedLabel,
+                  expanded,
+                ),
+              ),
+              child: GestureDetector(
+                key: ValueKey('timeline-layer-row-${widget.layer.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (_isShiftPressed()) {
+                    unawaited(
+                      timelineController.selectLayerRangeTo(widget.layer),
+                    );
+                    return;
+                  }
+                  if (_isControlPressed()) {
+                    unawaited(
+                      timelineController.toggleLayerMultiSelection(
+                        widget.layer,
+                      ),
+                    );
+                    return;
+                  }
+                  unawaited(timelineController.selectLayer(widget.layer));
+                },
+                child: _buildRowHeader(
+                  colors,
+                  rowColor,
+                  resolvedLabel,
+                  expanded,
+                ),
+              ),
+            ),
+            if (expanded) _buildTransformPanel(colors),
+          ],
         ),
       ),
     );
@@ -1392,7 +1412,7 @@ class _TimelineLayerTableRowState
     );
   }
 
-  Widget _buildRow(
+  Widget _buildRowHeader(
     ColorScheme colors,
     Color rowColor,
     ResolvedEditorLabel resolvedLabel,
@@ -1530,61 +1550,64 @@ class _TimelineLayerTableRowState
               ],
             ),
           ),
-          if (expanded)
-            Container(
-              key: ValueKey(
-                'timeline-layer-transform-panel-${widget.layer.id}',
-              ),
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-              color: colors.trackItem.withValues(alpha: 0.94),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Transform').xSmall.foreground,
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: _timelineLayerPropertiesExpandedHeight - 16 - 18,
-                    child: LayerTransformEditor(
-                      keyPrefix: 'timeline-layer-${widget.layer.id}',
-                      compact: true,
-                      showReset: false,
-                      showStopwatch: true,
-                      readOnly: widget.layer.locked,
-                      value: LayerTransformEditorValue(
-                        anchorX: widget.layer.anchorX,
-                        anchorY: widget.layer.anchorY,
-                        positionX: widget.layer.positionX,
-                        positionY: widget.layer.positionY,
-                        scaleX: widget.layer.scaleX,
-                        scaleY: widget.layer.scaleY,
-                        rotationDegrees: widget.layer.rotationDegrees,
-                        opacity: widget.layer.opacity,
-                      ),
-                      onCommit: (next) {
-                        unawaited(
-                          ref
-                              .read(timelinePanelControllerProvider.notifier)
-                              .setLayerProperties(
-                                widget.layer,
-                                properties: TimelineLayerProperties(
-                                  anchorX: next.anchorX,
-                                  anchorY: next.anchorY,
-                                  positionX: next.positionX,
-                                  positionY: next.positionY,
-                                  scaleX: next.scaleX,
-                                  scaleY: next.scaleY,
-                                  rotationDegrees: next.rotationDegrees,
-                                  opacity: next.opacity,
-                                ),
-                              ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransformPanel(ColorScheme colors) {
+    return SizedBox(
+      width: widget.tableWidth,
+      child: Container(
+        key: ValueKey('timeline-layer-transform-panel-${widget.layer.id}'),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        color: colors.trackItem.withValues(alpha: 0.94),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Transform').xSmall.foreground,
+            const SizedBox(height: 6),
+            SizedBox(
+              height: _timelineLayerPropertiesExpandedHeight - 16 - 18,
+              child: LayerTransformEditor(
+                keyPrefix: 'timeline-layer-${widget.layer.id}',
+                compact: true,
+                showReset: false,
+                showStopwatch: true,
+                readOnly: widget.layer.locked,
+                value: LayerTransformEditorValue(
+                  anchorX: widget.layer.anchorX,
+                  anchorY: widget.layer.anchorY,
+                  positionX: widget.layer.positionX,
+                  positionY: widget.layer.positionY,
+                  scaleX: widget.layer.scaleX,
+                  scaleY: widget.layer.scaleY,
+                  rotationDegrees: widget.layer.rotationDegrees,
+                  opacity: widget.layer.opacity,
+                ),
+                onCommit: (next) {
+                  unawaited(
+                    ref
+                        .read(timelinePanelControllerProvider.notifier)
+                        .setLayerProperties(
+                          widget.layer,
+                          properties: TimelineLayerProperties(
+                            anchorX: next.anchorX,
+                            anchorY: next.anchorY,
+                            positionX: next.positionX,
+                            positionY: next.positionY,
+                            scaleX: next.scaleX,
+                            scaleY: next.scaleY,
+                            rotationDegrees: next.rotationDegrees,
+                            opacity: next.opacity,
+                          ),
+                        ),
+                  );
+                },
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

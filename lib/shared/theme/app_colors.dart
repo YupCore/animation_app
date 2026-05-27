@@ -35,6 +35,7 @@ extension EditorColors on ColorScheme {
 
   // Editor accent and specialized chrome.
   Color get accentBlue => primary;
+  Color get editorValueText => const Color(0xFF2EA7FF);
   Color get scrollbarBg => muted;
   Color get scrollbarThumb => mutedForeground;
   Color get scrollbarShadow => background.withValues(alpha: 0.55);
