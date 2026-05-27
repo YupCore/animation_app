@@ -214,6 +214,9 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         selectedPresetName: () => selected,
       );
       _cacheActiveSettings(next);
+      if (ref.read(engineServiceProvider).initialized) {
+        await _applyToEngine(next, busy: false);
+      }
       await _refreshPresetsAfterMutation(selectedName: selected);
       _clearError();
     } catch (error) {

@@ -727,6 +727,7 @@ void main() {
           EngineCommandType.brushPresetSave,
           EngineCommandType.brushPresetRename,
           EngineCommandType.brushPresetDelete,
+          EngineCommandType.brushSettingsSet,
         ]),
       );
     },

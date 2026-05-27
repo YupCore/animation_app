@@ -156,7 +156,6 @@ void main() {
       'RightSidebar',
       'BrushPropertiesPanel',
       'BrushSection-[<\'brush-section-color-mix\'>]',
-      '_BaseColorControls',
     ]);
     expect(rebuildCount(logs, 'ToolbarColorSection'), 1);
     expect(rebuildCount(logs, 'ToolbarLastUsedGrid'), 1);

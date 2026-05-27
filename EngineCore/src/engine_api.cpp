@@ -168,6 +168,11 @@ struct BrushAssetPreviewResponsePayloadV1 {
     }
 };
 
+enum class BrushAssetKind : std::uint32_t {
+    Tip = 0u,
+    Mask = 1u,
+};
+
 struct FrameCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -1601,6 +1606,41 @@ bool BuildAnimatedAssetPreview(
            !out_response->frames.front().rgba8.empty();
 }
 
+bool ParseBrushAssetKind(
+    std::uint32_t raw_value,
+    BrushAssetKind* out_kind) {
+    if (!out_kind) {
+        return false;
+    }
+    switch (raw_value) {
+        case static_cast<std::uint32_t>(BrushAssetKind::Tip):
+            *out_kind = BrushAssetKind::Tip;
+            return true;
+        case static_cast<std::uint32_t>(BrushAssetKind::Mask):
+            *out_kind = BrushAssetKind::Mask;
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool IsSupportedPreviewExtension(
+    BrushAssetKind kind,
+    const std::string& extension) {
+    switch (kind) {
+        case BrushAssetKind::Tip:
+        case BrushAssetKind::Mask:
+            return extension == ".png" ||
+                   extension == ".jpg" ||
+                   extension == ".jpeg" ||
+                   extension == ".bmp" ||
+                   extension == ".tga" ||
+                   extension == ".gih" ||
+                   extension == ".abtt";
+    }
+    return false;
+}
+
 bool BuildBrushAssetPreview(
     const BrushAssetPreviewRequestPayloadV1& request,
     BrushAssetPreviewResponsePayloadV1* out_response) {
@@ -1615,10 +1655,17 @@ bool BuildBrushAssetPreview(
     if (path.empty()) {
         return false;
     }
+    BrushAssetKind asset_kind;
+    if (!ParseBrushAssetKind(request.asset_kind, &asset_kind)) {
+        return false;
+    }
     std::string extension = std::filesystem::path(path).extension().generic_string();
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
+    if (!IsSupportedPreviewExtension(asset_kind, extension)) {
+        return false;
+    }
 
     out_response->uri = request.uri;
     if (extension == ".gih" || extension == ".abtt") {

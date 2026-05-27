@@ -32,6 +32,7 @@ class BrushAssetControl extends ConsumerStatefulWidget {
 class _BrushAssetControlState extends ConsumerState<BrushAssetControl> {
   late Future<List<BrushManagedAsset>> _libraryFuture;
   bool _showManualUri = false;
+  String? _importError;
 
   @override
   void initState() {
@@ -137,6 +138,13 @@ class _BrushAssetControlState extends ConsumerState<BrushAssetControl> {
           ),
         ),
         _AssetPreviewRow(kind: widget.kind, uri: widget.uri),
+        if (_importError != null)
+          _AssetInfoFrame(
+            child: Text(
+              _importError!,
+              style: TextStyle(color: colors.destructive, fontSize: 12),
+            ),
+          ),
         if (_showManualUri)
           DecoratedBox(
             decoration: BoxDecoration(
@@ -165,14 +173,24 @@ class _BrushAssetControlState extends ConsumerState<BrushAssetControl> {
   }
 
   Future<void> _importAsset() async {
-    final asset = await ref
-        .read(brushAssetLibraryControllerProvider)
-        .importWithPicker(widget.kind);
-    if (!mounted || asset == null) {
-      return;
+    try {
+      final asset = await ref
+          .read(brushAssetLibraryControllerProvider)
+          .importWithPicker(widget.kind);
+      if (!mounted || asset == null) {
+        return;
+      }
+      setState(() {
+        _importError = null;
+        _libraryFuture = _loadLibrary();
+      });
+      widget.onUriChanged(asset.uri);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _importError = 'Import failed: $error');
     }
-    setState(() => _libraryFuture = _loadLibrary());
-    widget.onUriChanged(asset.uri);
   }
 
   void _reloadPreview() {

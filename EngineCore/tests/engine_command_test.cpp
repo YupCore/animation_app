@@ -3427,4 +3427,63 @@ TEST_F(EngineCommandFixture, BrushAssetPreviewCommandDecodesStaticImage) {
             4u);
 }
 
+TEST_F(EngineCommandFixture, BrushAssetPreviewCommandDecodesAnimatedAsset) {
+    create_engine();
+
+    BrushAssetPreviewRequestPayloadV1ForTest request;
+    request.uri = "assets://brush_resources/paint_splats.abtt";
+    request.output_size = 16u;
+    request.max_preview_frames = 24u;
+
+    EngineResponse response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_ASSET_PREVIEW,
+        request);
+    ASSERT_EQ(response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(response.payload, nullptr);
+    ASSERT_GT(response.payload_size, 0u);
+
+    BrushAssetPreviewResponsePayloadV1ForTest preview;
+    std::string error;
+    ASSERT_TRUE(decode_payload(
+        response.payload,
+        response.payload_size,
+        &preview,
+        &error)) << error;
+    EXPECT_EQ(preview.version, kCommandPayloadVersion1ForTest);
+    EXPECT_EQ(preview.uri, request.uri);
+    EXPECT_GT(preview.layer_count, 1u);
+    EXPECT_GT(preview.preview_frame_count, 1u);
+    EXPECT_LE(preview.preview_frame_count, 24u);
+    ASSERT_EQ(preview.frames.size(), preview.preview_frame_count);
+    EXPECT_GT(preview.frames[0].width, 0u);
+    EXPECT_GT(preview.frames[0].height, 0u);
+}
+
+TEST_F(EngineCommandFixture, BrushAssetPreviewCommandRejectsInvalidUriAndKind) {
+    create_engine();
+
+    BrushAssetPreviewRequestPayloadV1ForTest missing_asset_request;
+    missing_asset_request.uri = "assets://brush_resources/does_not_exist.abtt";
+    EngineResponse missing_asset_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_ASSET_PREVIEW,
+        missing_asset_request);
+    EXPECT_EQ(
+        static_cast<EngineStatus>(missing_asset_response.statusCode),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    BrushAssetPreviewRequestPayloadV1ForTest invalid_kind_request;
+    invalid_kind_request.uri = "assets://brush_resources/brush_noise.png";
+    invalid_kind_request.asset_kind = 99u;
+    EngineResponse invalid_kind_response = post_test_command(
+        m_handle,
+        ENGINE_COMMAND_BRUSH_ASSET_PREVIEW,
+        invalid_kind_request);
+    EXPECT_EQ(
+        static_cast<EngineStatus>(invalid_kind_response.statusCode),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
 #endif // _WIN32
