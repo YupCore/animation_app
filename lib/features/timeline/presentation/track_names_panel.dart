@@ -12,7 +12,7 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
-import 'package:animation_app/shared/ui/drag_input_field.dart';
+import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -1559,34 +1559,48 @@ class _TimelineLayerTableRowState
         key: ValueKey('timeline-layer-transform-panel-${widget.layer.id}'),
         padding: const EdgeInsets.fromLTRB(0, 5, 8, 6),
         color: colors.trackItem.withValues(alpha: 0.94),
-        child: _TimelineLayerTransformTree(
-          layer: widget.layer,
-          leadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
+        child: LayerTransformEditor(
+          layout: LayerTransformEditorLayout.timelineTree,
+          keyPrefix: 'timeline-layer-${widget.layer.id}',
+          timelineLeadingWidth: _timelineTransformTreeLeadingWidth(
+            widget.widths,
+          ),
           readOnly: widget.layer.locked,
+          showStopwatch: true,
+          value: _layerTransformValueFromLayer(widget.layer),
           onCollapse: () {
             ref
                 .read(timelinePanelControllerProvider.notifier)
                 .toggleLayerExpanded(widget.layer.id);
           },
-          onReset: (before) {
+          onResetValue: (before) {
             unawaited(
               ref
                   .read(timelinePanelControllerProvider.notifier)
-                  .resetLayerProperties(widget.layer, beforeProperties: before),
+                  .resetLayerProperties(
+                    widget.layer,
+                    beforeProperties: _timelinePropertiesFromValue(before),
+                  ),
             );
           },
           onPreview: (next) {
             unawaited(
               ref
                   .read(timelinePanelControllerProvider.notifier)
-                  .previewLayerProperties(widget.layer, properties: next),
+                  .previewLayerProperties(
+                    widget.layer,
+                    properties: _timelinePropertiesFromValue(next),
+                  ),
             );
           },
           onCommit: (next) {
             unawaited(
               ref
                   .read(timelinePanelControllerProvider.notifier)
-                  .setLayerProperties(widget.layer, properties: next),
+                  .setLayerProperties(
+                    widget.layer,
+                    properties: _timelinePropertiesFromValue(next),
+                  ),
             );
           },
         ),
@@ -1785,10 +1799,10 @@ class _TimelineLayerTableRowState
 double _timelineTransformTreeLeadingWidth(_TimelineLayerColumnWidths widths) =>
     widths.visibility + widths.sound + widths.lock + 4;
 
-TimelineLayerProperties _timelinePropertiesFromLayer(
+LayerTransformEditorValue _layerTransformValueFromLayer(
   EngineLayerSnapshot layer,
 ) {
-  return TimelineLayerProperties(
+  return LayerTransformEditorValue(
     anchorX: layer.anchorX,
     anchorY: layer.anchorY,
     positionX: layer.positionX,
@@ -1800,533 +1814,19 @@ TimelineLayerProperties _timelinePropertiesFromLayer(
   );
 }
 
-class _TimelineLayerTransformTree extends StatefulWidget {
-  const _TimelineLayerTransformTree({
-    required this.layer,
-    required this.leadingWidth,
-    required this.readOnly,
-    required this.onCollapse,
-    required this.onReset,
-    required this.onPreview,
-    required this.onCommit,
-  });
-
-  final EngineLayerSnapshot layer;
-  final double leadingWidth;
-  final bool readOnly;
-  final VoidCallback onCollapse;
-  final ValueChanged<TimelineLayerProperties> onReset;
-  final ValueChanged<TimelineLayerProperties> onPreview;
-  final ValueChanged<TimelineLayerProperties> onCommit;
-
-  @override
-  State<_TimelineLayerTransformTree> createState() =>
-      _TimelineLayerTransformTreeState();
-}
-
-class _TimelineLayerTransformTreeState
-    extends State<_TimelineLayerTransformTree> {
-  late TimelineLayerProperties _draft;
-  bool _scaleLinked = true;
-  bool _hasLocalDraft = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _draft = _timelinePropertiesFromLayer(widget.layer);
-  }
-
-  @override
-  void didUpdateWidget(covariant _TimelineLayerTransformTree oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final incoming = _timelinePropertiesFromLayer(widget.layer);
-    if (_hasLocalDraft) {
-      if (incoming == _draft) {
-        _hasLocalDraft = false;
-      }
-      return;
-    }
-    if (incoming != _draft) {
-      _draft = incoming;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildHeader(colors),
-        _buildPairRow(
-          colors,
-          label: 'Anchor Point',
-          leftKey: 'timeline-layer-${widget.layer.id}-anchor-x',
-          rightKey: 'timeline-layer-${widget.layer.id}-anchor-y',
-          leftValue: _draft.anchorX,
-          rightValue: _draft.anchorY,
-          decimals: 1,
-          onLeftPreview: (value) =>
-              _apply(_copyDraft(anchorX: value), commit: false),
-          onRightPreview: (value) =>
-              _apply(_copyDraft(anchorY: value), commit: false),
-          onLeftCommit: (value) => _apply(_copyDraft(anchorX: value)),
-          onRightCommit: (value) => _apply(_copyDraft(anchorY: value)),
-        ),
-        _buildPairRow(
-          colors,
-          label: 'Position',
-          leftKey: 'timeline-layer-${widget.layer.id}-position-x',
-          rightKey: 'timeline-layer-${widget.layer.id}-position-y',
-          leftValue: _draft.positionX,
-          rightValue: _draft.positionY,
-          decimals: 1,
-          onLeftPreview: (value) =>
-              _apply(_copyDraft(positionX: value), commit: false),
-          onRightPreview: (value) =>
-              _apply(_copyDraft(positionY: value), commit: false),
-          onLeftCommit: (value) => _apply(_copyDraft(positionX: value)),
-          onRightCommit: (value) => _apply(_copyDraft(positionY: value)),
-        ),
-        _buildPairRow(
-          colors,
-          label: 'Scale',
-          leftKey: 'timeline-layer-${widget.layer.id}-scale-x',
-          rightKey: 'timeline-layer-${widget.layer.id}-scale-y',
-          leftValue: _draft.scaleX * 100,
-          rightValue: _draft.scaleY * 100,
-          decimals: 0,
-          unit: '%',
-          leadingControl: _buildScaleLinkButton(colors),
-          onLeftPreview: (value) => _applyScaleX(value / 100, commit: false),
-          onRightPreview: (value) => _applyScaleY(value / 100, commit: false),
-          onLeftCommit: (value) => _applyScaleX(value / 100),
-          onRightCommit: (value) => _applyScaleY(value / 100),
-        ),
-        _buildSingleRow(
-          colors,
-          label: 'Rotation',
-          fieldKey: 'timeline-layer-${widget.layer.id}-rotation',
-          value: _draft.rotationDegrees,
-          decimals: 1,
-          onPreview: (value) =>
-              _apply(_copyDraft(rotationDegrees: value), commit: false),
-          onCommit: (value) => _apply(_copyDraft(rotationDegrees: value)),
-        ),
-        _buildSingleRow(
-          colors,
-          label: 'Opacity',
-          fieldKey: 'timeline-layer-${widget.layer.id}-opacity',
-          value: _draft.opacity * 100,
-          decimals: 0,
-          unit: '%',
-          min: 0,
-          max: 100,
-          onPreview: (value) =>
-              _apply(_copyDraft(opacity: value / 100), commit: false),
-          onCommit: (value) => _apply(_copyDraft(opacity: value / 100)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHeader(ColorScheme colors) {
-    return SizedBox(
-      height: 19,
-      child: Row(
-        children: [
-          SizedBox(width: widget.leadingWidth),
-          _TimelineIconButton(
-            width: 16,
-            enabled: true,
-            onTap: widget.onCollapse,
-            child: const Icon(Icons.expand_more, size: 13),
-          ),
-          Text('Transform').xSmall.foreground,
-          const SizedBox(width: 8),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.readOnly ? null : () => widget.onReset(_draft),
-            child: Text(
-              'Reset',
-              style: TextStyle(
-                color: widget.readOnly
-                    ? colors.mutedForeground.withValues(alpha: 0.45)
-                    : colors.editorValueText,
-                fontSize: 11,
-                height: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPairRow(
-    ColorScheme colors, {
-    required String label,
-    required String leftKey,
-    required String rightKey,
-    required double leftValue,
-    required double rightValue,
-    required int decimals,
-    required ValueChanged<double> onLeftPreview,
-    required ValueChanged<double> onRightPreview,
-    required ValueChanged<double> onLeftCommit,
-    required ValueChanged<double> onRightCommit,
-    String? unit,
-    Widget? leadingControl,
-  }) {
-    return _buildPropertyRow(
-      colors,
-      label: label,
-      leadingControl: leadingControl,
-      values: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _TimelineTransformValueField(
-            fieldKey: ValueKey(leftKey),
-            value: leftValue,
-            decimals: decimals,
-            enabled: !widget.readOnly,
-            onPreview: onLeftPreview,
-            onCommit: onLeftCommit,
-          ),
-          const _TimelineTransformComma(),
-          _TimelineTransformValueField(
-            fieldKey: ValueKey(rightKey),
-            value: rightValue,
-            decimals: decimals,
-            enabled: !widget.readOnly,
-            onPreview: onRightPreview,
-            onCommit: onRightCommit,
-          ),
-          if (unit != null) _TimelineTransformUnit(unit),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSingleRow(
-    ColorScheme colors, {
-    required String label,
-    required String fieldKey,
-    required double value,
-    required int decimals,
-    required ValueChanged<double> onPreview,
-    required ValueChanged<double> onCommit,
-    String? unit,
-    double? min,
-    double? max,
-  }) {
-    return _buildPropertyRow(
-      colors,
-      label: label,
-      values: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _TimelineTransformValueField(
-            fieldKey: ValueKey(fieldKey),
-            value: value,
-            decimals: decimals,
-            enabled: !widget.readOnly,
-            min: min,
-            max: max,
-            onPreview: onPreview,
-            onCommit: onCommit,
-          ),
-          if (unit != null) _TimelineTransformUnit(unit),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPropertyRow(
-    ColorScheme colors, {
-    required String label,
-    required Widget values,
-    Widget? leadingControl,
-  }) {
-    return SizedBox(
-      height: 19,
-      child: Row(
-        children: [
-          SizedBox(width: widget.leadingWidth + 16),
-          SvgPicture.asset(
-            CustomIcon.stopwatch,
-            width: 12,
-            height: 12,
-            colorFilter: ColorFilter.mode(
-              colors.mutedForeground.withValues(alpha: 0.62),
-              BlendMode.srcIn,
-            ),
-          ),
-          const SizedBox(width: 5),
-          SizedBox(
-            width: 76,
-            child: Text(label).xSmall.singleLine.ellipsis.foreground,
-          ),
-          SizedBox(width: 14, child: leadingControl ?? const SizedBox.shrink()),
-          values,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScaleLinkButton(ColorScheme colors) {
-    return GestureDetector(
-      key: ValueKey('timeline-layer-${widget.layer.id}-scale-link'),
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.readOnly
-          ? null
-          : () => setState(() => _scaleLinked = !_scaleLinked),
-      child: Center(
-        child: Icon(
-          _scaleLinked ? LucideIcons.link : LucideIcons.unlink,
-          size: 11,
-          color: _scaleLinked
-              ? colors.editorValueText
-              : colors.mutedForeground.withValues(alpha: 0.7),
-        ),
-      ),
-    );
-  }
-
-  void _applyScaleX(double nextScaleX, {bool commit = true}) {
-    var next = _copyDraft(scaleX: nextScaleX);
-    if (_scaleLinked) {
-      final ratio = _scaleRatio();
-      next = _copyProperties(next, scaleY: nextScaleX * ratio);
-    }
-    _apply(next, commit: commit);
-  }
-
-  void _applyScaleY(double nextScaleY, {bool commit = true}) {
-    var next = _copyDraft(scaleY: nextScaleY);
-    if (_scaleLinked) {
-      final ratio = _scaleRatio();
-      next = _copyProperties(
-        next,
-        scaleX: ratio.abs() <= 0.000001 ? nextScaleY : nextScaleY / ratio,
-      );
-    }
-    _apply(next, commit: commit);
-  }
-
-  double _scaleRatio() {
-    if (_draft.scaleX.abs() <= 0.000001) {
-      return 1;
-    }
-    return _draft.scaleY / _draft.scaleX;
-  }
-
-  void _apply(TimelineLayerProperties next, {bool commit = true}) {
-    if (next == _draft) {
-      if (commit && _hasLocalDraft) {
-        widget.onCommit(next);
-      }
-      return;
-    }
-    setState(() {
-      _draft = next;
-      _hasLocalDraft = true;
-    });
-    if (commit) {
-      widget.onCommit(next);
-    } else {
-      widget.onPreview(next);
-    }
-  }
-
-  TimelineLayerProperties _copyDraft({
-    double? anchorX,
-    double? anchorY,
-    double? positionX,
-    double? positionY,
-    double? scaleX,
-    double? scaleY,
-    double? rotationDegrees,
-    double? opacity,
-  }) {
-    return _copyProperties(
-      _draft,
-      anchorX: anchorX,
-      anchorY: anchorY,
-      positionX: positionX,
-      positionY: positionY,
-      scaleX: scaleX,
-      scaleY: scaleY,
-      rotationDegrees: rotationDegrees,
-      opacity: opacity,
-    );
-  }
-
-  TimelineLayerProperties _copyProperties(
-    TimelineLayerProperties base, {
-    double? anchorX,
-    double? anchorY,
-    double? positionX,
-    double? positionY,
-    double? scaleX,
-    double? scaleY,
-    double? rotationDegrees,
-    double? opacity,
-  }) {
-    return TimelineLayerProperties(
-      anchorX: anchorX ?? base.anchorX,
-      anchorY: anchorY ?? base.anchorY,
-      positionX: positionX ?? base.positionX,
-      positionY: positionY ?? base.positionY,
-      scaleX: scaleX ?? base.scaleX,
-      scaleY: scaleY ?? base.scaleY,
-      rotationDegrees: rotationDegrees ?? base.rotationDegrees,
-      opacity: opacity ?? base.opacity,
-    );
-  }
-}
-
-class _TimelineTransformValueField extends StatefulWidget {
-  const _TimelineTransformValueField({
-    required this.fieldKey,
-    required this.value,
-    required this.decimals,
-    required this.enabled,
-    required this.onPreview,
-    required this.onCommit,
-    this.min,
-    this.max,
-  });
-
-  final Key fieldKey;
-  final double value;
-  final int decimals;
-  final bool enabled;
-  final double? min;
-  final double? max;
-  final ValueChanged<double> onPreview;
-  final ValueChanged<double> onCommit;
-
-  @override
-  State<_TimelineTransformValueField> createState() =>
-      _TimelineTransformValueFieldState();
-}
-
-class _TimelineTransformValueFieldState
-    extends State<_TimelineTransformValueField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: _format(widget.value));
-  }
-
-  @override
-  void didUpdateWidget(covariant _TimelineTransformValueField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if ((oldWidget.value - widget.value).abs() > 0.000001 &&
-        _controller.text != _format(widget.value)) {
-      _controller.text = _format(widget.value);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return SizedBox(
-      width: 38,
-      child: DragInputField(
-        fieldKey: widget.fieldKey,
-        controller: _controller,
-        enabled: widget.enabled,
-        min: widget.min,
-        max: widget.max,
-        step: 1,
-        wholeNumbers: widget.decimals == 0,
-        decimalPlaces: widget.decimals,
-        trimTrailingZeros: false,
-        filled: true,
-        border: Border.all(color: colors.primary),
-        borderRadius: BorderRadius.circular(AppDims.radiusSm),
-        padding: const EdgeInsets.fromLTRB(1, 1, 1, 2),
-        style: TextStyle(color: colors.foreground, fontSize: 11),
-        textAlign: TextAlign.left,
-        onChanged: (text) => _apply(text, commit: false),
-        onSubmitted: (text) => _apply(text, commit: true),
-        inlineEditing: true,
-      ),
-    );
-  }
-
-  void _apply(String text, {required bool commit}) {
-    final parsed = double.tryParse(text.trim());
-    if (parsed == null) {
-      if (commit) {
-        _controller.text = _format(widget.value);
-      }
-      return;
-    }
-    final min = widget.min;
-    final max = widget.max;
-    final clamped = parsed
-        .clamp(min ?? double.negativeInfinity, max ?? double.infinity)
-        .toDouble();
-    if (commit) {
-      _controller.text = _format(clamped);
-      widget.onCommit(clamped);
-    } else {
-      widget.onPreview(clamped);
-    }
-  }
-
-  String _format(double value) => value.toStringAsFixed(widget.decimals);
-}
-
-class _TimelineTransformComma extends StatelessWidget {
-  const _TimelineTransformComma();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return SizedBox(
-      width: 6,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          ',',
-          style: TextStyle(
-            color: colors.mutedForeground,
-            fontSize: 11,
-            height: 1,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TimelineTransformUnit extends StatelessWidget {
-  const _TimelineTransformUnit(this.unit);
-
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 11,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(unit).xSmall.foreground,
-      ),
-    );
-  }
+TimelineLayerProperties _timelinePropertiesFromValue(
+  LayerTransformEditorValue value,
+) {
+  return TimelineLayerProperties(
+    anchorX: value.anchorX,
+    anchorY: value.anchorY,
+    positionX: value.positionX,
+    positionY: value.positionY,
+    scaleX: value.scaleX,
+    scaleY: value.scaleY,
+    rotationDegrees: value.rotationDegrees,
+    opacity: value.opacity,
+  );
 }
 
 bool _isSecondaryPointerDown(PointerDownEvent event) =>

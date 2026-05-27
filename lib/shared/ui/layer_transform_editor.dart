@@ -1,9 +1,12 @@
+import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/widgets.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
+
+enum LayerTransformEditorLayout { inspector, timelineTree }
 
 class LayerTransformEditorValue {
   const LayerTransformEditorValue({
@@ -25,6 +28,28 @@ class LayerTransformEditorValue {
   final double scaleY;
   final double rotationDegrees;
   final double opacity;
+
+  LayerTransformEditorValue copyWith({
+    double? anchorX,
+    double? anchorY,
+    double? positionX,
+    double? positionY,
+    double? scaleX,
+    double? scaleY,
+    double? rotationDegrees,
+    double? opacity,
+  }) {
+    return LayerTransformEditorValue(
+      anchorX: anchorX ?? this.anchorX,
+      anchorY: anchorY ?? this.anchorY,
+      positionX: positionX ?? this.positionX,
+      positionY: positionY ?? this.positionY,
+      scaleX: scaleX ?? this.scaleX,
+      scaleY: scaleY ?? this.scaleY,
+      rotationDegrees: rotationDegrees ?? this.rotationDegrees,
+      opacity: opacity ?? this.opacity,
+    );
+  }
 
   @override
   bool operator ==(Object other) {
@@ -52,7 +77,7 @@ class LayerTransformEditorValue {
   );
 }
 
-class LayerTransformEditor extends StatelessWidget {
+class LayerTransformEditor extends StatefulWidget {
   const LayerTransformEditor({
     required this.value,
     required this.onCommit,
@@ -61,8 +86,12 @@ class LayerTransformEditor extends StatelessWidget {
     this.showStopwatch = true,
     this.showReset = false,
     this.onReset,
+    this.onResetValue,
     this.keyPrefix = 'layer-transform',
     this.compact = false,
+    this.layout = LayerTransformEditorLayout.inspector,
+    this.timelineLeadingWidth = 0,
+    this.onCollapse,
     super.key,
   });
 
@@ -73,18 +102,60 @@ class LayerTransformEditor extends StatelessWidget {
   final bool showStopwatch;
   final bool showReset;
   final VoidCallback? onReset;
+  final ValueChanged<LayerTransformEditorValue>? onResetValue;
   final String keyPrefix;
   final bool compact;
+  final LayerTransformEditorLayout layout;
+  final double timelineLeadingWidth;
+  final VoidCallback? onCollapse;
+
+  @override
+  State<LayerTransformEditor> createState() => _LayerTransformEditorState();
+}
+
+class _LayerTransformEditorState extends State<LayerTransformEditor> {
+  late LayerTransformEditorValue _draft;
+  bool _scaleLinked = true;
+  bool _hasLocalDraft = false;
+
+  bool get _isTimelineTree =>
+      widget.layout == LayerTransformEditorLayout.timelineTree;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.value;
+  }
+
+  @override
+  void didUpdateWidget(covariant LayerTransformEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final incoming = widget.value;
+    if (_hasLocalDraft) {
+      if (incoming == _draft) {
+        _hasLocalDraft = false;
+      }
+      return;
+    }
+    if (incoming != _draft) {
+      _draft = incoming;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final spacing = compact ? 4.0 : AppDims.gapSm;
-    final fieldWidth = compact ? 38.0 : 44.0;
+    final spacing = _isTimelineTree
+        ? 0.0
+        : widget.compact
+        ? 4.0
+        : AppDims.gapSm;
+    final fieldWidth = _isTimelineTree || widget.compact ? 38.0 : 44.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showReset)
+        if (_isTimelineTree) _buildTimelineHeader(colors),
+        if (!_isTimelineTree && widget.showReset)
           Padding(
             padding: EdgeInsets.only(bottom: spacing),
             child: Row(
@@ -92,293 +163,243 @@ class LayerTransformEditor extends StatelessWidget {
                 Text('Layer Transform').small.foreground,
                 const Spacer(),
                 Button.ghost(
-                  enabled: !readOnly,
-                  onPressed: onReset,
+                  enabled: !widget.readOnly,
+                  onPressed: _handleReset,
                   child: const Text('Reset').small,
                 ),
               ],
             ),
           ),
         _PairRow(
+          layout: widget.layout,
+          timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Anchor Point',
-          showStopwatch: showStopwatch,
+          showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
-          left: _FieldModel(
-            id: '$keyPrefix-anchor-x',
-            value: value.anchorX,
-            readOnly: readOnly,
+          left: _field(
+            id: '${widget.keyPrefix}-anchor-x',
+            value: _draft.anchorX,
             decimals: 1,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: next,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: next,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
+            onPreview: (next) =>
+                _apply(_draft.copyWith(anchorX: next), commit: false),
+            onCommit: (next) => _apply(_draft.copyWith(anchorX: next)),
           ),
-          right: _FieldModel(
-            id: '$keyPrefix-anchor-y',
-            value: value.anchorY,
-            readOnly: readOnly,
+          right: _field(
+            id: '${widget.keyPrefix}-anchor-y',
+            value: _draft.anchorY,
             decimals: 1,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: next,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: next,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
+            onPreview: (next) =>
+                _apply(_draft.copyWith(anchorY: next), commit: false),
+            onCommit: (next) => _apply(_draft.copyWith(anchorY: next)),
           ),
         ),
         SizedBox(height: spacing),
         _PairRow(
+          layout: widget.layout,
+          timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Position',
-          showStopwatch: showStopwatch,
+          showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
-          left: _FieldModel(
-            id: '$keyPrefix-position-x',
-            value: value.positionX,
-            readOnly: readOnly,
+          left: _field(
+            id: '${widget.keyPrefix}-position-x',
+            value: _draft.positionX,
             decimals: 1,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: next,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: next,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
+            onPreview: (next) =>
+                _apply(_draft.copyWith(positionX: next), commit: false),
+            onCommit: (next) => _apply(_draft.copyWith(positionX: next)),
           ),
-          right: _FieldModel(
-            id: '$keyPrefix-position-y',
-            value: value.positionY,
-            readOnly: readOnly,
+          right: _field(
+            id: '${widget.keyPrefix}-position-y',
+            value: _draft.positionY,
             decimals: 1,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: next,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: next,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
+            onPreview: (next) =>
+                _apply(_draft.copyWith(positionY: next), commit: false),
+            onCommit: (next) => _apply(_draft.copyWith(positionY: next)),
           ),
         ),
         SizedBox(height: spacing),
         _PairRow(
+          layout: widget.layout,
+          timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Scale',
-          showStopwatch: showStopwatch,
+          showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
           unit: '%',
-          left: _FieldModel(
-            id: '$keyPrefix-scale-x',
-            value: value.scaleX,
-            readOnly: readOnly,
-            decimals: 1,
-            percentMode: true,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: next,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: next,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
+          leadingControl: _ScaleLinkButton(
+            key: ValueKey('${widget.keyPrefix}-scale-link'),
+            linked: _scaleLinked,
+            enabled: !widget.readOnly,
+            onTap: () => setState(() => _scaleLinked = !_scaleLinked),
           ),
-          right: _FieldModel(
-            id: '$keyPrefix-scale-y',
-            value: value.scaleY,
-            readOnly: readOnly,
-            decimals: 1,
+          left: _field(
+            id: '${widget.keyPrefix}-scale-x',
+            value: _draft.scaleX,
+            decimals: _isTimelineTree ? 0 : 1,
             percentMode: true,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: next,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: next,
-                rotationDegrees: value.rotationDegrees,
-                opacity: value.opacity,
-              ),
-            ),
+            onPreview: (next) => _applyScaleX(next, commit: false),
+            onCommit: (next) => _applyScaleX(next),
+          ),
+          right: _field(
+            id: '${widget.keyPrefix}-scale-y',
+            value: _draft.scaleY,
+            decimals: _isTimelineTree ? 0 : 1,
+            percentMode: true,
+            onPreview: (next) => _applyScaleY(next, commit: false),
+            onCommit: (next) => _applyScaleY(next),
           ),
         ),
         SizedBox(height: spacing),
         _SingleRow(
+          layout: widget.layout,
+          timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Rotation',
-          showStopwatch: showStopwatch,
+          showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
-          field: _FieldModel(
-            id: '$keyPrefix-rotation',
-            value: value.rotationDegrees,
-            readOnly: readOnly,
+          field: _field(
+            id: '${widget.keyPrefix}-rotation',
+            value: _draft.rotationDegrees,
             decimals: 1,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: next,
-                opacity: value.opacity,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: next,
-                opacity: value.opacity,
-              ),
-            ),
+            onPreview: (next) =>
+                _apply(_draft.copyWith(rotationDegrees: next), commit: false),
+            onCommit: (next) => _apply(_draft.copyWith(rotationDegrees: next)),
           ),
         ),
         SizedBox(height: spacing),
         _SingleRow(
+          layout: widget.layout,
+          timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Opacity',
-          showStopwatch: showStopwatch,
+          showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
           unit: '%',
-          field: _FieldModel(
-            id: '$keyPrefix-opacity',
-            value: value.opacity,
-            readOnly: readOnly,
-            decimals: 1,
+          field: _field(
+            id: '${widget.keyPrefix}-opacity',
+            value: _draft.opacity,
+            decimals: _isTimelineTree ? 0 : 1,
             percentMode: true,
             minValue: 0,
             maxValue: 1,
-            onPreview: (next) => onPreview?.call(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: next,
-              ),
-            ),
-            onCommit: (next) => onCommit(
-              LayerTransformEditorValue(
-                anchorX: value.anchorX,
-                anchorY: value.anchorY,
-                positionX: value.positionX,
-                positionY: value.positionY,
-                scaleX: value.scaleX,
-                scaleY: value.scaleY,
-                rotationDegrees: value.rotationDegrees,
-                opacity: next,
-              ),
-            ),
+            onPreview: (next) =>
+                _apply(_draft.copyWith(opacity: next), commit: false),
+            onCommit: (next) => _apply(_draft.copyWith(opacity: next)),
           ),
         ),
-        if (!showReset)
+        if (!_isTimelineTree && !widget.showReset)
           Divider(color: colors.border.withValues(alpha: 0.55), height: 1),
       ],
     );
+  }
+
+  Widget _buildTimelineHeader(ColorScheme colors) {
+    return SizedBox(
+      height: 19,
+      child: Row(
+        children: [
+          SizedBox(width: widget.timelineLeadingWidth),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onCollapse,
+            child: const SizedBox(
+              width: 16,
+              child: Center(child: Icon(LucideIcons.chevronDown, size: 13)),
+            ),
+          ),
+          Text('Transform').xSmall.foreground,
+          const SizedBox(width: 8),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.readOnly ? null : _handleReset,
+            child: Text(
+              'Reset',
+              style: TextStyle(
+                color: widget.readOnly
+                    ? colors.mutedForeground.withValues(alpha: 0.45)
+                    : colors.editorValueText,
+                fontSize: 11,
+                height: 1,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  _FieldModel _field({
+    required String id,
+    required double value,
+    required int decimals,
+    required ValueChanged<double> onPreview,
+    required ValueChanged<double> onCommit,
+    bool percentMode = false,
+    double? minValue,
+    double? maxValue,
+  }) {
+    return _FieldModel(
+      id: id,
+      value: value,
+      readOnly: widget.readOnly,
+      decimals: decimals,
+      percentMode: percentMode,
+      minValue: minValue,
+      maxValue: maxValue,
+      onPreview: onPreview,
+      onCommit: onCommit,
+    );
+  }
+
+  void _handleReset() {
+    if (widget.readOnly) {
+      return;
+    }
+    widget.onResetValue?.call(_draft);
+    if (widget.onResetValue == null) {
+      widget.onReset?.call();
+    }
+  }
+
+  void _applyScaleX(double nextScaleX, {bool commit = true}) {
+    var next = _draft.copyWith(scaleX: nextScaleX);
+    if (_scaleLinked) {
+      next = next.copyWith(scaleY: nextScaleX * _scaleRatio());
+    }
+    _apply(next, commit: commit);
+  }
+
+  void _applyScaleY(double nextScaleY, {bool commit = true}) {
+    var next = _draft.copyWith(scaleY: nextScaleY);
+    if (_scaleLinked) {
+      final ratio = _scaleRatio();
+      next = next.copyWith(
+        scaleX: ratio.abs() <= 0.000001 ? nextScaleY : nextScaleY / ratio,
+      );
+    }
+    _apply(next, commit: commit);
+  }
+
+  double _scaleRatio() {
+    if (_draft.scaleX.abs() <= 0.000001) {
+      return 1;
+    }
+    return _draft.scaleY / _draft.scaleX;
+  }
+
+  void _apply(LayerTransformEditorValue next, {bool commit = true}) {
+    if (next == _draft) {
+      if (commit && _hasLocalDraft) {
+        widget.onCommit(next);
+      }
+      return;
+    }
+    setState(() {
+      _draft = next;
+      _hasLocalDraft = true;
+    });
+    if (commit) {
+      widget.onCommit(next);
+    } else {
+      widget.onPreview?.call(next);
+    }
   }
 }
 
@@ -408,43 +429,58 @@ class _FieldModel {
 
 class _PairRow extends StatelessWidget {
   const _PairRow({
+    required this.layout,
+    required this.timelineLeadingWidth,
     required this.label,
     required this.showStopwatch,
     required this.fieldWidth,
     required this.left,
     required this.right,
     this.unit,
+    this.leadingControl,
   });
 
+  final LayerTransformEditorLayout layout;
+  final double timelineLeadingWidth;
   final String label;
   final bool showStopwatch;
   final double fieldWidth;
   final _FieldModel left;
   final _FieldModel right;
   final String? unit;
+  final Widget? leadingControl;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _RowLabel(label: label, showStopwatch: showStopwatch),
-        SizedBox(
-          width: fieldWidth,
-          child: _NumericField(model: left),
-        ),
-        const _LayerTransformComma(),
-        SizedBox(
-          width: fieldWidth,
-          child: _NumericField(model: right),
-        ),
-        if (unit != null) _LayerTransformUnit(unit!),
-      ],
+    return _PropertyRow(
+      layout: layout,
+      timelineLeadingWidth: timelineLeadingWidth,
+      label: label,
+      showStopwatch: showStopwatch,
+      leadingControl: leadingControl,
+      values: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: fieldWidth,
+            child: _NumericField(model: left),
+          ),
+          const _LayerTransformComma(),
+          SizedBox(
+            width: fieldWidth,
+            child: _NumericField(model: right),
+          ),
+          if (unit != null) _LayerTransformUnit(unit!),
+        ],
+      ),
     );
   }
 }
 
 class _SingleRow extends StatelessWidget {
   const _SingleRow({
+    required this.layout,
+    required this.timelineLeadingWidth,
     required this.label,
     required this.showStopwatch,
     required this.fieldWidth,
@@ -452,6 +488,8 @@ class _SingleRow extends StatelessWidget {
     this.unit,
   });
 
+  final LayerTransformEditorLayout layout;
+  final double timelineLeadingWidth;
   final String label;
   final bool showStopwatch;
   final double fieldWidth;
@@ -460,15 +498,108 @@ class _SingleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _RowLabel(label: label, showStopwatch: showStopwatch),
-        SizedBox(
-          width: fieldWidth,
-          child: _NumericField(model: field),
+    return _PropertyRow(
+      layout: layout,
+      timelineLeadingWidth: timelineLeadingWidth,
+      label: label,
+      showStopwatch: showStopwatch,
+      values: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: fieldWidth,
+            child: _NumericField(model: field),
+          ),
+          if (unit != null) _LayerTransformUnit(unit!),
+        ],
+      ),
+    );
+  }
+}
+
+class _PropertyRow extends StatelessWidget {
+  const _PropertyRow({
+    required this.layout,
+    required this.timelineLeadingWidth,
+    required this.label,
+    required this.showStopwatch,
+    required this.values,
+    this.leadingControl,
+  });
+
+  final LayerTransformEditorLayout layout;
+  final double timelineLeadingWidth;
+  final String label;
+  final bool showStopwatch;
+  final Widget values;
+  final Widget? leadingControl;
+
+  bool get _isTimelineTree => layout == LayerTransformEditorLayout.timelineTree;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return SizedBox(
+      height: _isTimelineTree ? 19 : null,
+      child: Row(
+        children: [
+          if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),
+          SizedBox(
+            width: _isTimelineTree ? 93 : 122,
+            child: Row(
+              children: [
+                if (showStopwatch)
+                  SvgPicture.asset(
+                    CustomIcon.stopwatch,
+                    width: 12,
+                    height: 12,
+                    colorFilter: ColorFilter.mode(
+                      colors.mutedForeground.withValues(alpha: 0.62),
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                if (showStopwatch) const SizedBox(width: 5),
+                Expanded(
+                  child: Text(label).xSmall.singleLine.ellipsis.foreground,
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 14, child: leadingControl ?? const SizedBox.shrink()),
+          values,
+        ],
+      ),
+    );
+  }
+}
+
+class _ScaleLinkButton extends StatelessWidget {
+  const _ScaleLinkButton({
+    required this.linked,
+    required this.enabled,
+    required this.onTap,
+    super.key,
+  });
+
+  final bool linked;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onTap : null,
+      child: Center(
+        child: Icon(
+          linked ? LucideIcons.link : LucideIcons.unlink,
+          size: 11,
+          color: linked
+              ? colors.editorValueText
+              : colors.mutedForeground.withValues(alpha: 0.7),
         ),
-        if (unit != null) _LayerTransformUnit(unit!),
-      ],
+      ),
     );
   }
 }
@@ -508,37 +639,6 @@ class _LayerTransformUnit extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: Text(unit).xSmall.foreground,
-      ),
-    );
-  }
-}
-
-class _RowLabel extends StatelessWidget {
-  const _RowLabel({required this.label, required this.showStopwatch});
-
-  final String label;
-  final bool showStopwatch;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return SizedBox(
-      width: 122,
-      child: Row(
-        children: [
-          if (showStopwatch)
-            SvgPicture.asset(
-              CustomIcon.stopwatch,
-              width: 12,
-              height: 12,
-              colorFilter: ColorFilter.mode(
-                colors.mutedForeground.withValues(alpha: 0.6),
-                BlendMode.srcIn,
-              ),
-            ),
-          if (showStopwatch) const SizedBox(width: 6),
-          Expanded(child: Text(label).xSmall.foreground),
-        ],
       ),
     );
   }
@@ -627,12 +727,12 @@ class _NumericFieldState extends State<_NumericField> {
         .clamp(minValue ?? double.negativeInfinity, maxValue ?? double.infinity)
         .toDouble();
     final epsilon = 0.000001;
-    if ((clamped - widget.model.value).abs() > epsilon) {
-      if (preview) {
+    if (preview) {
+      if ((clamped - widget.model.value).abs() > epsilon) {
         widget.model.onPreview?.call(clamped);
-      } else {
-        widget.model.onCommit(clamped);
       }
+    } else {
+      widget.model.onCommit(clamped);
     }
     if (reformat) {
       _controller.text = _format(clamped);

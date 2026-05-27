@@ -61,10 +61,15 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
             rotationDegrees: activeLayer.rotationDegrees,
             opacity: activeLayer.opacity,
           ),
-          onReset: () {
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .resetActiveLayerProperties();
+          onResetValue: (before) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .resetLayerProperties(
+                    activeLayer,
+                    beforeProperties: _timelinePropertiesFromValue(before),
+                  ),
+            );
           },
           onPreview: (next) {
             unawaited(
@@ -72,16 +77,7 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
                   .read(timelinePanelControllerProvider.notifier)
                   .previewLayerProperties(
                     activeLayer,
-                    properties: TimelineLayerProperties(
-                      anchorX: next.anchorX,
-                      anchorY: next.anchorY,
-                      positionX: next.positionX,
-                      positionY: next.positionY,
-                      scaleX: next.scaleX,
-                      scaleY: next.scaleY,
-                      rotationDegrees: next.rotationDegrees,
-                      opacity: next.opacity,
-                    ),
+                    properties: _timelinePropertiesFromValue(next),
                   ),
             );
           },
@@ -90,20 +86,26 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
                 .read(timelinePanelControllerProvider.notifier)
                 .setLayerProperties(
                   activeLayer,
-                  properties: TimelineLayerProperties(
-                    anchorX: next.anchorX,
-                    anchorY: next.anchorY,
-                    positionX: next.positionX,
-                    positionY: next.positionY,
-                    scaleX: next.scaleX,
-                    scaleY: next.scaleY,
-                    rotationDegrees: next.rotationDegrees,
-                    opacity: next.opacity,
-                  ),
+                  properties: _timelinePropertiesFromValue(next),
                 );
           },
         ),
       ),
     );
   }
+}
+
+TimelineLayerProperties _timelinePropertiesFromValue(
+  LayerTransformEditorValue value,
+) {
+  return TimelineLayerProperties(
+    anchorX: value.anchorX,
+    anchorY: value.anchorY,
+    positionX: value.positionX,
+    positionY: value.positionY,
+    scaleX: value.scaleX,
+    scaleY: value.scaleY,
+    rotationDegrees: value.rotationDegrees,
+    opacity: value.opacity,
+  );
 }
