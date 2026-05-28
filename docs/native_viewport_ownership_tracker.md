@@ -39,7 +39,7 @@ Update this section whenever the active production path changes.
 | 3. Full-viewport native canvas presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Canvas output now uses viewport-sized native surface and full-viewport Flutter texture; native camera controls destination rect in present pass while split overlay path remains. |
 | 4. Output-space pointer input | Done | Codex | 2026-05-28 | 2026-05-28 | Flutter now posts engineOutputPixels pointers; native owns output->composition mapping and retains composition->layer mapping/clamp rules. |
 | 5. Unified native overlay presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Production viewport now uses a single native output texture; overlays are rendered into the same FBO path and split overlay transport was removed from Flutter/Windows host flow. |
-| 6. Flutter cleanup and contract freeze | Done | Codex | 2026-05-28 | 2026-05-28 | Removed obsolete Flutter viewport helper math, refreshed bridge/native/Flutter docs to final contract, rebuilt structure index, and ran full validation matrix (full Flutter suite still has pre-existing timeline failures). |
+| 6. Flutter cleanup and contract freeze | Done | Codex | 2026-05-28 | 2026-05-28 | Removed obsolete Flutter viewport helper math, refreshed bridge/native/Flutter docs to final contract, rebuilt structure index, aligned timeline widget harness calls with the undo-aware exposure API, and restored full automated suite green. |
 
 ## Phase 0 Notes
 
@@ -320,7 +320,7 @@ Final validation:
 - `flutter test -r compact test/features/viewport` (pass)
 - `flutter analyze` (pass)
 - `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` (pass, 351/351)
-- `flutter test -r compact` (fail: existing timeline widget failures at `timeline_panel_widget_test.dart` lines 826, 852, 938)
+- `flutter test -r compact` (pass)
 - `flutter build windows --debug` (pass)
 - Manual smoke checklist from Phase 3/4 was not run in this headless agent session.
 
@@ -328,7 +328,7 @@ Handoff summary:
 
 - Phase 6 contract freeze is complete: Flutter now only owns viewport layout/input capture while native owns viewport camera mapping and unified output composition.
 - The production path is single-texture native presentation with output-space pointer input and native output->composition->layer mapping.
-- Remaining known issue is unchanged full-suite timeline widget test failures outside viewport ownership files.
+- Shared widget-test harness now mirrors the controller's undo-aware exposure resize API, keeping timeline resize widget tests aligned with the production command path.
 
 ## Validation Log
 
@@ -666,6 +666,21 @@ YYYY-MM-DD phase N:
 - command: `flutter build windows --debug`
 - result: pass
 - notes: Windows runner builds successfully after phase 6 changes.
+
+2026-05-28 phase 6:
+- command: `flutter analyze`
+- result: pass
+- notes: rerun after timeline widget harness fix; still no warnings/errors.
+
+2026-05-28 phase 6:
+- command: `flutter test -r compact`
+- result: pass
+- notes: full Flutter suite green after aligning `readyEngineServiceOverride` with `setRasterExposureFrameRangeForUndo`.
+
+2026-05-28 phase 6:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite rerun remains green after harness-only test change (351/351).
 ```
 
 ## Decisions

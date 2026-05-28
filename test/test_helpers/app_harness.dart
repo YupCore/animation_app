@@ -1427,15 +1427,31 @@ class _HarnessEngineService extends EngineService {
     required int startFrame,
     required int endFrameExclusive,
   }) async {
-    exposureFrameRangeCalls?.add(
-      EngineSetExposureFrameRangeCall(
-        compositionId: compositionId,
-        layerId: layerId,
-        originalStartFrame: originalStartFrame,
-        startFrame: startFrame,
-        endFrameExclusive: endFrameExclusive,
-      ),
+    _recordExposureFrameRange(
+      compositionId: compositionId,
+      layerId: layerId,
+      originalStartFrame: originalStartFrame,
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
     );
+  }
+
+  @override
+  Future<Uint8List> setRasterExposureFrameRangeForUndo({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    _recordExposureFrameRange(
+      compositionId: compositionId,
+      layerId: layerId,
+      originalStartFrame: originalStartFrame,
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
+    );
+    return Uint8List.fromList([13, 14, 15]);
   }
 
   @override
@@ -1465,6 +1481,50 @@ class _HarnessEngineService extends EngineService {
   Future<void> deleteRasterPayloadReferences({required int payloadId}) async {
     deleteRasterPayloadCalls?.add(
       EngineDeleteRasterPayloadReferencesCall(payloadId: payloadId),
+    );
+  }
+
+  void _recordExposureFrameRange({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) {
+    exposureFrameRangeCalls?.add(
+      EngineSetExposureFrameRangeCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        originalStartFrame: originalStartFrame,
+        startFrame: startFrame,
+        endFrameExclusive: endFrameExclusive,
+      ),
+    );
+    final current = rasterTimelineOverrides[layerId];
+    if (current == null) {
+      return;
+    }
+    rasterTimelineOverrides[layerId] = EngineRasterLayerTimelineSnapshot(
+      compositionId: current.compositionId,
+      layerId: current.layerId,
+      creationMode: current.creationMode,
+      fixedExposureLength: current.fixedExposureLength,
+      preBehavior: current.preBehavior,
+      postBehavior: current.postBehavior,
+      exposures: [
+        for (final exposure in current.exposures)
+          if (exposure.start == originalStartFrame)
+            EngineExposureSpanSnapshot(
+              compositionId: compositionId,
+              layerId: layerId,
+              start: startFrame,
+              length: endFrameExclusive - startFrame,
+              drawingId: exposure.drawingId,
+              isBlank: exposure.isBlank,
+            )
+          else
+            exposure,
+      ]..sort((left, right) => left.start.compareTo(right.start)),
     );
   }
 
