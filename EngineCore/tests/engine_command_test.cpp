@@ -3064,6 +3064,16 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
+    EngineViewportCameraState camera = engine_viewport_camera_state_defaults_v1();
+    camera.viewport_width = 32u;
+    camera.viewport_height = 32u;
+    camera.composition_width = 32u;
+    camera.composition_height = 32u;
+    camera.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_FIT;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_EQ(engine_set_viewport_camera_state(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
     std::vector<std::uint8_t> initial_pixels(32u * 32u * 4u, 0u);
     ASSERT_EQ(engine_render_frame(m_handle, 0u, initial_pixels.data(), 0).rendered, 1);
 
@@ -3749,6 +3759,60 @@ TEST_F(EngineCommandFixture, ViewportCameraStateRoundTripsSnapshot) {
     EXPECT_GT(snapshot.display_scale, 0.0f);
     EXPECT_GT(snapshot.presentation_width, 0u);
     EXPECT_GT(snapshot.presentation_height, 0u);
+}
+
+TEST_F(EngineCommandFixture, ViewportCameraStateDirtiesPresentationOnly) {
+    create_engine();
+
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 16u;
+    create_params.duration_frames = 24u;
+    create_params.background_rgba[0] = 0.0f;
+    create_params.background_rgba[1] = 1.0f;
+    create_params.background_rgba[2] = 0.0f;
+    create_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 64u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 1u, pixels.data(), 0).rendered, 0);
+
+    EngineViewportCameraState state = engine_viewport_camera_state_defaults_v1();
+    state.viewport_width = 64u;
+    state.viewport_height = 64u;
+    state.composition_width = 32u;
+    state.composition_height = 16u;
+    state.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_FIT;
+    state.device_pixel_ratio = 1.0f;
+    ASSERT_EQ(
+        engine_set_viewport_camera_state(m_handle, &state),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::fill(pixels.begin(), pixels.end(), 255u);
+    const EngineFrameInfo camera_frame =
+        engine_render_frame(m_handle, 2u, pixels.data(), 0);
+    EXPECT_EQ(camera_frame.rendered, 1);
+    EXPECT_EQ(camera_frame.canvas_rendered, 1);
+
+    const auto pixel_index = [](int x, int y) -> std::size_t {
+        return static_cast<std::size_t>((y * 64 + x) * 4);
+    };
+    const std::size_t top_center = pixel_index(32, 4);
+    EXPECT_EQ(pixels[top_center + 3u], 0u);
+
+    const std::size_t center = pixel_index(32, 32);
+    EXPECT_LT(pixels[center + 0u], 40u);
+    EXPECT_GT(pixels[center + 1u], 200u);
+    EXPECT_EQ(pixels[center + 3u], 255u);
+
+    EXPECT_EQ(engine_render_frame(m_handle, 3u, pixels.data(), 0).rendered, 0);
 }
 
 TEST_F(EngineCommandFixture, ViewportCameraStateRejectsInvalidPayload) {

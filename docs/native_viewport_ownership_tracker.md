@@ -331,6 +331,8 @@ Handoff summary:
 - Shared widget-test harness now mirrors the controller's undo-aware exposure resize API, keeping timeline resize widget tests aligned with the production command path.
 - Public `EngineService` no longer exposes obsolete non-undo raster frame/exposure edits or test-only helpers; production UI paths use undo-token variants where history is required.
 - Timeline exposure resize UI now calls `resizeRasterExposureFrameRange`, so the removed status-only exposure-range setter is not left as a callable Dart API.
+- Follow-up fix: native viewport camera updates now dirty presentation output, so fit/manual pan/zoom changes re-present immediately instead of waiting for a content edit or playback tick to dirty the frame.
+- Follow-up fix: the idle brush hover test now establishes production-equivalent viewport camera state before preview projection; it was related to native viewport ownership, not an unrelated failure.
 
 ## Validation Log
 
@@ -713,6 +715,31 @@ YYYY-MM-DD phase N:
 - command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests && ctest --preset x64-debug-tests --output-on-failure"`
 - result: pass
 - notes: native build had no work; full native suite green (351/351), including `EngineCommandFixture.IdleBrushHoverRendersPreviewWithoutStartingStroke`.
+
+2026-05-28 phase 6 follow-up:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: viewport application/domain/presentation suites remain green after native presentation dirty-state fix.
+
+2026-05-28 phase 6 follow-up:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests && ctest --preset x64-debug-tests -R ""ViewportCameraState|RenderFrameSeparatesRenderTickFromDirtyState|SetActiveFrameDoesNotDirtyUnchangedFrame|IdleBrushHoverRendersPreviewWithoutStartingStroke"" --output-on-failure"`
+- result: pass
+- notes: focused native coverage verifies camera-state presentation invalidation, idle dirty-state behavior, unchanged-frame behavior, and hover preview rendering.
+
+2026-05-28 phase 6 follow-up:
+- command: `flutter analyze`
+- result: pass
+- notes: analyzer clean after native presentation dirty-state fix and tracker update.
+
+2026-05-28 phase 6 follow-up:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite green after adding `ViewportCameraStateDirtiesPresentationOnly` (352/352).
+
+2026-05-28 phase 6 follow-up:
+- command: `flutter test -r compact`
+- result: pass
+- notes: full Flutter suite remains green after viewport presentation invalidation fix.
 ```
 
 ## Decisions

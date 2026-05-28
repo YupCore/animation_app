@@ -489,7 +489,7 @@ namespace AnimationAPP
             ENGINE_LOG(
                 "[render.debug] Renderer::render begin output=%dx%d render_fbo=%u render_valid=%d "
                 "active_comp=%u active_layer=%u runtime_bindings=%zu runtime_states=%zu "
-                "renderer_drawing=%d pen_down=%d frame_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
+                "renderer_drawing=%d pen_down=%d frame_dirty=%d presentation_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
                 m_viewportWidth,
                 m_viewportHeight,
                 m_renderFBO.getID(),
@@ -501,6 +501,7 @@ namespace AnimationAPP
                 m_paintEditSession.isDrawing() ? 1 : 0,
                 m_paintEditSession.penDown() ? 1 : 0,
                 m_frameDirty ? 1 : 0,
+                m_presentationDirty ? 1 : 0,
                 active_canvas ? active_canvas->getLayerWidth() : 0,
                 active_canvas ? active_canvas->getLayerHeight() : 0,
                 active_canvas && active_canvas->isDrawing() ? 1 : 0,
@@ -541,14 +542,19 @@ namespace AnimationAPP
         }
 
         const bool should_present =
-            force_present || m_frameDirty || m_brushPreviewDirty || paint_update.painted;
+            force_present ||
+            m_frameDirty ||
+            m_presentationDirty ||
+            m_brushPreviewDirty ||
+            paint_update.painted;
         if (!should_present) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
                     "[render.debug] Renderer::render skipped present no output change "
-                    "force=%d frame_dirty=%d stroke_input_dirty=%d paint_painted=%d",
+                    "force=%d frame_dirty=%d presentation_dirty=%d stroke_input_dirty=%d paint_painted=%d",
                     force_present ? 1 : 0,
                     m_frameDirty ? 1 : 0,
+                    m_presentationDirty ? 1 : 0,
                     m_strokeInputDirty ? 1 : 0,
                     paint_update.painted ? 1 : 0);
             }
@@ -558,7 +564,8 @@ namespace AnimationAPP
             return RenderFrameResult::kUnchanged;
         }
 
-        const bool canvas_dirty = force_present || m_frameDirty || paint_update.painted;
+        const bool canvas_dirty =
+            force_present || m_frameDirty || m_presentationDirty || paint_update.painted;
         if (!canvas_dirty && m_brushPreviewDirty) {
             const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
             if (composition_output && composition_output->isValid()) {
@@ -593,6 +600,7 @@ namespace AnimationAPP
             return RenderFrameResult::kFailed;
         }
         m_frameDirty = false;
+        m_presentationDirty = false;
         m_strokeInputDirty = false;
         m_brushPreviewDirty = false;
 
@@ -771,6 +779,7 @@ namespace AnimationAPP
             static_cast<double>(state.pan_y)};
         m_cameraDevicePixelRatio = static_cast<double>(state.device_pixel_ratio);
         m_hasViewportCameraState = true;
+        m_presentationDirty = true;
         return true;
     }
 
@@ -1020,6 +1029,7 @@ namespace AnimationAPP
         }
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         return m_frameDirty ||
+               m_presentationDirty ||
                m_strokeInputDirty ||
                m_brushPreviewDirty ||
                (active_canvas && active_canvas->needsContinuousRendering());

@@ -348,7 +348,8 @@ private:
     BrushToolState m_brushToolState;
 
     PaintEditSession m_paintEditSession;
-    bool  m_frameDirty      = false;
+    bool  m_frameDirty        = false;
+    bool  m_presentationDirty = false;
     bool m_strokeInputDirty = false;
     bool m_hasActiveProject = false;
     EnginePointerEvent m_lastBrushPreviewEvent{};
