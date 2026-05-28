@@ -102,6 +102,7 @@ struct BrushStrokeState {
     BrushRuntimeResources* runtimeResources = nullptr;
     bool scratchStoresColor = false;
     bool usesSweptSoftMask = false;
+    std::uint32_t rngState = 0x6D2B79F5u;
 };
 
 void reset_stroke_state(BrushStrokeState& state, int canvasWidth, int canvasHeight);

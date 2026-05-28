@@ -27,6 +27,38 @@ float normalize_speed(float speed) {
     return speed / (speed + SPEED_NORMALIZE_FACTOR);
 }
 
+std::uint32_t next_stroke_random(BrushStrokeState* state) {
+    if (!state) {
+        return static_cast<std::uint32_t>(rand());
+    }
+    std::uint32_t x = state->rngState;
+    if (x == 0u) {
+        x = 0x6D2B79F5u;
+    }
+    x ^= x << 13u;
+    x ^= x >> 17u;
+    x ^= x << 5u;
+    state->rngState = x == 0u ? 0x6D2B79F5u : x;
+    return state->rngState;
+}
+
+float stroke_random_float(BrushStrokeState* state) {
+    return static_cast<float>(next_stroke_random(state) & 0x00FFFFFFu) /
+           static_cast<float>(0x01000000u);
+}
+
+float stroke_random_float_signed(BrushStrokeState* state) {
+    return (stroke_random_float(state) - 0.5f) * 2.0f;
+}
+
+int stroke_random_index(BrushStrokeState* state, int count) {
+    if (count <= 0) {
+        return 0;
+    }
+    return static_cast<int>(next_stroke_random(state) %
+                            static_cast<std::uint32_t>(count));
+}
+
 float filter_angle_radians(float previous, float current, float alpha) {
     const float wrappedDelta = std::remainder(
         current - previous,
@@ -276,6 +308,7 @@ void reset_stroke_state(BrushStrokeState& state, int canvasWidth, int canvasHeig
 
     state.dirtyMin = glm::vec2(static_cast<float>(canvasWidth), static_cast<float>(canvasHeight));
     state.dirtyMax = glm::vec2(0.0f);
+    state.rngState = 0x6D2B79F5u;
 }
 
 float compute_start_fade_multiplier(float distanceFromStart,
@@ -389,8 +422,8 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
         get_input_value(settings.scatter.amount.source, pressure, speed, tiltMag));
     if (mutateRuntimeState && scatterAmount > 0.0f) {
         const float scatterRange = finalSize * scatterAmount;
-        const float randX = Utilities::randomFloatSigned();
-        const float randY = Utilities::randomFloatSigned();
+        const float randX = stroke_random_float_signed(state);
+        const float randY = stroke_random_float_signed(state);
         if (settings.scatter.axisX) {
             scatterOffset.x = randX * scatterRange;
         }
@@ -406,7 +439,7 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
     switch (settings.rotationMode) {
         case RotationMode::Random:
             sensorAngle = mutateRuntimeState
-                ? Utilities::randomFloat() * static_cast<float>(TWO_PI)
+                ? stroke_random_float(state) * static_cast<float>(TWO_PI)
                 : 0.0f;
             break;
         case RotationMode::StrokeDirection:
@@ -465,14 +498,14 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
     if (mutateRuntimeState && settings.mirror.horizontalEnabled) {
         const float mirrorProb = settings.mirror.sensor.compute(
             get_input_value(settings.mirror.sensor.source, pressure, speed, tiltMag));
-        if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+        if (stroke_random_float(state) < mirrorProb * 0.5f) {
             flipH = 1.0f;
         }
     }
     if (mutateRuntimeState && settings.mirror.verticalEnabled) {
         const float mirrorProb = settings.mirror.sensor.compute(
             get_input_value(settings.mirror.sensor.source, pressure, speed, tiltMag));
-        if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+        if (stroke_random_float(state) < mirrorProb * 0.5f) {
             flipV = 1.0f;
         }
     }
@@ -486,7 +519,7 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
             switch (state->runtimeResources->layerSelection) {
                 case LayerSelectionMode::Random:
                     layerIndex = mutateRuntimeState
-                        ? static_cast<float>(rand() % layerCount)
+                        ? static_cast<float>(stroke_random_index(state, layerCount))
                         : 0.0f;
                     break;
                 case LayerSelectionMode::Incremental:
@@ -534,7 +567,7 @@ BrushStampShape compute_brush_stamp_shape(const BrushSettings& settings,
                 int dimIndex = 0;
                 switch (dim.selection) {
                     case LayerSelectionMode::Random:
-                        dimIndex = mutateRuntimeState ? rand() % rank : 0;
+                        dimIndex = mutateRuntimeState ? stroke_random_index(state, rank) : 0;
                         break;
                     case LayerSelectionMode::Incremental:
                         if (d < static_cast<int>(state->runtimeResources->dimensionCounters.size())) {
@@ -822,8 +855,8 @@ float emit_brush_stamp(const BrushSettings& settings,
                 tiltMag));
         if (maskScatterAmount > 0.0f) {
             maskScatter = glm::vec2(
-                Utilities::randomFloatSigned() * maskScatterAmount,
-                Utilities::randomFloatSigned() * maskScatterAmount);
+                stroke_random_float_signed(&state) * maskScatterAmount,
+                stroke_random_float_signed(&state) * maskScatterAmount);
         }
 
         maskRotation = settings.maskingBrush.maskAngle;
@@ -843,7 +876,7 @@ float emit_brush_stamp(const BrushSettings& settings,
                 pressure,
                 speed,
                 tiltMag);
-            if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+            if (stroke_random_float(&state) < mirrorProb * 0.5f) {
                 maskFlipH = 1.0f;
             }
         }
@@ -854,7 +887,7 @@ float emit_brush_stamp(const BrushSettings& settings,
                 pressure,
                 speed,
                 tiltMag);
-            if (Utilities::randomFloat() < mirrorProb * 0.5f) {
+            if (stroke_random_float(&state) < mirrorProb * 0.5f) {
                 maskFlipV = 1.0f;
             }
         }
@@ -874,7 +907,8 @@ float emit_brush_stamp(const BrushSettings& settings,
         }
     }
 
-    const std::uint16_t dabSeed = static_cast<std::uint16_t>(rand() & 0x3FFF);
+    const std::uint16_t dabSeed =
+        static_cast<std::uint16_t>(next_stroke_random(&state) & 0x3FFFu);
     const float effectiveSmudgePickup = firstSmudgeStamp ? 0.0f : smudgePickup;
 
     if (state.needsFadeOut) {

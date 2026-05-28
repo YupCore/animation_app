@@ -2283,6 +2283,15 @@ namespace AnimationAPP {
     void PaintLayerRuntime::beginStroke(const StrokePoint& point)
     {
         resetStroke();
+        std::uint32_t stroke_seed = 2166136261u;
+        const auto mix_seed = [&stroke_seed](std::uint32_t value) {
+            stroke_seed ^= value;
+            stroke_seed *= 16777619u;
+        };
+        mix_seed(static_cast<std::uint32_t>(std::lround(point.position.x * 16.0f)));
+        mix_seed(static_cast<std::uint32_t>(std::lround(point.position.y * 16.0f)));
+        mix_seed(static_cast<std::uint32_t>(std::lround(point.timestamp * 1000000.0)));
+        m_strokeState.rngState = stroke_seed == 0u ? 0x6D2B79F5u : stroke_seed;
         m_activeStrokeTileChanges.clear();
         m_committedStrokeTileChanges.clear();
 
