@@ -1405,7 +1405,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  Future<void> setRasterExposureFrameRange({
+  Future<void> resizeRasterExposureFrameRange({
     required EngineExposureSpanSnapshot exposure,
     required int startFrame,
     required int endFrameExclusive,
@@ -1510,40 +1510,6 @@ class TimelinePanelController extends _$TimelinePanelController {
             },
           ),
         );
-  }
-
-  Future<void> applyRasterExposureFrameRange({
-    required int compositionId,
-    required int layerId,
-    required int originalStartFrame,
-    required int startFrame,
-    required int endFrameExclusive,
-  }) async {
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .setRasterExposureFrameRange(
-            compositionId: compositionId,
-            layerId: layerId,
-            originalStartFrame: originalStartFrame,
-            startFrame: startFrame,
-            endFrameExclusive: endFrameExclusive,
-          );
-    } catch (error) {
-      state = state.copyWith(
-        errorMessage: () => 'Exposure range command failed: $error',
-      );
-      return;
-    }
-
-    try {
-      await _refreshTimelineOnly(compositionId);
-    } catch (error) {
-      state = state.copyWith(
-        errorMessage: () =>
-            'Timeline refresh failed after exposure range command: $error',
-      );
-    }
   }
 
   Future<void> setOnionSkinEnabled(bool enabled) {

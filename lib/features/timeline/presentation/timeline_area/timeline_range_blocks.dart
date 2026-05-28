@@ -677,7 +677,7 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
     unawaited(
       ref
           .read(timelinePanelControllerProvider.notifier)
-          .setRasterExposureFrameRange(
+          .resizeRasterExposureFrameRange(
             exposure: widget.exposure,
             startFrame: start,
             endFrameExclusive: end,

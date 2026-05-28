@@ -26,21 +26,15 @@ enum EngineCommandType {
   brushPresetList(2),
   brushPresetLoad(3),
   engineDefaultsGet(4),
-  createBlankFrame(5),
-  duplicateDrawing(6),
   createFrameReference(7),
-  insertHoldFrame(8),
-  clearExposure(9),
   setOnionSkinSettings(10),
   setPaintLayerExposureOptions(11),
-  setRasterExposureFrameRange(12),
   renameLayer(13),
   setLayerLabelSlot(14),
   setLayerVisible(15),
   setLayerFrameRange(16),
   deleteLayer(17),
   moveLayer(18),
-  batchEditRasterExposures(19),
   setLayerProperties(20),
   deleteRasterPayloadReferences(21),
   getRasterPayloadLibrary(22),
@@ -505,12 +499,6 @@ class EngineService extends _$EngineService {
     return textureId;
   }
 
-  Future<EngineDefaults> getEngineDefaults() async {
-    final defaults = await _loadEngineDefaults();
-    state = state.copyWith(engineDefaults: () => defaults);
-    return defaults;
-  }
-
   Future<EngineDefaults> _loadEngineDefaults() async {
     final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
       'engineCommand',
@@ -573,12 +561,6 @@ class EngineService extends _$EngineService {
       'setViewportCameraState',
       camera.toMethodChannelPayload(),
     );
-  }
-
-  Future<EngineViewportCameraSnapshot> getViewportCameraSnapshot() async {
-    _requireInitialized();
-    final result = await _invokeLifecycleResult('getViewportCameraSnapshot');
-    return EngineViewportCameraSnapshot.fromMethodChannelResult(result);
   }
 
   Future<void> save(String path) async {
@@ -783,17 +765,6 @@ class EngineService extends _$EngineService {
     return EnginePresentationStatus.fromMethodChannelResult(result);
   }
 
-  Future<void> createBlankFrame({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) => _invokeFrameCommand(
-    EngineCommandType.createBlankFrame,
-    compositionId: compositionId,
-    layerId: layerId,
-    frameIndex: frameIndex,
-  );
-
   Future<Uint8List> createBlankFrameForUndo({
     required int compositionId,
     required int layerId,
@@ -801,17 +772,6 @@ class EngineService extends _$EngineService {
   }) => _invokeFramePayloadCommand(
     EngineCommandType.createBlankFrameForUndo,
     operation: 'createBlankFrameForUndo',
-    compositionId: compositionId,
-    layerId: layerId,
-    frameIndex: frameIndex,
-  );
-
-  Future<void> duplicateDrawing({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) => _invokeFrameCommand(
-    EngineCommandType.duplicateDrawing,
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -931,28 +891,6 @@ class EngineService extends _$EngineService {
     );
   }
 
-  Future<void> insertHoldFrame({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) => _invokeFrameCommand(
-    EngineCommandType.insertHoldFrame,
-    compositionId: compositionId,
-    layerId: layerId,
-    frameIndex: frameIndex,
-  );
-
-  Future<void> clearExposure({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) => _invokeFrameCommand(
-    EngineCommandType.clearExposure,
-    compositionId: compositionId,
-    layerId: layerId,
-    frameIndex: frameIndex,
-  );
-
   Future<Uint8List> insertHoldFrameForUndo({
     required int compositionId,
     required int layerId,
@@ -1054,43 +992,6 @@ class EngineService extends _$EngineService {
     );
   }
 
-  Future<void> setRasterExposureFrameRange({
-    required int compositionId,
-    required int layerId,
-    required int originalStartFrame,
-    required int startFrame,
-    required int endFrameExclusive,
-  }) async {
-    _requireProjectReady();
-    if (originalStartFrame < 0 || startFrame < 0) {
-      throw ArgumentError.value(
-        originalStartFrame < 0 ? originalStartFrame : startFrame,
-        originalStartFrame < 0 ? 'originalStartFrame' : 'startFrame',
-        'must be >= 0',
-      );
-    }
-    if (endFrameExclusive <= startFrame) {
-      throw ArgumentError.value(
-        endFrameExclusive,
-        'endFrameExclusive',
-        'must be greater than startFrame',
-      );
-    }
-    await _invokeEngineStatusCommand(
-      EngineCommandType.setRasterExposureFrameRange,
-      operation: 'setRasterExposureFrameRange',
-      payload:
-          (BinaryWriter()
-                ..writeU32(_commandPayloadVersion)
-                ..writeU32(compositionId)
-                ..writeU32(layerId)
-                ..writeI64(originalStartFrame)
-                ..writeI64(startFrame)
-                ..writeI64(endFrameExclusive))
-              .toBytes(),
-    );
-  }
-
   Future<Uint8List> setRasterExposureFrameRangeForUndo({
     required int compositionId,
     required int layerId,
@@ -1125,56 +1026,6 @@ class EngineService extends _$EngineService {
                 ..writeI64(startFrame)
                 ..writeI64(endFrameExclusive))
               .toBytes(),
-    );
-  }
-
-  Future<void> batchEditRasterExposures({
-    required int compositionId,
-    required EngineRasterCelEditOperation operation,
-    required List<EngineRasterCelEditSpan> spans,
-  }) async {
-    _requireProjectReady();
-    const maxSpans = 64;
-    if (compositionId <= 0) {
-      throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
-    }
-    if (spans.isEmpty || spans.length > maxSpans) {
-      throw ArgumentError.value(
-        spans.length,
-        'spans.length',
-        'must be between 1 and $maxSpans',
-      );
-    }
-    final writer = BinaryWriter()
-      ..writeU32(_commandPayloadVersion)
-      ..writeU32(operation.value)
-      ..writeU32(compositionId)
-      ..writeU32(spans.length);
-    for (var index = 0; index < maxSpans; index += 1) {
-      final span = index < spans.length
-          ? spans[index]
-          : const EngineRasterCelEditSpan(
-              sourceLayerId: 0,
-              sourceStartFrame: 0,
-              sourceLength: 1,
-              drawingId: 0,
-              targetLayerId: 0,
-              targetStartFrame: 0,
-              targetLength: 1,
-            );
-      writer
-        ..writeU32(span.sourceLayerId)
-        ..writeI64(span.sourceStartFrame)
-        ..writeI64(span.sourceLength)
-        ..writeU64(BigInt.from(span.drawingId))
-        ..writeU32(span.targetLayerId)
-        ..writeI64(span.targetStartFrame)
-        ..writeI64(span.targetLength);
-    }
-    await _invokeEngineStatusCommand(
-      EngineCommandType.batchEditRasterExposures,
-      operation: 'batchEditRasterExposures',
-      payload: writer.toBytes(),
     );
   }
 
@@ -1351,26 +1202,6 @@ class EngineService extends _$EngineService {
       payloads: payloads,
       layersByCompositionId: layersByCompositionId,
       timelinesByCompositionId: timelinesByCompositionId,
-    );
-  }
-
-  Future<void> _invokeFrameCommand(
-    EngineCommandType type, {
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    _requireProjectReady();
-    await _invokeEngineStatusCommand(
-      type,
-      operation: type.name,
-      payload:
-          (BinaryWriter()
-                ..writeU32(_commandPayloadVersion)
-                ..writeU32(compositionId)
-                ..writeU32(layerId)
-                ..writeI64(frameIndex))
-              .toBytes(),
     );
   }
 
@@ -1866,12 +1697,6 @@ class EngineService extends _$EngineService {
         ),
       );
     }
-  }
-
-  Future<void> disposeEngine() async {
-    if (!state.initialized) return;
-    await _lifecycle.invokeMethod<void>('dispose');
-    state = const EngineState.initial();
   }
 
   void _throwIfEngineStatusFailed(String operation, int? status) {

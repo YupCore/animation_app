@@ -474,55 +474,6 @@ void main() {
     );
   });
 
-  test('getViewportCameraSnapshot parses typed lifecycle response', () async {
-    setLifecycleHandler((call) async {
-      switch (call.method) {
-        case 'init':
-          return 3;
-        case 'getViewportCameraSnapshot':
-          return <String, Object>{
-            'statusCode': 0,
-            'viewportCameraSnapshot': <String, Object>{
-              'valid': true,
-              'viewportWidth': 1280,
-              'viewportHeight': 720,
-              'compositionWidth': 1920,
-              'compositionHeight': 1080,
-              'zoomMode': 1,
-              'manualScale': 1.25,
-              'panX': 16.0,
-              'panY': -8.0,
-              'devicePixelRatio': 1.5,
-              'fitScale': 0.6667,
-              'displayScale': 1.25,
-              'canvasLeft': -40.0,
-              'canvasTop': -20.0,
-              'canvasWidth': 2400.0,
-              'canvasHeight': 1350.0,
-              'presentationWidth': 1920,
-              'presentationHeight': 1080,
-            },
-          };
-        default:
-          return null;
-      }
-    });
-
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
-    final service = container.read(engineServiceProvider.notifier);
-    await service.init(640, 480);
-
-    final snapshot = await service.getViewportCameraSnapshot();
-    expect(snapshot.valid, isTrue);
-    expect(snapshot.zoomMode, EngineViewportCameraZoomMode.manual);
-    expect(snapshot.viewportWidth, 1280);
-    expect(snapshot.compositionWidth, 1920);
-    expect(snapshot.manualScale, 1.25);
-    expect(snapshot.panX, 16.0);
-    expect(snapshot.presentationWidth, 1920);
-  });
-
   test(
     'createProject sends typed payload and stores returned settings',
     () async {
@@ -1143,31 +1094,11 @@ void main() {
       layerId: rasterLayerId,
     );
     await service.setActiveFrame(compositionId: compositionId, frameIndex: 12);
-    await service.createBlankFrame(
-      compositionId: compositionId,
-      layerId: rasterLayerId,
-      frameIndex: 12,
-    );
-    await service.duplicateDrawing(
-      compositionId: compositionId,
-      layerId: rasterLayerId,
-      frameIndex: 12,
-    );
     await service.createFrameReference(
       compositionId: compositionId,
       layerId: rasterLayerId,
       frameIndex: 13,
       payloadId: 0,
-    );
-    await service.insertHoldFrame(
-      compositionId: compositionId,
-      layerId: rasterLayerId,
-      frameIndex: 12,
-    );
-    await service.clearExposure(
-      compositionId: compositionId,
-      layerId: rasterLayerId,
-      frameIndex: 12,
     );
     await service.setOnionSkinSettings(
       compositionId: compositionId,
@@ -1189,13 +1120,6 @@ void main() {
       fixedExposureLength: 3,
       postBehavior: EnginePrePostBehavior.loop,
       preBehavior: EnginePrePostBehavior.hold,
-    );
-    await service.setRasterExposureFrameRange(
-      compositionId: compositionId,
-      layerId: rasterLayerId,
-      originalStartFrame: 0,
-      startFrame: 2,
-      endFrameExclusive: 8,
     );
     final layers = await service.getCompositionLayers(compositionId);
     final timeline = await service.getCompositionTimeline(compositionId);
@@ -1279,14 +1203,9 @@ void main() {
     expect(
       commandTypes,
       containsAllInOrder(<EngineCommandType>[
-        EngineCommandType.createBlankFrame,
-        EngineCommandType.duplicateDrawing,
         EngineCommandType.createFrameReference,
-        EngineCommandType.insertHoldFrame,
-        EngineCommandType.clearExposure,
         EngineCommandType.setOnionSkinSettings,
         EngineCommandType.setPaintLayerExposureOptions,
-        EngineCommandType.setRasterExposureFrameRange,
         EngineCommandType.renameLayer,
         EngineCommandType.setLayerVisible,
         EngineCommandType.setLayerFrameRange,
@@ -1331,14 +1250,6 @@ void main() {
     expect(payloads['setActiveLayer']?['layerId'], 4);
     expect(payloads['setActiveFrame']?['compositionId'], 2);
     expect(payloads['setActiveFrame']?['frameIndex'], 12);
-    for (final type in <EngineCommandType>[
-      EngineCommandType.createBlankFrame,
-      EngineCommandType.duplicateDrawing,
-      EngineCommandType.insertHoldFrame,
-      EngineCommandType.clearExposure,
-    ]) {
-      expect(_readFrameCommand(commandPayloads[type]!), (2, 4, 12));
-    }
     expect(
       _readFrameReferenceCommand(
         commandPayloads[EngineCommandType.createFrameReference]!,
@@ -1371,12 +1282,6 @@ void main() {
         EnginePrePostBehavior.hold.value,
         EnginePrePostBehavior.loop.value,
       ),
-    );
-    expect(
-      _readExposureFrameRangeCommand(
-        commandPayloads[EngineCommandType.setRasterExposureFrameRange]!,
-      ),
-      (2, 4, 0, 2, 8),
     );
     expect(payloads['getCompositionLayers']?['compositionId'], 2);
     expect(payloads['getCompositionTimeline']?['compositionId'], 2);
@@ -1458,7 +1363,12 @@ void main() {
             EngineCommandType.deleteLayerForUndo ||
             EngineCommandType.deleteCompositionForUndo => snapshot,
             EngineCommandType.createBlankFrameForUndo ||
-            EngineCommandType.duplicateDrawingForUndo => frameSnapshotPair,
+            EngineCommandType.duplicateDrawingForUndo ||
+            EngineCommandType.insertHoldFrameForUndo ||
+            EngineCommandType.clearExposureForUndo ||
+            EngineCommandType.setRasterExposureFrameRangeForUndo ||
+            EngineCommandType.batchEditRasterExposuresForUndo =>
+              frameSnapshotPair,
             EngineCommandType.consumeBrushStrokeUndo => brushSnapshot,
             _ => Uint8List(0),
           };
@@ -1507,6 +1417,50 @@ void main() {
       ),
       frameSnapshotPair,
     );
+    expect(
+      await service.insertHoldFrameForUndo(
+        compositionId: 2,
+        layerId: 4,
+        frameIndex: 13,
+      ),
+      frameSnapshotPair,
+    );
+    expect(
+      await service.clearExposureForUndo(
+        compositionId: 2,
+        layerId: 4,
+        frameIndex: 14,
+      ),
+      frameSnapshotPair,
+    );
+    expect(
+      await service.setRasterExposureFrameRangeForUndo(
+        compositionId: 2,
+        layerId: 4,
+        originalStartFrame: 8,
+        startFrame: 10,
+        endFrameExclusive: 16,
+      ),
+      frameSnapshotPair,
+    );
+    expect(
+      await service.batchEditRasterExposuresForUndo(
+        compositionId: 2,
+        operation: EngineRasterCelEditOperation.move,
+        spans: const <EngineRasterCelEditSpan>[
+          EngineRasterCelEditSpan(
+            sourceLayerId: 4,
+            sourceStartFrame: 8,
+            sourceLength: 3,
+            drawingId: 17,
+            targetLayerId: 5,
+            targetStartFrame: 12,
+            targetLength: 3,
+          ),
+        ],
+      ),
+      frameSnapshotPair,
+    );
     await service.restoreLayerFromUndoSnapshot(snapshot);
     await service.restoreCompositionFromUndoSnapshot(snapshot);
     await service.undoFrameCreation(frameSnapshotPair);
@@ -1540,6 +1494,32 @@ void main() {
         commandPayloads[EngineCommandType.duplicateDrawingForUndo]!.single,
       ),
       (2, 4, 12),
+    );
+    expect(
+      _readFrameCommand(
+        commandPayloads[EngineCommandType.insertHoldFrameForUndo]!.single,
+      ),
+      (2, 4, 13),
+    );
+    expect(
+      _readFrameCommand(
+        commandPayloads[EngineCommandType.clearExposureForUndo]!.single,
+      ),
+      (2, 4, 14),
+    );
+    expect(
+      _readExposureFrameRangeCommand(
+        commandPayloads[EngineCommandType.setRasterExposureFrameRangeForUndo]!
+            .single,
+      ),
+      (2, 4, 8, 10, 16),
+    );
+    expect(
+      _readRasterCelEditCommand(
+        commandPayloads[EngineCommandType.batchEditRasterExposuresForUndo]!
+            .single,
+      ),
+      (EngineRasterCelEditOperation.move.value, 2, 1, 4, 8, 3, 17, 5, 12, 3),
     );
     expect(commandPayloads[EngineCommandType.restoreUndoSnapshot], <Uint8List>[
       snapshot,
@@ -2214,6 +2194,50 @@ _readExposureFrameRangeCommand(Uint8List payload) {
     reader.readI64(),
     reader.readI64(),
   );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(
+  int operation,
+  int compositionId,
+  int spanCount,
+  int sourceLayerId,
+  int sourceStartFrame,
+  int sourceLength,
+  int drawingId,
+  int targetLayerId,
+  int targetStartFrame,
+  int targetLength,
+)
+_readRasterCelEditCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final operation = reader.readU32();
+  final compositionId = reader.readU32();
+  final spanCount = reader.readU32();
+  final result = (
+    operation,
+    compositionId,
+    spanCount,
+    reader.readU32(),
+    reader.readI64(),
+    reader.readI64(),
+    reader.readU64().toInt(),
+    reader.readU32(),
+    reader.readI64(),
+    reader.readI64(),
+  );
+  for (var index = 1; index < 64; index += 1) {
+    reader
+      ..readU32()
+      ..readI64()
+      ..readI64()
+      ..readU64()
+      ..readU32()
+      ..readI64()
+      ..readI64();
+  }
   expect(reader.isAtEnd, isTrue);
   return result;
 }

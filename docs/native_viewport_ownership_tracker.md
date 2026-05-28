@@ -39,7 +39,7 @@ Update this section whenever the active production path changes.
 | 3. Full-viewport native canvas presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Canvas output now uses viewport-sized native surface and full-viewport Flutter texture; native camera controls destination rect in present pass while split overlay path remains. |
 | 4. Output-space pointer input | Done | Codex | 2026-05-28 | 2026-05-28 | Flutter now posts engineOutputPixels pointers; native owns output->composition mapping and retains composition->layer mapping/clamp rules. |
 | 5. Unified native overlay presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Production viewport now uses a single native output texture; overlays are rendered into the same FBO path and split overlay transport was removed from Flutter/Windows host flow. |
-| 6. Flutter cleanup and contract freeze | Done | Codex | 2026-05-28 | 2026-05-28 | Removed obsolete Flutter viewport helper math, refreshed bridge/native/Flutter docs to final contract, rebuilt structure index, aligned timeline widget harness calls with the undo-aware exposure API, and restored full automated suite green. |
+| 6. Flutter cleanup and contract freeze | Done | Codex | 2026-05-28 | 2026-05-28 | Removed obsolete Flutter viewport helper math, refreshed bridge/native/Flutter docs to final contract, rebuilt structure index, aligned timeline widget harness calls with the undo-aware exposure API, pruned obsolete non-undo/test-only EngineService APIs, and restored full automated suite green. |
 
 ## Phase 0 Notes
 
@@ -107,7 +107,7 @@ New bridge methods:
   - `getViewportCameraSnapshot`
 - Dart `EngineService` typed methods:
   - `setViewportCameraState(EngineViewportCameraState)`
-  - `getViewportCameraSnapshot()`
+  - Removed after contract freeze: public `getViewportCameraSnapshot()` was test/debug-only and is no longer exposed through `EngineService`.
 
 New C ABI structs/functions:
 
@@ -121,7 +121,7 @@ New C ABI structs/functions:
 Production-active or parity-only:
 
 - `setViewportCameraState`: parity-only mirror of Flutter-owned camera state.
-- `getViewportCameraSnapshot`: debug/test parity snapshot only.
+- `getViewportCameraSnapshot`: native/host debug parity hook only; not part of the public Dart `EngineService` surface after contract freeze.
 - Canvas presentation, overlay presentation, and pointer routing remain production-active in existing split-texture path.
 - Parity sync failures are now surfaced via `FlutterError.reportError` (throttled to first repeated failure) rather than being fully silent.
 
@@ -329,6 +329,8 @@ Handoff summary:
 - Phase 6 contract freeze is complete: Flutter now only owns viewport layout/input capture while native owns viewport camera mapping and unified output composition.
 - The production path is single-texture native presentation with output-space pointer input and native output->composition->layer mapping.
 - Shared widget-test harness now mirrors the controller's undo-aware exposure resize API, keeping timeline resize widget tests aligned with the production command path.
+- Public `EngineService` no longer exposes obsolete non-undo raster frame/exposure edits or test-only helpers; production UI paths use undo-token variants where history is required.
+- Timeline exposure resize UI now calls `resizeRasterExposureFrameRange`, so the removed status-only exposure-range setter is not left as a callable Dart API.
 
 ## Validation Log
 
@@ -681,6 +683,36 @@ YYYY-MM-DD phase N:
 - command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
 - result: pass
 - notes: full native suite rerun remains green after harness-only test change (351/351).
+
+2026-05-28 phase 6 cleanup:
+- command: `flutter analyze`
+- result: pass
+- notes: analyzer clean after removing obsolete public `EngineService` APIs and the now-unused `_invokeFrameCommand` helper.
+
+2026-05-28 phase 6 cleanup:
+- command: `flutter test -r compact test/shared/engine/engine_service_test.dart`
+- result: pass
+- notes: focused EngineService suite green after pruning non-undo/test-only API coverage and expanding undo-token payload coverage.
+
+2026-05-28 phase 6 cleanup:
+- command: `flutter test -r compact test/features/timeline/application/timeline_panel_controller_test.dart`
+- result: pass
+- notes: timeline controller suite green with only undo-aware raster frame/exposure service calls.
+
+2026-05-28 phase 6 cleanup:
+- command: `flutter test -r compact test/features/timeline/presentation/timeline_panel_widget_test.dart`
+- result: pass
+- notes: timeline widget suite green after harness alignment; exposure-handle resize tests use undo-aware path.
+
+2026-05-28 phase 6 cleanup:
+- command: `flutter test -r compact`
+- result: pass
+- notes: full Flutter suite green after stale EngineService surface removal and timeline controller API rename.
+
+2026-05-28 phase 6 cleanup:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: native build had no work; full native suite green (351/351), including `EngineCommandFixture.IdleBrushHoverRendersPreviewWithoutStartingStroke`.
 ```
 
 ## Decisions
@@ -705,10 +737,14 @@ YYYY-MM-DD phase N:
 2026-05-28 phase 6:
 - decision: Keep only `computeViewportDisplayMetrics`, `mapViewportToCanvas`, and `computeNativePresentationSize` in `viewport_transform.dart`; delete obsolete split-overlay/smoothing helpers.
 - reason: Native now owns output mapping and unified overlay presentation, so retaining dead Flutter math would keep stale ownership contracts alive.
+
+2026-05-28 phase 6 cleanup:
+- decision: Remove obsolete public `EngineService` non-undo raster frame/exposure APIs and test-only helpers, while keeping undo-token variants as the production editing surface.
+- reason: Raster edits should flow through history-aware commands; keeping status-only public Dart variants invited future agents to bypass undo and duplicate behavior.
 ```
 
 ## Open Risks
 
 - Native camera math must not mix viewport/output dimensions with composition/layer dimensions.
 - Output-space pointer routing must continue awaiting terminal events so stroke undo snapshots stay correct.
-- Full Flutter test suite currently has timeline widget failures outside viewport ownership files; these remain unresolved in phase 6.
+- No known failing Flutter or native suites after the 2026-05-28 phase-6 cleanup validation.

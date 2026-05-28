@@ -986,37 +986,45 @@ void main() {
     expect(fakeEngine.layerPropertiesCalls.single.$3, closeTo(0, 0.0001));
   });
 
-  test('setRasterExposureFrameRange clamps to neighboring exposures', () async {
-    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
-    final exposures = [
-      _exposure(layerId: 12, start: 0, length: 4, drawingId: 7),
-      _exposure(layerId: 12, start: 8, length: 4, drawingId: 9),
-      _exposure(layerId: 12, start: 16, length: 4, drawingId: 11),
-    ];
-    final timeline = _timelineWithExposures(layerId: 12, exposures: exposures);
-    final fakeEngine = _TimelineEngineService(layers: [layer]);
-    fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
-        compositionId: 1,
-        activeLayerId: 12,
-        layers: [layer],
-      ),
-      timeline: timeline,
-    );
+  test(
+    'resizeRasterExposureFrameRange clamps to neighboring exposures',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
+      final exposures = [
+        _exposure(layerId: 12, start: 0, length: 4, drawingId: 7),
+        _exposure(layerId: 12, start: 8, length: 4, drawingId: 9),
+        _exposure(layerId: 12, start: 16, length: 4, drawingId: 11),
+      ];
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: exposures,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
 
-    await controller.setRasterExposureFrameRange(
-      exposure: exposures[1],
-      startFrame: 2,
-      endFrameExclusive: 18,
-    );
+      await controller.resizeRasterExposureFrameRange(
+        exposure: exposures[1],
+        startFrame: 2,
+        endFrameExclusive: 18,
+      );
 
-    expect(fakeEngine.exposureFrameRangeCalls, [const (1, 12, 8, 4, 16)]);
-  });
+      expect(fakeEngine.exposureFrameRangeCalls, [const (1, 12, 8, 4, 16)]);
+    },
+  );
 
   test(
     'selectCel supports single, toggle, and same-layer range selection',
@@ -2225,14 +2233,6 @@ class _TimelineEngineService extends EngineService {
       List<EngineRasterCelEditSpan> spans,
     })
   >
-  batchEditCalls = [];
-  final List<
-    ({
-      int compositionId,
-      EngineRasterCelEditOperation operation,
-      List<EngineRasterCelEditSpan> spans,
-    })
-  >
   batchEditForUndoCalls = [];
   final List<
     (
@@ -2408,23 +2408,6 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
-  Future<void> createBlankFrame({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    frameCommandCalls.add((
-      'createBlankFrame',
-      compositionId,
-      layerId,
-      frameIndex,
-    ));
-    if (failFrameCommand) {
-      throw StateError('frame command rejected');
-    }
-  }
-
-  @override
   Future<Uint8List> createBlankFrameForUndo({
     required int compositionId,
     required int layerId,
@@ -2440,23 +2423,6 @@ class _TimelineEngineService extends EngineService {
       throw StateError('frame command rejected');
     }
     return Uint8List.fromList(<int>[1, 2, 3]);
-  }
-
-  @override
-  Future<void> duplicateDrawing({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    frameCommandCalls.add((
-      'duplicateDrawing',
-      compositionId,
-      layerId,
-      frameIndex,
-    ));
-    if (failFrameCommand) {
-      throw StateError('frame command rejected');
-    }
   }
 
   @override
@@ -2490,40 +2456,6 @@ class _TimelineEngineService extends EngineService {
   @override
   Future<void> releaseNativeUndoToken(Uint8List token) async {
     releasedNativeUndoTokens.add(Uint8List.fromList(token));
-  }
-
-  @override
-  Future<void> insertHoldFrame({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    frameCommandCalls.add((
-      'insertHoldFrame',
-      compositionId,
-      layerId,
-      frameIndex,
-    ));
-    if (failFrameCommand) {
-      throw StateError('frame command rejected');
-    }
-  }
-
-  @override
-  Future<void> clearExposure({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    frameCommandCalls.add((
-      'clearExposure',
-      compositionId,
-      layerId,
-      frameIndex,
-    ));
-    if (failFrameCommand) {
-      throw StateError('frame command rejected');
-    }
   }
 
   @override
@@ -2665,23 +2597,6 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
-  Future<void> setRasterExposureFrameRange({
-    required int compositionId,
-    required int layerId,
-    required int originalStartFrame,
-    required int startFrame,
-    required int endFrameExclusive,
-  }) async {
-    exposureFrameRangeCalls.add((
-      compositionId,
-      layerId,
-      originalStartFrame,
-      startFrame,
-      endFrameExclusive,
-    ));
-  }
-
-  @override
   Future<Uint8List> setRasterExposureFrameRangeForUndo({
     required int compositionId,
     required int layerId,
@@ -2697,19 +2612,6 @@ class _TimelineEngineService extends EngineService {
       endFrameExclusive,
     ));
     return Uint8List.fromList(<int>[13, 14, 15]);
-  }
-
-  @override
-  Future<void> batchEditRasterExposures({
-    required int compositionId,
-    required EngineRasterCelEditOperation operation,
-    required List<EngineRasterCelEditSpan> spans,
-  }) async {
-    batchEditCalls.add((
-      compositionId: compositionId,
-      operation: operation,
-      spans: List<EngineRasterCelEditSpan>.of(spans),
-    ));
   }
 
   @override

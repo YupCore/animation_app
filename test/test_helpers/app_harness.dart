@@ -863,7 +863,7 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> createBlankFrame({
+  Future<Uint8List> createBlankFrameForUndo({
     required int compositionId,
     required int layerId,
     required int frameIndex,
@@ -875,29 +875,7 @@ class _HarnessEngineService extends EngineService {
       frameIndex: frameIndex,
       drawingId: layerId,
     );
-  }
-
-  @override
-  Future<Uint8List> createBlankFrameForUndo({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    await createBlankFrame(
-      compositionId: compositionId,
-      layerId: layerId,
-      frameIndex: frameIndex,
-    );
     return Uint8List.fromList([1, compositionId, layerId, frameIndex]);
-  }
-
-  @override
-  Future<void> duplicateDrawing({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    _recordFrameCommand('duplicateDrawing', compositionId, layerId, frameIndex);
   }
 
   @override
@@ -906,11 +884,7 @@ class _HarnessEngineService extends EngineService {
     required int layerId,
     required int frameIndex,
   }) async {
-    await duplicateDrawing(
-      compositionId: compositionId,
-      layerId: layerId,
-      frameIndex: frameIndex,
-    );
+    _recordFrameCommand('duplicateDrawing', compositionId, layerId, frameIndex);
     return Uint8List.fromList([2, compositionId, layerId, frameIndex]);
   }
 
@@ -927,24 +901,6 @@ class _HarnessEngineService extends EngineService {
       layerId,
       frameIndex,
     );
-  }
-
-  @override
-  Future<void> insertHoldFrame({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    _recordFrameCommand('insertHoldFrame', compositionId, layerId, frameIndex);
-  }
-
-  @override
-  Future<void> clearExposure({
-    required int compositionId,
-    required int layerId,
-    required int frameIndex,
-  }) async {
-    _recordFrameCommand('clearExposure', compositionId, layerId, frameIndex);
   }
 
   void _recordFrameCommand(
@@ -1420,23 +1376,6 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> setRasterExposureFrameRange({
-    required int compositionId,
-    required int layerId,
-    required int originalStartFrame,
-    required int startFrame,
-    required int endFrameExclusive,
-  }) async {
-    _recordExposureFrameRange(
-      compositionId: compositionId,
-      layerId: layerId,
-      originalStartFrame: originalStartFrame,
-      startFrame: startFrame,
-      endFrameExclusive: endFrameExclusive,
-    );
-  }
-
-  @override
   Future<Uint8List> setRasterExposureFrameRangeForUndo({
     required int compositionId,
     required int layerId,
@@ -1453,13 +1392,6 @@ class _HarnessEngineService extends EngineService {
     );
     return Uint8List.fromList([13, 14, 15]);
   }
-
-  @override
-  Future<void> batchEditRasterExposures({
-    required int compositionId,
-    required EngineRasterCelEditOperation operation,
-    required List<EngineRasterCelEditSpan> spans,
-  }) async {}
 
   @override
   Future<EngineThumbnailHandle> requestThumbnail(

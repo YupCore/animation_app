@@ -118,7 +118,7 @@ Preferred API shape:
   - `zoomViewportAt(anchorOutputX, anchorOutputY, zoomFactor)`
   - `resetViewport()`
   - `setViewportActualSize()`
-  - `getViewportCameraSnapshot()` for tests/debug UI only if needed
+  - Native/host-only viewport camera snapshot hooks for tests, not a public Dart `EngineService` method
 
 Do not add `executeViewportCommand(String, Map)` or a native command router.
 
@@ -435,4 +435,3 @@ Stop and document before continuing if:
 - Resize can return an empty texture frame.
 - Presentation readback races resize/dispose.
 - A proposed helper only forwards one call without protecting an ABI, GL lifetime, or test boundary.
-
