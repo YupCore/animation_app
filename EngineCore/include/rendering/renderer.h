@@ -1,19 +1,17 @@
 #pragma once
 
 #include "engine_api.h"
-#include "project/project_document.h"
+#include "project/renderer_project_session.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/paint_edit_session.h"
-#include "rendering/brush_tool_state.h"
 #include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
-#include "rendering/raster_layer_runtime.h"
 #include "rendering/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
 #include "rendering/viewport_overlay.h"
@@ -21,7 +19,6 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 struct ImFont;
@@ -35,38 +32,6 @@ enum class RenderFrameResult {
     kCameraOnlyPublished,
     kPublished,
     kFailed,
-};
-
-struct BrushStrokeHistoryEntry {
-    std::uint64_t id = 0u;
-    std::uint64_t generation = 0u;
-    std::uint32_t composition_id = 0u;
-    std::uint32_t layer_id = 0u;
-    DrawingId drawing_id = kInvalidDrawingId;
-    std::uint32_t layer_width = 0u;
-    std::uint32_t layer_height = 0u;
-    std::uint32_t brush_type = 0u;
-    std::string label;
-    std::vector<PaintStrokeTileChange> tiles;
-};
-
-enum class NativeUndoEntryKind : std::uint32_t {
-    StructuralTimeline = 1u,
-    PixelRuntime = 2u,
-};
-
-struct NativeUndoPayloadPixels {
-    RasterPayloadDescriptor descriptor;
-    std::vector<std::uint8_t> pixels;
-};
-
-struct NativeUndoEntry {
-    std::uint64_t generation = 0u;
-    NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
-    ProjectDocument before_document;
-    ProjectDocument after_document;
-    std::vector<NativeUndoPayloadPixels> before_payloads;
-    std::vector<NativeUndoPayloadPixels> after_payloads;
 };
 
 class Renderer {
@@ -122,6 +87,8 @@ public:
     int& getViewportHeight() { return m_viewportHeight; }
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
+    RendererProjectSession& projectSession() { return m_projectSession; }
+    const RendererProjectSession& projectSession() const { return m_projectSession; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool createProject(const CompositionCreateParams& settings);
@@ -318,8 +285,7 @@ private:
     std::chrono::steady_clock::time_point m_lastFrameTime{};
     bool m_frameTimerStarted = false;
 
-    RasterLayerRuntimeTable m_rasterLayerRuntimes;
-    ProjectDocument m_projectDocument;
+    RendererProjectSession m_projectSession;
     Framebuffer m_renderFBO;
     LayerCompositePass m_layerCompositePass;
     OnionSkinPass m_onionSkinPass;
@@ -332,22 +298,13 @@ private:
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
     ViewportOverlay m_viewportOverlay;
-    BrushToolState m_brushToolState;
 
     PaintEditSession m_paintEditSession;
     bool  m_contentDirty        = false;
     bool m_inputStrokeDirty = false;
-    bool m_hasActiveProject = false;
     EnginePointerEvent m_lastBrushPreviewEvent{};
     bool m_hasBrushPreviewEvent = false;
     bool m_overlayDirty = false;
-    std::vector<std::uint8_t> m_pendingBrushStrokeUndoToken;
-    std::unordered_map<std::uint64_t, BrushStrokeHistoryEntry> m_brushStrokeHistory;
-    std::uint64_t m_nextBrushStrokeHistoryId = 1u;
-    std::uint64_t m_nextBrushStrokeHistoryGeneration = 1u;
-    std::unordered_map<std::uint64_t, NativeUndoEntry> m_nativeUndoEntries;
-    std::uint64_t m_nextNativeUndoEntryId = 1u;
-    std::uint64_t m_nextNativeUndoEntryGeneration = 1u;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();

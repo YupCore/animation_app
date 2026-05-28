@@ -390,7 +390,7 @@ namespace AnimationAPP
     {
         clearBrushStrokeHistory();
         clearNativeUndoStore();
-        m_rasterLayerRuntimes.shutdown();
+        m_projectSession.m_rasterLayerRuntimes.shutdown();
         m_viewportOverlay.shutdown();
 
         IconLib::Shutdown();
@@ -409,18 +409,18 @@ namespace AnimationAPP
 
     RenderFrameResult Renderer::renderFrame(bool force_present)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return RenderFrameResult::kUnchanged;
         }
-        PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
+        PaintLayerRuntime* active_canvas = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         if (active_canvas && !active_canvas->isValid()) {
             ENGINE_LOG_ERROR("Renderer::render - active canvas unavailable");
             return RenderFrameResult::kFailed;
         }
         if (render_debug_enabled()) {
             const Composition* active_composition = find_composition_by_id(
-                m_projectDocument,
-                m_projectDocument.active_composition_id);
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_projectDocument.active_composition_id);
             ENGINE_LOG(
                 "[render.debug] Renderer::render begin output=%dx%d render_fbo=%u render_valid=%d "
                 "active_comp=%u active_layer=%u runtime_bindings=%zu runtime_states=%zu "
@@ -429,10 +429,10 @@ namespace AnimationAPP
                 m_viewportHeight,
                 m_renderFBO.getID(),
                 m_renderFBO.isValid() ? 1 : 0,
-                m_projectDocument.active_composition_id,
+                m_projectSession.m_projectDocument.active_composition_id,
                 active_composition ? active_composition->active_layer_id : 0u,
-                m_rasterLayerRuntimes.bindingCount(),
-                m_rasterLayerRuntimes.stateCount(),
+                m_projectSession.m_rasterLayerRuntimes.bindingCount(),
+                m_projectSession.m_rasterLayerRuntimes.stateCount(),
                 m_paintEditSession.isDrawing() ? 1 : 0,
                 m_paintEditSession.penDown() ? 1 : 0,
                 m_contentDirty ? 1 : 0,
@@ -457,7 +457,7 @@ namespace AnimationAPP
                 !paint_update.stroke_active &&
                 !active_canvas->usesBoundedWorkspace()) {
                 if (RasterLayerRuntimeState* active_state =
-                        m_rasterLayerRuntimes.activeState(m_projectDocument)) {
+                        m_projectSession.m_rasterLayerRuntimes.activeState(m_projectSession.m_projectDocument)) {
                     if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
                         ENGINE_LOG_ERROR("Renderer::render - failed to flush paint runtime to tiled runtime");
                         return RenderFrameResult::kFailed;
@@ -546,19 +546,19 @@ namespace AnimationAPP
 
     bool Renderer::hasActiveProject() const
     {
-        return m_hasActiveProject;
+        return m_projectSession.m_hasActiveProject;
     }
 
     std::uint32_t Renderer::activeCompositionId() const
     {
-        return m_projectDocument.active_composition_id;
+        return m_projectSession.m_projectDocument.active_composition_id;
     }
 
     std::int64_t Renderer::activeFrameIndex() const
     {
         const Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         return composition ? composition->active_frame.frame_index : 0;
     }
 
@@ -577,7 +577,7 @@ namespace AnimationAPP
         ENGINE_LOG("App entering background - Backing up canvas...");
         clearBrushStrokeHistory();
         clearNativeUndoStore();
-        m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
+        m_projectSession.m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         m_renderFBO.destroy();
@@ -587,7 +587,7 @@ namespace AnimationAPP
         m_compositionRenderer.shutdown();
         ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
         m_frameCache.shutdown();
-        m_brushToolState.releaseGpuResourcesForContextLoss();
+        m_projectSession.m_brushToolState.releaseGpuResourcesForContextLoss();
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
@@ -611,12 +611,12 @@ namespace AnimationAPP
             return;
         }
         IconLib::ReloadAllIcons();
-        if (!m_brushToolState.reloadResources()) {
+        if (!m_projectSession.m_brushToolState.reloadResources()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - brush tool resources reload failed");
         }
 
         ENGINE_LOG("Renderer::onContextRestored - recreating paint runtime targets/resources");
-        m_rasterLayerRuntimes.recreateGpuResourcesForContextRestore();
+        m_projectSession.m_rasterLayerRuntimes.recreateGpuResourcesForContextRestore();
 
         ENGINE_LOG("Renderer::onContextRestored - recreating render passes");
         if (!m_layerCompositePass.recreate()) {
@@ -854,10 +854,10 @@ namespace AnimationAPP
 
     bool Renderer::needsContinuousRendering() const
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
-        const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
+        const PaintLayerRuntime* active_canvas = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         return m_contentDirty ||
                m_cameraController.dirty() ||
                m_inputStrokeDirty ||
@@ -873,8 +873,8 @@ namespace AnimationAPP
     void Renderer::invalidateActiveCompositionFrameCache()
     {
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         if (!composition) {
             m_frameCache.invalidateAll();
             return;
@@ -892,13 +892,13 @@ namespace AnimationAPP
 
     void Renderer::clearBrushStrokeHistory()
     {
-        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
-        m_brushStrokeHistory.clear();
+        std::vector<std::uint8_t>().swap(m_projectSession.m_pendingBrushStrokeUndoToken);
+        m_projectSession.m_brushStrokeHistory.clear();
     }
 
     void Renderer::clearNativeUndoStore()
     {
-        m_nativeUndoEntries.clear();
+        m_projectSession.m_nativeUndoEntries.clear();
     }
 
     bool Renderer::captureStructuralTimelineUndoToken(
@@ -910,17 +910,17 @@ namespace AnimationAPP
             return false;
         }
         NativeUndoEntry entry;
-        const std::uint64_t entry_id = m_nextNativeUndoEntryId++;
-        if (m_nextNativeUndoEntryId == 0u) {
-            m_nextNativeUndoEntryId = 1u;
+        const std::uint64_t entry_id = m_projectSession.m_nextNativeUndoEntryId++;
+        if (m_projectSession.m_nextNativeUndoEntryId == 0u) {
+            m_projectSession.m_nextNativeUndoEntryId = 1u;
         }
-        entry.generation = m_nextNativeUndoEntryGeneration++;
-        if (m_nextNativeUndoEntryGeneration == 0u) {
-            m_nextNativeUndoEntryGeneration = 1u;
+        entry.generation = m_projectSession.m_nextNativeUndoEntryGeneration++;
+        if (m_projectSession.m_nextNativeUndoEntryGeneration == 0u) {
+            m_projectSession.m_nextNativeUndoEntryGeneration = 1u;
         }
         entry.kind = NativeUndoEntryKind::StructuralTimeline;
         entry.before_document = before_document;
-        entry.after_document = m_projectDocument;
+        entry.after_document = m_projectSession.m_projectDocument;
         if (!encode_native_undo_token(
                 entry.kind,
                 entry_id,
@@ -928,7 +928,7 @@ namespace AnimationAPP
                 out_token)) {
             return false;
         }
-        m_nativeUndoEntries[entry_id] = std::move(entry);
+        m_projectSession.m_nativeUndoEntries[entry_id] = std::move(entry);
         const UndoSnapshotCaptureMetrics no_export_metrics{};
         log_undo_token_metrics(
             debug_label,
@@ -948,17 +948,17 @@ namespace AnimationAPP
             return false;
         }
         NativeUndoEntry entry;
-        const std::uint64_t entry_id = m_nextNativeUndoEntryId++;
-        if (m_nextNativeUndoEntryId == 0u) {
-            m_nextNativeUndoEntryId = 1u;
+        const std::uint64_t entry_id = m_projectSession.m_nextNativeUndoEntryId++;
+        if (m_projectSession.m_nextNativeUndoEntryId == 0u) {
+            m_projectSession.m_nextNativeUndoEntryId = 1u;
         }
-        entry.generation = m_nextNativeUndoEntryGeneration++;
-        if (m_nextNativeUndoEntryGeneration == 0u) {
-            m_nextNativeUndoEntryGeneration = 1u;
+        entry.generation = m_projectSession.m_nextNativeUndoEntryGeneration++;
+        if (m_projectSession.m_nextNativeUndoEntryGeneration == 0u) {
+            m_projectSession.m_nextNativeUndoEntryGeneration = 1u;
         }
         entry.kind = NativeUndoEntryKind::PixelRuntime;
         entry.before_document = before_document;
-        entry.after_document = m_projectDocument;
+        entry.after_document = m_projectSession.m_projectDocument;
         entry.after_payloads = std::move(after_payloads);
         if (!encode_native_undo_token(
                 entry.kind,
@@ -975,7 +975,7 @@ namespace AnimationAPP
             after_metrics.exported_bytes +=
                 static_cast<std::uint64_t>(payload.pixels.size());
         }
-        m_nativeUndoEntries[entry_id] = std::move(entry);
+        m_projectSession.m_nativeUndoEntries[entry_id] = std::move(entry);
         const UndoSnapshotCaptureMetrics before_metrics{};
         log_undo_token_metrics(
             debug_label,
@@ -989,26 +989,26 @@ namespace AnimationAPP
         const ProjectDocument& document,
         const std::vector<NativeUndoPayloadPixels>* payloads)
     {
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_content_dirty = m_contentDirty;
 
-        m_projectDocument = document;
+        m_projectSession.m_projectDocument = document;
 
         RasterLayerRuntimeTable restored_runtimes;
-        if (!restored_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!restored_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
             return false;
         }
         restored_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
         std::vector<RasterPayloadDescriptor> descriptors;
-        if (!collect_raster_payload_descriptors(m_projectDocument, &descriptors)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!collect_raster_payload_descriptors(m_projectSession.m_projectDocument, &descriptors)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
             return false;
@@ -1023,8 +1023,8 @@ namespace AnimationAPP
                     descriptor.drawing_id,
                     descriptor.width,
                     descriptor.height)) {
-                m_projectDocument = std::move(previous_document);
-                m_rasterLayerRuntimes = std::move(previous_runtimes);
+                m_projectSession.m_projectDocument = std::move(previous_document);
+                m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
                 m_paintEditSession = std::move(previous_edit_session);
                 m_contentDirty = previous_content_dirty;
                 return false;
@@ -1036,8 +1036,8 @@ namespace AnimationAPP
                     payload.descriptor.width == 0u ||
                     payload.descriptor.height == 0u ||
                     payload.pixels.empty()) {
-                    m_projectDocument = std::move(previous_document);
-                    m_rasterLayerRuntimes = std::move(previous_runtimes);
+                    m_projectSession.m_projectDocument = std::move(previous_document);
+                    m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
                     m_paintEditSession = std::move(previous_edit_session);
                     m_contentDirty = previous_content_dirty;
                     return false;
@@ -1051,15 +1051,15 @@ namespace AnimationAPP
                         static_cast<int>(payload.descriptor.width),
                         static_cast<int>(payload.descriptor.height),
                         true)) {
-                    m_projectDocument = std::move(previous_document);
-                    m_rasterLayerRuntimes = std::move(previous_runtimes);
+                    m_projectSession.m_projectDocument = std::move(previous_document);
+                    m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
                     m_paintEditSession = std::move(previous_edit_session);
                     m_contentDirty = previous_content_dirty;
                     return false;
                 }
             }
         }
-        m_rasterLayerRuntimes = std::move(restored_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(restored_runtimes);
         resetEditPreviewState();
         m_frameCache.invalidateAll();
         requestFrame();
@@ -1074,7 +1074,7 @@ namespace AnimationAPP
         invalidated.push_back(composition_id);
         for (std::size_t read_index = 0u; read_index < invalidated.size(); ++read_index) {
             const std::uint32_t child_id = invalidated[read_index];
-            for (const Composition& composition : m_projectDocument.compositions) {
+            for (const Composition& composition : m_projectSession.m_projectDocument.compositions) {
                 const bool already_invalidated =
                     std::find(
                         invalidated.begin(),
@@ -1108,8 +1108,8 @@ namespace AnimationAPP
         }
 
         const Composition* active_composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         if (!active_composition) {
             return false;
         }
@@ -1120,14 +1120,14 @@ namespace AnimationAPP
                 m_renderFBO.getID(),
                 m_renderFBO.getWidth(),
                 m_renderFBO.getHeight(),
-                m_projectDocument.active_composition_id,
+                m_projectSession.m_projectDocument.active_composition_id,
                 active_composition ? active_composition->active_layer_id : 0u);
         }
 
         m_frameCache.beginFrameTick();
-        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
         const FrameTime render_frame = active_composition->active_frame;
-        const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
+        const PaintLayerRuntime* active_canvas = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         const bool bypass_cache_for_live_edit =
             active_canvas &&
             (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
@@ -1135,8 +1135,8 @@ namespace AnimationAPP
         if (bypass_cache_for_live_edit) {
             // Live-edit frames must reflect current stroke evolution; render directly.
             if (!m_compositionRenderer.renderComposition(
-                    m_projectDocument,
-                    m_projectDocument.active_composition_id,
+                    m_projectSession.m_projectDocument,
+                    m_projectSession.m_projectDocument.active_composition_id,
                     render_frame,
                     lookup)) {
                 ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - live composition render failed");
@@ -1144,8 +1144,8 @@ namespace AnimationAPP
             }
         } else {
             CompositionRenderRequest request;
-            request.document = &m_projectDocument;
-            request.composition_id = m_projectDocument.active_composition_id;
+            request.document = &m_projectSession.m_projectDocument;
+            request.composition_id = m_projectSession.m_projectDocument.active_composition_id;
             request.frame = render_frame;
             request.runtime_lookup = &lookup;
             request.quality_tier = 0u;
@@ -1217,7 +1217,7 @@ namespace AnimationAPP
         if (!ensureActivePaintLayerRuntime()) {
             return nullptr;
         }
-        return m_rasterLayerRuntimes.active(m_projectDocument);
+        return m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
     }
 
     bool Renderer::buildActiveBrushTipPreview(BrushTipPreview* out_preview)
@@ -1226,14 +1226,14 @@ namespace AnimationAPP
             return false;
         }
 
-        PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
+        PaintLayerRuntime* active_runtime = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         if (!active_runtime || !active_runtime->isValid()) {
             return false;
         }
 
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         if (!composition || composition->width == 0u || composition->height == 0u) {
             return false;
         }
@@ -1247,7 +1247,7 @@ namespace AnimationAPP
 
         DrawingId active_drawing_id = kInvalidDrawingId;
         if (!resolve_active_raster_drawing_id(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 &active_drawing_id)) {
             return false;
         }
@@ -1263,7 +1263,7 @@ namespace AnimationAPP
         PaintEditSessionContext context;
         context.viewport_width = m_viewportWidth;
         context.viewport_height = m_viewportHeight;
-        context.composition_id = m_projectDocument.active_composition_id;
+        context.composition_id = m_projectSession.m_projectDocument.active_composition_id;
         context.layer_id = composition->active_layer_id;
         context.now_seconds = Time::getTicksSec();
 
@@ -1379,17 +1379,17 @@ namespace AnimationAPP
             return false;
         }
         if (composition.active_layer_id != 0u &&
-            !runtimes.ensureActive(document, &m_brushToolState)) {
+            !runtimes.ensureActive(document, &m_projectSession.m_brushToolState)) {
             return false;
         }
 
-        m_projectDocument = std::move(document);
-        m_rasterLayerRuntimes = std::move(runtimes);
+        m_projectSession.m_projectDocument = std::move(document);
+        m_projectSession.m_rasterLayerRuntimes = std::move(runtimes);
         clearBrushStrokeHistory();
         clearNativeUndoStore();
         resetEditPreviewState();
         requestFrame();
-        m_hasActiveProject = true;
+        m_projectSession.m_hasActiveProject = true;
         m_frameCache.invalidateAll();
         return true;
     }
@@ -1399,25 +1399,25 @@ namespace AnimationAPP
         EngineCompositionSummary* out_compositions,
         std::uint32_t composition_capacity) const
     {
-        if (!m_hasActiveProject || !out_snapshot) {
+        if (!m_projectSession.m_hasActiveProject || !out_snapshot) {
             return false;
         }
         if (!out_compositions && composition_capacity != 0u) {
             return false;
         }
         if (out_compositions &&
-            composition_capacity < m_projectDocument.compositions.size()) {
+            composition_capacity < m_projectSession.m_projectDocument.compositions.size()) {
             return false;
         }
 
         EngineProjectSnapshot snapshot =
             engine_project_snapshot_defaults_v1();
         snapshot.default_composition_id =
-            m_projectDocument.default_composition_id;
+            m_projectSession.m_projectDocument.default_composition_id;
         snapshot.active_composition_id =
-            m_projectDocument.active_composition_id;
+            m_projectSession.m_projectDocument.active_composition_id;
         snapshot.composition_count =
-            static_cast<std::uint32_t>(m_projectDocument.compositions.size());
+            static_cast<std::uint32_t>(m_projectSession.m_projectDocument.compositions.size());
         *out_snapshot = snapshot;
 
         if (!out_compositions) {
@@ -1425,10 +1425,10 @@ namespace AnimationAPP
         }
 
         for (std::size_t index = 0u;
-             index < m_projectDocument.compositions.size();
+             index < m_projectSession.m_projectDocument.compositions.size();
              ++index) {
             const Composition& composition =
-                m_projectDocument.compositions[index];
+                m_projectSession.m_projectDocument.compositions[index];
             EngineCompositionSummary summary =
                 engine_composition_summary_defaults_v1();
             summary.composition_id = composition.id;
@@ -1460,14 +1460,14 @@ namespace AnimationAPP
         EngineLayerSummary* out_layers,
         std::uint32_t layer_capacity) const
     {
-        if (!m_hasActiveProject || !out_list) {
+        if (!m_projectSession.m_hasActiveProject || !out_list) {
             return false;
         }
         if (!out_layers && layer_capacity != 0u) {
             return false;
         }
         const Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition) {
             return false;
@@ -1538,7 +1538,7 @@ namespace AnimationAPP
         EngineExposureSpanSummary* out_exposures,
         std::uint32_t exposure_capacity) const
     {
-        if (!m_hasActiveProject || !out_timeline) {
+        if (!m_projectSession.m_hasActiveProject || !out_timeline) {
             return false;
         }
         if (!out_layers && layer_capacity != 0u) {
@@ -1548,7 +1548,7 @@ namespace AnimationAPP
             return false;
         }
         const Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition) {
             return false;
@@ -1660,7 +1660,7 @@ namespace AnimationAPP
         std::uint32_t composition_id,
         const CompositionCreateParams& settings)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         if (settings.width == 0u ||
@@ -1672,7 +1672,7 @@ namespace AnimationAPP
         }
 
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition) {
             return false;
@@ -1702,8 +1702,8 @@ namespace AnimationAPP
             return false;
         }
 
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable updated_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
+        RasterLayerRuntimeTable updated_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_content_dirty = m_contentDirty;
 
@@ -1775,8 +1775,8 @@ namespace AnimationAPP
         }
 
         const auto rollback = [&]() {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(updated_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
         };
@@ -1786,13 +1786,13 @@ namespace AnimationAPP
                 composition->layers.begin(),
                 composition->layers.end(),
                 [](const Layer& layer) { return raster_content(layer) != nullptr; })) {
-            if (!updated_runtimes.rebuild(m_projectDocument)) {
+            if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
                 rollback();
                 return false;
             }
 
             composition = find_composition_by_id(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id);
             if (!composition) {
                 rollback();
@@ -1817,21 +1817,21 @@ namespace AnimationAPP
                             exposure_key,
                             canonical->width,
                             canonical->height,
-                            &m_brushToolState)) {
+                            &m_projectSession.m_brushToolState)) {
                         rollback();
                         return false;
                     }
                 }
             }
 
-            if (m_projectDocument.active_composition_id == composition_id &&
+            if (m_projectSession.m_projectDocument.active_composition_id == composition_id &&
                 composition->active_layer_id != 0u &&
-                !updated_runtimes.ensureActive(m_projectDocument, &m_brushToolState)) {
+                !updated_runtimes.ensureActive(m_projectSession.m_projectDocument, &m_projectSession.m_brushToolState)) {
                 rollback();
                 return false;
             }
         }
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
 
         resetEditPreviewState();
         invalidateCompositionAndParents(composition_id);
@@ -1843,11 +1843,11 @@ namespace AnimationAPP
         const CompositionCreateParams& params,
         std::uint32_t* out_composition_id)
     {
-        if (!m_hasActiveProject || !out_composition_id) {
+        if (!m_projectSession.m_hasActiveProject || !out_composition_id) {
             return false;
         }
         Composition* composition = AnimationAPP::create_composition(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             params);
         if (!composition) {
             return false;
@@ -1859,14 +1859,14 @@ namespace AnimationAPP
 
     bool Renderer::setDefaultComposition(std::uint32_t composition_id)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
-        if (m_projectDocument.default_composition_id == composition_id) {
+        if (m_projectSession.m_projectDocument.default_composition_id == composition_id) {
             return true;
         }
         if (!AnimationAPP::set_default_composition(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id)) {
             return false;
         }
@@ -1879,42 +1879,42 @@ namespace AnimationAPP
         std::uint32_t composition_id,
         const std::string& name)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         return AnimationAPP::rename_composition(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id,
             name);
     }
 
     bool Renderer::deleteComposition(std::uint32_t composition_id)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
 
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_content_dirty = m_contentDirty;
 
-        if (!AnimationAPP::delete_composition(m_projectDocument, composition_id)) {
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!AnimationAPP::delete_composition(m_projectSession.m_projectDocument, composition_id)) {
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             return false;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
             return false;
         }
 
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         resetEditPreviewState();
         m_frameCache.invalidateAll();
         requestFrame();
@@ -1927,11 +1927,11 @@ namespace AnimationAPP
         std::uint32_t label_slot,
         std::uint32_t* out_layer_id)
     {
-        if (!m_hasActiveProject || !out_layer_id) {
+        if (!m_projectSession.m_hasActiveProject || !out_layer_id) {
             return false;
         }
         Layer* layer = AnimationAPP::create_raster_layer(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id,
             creation_mode,
             label_slot);
@@ -1940,13 +1940,13 @@ namespace AnimationAPP
         }
 
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition || !raster_content(*layer)) {
             return false;
         }
 
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument)) {
             return false;
         }
 
@@ -1962,11 +1962,11 @@ namespace AnimationAPP
         std::uint32_t label_slot,
         std::uint32_t* out_layer_id)
     {
-        if (!m_hasActiveProject || !out_layer_id) {
+        if (!m_projectSession.m_hasActiveProject || !out_layer_id) {
             return false;
         }
         Layer* layer = AnimationAPP::create_composition_layer(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             parent_composition_id,
             source_composition_id,
             label_slot);
@@ -1988,37 +1988,37 @@ namespace AnimationAPP
         std::uint32_t* out_composition_id,
         std::uint32_t* out_layer_id)
     {
-        if (!m_hasActiveProject || !out_composition_id || !out_layer_id) {
+        if (!m_projectSession.m_hasActiveProject || !out_composition_id || !out_layer_id) {
             return false;
         }
         *out_composition_id = 0u;
         *out_layer_id = 0u;
 
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_content_dirty = m_contentDirty;
 
         PrecomposeLayersResult precompose_result;
         if (!AnimationAPP::precompose_layers(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 parent_composition_id,
                 layer_ids,
                 layer_count,
                 name,
                 &precompose_result,
                 label_slot)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
             return false;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
             return false;
@@ -2039,15 +2039,15 @@ namespace AnimationAPP
                         remap.new_layer_id,
                         remap.new_drawing_id,
                     })) {
-                m_projectDocument = std::move(previous_document);
-                m_rasterLayerRuntimes = std::move(previous_runtimes);
+                m_projectSession.m_projectDocument = std::move(previous_document);
+                m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
                 m_paintEditSession = std::move(previous_edit_session);
                 m_contentDirty = previous_content_dirty;
                 return false;
             }
         }
 
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         resetEditPreviewState();
         invalidateCompositionAndParents(parent_composition_id);
         m_frameCache.invalidateComposition(precompose_result.composition_id);
@@ -2060,11 +2060,11 @@ namespace AnimationAPP
 
     bool Renderer::setActiveComposition(std::uint32_t composition_id)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition) {
             return false;
@@ -2087,15 +2087,15 @@ namespace AnimationAPP
             }
         }
         const std::uint32_t previous_composition_id =
-            m_projectDocument.active_composition_id;
-        m_projectDocument.active_composition_id = composition_id;
+            m_projectSession.m_projectDocument.active_composition_id;
+        m_projectSession.m_projectDocument.active_composition_id = composition_id;
         const std::uint32_t previous_layer_id = composition->active_layer_id;
         composition->active_layer_id = active_layer ? active_layer->id : 0u;
         if (active_layer &&
             active_layer->visible &&
             !active_layer->locked &&
             !ensureActivePaintLayerRuntime()) {
-            m_projectDocument.active_composition_id = previous_composition_id;
+            m_projectSession.m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;
         }
@@ -2110,12 +2110,12 @@ namespace AnimationAPP
         std::uint32_t layer_id)
     {
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         Layer* layer = (composition && layer_id != 0u)
             ? find_layer_by_id(*composition, layer_id)
             : nullptr;
-        if (!m_hasActiveProject || !composition) {
+        if (!m_projectSession.m_hasActiveProject || !composition) {
             return false;
         }
         if (layer_id != 0u && !layer) {
@@ -2123,9 +2123,9 @@ namespace AnimationAPP
         }
 
         const std::uint32_t previous_composition_id =
-            m_projectDocument.active_composition_id;
+            m_projectSession.m_projectDocument.active_composition_id;
         const std::uint32_t previous_layer_id = composition->active_layer_id;
-        m_projectDocument.active_composition_id = composition_id;
+        m_projectSession.m_projectDocument.active_composition_id = composition_id;
         composition->active_layer_id = layer_id;
 
         if (layer &&
@@ -2133,7 +2133,7 @@ namespace AnimationAPP
             layer->visible &&
             !layer->locked &&
             !ensureActivePaintLayerRuntime()) {
-            m_projectDocument.active_composition_id = previous_composition_id;
+            m_projectSession.m_projectDocument.active_composition_id = previous_composition_id;
             composition->active_layer_id = previous_layer_id;
             return false;
         }
@@ -2148,11 +2148,11 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         const std::string& name)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         return AnimationAPP::rename_layer(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id,
             layer_id,
             name);
@@ -2163,11 +2163,11 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         std::uint32_t label_slot)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         return AnimationAPP::set_layer_label_slot(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id,
             layer_id,
             label_slot);
@@ -2178,20 +2178,20 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         bool visible)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         if (!AnimationAPP::set_layer_visible(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 visible)) {
             return false;
         }
         if (!visible &&
-            m_projectDocument.active_composition_id == composition_id) {
+            m_projectSession.m_projectDocument.active_composition_id == composition_id) {
             Composition* composition = find_composition_by_id(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id);
             if (composition && composition->active_layer_id == layer_id) {
                 resetEditPreviewState();
@@ -2207,19 +2207,19 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         FrameRange frame_range)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         if (!AnimationAPP::set_layer_frame_range(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 frame_range)) {
             return false;
         }
-        if (m_projectDocument.active_composition_id == composition_id) {
+        if (m_projectSession.m_projectDocument.active_composition_id == composition_id) {
             Composition* composition = find_composition_by_id(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id);
             if (composition && composition->active_layer_id == layer_id) {
                 resetEditPreviewState();
@@ -2236,11 +2236,11 @@ namespace AnimationAPP
         const LayerTransform& transform,
         float opacity)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         if (!AnimationAPP::set_layer_properties(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 transform,
@@ -2256,35 +2256,35 @@ namespace AnimationAPP
         std::uint32_t composition_id,
         std::uint32_t layer_id)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
 
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_content_dirty = m_contentDirty;
 
         if (!AnimationAPP::delete_layer(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id)) {
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             return false;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
             return false;
         }
 
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         resetEditPreviewState();
         invalidateCompositionAndParents(composition_id);
         requestFrame();
@@ -2296,10 +2296,10 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         std::vector<std::uint8_t>* out_snapshot)
     {
-        if (!m_hasActiveProject || !out_snapshot) {
+        if (!m_projectSession.m_hasActiveProject || !out_snapshot) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!deleteLayer(composition_id, layer_id)) {
             return false;
         }
@@ -2317,10 +2317,10 @@ namespace AnimationAPP
         std::uint32_t composition_id,
         std::vector<std::uint8_t>* out_snapshot)
     {
-        if (!m_hasActiveProject || !out_snapshot) {
+        if (!m_projectSession.m_hasActiveProject || !out_snapshot) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!deleteComposition(composition_id)) {
             return false;
         }
@@ -2358,8 +2358,8 @@ namespace AnimationAPP
         if (!out_snapshot) {
             return false;
         }
-        *out_snapshot = std::move(m_pendingBrushStrokeUndoToken);
-        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
+        *out_snapshot = std::move(m_projectSession.m_pendingBrushStrokeUndoToken);
+        std::vector<std::uint8_t>().swap(m_projectSession.m_pendingBrushStrokeUndoToken);
         return true;
     }
 
@@ -2369,26 +2369,26 @@ namespace AnimationAPP
         DrawingId drawing_id,
         std::vector<PaintStrokeTileChange> changes)
     {
-        if (!m_pendingBrushStrokeUndoToken.empty()) {
+        if (!m_projectSession.m_pendingBrushStrokeUndoToken.empty()) {
             std::uint64_t pending_id = 0u;
             std::uint64_t pending_generation = 0u;
             if (decode_brush_stroke_token(
-                    m_pendingBrushStrokeUndoToken,
+                    m_projectSession.m_pendingBrushStrokeUndoToken,
                     &pending_id,
                     &pending_generation)) {
-                auto pending_it = m_brushStrokeHistory.find(pending_id);
-                if (pending_it != m_brushStrokeHistory.end() &&
+                auto pending_it = m_projectSession.m_brushStrokeHistory.find(pending_id);
+                if (pending_it != m_projectSession.m_brushStrokeHistory.end() &&
                     pending_it->second.generation == pending_generation) {
-                    m_brushStrokeHistory.erase(pending_it);
+                    m_projectSession.m_brushStrokeHistory.erase(pending_it);
                 }
             }
         }
-        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
+        std::vector<std::uint8_t>().swap(m_projectSession.m_pendingBrushStrokeUndoToken);
         if (changes.empty() || drawing_id == kInvalidDrawingId) {
             return true;
         }
         const Composition* composition =
-            find_composition_by_id(m_projectDocument, composition_id);
+            find_composition_by_id(m_projectSession.m_projectDocument, composition_id);
         const RasterLayer* raster = composition
             ? find_raster_layer_by_layer_id(*composition, layer_id)
             : nullptr;
@@ -2398,13 +2398,13 @@ namespace AnimationAPP
         }
 
         BrushStrokeHistoryEntry entry;
-        entry.id = m_nextBrushStrokeHistoryId++;
-        if (m_nextBrushStrokeHistoryId == 0u) {
-            m_nextBrushStrokeHistoryId = 1u;
+        entry.id = m_projectSession.m_nextBrushStrokeHistoryId++;
+        if (m_projectSession.m_nextBrushStrokeHistoryId == 0u) {
+            m_projectSession.m_nextBrushStrokeHistoryId = 1u;
         }
-        entry.generation = m_nextBrushStrokeHistoryGeneration++;
-        if (m_nextBrushStrokeHistoryGeneration == 0u) {
-            m_nextBrushStrokeHistoryGeneration = 1u;
+        entry.generation = m_projectSession.m_nextBrushStrokeHistoryGeneration++;
+        if (m_projectSession.m_nextBrushStrokeHistoryGeneration == 0u) {
+            m_projectSession.m_nextBrushStrokeHistoryGeneration = 1u;
         }
         entry.composition_id = composition_id;
         entry.layer_id = layer_id;
@@ -2445,14 +2445,14 @@ namespace AnimationAPP
             return false;
         }
         const std::uint64_t entry_id = entry.id;
-        m_brushStrokeHistory.emplace(entry_id, std::move(entry));
-        m_pendingBrushStrokeUndoToken = std::move(token);
+        m_projectSession.m_brushStrokeHistory.emplace(entry_id, std::move(entry));
+        m_projectSession.m_pendingBrushStrokeUndoToken = std::move(token);
         return true;
     }
 
     bool Renderer::undoBrushStroke(const std::vector<std::uint8_t>& snapshot_payload)
     {
-        if (!m_hasActiveProject || m_paintEditSession.isDrawing()) {
+        if (!m_projectSession.m_hasActiveProject || m_paintEditSession.isDrawing()) {
             return false;
         }
         std::uint64_t id = 0u;
@@ -2460,8 +2460,8 @@ namespace AnimationAPP
         if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
             return false;
         }
-        auto history_it = m_brushStrokeHistory.find(id);
-        if (history_it == m_brushStrokeHistory.end() ||
+        auto history_it = m_projectSession.m_brushStrokeHistory.find(id);
+        if (history_it == m_projectSession.m_brushStrokeHistory.end() ||
             history_it->second.generation != generation ||
             history_it->second.tiles.empty()) {
             return false;
@@ -2470,20 +2470,20 @@ namespace AnimationAPP
         Composition* composition = nullptr;
         Layer* layer = nullptr;
         if (!validate_brush_stroke_target(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 entry,
                 &composition,
                 &layer)) {
             return false;
         }
-        if (!m_rasterLayerRuntimes.ensurePayloadRuntime(
+        if (!m_projectSession.m_rasterLayerRuntimes.ensurePayloadRuntime(
                 entry.drawing_id,
                 entry.layer_width,
                 entry.layer_height)) {
             return false;
         }
         RasterLayerRuntimeState* state =
-            m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
+            m_projectSession.m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
         if (!state || !apply_brush_stroke_history_entry(*state, entry, false)) {
             return false;
         }
@@ -2498,7 +2498,7 @@ namespace AnimationAPP
 
     bool Renderer::redoBrushStroke(const std::vector<std::uint8_t>& snapshot_payload)
     {
-        if (!m_hasActiveProject || m_paintEditSession.isDrawing()) {
+        if (!m_projectSession.m_hasActiveProject || m_paintEditSession.isDrawing()) {
             return false;
         }
         std::uint64_t id = 0u;
@@ -2506,8 +2506,8 @@ namespace AnimationAPP
         if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
             return false;
         }
-        auto history_it = m_brushStrokeHistory.find(id);
-        if (history_it == m_brushStrokeHistory.end() ||
+        auto history_it = m_projectSession.m_brushStrokeHistory.find(id);
+        if (history_it == m_projectSession.m_brushStrokeHistory.end() ||
             history_it->second.generation != generation ||
             history_it->second.tiles.empty()) {
             return false;
@@ -2516,20 +2516,20 @@ namespace AnimationAPP
         Composition* composition = nullptr;
         Layer* layer = nullptr;
         if (!validate_brush_stroke_target(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 entry,
                 &composition,
                 &layer)) {
             return false;
         }
-        if (!m_rasterLayerRuntimes.ensurePayloadRuntime(
+        if (!m_projectSession.m_rasterLayerRuntimes.ensurePayloadRuntime(
                 entry.drawing_id,
                 entry.layer_width,
                 entry.layer_height)) {
             return false;
         }
         RasterLayerRuntimeState* state =
-            m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
+            m_projectSession.m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
         if (!state || !apply_brush_stroke_history_entry(*state, entry, true)) {
             return false;
         }
@@ -2550,10 +2550,10 @@ namespace AnimationAPP
         if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
             return false;
         }
-        auto history_it = m_brushStrokeHistory.find(id);
-        if (history_it != m_brushStrokeHistory.end() &&
+        auto history_it = m_projectSession.m_brushStrokeHistory.find(id);
+        if (history_it != m_projectSession.m_brushStrokeHistory.end() &&
             history_it->second.generation == generation) {
-            m_brushStrokeHistory.erase(history_it);
+            m_projectSession.m_brushStrokeHistory.erase(history_it);
         }
         return true;
     }
@@ -2562,7 +2562,7 @@ namespace AnimationAPP
         const std::vector<std::uint8_t>& token_payload,
         bool restore_before_state)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
@@ -2575,8 +2575,8 @@ namespace AnimationAPP
                 &generation)) {
             return false;
         }
-        const auto entry_it = m_nativeUndoEntries.find(id);
-        if (entry_it == m_nativeUndoEntries.end() ||
+        const auto entry_it = m_projectSession.m_nativeUndoEntries.find(id);
+        if (entry_it == m_projectSession.m_nativeUndoEntries.end() ||
             entry_it->second.generation != generation ||
             entry_it->second.kind != kind) {
             return false;
@@ -2615,11 +2615,11 @@ namespace AnimationAPP
             // Not a native undo token in the current format.
             return true;
         }
-        const auto entry_it = m_nativeUndoEntries.find(id);
-        if (entry_it != m_nativeUndoEntries.end() &&
+        const auto entry_it = m_projectSession.m_nativeUndoEntries.find(id);
+        if (entry_it != m_projectSession.m_nativeUndoEntries.end() &&
             entry_it->second.generation == generation &&
             entry_it->second.kind == kind) {
-            m_nativeUndoEntries.erase(entry_it);
+            m_projectSession.m_nativeUndoEntries.erase(entry_it);
         }
         return true;
     }
@@ -2629,11 +2629,11 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         std::uint32_t before_layer_id)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         if (!AnimationAPP::move_layer(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 before_layer_id)) {
@@ -2647,7 +2647,7 @@ namespace AnimationAPP
     bool Renderer::setActiveFrame(std::uint32_t composition_id, FrameTime frame)
     {
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition) {
             return false;
@@ -2658,7 +2658,7 @@ namespace AnimationAPP
             return false;
         }
         if (frame_changed) {
-            if (composition_id == m_projectDocument.active_composition_id) {
+            if (composition_id == m_projectSession.m_projectDocument.active_composition_id) {
                 resetEditPreviewState();
             }
             requestFrame();
@@ -2671,12 +2671,12 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         FrameTime frame)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         DrawingId drawing_id = kInvalidDrawingId;
         if (!AnimationAPP::create_blank_frame(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 frame,
@@ -2685,16 +2685,16 @@ namespace AnimationAPP
         }
 
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         const RasterLayer* raster =
             composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
         if (!composition || !raster ||
-            !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !m_rasterLayerRuntimes.ensureDrawingRuntime(
+            !m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument) ||
+            !m_projectSession.m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
-                raster->height, &m_brushToolState)) {
+                raster->height, &m_projectSession.m_brushToolState)) {
             return false;
         }
         invalidateCompositionAndParents(composition_id);
@@ -2708,10 +2708,10 @@ namespace AnimationAPP
         FrameTime frame,
         std::vector<std::uint8_t>* out_snapshot_pair)
     {
-        if (!m_hasActiveProject || !out_snapshot_pair) {
+        if (!m_projectSession.m_hasActiveProject || !out_snapshot_pair) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!createBlankFrame(composition_id, layer_id, frame)) {
             return false;
         }
@@ -2731,10 +2731,10 @@ namespace AnimationAPP
         FrameTime frame,
         std::vector<std::uint8_t>* out_token)
     {
-        if (!m_hasActiveProject || !out_token) {
+        if (!m_projectSession.m_hasActiveProject || !out_token) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!insertHoldFrame(composition_id, layer_id, frame)) {
             return false;
         }
@@ -2754,10 +2754,10 @@ namespace AnimationAPP
         FrameTime frame,
         std::vector<std::uint8_t>* out_token)
     {
-        if (!m_hasActiveProject || !out_token) {
+        if (!m_projectSession.m_hasActiveProject || !out_token) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!clearExposure(composition_id, layer_id, frame)) {
             return false;
         }
@@ -2778,10 +2778,10 @@ namespace AnimationAPP
         FrameRange frame_range,
         std::vector<std::uint8_t>* out_token)
     {
-        if (!m_hasActiveProject || !out_token) {
+        if (!m_projectSession.m_hasActiveProject || !out_token) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!setRasterExposureFrameRange(
                 composition_id,
                 layer_id,
@@ -2806,10 +2806,10 @@ namespace AnimationAPP
         std::size_t span_count,
         std::vector<std::uint8_t>* out_token)
     {
-        if (!m_hasActiveProject || !out_token) {
+        if (!m_projectSession.m_hasActiveProject || !out_token) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!batchEditRasterExposures(
                 composition_id,
                 operation,
@@ -2832,13 +2832,13 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         FrameTime frame)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
 
-        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
         const Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         const RasterLayer* raster =
             composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
@@ -2863,7 +2863,7 @@ namespace AnimationAPP
         DrawingId source_drawing_id = kInvalidDrawingId;
         DrawingId new_drawing_id = kInvalidDrawingId;
         if (!AnimationAPP::duplicate_drawing_at_frame(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 frame,
@@ -2874,14 +2874,14 @@ namespace AnimationAPP
         const RasterLayer* updated_raster =
             find_raster_layer_by_layer_id(*composition, layer_id);
         if (!updated_raster ||
-            !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
-            !m_rasterLayerRuntimes.ensureDrawingRuntime(
+            !m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument) ||
+            !m_projectSession.m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id},
                 updated_raster->width,
-                updated_raster->height, &m_brushToolState)) {
+                updated_raster->height, &m_projectSession.m_brushToolState)) {
             return false;
         }
-        RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
+        RasterLayerRuntimeState* new_state = m_projectSession.m_rasterLayerRuntimes.find(
             RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id});
         if (!new_state ||
             !import_raster_runtime_srgb_rgba8(
@@ -2904,17 +2904,17 @@ namespace AnimationAPP
         FrameTime frame,
         std::vector<std::uint8_t>* out_snapshot_pair)
     {
-        if (!m_hasActiveProject || !out_snapshot_pair) {
+        if (!m_projectSession.m_hasActiveProject || !out_snapshot_pair) {
             return false;
         }
-        const ProjectDocument before_document = m_projectDocument;
+        const ProjectDocument before_document = m_projectSession.m_projectDocument;
         if (!duplicateDrawing(composition_id, layer_id, frame)) {
             return false;
         }
         std::vector<RasterPayloadDescriptor> added_descriptors;
         if (!collect_added_payload_descriptors(
                 before_document,
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 &added_descriptors)) {
             (void)applyProjectDocumentForUndo(before_document);
             return false;
@@ -2923,7 +2923,7 @@ namespace AnimationAPP
         const auto capture_started_at = std::chrono::steady_clock::now();
         std::vector<NativeUndoPayloadPixels> after_payloads;
         if (!capture_runtime_payload_pixels(
-                m_rasterLayerRuntimes,
+                m_projectSession.m_rasterLayerRuntimes,
                 added_descriptors,
                 &after_payloads,
                 &after_capture_metrics)) {
@@ -2954,31 +2954,31 @@ namespace AnimationAPP
         FrameTime frame,
         DrawingId drawing_id)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
         if (!AnimationAPP::create_frame_reference_at_frame(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 frame,
                 drawing_id)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         invalidateCompositionAndParents(composition_id);
         requestFrame();
         return true;
@@ -2989,16 +2989,16 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         FrameTime frame)
     {
-        if (!m_hasActiveProject ||
+        if (!m_projectSession.m_hasActiveProject ||
             !AnimationAPP::insert_hold_frame(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 frame)) {
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument)) {
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
@@ -3013,16 +3013,16 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         FrameTime frame)
     {
-        if (!m_hasActiveProject ||
+        if (!m_projectSession.m_hasActiveProject ||
             !AnimationAPP::clear_exposure_at_frame(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 frame)) {
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument)) {
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
@@ -3038,9 +3038,9 @@ namespace AnimationAPP
         FrameIndex original_start,
         FrameRange frame_range)
     {
-        if (!m_hasActiveProject ||
+        if (!m_projectSession.m_hasActiveProject ||
             !AnimationAPP::set_raster_exposure_frame_range(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 layer_id,
                 original_start,
@@ -3048,7 +3048,7 @@ namespace AnimationAPP
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument)) {
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
@@ -3064,34 +3064,34 @@ namespace AnimationAPP
         const RasterCelEditSpan* spans,
         std::size_t span_count)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
         if (!AnimationAPP::batch_edit_raster_exposures(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition_id,
                 operation,
                 spans,
                 span_count)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         invalidateCompositionAndParents(composition_id);
         requestFrame();
         log_structural_cel_zero_export("batch_edit_raster_exposures", true);
@@ -3104,7 +3104,7 @@ namespace AnimationAPP
         std::size_t out_pixel_bytes,
         EngineThumbnailResult* out_result)
     {
-        if (!m_hasActiveProject ||
+        if (!m_projectSession.m_hasActiveProject ||
             !out_pixels ||
             request.struct_size != sizeof(EngineThumbnailRequest) ||
             request.version != ENGINE_THUMBNAIL_REQUEST_VERSION_1 ||
@@ -3124,7 +3124,7 @@ namespace AnimationAPP
                 return false;
             }
             const RasterLayerRuntimeState* source_state =
-                m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+                m_projectSession.m_rasterLayerRuntimes.findByDrawingId(drawing_id);
             if (!source_state) {
                 return false;
             }
@@ -3138,7 +3138,7 @@ namespace AnimationAPP
             const std::uint32_t composition_id =
                 static_cast<std::uint32_t>(request.source_id);
             const Composition* composition =
-                find_composition_by_id(m_projectDocument, composition_id);
+                find_composition_by_id(m_projectSession.m_projectDocument, composition_id);
             if (!composition) {
                 return false;
             }
@@ -3149,9 +3149,9 @@ namespace AnimationAPP
                 std::max<std::int64_t>(
                     0,
                     static_cast<std::int64_t>(composition->duration_frames) - 1));
-            const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+            const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
             if (!m_compositionRenderer.renderComposition(
-                    m_projectDocument,
+                    m_projectSession.m_projectDocument,
                     composition_id,
                     frame,
                     lookup)) {
@@ -3185,38 +3185,38 @@ namespace AnimationAPP
     bool Renderer::getRasterPayloadLibrary(
         std::vector<RasterPayloadDescriptor>* out_payloads) const
     {
-        if (!m_hasActiveProject || !out_payloads) {
+        if (!m_projectSession.m_hasActiveProject || !out_payloads) {
             return false;
         }
-        return collect_raster_payload_descriptors(m_projectDocument, out_payloads);
+        return collect_raster_payload_descriptors(m_projectSession.m_projectDocument, out_payloads);
     }
 
     bool Renderer::deleteRasterPayloadReferences(DrawingId drawing_id)
     {
-        if (!m_hasActiveProject || drawing_id == kInvalidDrawingId) {
+        if (!m_projectSession.m_hasActiveProject || drawing_id == kInvalidDrawingId) {
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
         std::vector<std::uint32_t> changed_composition_ids;
         if (!AnimationAPP::delete_raster_payload_references(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 drawing_id,
                 &changed_composition_ids)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         for (const std::uint32_t composition_id : changed_composition_ids) {
             invalidateCompositionAndParents(composition_id);
         }
@@ -3226,33 +3226,33 @@ namespace AnimationAPP
 
     bool Renderer::deleteUnusedRasterPayloads()
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
         std::vector<DrawingId> deleted_payloads;
         if (!AnimationAPP::delete_unused_raster_payloads(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 &deleted_payloads)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
         if (deleted_payloads.empty()) {
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return true;
         }
 
         RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!updated_runtimes.rebuild(m_projectSession.m_projectDocument)) {
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
+        m_projectSession.m_rasterLayerRuntimes = std::move(updated_runtimes);
         requestFrame();
         return true;
     }
@@ -3261,11 +3261,11 @@ namespace AnimationAPP
         std::uint32_t composition_id,
         const OnionSkinSettings& settings)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         if (!composition) {
             return false;
@@ -3307,11 +3307,11 @@ namespace AnimationAPP
         PrePostBehavior pre_behavior,
         PrePostBehavior post_behavior)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
+            m_projectSession.m_projectDocument,
             composition_id);
         RasterLayer* raster = composition
             ? find_raster_layer_by_layer_id(*composition, layer_id)
@@ -3355,8 +3355,8 @@ namespace AnimationAPP
     bool Renderer::saveProjectToFile(const std::string& path)
     {
         return save_project_runtime_payloads(
-            m_projectDocument,
-            m_rasterLayerRuntimes,
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_rasterLayerRuntimes,
             path);
     }
 
@@ -3371,33 +3371,33 @@ namespace AnimationAPP
             return false;
         }
 
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        ProjectDocument previous_document = m_projectSession.m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_projectSession.m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
         const bool previous_content_dirty = m_contentDirty;
 
         const auto rollback = [&]() {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_projectSession.m_projectDocument = std::move(previous_document);
+            m_projectSession.m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
             m_contentDirty = previous_content_dirty;
         };
 
-        m_projectDocument = std::move(loaded_document);
-        if (!find_default_composition(m_projectDocument) ||
+        m_projectSession.m_projectDocument = std::move(loaded_document);
+        if (!find_default_composition(m_projectSession.m_projectDocument) ||
             !find_composition_by_id(
-                m_projectDocument,
-                m_projectDocument.active_composition_id)) {
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_projectDocument.active_composition_id)) {
             rollback();
             return false;
         }
-        m_rasterLayerRuntimes.clear();
+        m_projectSession.m_rasterLayerRuntimes.clear();
         resetEditPreviewState();
         m_contentDirty = true;
 
         if (!import_project_runtime_payloads(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_rasterLayerRuntimes,
                 loaded_payloads) ||
             !ensureActivePaintLayerRuntime()) {
             rollback();
@@ -3408,7 +3408,7 @@ namespace AnimationAPP
         clearNativeUndoStore();
         m_frameCache.invalidateAll();
         requestFrame();
-        m_hasActiveProject = true;
+        m_projectSession.m_hasActiveProject = true;
         return true;
     }
 
@@ -3417,8 +3417,8 @@ namespace AnimationAPP
         bool fit_to_layer_bounds)
     {
         if (!import_png_to_active_paint_payload(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_rasterLayerRuntimes,
                 path,
                 fit_to_layer_bounds)) {
             return false;
@@ -3430,11 +3430,11 @@ namespace AnimationAPP
 
     bool Renderer::saveActiveRasterLayerToFile(const std::string& path)
     {
-        if (!m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState)) {
+        if (!m_projectSession.m_rasterLayerRuntimes.ensureActive(m_projectSession.m_projectDocument, &m_projectSession.m_brushToolState)) {
             return false;
         }
         RasterLayerRuntimeState* active_state =
-            m_rasterLayerRuntimes.activeState(m_projectDocument);
+            m_projectSession.m_rasterLayerRuntimes.activeState(m_projectSession.m_projectDocument);
         if (!active_state || active_state->width == 0u || active_state->height == 0u) {
             return false;
         }
@@ -3449,11 +3449,11 @@ namespace AnimationAPP
 
     bool Renderer::loadActiveRasterLayerFromFile(const std::string& path)
     {
-        if (!m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState)) {
+        if (!m_projectSession.m_rasterLayerRuntimes.ensureActive(m_projectSession.m_projectDocument, &m_projectSession.m_brushToolState)) {
             return false;
         }
         RasterLayerRuntimeState* active_state =
-            m_rasterLayerRuntimes.activeState(m_projectDocument);
+            m_projectSession.m_rasterLayerRuntimes.activeState(m_projectSession.m_projectDocument);
         if (!active_state || active_state->width == 0u || active_state->height == 0u) {
             return false;
         }
@@ -3478,16 +3478,16 @@ namespace AnimationAPP
 
     const BrushSettings* Renderer::getBrushSettings() const
     {
-        return &m_brushToolState.settings();
+        return &m_projectSession.m_brushToolState.settings();
     }
 
     int Renderer::applyBrushSettings(const BrushSettings& settings)
     {
-        const int status = m_brushToolState.applySettings(settings);
+        const int status = m_projectSession.m_brushToolState.applySettings(settings);
         if (status != 0) {
             return status;
         }
-        PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
+        PaintLayerRuntime* active_runtime = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         if (active_runtime && !active_runtime->refreshBrushToolState()) {
             return 2;
         }
@@ -3501,7 +3501,7 @@ namespace AnimationAPP
         BrushSettings next_settings;
         if (!load_brush_preset_from_preferences(
                 preset_name,
-                m_brushToolState.settings(),
+                m_projectSession.m_brushToolState.settings(),
                 &next_settings)) {
             return false;
         }
@@ -3517,7 +3517,7 @@ namespace AnimationAPP
 
     bool Renderer::handlePointer(const EnginePointerEvent& event)
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         if (!routePointerToViewportOverlay(event)) {
@@ -3544,8 +3544,8 @@ namespace AnimationAPP
             ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS;
         if (!output_space && canvas_space) {
             const Composition* composition = find_composition_by_id(
-                m_projectDocument,
-                m_projectDocument.active_composition_id);
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_projectDocument.active_composition_id);
             if (!composition ||
                 composition->width == 0u ||
                 composition->height == 0u) {
@@ -3599,7 +3599,7 @@ namespace AnimationAPP
             return false;
         }
 
-        PaintLayerRuntime* active_runtime = m_rasterLayerRuntimes.active(m_projectDocument);
+        PaintLayerRuntime* active_runtime = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         if (!active_runtime) {
             resetEditPreviewState();
             return true;
@@ -3636,8 +3636,8 @@ namespace AnimationAPP
             // Flutter sends composition/project pixels. The active paint runtime
             // consumes active raster-layer pixels.
             const Composition* composition = find_composition_by_id(
-                m_projectDocument,
-                m_projectDocument.active_composition_id);
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_projectDocument.active_composition_id);
             if (!composition) {
                 return false;
             }
@@ -3651,7 +3651,7 @@ namespace AnimationAPP
 
             DrawingId active_drawing_id = kInvalidDrawingId;
             if (!resolve_active_raster_drawing_id(
-                    m_projectDocument,
+                    m_projectSession.m_projectDocument,
                     &active_drawing_id)) {
                 return false;
             }
@@ -3739,15 +3739,15 @@ namespace AnimationAPP
             ? (float)Time::elapsedSeconds(m_lastFrameTime, Time::now())
             : 1.0f / 60.0f;
         const Composition* active_composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         if (!active_composition) {
             return false;
         }
         PaintEditSessionContext context;
         context.viewport_width = m_viewportWidth;
         context.viewport_height = m_viewportHeight;
-        context.composition_id = m_projectDocument.active_composition_id;
+        context.composition_id = m_projectSession.m_projectDocument.active_composition_id;
         context.layer_id = active_composition->active_layer_id;
         context.dt = dt;
         context.now_seconds = Time::getTicksSec();
@@ -3770,7 +3770,7 @@ namespace AnimationAPP
         if (result.stroke_committed) {
             DrawingId committed_drawing_id = kInvalidDrawingId;
             if (!resolve_active_raster_drawing_id(
-                    m_projectDocument,
+                    m_projectSession.m_projectDocument,
                     &committed_drawing_id)) {
                 ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to resolve committed drawing id");
                 return false;
@@ -3778,7 +3778,7 @@ namespace AnimationAPP
             std::vector<PaintStrokeTileChange> stroke_changes =
                 active_runtime->consumeCommittedStrokeTileChanges();
             if (!captureCommittedBrushStrokeUndo(
-                    m_projectDocument.active_composition_id,
+                    m_projectSession.m_projectDocument.active_composition_id,
                     active_composition->active_layer_id,
                     committed_drawing_id,
                     std::move(stroke_changes))) {
@@ -3787,7 +3787,7 @@ namespace AnimationAPP
             }
             if (!active_runtime->usesBoundedWorkspace()) {
                 if (RasterLayerRuntimeState* active_state =
-                        m_rasterLayerRuntimes.activeState(m_projectDocument)) {
+                        m_projectSession.m_rasterLayerRuntimes.activeState(m_projectSession.m_projectDocument)) {
                     if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
                         ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to flush committed stroke tiles");
                         return false;
@@ -3795,8 +3795,8 @@ namespace AnimationAPP
                 }
             }
             Composition* composition = find_composition_by_id(
-                m_projectDocument,
-                m_projectDocument.active_composition_id);
+                m_projectSession.m_projectDocument,
+                m_projectSession.m_projectDocument.active_composition_id);
             if (composition) {
                 Layer* layer = find_layer_by_id(
                     *composition,
@@ -3827,8 +3827,8 @@ namespace AnimationAPP
         }
 
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         if (!composition || composition->width == 0u || composition->height == 0u) {
             return false;
         }
@@ -3853,9 +3853,9 @@ namespace AnimationAPP
             return false;
         }
 
-        const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+        const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
         if (!m_compositionRenderer.renderCompositionPrefixToTarget(
-                m_projectDocument,
+                m_projectSession.m_projectDocument,
                 composition->id,
                 lookup,
                 composition->active_frame,
@@ -3956,17 +3956,17 @@ namespace AnimationAPP
 
     bool Renderer::ensureActivePaintLayerRuntime()
     {
-        return m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState);
+        return m_projectSession.m_rasterLayerRuntimes.ensureActive(m_projectSession.m_projectDocument, &m_projectSession.m_brushToolState);
     }
 
     bool Renderer::ensureActivePaintLayerRuntimeForEdit()
     {
-        if (!m_hasActiveProject) {
+        if (!m_projectSession.m_hasActiveProject) {
             return false;
         }
         Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
         if (!composition || composition->active_layer_id == 0u) {
             return true;
         }
@@ -3976,7 +3976,7 @@ namespace AnimationAPP
         }
 
         DrawingId drawing_id = kInvalidDrawingId;
-        if (!resolve_active_raster_drawing_id(m_projectDocument, &drawing_id)) {
+        if (!resolve_active_raster_drawing_id(m_projectSession.m_projectDocument, &drawing_id)) {
             return true;
         }
         return ensureActivePaintLayerRuntime();
@@ -3984,15 +3984,15 @@ namespace AnimationAPP
 
     bool Renderer::initializeProjectDocumentDefaults()
     {
-        m_projectDocument = make_default_project_document();
+        m_projectSession.m_projectDocument = make_default_project_document();
 
-        if (m_projectDocument.compositions.empty()) {
+        if (m_projectSession.m_projectDocument.compositions.empty()) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - missing compositions");
             return false;
         }
 
         Composition* active_composition =
-            find_composition_by_id(m_projectDocument, m_projectDocument.active_composition_id);
+            find_composition_by_id(m_projectSession.m_projectDocument, m_projectSession.m_projectDocument.active_composition_id);
         if (!active_composition) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active composition id not found");
             return false;
@@ -4016,8 +4016,8 @@ namespace AnimationAPP
             return false;
         }
 
-        m_rasterLayerRuntimes.clear();
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        m_projectSession.m_rasterLayerRuntimes.clear();
+        if (!m_projectSession.m_rasterLayerRuntimes.rebuild(m_projectSession.m_projectDocument)) {
             ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - failed to build raster runtime bindings");
             return false;
         }

@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (243): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (245): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
@@ -35,8 +35,8 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (243)
-  - `include/` (72)
+- `EngineCore/` (245)
+  - `include/` (73)
     - `rendering/` (40)
       - `gl/` (12)
         - `framebuffer.h`
@@ -72,13 +72,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `parameter_curve.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
-    - `project/` (6)
+    - `project/` (7)
       - `composition.h`
       - `effect.h`
       - `frame_range.h`
       - `frame_time.h`
       - `layer.h`
       - `project_document.h`
+      - `renderer_project_session.h`
     - `io/` (4)
       - `animated_brush_tip_loader.h`
       - `png_io.h`
@@ -122,7 +123,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `...` (+0 dirs, +3 files)
     - `textures/` (1)
       - `noise.png`
-  - `src/` (50)
+  - `src/` (51)
     - `rendering/` (32)
       - `gl/` (9)
         - `framebuffer.cpp`
@@ -162,13 +163,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_api_validation.cpp`
       - `engine_command_handler.cpp`
       - `engine_instance.cpp`
+    - `project/` (2)
+      - `project_document.cpp`
+      - `renderer_project_session.cpp`
     - `utils/` (2)
       - `icon_lib.cpp`
       - `zip_util.cpp`
     - `assets/` (1)
       - `asset_resolver.cpp`
-    - `project/` (1)
-      - `project_document.cpp`
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
