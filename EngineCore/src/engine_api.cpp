@@ -1,9 +1,9 @@
 #include "engine_api.h"
 #include "assets/asset_resolver.h"
 #include "brush_engine/brush_preset_store.h"
+#include "engine/engine_instance.h"
 #include "io/animated_brush_tip_loader.h"
 #include "platform/log.h"
-#include "utils/utilities.h"
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 
@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -47,6 +48,15 @@ thread_local std::vector<std::uint8_t> g_command_response_scratch;
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 constexpr std::uint32_t kCommandPayloadVersion1 = 1u;
 constexpr std::uint32_t kMaxRasterCelEditSpans = 64u;
+
+AnimationAPP::EngineInstance* EngineFromHandle(void* handle) {
+    return static_cast<AnimationAPP::EngineInstance*>(handle);
+}
+
+AnimationAPP::Renderer* RendererFromHandle(void* handle) {
+    auto* instance = EngineFromHandle(handle);
+    return instance ? &instance->renderer() : nullptr;
+}
 
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
@@ -2603,30 +2613,23 @@ void* engine_create(const EngineInitParams* params) {
         return nullptr;
     }
 
-    if (params->log_callback)
-        AnimationAPP::setLogCallback(params->log_callback);
-
-    AnimationAPP::Utilities::setBasePaths(
-        params->assets_path ? params->assets_path : "assets/",
-        params->docs_path   ? params->docs_path   : "");
-
-    AnimationAPP::Renderer* renderer = new AnimationAPP::Renderer();
-
-    if (!renderer->initEngine(params)) {
-        delete renderer;
+    std::unique_ptr<AnimationAPP::EngineInstance> instance =
+        AnimationAPP::EngineInstance::create(params);
+    if (!instance) {
         SetLastError("engine_create: renderer initialization failed");
         return nullptr;
     }
     ClearLastError();
 
     ENGINE_LOG("engine_create: OK (%dx%d)", params->viewport_width, params->viewport_height);
-    return renderer;
+    return instance.release();
 }
 
 void engine_destroy(void* handle) {
     if (!handle) return;
-    static_cast<AnimationAPP::Renderer*>(handle)->shutdown();
-    delete static_cast<AnimationAPP::Renderer*>(handle);
+    auto* instance = EngineFromHandle(handle);
+    instance->shutdown();
+    delete instance;
 }
 
 EngineStatus engine_resize(void* handle, int width, int height) {
@@ -2644,7 +2647,7 @@ EngineStatus engine_resize(void* handle, int width, int height) {
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_resize: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2668,7 +2671,7 @@ EngineStatus engine_set_viewport_camera_context(
         return validation_status;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError(
             "engine_set_viewport_camera_context: invalid renderer handle");
@@ -2696,7 +2699,7 @@ EngineStatus engine_pan_viewport_by(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_pan_viewport_by: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2729,7 +2732,7 @@ EngineStatus engine_zoom_viewport_at(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_zoom_viewport_at: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2750,7 +2753,7 @@ EngineStatus engine_reset_viewport_camera(void* handle) {
         SetLastError("engine_reset_viewport_camera: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_reset_viewport_camera: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2769,7 +2772,7 @@ EngineStatus engine_set_viewport_actual_size(void* handle) {
         SetLastError("engine_set_viewport_actual_size: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_set_viewport_actual_size: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2803,7 +2806,7 @@ EngineStatus engine_get_viewport_camera_snapshot(
         return ENGINE_STATUS_UNSUPPORTED;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_get_viewport_camera_snapshot: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2818,7 +2821,7 @@ EngineStatus engine_get_viewport_camera_snapshot(
 
 void engine_read_pixels(void* handle, void* dst, int stride) {
     if (!handle) return;
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer || !dst) return;
     renderer->readPixels(dst, stride);
 }
@@ -2827,7 +2830,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     EngineFrameInfo info{};
     if (!handle || !dst) return info;
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) return info;
 
     info.width = renderer->getViewportWidth();
@@ -2935,7 +2938,7 @@ EngineStatus engine_render_thumbnail_rgba8(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_render_thumbnail_rgba8: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2963,7 +2966,7 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
         return pointer_status;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_post_movement: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2992,7 +2995,7 @@ EngineStatus engine_decode_input_batch_v2(
 void engine_post_key(void* handle, const EngineKeyEvent* event) {
     if (!handle || !event) return;
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) return;
 
     //renderer->handleKey(*event); //TODO
@@ -3012,7 +3015,7 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_create_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -3063,7 +3066,7 @@ EngineStatus engine_get_project_snapshot(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     EngineProjectSnapshot count_snapshot =
         engine_project_snapshot_defaults_v1();
     if (!renderer->getProjectSnapshot(&count_snapshot, nullptr, 0u)) {
@@ -3097,7 +3100,7 @@ EngineStatus engine_save_project(void* handle, const char* path) {
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_save_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -3120,7 +3123,7 @@ EngineStatus engine_load_project(void* handle, const char* path) {
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_load_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -3150,7 +3153,7 @@ EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags)
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_import_image: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -3192,7 +3195,7 @@ EngineStatus engine_create_composition(
         return validation_status;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->createComposition(native_params, out_composition_id)) {
         SetLastError("engine_create_composition: renderer failed to create composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -3218,7 +3221,7 @@ EngineStatus engine_update_composition_settings(
         return validation_status;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->updateCompositionSettings(
             params->composition_id,
             native_params)) {
@@ -3246,7 +3249,7 @@ EngineStatus engine_rename_composition(
         SetLastError("engine_rename_composition: name must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->renameComposition(composition_id, name)) {
         SetLastError("engine_rename_composition: renderer failed to rename composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -3266,7 +3269,7 @@ EngineStatus engine_delete_composition(
         SetLastError("engine_delete_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->deleteComposition(composition_id)) {
         SetLastError("engine_delete_composition: renderer failed to delete composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -3287,7 +3290,7 @@ EngineStatus engine_set_default_composition(
         SetLastError("engine_set_default_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->setDefaultComposition(composition_id)) {
         SetLastError("engine_set_default_composition: renderer failed to set default composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -3322,7 +3325,7 @@ EngineStatus engine_create_raster_layer(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->createRasterLayer(
             params->composition_id,
             ToExposureCreationMode(params->creation_mode),
@@ -3361,7 +3364,7 @@ EngineStatus engine_create_composition_layer(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->createCompositionLayer(
             params->composition_id,
             params->source_composition_id,
@@ -3408,7 +3411,7 @@ EngineStatus engine_precompose_layers(
     *out_composition_id = 0u;
     *out_layer_id = 0u;
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->precomposeLayers(
             composition_id,
             layer_ids,
@@ -3436,7 +3439,7 @@ EngineStatus engine_set_active_composition(
         SetLastError("engine_set_active_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->setActiveComposition(composition_id)) {
         SetLastError("engine_set_active_composition: renderer failed to set active composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -3458,7 +3461,7 @@ EngineStatus engine_set_active_layer(
         SetLastError("engine_set_active_layer: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->setActiveLayer(composition_id, layer_id)) {
         SetLastError("engine_set_active_layer: renderer failed to set active layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -3480,7 +3483,7 @@ EngineStatus engine_set_active_frame(
         SetLastError("engine_set_active_frame: invalid composition id or frame index");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer->setActiveFrame(
             composition_id,
             AnimationAPP::FrameTime{frame_index})) {
@@ -3522,7 +3525,7 @@ EngineStatus engine_get_composition_layers(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     EngineCompositionLayerList count_list =
         engine_composition_layer_list_defaults_v1();
     if (!renderer->getCompositionLayers(
@@ -3587,7 +3590,7 @@ EngineStatus engine_get_composition_timeline(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     EngineCompositionTimeline count_timeline =
         engine_composition_timeline_defaults_v1();
     if (!renderer->getCompositionTimeline(
@@ -3649,7 +3652,7 @@ EngineResponse engine_post_command(void* handle, const EngineCommandType type, c
         return response;
     }
 
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    auto* renderer = RendererFromHandle(handle);
     if (!renderer) {
         SetLastError("engine_post_command: invalid renderer handle");
         return response;
