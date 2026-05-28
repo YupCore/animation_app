@@ -450,6 +450,7 @@ Current viewport behavior:
 - Flutter captures pointer events with `Listener`.
 - Flutter normalizes pointer kind, pointer id, timestamp, pressure, tilt/orientation, buttons, and coordinates.
 - `ViewportInputSession` posts output-space pointer events (`engineOutputPixels`) and owns active stroke pointer, pan pointer, space-pan state, and tool-switch stroke cancellation.
+- `ViewportInputContext` naming stays explicit: `viewportLogicalSize` (Flutter widget logical size) and `outputPixelSize` (native output texture size in pixels).
 - `engineServiceProvider.select((state) => state.textureId)` provides the texture id directly.
 - `Texture(textureId: textureId)` displays the native frame.
 - Empty project state shows viewport actions for open/new project while native output is initialized but no project/composition snapshot is loaded.
@@ -481,7 +482,7 @@ Preserve when available:
 
 - Pointer id.
 - Device kind.
-- Output/viewport position in native output pixels.
+- Output/viewport position in native output pixels from `logicalViewportToOutputPixel(...)` scaling only.
 - Buttons.
 - Pressure.
 - Tilt and stylus orientation.

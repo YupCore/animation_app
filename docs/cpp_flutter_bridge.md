@@ -51,6 +51,7 @@ Use these names consistently:
 Current pointer contract:
 
 - Flutter maps `flutterViewportLocal` into `engineOutputPixels` before posting pointer events.
+- Flutter input mapping is limited to `logicalViewportToOutputPixel(...)` scaling using `viewportLogicalSize` and `outputPixelSize`.
 - Pointer payloads include `coordinateSpace`, pointer id, timestamp, pressure, tilt/orientation fields, buttons, modifiers, and input flags.
 - Native maps `coordinateSpace=engineOutputPixels` through viewport camera state into composition/layer space.
 - `canvasDocumentPixels` remains accepted for compatibility tests and legacy tolerance only.

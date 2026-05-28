@@ -17,16 +17,54 @@ class ViewportInputContext {
     required this.engineInitialized,
     required this.activeLayerAcceptsInput,
     required this.activeCompositionId,
-    required this.viewportSize,
-    required this.outputSize,
+    required this.viewportLogicalSize,
+    required this.outputPixelSize,
   });
 
   final ToolId selectedTool;
   final bool engineInitialized;
   final bool activeLayerAcceptsInput;
   final int activeCompositionId;
-  final Size viewportSize;
-  final ViewportOutputSize outputSize;
+  final Size viewportLogicalSize;
+  final ViewportOutputSize outputPixelSize;
+}
+
+Offset? logicalViewportToOutputPixel({
+  required Offset viewportLogicalPoint,
+  required Size viewportLogicalSize,
+  required ViewportOutputSize outputPixelSize,
+  required bool requireInsideViewport,
+  required bool clampToOutputBounds,
+}) {
+  final viewportLogicalWidth = viewportLogicalSize.width;
+  final viewportLogicalHeight = viewportLogicalSize.height;
+  if (viewportLogicalWidth <= 0 || viewportLogicalHeight <= 0) {
+    return null;
+  }
+
+  final maxOutputPixelX = outputPixelSize.width - 1.0;
+  final maxOutputPixelY = outputPixelSize.height - 1.0;
+  if (maxOutputPixelX < 0 || maxOutputPixelY < 0) {
+    return null;
+  }
+
+  final logicalToOutputScaleX = outputPixelSize.width / viewportLogicalWidth;
+  final logicalToOutputScaleY = outputPixelSize.height / viewportLogicalHeight;
+  var outputPixelX = viewportLogicalPoint.dx * logicalToOutputScaleX;
+  var outputPixelY = viewportLogicalPoint.dy * logicalToOutputScaleY;
+  final insideViewportBounds =
+      outputPixelX >= 0 &&
+      outputPixelY >= 0 &&
+      outputPixelX <= maxOutputPixelX &&
+      outputPixelY <= maxOutputPixelY;
+  if (requireInsideViewport && !insideViewportBounds) {
+    return null;
+  }
+  if (clampToOutputBounds) {
+    outputPixelX = outputPixelX.clamp(0.0, maxOutputPixelX);
+    outputPixelY = outputPixelY.clamp(0.0, maxOutputPixelY);
+  }
+  return Offset(outputPixelX, outputPixelY);
 }
 
 bool isEngineBrushTool(ToolId tool) =>
@@ -197,11 +235,12 @@ class ViewportInputSession {
       return;
     }
 
-    final outputPoint = _mapOutputPoint(
-      event,
-      context: context,
-      requireInside: true,
-      clampToBounds: false,
+    final outputPoint = logicalViewportToOutputPixel(
+      viewportLogicalPoint: event.localPosition,
+      viewportLogicalSize: context.viewportLogicalSize,
+      outputPixelSize: context.outputPixelSize,
+      requireInsideViewport: true,
+      clampToOutputBounds: false,
     );
     if (outputPoint == null) {
       return;
@@ -245,11 +284,12 @@ class ViewportInputSession {
       return;
     }
 
-    final outputPoint = _mapOutputPoint(
-      event,
-      context: context,
-      requireInside: false,
-      clampToBounds: true,
+    final outputPoint = logicalViewportToOutputPixel(
+      viewportLogicalPoint: event.localPosition,
+      viewportLogicalSize: context.viewportLogicalSize,
+      outputPixelSize: context.outputPixelSize,
+      requireInsideViewport: false,
+      clampToOutputBounds: true,
     );
     if (outputPoint == null) {
       return;
@@ -279,11 +319,12 @@ class ViewportInputSession {
       return;
     }
 
-    final outputPoint = _mapOutputPoint(
-      event,
-      context: context,
-      requireInside: true,
-      clampToBounds: false,
+    final outputPoint = logicalViewportToOutputPixel(
+      viewportLogicalPoint: event.localPosition,
+      viewportLogicalSize: context.viewportLogicalSize,
+      outputPixelSize: context.outputPixelSize,
+      requireInsideViewport: true,
+      clampToOutputBounds: false,
     );
     if (outputPoint == null) {
       return;
@@ -322,11 +363,12 @@ class ViewportInputSession {
         return false;
       }
 
-      final outputPoint = _mapOutputPoint(
-        event,
-        context: context,
-        requireInside: false,
-        clampToBounds: true,
+      final outputPoint = logicalViewportToOutputPixel(
+        viewportLogicalPoint: event.localPosition,
+        viewportLogicalSize: context.viewportLogicalSize,
+        outputPixelSize: context.outputPixelSize,
+        requireInsideViewport: false,
+        clampToOutputBounds: true,
       );
       if (outputPoint == null) {
         return false;
@@ -374,11 +416,12 @@ class ViewportInputSession {
         return false;
       }
 
-      final outputPoint = _mapOutputPoint(
-        event,
-        context: context,
-        requireInside: false,
-        clampToBounds: true,
+      final outputPoint = logicalViewportToOutputPixel(
+        viewportLogicalPoint: event.localPosition,
+        viewportLogicalSize: context.viewportLogicalSize,
+        outputPixelSize: context.outputPixelSize,
+        requireInsideViewport: false,
+        clampToOutputBounds: true,
       );
       if (outputPoint == null) {
         return false;
@@ -407,42 +450,6 @@ class ViewportInputSession {
     final isSpacePanPrimary =
         _spaceHeld && event.buttons & kPrimaryMouseButton != 0;
     return isMiddleDown || isSpacePanPrimary;
-  }
-
-  Offset? _mapOutputPoint(
-    PointerEvent event, {
-    required ViewportInputContext context,
-    required bool requireInside,
-    required bool clampToBounds,
-  }) {
-    final viewportWidth = context.viewportSize.width;
-    final viewportHeight = context.viewportSize.height;
-    if (viewportWidth <= 0 || viewportHeight <= 0) {
-      return null;
-    }
-    final maxOutputX = context.outputSize.width - 1.0;
-    final maxOutputY = context.outputSize.height - 1.0;
-    if (maxOutputX < 0 || maxOutputY < 0) {
-      return null;
-    }
-    final scaleX = context.outputSize.width / viewportWidth;
-    final scaleY = context.outputSize.height / viewportHeight;
-
-    var outputX = event.localPosition.dx * scaleX;
-    var outputY = event.localPosition.dy * scaleY;
-    final inside =
-        outputX >= 0 &&
-        outputY >= 0 &&
-        outputX <= maxOutputX &&
-        outputY <= maxOutputY;
-    if (requireInside && !inside) {
-      return null;
-    }
-    if (clampToBounds) {
-      outputX = outputX.clamp(0.0, maxOutputX);
-      outputY = outputY.clamp(0.0, maxOutputY);
-    }
-    return Offset(outputX, outputY);
   }
 
   EnginePointerEvent _toEnginePointerEvent({

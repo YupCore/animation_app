@@ -10,8 +10,8 @@ void main() {
   ViewportInputContext context({
     required ToolId tool,
     required bool engineInitialized,
-    Size viewportSize = const Size(100, 100),
-    ViewportOutputSize outputSize = const ViewportOutputSize(
+    Size viewportLogicalSize = const Size(100, 100),
+    ViewportOutputSize outputPixelSize = const ViewportOutputSize(
       width: 100,
       height: 100,
     ),
@@ -23,10 +23,50 @@ void main() {
       engineInitialized: engineInitialized,
       activeLayerAcceptsInput: activeLayerAcceptsInput,
       activeCompositionId: activeCompositionId,
-      viewportSize: viewportSize,
-      outputSize: outputSize,
+      viewportLogicalSize: viewportLogicalSize,
+      outputPixelSize: outputPixelSize,
     );
   }
+
+  test('logicalViewportToOutputPixel scales logical viewport coordinates', () {
+    final mapped = logicalViewportToOutputPixel(
+      viewportLogicalPoint: const Offset(640, 360),
+      viewportLogicalSize: const Size(1280, 720),
+      outputPixelSize: const ViewportOutputSize(width: 2560, height: 1440),
+      requireInsideViewport: true,
+      clampToOutputBounds: false,
+    );
+
+    expect(mapped, isNotNull);
+    expect(mapped!.dx, closeTo(1280, 0.0001));
+    expect(mapped.dy, closeTo(720, 0.0001));
+  });
+
+  test('logicalViewportToOutputPixel rejects outside point when required', () {
+    final mapped = logicalViewportToOutputPixel(
+      viewportLogicalPoint: const Offset(-1, 10),
+      viewportLogicalSize: const Size(100, 100),
+      outputPixelSize: const ViewportOutputSize(width: 200, height: 200),
+      requireInsideViewport: true,
+      clampToOutputBounds: false,
+    );
+
+    expect(mapped, isNull);
+  });
+
+  test('logicalViewportToOutputPixel clamps when requested', () {
+    final mapped = logicalViewportToOutputPixel(
+      viewportLogicalPoint: const Offset(200, 120),
+      viewportLogicalSize: const Size(100, 100),
+      outputPixelSize: const ViewportOutputSize(width: 300, height: 200),
+      requireInsideViewport: false,
+      clampToOutputBounds: true,
+    );
+
+    expect(mapped, isNotNull);
+    expect(mapped!.dx, closeTo(299, 0.0001));
+    expect(mapped.dy, closeTo(199, 0.0001));
+  });
 
   test('pan pointer move does not post brush event', () {
     final session = ViewportInputSession();
@@ -583,8 +623,8 @@ void main() {
     final frame = context(
       tool: ToolId.brush,
       engineInitialized: true,
-      viewportSize: const Size(1280, 720),
-      outputSize: const ViewportOutputSize(width: 2560, height: 1440),
+      viewportLogicalSize: const Size(1280, 720),
+      outputPixelSize: const ViewportOutputSize(width: 2560, height: 1440),
     );
 
     session.handlePointerDown(
