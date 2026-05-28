@@ -20,6 +20,8 @@ public:
         float output_y);
     void setTransformOverlaySettings(
         const EngineTransformOverlaySettings& settings);
+    void setTransformRectGeometry(
+        const TransformOverlayRectGeometry& geometry);
     bool wantsPointerCapture() const;
     void setBrushTipPreview(const BrushTipPreview& preview);
     void clearBrushTipPreview();

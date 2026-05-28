@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 
 namespace AnimationAPP {
 
@@ -17,6 +18,11 @@ namespace {
 constexpr std::uint32_t kPrimaryButtonMask = 1u;
 constexpr std::uint32_t kSecondaryButtonMask = 2u;
 constexpr std::uint32_t kMiddleButtonMask = 4u;
+constexpr float kRectOutlineThicknessPx = 1.5f;
+constexpr float kRectMoveFillAlpha = 0.08f;
+constexpr float kPivotCrossHalfSizePx = 7.0f;
+constexpr float kPivotHitRadiusPx = 8.0f;
+constexpr float kRectHandleHitPaddingPx = 2.0f;
 
 void configure_imgui_style() {
     ImGui::StyleColorsDark();
@@ -52,6 +58,11 @@ bool GizmoOverlay::initialize() {
     shutdown();
     m_initialized = true;
     m_enabled = false;
+    m_rectGeometry = TransformOverlayRectGeometry{};
+    m_hoverTarget = RectHitTarget::None;
+    m_activeTarget = RectHitTarget::None;
+    m_primaryButtonDown = false;
+    m_hasPointerPosition = false;
     return true;
 }
 
@@ -59,6 +70,11 @@ void GizmoOverlay::shutdown() {
     shutdownContext();
     m_initialized = false;
     m_enabled = false;
+    m_rectGeometry = TransformOverlayRectGeometry{};
+    m_hoverTarget = RectHitTarget::None;
+    m_activeTarget = RectHitTarget::None;
+    m_primaryButtonDown = false;
+    m_hasPointerPosition = false;
 }
 
 void GizmoOverlay::setViewport(int width, int height) {
@@ -81,10 +97,31 @@ void GizmoOverlay::setTransformOverlaySettings(
     m_activeCompositionId = settings.active_composition_id;
     m_activeLayerId = settings.active_layer_id;
     setEnabled(settings.enabled != 0u);
+    if (!m_enabled) {
+        m_hoverTarget = RectHitTarget::None;
+        m_activeTarget = RectHitTarget::None;
+        m_primaryButtonDown = false;
+    }
+}
+
+void GizmoOverlay::setTransformRectGeometry(
+    const TransformOverlayRectGeometry& geometry) {
+    m_rectGeometry = geometry;
+    if (!m_rectGeometry.visible) {
+        m_hoverTarget = RectHitTarget::None;
+        m_activeTarget = RectHitTarget::None;
+    }
 }
 
 bool GizmoOverlay::wantsPointerCapture() const {
-    if (!m_initialized || !m_enabled || !m_context) {
+    if (!m_initialized || !m_enabled) {
+        return false;
+    }
+    if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT) {
+        return m_activeTarget != RectHitTarget::None ||
+               m_hoverTarget != RectHitTarget::None;
+    }
+    if (!m_context) {
         return false;
     }
     ImGui::SetCurrentContext(m_context);
@@ -106,22 +143,46 @@ void GizmoOverlay::submitPointerEvent(
     ImGui::SetCurrentContext(m_context);
     ImGuiIO& io = ImGui::GetIO();
     const auto phase = static_cast<EnginePointerEventType>(event.phase);
+    if (std::isfinite(output_x) && std::isfinite(output_y)) {
+        m_lastPointerOutputX = output_x;
+        m_lastPointerOutputY = output_y;
+        m_hasPointerPosition = true;
+    }
+    const bool primary_down = (event.buttons & kPrimaryButtonMask) != 0u;
+    m_primaryButtonDown = primary_down;
+
     if (phase == ENGINE_POINTER_CANCEL) {
         io.AddMouseButtonEvent(0, false);
         io.AddMouseButtonEvent(1, false);
         io.AddMouseButtonEvent(2, false);
         io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        m_hoverTarget = RectHitTarget::None;
+        m_activeTarget = RectHitTarget::None;
+        m_primaryButtonDown = false;
+        m_hasPointerPosition = false;
         return;
     }
 
     io.AddMousePosEvent(output_x, output_y);
 
-    const bool primary_down = (event.buttons & kPrimaryButtonMask) != 0u;
     const bool secondary_down = (event.buttons & kSecondaryButtonMask) != 0u;
     const bool middle_down = (event.buttons & kMiddleButtonMask) != 0u;
     io.AddMouseButtonEvent(0, primary_down);
     io.AddMouseButtonEvent(1, secondary_down);
     io.AddMouseButtonEvent(2, middle_down);
+
+    if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT && m_rectGeometry.visible) {
+        const RectHitTarget hit_target = hitTestRect(output_x, output_y);
+        if (phase == ENGINE_POINTER_DOWN && primary_down) {
+            m_activeTarget = hit_target;
+        } else if (!primary_down &&
+                   (phase == ENGINE_POINTER_UP ||
+                    phase == ENGINE_POINTER_MOVE ||
+                    phase == ENGINE_POINTER_HOVER)) {
+            m_activeTarget = RectHitTarget::None;
+        }
+        m_hoverTarget = hit_target;
+    }
 }
 
 void GizmoOverlay::render(Framebuffer& output_target) {
@@ -147,6 +208,7 @@ void GizmoOverlay::render(Framebuffer& output_target) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
+    drawRectOverlay();
     ImGui::Render();
 
     output_target.bind(true, GL_FRAMEBUFFER);
@@ -212,6 +274,173 @@ void GizmoOverlay::shutdownContext() {
     }
     ImGui::DestroyContext(m_context);
     m_context = nullptr;
+}
+
+bool GizmoOverlay::pointNear(
+    float px,
+    float py,
+    float tx,
+    float ty,
+    float radius) {
+    const float dx = px - tx;
+    const float dy = py - ty;
+    return dx * dx + dy * dy <= radius * radius;
+}
+
+bool GizmoOverlay::pointInsideParallelogram(
+    float px,
+    float py,
+    const std::array<float, 8>& corners_xy) {
+    const float tlx = corners_xy[0];
+    const float tly = corners_xy[1];
+    const float trx = corners_xy[2];
+    const float try_ = corners_xy[3];
+    const float blx = corners_xy[6];
+    const float bly = corners_xy[7];
+    const float ux = trx - tlx;
+    const float uy = try_ - tly;
+    const float vx = blx - tlx;
+    const float vy = bly - tly;
+    const float px_rel = px - tlx;
+    const float py_rel = py - tly;
+    const float uu = ux * ux + uy * uy;
+    const float vv = vx * vx + vy * vy;
+    const float pu = px_rel * ux + py_rel * uy;
+    const float pv = px_rel * vx + py_rel * vy;
+    if (uu <= 0.0f || vv <= 0.0f) {
+        return false;
+    }
+    return pu >= 0.0f && pu <= uu && pv >= 0.0f && pv <= vv;
+}
+
+GizmoOverlay::RectHitTarget GizmoOverlay::hitTestRect(
+    float output_x,
+    float output_y) const {
+    if (!m_rectGeometry.visible) {
+        return RectHitTarget::None;
+    }
+
+    std::array<ImVec2, 8> handles = {};
+    handles[0] = ImVec2(m_rectGeometry.corners_xy[0], m_rectGeometry.corners_xy[1]);
+    handles[2] = ImVec2(m_rectGeometry.corners_xy[2], m_rectGeometry.corners_xy[3]);
+    handles[4] = ImVec2(m_rectGeometry.corners_xy[4], m_rectGeometry.corners_xy[5]);
+    handles[6] = ImVec2(m_rectGeometry.corners_xy[6], m_rectGeometry.corners_xy[7]);
+    handles[1] = ImVec2(
+        0.5f * (handles[0].x + handles[2].x),
+        0.5f * (handles[0].y + handles[2].y));
+    handles[3] = ImVec2(
+        0.5f * (handles[2].x + handles[4].x),
+        0.5f * (handles[2].y + handles[4].y));
+    handles[5] = ImVec2(
+        0.5f * (handles[4].x + handles[6].x),
+        0.5f * (handles[4].y + handles[6].y));
+    handles[7] = ImVec2(
+        0.5f * (handles[6].x + handles[0].x),
+        0.5f * (handles[6].y + handles[0].y));
+
+    const float hit_radius =
+        (std::max)(2.0f, 0.5f * m_rectGeometry.handle_size_px + kRectHandleHitPaddingPx);
+    for (int i = 0; i < 8; ++i) {
+        if (pointNear(
+                output_x,
+                output_y,
+                handles[i].x,
+                handles[i].y,
+                hit_radius)) {
+            return static_cast<RectHitTarget>(
+                static_cast<std::uint8_t>(RectHitTarget::Handle0) + i);
+        }
+    }
+
+    if (pointNear(
+            output_x,
+            output_y,
+            m_rectGeometry.pivot_x,
+            m_rectGeometry.pivot_y,
+            kPivotHitRadiusPx)) {
+        return RectHitTarget::Pivot;
+    }
+    if (pointInsideParallelogram(
+            output_x,
+            output_y,
+            m_rectGeometry.corners_xy)) {
+        return RectHitTarget::MoveRegion;
+    }
+    return RectHitTarget::None;
+}
+
+void GizmoOverlay::drawRectOverlay() {
+    if (m_mode != ENGINE_TRANSFORM_OVERLAY_MODE_RECT || !m_rectGeometry.visible) {
+        return;
+    }
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    if (!draw) {
+        return;
+    }
+
+    const ImVec2 tl(m_rectGeometry.corners_xy[0], m_rectGeometry.corners_xy[1]);
+    const ImVec2 tr(m_rectGeometry.corners_xy[2], m_rectGeometry.corners_xy[3]);
+    const ImVec2 br(m_rectGeometry.corners_xy[4], m_rectGeometry.corners_xy[5]);
+    const ImVec2 bl(m_rectGeometry.corners_xy[6], m_rectGeometry.corners_xy[7]);
+    const ImVec2 pivot(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y);
+
+    const ImU32 outline_color = IM_COL32(84, 171, 255, 255);
+    const ImU32 hover_color = IM_COL32(255, 191, 88, 255);
+    const ImU32 move_fill_color = IM_COL32(
+        84,
+        171,
+        255,
+        static_cast<int>(255.0f * kRectMoveFillAlpha));
+    const ImU32 pivot_color = IM_COL32(255, 255, 255, 255);
+
+    const bool move_hovered =
+        m_hoverTarget == RectHitTarget::MoveRegion ||
+        m_activeTarget == RectHitTarget::MoveRegion;
+    draw->AddQuadFilled(tl, tr, br, bl, move_hovered ? move_fill_color : IM_COL32(0, 0, 0, 0));
+
+    const ImU32 active_outline_color =
+        m_hoverTarget != RectHitTarget::None || m_activeTarget != RectHitTarget::None
+            ? hover_color
+            : outline_color;
+    draw->AddQuad(tl, tr, br, bl, active_outline_color, kRectOutlineThicknessPx);
+
+    std::array<ImVec2, 8> handles = {};
+    handles[0] = tl;
+    handles[2] = tr;
+    handles[4] = br;
+    handles[6] = bl;
+    handles[1] = ImVec2(0.5f * (tl.x + tr.x), 0.5f * (tl.y + tr.y));
+    handles[3] = ImVec2(0.5f * (tr.x + br.x), 0.5f * (tr.y + br.y));
+    handles[5] = ImVec2(0.5f * (br.x + bl.x), 0.5f * (br.y + bl.y));
+    handles[7] = ImVec2(0.5f * (bl.x + tl.x), 0.5f * (bl.y + tl.y));
+
+    const float half_handle = (std::max)(2.0f, 0.5f * m_rectGeometry.handle_size_px);
+    for (int i = 0; i < 8; ++i) {
+        const RectHitTarget target = static_cast<RectHitTarget>(
+            static_cast<std::uint8_t>(RectHitTarget::Handle0) + i);
+        const bool hovered = m_hoverTarget == target || m_activeTarget == target;
+        const ImU32 fill = hovered ? hover_color : outline_color;
+        const ImVec2 p0(handles[i].x - half_handle, handles[i].y - half_handle);
+        const ImVec2 p1(handles[i].x + half_handle, handles[i].y + half_handle);
+        draw->AddRectFilled(p0, p1, fill);
+        draw->AddRect(p0, p1, IM_COL32(20, 20, 20, 230), 0.0f, 0, 1.0f);
+    }
+
+    const bool pivot_hovered =
+        m_hoverTarget == RectHitTarget::Pivot || m_activeTarget == RectHitTarget::Pivot;
+    const ImU32 pivot_draw_color = pivot_hovered ? hover_color : pivot_color;
+    draw->AddLine(
+        ImVec2(pivot.x - kPivotCrossHalfSizePx, pivot.y),
+        ImVec2(pivot.x + kPivotCrossHalfSizePx, pivot.y),
+        pivot_draw_color,
+        1.5f);
+    draw->AddLine(
+        ImVec2(pivot.x, pivot.y - kPivotCrossHalfSizePx),
+        ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx),
+        pivot_draw_color,
+        1.5f);
+    draw->AddCircle(pivot, 3.0f, IM_COL32(20, 20, 20, 255), 12, 1.0f);
 }
 
 } // namespace AnimationAPP

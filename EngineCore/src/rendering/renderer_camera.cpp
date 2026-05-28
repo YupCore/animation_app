@@ -87,6 +87,7 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
 bool Renderer::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {
+    m_transformOverlaySettings = settings;
     m_viewportOverlay.setTransformOverlaySettings(settings);
     m_brushInput.markOverlayDirty();
     requestFrame();

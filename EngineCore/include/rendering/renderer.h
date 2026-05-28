@@ -132,6 +132,8 @@ private:
     ThumbnailRenderer m_thumbnailRenderer;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
+    EngineTransformOverlaySettings m_transformOverlaySettings =
+        engine_transform_overlay_settings_defaults_v1();
 
     RendererBrushInput m_brushInput;
     bool  m_contentDirty        = false;

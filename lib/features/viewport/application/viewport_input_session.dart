@@ -74,22 +74,27 @@ bool isEngineBrushTool(ToolId tool) =>
     tool == ToolId.liquify ||
     tool == ToolId.eraser;
 
+bool isEngineTransformTool(ToolId tool) => tool == ToolId.transform;
+
+bool isEngineForwardedPointerTool(ToolId tool) =>
+    isEngineBrushTool(tool) || isEngineTransformTool(tool);
+
 bool canForwardEngineViewportPointer({
   required EnginePointerEventType type,
   required ToolId selectedTool,
   required bool activeLayerAcceptsInput,
   required bool forwardedEngineStrokeActive,
 }) {
+  final isBrushTool = isEngineBrushTool(selectedTool);
+  final isTransformTool = isEngineTransformTool(selectedTool);
   switch (type) {
     case EnginePointerEventType.down:
-      return isEngineBrushTool(selectedTool) && activeLayerAcceptsInput;
+      return (isBrushTool && activeLayerAcceptsInput) || isTransformTool;
     case EnginePointerEventType.move:
-      return isEngineBrushTool(selectedTool) &&
-          activeLayerAcceptsInput &&
+      return ((isBrushTool && activeLayerAcceptsInput) || isTransformTool) &&
           forwardedEngineStrokeActive;
     case EnginePointerEventType.hover:
-      return isEngineBrushTool(selectedTool) &&
-          activeLayerAcceptsInput &&
+      return ((isBrushTool && activeLayerAcceptsInput) || isTransformTool) &&
           !forwardedEngineStrokeActive;
     case EnginePointerEventType.up:
     case EnginePointerEventType.cancel:
@@ -103,8 +108,8 @@ bool shouldCancelForwardedEngineStrokeOnToolSwitch({
   required bool forwardedEngineStrokeActive,
 }) {
   return previous != null &&
-      isEngineBrushTool(previous) &&
-      !isEngineBrushTool(next) &&
+      isEngineForwardedPointerTool(previous) &&
+      !isEngineForwardedPointerTool(next) &&
       forwardedEngineStrokeActive;
 }
 
@@ -324,10 +329,11 @@ class ViewportInputSession {
     if (_forwardedEngineStrokeActive ||
         _panPointer != null ||
         !context.engineInitialized ||
-        !isEngineBrushTool(context.selectedTool)) {
+        !isEngineForwardedPointerTool(context.selectedTool)) {
       return;
     }
-    if (!context.activeLayerAcceptsInput) {
+    if (isEngineBrushTool(context.selectedTool) &&
+        !context.activeLayerAcceptsInput) {
       return;
     }
 

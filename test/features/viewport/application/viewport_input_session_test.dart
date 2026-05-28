@@ -411,6 +411,72 @@ void main() {
   });
 
   test(
+    'transform forwards pointer stroke without active layer paint routing',
+    () {
+      final session = ViewportInputSession();
+      final posted = <EnginePointerEvent>[];
+      final frame = context(
+        tool: ToolId.transform,
+        engineInitialized: true,
+        activeLayerAcceptsInput: false,
+      );
+
+      session.handlePointerDown(
+        const PointerDownEvent(
+          pointer: 5,
+          position: Offset(20, 20),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        postPointer: posted.add,
+      );
+      session.handlePointerMove(
+        const PointerMoveEvent(
+          pointer: 5,
+          position: Offset(24, 24),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        panBy: (_) {},
+        postPointer: posted.add,
+      );
+      session.handlePointerUp(
+        const PointerUpEvent(
+          pointer: 5,
+          position: Offset(28, 28),
+          buttons: kPrimaryButton,
+        ),
+        context: frame,
+        postPointer: posted.add,
+      );
+
+      expect(posted.map((event) => event.type), [
+        EnginePointerEventType.down,
+        EnginePointerEventType.move,
+        EnginePointerEventType.up,
+      ]);
+    },
+  );
+
+  test('transform hover forwards without active brush layer', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(
+      tool: ToolId.transform,
+      engineInitialized: true,
+      activeLayerAcceptsInput: false,
+    );
+
+    session.handlePointerHover(
+      const PointerHoverEvent(pointer: 11, position: Offset(32, 32)),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [EnginePointerEventType.hover]);
+  });
+
+  test(
     'active layer becoming hidden cancels once and blocks later move up',
     () {
       final session = ViewportInputSession();

@@ -5,6 +5,8 @@
 #include "rendering/render_debug.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace AnimationAPP
@@ -361,6 +363,180 @@ bool Renderer::renderViewportOverlayFrame()
     } else {
         m_viewportOverlay.clearBrushTipPreview();
     }
+
+    TransformOverlayRectGeometry rect_geometry = {};
+    rect_geometry.visible = false;
+    rect_geometry.handle_size_px = 10.0f;
+
+    const bool overlay_enabled = m_transformOverlaySettings.enabled != 0u;
+    const bool overlay_rect_mode =
+        m_transformOverlaySettings.mode ==
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    const std::uint32_t target_composition_id =
+        m_transformOverlaySettings.active_composition_id != 0u
+            ? m_transformOverlaySettings.active_composition_id
+            : m_projectSession.m_projectDocument.active_composition_id;
+
+    const Composition* active_composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        target_composition_id);
+    const std::uint32_t target_layer_id =
+        m_transformOverlaySettings.active_layer_id != 0u
+            ? m_transformOverlaySettings.active_layer_id
+            : (active_composition ? active_composition->active_layer_id : 0u);
+    if (overlay_enabled &&
+        overlay_rect_mode &&
+        active_composition &&
+        target_layer_id != 0u) {
+        const Layer* active_layer = find_layer_by_id(
+            *active_composition,
+            target_layer_id);
+        if (active_layer && active_layer->visible && !active_layer->locked) {
+            std::uint32_t source_width = 0u;
+            std::uint32_t source_height = 0u;
+            if (const RasterLayer* raster = raster_content(*active_layer)) {
+                source_width = raster->width;
+                source_height = raster->height;
+            } else if (const CompositionLayerContent* comp_layer_content =
+                           composition_content(*active_layer)) {
+                const Composition* source = find_composition_by_id(
+                    m_projectSession.m_projectDocument,
+                    comp_layer_content->source_composition_id);
+                if (source) {
+                    source_width = source->width;
+                    source_height = source->height;
+                }
+            }
+
+            if (source_width > 0u && source_height > 0u) {
+                const glm::mat3 translation_to_position = [](
+                    const Layer& layer) {
+                    glm::mat3 mat(1.0f);
+                    mat[2][0] = layer.transform.position[0];
+                    mat[2][1] = layer.transform.position[1];
+                    return mat;
+                }(*active_layer);
+                const glm::mat3 translation_to_center = [&]() {
+                    glm::mat3 mat(1.0f);
+                    mat[2][0] =
+                        (static_cast<float>(active_composition->width) -
+                         static_cast<float>(source_width)) *
+                        0.5f;
+                    mat[2][1] =
+                        (static_cast<float>(active_composition->height) -
+                         static_cast<float>(source_height)) *
+                        0.5f;
+                    return mat;
+                }();
+                const glm::mat3 translation_to_anchor = [](
+                    const Layer& layer) {
+                    glm::mat3 mat(1.0f);
+                    mat[2][0] = layer.transform.anchor[0];
+                    mat[2][1] = layer.transform.anchor[1];
+                    return mat;
+                }(*active_layer);
+                const float c = std::cos(active_layer->transform.rotation_radians);
+                const float s = std::sin(active_layer->transform.rotation_radians);
+                glm::mat3 rotation(1.0f);
+                rotation[0][0] = c;
+                rotation[1][0] = -s;
+                rotation[0][1] = s;
+                rotation[1][1] = c;
+                glm::mat3 scale(1.0f);
+                scale[0][0] = active_layer->transform.scale[0];
+                scale[1][1] = active_layer->transform.scale[1];
+                const glm::mat3 translation_from_anchor = [](
+                    const Layer& layer) {
+                    glm::mat3 mat(1.0f);
+                    mat[2][0] = -layer.transform.anchor[0];
+                    mat[2][1] = -layer.transform.anchor[1];
+                    return mat;
+                }(*active_layer);
+
+                const glm::mat3 layer_to_composition =
+                    translation_to_center *
+                    translation_to_position *
+                    translation_to_anchor *
+                    rotation *
+                    scale *
+                    translation_from_anchor;
+                const float determinant = glm::determinant(layer_to_composition);
+                if (std::abs(determinant) >
+                    std::numeric_limits<float>::epsilon()) {
+                    const glm::vec3 top_left =
+                        layer_to_composition * glm::vec3(0.0f, 0.0f, 1.0f);
+                    const glm::vec3 top_right =
+                        layer_to_composition *
+                        glm::vec3(static_cast<float>(source_width), 0.0f, 1.0f);
+                    const glm::vec3 bottom_right =
+                        layer_to_composition *
+                        glm::vec3(
+                            static_cast<float>(source_width),
+                            static_cast<float>(source_height),
+                            1.0f);
+                    const glm::vec3 bottom_left =
+                        layer_to_composition *
+                        glm::vec3(0.0f, static_cast<float>(source_height), 1.0f);
+                    const glm::vec3 pivot =
+                        layer_to_composition *
+                        glm::vec3(
+                            active_layer->transform.anchor[0],
+                            active_layer->transform.anchor[1],
+                            1.0f);
+                    const glm::vec3 center =
+                        layer_to_composition *
+                        glm::vec3(
+                            0.5f * static_cast<float>(source_width),
+                            0.5f * static_cast<float>(source_height),
+                            1.0f);
+
+                    float output_x = 0.0f;
+                    float output_y = 0.0f;
+                    const int output_width = presentationOutputWidth();
+                    const int output_height = presentationOutputHeight();
+                    const auto map_point = [&](const glm::vec3& composition_point,
+                                               float* out_x,
+                                               float* out_y) {
+                        return m_cameraController.mapCompositionToOutput(
+                            composition_point.x,
+                            composition_point.y,
+                            active_composition->width,
+                            active_composition->height,
+                            output_width,
+                            output_height,
+                            out_x,
+                            out_y);
+                    };
+                    if (map_point(top_left, &output_x, &output_y)) {
+                        rect_geometry.corners_xy[0] = output_x;
+                        rect_geometry.corners_xy[1] = output_y;
+                        if (map_point(top_right, &output_x, &output_y)) {
+                            rect_geometry.corners_xy[2] = output_x;
+                            rect_geometry.corners_xy[3] = output_y;
+                            if (map_point(bottom_right, &output_x, &output_y)) {
+                                rect_geometry.corners_xy[4] = output_x;
+                                rect_geometry.corners_xy[5] = output_y;
+                                if (map_point(bottom_left, &output_x, &output_y)) {
+                                    rect_geometry.corners_xy[6] = output_x;
+                                    rect_geometry.corners_xy[7] = output_y;
+                                    if (map_point(pivot, &output_x, &output_y)) {
+                                        rect_geometry.pivot_x = output_x;
+                                        rect_geometry.pivot_y = output_y;
+                                        if (map_point(center, &output_x, &output_y)) {
+                                            rect_geometry.center_x = output_x;
+                                            rect_geometry.center_y = output_y;
+                                            rect_geometry.visible = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    m_viewportOverlay.setTransformRectGeometry(rect_geometry);
     m_viewportOverlay.render(m_presentation.outputFramebuffer(), nullptr);
     return true;
 }

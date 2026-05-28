@@ -627,6 +627,10 @@ bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
     }
 
     m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
+    if (m_transformOverlaySettings.enabled != 0u) {
+        m_brushInput.markOverlayDirty();
+        requestFrame();
+    }
     return true;
 }
 
