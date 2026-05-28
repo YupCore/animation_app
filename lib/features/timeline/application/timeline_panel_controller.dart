@@ -219,6 +219,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           CallbackHistoryCommand(
             label: 'Create Layer',
             undo: (ref) async {
+              _releaseNativeUndoTokenBestEffort(ref, redoSnapshot);
               redoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteLayerForUndo(
@@ -247,6 +248,8 @@ class TimelinePanelController extends _$TimelinePanelController {
                     compositionId,
                   );
             },
+            dispose: (ref) =>
+                _releaseNativeUndoTokenBestEffort(ref, redoSnapshot),
           ),
         );
   }
@@ -319,6 +322,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           CallbackHistoryCommand(
             label: 'Create Layer',
             undo: (ref) async {
+              _releaseNativeUndoTokenBestEffort(ref, redoSnapshot);
               redoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteLayerForUndo(
@@ -347,6 +351,8 @@ class TimelinePanelController extends _$TimelinePanelController {
                     compositionId,
                   );
             },
+            dispose: (ref) =>
+                _releaseNativeUndoTokenBestEffort(ref, redoSnapshot),
           ),
         );
   }
@@ -514,6 +520,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                   );
             },
             redo: (ref) async {
+              _releaseNativeUndoTokenBestEffort(ref, undoSnapshot);
               undoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteLayerForUndo(
@@ -527,6 +534,8 @@ class TimelinePanelController extends _$TimelinePanelController {
                     compositionId,
                   );
             },
+            dispose: (ref) =>
+                _releaseNativeUndoTokenBestEffort(ref, undoSnapshot),
           ),
         );
   }
@@ -2881,4 +2890,18 @@ class TimelinePanelController extends _$TimelinePanelController {
       timelinePlaybackElapsedOverrideForTesting?.call() ??
       _playbackStopwatch?.elapsed ??
       Duration.zero;
+}
+
+void _releaseNativeUndoTokenBestEffort(Ref ref, Uint8List? token) {
+  if (token == null || token.isEmpty) {
+    return;
+  }
+  try {
+    unawaited(
+      ref
+          .read(engineServiceProvider.notifier)
+          .releaseNativeUndoToken(token)
+          .catchError((Object _) {}),
+    );
+  } catch (_) {}
 }

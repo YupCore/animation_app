@@ -2285,30 +2285,17 @@ namespace AnimationAPP
         if (!m_hasActiveProject || !out_snapshot) {
             return false;
         }
-
-        UndoProjectSnapshot snapshot;
-        UndoSnapshotCaptureMetrics capture_metrics;
-        if (!capture_undo_snapshot(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
-                "delete_layer_for_undo.before",
-                &capture_metrics,
-                &snapshot)) {
-            return false;
-        }
-        std::vector<std::uint8_t> encoded;
-        if (!encode_renderer_payload(snapshot, &encoded)) {
-            return false;
-        }
-        log_undo_token_metrics(
-            "delete_layer_for_undo",
-            encoded.size(),
-            &capture_metrics,
-            nullptr);
+        const ProjectDocument before_document = m_projectDocument;
         if (!deleteLayer(composition_id, layer_id)) {
             return false;
         }
-        *out_snapshot = std::move(encoded);
+        if (!captureStructuralTimelineUndoToken(
+                "delete_layer_for_undo",
+                before_document,
+                out_snapshot)) {
+            (void)applyProjectDocumentForUndo(before_document);
+            return false;
+        }
         return true;
     }
 
@@ -2319,30 +2306,17 @@ namespace AnimationAPP
         if (!m_hasActiveProject || !out_snapshot) {
             return false;
         }
-
-        UndoProjectSnapshot snapshot;
-        UndoSnapshotCaptureMetrics capture_metrics;
-        if (!capture_undo_snapshot(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
-                "delete_composition_for_undo.before",
-                &capture_metrics,
-                &snapshot)) {
-            return false;
-        }
-        std::vector<std::uint8_t> encoded;
-        if (!encode_renderer_payload(snapshot, &encoded)) {
-            return false;
-        }
-        log_undo_token_metrics(
-            "delete_composition_for_undo",
-            encoded.size(),
-            &capture_metrics,
-            nullptr);
+        const ProjectDocument before_document = m_projectDocument;
         if (!deleteComposition(composition_id)) {
             return false;
         }
-        *out_snapshot = std::move(encoded);
+        if (!captureStructuralTimelineUndoToken(
+                "delete_composition_for_undo",
+                before_document,
+                out_snapshot)) {
+            (void)applyProjectDocumentForUndo(before_document);
+            return false;
+        }
         return true;
     }
 
@@ -2351,6 +2325,9 @@ namespace AnimationAPP
     {
         if (!m_hasActiveProject) {
             return false;
+        }
+        if (applyNativeUndoToken(snapshot_payload, true)) {
+            return true;
         }
 
         UndoProjectSnapshot snapshot;
