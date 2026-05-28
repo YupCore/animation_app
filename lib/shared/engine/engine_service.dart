@@ -362,7 +362,6 @@ class EngineCommandFailure {
 class EngineState {
   final bool initialized;
   final int textureId;
-  final int overlayTextureId;
   final String? currentFilePath;
   final EngineProjectSnapshot? projectSnapshot;
   final EngineDefaults? engineDefaults;
@@ -370,7 +369,6 @@ class EngineState {
   const EngineState({
     required this.initialized,
     required this.textureId,
-    this.overlayTextureId = -1,
     this.currentFilePath,
     this.projectSnapshot,
     this.engineDefaults,
@@ -379,7 +377,6 @@ class EngineState {
   const EngineState.initial()
     : initialized = false,
       textureId = -1,
-      overlayTextureId = -1,
       currentFilePath = null,
       projectSnapshot = null,
       engineDefaults = null;
@@ -390,14 +387,12 @@ class EngineState {
   EngineState copyWith({
     bool? initialized,
     int? textureId,
-    int? overlayTextureId,
     String? Function()? currentFilePath,
     EngineProjectSnapshot? Function()? projectSnapshot,
     EngineDefaults? Function()? engineDefaults,
   }) => EngineState(
     initialized: initialized ?? this.initialized,
     textureId: textureId ?? this.textureId,
-    overlayTextureId: overlayTextureId ?? this.overlayTextureId,
     currentFilePath: currentFilePath != null
         ? currentFilePath()
         : this.currentFilePath,
@@ -479,16 +474,7 @@ class EngineService extends _$EngineService {
     return id;
   }
 
-  Future<int> init(
-    int width,
-    int height, {
-    int? overlayWidth,
-    int? overlayHeight,
-    double? overlayCanvasOriginX,
-    double? overlayCanvasOriginY,
-    double? overlayScaleX,
-    double? overlayScaleY,
-  }) async {
+  Future<int> init(int width, int height) async {
     if (state.initialized) return state.textureId;
 
     final prefsBasePath = await _nativePreferencesBasePath();
@@ -498,12 +484,6 @@ class EngineService extends _$EngineService {
     final result = await _lifecycle.invokeMethod<Object>('init', {
       'width': width,
       'height': height,
-      'overlayWidth': ?overlayWidth,
-      'overlayHeight': ?overlayHeight,
-      'overlayCanvasOriginX': ?overlayCanvasOriginX,
-      'overlayCanvasOriginY': ?overlayCanvasOriginY,
-      'overlayScaleX': ?overlayScaleX,
-      'overlayScaleY': ?overlayScaleY,
       'assetsPath': assetsPath,
       'docsPath': prefsBasePath,
     });
@@ -514,19 +494,11 @@ class EngineService extends _$EngineService {
         payload['textureId'] is int ? payload['textureId'] as int : -1,
       _ => -1,
     };
-    final overlayTextureId = switch (result) {
-      final Map<dynamic, dynamic> payload =>
-        payload['overlayTextureId'] is int
-            ? payload['overlayTextureId'] as int
-            : -1,
-      _ => -1,
-    };
     if (textureId != -1) {
       final defaults = await _loadEngineDefaults();
       state = EngineState(
         initialized: true,
         textureId: textureId,
-        overlayTextureId: overlayTextureId,
         engineDefaults: defaults,
       );
     }
@@ -588,27 +560,9 @@ class EngineService extends _$EngineService {
     return supportDir.path;
   }
 
-  Future<void> resizeOutput(
-    int width,
-    int height, {
-    int? overlayWidth,
-    int? overlayHeight,
-    double? overlayCanvasOriginX,
-    double? overlayCanvasOriginY,
-    double? overlayScaleX,
-    double? overlayScaleY,
-  }) async {
+  Future<void> resizeOutput(int width, int height) async {
     if (!state.initialized) return;
-    await _invokeLifecycleStatus('resize', {
-      'width': width,
-      'height': height,
-      'overlayWidth': ?overlayWidth,
-      'overlayHeight': ?overlayHeight,
-      'overlayCanvasOriginX': ?overlayCanvasOriginX,
-      'overlayCanvasOriginY': ?overlayCanvasOriginY,
-      'overlayScaleX': ?overlayScaleX,
-      'overlayScaleY': ?overlayScaleY,
-    });
+    await _invokeLifecycleStatus('resize', {'width': width, 'height': height});
   }
 
   Future<void> setViewportCameraState(EngineViewportCameraState camera) async {

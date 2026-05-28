@@ -49,25 +49,11 @@ class EnginePlugin : public flutter::Plugin {
   int64_t Init(
       int canvas_width,
       int canvas_height,
-      int overlay_width,
-      int overlay_height,
-      float overlay_canvas_origin_x,
-      float overlay_canvas_origin_y,
-      float overlay_scale_x,
-      float overlay_scale_y,
       const std::string& assets,
       const std::string& docs);
   void Resize(int width, int height);
   void Shutdown();
-  bool ResizeOutputTexture(
-      int canvas_width,
-      int canvas_height,
-      int overlay_width,
-      int overlay_height,
-      float overlay_canvas_origin_x,
-      float overlay_canvas_origin_y,
-      float overlay_scale_x,
-      float overlay_scale_y);
+  bool ResizeOutputTexture(int canvas_width, int canvas_height);
 
   // GL context management
   bool CreateGLContext();
@@ -166,9 +152,7 @@ class EnginePlugin : public flutter::Plugin {
   void* engine_ = nullptr;
 
   int64_t default_texture_id_ = -1;
-  int64_t default_overlay_texture_id_ = -1;
   std::unique_ptr<HostTextureRecord> texture_record_;
-  std::unique_ptr<HostTextureRecord> overlay_texture_record_;
   std::unordered_map<std::string, std::unique_ptr<HostTextureRecord>>
       thumbnail_records_by_key_;
   std::unordered_map<int64_t, HostTextureRecord*> thumbnail_records_by_texture_;

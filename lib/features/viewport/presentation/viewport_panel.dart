@@ -40,16 +40,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   late final ViewportPanelController _viewportController;
   int? _lastOutputWidth;
   int? _lastOutputHeight;
-  int? _lastOverlayOutputWidth;
-  int? _lastOverlayOutputHeight;
-  Offset? _lastOverlayCanvasOrigin;
-  Offset? _lastOverlayScale;
   int? _pendingOutputWidth;
   int? _pendingOutputHeight;
-  int? _pendingOverlayOutputWidth;
-  int? _pendingOverlayOutputHeight;
-  Offset? _pendingOverlayCanvasOrigin;
-  Offset? _pendingOverlayScale;
   EngineViewportCameraState? _lastViewportCameraState;
   EngineViewportCameraState? _pendingViewportCameraState;
   bool _outputResizeInFlight = false;
@@ -70,30 +62,15 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     _viewportController = ref.read(viewportPanelControllerProvider.notifier);
   }
 
-  Future<void> _ensureEngineInitialized(
-    int width,
-    int height, {
-    required NativeOverlayPresentationMetrics overlayMetrics,
-  }) async {
-    final overlayWidth = overlayMetrics.size.width;
-    final overlayHeight = overlayMetrics.size.height;
-    if (width <= 0 || height <= 0 || overlayWidth <= 0 || overlayHeight <= 0) {
+  Future<void> _ensureEngineInitialized(int width, int height) async {
+    if (width <= 0 || height <= 0) {
       return;
     }
     if (_engineInitialized) {
       return;
     }
     try {
-      await _engine.init(
-        width,
-        height,
-        overlayWidth: overlayWidth,
-        overlayHeight: overlayHeight,
-        overlayCanvasOriginX: overlayMetrics.canvasOrigin.dx,
-        overlayCanvasOriginY: overlayMetrics.canvasOrigin.dy,
-        overlayScaleX: overlayMetrics.scale.dx,
-        overlayScaleY: overlayMetrics.scale.dy,
-      );
+      await _engine.init(width, height);
     } catch (_) {
       // Next frame retries; native resize/init errors are platform-visible.
     }
@@ -134,26 +111,12 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     );
   }
 
-  Future<void> _ensureViewportOutputSize(
-    int width,
-    int height, {
-    required NativeOverlayPresentationMetrics overlayMetrics,
-  }) async {
-    final overlayWidth = overlayMetrics.size.width;
-    final overlayHeight = overlayMetrics.size.height;
-    if (width <= 0 ||
-        height <= 0 ||
-        overlayWidth <= 0 ||
-        overlayHeight <= 0 ||
-        !_engineInitialized) {
+  Future<void> _ensureViewportOutputSize(int width, int height) async {
+    if (width <= 0 || height <= 0 || !_engineInitialized) {
       return;
     }
     _pendingOutputWidth = width;
     _pendingOutputHeight = height;
-    _pendingOverlayOutputWidth = overlayWidth;
-    _pendingOverlayOutputHeight = overlayHeight;
-    _pendingOverlayCanvasOrigin = overlayMetrics.canvasOrigin;
-    _pendingOverlayScale = overlayMetrics.scale;
     if (_outputResizeInFlight) {
       return;
     }
@@ -163,64 +126,24 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
       while (mounted) {
         final nextWidth = _pendingOutputWidth;
         final nextHeight = _pendingOutputHeight;
-        final nextOverlayWidth = _pendingOverlayOutputWidth;
-        final nextOverlayHeight = _pendingOverlayOutputHeight;
-        final nextOverlayCanvasOrigin = _pendingOverlayCanvasOrigin;
-        final nextOverlayScale = _pendingOverlayScale;
-        if (nextWidth == null ||
-            nextHeight == null ||
-            nextOverlayWidth == null ||
-            nextOverlayHeight == null ||
-            nextOverlayCanvasOrigin == null ||
-            nextOverlayScale == null) {
+        if (nextWidth == null || nextHeight == null) {
           break;
         }
         _pendingOutputWidth = null;
         _pendingOutputHeight = null;
-        _pendingOverlayOutputWidth = null;
-        _pendingOverlayOutputHeight = null;
-        _pendingOverlayCanvasOrigin = null;
-        _pendingOverlayScale = null;
 
-        if (_lastOutputWidth == nextWidth &&
-            _lastOutputHeight == nextHeight &&
-            _lastOverlayOutputWidth == nextOverlayWidth &&
-            _lastOverlayOutputHeight == nextOverlayHeight &&
-            _lastOverlayCanvasOrigin == nextOverlayCanvasOrigin &&
-            _lastOverlayScale == nextOverlayScale) {
+        if (_lastOutputWidth == nextWidth && _lastOutputHeight == nextHeight) {
           continue;
         }
 
         try {
-          await _engine.resizeOutput(
-            nextWidth,
-            nextHeight,
-            overlayWidth: nextOverlayWidth,
-            overlayHeight: nextOverlayHeight,
-            overlayCanvasOriginX: nextOverlayCanvasOrigin.dx,
-            overlayCanvasOriginY: nextOverlayCanvasOrigin.dy,
-            overlayScaleX: nextOverlayScale.dx,
-            overlayScaleY: nextOverlayScale.dy,
-          );
+          await _engine.resizeOutput(nextWidth, nextHeight);
           _lastOutputWidth = nextWidth;
           _lastOutputHeight = nextHeight;
-          _lastOverlayOutputWidth = nextOverlayWidth;
-          _lastOverlayOutputHeight = nextOverlayHeight;
-          _lastOverlayCanvasOrigin = nextOverlayCanvasOrigin;
-          _lastOverlayScale = nextOverlayScale;
         } catch (_) {
           _lastOutputWidth = null;
           _lastOutputHeight = null;
-          _lastOverlayOutputWidth = null;
-          _lastOverlayOutputHeight = null;
-          _lastOverlayCanvasOrigin = null;
-          _lastOverlayScale = null;
-          if (_pendingOutputWidth == null ||
-              _pendingOutputHeight == null ||
-              _pendingOverlayOutputWidth == null ||
-              _pendingOverlayOutputHeight == null ||
-              _pendingOverlayCanvasOrigin == null ||
-              _pendingOverlayScale == null) {
+          if (_pendingOutputWidth == null || _pendingOutputHeight == null) {
             break;
           }
         }
@@ -375,11 +298,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     final fallbackTextureId = ref.watch(
       engineServiceProvider.select((engineState) => engineState.textureId),
     );
-    final overlayTextureId = ref.watch(
-      engineServiceProvider.select(
-        (engineState) => engineState.overlayTextureId,
-      ),
-    );
     final engineInitialized = ref.watch(
       engineServiceProvider.select((engineState) => engineState.initialized),
     );
@@ -484,26 +402,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
           );
           final devicePixelRatio = View.of(context).devicePixelRatio;
           _viewportController.rememberViewportSize(viewportSize);
-          final metrics = snapViewportDisplayMetricsToDevicePixels(
-            computeViewportDisplayMetrics(
-              viewportSize: viewportSize,
-              compositionSize: compositionSize,
-              zoomMode: viewportState.transform.zoomMode,
-              manualScale: viewportState.transform.manualScale,
-              pan: viewportState.transform.pan,
-            ),
-            devicePixelRatio: devicePixelRatio,
-            compositionSize: compositionSize,
-          );
           final presentationSize = computeNativePresentationSize(
             viewportSize: viewportSize,
-            devicePixelRatio: devicePixelRatio,
-          );
-          final overlayMetrics = computeNativeOverlayPresentationMetrics(
-            viewportSize: viewportSize,
-            canvasRect: metrics.canvasRect,
-            compositionSize: compositionSize,
-            displaySize: metrics.canvasRect.size,
             devicePixelRatio: devicePixelRatio,
           );
           final cameraState = EngineViewportCameraState(
@@ -537,7 +437,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
               _ensureEngineInitialized(
                 presentationSize.width,
                 presentationSize.height,
-                overlayMetrics: overlayMetrics,
               ),
             );
             if (projectReady) {
@@ -545,7 +444,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                 _ensureViewportOutputSize(
                   presentationSize.width,
                   presentationSize.height,
-                  overlayMetrics: overlayMetrics,
                 ),
               );
               unawaited(_ensureViewportCameraState(cameraState));
@@ -692,19 +590,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                                 )
                               : const SizedBox.expand(),
                         ),
-                        if (overlayTextureId != -1)
-                          Positioned(
-                            left: overlayMetrics.visibleRect.left,
-                            top: overlayMetrics.visibleRect.top,
-                            width: overlayMetrics.visibleRect.width,
-                            height: overlayMetrics.visibleRect.height,
-                            child: IgnorePointer(
-                              child: Texture(
-                                textureId: overlayTextureId,
-                                filterQuality: FilterQuality.none,
-                              ),
-                            ),
-                          ),
                       ] else
                         Positioned.fill(
                           child: ViewportEmptyProjectActions(

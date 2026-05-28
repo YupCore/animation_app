@@ -40,7 +40,7 @@ Update this section whenever the active production path changes.
 | 2. Bridge native camera commands behind existing rendering | Done | Codex | 2026-05-28 | 2026-05-28 | Added typed viewport camera lifecycle methods and C ABI structs/functions; hooked Flutter parity sync; production rendering/input path unchanged. |
 | 3. Full-viewport native canvas presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Canvas output now uses viewport-sized native surface and full-viewport Flutter texture; native camera controls destination rect in present pass while split overlay path remains. |
 | 4. Output-space pointer input | Done | Codex | 2026-05-28 | 2026-05-28 | Flutter now posts engineOutputPixels pointers; native owns output->composition mapping and retains composition->layer mapping/clamp rules. |
-| 5. Unified native overlay presentation | Not started | | | | |
+| 5. Unified native overlay presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Production viewport now uses a single native output texture; overlays are rendered into the same FBO path and split overlay transport was removed from Flutter/Windows host flow. |
 | 6. Flutter cleanup and contract freeze | Not started | | | | |
 
 ## Phase 0 Notes
@@ -253,29 +253,50 @@ Handoff summary:
 
 Overlay presentation path:
 
-- Current path uses separate overlay texture and `engine_render_frame_split`.
+- Production path now uses one texture/readback (`engine_render_frame`) and renders overlays directly into `m_renderFBO`.
 
 Removed overlay fields/APIs:
 
-- None.
+- `EngineState.overlayTextureId`.
+- `EngineService.init/resizeOutput` overlay arguments and payload fields.
+- `ViewportPanel` overlay texture widget/computed overlay metrics usage.
+- `windows/runner/engine_plugin.*` overlay texture record/default overlay texture id and split resize/render loop flow.
+- Native renderer split overlay presentation resources (`m_overlayFBO`, `m_overlayReadbackBuffer`, overlay size/origin/scale fields, overlay readback API).
 
 Remaining overlay fields/APIs and reason:
 
-- `EngineState.overlayTextureId`: current production path.
-- `EngineService.init/resizeOutput` overlay fields: current production path.
-- `engine_resize_split` / `engine_render_frame_split`: current production path.
+- `engine_resize_split` / `engine_render_frame_split`: intentionally kept as compatibility wrappers; current production host path does not call them.
 
 Files changed:
 
-- None.
+- `lib/features/viewport/presentation/viewport_panel.dart`
+- `lib/shared/engine/engine_service.dart`
+- `test/test_helpers/app_harness.dart`
+- `test/features/viewport/presentation/viewport_panel_widget_test.dart`
+- `windows/runner/engine_plugin.h`
+- `windows/runner/engine_plugin.cpp`
+- `EngineCore/include/rendering/renderer.h`
+- `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/src/engine_api.cpp`
 
 Validation:
 
-- Not run.
+- `flutter test -r compact test/shared/engine/engine_service_test.dart`
+- `flutter test -r compact test/features/viewport/presentation/viewport_panel_widget_test.dart`
+- `flutter analyze`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R EngineOutputPointer --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
 
 Handoff summary:
 
-- Not started.
+- Phase 5 is complete: split overlay transport was removed from the production Flutter->Windows host path, and native overlay rendering now composites directly into the main viewport output texture.
+- Overlay-only refresh behavior remains intact through `RenderFrameResult::kOverlayRendered` with single-output readback.
+- Pointer-to-layer mapping bug fixed in native input routing (`mapped_event` is now used for composition->layer transform when output-space mapping is active).
+- Follow-up fix: overlay-only preview redraw now re-presents cached composition underlay before drawing the cursor/overlay, preventing stale hover ghosting in unified-output mode.
 
 ## Phase 6 Notes
 
@@ -541,6 +562,61 @@ YYYY-MM-DD phase N:
 - command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
 - result: pass
 - notes: full native suite rerun after phase-4 audit fixes still green (351/351).
+
+2026-05-28 phase 5:
+- command: `flutter test -r compact test/shared/engine/engine_service_test.dart`
+- result: pass
+- notes: engine lifecycle service contract still green after removing overlay init/resize fields from production path.
+
+2026-05-28 phase 5:
+- command: `flutter test -r compact test/features/viewport/presentation/viewport_panel_widget_test.dart`
+- result: pass
+- notes: viewport panel now hosts a single native texture; widget tests updated for no zoom-driven resize in unified-output mode.
+
+2026-05-28 phase 5:
+- command: `flutter analyze`
+- result: pass
+- notes: no warnings/errors after phase-5 overlay unification edits.
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R EngineOutputPointer --output-on-failure"`
+- result: pass
+- notes: output-space pointer rejection behavior still correct with unified overlay rendering.
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure"`
+- result: pass
+- notes: native camera mapping math remains green after composition->output overlay routing updates.
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"`
+- result: pass
+- notes: hover preview still renders without starting stroke after single-FBO overlay composition.
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"`
+- result: pass
+- notes: present-path tests remain green with overlay drawn into main render target.
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite green after phase-5 cutover (351/351).
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.BrushTipPreview --output-on-failure"`
+- result: pass
+- notes: rerun after overlay-only underlay refresh fix; brush preview rendering remains stable in unified-output mode.
+
+2026-05-28 phase 5:
+- command: `flutter test -r compact test/features/viewport/presentation/viewport_panel_widget_test.dart`
+- result: pass
+- notes: rerun after native overlay-only refresh fix; single-texture viewport contract still green.
+
+2026-05-28 phase 5:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite rerun remains green after gap fix (351/351).
 ```
 
 ## Decisions

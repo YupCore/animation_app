@@ -1091,9 +1091,7 @@ const EnginePlugin::HostTextureRecord* EnginePlugin::GetTextureRecordLocked() co
 
 bool EnginePlugin::AllPresentationReadersReleasedLocked() const {
   const HostTextureRecord* record = GetTextureRecordLocked();
-  const HostTextureRecord* overlay_record = overlay_texture_record_.get();
-  return (!record || record->pres_buf_readers == 0) &&
-         (!overlay_record || overlay_record->pres_buf_readers == 0);
+  return !record || record->pres_buf_readers == 0;
 }
 
 std::string EnginePlugin::ThumbnailCacheKey(
@@ -1687,12 +1685,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
 int64_t EnginePlugin::Init(
     int canvas_width,
     int canvas_height,
-    int overlay_width,
-    int overlay_height,
-    float overlay_canvas_origin_x,
-    float overlay_canvas_origin_y,
-    float overlay_scale_x,
-    float overlay_scale_y,
     const std::string& assets,
     const std::string& docs) {
   if (engine_) {
@@ -1702,12 +1694,8 @@ int64_t EnginePlugin::Init(
 
   const PresentationSize canvas_size =
       ClampPresentationSize(canvas_width, canvas_height);
-  const PresentationSize overlay_size =
-      ClampPresentationSize(overlay_width, overlay_height);
   canvas_width = canvas_size.width;
   canvas_height = canvas_size.height;
-  overlay_width = overlay_size.width;
-  overlay_height = overlay_size.height;
 
   if (!CreateGLContext()) return -1;
 
@@ -1730,16 +1718,8 @@ int64_t EnginePlugin::Init(
     return -1;
   }
 
-  const EngineStatus resize_status = engine_resize_split(
-      engine_,
-      canvas_width,
-      canvas_height,
-      overlay_width,
-      overlay_height,
-      overlay_canvas_origin_x,
-      overlay_canvas_origin_y,
-      overlay_scale_x,
-      overlay_scale_y);
+  const EngineStatus resize_status =
+      engine_resize(engine_, canvas_width, canvas_height);
   if (resize_status != ENGINE_STATUS_OK) {
     engine_destroy(engine_);
     engine_ = nullptr;
@@ -1777,37 +1757,8 @@ int64_t EnginePlugin::Init(
     return -1;
   }
 
-  auto overlay_record = std::make_unique<HostTextureRecord>();
-  overlay_record->owner = this;
-  AllocateBuffers(
-      *overlay_record,
-      overlay_width,
-      overlay_height,
-      /*reset_presentation=*/true);
-  overlay_record->texture_variant = std::make_unique<flutter::TextureVariant>(
-      flutter::PixelBufferTexture(
-          [this, record_ptr = overlay_record.get()](
-              size_t w,
-              size_t h) -> const FlutterDesktopPixelBuffer* {
-            return CopyPixelBuffer(record_ptr, w, h);
-          }));
-  overlay_record->texture_id =
-      texture_registrar_->RegisterTexture(overlay_record->texture_variant.get());
-  if (overlay_record->texture_id == -1) {
-    texture_registrar_->UnregisterTexture(record->texture_id);
-    record->texture_id = -1;
-    wglMakeCurrent(gl_hdc_, gl_ctx_);
-    engine_destroy(engine_);
-    engine_ = nullptr;
-    wglMakeCurrent(nullptr, nullptr);
-    DestroyGLContext();
-    return -1;
-  }
-
   default_texture_id_ = record->texture_id;
-  default_overlay_texture_id_ = overlay_record->texture_id;
   texture_record_ = std::move(record);
-  overlay_texture_record_ = std::move(overlay_record);
 
   // Start render thread.
   running_.store(true);
@@ -1818,58 +1769,32 @@ int64_t EnginePlugin::Init(
 
 void EnginePlugin::Resize(int width, int height) {
   if (!engine_) return;
-  ResizeOutputTexture(width, height, width, height, 0.0f, 0.0f, 1.0f, 1.0f);
+  ResizeOutputTexture(width, height);
 }
 
 bool EnginePlugin::ResizeOutputTexture(
     int canvas_width,
-    int canvas_height,
-    int overlay_width,
-    int overlay_height,
-    float overlay_canvas_origin_x,
-    float overlay_canvas_origin_y,
-    float overlay_scale_x,
-    float overlay_scale_y) {
-  if (!engine_ ||
-      canvas_width <= 0 ||
-      canvas_height <= 0 ||
-      overlay_width <= 0 ||
-      overlay_height <= 0) {
+    int canvas_height) {
+  if (!engine_ || canvas_width <= 0 || canvas_height <= 0) {
     return false;
   }
 
   const PresentationSize canvas_size =
       ClampPresentationSize(canvas_width, canvas_height);
-  const PresentationSize overlay_size =
-      ClampPresentationSize(overlay_width, overlay_height);
   canvas_width = canvas_size.width;
   canvas_height = canvas_size.height;
-  overlay_width = overlay_size.width;
-  overlay_height = overlay_size.height;
 
   EngineStatus status = ENGINE_STATUS_OK;
   try {
     RunEngineTaskSync([this,
                        canvas_width,
                        canvas_height,
-                       overlay_width,
-                       overlay_height,
-                       overlay_canvas_origin_x,
-                       overlay_canvas_origin_y,
-                       overlay_scale_x,
-                       overlay_scale_y,
                        &status]() {
       status = engine_
-          ? engine_resize_split(
+          ? engine_resize(
                 engine_,
                 canvas_width,
-                canvas_height,
-                overlay_width,
-                overlay_height,
-                overlay_canvas_origin_x,
-                overlay_canvas_origin_y,
-                overlay_scale_x,
-                overlay_scale_y)
+                canvas_height)
           : ENGINE_STATUS_INVALID_HANDLE;
       if (status == ENGINE_STATUS_OK) {
         std::lock_guard<std::mutex> lock(buffer_mutex_);
@@ -1885,20 +1810,6 @@ bool EnginePlugin::ResizeOutputTexture(
                 canvas_width,
                 canvas_height,
                 /*reset_presentation=*/false);
-          }
-        }
-        HostTextureRecord* overlay_record = overlay_texture_record_.get();
-        if (overlay_record) {
-          if (overlay_record->width != overlay_width ||
-              overlay_record->height != overlay_height ||
-              overlay_record->back_buf.empty()) {
-            AllocateBuffers(
-                *overlay_record,
-                overlay_width,
-                overlay_height,
-                /*reset_presentation=*/false);
-          } else {
-            overlay_record->dirty = true;
           }
         }
       }
@@ -1946,16 +1857,7 @@ void EnginePlugin::Shutdown() {
     texture_record_->texture_variant.reset();
     texture_record_.reset();
   }
-  if (overlay_texture_record_) {
-    if (overlay_texture_record_->texture_id != -1) {
-      texture_registrar_->UnregisterTexture(overlay_texture_record_->texture_id);
-      overlay_texture_record_->texture_id = -1;
-    }
-    overlay_texture_record_->texture_variant.reset();
-    overlay_texture_record_.reset();
-  }
   default_texture_id_ = -1;
-  default_overlay_texture_id_ = -1;
 
   DestroyGLContext();
 }
@@ -1976,9 +1878,7 @@ void EnginePlugin::RenderLoop() {
     DrainInputEvents();
 
     int64_t texture_to_mark = -1;
-    int64_t overlay_texture_to_mark = -1;
     HostTextureRecord* record = nullptr;
-    HostTextureRecord* overlay_record = nullptr;
     EngineFrameInfo frame{};
     uint64_t render_frame_id = frame_id_;
     bool can_render = false;
@@ -1988,13 +1888,9 @@ void EnginePlugin::RenderLoop() {
         break;
       }
       record = GetTextureRecordLocked();
-      overlay_record = overlay_texture_record_.get();
       if (record &&
-          overlay_record &&
           record->active &&
-          overlay_record->active &&
-          !record->back_buf.empty() &&
-          !overlay_record->back_buf.empty()) {
+          !record->back_buf.empty()) {
         render_frame_id = record->dirty ? 0u : frame_id_;
         texture_record_rendering_ = true;
         can_render = true;
@@ -2002,20 +1898,18 @@ void EnginePlugin::RenderLoop() {
     }
 
     if (can_render) {
-      frame = engine_render_frame_split(
+      frame = engine_render_frame(
           engine_,
           render_frame_id,
           record->back_buf.data(),
-          0,
-          overlay_record->back_buf.data(),
           0);
     }
 
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       if (can_render && frame.rendered) {
-          const bool canvas_rendered = frame.canvas_rendered != 0;
-          const bool overlay_rendered = frame.overlay_rendered != 0;
+          const bool rendered = frame.canvas_rendered != 0 ||
+              frame.overlay_rendered != 0;
           PreviewRequest request{};
           {
             std::lock_guard<std::mutex> status_lock(
@@ -2038,9 +1932,8 @@ void EnginePlugin::RenderLoop() {
               std::memory_order_relaxed);
           readback_samples_window_.fetch_add(1, std::memory_order_relaxed);
 
-          buffer_cv_.wait(lock, [record, overlay_record, canvas_rendered, overlay_rendered, this] {
-            return ((!canvas_rendered || record->pres_buf_readers == 0) &&
-                    (!overlay_rendered || overlay_record->pres_buf_readers == 0)) ||
+          buffer_cv_.wait(lock, [record, rendered, this] {
+            return (!rendered || record->pres_buf_readers == 0) ||
                    !running_.load();
           });
           if (!running_.load()) {
@@ -2051,20 +1944,13 @@ void EnginePlugin::RenderLoop() {
           }
 
           const size_t presented_bytes = record->back_buf.size();
-          const size_t overlay_presented_bytes = overlay_record->back_buf.size();
-          if (canvas_rendered && record->pres_buf.size() != presented_bytes) {
+          if (rendered && record->pres_buf.size() != presented_bytes) {
             record->pres_buf.resize(presented_bytes);
-          }
-          if (overlay_rendered && overlay_record->pres_buf.size() != overlay_presented_bytes) {
-            overlay_record->pres_buf.resize(overlay_presented_bytes);
           }
 
           const auto copy_start = std::chrono::steady_clock::now();
-          if (canvas_rendered) {
+          if (rendered) {
             record->pres_buf.swap(record->back_buf);
-          }
-          if (overlay_rendered) {
-            overlay_record->pres_buf.swap(overlay_record->back_buf);
           }
           const auto copy_end = std::chrono::steady_clock::now();
           frame_metadata.publish_time_us =
@@ -2072,17 +1958,12 @@ void EnginePlugin::RenderLoop() {
                   std::chrono::duration_cast<std::chrono::microseconds>(
                       copy_end - copy_start)
                       .count());
-          if (canvas_rendered) {
+          if (rendered) {
             record->back_metadata = frame_metadata;
             record->presented_metadata = record->back_metadata;
           }
-          if (overlay_rendered) {
-            overlay_record->back_metadata = frame_metadata;
-            overlay_record->presented_metadata = overlay_record->back_metadata;
-          }
           buffer_copy_bytes_window_.fetch_add(
-              (canvas_rendered ? presented_bytes : 0u) +
-                  (overlay_rendered ? overlay_presented_bytes : 0u),
+              rendered ? presented_bytes : 0u,
               std::memory_order_relaxed);
           buffer_copy_time_us_window_.fetch_add(
               static_cast<uint64_t>(
@@ -2091,30 +1972,21 @@ void EnginePlugin::RenderLoop() {
                       .count()),
               std::memory_order_relaxed);
           buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
-          if (canvas_rendered) {
+          if (rendered) {
             record->presented_width = record->width;
             record->presented_height = record->height;
             record->buf_ready = true;
             record->dirty = false;
           }
-          if (overlay_rendered) {
-            overlay_record->presented_width = overlay_record->width;
-            overlay_record->presented_height = overlay_record->height;
-            overlay_record->buf_ready = true;
-            overlay_record->dirty = false;
-          }
-          if (canvas_rendered) {
+          if (rendered) {
             std::lock_guard<std::mutex> status_lock(
                 presentation_status_mutex_);
             presentation_status_.last_published =
                 record->presented_metadata;
           }
-          if (canvas_rendered) {
+          if (rendered) {
             texture_to_mark = record->texture_id;
             MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
-          }
-          if (overlay_rendered) {
-            overlay_texture_to_mark = overlay_record->texture_id;
           }
       }
 
@@ -2128,9 +2000,6 @@ void EnginePlugin::RenderLoop() {
 
     if (texture_to_mark != -1) {
       texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
-    }
-    if (overlay_texture_to_mark != -1) {
-      texture_registrar_->MarkTextureFrameAvailable(overlay_texture_to_mark);
     }
 
     const int64_t thumbnail_to_mark =
@@ -2212,16 +2081,6 @@ void EnginePlugin::HandleLifecycleCall(
 
     int  w      = GetArg<int>(*args, "width",      800);
     int  h      = GetArg<int>(*args, "height",     600);
-    int overlay_w = GetArg<int>(*args, "overlayWidth", w);
-    int overlay_h = GetArg<int>(*args, "overlayHeight", h);
-    const float overlay_canvas_origin_x =
-        static_cast<float>(GetArg<double>(*args, "overlayCanvasOriginX", 0.0));
-    const float overlay_canvas_origin_y =
-        static_cast<float>(GetArg<double>(*args, "overlayCanvasOriginY", 0.0));
-    const float overlay_scale_x =
-        static_cast<float>(GetArg<double>(*args, "overlayScaleX", 1.0));
-    const float overlay_scale_y =
-        static_cast<float>(GetArg<double>(*args, "overlayScaleY", 1.0));
 
     std::string assets = GetArg<std::string>(*args, "assetsPath", "assets/");
     std::string docs   = GetArg<std::string>(*args, "docsPath",   "");
@@ -2229,12 +2088,6 @@ void EnginePlugin::HandleLifecycleCall(
     int64_t tid = Init(
         w,
         h,
-        overlay_w,
-        overlay_h,
-        overlay_canvas_origin_x,
-        overlay_canvas_origin_y,
-        overlay_scale_x,
-        overlay_scale_y,
         assets,
         docs);
     if (tid == -1) {
@@ -2243,8 +2096,6 @@ void EnginePlugin::HandleLifecycleCall(
       result->Success(flutter::EncodableValue(flutter::EncodableMap{
           {flutter::EncodableValue("textureId"),
            flutter::EncodableValue(tid)},
-          {flutter::EncodableValue("overlayTextureId"),
-           flutter::EncodableValue(default_overlay_texture_id_)},
       }));
     }
 
@@ -2266,25 +2117,7 @@ void EnginePlugin::HandleLifecycleCall(
     if (!engine_) { result->Error("RESIZE_FAILED", "missing engine instance"); return; }
     const int width = GetArg<int>(*args, "width", 0);
     const int height = GetArg<int>(*args, "height", 0);
-    const int overlay_width = GetArg<int>(*args, "overlayWidth", width);
-    const int overlay_height = GetArg<int>(*args, "overlayHeight", height);
-    const float overlay_canvas_origin_x =
-        static_cast<float>(GetArg<double>(*args, "overlayCanvasOriginX", 0.0));
-    const float overlay_canvas_origin_y =
-        static_cast<float>(GetArg<double>(*args, "overlayCanvasOriginY", 0.0));
-    const float overlay_scale_x =
-        static_cast<float>(GetArg<double>(*args, "overlayScaleX", 1.0));
-    const float overlay_scale_y =
-        static_cast<float>(GetArg<double>(*args, "overlayScaleY", 1.0));
-    if (!ResizeOutputTexture(
-            width,
-            height,
-            overlay_width,
-            overlay_height,
-            overlay_canvas_origin_x,
-            overlay_canvas_origin_y,
-            overlay_scale_x,
-            overlay_scale_y)) {
+    if (!ResizeOutputTexture(width, height)) {
       const auto detail = ReadEngineLastError();
       result->Error(
           "RESIZE_FAILED",

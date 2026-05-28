@@ -219,7 +219,7 @@ void main() {
     expect(find.byKey(const ValueKey('project-floating-window')), findsNothing);
   });
 
-  testWidgets('zoomed-in viewport requests viewport-sized native output', (
+  testWidgets('zooming viewport does not resize native output surface', (
     WidgetTester tester,
   ) async {
     tester.view.devicePixelRatio = 1.0;
@@ -251,17 +251,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(resizeCalls, isNotEmpty);
-    final expectedWidth = viewportSize.width.round();
-    final expectedHeight = viewportSize.height.round();
-    expect(
-      resizeCalls.any(
-        (call) => call.width > expectedWidth || call.height > expectedHeight,
-      ),
-      isFalse,
-    );
-    expect(resizeCalls.last.width, expectedWidth);
-    expect(resizeCalls.last.height, expectedHeight);
+    expect(resizeCalls, isEmpty);
   });
 
   testWidgets('viewport pushes camera parity state to engine service', (
@@ -339,23 +329,15 @@ void main() {
     await pumpAnimationApp(tester, container: container);
     resizeCalls.clear();
 
-    final viewportSize = tester.getSize(find.byType(ViewportPanel));
-    final anchor = Offset(viewportSize.width * 0.5, viewportSize.height * 0.5);
     resizeGate = Completer<void>();
 
-    container
-        .read(viewportPanelControllerProvider.notifier)
-        .zoomAt(anchor: anchor, viewportSize: viewportSize, zoomFactor: 0.5);
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
     await tester.pump();
     expect(resizeCalls, hasLength(1));
 
-    container
-        .read(viewportPanelControllerProvider.notifier)
-        .zoomAt(anchor: anchor, viewportSize: viewportSize, zoomFactor: 1000.0);
+    await tester.binding.setSurfaceSize(const Size(1000, 700));
     await tester.pump();
-    container
-        .read(viewportPanelControllerProvider.notifier)
-        .zoomAt(anchor: anchor, viewportSize: viewportSize, zoomFactor: 0.01);
+    await tester.binding.setSurfaceSize(const Size(1100, 750));
     await tester.pump();
     expect(resizeCalls, hasLength(1));
 
@@ -364,8 +346,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(resizeCalls, hasLength(2));
-    expect(resizeCalls.last.width, viewportSize.width.round());
-    expect(resizeCalls.last.height, viewportSize.height.round());
+    final finalViewportSize = tester.getSize(find.byType(ViewportPanel));
+    expect(resizeCalls.last.width, finalViewportSize.width.round());
+    expect(resizeCalls.last.height, finalViewportSize.height.round());
   });
 
   testWidgets('dropping non-root composition into viewport creates layer', (

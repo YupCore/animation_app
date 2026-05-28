@@ -48,53 +48,6 @@ constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 constexpr std::uint32_t kCommandPayloadVersion1 = 1u;
 constexpr std::uint32_t kMaxRasterCelEditSpans = 64u;
 
-void alpha_over_rgba8(
-    std::uint8_t* canvas_bytes,
-    const std::uint8_t* overlay_bytes,
-    int width,
-    int height,
-    int stride_bytes) {
-    if (!canvas_bytes || !overlay_bytes || width <= 0 || height <= 0) {
-        return;
-    }
-    const int row_bytes = stride_bytes > 0 ? stride_bytes : width * 4;
-    if (row_bytes < width * 4) {
-        return;
-    }
-    for (int y = 0; y < height; ++y) {
-        std::uint8_t* canvas_row =
-            canvas_bytes + static_cast<std::size_t>(y) * row_bytes;
-        const std::uint8_t* overlay_row =
-            overlay_bytes + static_cast<std::size_t>(y) * row_bytes;
-        for (int x = 0; x < width; ++x) {
-            const int i = x * 4;
-            const std::uint8_t src_a_u8 = overlay_row[i + 3];
-            if (src_a_u8 == 0u) {
-                continue;
-            }
-            const std::uint32_t src_a = static_cast<std::uint32_t>(src_a_u8);
-            const std::uint32_t inv_src_a = 255u - src_a;
-            const std::uint32_t dst_a =
-                static_cast<std::uint32_t>(canvas_row[i + 3]);
-
-            for (int c = 0; c < 3; ++c) {
-                const std::uint32_t src =
-                    static_cast<std::uint32_t>(overlay_row[i + c]);
-                const std::uint32_t dst =
-                    static_cast<std::uint32_t>(canvas_row[i + c]);
-                const std::uint32_t out =
-                    src + ((dst * inv_src_a + 127u) / 255u);
-                canvas_row[i + c] = static_cast<std::uint8_t>(
-                    (std::min)(out, 255u));
-            }
-            const std::uint32_t out_a =
-                src_a + ((dst_a * inv_src_a + 127u) / 255u);
-            canvas_row[i + 3] = static_cast<std::uint8_t>(
-                (std::min)(out_a, 255u));
-        }
-    }
-}
-
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -2729,17 +2682,13 @@ EngineStatus engine_resize_split(
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    renderer->setViewportLayers(
-        0,
-        0,
-        canvas_width,
-        canvas_height,
-        overlay_width,
-        overlay_height,
-        overlay_canvas_origin_x,
-        overlay_canvas_origin_y,
-        overlay_scale_x,
-        overlay_scale_y);
+    static_cast<void>(overlay_width);
+    static_cast<void>(overlay_height);
+    static_cast<void>(overlay_canvas_origin_x);
+    static_cast<void>(overlay_canvas_origin_y);
+    static_cast<void>(overlay_scale_x);
+    static_cast<void>(overlay_scale_y);
+    renderer->setViewport(0, 0, canvas_width, canvas_height);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -2857,27 +2806,6 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     if (canvas_rendered || overlay_rendered) {
         renderer->readPixels(dst, stride);
     }
-    if (overlay_rendered) {
-        const int width = info.width;
-        const int height = info.height;
-        const int row_bytes = (stride > 0) ? stride : width * 4;
-        if (width > 0 && height > 0 && row_bytes >= width * 4) {
-            const int overlay_width = renderer->getOverlayWidth();
-            const int overlay_height = renderer->getOverlayHeight();
-            if (overlay_width == width && overlay_height == height) {
-                std::vector<std::uint8_t> overlay_pixels(
-                    static_cast<std::size_t>(row_bytes) * static_cast<std::size_t>(height),
-                    0u);
-                renderer->readOverlayPixels(overlay_pixels.data(), row_bytes);
-                alpha_over_rgba8(
-                    static_cast<std::uint8_t*>(dst),
-                    overlay_pixels.data(),
-                    width,
-                    height,
-                    row_bytes);
-            }
-        }
-    }
     const auto readback_end = std::chrono::steady_clock::now();
     info.render_time_us = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
@@ -2913,74 +2841,15 @@ EngineFrameInfo engine_render_frame_split(
     int overlay_stride) {
     EngineFrameInfo info{};
     if (!handle || !canvas_dst || !overlay_dst) return info;
-
+    info = engine_render_frame(handle, frame_id, canvas_dst, canvas_stride);
+    if (!info.rendered || !info.overlay_rendered) {
+        return info;
+    }
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) return info;
-
-    info.width = renderer->getViewportWidth();
-    info.height = renderer->getViewportHeight();
-    info.composition_id = renderer->activeCompositionId();
-    info.frame_index = renderer->activeFrameIndex();
-
-    if (!renderer->hasActiveProject()) {
+    if (!renderer) {
         return info;
     }
-
-    const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
-    if (!shouldRender) return info;
-
-    const auto render_start = std::chrono::steady_clock::now();
-    const AnimationAPP::RenderFrameResult render_result =
-        renderer->renderFrame(frame_id == 0);
-    const auto render_end = std::chrono::steady_clock::now();
-    if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
-        return info;
-    }
-    if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
-        SetLastError("engine_render_frame_split: renderer failed to render frame");
-        return info;
-    }
-
-    const bool canvas_rendered =
-        render_result == AnimationAPP::RenderFrameResult::kRendered;
-    const bool overlay_rendered =
-        render_result == AnimationAPP::RenderFrameResult::kRendered ||
-        render_result == AnimationAPP::RenderFrameResult::kOverlayRendered;
-
-    const auto readback_start = std::chrono::steady_clock::now();
-    if (canvas_rendered) {
-        renderer->readPixels(canvas_dst, canvas_stride);
-    }
-    if (overlay_rendered) {
-        renderer->readOverlayPixels(overlay_dst, overlay_stride);
-    }
-    const auto readback_end = std::chrono::steady_clock::now();
-    info.render_time_us = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            render_end - render_start)
-            .count());
-    info.readback_time_us = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            readback_end - readback_start)
-            .count());
-    info.composition_id = renderer->activeCompositionId();
-    info.frame_index = renderer->activeFrameIndex();
-    info.rendered = 1;
-    info.canvas_rendered = canvas_rendered ? 1 : 0;
-    info.overlay_rendered = overlay_rendered ? 1 : 0;
-
-    if (AnimationAPP::render_debug_enabled()) {
-        ENGINE_LOG(
-            "[render.debug] engine_render_frame_split rendered frame_id=%llu readback_us=%llu canvas=%dx%d overlay=%dx%d",
-            static_cast<unsigned long long>(frame_id),
-            static_cast<unsigned long long>(info.readback_time_us),
-            info.width,
-            info.height,
-            renderer->getOverlayWidth(),
-            renderer->getOverlayHeight());
-        AnimationAPP::render_debug_log_gl_errors("engine_render_frame_split");
-    }
-
+    renderer->readPixels(overlay_dst, overlay_stride);
     return info;
 }
 

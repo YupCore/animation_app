@@ -97,17 +97,6 @@ public:
     void onContextRestored();
 
     void setViewport(int x, int y, int width, int height);
-    void setViewportLayers(
-        int x,
-        int y,
-        int canvas_width,
-        int canvas_height,
-        int overlay_width,
-        int overlay_height,
-        float overlay_canvas_origin_x = 0.0f,
-        float overlay_canvas_origin_y = 0.0f,
-        float overlay_scale_x = 1.0f,
-        float overlay_scale_y = 1.0f);
     bool setViewportCameraState(const EngineViewportCameraState& state);
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
@@ -116,7 +105,6 @@ public:
     // dst must hold at least width * height * 4 bytes.
     // stride is the row pitch in bytes; pass 0 to use width*4.
     void readPixels(void* dst, int stride);
-    void readOverlayPixels(void* dst, int stride);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
     void requestFrame();
@@ -133,8 +121,6 @@ public:
 
     int& getViewportWidth() { return m_viewportWidth; }
     int& getViewportHeight() { return m_viewportHeight; }
-    int getOverlayWidth() const { return m_overlayWidth; }
-    int getOverlayHeight() const { return m_overlayHeight; }
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
 
@@ -322,10 +308,6 @@ public:
 private:
     int m_viewportWidth  = 0;
     int m_viewportHeight = 0;
-    int m_overlayWidth = 0;
-    int m_overlayHeight = 0;
-    glm::vec2 m_overlayCanvasOrigin = glm::vec2(0.0f);
-    glm::vec2 m_overlayScale = glm::vec2(1.0f);
     bool m_hasViewportCameraState = false;
     ViewportSizeD m_cameraViewportSize = {};
     ViewportSizeD m_cameraCompositionSize = {};
@@ -338,7 +320,6 @@ private:
     RasterLayerRuntimeTable m_rasterLayerRuntimes;
     ProjectDocument m_projectDocument;
     Framebuffer m_renderFBO;
-    Framebuffer m_overlayFBO;
     LayerCompositePass m_layerCompositePass;
     OnionSkinPass m_onionSkinPass;
     EffectPass m_effectPass;
@@ -363,7 +344,6 @@ private:
     GLint m_thumbnailBoundsReduceSourceSizeUniform = -1;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
-    ReadbackBuffer m_overlayReadbackBuffer;
     ViewportOverlay m_viewportOverlay;
     BrushToolState m_brushToolState;
 
