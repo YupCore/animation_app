@@ -858,6 +858,7 @@ void engine_release_command_response_payload(void);
 
 const char* engine_last_error(void);
 size_t engine_last_error_copy(char* out_buffer, size_t out_buffer_size);
+void engine_log_message(int level, const char* message);
 
 #ifdef __cplusplus
 }

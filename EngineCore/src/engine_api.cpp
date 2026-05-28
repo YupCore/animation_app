@@ -3351,6 +3351,13 @@ void engine_set_log_callback(void (*callback)(int level, const char* msg)) {
     AnimationAPP::setLogCallback(callback);
 }
 
+void engine_log_message(int level, const char* message) {
+    if (!message) {
+        return;
+    }
+    AnimationAPP::engineLog(level, "%s", message);
+}
+
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const std::uint8_t* payload, size_t payload_size) {
 
     EngineResponse response{};

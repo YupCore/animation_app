@@ -217,7 +217,12 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<uint64_t> pointer_move_dropped_window_{0};
   std::atomic<uint64_t> input_queue_depth_{0};
   std::atomic<uint64_t> input_queue_depth_peak_{0};
-  std::atomic<uint64_t> state_command_bytes_window_{0};
+  std::atomic<uint64_t> state_command_request_bytes_window_{0};
+  std::atomic<uint64_t> state_command_response_bytes_window_{0};
+  std::atomic<uint64_t> undo_command_count_window_{0};
+  std::atomic<uint64_t> undo_command_request_bytes_window_{0};
+  std::atomic<uint64_t> undo_command_response_bytes_window_{0};
+  std::atomic<uint64_t> undo_command_time_us_window_{0};
   std::atomic<uint64_t> readback_time_us_window_{0};
   std::atomic<uint64_t> readback_samples_window_{0};
   std::atomic<uint64_t> buffer_copy_bytes_window_{0};

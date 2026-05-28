@@ -16,7 +16,9 @@
 #include "generated/images.h"
 #include <serializer.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <string>
@@ -32,6 +34,77 @@ namespace AnimationAPP
     constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
     constexpr std::size_t kBrushStrokeUndoTokenSize =
         sizeof(std::uint32_t) * 2u + sizeof(std::uint64_t) * 2u;
+
+    struct UndoSnapshotCaptureMetrics {
+        std::uint64_t descriptor_count = 0u;
+        std::uint64_t exported_payload_count = 0u;
+        std::uint64_t exported_bytes = 0u;
+        std::uint64_t elapsed_us = 0u;
+    };
+
+    bool undo_transport_debug_enabled() {
+        static const bool enabled =
+            envTruthy(std::getenv("ANIMATIONAPP_UNDO_DEBUG")) ||
+            envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
+        return enabled;
+    }
+
+    void log_undo_capture_metrics(
+        const char* label,
+        const UndoSnapshotCaptureMetrics& metrics) {
+        if (!undo_transport_debug_enabled()) {
+            return;
+        }
+        ENGINE_LOG_BRIDGE(
+            "undo_capture label=%s descriptors=%llu exported_payloads=%llu exported_bytes=%llu elapsed_ms=%.3f",
+            label ? label : "unknown",
+            static_cast<unsigned long long>(metrics.descriptor_count),
+            static_cast<unsigned long long>(metrics.exported_payload_count),
+            static_cast<unsigned long long>(metrics.exported_bytes),
+            static_cast<double>(metrics.elapsed_us) / 1000.0);
+    }
+
+    void log_undo_token_metrics(
+        const char* label,
+        std::size_t token_bytes,
+        const UndoSnapshotCaptureMetrics* before_metrics,
+        const UndoSnapshotCaptureMetrics* after_metrics) {
+        if (!undo_transport_debug_enabled()) {
+            return;
+        }
+        const auto before_exports = before_metrics
+            ? static_cast<unsigned long long>(before_metrics->exported_payload_count)
+            : 0ull;
+        const auto after_exports = after_metrics
+            ? static_cast<unsigned long long>(after_metrics->exported_payload_count)
+            : 0ull;
+        const auto before_bytes = before_metrics
+            ? static_cast<unsigned long long>(before_metrics->exported_bytes)
+            : 0ull;
+        const auto after_bytes = after_metrics
+            ? static_cast<unsigned long long>(after_metrics->exported_bytes)
+            : 0ull;
+        ENGINE_LOG_BRIDGE(
+            "undo_token label=%s token_bytes=%llu before_exported_payloads=%llu before_exported_bytes=%llu after_exported_payloads=%llu after_exported_bytes=%llu",
+            label ? label : "unknown",
+            static_cast<unsigned long long>(token_bytes),
+            before_exports,
+            before_bytes,
+            after_exports,
+            after_bytes);
+    }
+
+    void log_structural_cel_zero_export(
+        const char* label,
+        bool success) {
+        if (!undo_transport_debug_enabled()) {
+            return;
+        }
+        ENGINE_LOG_BRIDGE(
+            "structural_cel_command label=%s success=%d exported_payloads=0 exported_bytes=0",
+            label ? label : "unknown",
+            success ? 1 : 0);
+    }
 
     struct UndoRasterPayloadPixels {
         friend zpp::serializer::access;
@@ -178,16 +251,21 @@ namespace AnimationAPP
     bool capture_undo_snapshot(
         const ProjectDocument& document,
         const RasterLayerRuntimeTable& runtimes,
+        const char* debug_label,
+        UndoSnapshotCaptureMetrics* out_metrics,
         UndoProjectSnapshot* out_snapshot) {
         if (!out_snapshot) {
             return false;
         }
+        const auto started_at = std::chrono::steady_clock::now();
+        UndoSnapshotCaptureMetrics metrics;
         UndoProjectSnapshot snapshot;
         snapshot.document = document;
         std::vector<RasterPayloadDescriptor> descriptors;
         if (!collect_raster_payload_descriptors(document, &descriptors)) {
             return false;
         }
+        metrics.descriptor_count = static_cast<std::uint64_t>(descriptors.size());
         snapshot.payloads.reserve(descriptors.size());
         for (const RasterPayloadDescriptor& descriptor : descriptors) {
             UndoRasterPayloadPixels payload;
@@ -198,6 +276,11 @@ namespace AnimationAPP
                 !export_raster_runtime_srgb_rgba8(*runtime, &payload.pixels)) {
                 return false;
             }
+            if (runtime) {
+                metrics.exported_payload_count += 1u;
+                metrics.exported_bytes +=
+                    static_cast<std::uint64_t>(payload.pixels.size());
+            }
             if (!runtime &&
                 raster_payload_is_referenced(document, descriptor.drawing_id)) {
                 return false;
@@ -205,6 +288,14 @@ namespace AnimationAPP
             snapshot.payloads.push_back(std::move(payload));
         }
         *out_snapshot = std::move(snapshot);
+        metrics.elapsed_us = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - started_at)
+                .count());
+        if (out_metrics) {
+            *out_metrics = metrics;
+        }
+        log_undo_capture_metrics(debug_label, metrics);
         return true;
     }
 
@@ -2046,9 +2137,12 @@ namespace AnimationAPP
         }
 
         UndoProjectSnapshot snapshot;
+        UndoSnapshotCaptureMetrics capture_metrics;
         if (!capture_undo_snapshot(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
+                "delete_layer_for_undo.before",
+                &capture_metrics,
                 &snapshot)) {
             return false;
         }
@@ -2056,6 +2150,11 @@ namespace AnimationAPP
         if (!encode_renderer_payload(snapshot, &encoded)) {
             return false;
         }
+        log_undo_token_metrics(
+            "delete_layer_for_undo",
+            encoded.size(),
+            &capture_metrics,
+            nullptr);
         if (!deleteLayer(composition_id, layer_id)) {
             return false;
         }
@@ -2072,9 +2171,12 @@ namespace AnimationAPP
         }
 
         UndoProjectSnapshot snapshot;
+        UndoSnapshotCaptureMetrics capture_metrics;
         if (!capture_undo_snapshot(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
+                "delete_composition_for_undo.before",
+                &capture_metrics,
                 &snapshot)) {
             return false;
         }
@@ -2082,6 +2184,11 @@ namespace AnimationAPP
         if (!encode_renderer_payload(snapshot, &encoded)) {
             return false;
         }
+        log_undo_token_metrics(
+            "delete_composition_for_undo",
+            encoded.size(),
+            &capture_metrics,
+            nullptr);
         if (!deleteComposition(composition_id)) {
             return false;
         }
@@ -2455,9 +2562,12 @@ namespace AnimationAPP
             return false;
         }
         UndoProjectSnapshotPair pair;
+        UndoSnapshotCaptureMetrics before_capture_metrics;
         if (!capture_undo_snapshot(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
+                "create_blank_frame_for_undo.before",
+                &before_capture_metrics,
                 &pair.before)) {
             return false;
         }
@@ -2469,9 +2579,12 @@ namespace AnimationAPP
             (void)restoreUndoSnapshot(before_encoded);
             return false;
         }
+        UndoSnapshotCaptureMetrics after_capture_metrics;
         if (!capture_undo_snapshot(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
+                "create_blank_frame_for_undo.after",
+                &after_capture_metrics,
                 &pair.after)) {
             (void)restoreUndoSnapshot(before_encoded);
             return false;
@@ -2480,6 +2593,11 @@ namespace AnimationAPP
             (void)restoreUndoSnapshot(before_encoded);
             return false;
         }
+        log_undo_token_metrics(
+            "create_blank_frame_for_undo",
+            out_snapshot_pair->size(),
+            &before_capture_metrics,
+            &after_capture_metrics);
         return true;
     }
 
@@ -2564,9 +2682,12 @@ namespace AnimationAPP
             return false;
         }
         UndoProjectSnapshotPair pair;
+        UndoSnapshotCaptureMetrics before_capture_metrics;
         if (!capture_undo_snapshot(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
+                "duplicate_drawing_for_undo.before",
+                &before_capture_metrics,
                 &pair.before)) {
             return false;
         }
@@ -2578,9 +2699,12 @@ namespace AnimationAPP
             (void)restoreUndoSnapshot(before_encoded);
             return false;
         }
+        UndoSnapshotCaptureMetrics after_capture_metrics;
         if (!capture_undo_snapshot(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
+                "duplicate_drawing_for_undo.after",
+                &after_capture_metrics,
                 &pair.after)) {
             (void)restoreUndoSnapshot(before_encoded);
             return false;
@@ -2589,6 +2713,11 @@ namespace AnimationAPP
             (void)restoreUndoSnapshot(before_encoded);
             return false;
         }
+        log_undo_token_metrics(
+            "duplicate_drawing_for_undo",
+            out_snapshot_pair->size(),
+            &before_capture_metrics,
+            &after_capture_metrics);
         return true;
     }
 
@@ -2639,13 +2768,16 @@ namespace AnimationAPP
                 composition_id,
                 layer_id,
                 frame)) {
+            log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
         if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
         invalidateCompositionAndParents(composition_id);
         requestFrame();
+        log_structural_cel_zero_export("insert_hold_frame", true);
         return true;
     }
 
@@ -2660,13 +2792,16 @@ namespace AnimationAPP
                 composition_id,
                 layer_id,
                 frame)) {
+            log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
         if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
         invalidateCompositionAndParents(composition_id);
         requestFrame();
+        log_structural_cel_zero_export("clear_exposure", true);
         return true;
     }
 
@@ -2683,13 +2818,16 @@ namespace AnimationAPP
                 layer_id,
                 original_start,
                 frame_range)) {
+            log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
         if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
         invalidateCompositionAndParents(composition_id);
         requestFrame();
+        log_structural_cel_zero_export("set_raster_exposure_frame_range", true);
         return true;
     }
 
@@ -2700,6 +2838,7 @@ namespace AnimationAPP
         std::size_t span_count)
     {
         if (!m_hasActiveProject) {
+            log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
 
@@ -2713,6 +2852,7 @@ namespace AnimationAPP
                 span_count)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
+            log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
 
@@ -2720,12 +2860,14 @@ namespace AnimationAPP
         if (!updated_runtimes.rebuild(m_projectDocument)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
+            log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
         updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
         m_rasterLayerRuntimes = std::move(updated_runtimes);
         invalidateCompositionAndParents(composition_id);
         requestFrame();
+        log_structural_cel_zero_export("batch_edit_raster_exposures", true);
         return true;
     }
 

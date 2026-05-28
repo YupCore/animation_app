@@ -9,9 +9,11 @@
             "request": "launch",
             "type": "dart",
             "env": {
-                "ANIMATIONAPP_RENDER_DEBUG": "0",
+                "ANIMATIONAPP_RENDER_DEBUG": "1",
                 "ANIMATIONAPP_RENDER_DEBUG_TEXTURES": "0",
-                "ANIMATIONAPP_RENDER_DEBUG_LOG_FILE": "0"
+                "ANIMATIONAPP_RENDER_DEBUG_LOG_FILE": "1",
+                "ANIMATIONAPP_INPUT_DEBUG": "1",
+                "ANIMATIONAPP_UNDO_DEBUG": "1"
             }
         },
         {

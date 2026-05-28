@@ -12,11 +12,13 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <cstdarg>
 #include <future>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <cctype>
 
 #include "platform/log.h"
 
@@ -48,21 +50,81 @@ struct PresentationSize {
   int height = 1;
 };
 
-bool InputDebugEnabled() {
+bool EnvEnabled(const char* name) {
 #ifdef _WIN32
   char* env_value = nullptr;
   size_t env_len = 0;
-  const errno_t status =
-      _dupenv_s(&env_value, &env_len, "ANIMATIONAPP_INPUT_DEBUG");
+  const errno_t status = _dupenv_s(&env_value, &env_len, name);
   if (status != 0 || env_value == nullptr) {
     return false;
   }
-  const bool enabled = AnimationAPP::envTruthy(env_value);
+  std::string value(env_value);
   std::free(env_value);
-  return enabled;
+  value.erase(
+      std::remove_if(
+          value.begin(),
+          value.end(),
+          [](unsigned char c) { return std::isspace(c) != 0; }),
+      value.end());
+  if (value.size() >= 2 &&
+      ((value.front() == '"' && value.back() == '"') ||
+       (value.front() == '\'' && value.back() == '\''))) {
+    value = value.substr(1, value.size() - 2);
+  }
+  std::transform(
+      value.begin(),
+      value.end(),
+      value.begin(),
+      [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return value == "1" || value == "true" || value == "yes" || value == "on";
 #else
-  return AnimationAPP::envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
+  return AnimationAPP::envTruthy(std::getenv(name));
 #endif
+}
+
+bool InputDebugEnabled() {
+  return EnvEnabled("ANIMATIONAPP_INPUT_DEBUG") ||
+         EnvEnabled("ANIMATIONAPP_UNDO_DEBUG");
+}
+
+void HostEngineLog(int level, const char* fmt, ...) {
+  char message[2300];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(message, sizeof(message), fmt, args);
+  va_end(args);
+  engine_log_message(level, message);
+}
+
+void HostBridgeTransportLog(const char* fmt, ...) {
+  char message[2048];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(message, sizeof(message), fmt, args);
+  va_end(args);
+
+  char prefixed[2300];
+  snprintf(
+      prefixed,
+      sizeof(prefixed),
+      "[bridge.transport] %s",
+      message);
+  HostEngineLog(0, "%s", prefixed);
+}
+
+bool IsUndoCommandType(int type) {
+  switch (static_cast<EngineCommandType>(type)) {
+    case ENGINE_COMMAND_DELETE_LAYER_FOR_UNDO:
+    case ENGINE_COMMAND_DELETE_COMPOSITION_FOR_UNDO:
+    case ENGINE_COMMAND_RESTORE_UNDO_SNAPSHOT:
+    case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
+    case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO:
+    case ENGINE_COMMAND_UNDO_FRAME_CREATION:
+    case ENGINE_COMMAND_REDO_FRAME_CREATION:
+      return true;
+    default:
+      return false;
+  }
 }
 
 int64_t SteadyNowMs() {
@@ -84,8 +146,8 @@ PresentationSize ClampPresentationSize(int width, int height) {
       static_cast<double>(pixels));
   const int clamped_width = (std::max)(1, static_cast<int>(std::floor(width * scale)));
   const int clamped_height = (std::max)(1, static_cast<int>(std::floor(height * scale)));
-  std::fprintf(
-      stderr,
+  HostEngineLog(
+      1,
       "[engine.resize] clamped oversized presentation %dx%d to %dx%d\n",
       width,
       height,
@@ -1204,8 +1266,8 @@ bool EnginePlugin::GenerateThumbnail(HostTextureRecord* record) {
       &result);
   if (status != ENGINE_STATUS_OK) {
     const auto detail = ReadEngineLastError();
-    std::fprintf(
-        stderr,
+    HostEngineLog(
+        1,
         "[engine.thumbnail] status=%d detail=%s\n",
         static_cast<int>(status),
         detail.empty() ? "<none>" : detail.c_str());
@@ -1310,8 +1372,8 @@ void EnginePlugin::DrainInputEvents() {
     const EngineStatus status = engine_post_movement(engine_, &event);
     if (status != ENGINE_STATUS_OK) {
       const auto detail = ReadEngineLastError();
-      std::fprintf(
-          stderr,
+      HostEngineLog(
+          1,
           "[engine.pointer] status=%d detail=%s\n",
           static_cast<int>(status),
           detail.empty() ? "<none>" : detail.c_str());
@@ -1453,7 +1515,16 @@ flutter::EncodableValue EnginePlugin::PresentationStatusValue() {
 }
 
 void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
-  static const bool input_debug_enabled = InputDebugEnabled();
+  static bool debug_gate_logged = false;
+  const bool input_debug_enabled = InputDebugEnabled();
+  if (!debug_gate_logged) {
+    HostBridgeTransportLog(
+        "metrics_gate enabled=%d input_debug=%d undo_debug=%d",
+        input_debug_enabled ? 1 : 0,
+        EnvEnabled("ANIMATIONAPP_INPUT_DEBUG") ? 1 : 0,
+        EnvEnabled("ANIMATIONAPP_UNDO_DEBUG") ? 1 : 0);
+    debug_gate_logged = true;
+  }
   std::lock_guard<std::mutex> lock(metrics_mutex_);
   const auto now = std::chrono::steady_clock::now();
   const auto elapsed_ms =
@@ -1469,7 +1540,12 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     pointer_move_coalesced_window_.exchange(0);
     pointer_move_dropped_window_.exchange(0);
     input_queue_depth_peak_.exchange(0);
-    state_command_bytes_window_.exchange(0);
+    state_command_request_bytes_window_.exchange(0);
+    state_command_response_bytes_window_.exchange(0);
+    undo_command_count_window_.exchange(0);
+    undo_command_request_bytes_window_.exchange(0);
+    undo_command_response_bytes_window_.exchange(0);
+    undo_command_time_us_window_.exchange(0);
     buffer_copy_bytes_window_.exchange(0);
     buffer_copy_time_us_window_.exchange(0);
     buffer_copy_samples_window_.exchange(0);
@@ -1485,7 +1561,16 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       pointer_move_coalesced_window_.exchange(0);
   const auto pointer_move_dropped = pointer_move_dropped_window_.exchange(0);
   const auto queue_peak = input_queue_depth_peak_.exchange(0);
-  const auto state_bytes = state_command_bytes_window_.exchange(0);
+  const auto state_request_bytes =
+      state_command_request_bytes_window_.exchange(0);
+  const auto state_response_bytes =
+      state_command_response_bytes_window_.exchange(0);
+  const auto undo_count = undo_command_count_window_.exchange(0);
+  const auto undo_request_bytes =
+      undo_command_request_bytes_window_.exchange(0);
+  const auto undo_response_bytes =
+      undo_command_response_bytes_window_.exchange(0);
+  const auto undo_time_us = undo_command_time_us_window_.exchange(0);
   const auto copy_bytes = buffer_copy_bytes_window_.exchange(0);
   const auto copy_time_us = buffer_copy_time_us_window_.exchange(0);
   const auto copy_samples = buffer_copy_samples_window_.exchange(0);
@@ -1493,9 +1578,14 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   const auto readback_samples = readback_samples_window_.exchange(0);
 
   const double pointer_eps = pointer_events / elapsed_s;
-  const double command_bytes_per_second = state_bytes / elapsed_s;
+  const double request_bytes_per_second = state_request_bytes / elapsed_s;
+  const double response_bytes_per_second = state_response_bytes / elapsed_s;
   const double copy_bytes_per_frame = readback_samples > 0
       ? static_cast<double>(copy_bytes) / static_cast<double>(readback_samples)
+      : 0.0;
+  const double undo_avg_ms = undo_count > 0
+      ? (static_cast<double>(undo_time_us) / static_cast<double>(undo_count)) /
+            1000.0
       : 0.0;
   const double copy_ms = copy_samples > 0
       ? (static_cast<double>(copy_time_us) / static_cast<double>(copy_samples)) /
@@ -1506,16 +1596,22 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
             1000.0
       : 0.0;
 
-  std::fprintf(
-      stderr,
-      "[bridge.transport] pointer_eps=%.2f input_queue_depth=%llu "
+  HostBridgeTransportLog(
+      "pointer_eps=%.2f input_queue_depth=%llu "
       "pointer_move_coalesced=%llu pointer_move_dropped=%llu "
-      "state_command_bytes_per_sec=%.2f render_readback_ms=%.3f "
-      "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f\n",
+      "state_command_request_bytes_per_sec=%.2f "
+      "state_command_response_bytes_per_sec=%.2f "
+      "undo_commands=%llu undo_request_bytes=%llu undo_response_bytes=%llu "
+      "undo_avg_ms=%.3f render_readback_ms=%.3f "
+      "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
       static_cast<unsigned long long>(pointer_move_dropped),
-      command_bytes_per_second, readback_ms, copy_ms, copy_bytes_per_frame);
+      request_bytes_per_second, response_bytes_per_second,
+      static_cast<unsigned long long>(undo_count),
+      static_cast<unsigned long long>(undo_request_bytes),
+      static_cast<unsigned long long>(undo_response_bytes), undo_avg_ms,
+      readback_ms, copy_ms, copy_bytes_per_frame);
 
   metrics_window_start_ = now;
 }
@@ -2087,6 +2183,18 @@ void EnginePlugin::HandleLifecycleCall(
            flutter::EncodableValue(default_overlay_texture_id_)},
       }));
     }
+
+  } else if (name == "logMessage") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "logMessage expects a map"); return; }
+    const int level = GetArg<int>(*args, "level", 0);
+    const std::string message = GetArg<std::string>(*args, "message", "");
+    if (message.empty()) {
+      result->Error("BAD_ARGS", "logMessage missing field: message");
+      return;
+    }
+    HostEngineLog(level, "%s", message.c_str());
+    result->Success(StatusOkValue());
 
   } else if (name == "resize") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -2992,9 +3100,12 @@ void EnginePlugin::HandleLifecycleCall(
     
     int type = GetArg<int>(*args, "type", -1);
     std::vector<uint8_t> payload = GetArg<std::vector<uint8_t>>(*args, "payload", {});
-    state_command_bytes_window_.fetch_add(payload.size(), std::memory_order_relaxed);
+    state_command_request_bytes_window_.fetch_add(
+        payload.size(), std::memory_order_relaxed);
 
     if (type != -1 && engine_) {
+      const bool is_undo_command = IsUndoCommandType(type);
+      const auto started_at = std::chrono::steady_clock::now();
       EngineResponse resp{};
       try {
         RunEngineTaskSync([this, &resp, type, &payload]() {
@@ -3018,6 +3129,21 @@ void EnginePlugin::HandleLifecycleCall(
         payload_bytes.assign(resp.payload, resp.payload + resp.payload_size);
       }
       engine_release_command_response_payload();
+      state_command_response_bytes_window_.fetch_add(
+          payload_bytes.size(), std::memory_order_relaxed);
+      if (is_undo_command) {
+        const auto elapsed_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - started_at)
+                .count();
+        undo_command_count_window_.fetch_add(1, std::memory_order_relaxed);
+        undo_command_request_bytes_window_.fetch_add(
+            payload.size(), std::memory_order_relaxed);
+        undo_command_response_bytes_window_.fetch_add(
+            payload_bytes.size(), std::memory_order_relaxed);
+        undo_command_time_us_window_.fetch_add(
+            static_cast<uint64_t>(elapsed_us), std::memory_order_relaxed);
+      }
 
       flutter::EncodableMap resp_map{
           {flutter::EncodableValue("statusCode"), flutter::EncodableValue(resp.statusCode)},

@@ -1538,16 +1538,26 @@ class EngineService extends _$EngineService {
       );
     }
 
-    try {
-      BridgeTransportMetrics.instance.recordStateCommandBytes(
-        payload?.lengthInBytes ?? 0,
+    final requestBytes = payload?.lengthInBytes ?? 0;
+    final stopwatch = Stopwatch()..start();
+    void recordMetrics({required int responseBytes}) {
+      BridgeTransportMetrics.instance.recordStateCommandRoundTrip(
+        commandType: type.value,
+        commandName: type.name,
+        requestBytes: requestBytes,
+        responseBytes: responseBytes,
+        elapsedMicros: stopwatch.elapsedMicroseconds,
       );
+    }
+
+    try {
       final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
         'engineCommand',
         {'type': type.value, 'payload': payload ?? Uint8List(0)},
       );
 
       if (result == null) {
+        recordMetrics(responseBytes: 0);
         return const EngineResponse(
           statusCode: -1,
           failure: EngineCommandFailure(
@@ -1559,6 +1569,7 @@ class EngineService extends _$EngineService {
 
       final dynamic rawStatusCode = result['statusCode'];
       if (rawStatusCode is! int) {
+        recordMetrics(responseBytes: 0);
         return EngineResponse(
           statusCode: -1,
           failure: EngineCommandFailure(
@@ -1572,6 +1583,7 @@ class EngineService extends _$EngineService {
       final payloadBytes = result['payload'];
       final responsePayload = payloadBytes is Uint8List ? payloadBytes : null;
       final rawErrorMessage = result['errorMessage'];
+      recordMetrics(responseBytes: responsePayload?.lengthInBytes ?? 0);
 
       return EngineResponse(
         statusCode: rawStatusCode,
@@ -1581,6 +1593,7 @@ class EngineService extends _$EngineService {
             : null,
       );
     } on PlatformException catch (error) {
+      recordMetrics(responseBytes: 0);
       return EngineResponse(
         statusCode: -1,
         failure: EngineCommandFailure(
@@ -1591,6 +1604,7 @@ class EngineService extends _$EngineService {
         ),
       );
     } on MissingPluginException catch (error) {
+      recordMetrics(responseBytes: 0);
       return EngineResponse(
         statusCode: -1,
         failure: EngineCommandFailure(
@@ -1600,6 +1614,7 @@ class EngineService extends _$EngineService {
         ),
       );
     } on TypeError catch (error) {
+      recordMetrics(responseBytes: 0);
       return EngineResponse(
         statusCode: -1,
         failure: EngineCommandFailure(
