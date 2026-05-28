@@ -10,6 +10,7 @@ class BrushSettingsBridgeKeys {
   static const textureScale = 'textureScale';
   static const brushTipUri = 'brushTipURI';
   static const maskUri = 'maskURI';
+  static const tipColorMode = 'tipColorMode';
   static const size = 'size';
   static const opacity = 'opacity';
   static const flow = 'flow';

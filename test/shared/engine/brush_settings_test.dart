@@ -9,6 +9,8 @@ void main() {
     expect(BrushType.smudge.value, 2);
     expect(BrushType.blur.value, 3);
     expect(BrushType.eraser.value, 4);
+    expect(BrushTipColorMode.brushColor.value, 0);
+    expect(BrushTipColorMode.sourceImage.value, 1);
     expect(AccumulationMode.normal.value, 0);
     expect(AccumulationMode.smoothAdditive.value, 1);
     expect(AccumulationMode.sweptSoftMask.value, 2);
@@ -29,6 +31,7 @@ void main() {
       'hardness': 0.8,
       'spacing': 0.12,
       'dabShape': 2,
+      'tipColorMode': 1,
       'density': 0.9,
       'randomness': 0.2,
       'dabsPerSecond': 6.0,
@@ -64,6 +67,7 @@ void main() {
     expect(settings.blur.radius.baseValue, closeTo(0.5, 0.0001));
     expect(settings.blur.radius.source, InputSource.speed);
     expect(settings.dabShape, DabShape.superellipse);
+    expect(settings.tipColorMode, BrushTipColorMode.sourceImage);
     expect(settings.density, closeTo(0.9, 0.0001));
     expect(settings.randomness, closeTo(0.2, 0.0001));
     expect(settings.dabsPerSecond, closeTo(6.0, 0.0001));
@@ -104,6 +108,7 @@ void main() {
   test('BrushSettings falls back on bad enum values', () {
     final settings = BrushSettings.fromMap(<String, dynamic>{
       'blend_mode': 999,
+      'tipColorMode': 999,
       'rotation_mode': -10,
       'accumulation_mode': 200,
       'size': <String, dynamic>{'interpolation': 999},
@@ -111,6 +116,7 @@ void main() {
     });
 
     expect(settings.blendMode, BrushBlendMode.normal);
+    expect(settings.tipColorMode, BrushTipColorMode.brushColor);
     expect(settings.rotationMode, RotationMode.fixed);
     expect(settings.accumulationMode, AccumulationMode.normal);
     expect(settings.size.interpolation, CurveInterpolation.smooth);
@@ -162,6 +168,7 @@ void main() {
     expect(settings.opacity.baseValue, 1.0);
     expect(settings.spacing.baseValue, 0.1);
     expect(settings.textureScale, 1.0);
+    expect(settings.tipColorMode, BrushTipColorMode.brushColor);
     expect(settings.dabShape, DabShape.ellipse);
     expect(settings.density, 1.0);
     expect(settings.randomness, 0.0);
@@ -177,6 +184,7 @@ void main() {
     expect(reencoded.keys, unorderedEquals(encoded.keys));
     expect(reencoded['blend_mode'], encoded['blend_mode']);
     expect(reencoded['brushTipURI'], encoded['brushTipURI']);
+    expect(reencoded['tipColorMode'], encoded['tipColorMode']);
     expect(reencoded['size_fade'], encoded['size_fade']);
     expect(reencoded['opacity_fade'], encoded['opacity_fade']);
     expect(reencoded['smudge'], encoded['smudge']);

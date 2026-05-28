@@ -62,6 +62,8 @@ uniform sampler2DArray uBrushTipArray;
 uniform bool uUseTexture;
 uniform bool uUseTextureArray;
 uniform int uLayerCount;
+uniform int uTipColorMode;
+uniform int uBrushTipChannels;
 
 uniform bool uMaskingEnabled;
 uniform sampler2D uMaskBrushTip;
@@ -608,6 +610,8 @@ void main()
 #endif
 
     float coverage = 0.0;
+    vec3 sourceTipColor = vec3(0.0);
+    bool useSourceTipColor = false;
 
     vec2 uv = vOffset;
     uv *= mix(vec2(1.0), vec2(-1.0), vec2(vFlipH, vFlipV));
@@ -619,7 +623,15 @@ void main()
     if (uUseTextureArray && uLayerCount > 0) {
         vec3 uvw = vec3(uv + 0.5, vLayerIndex);
         vec4 texColor = texture(uBrushTipArray, uvw);
-        float rawAlpha = texColor.r * texColor.a;
+        bool sourceColorTip =
+            uTipColorMode == 1 && uBrushTipChannels > 1;
+        float rawAlpha = sourceColorTip
+            ? (uBrushTipChannels >= 4 ? texColor.a : 1.0)
+            : texColor.r * texColor.a;
+        if (sourceColorTip) {
+            sourceTipColor = texColor.rgb;
+            useSourceTipColor = true;
+        }
         if (rawAlpha < threshold) {
             rawAlpha = 0.0;
         } else if (threshold > 0.0) {
@@ -632,7 +644,15 @@ void main()
         }
     } else if (uUseTexture) {
         vec4 texColor = texture(uBrushTip, uv + 0.5);
-        float rawAlpha = texColor.r * texColor.a;
+        bool sourceColorTip =
+            uTipColorMode == 1 && uBrushTipChannels > 1;
+        float rawAlpha = sourceColorTip
+            ? (uBrushTipChannels >= 4 ? texColor.a : 1.0)
+            : texColor.r * texColor.a;
+        if (sourceColorTip) {
+            sourceTipColor = texColor.rgb;
+            useSourceTipColor = true;
+        }
         if (rawAlpha < threshold) {
             rawAlpha = 0.0;
         } else if (threshold > 0.0) {
@@ -704,7 +724,7 @@ void main()
         discard;
     }
 
-    vec3 paintColor = vPaintColor.rgb;
+    vec3 paintColor = useSourceTipColor ? sourceTipColor : vPaintColor.rgb;
 
     #if BRUSH_OUTPUT_COLOR
         #if BRUSH_TOOL == 2

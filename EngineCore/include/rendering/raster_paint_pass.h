@@ -21,6 +21,8 @@ struct BrushDrawCache {
     int cached_use_texture = -1;
     int cached_use_texture_array = -1;
     int cached_layer_count = -1;
+    int cached_tip_color_mode = -1;
+    int cached_brush_tip_channels = -1;
     int cached_masking_enabled = -1;
     int cached_mask_use_texture = -1;
     int cached_mask_use_texture_array = -1;

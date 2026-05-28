@@ -15,6 +15,15 @@ String brushTypeName(BrushType value) {
   }
 }
 
+String brushTipColorModeName(BrushTipColorMode value) {
+  switch (value) {
+    case BrushTipColorMode.brushColor:
+      return 'Brush Color';
+    case BrushTipColorMode.sourceImage:
+      return 'Source Image';
+  }
+}
+
 String smudgeModeName(SmudgeMode value) {
   switch (value) {
     case SmudgeMode.smear:

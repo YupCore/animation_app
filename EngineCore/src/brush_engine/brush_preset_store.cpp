@@ -26,7 +26,11 @@ bool write_preset_to_preferences(
 
     const std::string path = brush_dir + preset_name + BRUSH_FILE_EXT;
     if (!overwrite_existing && std::filesystem::exists(path)) {
-        return false;
+        std::vector<std::uint8_t> existing;
+        if (Utilities::LoadFile(path.c_str(), existing) &&
+            BrushPreset::isValidHeader(existing)) {
+            return false;
+        }
     }
     const std::vector<std::uint8_t> data = BrushPreset::serialize(settings);
     if (data.empty()) {

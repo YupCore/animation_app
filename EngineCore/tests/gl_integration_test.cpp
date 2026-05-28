@@ -5146,6 +5146,67 @@ TEST_F(WglOpenGLFixture, EraserStrokeUsesBrushTipTextureCoverage) {
     std::filesystem::remove(tip_png, ignored);
 }
 
+TEST_F(WglOpenGLFixture, TextureBrushSourceImageColorIgnoresSelectedBrushColor) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+    constexpr int kTipSize = 8;
+    AnimationAPP::ImageRgba8 tip;
+    tip.width = kTipSize;
+    tip.height = kTipSize;
+    tip.pixels.resize(static_cast<std::size_t>(kTipSize * kTipSize * 4), 0u);
+    for (int i = 0; i < kTipSize * kTipSize; ++i) {
+        const std::size_t index = static_cast<std::size_t>(i) * 4u;
+        tip.pixels[index + 2u] = 255u;
+        tip.pixels[index + 3u] = 255u;
+    }
+
+    const std::filesystem::path tip_png =
+        uniquePath("source_image_texture_tip", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(tip, tip_png.string().c_str()));
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Source Image Tip Brush";
+    brush.type = AnimationAPP::BrushType::Texture;
+    brush.tipColorMode = AnimationAPP::BrushTipColorMode::SourceImage;
+    brush.brushTipURI = tip_png.string();
+    brush.size = AnimationAPP::ParameterSettings(16.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(canvas->applyBrushSettings(brush), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(16.0f, 16.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->update();
+    canvas->endStroke();
+
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(canvas->getDisplayTextureID(), 16, 16);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 32u);
+    EXPECT_LT(pixel[1], 32u);
+    EXPECT_GT(pixel[2], 220u);
+    EXPECT_GT(pixel[3], 220u);
+
+    std::error_code ignored;
+    std::filesystem::remove(tip_png, ignored);
+}
+
 TEST_F(WglOpenGLFixture, BlurStrokePreservesUntouchedLivePixelsAcrossPingPongSwaps) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

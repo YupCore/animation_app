@@ -9,6 +9,14 @@ enum BrushType {
   final int value;
 }
 
+enum BrushTipColorMode {
+  brushColor(0),
+  sourceImage(1);
+
+  const BrushTipColorMode(this.value);
+  final int value;
+}
+
 enum SmudgeMode {
   smear(0),
   blender(2),

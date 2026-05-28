@@ -18,7 +18,7 @@ namespace {
 bool samples_canvas_color(const BrushSettings& settings) {
     return settings.type == BrushType::Smudge ||
            settings.type == BrushType::Blur ||
-           !settings.colorMix.isDefault();
+           (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
 }
 
 struct BrushMaterialState {
@@ -103,6 +103,8 @@ void BrushDrawCache::invalidate() {
     cached_use_texture = -1;
     cached_use_texture_array = -1;
     cached_layer_count = -1;
+    cached_tip_color_mode = -1;
+    cached_brush_tip_channels = -1;
     cached_masking_enabled = -1;
     cached_mask_use_texture = -1;
     cached_mask_use_texture_array = -1;
@@ -345,6 +347,20 @@ void RasterPaintPass::renderBrushInstances(
     set_cached_uniform_i(uniforms->u_layer_count,
                          material_state.use_texture_array ? material_state.layer_count : 0,
                          &m_draw_cache->cached_layer_count,
+                         shader_changed);
+    const int brush_tip_channels = material_state.use_texture_array &&
+                                           material_state.brush_texture_array
+                                       ? material_state.brush_texture_array->getChannelCount()
+                                       : material_state.use_texture && material_state.brush_texture
+                                           ? material_state.brush_texture->getChannelCount()
+                                           : 0;
+    set_cached_uniform_i(uniforms->u_tip_color_mode,
+                         uses_source_image_tip_color(settings) ? 1 : 0,
+                         &m_draw_cache->cached_tip_color_mode,
+                         shader_changed);
+    set_cached_uniform_i(uniforms->u_brush_tip_channels,
+                         brush_tip_channels,
+                         &m_draw_cache->cached_brush_tip_channels,
                          shader_changed);
 
     set_cached_uniform_i(uniforms->u_masking_enabled,

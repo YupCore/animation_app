@@ -78,10 +78,15 @@ static const char *BlendModeNames[] = {
 
 enum class BrushType {
   Standard, // Procedural Circle (current)
-  Texture,  // Bitmap Mask
+  Texture,  // Bitmap tip as coverage mask or source color
   Smudge,   // Canvas-sampling smudge brush
   Blur,     // Canvas-sampling local blur brush
   Eraser,   // Alpha-removing coverage brush
+};
+
+enum class BrushTipColorMode : int {
+  BrushColor = 0,
+  SourceImage = 1,
 };
 
 enum class SmudgeMode : int {
@@ -687,6 +692,7 @@ struct BrushSettings {
   std::string
       brushTipURI;     // e.g., "resources://graphite_grain" or "uid://abc123"
   std::string maskURI; // Same format, for masking brush texture
+  BrushTipColorMode tipColorMode = BrushTipColorMode::BrushColor;
 
   // === Core Dynamic Parameters ===
   ParameterSettings size;
@@ -751,9 +757,9 @@ struct BrushSettings {
 
   BrushSettings()
       : name("Default Brush"), blendMode(BlendMode::Normal),
-        type(BrushType::Standard), textureScale(1.0f)
+        type(BrushType::Standard), textureScale(1.0f),
+        tipColorMode(BrushTipColorMode::BrushColor),
         // Core parameters
-        ,
         size(20.0f, InputSource::Pressure),
         opacity(1.0f, InputSource::Constant), flow(1.0f, InputSource::Constant),
         hardness(1.0f, InputSource::Constant),
@@ -786,7 +792,9 @@ struct BrushSettings {
     std::uint32_t blend_mode = static_cast<std::uint32_t>(self.blendMode);
     std::uint32_t brush_type = static_cast<std::uint32_t>(self.type);
     archive(blend_mode, brush_type);
-    archive(self.textureScale, self.brushTipURI, self.maskURI);
+    std::uint32_t tip_color_mode =
+        static_cast<std::uint32_t>(self.tipColorMode);
+    archive(self.textureScale, self.brushTipURI, self.maskURI, tip_color_mode);
     archive(
         self.size,
         self.opacity,
@@ -838,6 +846,7 @@ struct BrushSettings {
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.blendMode = static_cast<BlendMode>(blend_mode);
       self.type = static_cast<BrushType>(brush_type);
+      self.tipColorMode = static_cast<BrushTipColorMode>(tip_color_mode);
       self.rotationMode = static_cast<RotationMode>(rotation_mode);
       self.dabShape = static_cast<DabShape>(dab_shape);
       self.accumulationMode =
@@ -876,5 +885,10 @@ struct StrokePoint {
         inputFlags(flags),
         timestamp(time) {}
 };
+
+inline bool uses_source_image_tip_color(const BrushSettings& settings) {
+  return settings.type == BrushType::Texture &&
+         settings.tipColorMode == BrushTipColorMode::SourceImage;
+}
 
 } // namespace AnimationAPP

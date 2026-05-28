@@ -26,6 +26,8 @@ struct BrushShaderUniformLocations {
     GLint u_use_texture = -1;
     GLint u_use_texture_array = -1;
     GLint u_layer_count = -1;
+    GLint u_tip_color_mode = -1;
+    GLint u_brush_tip_channels = -1;
     GLint u_masking_enabled = -1;
     GLint u_mask_use_texture = -1;
     GLint u_mask_use_texture_array = -1;

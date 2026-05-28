@@ -15,6 +15,7 @@ class BrushSettings {
     this.textureScale = 1.0,
     this.brushTipUri = '',
     this.maskUri = '',
+    this.tipColorMode = BrushTipColorMode.brushColor,
     this.size = const ParameterSettings(
       baseValue: 20.0,
       source: InputSource.pressure,
@@ -64,6 +65,7 @@ class BrushSettings {
   final double textureScale;
   final String brushTipUri;
   final String maskUri;
+  final BrushTipColorMode tipColorMode;
   final ParameterSettings size;
   final ParameterSettings opacity;
   final ParameterSettings flow;
@@ -110,6 +112,7 @@ class BrushSettings {
     double? textureScale,
     String? brushTipUri,
     String? maskUri,
+    BrushTipColorMode? tipColorMode,
     ParameterSettings? size,
     ParameterSettings? opacity,
     ParameterSettings? flow,
@@ -156,6 +159,7 @@ class BrushSettings {
       textureScale: textureScale ?? this.textureScale,
       brushTipUri: brushTipUri ?? this.brushTipUri,
       maskUri: maskUri ?? this.maskUri,
+      tipColorMode: tipColorMode ?? this.tipColorMode,
       size: size ?? this.size,
       opacity: opacity ?? this.opacity,
       flow: flow ?? this.flow,
@@ -205,6 +209,7 @@ class BrushSettings {
     BrushSettingsBridgeKeys.textureScale: textureScale,
     BrushSettingsBridgeKeys.brushTipUri: brushTipUri,
     BrushSettingsBridgeKeys.maskUri: maskUri,
+    BrushSettingsBridgeKeys.tipColorMode: tipColorMode.value,
     BrushSettingsBridgeKeys.size: size.toMap(),
     BrushSettingsBridgeKeys.opacity: opacity.toMap(),
     BrushSettingsBridgeKeys.flow: flow.toMap(),
@@ -252,6 +257,7 @@ class BrushSettings {
     writer.writeF32(textureScale);
     writer.writeStringUtf8(brushTipUri);
     writer.writeStringUtf8(maskUri);
+    writer.writeU32(tipColorMode.value);
     size.writeTo(writer);
     opacity.writeTo(writer);
     flow.writeTo(writer);
@@ -300,6 +306,7 @@ class BrushSettings {
       textureScale: reader.readF32(),
       brushTipUri: reader.readStringUtf8(),
       maskUri: reader.readStringUtf8(),
+      tipColorMode: _tipColorModeFromValue(reader.readU32()),
       size: ParameterSettings.readFrom(reader),
       opacity: ParameterSettings.readFrom(reader),
       flow: ParameterSettings.readFrom(reader),
@@ -383,6 +390,12 @@ class BrushSettings {
         source,
         BrushSettingsBridgeKeys.maskUri,
         fallback.maskUri,
+      ),
+      tipColorMode: readEnumValue(
+        BrushTipColorMode.values,
+        source[BrushSettingsBridgeKeys.tipColorMode],
+        (value) => value.value,
+        fallback.tipColorMode,
       ),
       size: readBrushParameter(BrushSettingsBridgeKeys.size, fallback.size),
       opacity: readBrushParameter(
@@ -534,6 +547,15 @@ BrushType _brushTypeFromValue(int value) {
     }
   }
   return BrushType.standard;
+}
+
+BrushTipColorMode _tipColorModeFromValue(int value) {
+  for (final mode in BrushTipColorMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return BrushTipColorMode.brushColor;
 }
 
 BrushBlendMode _blendModeFromValue(int value) {

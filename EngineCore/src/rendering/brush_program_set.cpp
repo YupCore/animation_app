@@ -12,7 +12,7 @@ namespace {
 bool samples_canvas_color(const BrushSettings& settings) {
     return settings.type == BrushType::Smudge ||
            settings.type == BrushType::Blur ||
-           !settings.colorMix.isDefault();
+           (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
 }
 
 void reset_uniform_locations(BrushShaderUniformLocations* uniforms) {
@@ -35,6 +35,8 @@ bool cache_brush_uniforms(
     uniforms->u_use_texture = glGetUniformLocation(program, "uUseTexture");
     uniforms->u_use_texture_array = glGetUniformLocation(program, "uUseTextureArray");
     uniforms->u_layer_count = glGetUniformLocation(program, "uLayerCount");
+    uniforms->u_tip_color_mode = glGetUniformLocation(program, "uTipColorMode");
+    uniforms->u_brush_tip_channels = glGetUniformLocation(program, "uBrushTipChannels");
     uniforms->u_masking_enabled = glGetUniformLocation(program, "uMaskingEnabled");
     uniforms->u_mask_use_texture = glGetUniformLocation(program, "uMaskUseTexture");
     uniforms->u_mask_use_texture_array =

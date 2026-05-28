@@ -1650,15 +1650,18 @@ namespace AnimationAPP {
     {
         return brushSettings().type == BrushType::Smudge ||
                brushSettings().type == BrushType::Blur ||
+               uses_source_image_tip_color(brushSettings()) ||
                !brushSettings().colorDynamics.isDefault() ||
-               !brushSettings().colorMix.isDefault();
+               (!uses_source_image_tip_color(brushSettings()) &&
+                !brushSettings().colorMix.isDefault());
     }
 
     bool PaintLayerRuntime::samplesPaintLayerColor() const
     {
         return brushSettings().type == BrushType::Smudge ||
                brushSettings().type == BrushType::Blur ||
-               !brushSettings().colorMix.isDefault();
+               (!uses_source_image_tip_color(brushSettings()) &&
+                !brushSettings().colorMix.isDefault());
     }
 
     bool PaintLayerRuntime::usesSweptSoftMask() const

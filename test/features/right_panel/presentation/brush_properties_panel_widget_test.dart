@@ -107,6 +107,8 @@ void main() {
     expect(find.text('Brush Tip'), findsOneWidget);
     expect(find.text('Brush Tip URI'), findsNothing);
     expect(find.text('Mask URI'), findsNothing);
+    expect(find.text('Tip Color'), findsOneWidget);
+    expect(find.text('Brush Color'), findsOneWidget);
     expect(find.text('Dab Shape'), findsOneWidget);
     expect(find.text('Dabs / Basic Radius'), findsOneWidget);
     expect(find.text('Dabs / Actual Radius'), findsOneWidget);

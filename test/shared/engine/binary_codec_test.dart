@@ -58,6 +58,7 @@ void main() {
       textureScale: 2.25,
       brushTipUri: 'assets://brush_resources/graphite_grain.abtt',
       maskUri: 'assets://brush_resources/mask.png',
+      tipColorMode: BrushTipColorMode.sourceImage,
       size: ParameterSettings(
         baseValue: 48.0,
         source: InputSource.pressure,
@@ -101,6 +102,7 @@ void main() {
     expect(decoded.textureScale, closeTo(source.textureScale, 0.0001));
     expect(decoded.brushTipUri, source.brushTipUri);
     expect(decoded.maskUri, source.maskUri);
+    expect(decoded.tipColorMode, source.tipColorMode);
     expect(decoded.size.baseValue, closeTo(source.size.baseValue, 0.0001));
     expect(decoded.size.source, source.size.source);
     expect(decoded.size.minFactor, closeTo(source.size.minFactor, 0.0001));

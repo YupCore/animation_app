@@ -10,6 +10,7 @@ using AnimationAPP::AccumulationMode;
 using AnimationAPP::AirbrushSettings;
 using AnimationAPP::BlendMode;
 using AnimationAPP::BrushSettings;
+using AnimationAPP::BrushTipColorMode;
 using AnimationAPP::BrushType;
 using AnimationAPP::DabShape;
 using AnimationAPP::InputSource;
@@ -108,6 +109,8 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_EQ(static_cast<int>(BrushType::Smudge), 2);
     EXPECT_EQ(static_cast<int>(BrushType::Blur), 3);
     EXPECT_EQ(static_cast<int>(BrushType::Eraser), 4);
+    EXPECT_EQ(static_cast<int>(BrushTipColorMode::BrushColor), 0);
+    EXPECT_EQ(static_cast<int>(BrushTipColorMode::SourceImage), 1);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Smear), 0);
     EXPECT_EQ(static_cast<int>(SmudgeMode::Blender), 2);
     EXPECT_EQ(static_cast<int>(SmudgeMode::KritaSmear), 3);
@@ -123,6 +126,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.textureScale = 1.75f;
     source.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
     source.maskURI = "assets://brush_resources/mask.png";
+    source.tipColorMode = BrushTipColorMode::SourceImage;
     source.size = ParameterSettings(42.5f, InputSource::Pressure);
     source.size.minFactor = 0.25f;
     source.size.curve.clear();
@@ -176,6 +180,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     EXPECT_EQ(decoded.type, source.type);
     EXPECT_EQ(decoded.brushTipURI, source.brushTipURI);
     EXPECT_EQ(decoded.maskURI, source.maskURI);
+    EXPECT_EQ(decoded.tipColorMode, source.tipColorMode);
     EXPECT_FLOAT_EQ(decoded.textureScale, source.textureScale);
     EXPECT_FLOAT_EQ(decoded.size.baseValue, source.size.baseValue);
     EXPECT_EQ(decoded.size.source, source.size.source);

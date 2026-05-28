@@ -49,6 +49,7 @@ class _TipShapeBrushSection extends ConsumerWidget {
         sharpnessThreshold: s.sharpnessThreshold,
         textureScale: s.textureScale,
         brushTipUri: s.brushTipUri,
+        tipColorMode: s.tipColorMode,
         smoothing: s.smoothing,
       ),
     );
@@ -151,6 +152,16 @@ class _TipShapeBrushSection extends ConsumerWidget {
                   onChangeCommitted: (next) => brushPanelUpdate(
                     ref,
                     (current) => current.copyWith(textureScale: next),
+                  ),
+                ),
+                BrushEnumField<BrushTipColorMode>(
+                  label: 'Tip Color',
+                  value: settings.tipColorMode,
+                  values: BrushTipColorMode.values,
+                  labelBuilder: brushTipColorModeName,
+                  onChanged: (next) => brushPanelUpdate(
+                    ref,
+                    (current) => current.copyWith(tipColorMode: next),
                   ),
                 ),
                 BrushEnumField<DabShape>(
