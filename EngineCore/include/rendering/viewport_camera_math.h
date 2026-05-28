@@ -65,8 +65,7 @@ ViewportDisplayMetrics compute_viewport_display_metrics(
     const ViewportTransformState& transform);
 
 NativePresentationSize compute_native_presentation_size(
-    const ViewportSizeD& composition_size,
-    const ViewportSizeD& display_size,
+    const ViewportSizeD& viewport_size,
     double device_pixel_ratio);
 
 bool map_viewport_to_composition(

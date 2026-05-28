@@ -37,27 +37,23 @@ class NativeOverlayPresentationMetrics {
 }
 
 NativePresentationSize computeNativePresentationSize({
-  required Size compositionSize,
-  required Size displaySize,
+  required Size viewportSize,
   required double devicePixelRatio,
 }) {
-  if (compositionSize.width <= 0 ||
-      compositionSize.height <= 0 ||
-      displaySize.width <= 0 ||
-      displaySize.height <= 0) {
+  if (viewportSize.width <= 0 || viewportSize.height <= 0) {
     return const NativePresentationSize(width: 1, height: 1);
   }
 
   final pixelRatio = devicePixelRatio.isFinite && devicePixelRatio > 0
       ? devicePixelRatio
       : 1.0;
-  final width = (displaySize.width * pixelRatio)
+  final width = (viewportSize.width * pixelRatio)
       .round()
-      .clamp(1, compositionSize.width.round())
+      .clamp(1, 0x7fffffff)
       .toInt();
-  final height = (displaySize.height * pixelRatio)
+  final height = (viewportSize.height * pixelRatio)
       .round()
-      .clamp(1, compositionSize.height.round())
+      .clamp(1, 0x7fffffff)
       .toInt();
   return NativePresentationSize(width: width, height: height);
 }

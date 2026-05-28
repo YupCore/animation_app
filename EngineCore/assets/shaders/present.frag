@@ -5,7 +5,7 @@ out vec4 FragColor;
 
 uniform sampler2D uCanvas;
 uniform vec2 uSourceSize;
-uniform vec2 uOutputSize;
+uniform vec4 uDestRect;
 
 vec3 linearToSrgb(vec3 c) {
     c = clamp(c, 0.0, 1.0);
@@ -15,14 +15,23 @@ vec3 linearToSrgb(vec3 c) {
 }
 
 void main() {
-    vec4 canvas = texture(uCanvas, vec2(fragmentUv.x, 1.0 - fragmentUv.y));
-    vec2 minify = uSourceSize / max(uOutputSize, vec2(1.0));
+    vec2 destOrigin = uDestRect.xy;
+    vec2 destSize = max(uDestRect.zw, vec2(1.0));
+    vec2 local = gl_FragCoord.xy - destOrigin;
+    if (local.x < 0.0 || local.y < 0.0 || local.x >= destSize.x || local.y >= destSize.y) {
+        FragColor = vec4(0.0);
+        return;
+    }
+
+    vec2 uv = local / destSize;
+    vec4 canvas = texture(uCanvas, vec2(uv.x, 1.0 - uv.y));
+    vec2 minify = uSourceSize / destSize;
     if (max(minify.x, minify.y) > 1.05) {
-        vec2 pixel = floor(gl_FragCoord.xy);
-        float srcX0 = pixel.x / uOutputSize.x * uSourceSize.x;
-        float srcX1 = (pixel.x + 1.0) / uOutputSize.x * uSourceSize.x;
-        float srcY0 = (1.0 - ((pixel.y + 1.0) / uOutputSize.y)) * uSourceSize.y;
-        float srcY1 = (1.0 - (pixel.y / uOutputSize.y)) * uSourceSize.y;
+        vec2 pixel = floor(local);
+        float srcX0 = pixel.x / destSize.x * uSourceSize.x;
+        float srcX1 = (pixel.x + 1.0) / destSize.x * uSourceSize.x;
+        float srcY0 = (1.0 - ((pixel.y + 1.0) / destSize.y)) * uSourceSize.y;
+        float srcY1 = (1.0 - (pixel.y / destSize.y)) * uSourceSize.y;
 
         int ix0 = int(clamp(floor(srcX0), 0.0, uSourceSize.x - 1.0));
         int ix1 = int(clamp(ceil(srcX1), 1.0, uSourceSize.x));
@@ -54,8 +63,8 @@ void main() {
     float alpha = clamp(canvas.a, 0.0, 1.0);
     float checkerCell = 16.0;
     float checker = mod(
-        floor(gl_FragCoord.x / checkerCell) +
-        floor(gl_FragCoord.y / checkerCell),
+        floor(local.x / checkerCell) +
+        floor(local.y / checkerCell),
         2.0);
     vec3 checkerColor = mix(
         vec3(0.78, 0.80, 0.86),

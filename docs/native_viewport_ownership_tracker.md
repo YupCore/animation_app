@@ -1,0 +1,478 @@
+# Native Viewport Ownership Tracker
+
+This tracker belongs to [native_viewport_ownership_plan.md](native_viewport_ownership_plan.md).
+Update it at the start and end of each viewport ownership phase.
+
+Status values:
+
+- `Not started`
+- `In progress`
+- `Blocked`
+- `Done`
+
+## Current Production Path
+
+Status: `In progress`
+
+Current known path:
+
+```text
+Flutter ViewportPanel
+  -> computes viewport-sized native canvas output and overlay origin/scale
+  -> positions canvas Texture as full viewport surface; overlay Texture stays split
+  -> posts `setViewportCameraState` snapshots to native
+  -> ViewportInputSession maps pointers to canvasDocumentPixels
+  -> EngineService pointerBatch / resize
+  -> Windows engine plugin
+  -> EngineCore Renderer renderActiveCompositionFrame + PresentPass destination rect
+  -> split overlay path remains `render_frame_split` for Phase 3 risk control
+```
+
+Update this section whenever the active production path changes.
+
+## Phase Tracker
+
+| Phase | Status | Owner | Started | Completed | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 0. Baseline and parity targets | Done | Codex | 2026-05-28 | 2026-05-28 | Baseline viewport/shared-engine tests recorded; parity guard added for invalid native presentation dimensions. |
+| 1. Native viewport camera math, no behavior flip | Done | Codex | 2026-05-28 | 2026-05-28 | Added pure native viewport camera math module and parity tests; Flutter remains source of viewport behavior. |
+| 2. Bridge native camera commands behind existing rendering | Done | Codex | 2026-05-28 | 2026-05-28 | Added typed viewport camera lifecycle methods and C ABI structs/functions; hooked Flutter parity sync; production rendering/input path unchanged. |
+| 3. Full-viewport native canvas presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Canvas output now uses viewport-sized native surface and full-viewport Flutter texture; native camera controls destination rect in present pass while split overlay path remains. |
+| 4. Output-space pointer input | Not started | | | | |
+| 5. Unified native overlay presentation | Not started | | | | |
+| 6. Flutter cleanup and contract freeze | Not started | | | | |
+
+## Phase 0 Notes
+
+Baseline tests run:
+
+- `flutter test -r compact test/features/viewport`
+- `flutter test -r compact test/shared/engine`
+
+Known failures:
+
+- None.
+
+Behavior snapshots or screenshots:
+
+- None recorded.
+
+Handoff summary:
+
+- Baseline parity targets captured and validated without changing production viewport ownership or bridge behavior.
+
+## Phase 1 Notes
+
+Native camera type/location:
+
+- `AnimationAPP::ViewportTransformState` and related pure math helpers in:
+  - `EngineCore/include/rendering/viewport_camera_math.h`
+  - `EngineCore/src/rendering/viewport_camera_math.cpp`
+
+Parity cases covered:
+
+- Fit centers composition in wide/tall viewports.
+- Manual pan preserves viewport-to-composition point mapping.
+- Cursor-anchored zoom preserves composition point under cursor.
+- Fit snap threshold and actual-size snap threshold match current Dart behavior.
+- Native presentation size clamps to composition bounds.
+- Invalid dimensions return safe `1x1` output.
+- `requireInside` mapping behavior rejects outside points.
+
+Files changed:
+
+- `EngineCore/include/rendering/viewport_camera_math.h`
+- `EngineCore/src/rendering/viewport_camera_math.cpp`
+- `EngineCore/tests/viewport_camera_math_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+- `test/features/viewport/domain/viewport_transform_test.dart`
+
+Validation:
+
+- `flutter test -r compact test/features/viewport` (pass)
+- `flutter test -r compact test/shared/engine` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests -R ViewportCameraMathTest --output-on-failure"` (pass)
+
+Handoff summary:
+
+- Native viewport camera math parity module exists and is test-covered; production path still uses Flutter `ViewportPanelController` and `viewport_transform.dart` as source of behavior.
+
+## Phase 2 Notes
+
+New bridge methods:
+
+- Lifecycle channel:
+  - `setViewportCameraState`
+  - `getViewportCameraSnapshot`
+- Dart `EngineService` typed methods:
+  - `setViewportCameraState(EngineViewportCameraState)`
+  - `getViewportCameraSnapshot()`
+
+New C ABI structs/functions:
+
+- Structs:
+  - `EngineViewportCameraState` (`struct_size` + `version`)
+  - `EngineViewportCameraSnapshot` (`struct_size` + `version`)
+- Functions:
+  - `engine_set_viewport_camera_state(...)`
+  - `engine_get_viewport_camera_snapshot(...)`
+
+Production-active or parity-only:
+
+- `setViewportCameraState`: parity-only mirror of Flutter-owned camera state.
+- `getViewportCameraSnapshot`: debug/test parity snapshot only.
+- Canvas presentation, overlay presentation, and pointer routing remain production-active in existing split-texture path.
+- Parity sync failures are now surfaced via `FlutterError.reportError` (throttled to first repeated failure) rather than being fully silent.
+
+Files changed:
+
+- `lib/shared/engine/engine_service.dart`
+- `lib/features/viewport/presentation/viewport_panel.dart`
+- `windows/runner/engine_plugin.cpp`
+- `EngineCore/include/engine_api.h`
+- `EngineCore/src/engine_api.cpp`
+- `EngineCore/include/rendering/renderer.h`
+- `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/tests/engine_command_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+- `test/shared/engine/engine_service_test.dart`
+- `test/features/viewport/presentation/viewport_panel_widget_test.dart`
+- `test/test_helpers/app_harness.dart`
+
+Validation:
+
+- `flutter analyze` (warning-only non-phase pre-existing issue in `timeline_panel_controller.dart`: unused private method)
+- `flutter test -r compact test/shared/engine` (pass)
+- `flutter test -r compact test/features/viewport` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"` (pass)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"` (initially failed on `EngineCommandFixture.IdleBrushHoverRendersPreviewWithoutStartingStroke`; follow-up fix landed and full suite now passes)
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests -R ViewportCamera --output-on-failure"` (pass)
+
+Handoff summary:
+
+- Phase 2 bridge/API plumbing is complete: Flutter now mirrors camera state through typed lifecycle/ABI methods for parity/debug, while production rendering and pointer coordinate ownership remain unchanged and Flutter-owned as required.
+
+## Phase 3 Notes
+
+Canvas presentation path:
+
+- Native canvas output is now viewport-sized (`viewport logical size * DPR`) and Flutter presents it as a full-viewport texture (`Positioned.fill`).
+- Native camera state drives composition placement via present-pass destination rect sampling/clamp.
+
+Old canvas-rect texture positioning remains:
+
+- No.
+
+Reason if still present:
+
+- N/A. The canvas-rect-positioned texture path was removed after required Phase 3 validation passed.
+- Overlay split texture path is intentionally retained for Phase 3 risk control and will be handled in Phase 5.
+
+Files changed:
+
+- `lib/features/viewport/domain/viewport_transform.dart`
+- `lib/features/viewport/presentation/viewport_panel.dart`
+- `test/features/viewport/domain/viewport_transform_test.dart`
+- `test/features/viewport/presentation/viewport_panel_widget_test.dart`
+- `EngineCore/include/rendering/present_pass.h`
+- `EngineCore/src/rendering/present_pass.cpp`
+- `EngineCore/assets/shaders/present.frag`
+- `EngineCore/include/rendering/renderer.h`
+- `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/include/rendering/viewport_camera_math.h`
+- `EngineCore/src/rendering/viewport_camera_math.cpp`
+- `EngineCore/tests/gl_integration_test.cpp`
+- `EngineCore/tests/viewport_camera_math_test.cpp`
+
+Validation:
+
+- `flutter analyze` (pass)
+- `flutter test -r compact test/shared/engine` (pass)
+- `flutter test -r compact test/features/viewport` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests engine_core_tests"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` (pass, 347/347)
+- `flutter build windows --debug` (pass)
+
+Handoff summary:
+
+- Phase 3 behavior flip is complete: native now owns visible composition placement for canvas presentation, output is viewport-sized, and Flutter no longer positions/scales the canvas texture by zoomed canvas rect. Pointer coordinate ownership remains Flutter/canvas-space until Phase 4, and split overlay presentation remains active by design until Phase 5.
+
+## Phase 4 Notes
+
+Active pointer coordinate space:
+
+- `canvasDocumentPixels`
+
+Remaining canvas-space callers:
+
+- `ViewportInputSession` pointer forwarding.
+
+Files changed:
+
+- None.
+
+Validation:
+
+- Not run.
+
+Handoff summary:
+
+- Not started.
+
+## Phase 5 Notes
+
+Overlay presentation path:
+
+- Current path uses separate overlay texture and `engine_render_frame_split`.
+
+Removed overlay fields/APIs:
+
+- None.
+
+Remaining overlay fields/APIs and reason:
+
+- `EngineState.overlayTextureId`: current production path.
+- `EngineService.init/resizeOutput` overlay fields: current production path.
+- `engine_resize_split` / `engine_render_frame_split`: current production path.
+
+Files changed:
+
+- None.
+
+Validation:
+
+- Not run.
+
+Handoff summary:
+
+- Not started.
+
+## Phase 6 Notes
+
+Stale docs removed:
+
+- None.
+
+Deleted obsolete Flutter math:
+
+- None.
+
+Final validation:
+
+- Not run.
+
+Handoff summary:
+
+- Not started.
+
+## Validation Log
+
+Append entries in this format:
+
+```text
+YYYY-MM-DD phase N:
+- command:
+- result:
+- notes:
+```
+
+```text
+2026-05-28 phase 0:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: includes new invalid-dimension native presentation baseline test.
+
+2026-05-28 phase 0:
+- command: `flutter test -r compact test/shared/engine`
+- result: pass
+- notes: baseline shared engine bridge tests green.
+
+2026-05-28 phase 1:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"`
+- result: pass
+- notes: configured native test build with MSVC environment.
+
+2026-05-28 phase 1:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+- result: pass
+- notes: compiled new viewport camera math sources and tests.
+
+2026-05-28 phase 1:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests -R ViewportCameraMathTest --output-on-failure"`
+- result: pass
+- notes: 9/9 viewport camera parity tests passed.
+
+2026-05-28 phase 2:
+- command: `flutter analyze`
+- result: pass
+- notes: analyzer warning in `timeline_panel_controller.dart` (`_runActiveRasterFrameCommand` unused) resolved; no analyzer issues remain.
+
+2026-05-28 phase 2:
+- command: `flutter test -r compact test/shared/engine`
+- result: pass
+- notes: includes new viewport camera service lifecycle tests.
+
+2026-05-28 phase 2:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: includes new viewport parity-sync widget test.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"`
+- result: pass
+- notes: native test configuration refreshed.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"`
+- result: pass
+- notes: core native tests target builds with new viewport camera ABI.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"`
+- result: pass
+- notes: added `viewport_camera_math.cpp` to GL test target to satisfy new renderer linkage.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+- result: fail
+- notes: failure surfaced `EngineCommandFixture.IdleBrushHoverRendersPreviewWithoutStartingStroke`; fixed in follow-up and full suite was rerun green.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests -R ViewportCamera --output-on-failure"`
+- result: pass
+- notes: parity/ABI tests `ViewportCameraMath*` + new `EngineCommandFixture.ViewportCamera*` all pass.
+
+2026-05-28 phase 2:
+- command: `flutter test -r compact test/shared/engine`
+- result: pass
+- notes: rerun after parity-sync error reporting fix; no regressions.
+
+2026-05-28 phase 2:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: rerun after parity-sync error reporting fix; parity widget test still green.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests -R ViewportCamera --output-on-failure"`
+- result: pass
+- notes: rerun of native parity/ABI tests after follow-up audit/fix.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"`
+- result: pass
+- notes: fixed legacy `engine_render_frame` overlay-only handling so hover preview sets `rendered=1` and composite output changes as expected.
+
+2026-05-28 phase 2:
+- command: `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite now green (346/346); previous hover-preview failure resolved.
+
+2026-05-28 phase 3:
+- command: `flutter analyze`
+- result: pass
+- notes: no analyzer issues after Phase 3 viewport-sized presentation changes.
+
+2026-05-28 phase 3:
+- command: `flutter test -r compact test/shared/engine`
+- result: pass
+- notes: shared engine bridge tests remain stable with Phase 3 behavior flip.
+
+2026-05-28 phase 3:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: includes updated widget assertion "zoomed-in viewport requests viewport-sized native output."
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests engine_core_tests"`
+- result: pass
+- notes: no rebuild errors after present-pass and renderer changes.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"`
+- result: pass
+- notes: hover-preview regression test remains green in Phase 3 state.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure"`
+- result: pass
+- notes: viewport camera math + command tests pass with viewport-sized presentation semantics.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"`
+- result: pass
+- notes: present shader/pipeline tests pass with destination-rect sampling path, including explicit clipping regression (`PresentPassDestRectLimitsCanvasToRequestedOutputRegion`).
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite green (347/347).
+
+2026-05-28 phase 3:
+- command: `flutter build windows --debug`
+- result: pass
+- notes: debug Windows runner builds successfully after Phase 3.
+
+2026-05-28 phase 3:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: rerun during Phase 3 audit against plan; all viewport tests green.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests"`
+- result: pass
+- notes: includes new present-pass destination-rect GL regression test build.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"`
+- result: pass
+- notes: 3/3 pass including `PresentPassDestRectLimitsCanvasToRequestedOutputRegion`.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"`
+- result: pass
+- notes: viewport camera parity and hover-preview regression remained green in post-audit run.
+
+2026-05-28 phase 3:
+- command: `flutter analyze`
+- result: pass
+- notes: audit rerun confirms no analyzer warnings/errors.
+
+2026-05-28 phase 3:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite rerun after audit and test addition green (348/348).
+```
+
+## Decisions
+
+Append durable decisions here. Include date, phase, and reason.
+
+```text
+YYYY-MM-DD phase N:
+- decision:
+- reason:
+```
+
+```text
+2026-05-28 phase 1:
+- decision: Keep native viewport camera math parity-only and disconnected from runtime behavior.
+- reason: Phase 1 guardrail requires Flutter to remain production source while parity confidence builds through native tests.
+
+2026-05-28 phase 2:
+- decision: Mirror Flutter camera state to native through one typed `setViewportCameraState` method plus one typed `getViewportCameraSnapshot` method.
+- reason: Matches Phase 2 bridge requirement with explicit ABI/versioning while avoiding command bus and avoiding production behavior flip.
+```
+
+## Open Risks
+
+- Native camera math must not mix viewport/output dimensions with composition/layer dimensions.
+- Pointer coordinate-space migration can break stroke start/clamp/undo semantics if terminal events are dropped.
+- Removing split overlay readback can regress overlay-only refresh unless dirty handling is explicit.
+- Keeping Flutter and native camera state active too long can create behavior drift.

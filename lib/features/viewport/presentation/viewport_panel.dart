@@ -496,8 +496,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
             compositionSize: compositionSize,
           );
           final presentationSize = computeNativePresentationSize(
-            compositionSize: compositionSize,
-            displaySize: metrics.canvasRect.size,
+            viewportSize: viewportSize,
             devicePixelRatio: devicePixelRatio,
           );
           final overlayMetrics = computeNativeOverlayPresentationMetrics(
@@ -685,11 +684,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                   child: Stack(
                     children: [
                       if (projectReady) ...[
-                        Positioned(
-                          left: metrics.canvasRect.left,
-                          top: metrics.canvasRect.top,
-                          width: metrics.canvasRect.width,
-                          height: metrics.canvasRect.height,
+                        Positioned.fill(
                           child: textureId != -1
                               ? Texture(
                                   textureId: textureId,

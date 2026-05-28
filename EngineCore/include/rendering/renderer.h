@@ -387,6 +387,9 @@ private:
     bool ensureActivePaintLayerRuntime();
     bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
+    PresentOutputRect resolvePresentOutputRect(
+        int output_width,
+        int output_height) const;
     bool renderViewportOverlayFrame();
     bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();

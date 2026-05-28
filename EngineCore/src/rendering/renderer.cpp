@@ -777,16 +777,94 @@ namespace AnimationAPP
 
         const NativePresentationSize presentation =
             compute_native_presentation_size(
-                m_cameraCompositionSize,
-                ViewportSizeD{
-                    metrics.canvas_rect.width,
-                    metrics.canvas_rect.height},
+                m_cameraViewportSize,
                 m_cameraDevicePixelRatio);
         out_snapshot->presentation_width =
             static_cast<std::uint32_t>(presentation.width);
         out_snapshot->presentation_height =
             static_cast<std::uint32_t>(presentation.height);
         return true;
+    }
+
+    PresentOutputRect Renderer::resolvePresentOutputRect(
+        int output_width,
+        int output_height) const
+    {
+        PresentOutputRect rect{
+            0,
+            0,
+            output_width,
+            output_height,
+        };
+        if (!m_hasViewportCameraState ||
+            output_width <= 0 ||
+            output_height <= 0 ||
+            !std::isfinite(m_cameraDevicePixelRatio) ||
+            m_cameraDevicePixelRatio <= 0.0 ||
+            m_cameraViewportSize.width <= 0.0 ||
+            m_cameraViewportSize.height <= 0.0 ||
+            m_cameraCompositionSize.width <= 0.0 ||
+            m_cameraCompositionSize.height <= 0.0) {
+            return rect;
+        }
+
+        const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
+            m_cameraViewportSize,
+            m_cameraCompositionSize,
+            m_cameraTransform);
+        if (metrics.canvas_rect.is_empty()) {
+            return rect;
+        }
+
+        const double expected_output_width =
+            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
+        const double expected_output_height =
+            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
+        const double output_scale_x =
+            expected_output_width > 0.0
+                ? static_cast<double>(output_width) / expected_output_width
+                : 1.0;
+        const double output_scale_y =
+            expected_output_height > 0.0
+                ? static_cast<double>(output_height) / expected_output_height
+                : 1.0;
+
+        if (!std::isfinite(output_scale_x) ||
+            !std::isfinite(output_scale_y) ||
+            output_scale_x <= 0.0 ||
+            output_scale_y <= 0.0) {
+            return rect;
+        }
+
+        const auto snap_output_x = [&](double logical_x) -> int {
+            const double output_x =
+                logical_x * m_cameraDevicePixelRatio * output_scale_x;
+            return static_cast<int>(std::llround(output_x));
+        };
+        const auto snap_output_y = [&](double logical_y) -> int {
+            const double output_y =
+                logical_y * m_cameraDevicePixelRatio * output_scale_y;
+            return static_cast<int>(std::llround(output_y));
+        };
+
+        const int left_px = snap_output_x(metrics.canvas_rect.left);
+        const int right_px =
+            snap_output_x(metrics.canvas_rect.left + metrics.canvas_rect.width);
+        const int top_px = snap_output_y(metrics.canvas_rect.top);
+        const int bottom_px =
+            snap_output_y(metrics.canvas_rect.top + metrics.canvas_rect.height);
+
+        const int width_px = right_px - left_px;
+        const int height_px = bottom_px - top_px;
+        if (width_px <= 0 || height_px <= 0) {
+            return rect;
+        }
+
+        rect.left = left_px;
+        rect.bottom = output_height - bottom_px;
+        rect.width = width_px;
+        rect.height = height_px;
+        return rect;
     }
 
     void Renderer::setViewportLayers(
@@ -1257,7 +1335,13 @@ namespace AnimationAPP
                 composition_output->getHeight());
         }
 
-        if (!m_presentPass.presentToOutput(*composition_output, m_renderFBO)) {
+        const PresentOutputRect present_rect = resolvePresentOutputRect(
+            m_renderFBO.getWidth(),
+            m_renderFBO.getHeight());
+        if (!m_presentPass.presentToOutput(
+                *composition_output,
+                m_renderFBO,
+                &present_rect)) {
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
             return false;
         }

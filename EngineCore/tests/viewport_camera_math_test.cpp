@@ -167,17 +167,25 @@ TEST(ViewportCameraMathTest, ZoomSnapsToActualSizeNearOne) {
   EXPECT_DOUBLE_EQ(transform.manual_scale, 1.0);
 }
 
-TEST(ViewportCameraMathTest, NativePresentationSizeClampsToCompositionSize) {
+TEST(ViewportCameraMathTest, NativePresentationSizeUsesViewportPixels) {
   const NativePresentationSize size = AnimationAPP::compute_native_presentation_size(
-      kComposition, {15360.0, 8640.0}, 2.0);
+      {1280.0, 720.0}, 1.0);
 
-  EXPECT_EQ(size.width, 1920);
-  EXPECT_EQ(size.height, 1080);
+  EXPECT_EQ(size.width, 1280);
+  EXPECT_EQ(size.height, 720);
+}
+
+TEST(ViewportCameraMathTest, NativePresentationSizeUsesDevicePixelRatio) {
+  const NativePresentationSize size = AnimationAPP::compute_native_presentation_size(
+      {640.0, 360.0}, 2.0);
+
+  EXPECT_EQ(size.width, 1280);
+  EXPECT_EQ(size.height, 720);
 }
 
 TEST(ViewportCameraMathTest, NativePresentationSizeReturnsSafeOneByOneOnInvalidInput) {
   const NativePresentationSize size = AnimationAPP::compute_native_presentation_size(
-      {0.0, 1080.0}, {960.0, 540.0}, 1.0);
+      {0.0, 540.0}, 1.0);
 
   EXPECT_EQ(size.width, 1);
   EXPECT_EQ(size.height, 1);

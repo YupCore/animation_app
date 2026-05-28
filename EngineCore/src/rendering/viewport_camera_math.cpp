@@ -61,29 +61,21 @@ ViewportDisplayMetrics compute_viewport_display_metrics(
 }
 
 NativePresentationSize compute_native_presentation_size(
-    const ViewportSizeD& composition_size,
-    const ViewportSizeD& display_size,
+    const ViewportSizeD& viewport_size,
     double device_pixel_ratio) {
-  if (composition_size.width <= 0.0 || composition_size.height <= 0.0 ||
-      display_size.width <= 0.0 || display_size.height <= 0.0) {
+  if (viewport_size.width <= 0.0 || viewport_size.height <= 0.0) {
     return {};
   }
 
   const double pixel_ratio = is_positive_finite(device_pixel_ratio)
                                  ? device_pixel_ratio
                                  : 1.0;
-  const int max_width =
-      std::max(1, static_cast<int>(round_to_nearest(composition_size.width)));
-  const int max_height =
-      std::max(1, static_cast<int>(round_to_nearest(composition_size.height)));
-  const int width = static_cast<int>(std::clamp(
-      round_to_nearest(display_size.width * pixel_ratio),
-      1.0,
-      static_cast<double>(max_width)));
-  const int height = static_cast<int>(std::clamp(
-      round_to_nearest(display_size.height * pixel_ratio),
-      1.0,
-      static_cast<double>(max_height)));
+  const int width = std::max(
+      1,
+      static_cast<int>(round_to_nearest(viewport_size.width * pixel_ratio)));
+  const int height = std::max(
+      1,
+      static_cast<int>(round_to_nearest(viewport_size.height * pixel_ratio)));
 
   return {width, height};
 }

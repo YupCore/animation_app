@@ -2235,6 +2235,74 @@ TEST_F(WglOpenGLFixture, PresentPassShowsCheckerBehindTransparentOutput) {
     EXPECT_NE(left[2], right[2]);
 }
 
+TEST_F(WglOpenGLFixture, PresentPassDestRectLimitsCanvasToRequestedOutputRegion) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::PresentPass presentPass;
+    ASSERT_TRUE(presentPass.initialize());
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create(
+        "present_dest_rect_source",
+        8,
+        8,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    source.clear(1.0f, 0.0f, 0.0f, 1.0f);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "present_dest_rect_output",
+        8,
+        8,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    const AnimationAPP::PresentOutputRect dest_rect{
+        2, // left
+        1, // bottom
+        4, // width
+        4, // height
+    };
+    ASSERT_TRUE(presentPass.presentToOutput(source, output, &dest_rect));
+
+    const std::vector<unsigned char> inside =
+        readTexturePixel(output.getColorTexture()->getID(), 3, 2);
+    const std::vector<unsigned char> outside_left =
+        readTexturePixel(output.getColorTexture()->getID(), 1, 2);
+    const std::vector<unsigned char> outside_top =
+        readTexturePixel(output.getColorTexture()->getID(), 3, 6);
+
+    ASSERT_EQ(inside.size(), 4u);
+    ASSERT_EQ(outside_left.size(), 4u);
+    ASSERT_EQ(outside_top.size(), 4u);
+
+    EXPECT_NEAR(static_cast<int>(inside[0]), 255, 2);
+    EXPECT_EQ(inside[1], 0u);
+    EXPECT_EQ(inside[2], 0u);
+    EXPECT_EQ(inside[3], 255u);
+
+    EXPECT_EQ(outside_left[0], 0u);
+    EXPECT_EQ(outside_left[1], 0u);
+    EXPECT_EQ(outside_left[2], 0u);
+    EXPECT_EQ(outside_left[3], 0u);
+
+    EXPECT_EQ(outside_top[0], 0u);
+    EXPECT_EQ(outside_top[1], 0u);
+    EXPECT_EQ(outside_top[2], 0u);
+    EXPECT_EQ(outside_top[3], 0u);
+}
+
 TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsBlackOverLightPixels) {
     if (!supportsFramebuffers() || !supportsShaders()) {
         GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";

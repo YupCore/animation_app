@@ -30,8 +30,8 @@ bool PresentPass::recreate() {
         }
         m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
         m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
-        m_uOutputSize = glGetUniformLocation(m_shader.getProgram(), "uOutputSize");
-        if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uOutputSize < 0) {
+        m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
+        if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uDestRect < 0) {
             ENGINE_LOG_ERROR("PresentPass::recreate - required uniform missing");
             return false;
         }
@@ -47,13 +47,14 @@ void PresentPass::shutdown() {
     m_shader.destroy();
     m_uCanvas = -1;
     m_uSourceSize = -1;
-    m_uOutputSize = -1;
+    m_uDestRect = -1;
     m_fullscreen_triangle.shutdown();
 }
 
 bool PresentPass::presentToOutput(
     const Framebuffer& composition_output,
-    Framebuffer& output_target) {
+    Framebuffer& output_target,
+    const PresentOutputRect* output_rect) {
     if (!m_shader.isValid() || !m_fullscreen_triangle.isValid()) {
         if (render_debug_enabled()) {
             ENGINE_LOG_ERROR(
@@ -102,10 +103,22 @@ bool PresentPass::presentToOutput(
         m_uSourceSize,
         static_cast<float>(composition_output.getWidth()),
         static_cast<float>(composition_output.getHeight()));
-    glUniform2f(
-        m_uOutputSize,
-        static_cast<float>(output_target.getWidth()),
-        static_cast<float>(output_target.getHeight()));
+
+    PresentOutputRect dest = {
+        0,
+        0,
+        output_target.getWidth(),
+        output_target.getHeight(),
+    };
+    if (output_rect && output_rect->isValid()) {
+        dest = *output_rect;
+    }
+    glUniform4f(
+        m_uDestRect,
+        static_cast<float>(dest.left),
+        static_cast<float>(dest.bottom),
+        static_cast<float>(dest.width),
+        static_cast<float>(dest.height));
 
     gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
 
@@ -135,8 +148,8 @@ bool PresentPass::loadShader() {
 
     m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
     m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
-    m_uOutputSize = glGetUniformLocation(m_shader.getProgram(), "uOutputSize");
-    if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uOutputSize < 0) {
+    m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
+    if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uDestRect < 0) {
         ENGINE_LOG_ERROR("PresentPass::loadShader - required uniform missing");
         return false;
     }

@@ -219,7 +219,7 @@ void main() {
     expect(find.byKey(const ValueKey('project-floating-window')), findsNothing);
   });
 
-  testWidgets('zoomed-in viewport does not request oversized native texture', (
+  testWidgets('zoomed-in viewport requests viewport-sized native output', (
     WidgetTester tester,
   ) async {
     tester.view.devicePixelRatio = 1.0;
@@ -252,12 +252,16 @@ void main() {
     await tester.pump();
 
     expect(resizeCalls, isNotEmpty);
+    final expectedWidth = viewportSize.width.round();
+    final expectedHeight = viewportSize.height.round();
     expect(
-      resizeCalls.any((call) => call.width > 1920 || call.height > 1080),
+      resizeCalls.any(
+        (call) => call.width > expectedWidth || call.height > expectedHeight,
+      ),
       isFalse,
     );
-    expect(resizeCalls.last.width, 1920);
-    expect(resizeCalls.last.height, 1080);
+    expect(resizeCalls.last.width, expectedWidth);
+    expect(resizeCalls.last.height, expectedHeight);
   });
 
   testWidgets('viewport pushes camera parity state to engine service', (
@@ -360,8 +364,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(resizeCalls, hasLength(2));
-    expect(resizeCalls.last.width, lessThan(1920));
-    expect(resizeCalls.last.height, lessThan(1080));
+    expect(resizeCalls.last.width, viewportSize.width.round());
+    expect(resizeCalls.last.height, viewportSize.height.round());
   });
 
   testWidgets('dropping non-root composition into viewport creates layer', (

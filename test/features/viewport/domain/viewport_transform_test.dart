@@ -156,10 +156,9 @@ void main() {
     expect(smoothed, const Offset(200, 150));
   });
 
-  test('native presentation size follows fit scale below 100 percent', () {
+  test('native presentation size matches viewport logical size at 1x', () {
     final size = computeNativePresentationSize(
-      compositionSize: compositionSize,
-      displaySize: const Size(960, 540),
+      viewportSize: const Size(960, 540),
       devicePixelRatio: 1.0,
     );
 
@@ -169,8 +168,7 @@ void main() {
 
   test('native presentation size uses physical display pixels', () {
     final size = computeNativePresentationSize(
-      compositionSize: compositionSize,
-      displaySize: const Size(480, 270),
+      viewportSize: const Size(480, 270),
       devicePixelRatio: 2.0,
     );
 
@@ -178,44 +176,23 @@ void main() {
     expect(size.height, 540);
   });
 
-  test(
-    'native presentation size caps zoomed-in output at composition size',
-    () {
-      final size = computeNativePresentationSize(
-        compositionSize: compositionSize,
-        displaySize: const Size(15360, 8640),
-        devicePixelRatio: 2.0,
-      );
-
-      expect(size.width, 1920);
-      expect(size.height, 1080);
-    },
-  );
-
-  test('native presentation size ignores pan-only changes', () {
-    final fitMetrics = computeViewportDisplayMetrics(
-      viewportSize: const Size(960, 540),
-      compositionSize: compositionSize,
-      zoomMode: ViewportZoomMode.fit,
-      manualScale: 1.0,
-      pan: Offset.zero,
-    );
-    final panMetrics = computeViewportDisplayMetrics(
-      viewportSize: const Size(960, 540),
-      compositionSize: compositionSize,
-      zoomMode: ViewportZoomMode.manual,
-      manualScale: fitMetrics.displayScale,
-      pan: const Offset(240, 120),
+  test('native presentation size is independent from composition size', () {
+    final size = computeNativePresentationSize(
+      viewportSize: const Size(2560, 1440),
+      devicePixelRatio: 1.0,
     );
 
+    expect(size.width, 2560);
+    expect(size.height, 1440);
+  });
+
+  test('native presentation size is stable for same viewport', () {
     final fitSize = computeNativePresentationSize(
-      compositionSize: compositionSize,
-      displaySize: fitMetrics.canvasRect.size,
+      viewportSize: const Size(960, 540),
       devicePixelRatio: 1.0,
     );
     final panSize = computeNativePresentationSize(
-      compositionSize: compositionSize,
-      displaySize: panMetrics.canvasRect.size,
+      viewportSize: const Size(960, 540),
       devicePixelRatio: 1.0,
     );
 
@@ -225,8 +202,7 @@ void main() {
 
   test('native presentation size returns safe 1x1 for invalid dimensions', () {
     final size = computeNativePresentationSize(
-      compositionSize: const Size(0, 1080),
-      displaySize: const Size(960, 540),
+      viewportSize: const Size(0, 540),
       devicePixelRatio: 1.0,
     );
 
