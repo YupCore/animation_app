@@ -2638,57 +2638,27 @@ void engine_destroy(void* handle) {
 }
 
 EngineStatus engine_resize(void* handle, int width, int height) {
-    return engine_resize_split(
-        handle,
-        width,
-        height,
-        width,
-        height,
-        0.0f,
-        0.0f,
-        1.0f,
-        1.0f);
-}
-
-EngineStatus engine_resize_split(
-    void* handle,
-    int canvas_width,
-    int canvas_height,
-    int overlay_width,
-    int overlay_height,
-    float overlay_canvas_origin_x,
-    float overlay_canvas_origin_y,
-    float overlay_scale_x,
-    float overlay_scale_y) {
     if (!handle) {
-        SetLastError("engine_resize_split: null engine handle");
+        SetLastError("engine_resize: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (canvas_width <= 0 || canvas_height <= 0 ||
-        overlay_width <= 0 || overlay_height <= 0) {
-        SetLastError("engine_resize_split: dimensions must be > 0");
+    if (width <= 0 || height <= 0) {
+        SetLastError("engine_resize: dimensions must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!IsPresentationSizeAllowed(canvas_width, canvas_height) ||
-        !IsPresentationSizeAllowed(overlay_width, overlay_height)) {
+    if (!IsPresentationSizeAllowed(width, height)) {
         SetLastError(
-            "engine_resize_split: presentation size exceeds 67M pixel budget");
+            "engine_resize: presentation size exceeds 67M pixel budget");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
     if (!renderer) {
-        SetLastError("engine_resize_split: invalid renderer handle");
+        SetLastError("engine_resize: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    static_cast<void>(overlay_width);
-    static_cast<void>(overlay_height);
-    static_cast<void>(overlay_canvas_origin_x);
-    static_cast<void>(overlay_canvas_origin_y);
-    static_cast<void>(overlay_scale_x);
-    static_cast<void>(overlay_scale_y);
-    renderer->setViewport(0, 0, canvas_width, canvas_height);
+    renderer->setViewport(0, 0, width, height);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -2829,27 +2799,6 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         AnimationAPP::render_debug_log_gl_errors("engine_render_frame");
     }
 
-    return info;
-}
-
-EngineFrameInfo engine_render_frame_split(
-    void* handle,
-    uint64_t frame_id,
-    void* canvas_dst,
-    int canvas_stride,
-    void* overlay_dst,
-    int overlay_stride) {
-    EngineFrameInfo info{};
-    if (!handle || !canvas_dst || !overlay_dst) return info;
-    info = engine_render_frame(handle, frame_id, canvas_dst, canvas_stride);
-    if (!info.rendered || !info.overlay_rendered) {
-        return info;
-    }
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) {
-        return info;
-    }
-    renderer->readPixels(overlay_dst, overlay_stride);
     return info;
 }
 

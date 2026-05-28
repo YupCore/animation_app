@@ -15,6 +15,7 @@ For native renderer, brush, GL, asset, serialization, or engine architecture wor
 - `EngineCore/include/engine_api.h` exposes the C ABI.
 - `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes versioned input batches, translates ABI calls, and calls native systems.
 - The current viewport path renders into an offscreen FBO, reads pixels through `engine_render_frame`, and presents a `PixelBufferTexture` to Flutter.
+- Legacy split viewport presentation ABI wrappers were removed; production uses `engine_resize` and `engine_render_frame`.
 - Project lifecycle now crosses the bridge through `EngineCompositionSettings` / `EngineCompositionSettingsParams` for `createProject`, `createComposition`, `updateCompositionSettings`, `save`, and `load`. Lifecycle responses refresh `projectSnapshot`; they do not return a separate top-level project format settings object.
 - Composition FPS is represented as `fpsNumerator` / `fpsDenominator` across Dart snapshots and native ABI params. UI may expose this as a simple FPS field, but bridge code must preserve the exact rational values supplied by Advanced Composition Settings.
 - Brush settings and brush presets use the binary `engineCommand` method and `EngineResponse` payloads, not a direct `setBrushColor` method.

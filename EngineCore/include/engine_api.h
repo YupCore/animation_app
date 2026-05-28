@@ -899,16 +899,6 @@ void*        engine_create(const EngineInitParams* params);
 void         engine_destroy(void* handle);
 
 EngineStatus engine_resize(void* handle, int width, int height);
-EngineStatus engine_resize_split(
-    void* handle,
-    int canvas_width,
-    int canvas_height,
-    int overlay_width,
-    int overlay_height,
-    float overlay_canvas_origin_x,
-    float overlay_canvas_origin_y,
-    float overlay_scale_x,
-    float overlay_scale_y);
 EngineStatus engine_set_viewport_camera_state(
     void* handle,
     const EngineViewportCameraState* state);
@@ -920,13 +910,6 @@ EngineStatus engine_get_viewport_camera_snapshot(
 void         engine_read_pixels(void* handle, void* dst, int stride);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
-EngineFrameInfo engine_render_frame_split(
-    void* handle,
-    uint64_t frame_id,
-    void* canvas_dst,
-    int canvas_stride,
-    void* overlay_dst,
-    int overlay_stride);
 EngineStatus engine_render_thumbnail_rgba8(
     void* handle,
     const EngineThumbnailRequest* request,

@@ -13,6 +13,7 @@ Native code should not rot into AI-generated ceremony. A creative engine needs s
 - `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes binary input batches, translates ABI calls, and calls native systems.
 - `Renderer` owns the current `ProjectDocument`, raster runtime table, paint edit session, frame cache, composition renderer, present pass, and final offscreen presentation FBO.
 - `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
+- Split viewport presentation ABI wrappers were removed; resize/render presentation entrypoints are `engine_resize` and `engine_render_frame`.
 - Viewport overlays (brush preview/gizmos/debug overlay) render into the same output FBO path as composition presentation; production host flow uses a single texture/readback path.
 - Project state is represented by `ProjectDocument`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs. Width, height, fps, duration, and background are composition fields only; do not add duplicate project-level format state.
 - Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
