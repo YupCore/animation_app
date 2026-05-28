@@ -12,6 +12,7 @@ import 'package:animation_app/features/toolbar/application/toolbar_controller.da
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter/services.dart';
@@ -213,6 +214,42 @@ void main() {
 
     await _sendShortcut(tester, LogicalKeyboardKey.digit1, ctrl: true);
     expect(commandCalls.map((entry) => entry.command), ['actualSize']);
+  });
+
+  testWidgets('transform mode shortcuts are viewport-scoped and tool-scoped', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await _pumpHotkeyHost(tester, container);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+
+    await _sendShortcut(tester, LogicalKeyboardKey.digit2);
+    await _sendShortcut(tester, LogicalKeyboardKey.digit2, shift: true);
+    await _sendShortcut(tester, LogicalKeyboardKey.backquote);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyP);
+
+    final transform = container
+        .read(viewportPanelControllerProvider)
+        .transformTool;
+    expect(transform.mode, ViewportTransformMode.rotate);
+    expect(transform.boundsPolicy, ViewportTransformBoundsPolicy.contentBounds);
+    expect(transform.pivotCompensationEnabled, isFalse);
+
+    container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);
+    await _sendShortcut(tester, LogicalKeyboardKey.digit4);
+    expect(
+      container.read(viewportPanelControllerProvider).transformTool.mode,
+      ViewportTransformMode.rotate,
+    );
   });
 
   testWidgets('brush adjustment shortcuts require active viewport window', (

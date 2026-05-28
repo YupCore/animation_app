@@ -25,6 +25,14 @@ enum HotkeyCommandId {
   selectToolLasso,
   selectToolHand,
   selectToolZoom,
+  transformModeRect,
+  transformModeTranslate,
+  transformModeRotate,
+  transformModeScale,
+  transformBoundsSource,
+  transformBoundsContent,
+  transformModeCycle,
+  transformPivotCompensationToggle,
   viewportZoomFit,
   viewportZoomActualSize,
   viewportZoomIn,
@@ -185,6 +193,14 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
   HotkeyCommandId.selectToolLasso: HotkeyBinding(key: 'L'),
   HotkeyCommandId.selectToolHand: HotkeyBinding(key: 'H'),
   HotkeyCommandId.selectToolZoom: HotkeyBinding(key: 'Z'),
+  HotkeyCommandId.transformModeRect: HotkeyBinding(key: '1'),
+  HotkeyCommandId.transformModeTranslate: HotkeyBinding(key: '2'),
+  HotkeyCommandId.transformModeRotate: HotkeyBinding(key: '3'),
+  HotkeyCommandId.transformModeScale: HotkeyBinding(key: '4'),
+  HotkeyCommandId.transformBoundsSource: HotkeyBinding(key: '1', shift: true),
+  HotkeyCommandId.transformBoundsContent: HotkeyBinding(key: '2', shift: true),
+  HotkeyCommandId.transformModeCycle: HotkeyBinding(key: 'Backquote'),
+  HotkeyCommandId.transformPivotCompensationToggle: HotkeyBinding(key: 'P'),
   HotkeyCommandId.viewportZoomFit: HotkeyBinding(key: '0', ctrl: true),
   HotkeyCommandId.viewportZoomActualSize: HotkeyBinding(key: '1', ctrl: true),
   HotkeyCommandId.viewportZoomIn: HotkeyBinding(key: 'Equal', ctrl: true),
@@ -285,6 +301,15 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'selectToolLasso': HotkeyCommandId.selectToolLasso,
   'selectToolHand': HotkeyCommandId.selectToolHand,
   'selectToolZoom': HotkeyCommandId.selectToolZoom,
+  'transformModeRect': HotkeyCommandId.transformModeRect,
+  'transformModeTranslate': HotkeyCommandId.transformModeTranslate,
+  'transformModeRotate': HotkeyCommandId.transformModeRotate,
+  'transformModeScale': HotkeyCommandId.transformModeScale,
+  'transformBoundsSource': HotkeyCommandId.transformBoundsSource,
+  'transformBoundsContent': HotkeyCommandId.transformBoundsContent,
+  'transformModeCycle': HotkeyCommandId.transformModeCycle,
+  'transformPivotCompensationToggle':
+      HotkeyCommandId.transformPivotCompensationToggle,
   'viewportZoomFit': HotkeyCommandId.viewportZoomFit,
   'viewportZoomActualSize': HotkeyCommandId.viewportZoomActualSize,
   'viewportZoomIn': HotkeyCommandId.viewportZoomIn,
@@ -402,6 +427,9 @@ String normalizedKeyForEvent(KeyEvent event) {
   if (logicalKey == LogicalKeyboardKey.bracketRight) {
     return 'BracketRight';
   }
+  if (logicalKey == LogicalKeyboardKey.backquote) {
+    return 'Backquote';
+  }
 
   final keyLabel = logicalKey.keyLabel.trim();
   if (keyLabel.length == 1) {
@@ -485,6 +513,11 @@ String _normalizeToken(String token) {
     case 'bracketright':
     case 'rightbracket':
       return 'BracketRight';
+    case '`':
+    case 'backquote':
+    case 'grave':
+    case 'graveaccent':
+      return 'Backquote';
     default:
       return compact.length == 1 ? compact.toUpperCase() : compact;
   }
@@ -537,4 +570,5 @@ const Set<String> _validHotkeyKeys = {
   'Minus',
   'BracketLeft',
   'BracketRight',
+  'Backquote',
 };

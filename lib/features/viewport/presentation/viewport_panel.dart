@@ -12,6 +12,7 @@ import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
+import 'package:animation_app/features/viewport/presentation/viewport_transform_controls.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -69,6 +70,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                                 engineInitialized: hostFrame.engineInitialized,
                               ),
                             ),
+                          const ViewportTransformControlsHost(),
                         ],
                       ),
                     ),

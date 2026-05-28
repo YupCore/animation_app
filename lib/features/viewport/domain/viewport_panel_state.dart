@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 
 class ViewportPanelState {
   final int activeCompositionId;
@@ -6,6 +7,7 @@ class ViewportPanelState {
   final int compositionWidth;
   final int compositionHeight;
   final EngineViewportSamplingMode samplingMode;
+  final ViewportTransformToolState transformTool;
 
   const ViewportPanelState({
     required this.activeCompositionId,
@@ -13,6 +15,7 @@ class ViewportPanelState {
     required this.compositionWidth,
     required this.compositionHeight,
     required this.samplingMode,
+    required this.transformTool,
   });
 
   factory ViewportPanelState.initial() => const ViewportPanelState(
@@ -21,6 +24,7 @@ class ViewportPanelState {
     compositionWidth: 0,
     compositionHeight: 0,
     samplingMode: EngineViewportSamplingMode.pixelated,
+    transformTool: ViewportTransformToolState.defaults,
   );
 
   ViewportPanelState copyWith({
@@ -29,6 +33,7 @@ class ViewportPanelState {
     int? compositionWidth,
     int? compositionHeight,
     EngineViewportSamplingMode? samplingMode,
+    ViewportTransformToolState? transformTool,
   }) {
     return ViewportPanelState(
       activeCompositionId: activeCompositionId ?? this.activeCompositionId,
@@ -37,6 +42,7 @@ class ViewportPanelState {
       compositionWidth: compositionWidth ?? this.compositionWidth,
       compositionHeight: compositionHeight ?? this.compositionHeight,
       samplingMode: samplingMode ?? this.samplingMode,
+      transformTool: transformTool ?? this.transformTool,
     );
   }
 }

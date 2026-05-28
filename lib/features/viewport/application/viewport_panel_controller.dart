@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
@@ -18,20 +19,31 @@ class ViewportPanelController extends _$ViewportPanelController {
   ViewportOutputSize? _lastOutputSize;
   double _lastDevicePixelRatio = 1.0;
   EngineViewportCameraContext? _lastCameraContext;
+  final Map<String, ViewportTransformToolState> _transformStateByProjectKey =
+      <String, ViewportTransformToolState>{};
+  String? _activeTransformProjectKey;
 
   @override
   ViewportPanelState build() {
     final initial = ViewportPanelState.initial();
-    final snapshot = ref.read(engineServiceProvider).projectSnapshot;
+    final engineState = ref.read(engineServiceProvider);
+    final snapshot = engineState.projectSnapshot;
     if (snapshot == null || snapshot.compositions.isEmpty) {
+      _activeTransformProjectKey = null;
       return initial;
     }
     final activeComposition = _activeCompositionFromSnapshot(snapshot);
+    final transformState = _projectTransformStateFor(
+      snapshot: snapshot,
+      currentFilePath: engineState.currentFilePath,
+      fallback: initial.transformTool,
+    );
     return initial.copyWith(
       activeCompositionId: activeComposition.id,
       activeCompositionTitle: activeComposition.name,
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
+      transformTool: transformState,
     );
   }
 
@@ -103,11 +115,17 @@ class ViewportPanelController extends _$ViewportPanelController {
         state.activeCompositionId != activeComposition.id ||
         state.compositionWidth != activeComposition.width ||
         state.compositionHeight != activeComposition.height;
+    final transformState = _projectTransformStateFor(
+      snapshot: snapshot,
+      currentFilePath: ref.read(engineServiceProvider).currentFilePath,
+      fallback: state.transformTool,
+    );
     state = state.copyWith(
       activeCompositionId: activeComposition.id,
       activeCompositionTitle: activeComposition.name,
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
+      transformTool: transformState,
     );
     if (resetContext) {
       _lastCameraContext = null;
@@ -164,6 +182,37 @@ class ViewportPanelController extends _$ViewportPanelController {
     );
   }
 
+  void setTransformMode(ViewportTransformMode mode) {
+    if (state.transformTool.mode == mode) {
+      return;
+    }
+    _setTransformToolState(state.transformTool.copyWith(mode: mode));
+  }
+
+  void cycleTransformMode() {
+    final modes = ViewportTransformMode.values;
+    final currentIndex = modes.indexOf(state.transformTool.mode);
+    final nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % modes.length;
+    setTransformMode(modes[nextIndex]);
+  }
+
+  void setTransformBoundsPolicy(ViewportTransformBoundsPolicy boundsPolicy) {
+    if (state.transformTool.boundsPolicy == boundsPolicy) {
+      return;
+    }
+    _setTransformToolState(
+      state.transformTool.copyWith(boundsPolicy: boundsPolicy),
+    );
+  }
+
+  void toggleTransformPivotCompensation() {
+    _setTransformToolState(
+      state.transformTool.copyWith(
+        pivotCompensationEnabled: !state.transformTool.pivotCompensationEnabled,
+      ),
+    );
+  }
+
   void zoomAtViewportCenter(double zoomFactor) {
     final outputSize = _lastOutputSize;
     if (outputSize == null) {
@@ -209,6 +258,41 @@ class ViewportPanelController extends _$ViewportPanelController {
 
   double zoomFactorFromScrollDelta(double scrollDeltaDy) {
     return math.exp(-scrollDeltaDy * 0.0015);
+  }
+
+  void _setTransformToolState(ViewportTransformToolState next) {
+    if (state.transformTool == next) {
+      return;
+    }
+    state = state.copyWith(transformTool: next);
+    final projectKey = _activeTransformProjectKey;
+    if (projectKey != null && projectKey.isNotEmpty) {
+      _transformStateByProjectKey[projectKey] = next;
+    }
+  }
+
+  ViewportTransformToolState _projectTransformStateFor({
+    required EngineProjectSnapshot snapshot,
+    required String? currentFilePath,
+    required ViewportTransformToolState fallback,
+  }) {
+    final key = _transformProjectKey(
+      snapshot: snapshot,
+      currentFilePath: currentFilePath,
+    );
+    _activeTransformProjectKey = key;
+    return _transformStateByProjectKey.putIfAbsent(key, () => fallback);
+  }
+
+  String _transformProjectKey({
+    required EngineProjectSnapshot snapshot,
+    required String? currentFilePath,
+  }) {
+    final normalizedPath = currentFilePath?.trim();
+    if (normalizedPath != null && normalizedPath.isNotEmpty) {
+      return 'file:$normalizedPath';
+    }
+    return 'unsaved:${snapshot.defaultCompositionId}';
   }
 
   void _dispatchCameraCommand({

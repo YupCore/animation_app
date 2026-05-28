@@ -7,12 +7,14 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
+import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,6 +75,76 @@ void main() {
 
     expect(find.text('Filtered'), findsOneWidget);
     expect(commandCalls.map((entry) => entry.command), ['sampling:filtered']);
+  });
+
+  testWidgets('transform tool shows floating transform controls', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsNothing,
+    );
+
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('transform controls update viewport transform state', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pump();
+
+    final modeSelect = tester.widget<shadcn.Select<ViewportTransformMode>>(
+      find.byKey(const ValueKey('viewport-transform-mode-select')),
+    );
+    modeSelect.onChanged?.call(ViewportTransformMode.scale);
+    await tester.pump();
+
+    final boundsSelect = tester
+        .widget<shadcn.Select<ViewportTransformBoundsPolicy>>(
+          find.byKey(const ValueKey('viewport-transform-bounds-select')),
+        );
+    boundsSelect.onChanged?.call(ViewportTransformBoundsPolicy.contentBounds);
+    await tester.pump();
+
+    final switchWidget = tester.widget<EditorSwitch>(
+      find.byKey(
+        const ValueKey('viewport-transform-pivot-compensation-switch'),
+      ),
+    );
+    switchWidget.onChanged(false);
+    await tester.pump();
+
+    final transformState = container
+        .read(viewportPanelControllerProvider)
+        .transformTool;
+    expect(transformState.mode, ViewportTransformMode.scale);
+    expect(
+      transformState.boundsPolicy,
+      ViewportTransformBoundsPolicy.contentBounds,
+    );
+    expect(transformState.pivotCompensationEnabled, isFalse);
   });
 
   testWidgets(

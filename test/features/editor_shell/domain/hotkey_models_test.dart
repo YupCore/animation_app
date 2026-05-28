@@ -20,6 +20,7 @@ void main() {
       HotkeyBinding.parse('Ctrl+Equal'),
       const HotkeyBinding(key: 'Equal', ctrl: true),
     );
+    expect(HotkeyBinding.parse('`'), const HotkeyBinding(key: 'Backquote'));
     expect(HotkeyBinding.parse('space'), const HotkeyBinding(key: 'Space'));
     expect(HotkeyBinding.parse('Ctrl+Alt'), isNull);
     expect(HotkeyBinding.parse('Ctrl+S+P'), isNull);
@@ -90,6 +91,7 @@ newPaintLayer=bad+value+P
     expect(source, contains('saveProject=Ctrl+Shift+S\n'));
     expect(source, contains('newComposition=Ctrl+N\n'));
     expect(source, contains('selectToolSelection=A\n'));
+    expect(source, contains('transformModeCycle=Backquote\n'));
     expect(source, contains('timelineTogglePlayback=Space\n'));
     expect(source, contains('timelineToggleLayerVisibility=V\n'));
     expect(source, contains('timelinePrecomposeSelected=Ctrl+Shift+C\n'));

@@ -10,8 +10,10 @@ import 'package:animation_app/features/editor_shell/domain/hotkey_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -154,6 +156,9 @@ class EditorHotkeyDispatcher {
       case HotkeyCommandId.selectToolBrush:
         unawaited(_selectTool(ToolId.brush));
       case HotkeyCommandId.selectToolPen:
+        if (_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
         unawaited(_selectTool(ToolId.penTool));
       case HotkeyCommandId.selectToolEraser:
         unawaited(_selectTool(ToolId.eraser));
@@ -171,6 +176,66 @@ class EditorHotkeyDispatcher {
         unawaited(_selectTool(ToolId.handMovingRight));
       case HotkeyCommandId.selectToolZoom:
         unawaited(_selectTool(ToolId.magnifyingGlass));
+      case HotkeyCommandId.transformModeRect:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformMode(ViewportTransformMode.rect);
+      case HotkeyCommandId.transformModeTranslate:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformMode(ViewportTransformMode.translate);
+      case HotkeyCommandId.transformModeRotate:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformMode(ViewportTransformMode.rotate);
+      case HotkeyCommandId.transformModeScale:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformMode(ViewportTransformMode.scale);
+      case HotkeyCommandId.transformBoundsSource:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformBoundsPolicy(
+              ViewportTransformBoundsPolicy.sourceBounds,
+            );
+      case HotkeyCommandId.transformBoundsContent:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformBoundsPolicy(
+              ViewportTransformBoundsPolicy.contentBounds,
+            );
+      case HotkeyCommandId.transformModeCycle:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .cycleTransformMode();
+      case HotkeyCommandId.transformPivotCompensationToggle:
+        if (!_transformToolActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(viewportPanelControllerProvider.notifier)
+            .toggleTransformPivotCompensation();
       case HotkeyCommandId.viewportZoomFit:
         if (!_viewportActive) {
           return KeyEventResult.ignored;
@@ -373,6 +438,17 @@ class EditorHotkeyDispatcher {
   bool get _viewportActive =>
       _ref.read(activeEditorWindowControllerProvider) ==
       EditorDockPanelId.viewport;
+
+  bool get _transformToolActive {
+    if (!_viewportActive) {
+      return false;
+    }
+    return _ref.read(
+      toolbarControllerProvider.select(
+        (state) => state.selectedTool == ToolId.transform,
+      ),
+    );
+  }
 
   Future<void> _selectTool(ToolId tool) {
     return _ref.read(editorToolCoordinatorProvider).selectTool(tool);

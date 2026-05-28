@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -221,5 +222,43 @@ void main() {
       EngineViewportSamplingMode.filtered,
     );
     expect(commandCalls.map((entry) => entry.command), ['sampling:filtered']);
+  });
+
+  test('transform controls persist in viewport state', () {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    expect(
+      container.read(viewportPanelControllerProvider).transformTool,
+      ViewportTransformToolState.defaults,
+    );
+
+    notifier.setTransformMode(ViewportTransformMode.rotate);
+    notifier.setTransformBoundsPolicy(
+      ViewportTransformBoundsPolicy.contentBounds,
+    );
+    notifier.toggleTransformPivotCompensation();
+
+    final transform = container
+        .read(viewportPanelControllerProvider)
+        .transformTool;
+    expect(transform.mode, ViewportTransformMode.rotate);
+    expect(transform.boundsPolicy, ViewportTransformBoundsPolicy.contentBounds);
+    expect(transform.pivotCompensationEnabled, isFalse);
+  });
+
+  test('cycleTransformMode loops through transform modes', () {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.setTransformMode(ViewportTransformMode.scale);
+    notifier.cycleTransformMode();
+
+    expect(
+      container.read(viewportPanelControllerProvider).transformTool.mode,
+      ViewportTransformMode.rect,
+    );
   });
 }
