@@ -11,11 +11,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (229): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (146): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `docs/` (70): repo guidance and generated project index
-- `test/` (50): Flutter widget and controller tests
-- `assets/` (26): Flutter app assets
+- `test/` (51): Flutter widget and controller tests
+- `docs/` (49): repo guidance and generated project index
+- `assets/` (27): Flutter app assets
 - `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
 - `.codex/` (2)
@@ -218,10 +218,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (146)
-  - `features/` (101)
-    - `right_panel/` (36)
-      - `presentation/` (31)
+- `lib/` (148)
+  - `features/` (102)
+    - `right_panel/` (37)
+      - `presentation/` (32)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
         - `brush_controls/` (10)
@@ -230,6 +230,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `brush_properties_panel.dart`
         - `eraser_tool_properties_panel.dart`
         - `right_fx_panel.dart`
+        - `right_layer_properties_panel.dart`
         - `right_media_panel.dart`
         - `right_sidebar.dart`
         - `smudge_tool_properties_panel.dart`
@@ -313,7 +314,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_transform.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (43)
+  - `shared/` (44)
     - `engine/` (25)
       - `brush_settings/` (9)
         - `brush_color.dart`
@@ -341,7 +342,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_presentation_status.dart`
       - `engine_project_snapshot.dart`
       - `...` (+0 dirs, +2 files)
-    - `ui/` (12)
+    - `ui/` (13)
       - `color_picker/` (3)
         - `color_picker_panel.dart`
         - `color_text_inputs.dart`
@@ -354,6 +355,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `editor_switch.dart`
       - `floating_confirmation_window.dart`
       - `floating_editor_window.dart`
+      - `layer_transform_editor.dart`
       - `section_label.dart`
     - `theme/` (6)
       - `app_colors.dart`
@@ -427,54 +429,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `docs/` (70)
-  - `old smudge modes logic/` (25)
-    - `source_snapshot/` (23)
-      - `EngineCore/` (23)
-        - `include/` (9)
-          - `...` (2 dirs, 0 files)
-        - `assets/` (7)
-          - `...` (1 dirs, 0 files)
-        - `src/` (7)
-          - `...` (2 dirs, 0 files)
-    - `copied_files.txt`
-    - `old_smudge_modes_logic.md`
-  - `TabbedView/` (23)
-    - `classic_theme.dart.txt`
-    - `close_button_tooltip.dart.txt`
-    - `declarative_mode.dart.txt`
-    - `draggable.md`
-    - `folder_theme.dart.txt`
-    - `get_started.dart.txt`
-    - `icon_data.dart.txt`
-    - `icon_path.dart.txt`
-    - `individual_tab_theming.dart.txt`
-    - `keep_alive.dart.txt`
-    - `leading.dart.txt`
-    - `max_tab_size.dart.txt`
-    - `...` (+0 dirs, +11 files)
-  - `MultiSplitView/` (16)
-    - `anti_aliasing_workaround.md`
-    - `area_flex.md`
-    - `area_size.md`
-    - `area_widget.md`
-    - `axis.md`
-    - `divider_customization.md`
-    - `divider_listener.dart.txt`
-    - `divider_push_mode.dart.txt`
-    - `divider_tap_gestures.dart.txt`
-    - `inconsistency_fix_size_overflow.md`
-    - `inconsistency_fix_size_underflow.md`
-    - `inconsistency_fix_zero_flex.md`
-    - `...` (+0 dirs, +4 files)
-  - `flutter_docking/` (1)
-    - `flutter_docking.md`
-  - `cpp_flutter_bridge.md`
-  - `feature_checklist.md`
-  - `flutter_guidance.md`
-  - `index.md`
-  - `native_core.md`
-- `test/` (50)
+- `test/` (51)
   - `features/` (38)
     - `editor_shell/` (16)
       - `application/` (11)
@@ -532,12 +487,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_widget_test.dart`
       - `application/` (1)
         - `toolbar_controller_test.dart`
-  - `shared/` (7)
-    - `engine/` (5)
+  - `shared/` (8)
+    - `engine/` (6)
       - `binary_codec_test.dart`
       - `brush_settings_service_test.dart`
       - `brush_settings_test.dart`
       - `engine_input_test.dart`
+      - `engine_layer_snapshot_test.dart`
       - `engine_service_test.dart`
     - `ui/` (2)
       - `curve_field_test.dart`
@@ -550,8 +506,48 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `assets/` (26)
-  - `icons/` (26)
+- `docs/` (49)
+  - `TabbedView/` (23)
+    - `classic_theme.dart.txt`
+    - `close_button_tooltip.dart.txt`
+    - `declarative_mode.dart.txt`
+    - `draggable.md`
+    - `folder_theme.dart.txt`
+    - `get_started.dart.txt`
+    - `icon_data.dart.txt`
+    - `icon_path.dart.txt`
+    - `individual_tab_theming.dart.txt`
+    - `keep_alive.dart.txt`
+    - `leading.dart.txt`
+    - `max_tab_size.dart.txt`
+    - `...` (+0 dirs, +11 files)
+  - `MultiSplitView/` (16)
+    - `anti_aliasing_workaround.md`
+    - `area_flex.md`
+    - `area_size.md`
+    - `area_widget.md`
+    - `axis.md`
+    - `divider_customization.md`
+    - `divider_listener.dart.txt`
+    - `divider_push_mode.dart.txt`
+    - `divider_tap_gestures.dart.txt`
+    - `inconsistency_fix_size_overflow.md`
+    - `inconsistency_fix_size_underflow.md`
+    - `inconsistency_fix_zero_flex.md`
+    - `...` (+0 dirs, +4 files)
+  - `flutter_docking/` (1)
+    - `flutter_docking.md`
+  - `cpp_flutter_bridge.md`
+  - `feature_checklist.md`
+  - `flutter_guidance.md`
+  - `index.md`
+  - `native_core.md`
+  - `native_viewport_ownership_plan.md`
+  - `native_viewport_ownership_tracker.md`
+  - `undo_redo_refactor_plan.md`
+  - `undo_redo_refactor_progress.md`
+- `assets/` (27)
+  - `icons/` (27)
 - `windows/` (20)
   - `runner/` (17)
     - `resources/` (1)
