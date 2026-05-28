@@ -72,6 +72,9 @@ if(WIN32)
         tiled_raster_runtime_test.cpp
         wgl_test_context.cpp
         ../src/engine_api.cpp
+        ../src/engine/engine_api_validation.cpp
+        ../src/engine/engine_command_handler.cpp
+        ../src/engine/engine_instance.cpp
         ../src/rendering/renderer.cpp
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
@@ -101,6 +104,7 @@ if(WIN32)
         ../src/rendering/thumbnail_renderer.cpp
         ../src/rendering/tiled_raster_runtime.cpp
         ../src/project/project_document.cpp
+        ../src/project/renderer_project_session.cpp
         ../src/brush_engine/parameter_curve.cpp
         ../src/brush_engine/stamp_packing.cpp
         ../src/brush_engine/stroke_pipeline.cpp

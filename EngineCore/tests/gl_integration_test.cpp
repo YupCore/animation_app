@@ -19,6 +19,7 @@
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
+#include "engine/engine_instance.h"
 #include "rendering/renderer.h"
 #include "rendering/tiled_raster_runtime.h"
 #include "utils/utilities.h"
@@ -6100,7 +6101,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     }
 
     constexpr int kSize = 64;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6215,7 +6216,7 @@ TEST_F(WglOpenGLFixture, DuplicateDrawingUndoRedoRestoresPinnedPixelsWhenSourceC
     }
 
     constexpr int kSize = 64;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6357,7 +6358,7 @@ TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
     }
 
     constexpr int kSize = 64;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6468,7 +6469,7 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
     }
 
     constexpr int kSize = 256;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6573,7 +6574,7 @@ TEST_F(WglOpenGLFixture, CompositionThumbnailPreservesSourceAspectRatio) {
         GTEST_SKIP() << "Required GL APIs unavailable";
     }
 
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6634,7 +6635,7 @@ TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     }
 
     constexpr int kSize = 32;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6674,7 +6675,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
 
     constexpr int kSize = 32;
 
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
@@ -6759,7 +6760,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
 
 TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
     constexpr int kSize = 512;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
@@ -7122,7 +7123,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     }
 
     constexpr int kSize = 512;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
@@ -7221,7 +7222,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
 
 TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
     constexpr int kSize = 1024;
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};

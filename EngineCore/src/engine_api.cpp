@@ -3,7 +3,6 @@
 #include "engine/engine_command_handler.h"
 #include "engine/engine_instance.h"
 #include "platform/log.h"
-#include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 
 #include <chrono>
@@ -30,12 +29,6 @@ AnimationAPP::EngineApiErrorSink LastErrorSink()
 AnimationAPP::EngineInstance* EngineFromHandle(void* handle)
 {
     return static_cast<AnimationAPP::EngineInstance*>(handle);
-}
-
-AnimationAPP::Renderer* RendererFromHandle(void* handle)
-{
-    auto* instance = EngineFromHandle(handle);
-    return instance ? &instance->renderer() : nullptr;
 }
 
 void SetLastError(const std::string& message)
@@ -121,18 +114,18 @@ AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode)
 }
 
 EngineResponse HandleEngineCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     EngineCommandType type,
     const std::uint8_t* payload,
     std::size_t payload_size)
 {
-    if (!renderer) {
+    if (!engine) {
         EngineResponse response{};
         response.statusCode = 1;
         return response;
     }
     AnimationAPP::EngineCommandHandler handler(LastErrorSink());
-    return handler.handle(*renderer, type, payload, payload_size);
+    return handler.handle(*engine, type, payload, payload_size);
 }
 
 } // namespace
@@ -182,13 +175,13 @@ EngineStatus engine_resize(void* handle, int width, int height) {
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_resize: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    renderer->setViewport(0, 0, width, height);
+    engine->setViewport(0, 0, width, height);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -206,13 +199,13 @@ EngineStatus engine_set_viewport_camera_context(
         return validation_status;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError(
             "engine_set_viewport_camera_context: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->setViewportCameraContext(*context)) {
+    if (!engine->setViewportCameraContext(*context)) {
         SetLastError(
             "engine_set_viewport_camera_context: renderer rejected camera context");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -234,12 +227,12 @@ EngineStatus engine_pan_viewport_by(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_pan_viewport_by: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->panViewportByOutput(
+    if (!engine->panViewportByOutput(
             static_cast<double>(output_dx),
             static_cast<double>(output_dy))) {
         SetLastError("engine_pan_viewport_by: renderer rejected pan command");
@@ -267,12 +260,12 @@ EngineStatus engine_zoom_viewport_at(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_zoom_viewport_at: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->zoomViewportAtOutput(
+    if (!engine->zoomViewportAtOutput(
             static_cast<double>(anchor_output_x),
             static_cast<double>(anchor_output_y),
             static_cast<double>(zoom_factor))) {
@@ -288,12 +281,12 @@ EngineStatus engine_reset_viewport_camera(void* handle) {
         SetLastError("engine_reset_viewport_camera: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_reset_viewport_camera: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->resetViewportCamera()) {
+    if (!engine->resetViewportCamera()) {
         SetLastError(
             "engine_reset_viewport_camera: renderer rejected reset command");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -307,12 +300,12 @@ EngineStatus engine_set_viewport_actual_size(void* handle) {
         SetLastError("engine_set_viewport_actual_size: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_set_viewport_actual_size: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->setViewportActualSize()) {
+    if (!engine->setViewportActualSize()) {
         SetLastError(
             "engine_set_viewport_actual_size: renderer rejected actual-size command");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -341,12 +334,12 @@ EngineStatus engine_get_viewport_camera_snapshot(
         return ENGINE_STATUS_UNSUPPORTED;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_get_viewport_camera_snapshot: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->getViewportCameraSnapshot(out_snapshot)) {
+    if (!engine->getViewportCameraSnapshot(out_snapshot)) {
         SetLastError("engine_get_viewport_camera_snapshot: renderer failed to produce snapshot");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -356,28 +349,28 @@ EngineStatus engine_get_viewport_camera_snapshot(
 
 void engine_read_pixels(void* handle, void* dst, int stride) {
     if (!handle) return;
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer || !dst) return;
-    renderer->readPixels(dst, stride);
+    auto* engine = EngineFromHandle(handle);
+    if (!engine || !dst) return;
+    engine->readPixels(dst, stride);
 }
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride) {
     EngineFrameInfo info{};
     if (!handle || !dst) return info;
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) return info;
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) return info;
 
-    info.width = renderer->getViewportWidth();
-    info.height = renderer->getViewportHeight();
-    info.composition_id = renderer->activeCompositionId();
-    info.frame_index = renderer->activeFrameIndex();
+    info.width = engine->viewportWidth();
+    info.height = engine->viewportHeight();
+    info.composition_id = engine->activeCompositionId();
+    info.frame_index = engine->activeFrameIndex();
 
-    if (!renderer->hasActiveProject()) {
+    if (!engine->hasActiveProject()) {
         return info;
     }
 
-    const bool shouldRender = (frame_id == 0) || renderer->needsContinuousRendering();
+    const bool shouldRender = (frame_id == 0) || engine->needsContinuousRendering();
     if (shouldRender && AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] engine_render_frame render frame_id=%llu output=%dx%d",
@@ -390,7 +383,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
     const auto render_start = std::chrono::steady_clock::now();
     const AnimationAPP::RenderFrameResult render_result =
-        renderer->renderFrame(frame_id == 0);
+        engine->renderFrame(frame_id == 0);
     const auto render_end = std::chrono::steady_clock::now();
     if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
         return info;
@@ -410,7 +403,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     const auto readback_start = std::chrono::steady_clock::now();
     const bool presentation_published = content_rendered || overlay_rendered;
     if (presentation_published) {
-        renderer->readPixels(dst, stride);
+        engine->readPixels(dst, stride);
     }
     const auto readback_end = std::chrono::steady_clock::now();
     info.render_time_us = static_cast<uint64_t>(
@@ -421,8 +414,8 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         std::chrono::duration_cast<std::chrono::microseconds>(
             readback_end - readback_start)
             .count());
-    info.composition_id = renderer->activeCompositionId();
-    info.frame_index = renderer->activeFrameIndex();
+    info.composition_id = engine->activeCompositionId();
+    info.frame_index = engine->activeFrameIndex();
 
     info.rendered = 1;
     info.content_rendered = content_rendered ? 1 : 0;
@@ -473,12 +466,12 @@ EngineStatus engine_render_thumbnail_rgba8(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_render_thumbnail_rgba8: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->renderThumbnailRgba8(
+    if (!engine->renderThumbnailRgba8(
             *request,
             static_cast<std::uint8_t*>(dst),
             dst_size,
@@ -501,13 +494,13 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
         return pointer_status;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_post_movement: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    if (!renderer->handlePointer(*event)) {
+    if (!engine->handlePointer(*event)) {
         SetLastError("engine_post_movement: failed to route pointer event to active raster layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -530,10 +523,10 @@ EngineStatus engine_decode_input_batch_v2(
 void engine_post_key(void* handle, const EngineKeyEvent* event) {
     if (!handle || !event) return;
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) return;
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) return;
 
-    //renderer->handleKey(*event); //TODO
+    //engine->handleKey(*event); //TODO
 }
 
 EngineStatus engine_save(void* handle, const char* path) {
@@ -550,8 +543,8 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_create_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
@@ -566,11 +559,11 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
         return validation_status;
     }
 
-    if (!renderer->createProject(settings)) {
+    if (!engine->createProject(settings)) {
         SetLastError("engine_create_project: renderer failed to create project");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -601,10 +594,10 @@ EngineStatus engine_get_project_snapshot(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
+    auto* engine = EngineFromHandle(handle);
     EngineProjectSnapshot count_snapshot =
         engine_project_snapshot_defaults_v1();
-    if (!renderer->getProjectSnapshot(&count_snapshot, nullptr, 0u)) {
+    if (!engine->getProjectSnapshot(&count_snapshot, nullptr, 0u)) {
         SetLastError("engine_get_project_snapshot: renderer failed to query project snapshot");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -614,7 +607,7 @@ EngineStatus engine_get_project_snapshot(
         SetLastError("engine_get_project_snapshot: composition buffer too small");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->getProjectSnapshot(
+    if (!engine->getProjectSnapshot(
             out_snapshot,
             out_compositions,
             composition_capacity)) {
@@ -635,12 +628,12 @@ EngineStatus engine_save_project(void* handle, const char* path) {
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_save_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->saveProjectToFile(path)) {
+    if (!engine->saveProjectToFile(path)) {
         SetLastError(std::string("engine_save_project: failed to save project to '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -658,16 +651,16 @@ EngineStatus engine_load_project(void* handle, const char* path) {
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_load_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!renderer->loadProjectFromFile(path)) {
+    if (!engine->loadProjectFromFile(path)) {
         SetLastError(std::string("engine_load_project: failed to load project from '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -688,20 +681,20 @@ EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags)
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_import_image: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
 
     const bool fit_to_layer_bounds =
         (flags & ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS) != 0u;
-    if (!renderer->importImageToActiveRasterLayer(path, fit_to_layer_bounds)) {
+    if (!engine->importImageToActiveRasterLayer(path, fit_to_layer_bounds)) {
         SetLastError(
             std::string("engine_import_image: failed to import image '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -730,8 +723,8 @@ EngineStatus engine_create_composition(
         return validation_status;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->createComposition(native_params, out_composition_id)) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->createComposition(native_params, out_composition_id)) {
         SetLastError("engine_create_composition: renderer failed to create composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -756,14 +749,14 @@ EngineStatus engine_update_composition_settings(
         return validation_status;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->updateCompositionSettings(
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->updateCompositionSettings(
             params->composition_id,
             native_params)) {
         SetLastError("engine_update_composition_settings: renderer failed to update composition settings");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -784,8 +777,8 @@ EngineStatus engine_rename_composition(
         SetLastError("engine_rename_composition: name must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->renameComposition(composition_id, name)) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->renameComposition(composition_id, name)) {
         SetLastError("engine_rename_composition: renderer failed to rename composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -804,12 +797,12 @@ EngineStatus engine_delete_composition(
         SetLastError("engine_delete_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->deleteComposition(composition_id)) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->deleteComposition(composition_id)) {
         SetLastError("engine_delete_composition: renderer failed to delete composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -825,12 +818,12 @@ EngineStatus engine_set_default_composition(
         SetLastError("engine_set_default_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->setDefaultComposition(composition_id)) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->setDefaultComposition(composition_id)) {
         SetLastError("engine_set_default_composition: renderer failed to set default composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -860,8 +853,8 @@ EngineStatus engine_create_raster_layer(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->createRasterLayer(
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->createRasterLayer(
             params->composition_id,
             ToExposureCreationMode(params->creation_mode),
             params->label_slot,
@@ -869,7 +862,7 @@ EngineStatus engine_create_raster_layer(
         SetLastError("engine_create_raster_layer: renderer failed to create raster layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -899,8 +892,8 @@ EngineStatus engine_create_composition_layer(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->createCompositionLayer(
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->createCompositionLayer(
             params->composition_id,
             params->source_composition_id,
             params->label_slot,
@@ -908,7 +901,7 @@ EngineStatus engine_create_composition_layer(
         SetLastError("engine_create_composition_layer: renderer failed to create composition layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -946,8 +939,8 @@ EngineStatus engine_precompose_layers(
     *out_composition_id = 0u;
     *out_layer_id = 0u;
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->precomposeLayers(
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->precomposeLayers(
             composition_id,
             layer_ids,
             layer_count,
@@ -958,7 +951,7 @@ EngineStatus engine_precompose_layers(
         SetLastError("engine_precompose_layers: renderer failed to precompose layers");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -974,12 +967,12 @@ EngineStatus engine_set_active_composition(
         SetLastError("engine_set_active_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->setActiveComposition(composition_id)) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->setActiveComposition(composition_id)) {
         SetLastError("engine_set_active_composition: renderer failed to set active composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -996,12 +989,12 @@ EngineStatus engine_set_active_layer(
         SetLastError("engine_set_active_layer: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->setActiveLayer(composition_id, layer_id)) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->setActiveLayer(composition_id, layer_id)) {
         SetLastError("engine_set_active_layer: renderer failed to set active layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    renderer->requestFrame();
+    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1018,8 +1011,8 @@ EngineStatus engine_set_active_frame(
         SetLastError("engine_set_active_frame: invalid composition id or frame index");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer->setActiveFrame(
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->setActiveFrame(
             composition_id,
             AnimationAPP::FrameTime{frame_index})) {
         SetLastError("engine_set_active_frame: renderer failed to set active frame");
@@ -1060,10 +1053,10 @@ EngineStatus engine_get_composition_layers(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
+    auto* engine = EngineFromHandle(handle);
     EngineCompositionLayerList count_list =
         engine_composition_layer_list_defaults_v1();
-    if (!renderer->getCompositionLayers(
+    if (!engine->getCompositionLayers(
             composition_id,
             &count_list,
             nullptr,
@@ -1076,7 +1069,7 @@ EngineStatus engine_get_composition_layers(
         SetLastError("engine_get_composition_layers: layer buffer too small");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->getCompositionLayers(
+    if (!engine->getCompositionLayers(
             composition_id,
             out_list,
             out_layers,
@@ -1125,10 +1118,10 @@ EngineStatus engine_get_composition_timeline(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    auto* renderer = RendererFromHandle(handle);
+    auto* engine = EngineFromHandle(handle);
     EngineCompositionTimeline count_timeline =
         engine_composition_timeline_defaults_v1();
-    if (!renderer->getCompositionTimeline(
+    if (!engine->getCompositionTimeline(
             composition_id,
             &count_timeline,
             nullptr,
@@ -1148,7 +1141,7 @@ EngineStatus engine_get_composition_timeline(
         SetLastError("engine_get_composition_timeline: exposure buffer too small");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->getCompositionTimeline(
+    if (!engine->getCompositionTimeline(
             composition_id,
             out_timeline,
             out_layers,
@@ -1187,13 +1180,13 @@ EngineResponse engine_post_command(void* handle, const EngineCommandType type, c
         return response;
     }
 
-    auto* renderer = RendererFromHandle(handle);
-    if (!renderer) {
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
         SetLastError("engine_post_command: invalid renderer handle");
         return response;
     }
 
-    response = HandleEngineCommand(renderer, type, payload, payload_size);
+    response = HandleEngineCommand(engine, type, payload, payload_size);
     if (response.statusCode == 0) {
         ClearLastError();
     }

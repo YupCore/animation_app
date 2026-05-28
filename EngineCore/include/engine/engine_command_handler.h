@@ -8,14 +8,14 @@
 
 namespace AnimationAPP {
 
-class Renderer;
+class EngineInstance;
 
 class EngineCommandHandler {
 public:
     explicit EngineCommandHandler(EngineApiErrorSink error_sink);
 
     EngineResponse handle(
-        Renderer& renderer,
+        EngineInstance& engine,
         EngineCommandType type,
         const std::uint8_t* payload,
         std::size_t payload_size);

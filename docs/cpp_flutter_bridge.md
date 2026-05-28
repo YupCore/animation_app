@@ -13,7 +13,7 @@ For native renderer, brush, GL, asset, serialization, or engine architecture wor
 - The Windows host plugin parses method-channel calls in `windows/runner/engine_plugin.*`.
 - The host owns a hidden WGL context, render thread, Flutter texture registration, and presentation buffer lifetimes.
 - `EngineCore/include/engine_api.h` exposes the C ABI.
-- `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes versioned input batches, translates ABI calls, and calls native systems.
+- `EngineCore/src/engine_api.cpp` validates the opaque engine handle and stays thin. ABI validation lives in `engine_api_validation`, binary `engineCommand` dispatch lives in `EngineCommandHandler`, and the opaque handle points to `EngineInstance`.
 - The current viewport path renders into an offscreen FBO, reads pixels through `engine_render_frame`, and presents a `PixelBufferTexture` to Flutter.
 - Legacy split viewport presentation ABI wrappers were removed; production uses `engine_resize` and `engine_render_frame`.
 - Flutter-visible viewport camera snapshot and camera-state push APIs were removed; production camera flow is native command/context driven.
@@ -30,8 +30,10 @@ Flutter widget/controller
   -> MethodChannel("engine/lifecycle") or MethodChannel("engine/input")
   -> windows/runner/engine_plugin.*
   -> EngineCore/include/engine_api.h C ABI
-  -> EngineCore engine_api.cpp validation / ABI translation
-  -> Renderer / ProjectDocument / CompositionRenderer / BrushEngine
+  -> EngineCore engine_api.cpp ABI translation
+  -> engine_api_validation / EngineCommandHandler
+  -> EngineInstance
+  -> RendererProjectSession / Renderer / CompositionRenderer / BrushEngine
   -> offscreen FBO
   -> engine_render_frame readback
   -> Windows PixelBufferTexture
@@ -121,12 +123,13 @@ EngineCore bridge layer owns:
 - C ABI entrypoints.
 - Opaque engine handle validation.
 - ABI payload validation and version checks.
-- Translating ABI calls into native engine operations.
+- Translating ABI calls into `EngineInstance` operations.
 - Native error/status reporting.
 
 EngineCore renderer/core systems own:
 
 - Rendering, compositing, canvas, brush, assets, and GPU resources.
+- Project/session state through `RendererProjectSession`.
 - Save/load implementation once Flutter supplies explicit paths.
 - Native state needed to execute engine commands.
 

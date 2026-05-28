@@ -26,6 +26,9 @@ struct ImFont;
 namespace AnimationAPP
 {
 
+class EngineCommandHandler;
+class EngineInstance;
+
 enum class RenderFrameResult {
     kUnchanged,
     kOverlayOnlyPublished,
@@ -54,16 +57,6 @@ public:
     void onContextRestored();
 
     void setViewport(int x, int y, int width, int height);
-    bool setViewportCameraContext(const EngineViewportCameraContext& context);
-    bool panViewportByOutput(double output_dx, double output_dy);
-    bool zoomViewportAtOutput(
-        double anchor_output_x,
-        double anchor_output_y,
-        double zoom_factor);
-    bool resetViewportCamera();
-    bool setViewportActualSize();
-    bool getViewportCameraSnapshot(
-        EngineViewportCameraSnapshot* out_snapshot) const;
 
     // Read the last rendered frame (RGBA, top-to-bottom) into dst.
     // dst must hold at least width * height * 4 bytes.
@@ -76,11 +69,6 @@ public:
     // Input — forwarded from Flutter / platform layer.
     bool handlePointer(const EnginePointerEvent& event);
 
-    void setBrushSettings(const BrushSettings& settings);
-    const BrushSettings* getBrushSettings() const;
-    int applyBrushSettings(const BrushSettings& settings);
-    bool loadBrushPreset(const std::string& preset_name);
-
     inline static ImFont* g_fontIcons = nullptr;
 
     int& getViewportWidth() { return m_viewportWidth; }
@@ -91,6 +79,27 @@ public:
     const RendererProjectSession& projectSession() const { return m_projectSession; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
+
+private:
+    friend class EngineCommandHandler;
+    friend class EngineInstance;
+
+    bool setViewportCameraContext(const EngineViewportCameraContext& context);
+    bool panViewportByOutput(double output_dx, double output_dy);
+    bool zoomViewportAtOutput(
+        double anchor_output_x,
+        double anchor_output_y,
+        double zoom_factor);
+    bool resetViewportCamera();
+    bool setViewportActualSize();
+    bool getViewportCameraSnapshot(
+        EngineViewportCameraSnapshot* out_snapshot) const;
+
+    void setBrushSettings(const BrushSettings& settings);
+    const BrushSettings* getBrushSettings() const;
+    int applyBrushSettings(const BrushSettings& settings);
+    bool loadBrushPreset(const std::string& preset_name);
+
     bool createProject(const CompositionCreateParams& settings);
     bool getProjectSnapshot(
         EngineProjectSnapshot* out_snapshot,
@@ -271,7 +280,6 @@ public:
     bool loadActiveRasterLayerFromFile(const std::string& path);
     void invalidateActiveCompositionFrameCache();
 
-private:
     struct DirtyState {
         bool content_dirty = false;
         bool camera_dirty = false;

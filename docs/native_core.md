@@ -10,15 +10,18 @@ Native code should not rot into AI-generated ceremony. A creative engine needs s
 
 - `EngineCore` builds a C++17 shared library target named `AnimationAPP`.
 - `EngineCore/include/engine_api.h` exposes the C ABI used by the Flutter host.
-- `EngineCore/src/engine_api.cpp` validates the opaque engine handle, decodes binary input batches, translates ABI calls, and calls native systems.
-- `Renderer` owns the current `ProjectDocument`, raster runtime table, paint edit session, frame cache, composition renderer, present pass, and final offscreen presentation FBO.
-- Renderer camera ownership is command/context driven through native camera commands (`pan`, `zoom-at`, `reset`, `actual-size`) plus viewport camera context sync. Flutter does not push camera snapshot/state parity in production.
+- `EngineCore/src/engine_api.cpp` is a thin C ABI translation unit. Validation lives in `engine_api_validation`, binary command handling lives in `EngineCommandHandler`, and the opaque handle points to `EngineInstance`.
+- `EngineInstance` owns the native object graph behind the C ABI and routes bridge-facing operations to focused owners.
+- `RendererProjectSession` owns `ProjectDocument`, `RasterLayerRuntimeTable`, `BrushToolState`, active project state, native undo entries, brush stroke history, and project/runtime payload state.
+- `Renderer` owns render orchestration: paint edit routing, frame cache, composition renderer, passes, present/readback resources, overlay rendering, and final offscreen presentation FBO. Its public API is limited to rendering/presentation/input access; project and command operations go through `EngineInstance`/`EngineCommandHandler`.
+- `ViewportCameraController` owns camera context/state/math for native camera commands (`pan`, `zoom-at`, `reset`, `actual-size`) plus viewport camera context sync. Flutter does not push camera snapshot/state parity in production.
+- `ThumbnailRenderer` owns thumbnail FBOs, shaders, alpha-bounds reduction, crop-to-alpha rendering, and thumbnail readback.
 - `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
 - Split viewport presentation ABI wrappers were removed; resize/render presentation entrypoints are `engine_resize` and `engine_render_frame`.
 - Viewport overlays (brush preview/gizmos/debug overlay) render into the same output FBO path as composition presentation; production host flow uses a single texture/readback path.
 - Project state is represented by `ProjectDocument`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs. Width, height, fps, duration, and background are composition fields only; do not add duplicate project-level format state.
 - Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
-- Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ReadbackBuffer`, and direct GL resource wrappers.
+- Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ThumbnailRenderer`, `ReadbackBuffer`, and direct GL resource wrappers.
 - Current bridge-visible project commands include project creation from composition settings, composition settings updates, save/load, binary brush settings/preset commands, and versioned binary pointer input batches. The C ABI also has `engine_import_image`, but the current Flutter method channel does not expose an import-image method yet.
 - Native brush presets and brush asset cache use the app preference root through `Utilities::getPrefDir(...)`. On Windows this should resolve under `%APPDATA%\AnimationAPP\`, currently `brushes/` and `brush_cache/`.
 - `EngineCore/tests` has core tests and Windows GL integration tests.

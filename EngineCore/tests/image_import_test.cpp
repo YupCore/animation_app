@@ -6,6 +6,7 @@
 #include "io/png_io.h"
 #include "io/project_io.h"
 #include "project/project_document.h"
+#include "engine/engine_instance.h"
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
 
@@ -126,7 +127,7 @@ bool WglRendererFixture::s_context_ready = false;
 } // namespace
 
 TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
@@ -204,7 +205,7 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
 }
 
 TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
@@ -271,7 +272,7 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
 }
 
 TEST_F(WglRendererFixture, EngineImportImageReportsExplicitFailureStatus) {
-    AnimationAPP::Renderer renderer;
+    AnimationAPP::EngineInstance renderer;
     const std::string assets_base = shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};

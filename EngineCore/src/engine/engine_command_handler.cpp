@@ -3,7 +3,7 @@
 #include "assets/asset_resolver.h"
 #include "brush_engine/brush_preset_store.h"
 #include "io/animated_brush_tip_loader.h"
-#include "rendering/renderer.h"
+#include "engine/engine_instance.h"
 
 #include <stb_image.h>
 
@@ -636,7 +636,7 @@ EngineStatus ValidateFrameCommandPayload(
 }
 
 EngineStatus ApplyFrameCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const FrameCommandPayloadV1& payload,
     const EngineCommandType type,
     const char* context) {
@@ -649,25 +649,25 @@ EngineStatus ApplyFrameCommand(
     bool ok = false;
     switch (type) {
         case ENGINE_COMMAND_CREATE_BLANK_FRAME:
-            ok = renderer->createBlankFrame(
+            ok = engine->createBlankFrame(
                 payload.composition_id,
                 payload.layer_id,
                 frame);
             break;
         case ENGINE_COMMAND_DUPLICATE_DRAWING:
-            ok = renderer->duplicateDrawing(
+            ok = engine->duplicateDrawing(
                 payload.composition_id,
                 payload.layer_id,
                 frame);
             break;
         case ENGINE_COMMAND_INSERT_HOLD_FRAME:
-            ok = renderer->insertHoldFrame(
+            ok = engine->insertHoldFrame(
                 payload.composition_id,
                 payload.layer_id,
                 frame);
             break;
         case ENGINE_COMMAND_CLEAR_EXPOSURE:
-            ok = renderer->clearExposure(
+            ok = engine->clearExposure(
                 payload.composition_id,
                 payload.layer_id,
                 frame);
@@ -685,7 +685,7 @@ EngineStatus ApplyFrameCommand(
 }
 
 EngineStatus ApplyFrameReferenceCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const FrameReferenceCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u ||
@@ -695,7 +695,7 @@ EngineStatus ApplyFrameReferenceCommand(
         SetLastError(std::string(context) + ": invalid composition id, layer id, frame index, or payload id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->createFrameReference(
+    if (!engine->createFrameReference(
             payload.composition_id,
             payload.layer_id,
             AnimationAPP::FrameTime{payload.frame_index},
@@ -708,7 +708,7 @@ EngineStatus ApplyFrameReferenceCommand(
 }
 
 EngineStatus ApplyOnionSkinSettingsCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const OnionSkinSettingsCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u ||
@@ -740,7 +740,7 @@ EngineStatus ApplyOnionSkinSettingsCommand(
                 ? AnimationAPP::OnionSkinColorMode::HalfColor
                 : AnimationAPP::OnionSkinColorMode::Monochrome;
 
-    if (!renderer->setOnionSkinSettings(payload.composition_id, settings)) {
+    if (!engine->setOnionSkinSettings(payload.composition_id, settings)) {
         SetLastError(std::string(context) + ": renderer failed to set onion skin settings");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -749,7 +749,7 @@ EngineStatus ApplyOnionSkinSettingsCommand(
 }
 
 EngineStatus ApplyPaintLayerExposureOptionsCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const PaintLayerExposureOptionsCommandPayloadV1& payload,
     const char* context) {
     EnginePaintLayerExposureOptionsParams params =
@@ -765,7 +765,7 @@ EngineStatus ApplyPaintLayerExposureOptionsCommand(
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
-    if (!renderer->setPaintLayerExposureOptions(
+    if (!engine->setPaintLayerExposureOptions(
             params.composition_id,
             params.layer_id,
             ToExposureCreationMode(params.creation_mode),
@@ -780,7 +780,7 @@ EngineStatus ApplyPaintLayerExposureOptionsCommand(
 }
 
 EngineStatus ApplyRasterExposureFrameRangeCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const ExposureFrameRangeCommandPayloadV1& payload,
     const char* context) {
     EngineExposureFrameRangeParams params =
@@ -797,7 +797,7 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
     AnimationAPP::FrameRange frame_range;
     frame_range.start_frame = params.start_frame;
     frame_range.end_frame_exclusive = params.end_frame_exclusive;
-    if (!renderer->setRasterExposureFrameRange(
+    if (!engine->setRasterExposureFrameRange(
             params.composition_id,
             params.layer_id,
             params.original_start_frame,
@@ -810,7 +810,7 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
 }
 
 EngineStatus ApplyRasterCelBatchEditCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const RasterCelBatchEditCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u ||
@@ -863,7 +863,7 @@ EngineStatus ApplyRasterCelBatchEditCommand(
         };
     }
 
-    if (!renderer->batchEditRasterExposures(
+    if (!engine->batchEditRasterExposures(
             payload.composition_id,
             operation,
             spans.data(),
@@ -876,7 +876,7 @@ EngineStatus ApplyRasterCelBatchEditCommand(
 }
 
 EngineStatus ApplyRenameLayerCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerNameCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u || payload.layer_id == 0u) {
@@ -887,7 +887,7 @@ EngineStatus ApplyRenameLayerCommand(
         SetLastError(std::string(context) + ": name must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->renameLayer(
+    if (!engine->renameLayer(
             payload.composition_id,
             payload.layer_id,
             payload.name.c_str())) {
@@ -899,7 +899,7 @@ EngineStatus ApplyRenameLayerCommand(
 }
 
 EngineStatus ApplyLayerLabelSlotCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerLabelSlotCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u || payload.layer_id == 0u) {
@@ -910,7 +910,7 @@ EngineStatus ApplyLayerLabelSlotCommand(
         SetLastError(std::string(context) + ": label_slot must be between 0 and 16");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->setLayerLabelSlot(
+    if (!engine->setLayerLabelSlot(
             payload.composition_id,
             payload.layer_id,
             payload.label_slot)) {
@@ -922,7 +922,7 @@ EngineStatus ApplyLayerLabelSlotCommand(
 }
 
 EngineStatus ApplyLayerVisibleCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerVisibleCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u || payload.layer_id == 0u) {
@@ -933,7 +933,7 @@ EngineStatus ApplyLayerVisibleCommand(
         SetLastError(std::string(context) + ": visible must be 0 or 1");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->setLayerVisible(
+    if (!engine->setLayerVisible(
             payload.composition_id,
             payload.layer_id,
             payload.visible != 0u)) {
@@ -945,7 +945,7 @@ EngineStatus ApplyLayerVisibleCommand(
 }
 
 EngineStatus ApplyLayerFrameRangeCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerFrameRangeCommandPayloadV1& payload,
     const char* context) {
     EngineLayerFrameRangeParams params = engine_layer_frame_range_params_defaults_v1();
@@ -960,7 +960,7 @@ EngineStatus ApplyLayerFrameRangeCommand(
     AnimationAPP::FrameRange frame_range;
     frame_range.start_frame = params.start_frame;
     frame_range.end_frame_exclusive = params.end_frame_exclusive;
-    if (!renderer->setLayerFrameRange(
+    if (!engine->setLayerFrameRange(
             params.composition_id,
             params.layer_id,
             frame_range)) {
@@ -972,7 +972,7 @@ EngineStatus ApplyLayerFrameRangeCommand(
 }
 
 EngineStatus ApplyLayerPropertiesCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerPropertiesCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u || payload.layer_id == 0u) {
@@ -998,7 +998,7 @@ EngineStatus ApplyLayerPropertiesCommand(
     transform.rotation_radians = payload.rotation_degrees * kDegreesToRadians;
     transform.anchor = {payload.anchor_x, payload.anchor_y};
     const float clamped_opacity = std::clamp(payload.opacity, 0.0f, 1.0f);
-    if (!renderer->setLayerProperties(
+    if (!engine->setLayerProperties(
             payload.composition_id,
             payload.layer_id,
             transform,
@@ -1011,14 +1011,14 @@ EngineStatus ApplyLayerPropertiesCommand(
 }
 
 EngineStatus ApplyDeleteLayerCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerIdCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u || payload.layer_id == 0u) {
         SetLastError(std::string(context) + ": invalid composition or layer id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->deleteLayer(payload.composition_id, payload.layer_id)) {
+    if (!engine->deleteLayer(payload.composition_id, payload.layer_id)) {
         SetLastError(std::string(context) + ": renderer failed to delete layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1027,7 +1027,7 @@ EngineStatus ApplyDeleteLayerCommand(
 }
 
 EngineStatus ApplyDeleteLayerForUndoCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerIdCommandPayloadV1& payload,
     const char* context,
     std::vector<std::uint8_t>* out_snapshot) {
@@ -1035,7 +1035,7 @@ EngineStatus ApplyDeleteLayerForUndoCommand(
         SetLastError(std::string(context) + ": invalid composition or layer id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->deleteLayerForUndo(
+    if (!engine->deleteLayerForUndo(
             payload.composition_id,
             payload.layer_id,
             out_snapshot)) {
@@ -1047,7 +1047,7 @@ EngineStatus ApplyDeleteLayerForUndoCommand(
 }
 
 EngineStatus ApplyDeleteCompositionForUndoCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const CompositionIdCommandPayloadV1& payload,
     const char* context,
     std::vector<std::uint8_t>* out_snapshot) {
@@ -1055,7 +1055,7 @@ EngineStatus ApplyDeleteCompositionForUndoCommand(
         SetLastError(std::string(context) + ": invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->deleteCompositionForUndo(payload.composition_id, out_snapshot)) {
+    if (!engine->deleteCompositionForUndo(payload.composition_id, out_snapshot)) {
         SetLastError(std::string(context) + ": renderer failed to delete composition for undo");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1064,7 +1064,7 @@ EngineStatus ApplyDeleteCompositionForUndoCommand(
 }
 
 EngineStatus ApplyFrameCommandForUndo(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const FrameCommandPayloadV1& payload,
     const EngineCommandType type,
     const char* context,
@@ -1082,28 +1082,28 @@ EngineStatus ApplyFrameCommandForUndo(
     bool ok = false;
     switch (type) {
         case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
-            ok = renderer->createBlankFrameForUndo(
+            ok = engine->createBlankFrameForUndo(
                 payload.composition_id,
                 payload.layer_id,
                 frame,
                 out_snapshot_pair);
             break;
         case ENGINE_COMMAND_INSERT_HOLD_FRAME_FOR_UNDO:
-            ok = renderer->insertHoldFrameForUndo(
+            ok = engine->insertHoldFrameForUndo(
                 payload.composition_id,
                 payload.layer_id,
                 frame,
                 out_snapshot_pair);
             break;
         case ENGINE_COMMAND_CLEAR_EXPOSURE_FOR_UNDO:
-            ok = renderer->clearExposureForUndo(
+            ok = engine->clearExposureForUndo(
                 payload.composition_id,
                 payload.layer_id,
                 frame,
                 out_snapshot_pair);
             break;
         case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO:
-            ok = renderer->duplicateDrawingForUndo(
+            ok = engine->duplicateDrawingForUndo(
                 payload.composition_id,
                 payload.layer_id,
                 frame,
@@ -1122,7 +1122,7 @@ EngineStatus ApplyFrameCommandForUndo(
 }
 
 EngineStatus ApplyRasterExposureFrameRangeForUndoCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const ExposureFrameRangeCommandPayloadV1& payload,
     const char* context,
     std::vector<std::uint8_t>* out_token) {
@@ -1144,7 +1144,7 @@ EngineStatus ApplyRasterExposureFrameRangeForUndoCommand(
     AnimationAPP::FrameRange frame_range;
     frame_range.start_frame = params.start_frame;
     frame_range.end_frame_exclusive = params.end_frame_exclusive;
-    if (!renderer->setRasterExposureFrameRangeForUndo(
+    if (!engine->setRasterExposureFrameRangeForUndo(
             params.composition_id,
             params.layer_id,
             params.original_start_frame,
@@ -1158,7 +1158,7 @@ EngineStatus ApplyRasterExposureFrameRangeForUndoCommand(
 }
 
 EngineStatus ApplyRasterCelBatchEditForUndoCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const RasterCelBatchEditCommandPayloadV1& payload,
     const char* context,
     std::vector<std::uint8_t>* out_token) {
@@ -1216,7 +1216,7 @@ EngineStatus ApplyRasterCelBatchEditForUndoCommand(
         };
     }
 
-    if (!renderer->batchEditRasterExposuresForUndo(
+    if (!engine->batchEditRasterExposuresForUndo(
             payload.composition_id,
             operation,
             spans.data(),
@@ -1230,14 +1230,14 @@ EngineStatus ApplyRasterCelBatchEditForUndoCommand(
 }
 
 EngineStatus ApplyMoveLayerCommand(
-    AnimationAPP::Renderer* renderer,
+    AnimationAPP::EngineInstance* engine,
     const LayerMoveCommandPayloadV1& payload,
     const char* context) {
     if (payload.composition_id == 0u || payload.layer_id == 0u) {
         SetLastError(std::string(context) + ": invalid composition or layer id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!renderer->moveLayer(
+    if (!engine->moveLayer(
             payload.composition_id,
             payload.layer_id,
             payload.before_layer_id)) {
@@ -1512,7 +1512,7 @@ bool BuildBrushAssetPreview(
     return BuildStaticAssetPreview(request, path, out_response);
 }
 
-EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
+EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
     EngineResponse response{};
     response.statusCode = -1;
 
@@ -1542,7 +1542,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
 
     switch (type) {
         case ENGINE_COMMAND_BRUSH_SETTINGS_GET: {
-            const AnimationAPP::BrushSettings* settings = renderer->getBrushSettings();
+            const AnimationAPP::BrushSettings* settings = engine->getBrushSettings();
             if (!settings) {
                 response.statusCode = -2;
                 SetLastError("engine_post_command: brush settings are unavailable");
@@ -1571,7 +1571,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 return response;
             }
 
-            response.statusCode = renderer->applyBrushSettings(settings);
+            response.statusCode = engine->applyBrushSettings(settings);
             if (response.statusCode != 0) {
                 SetLastError("engine_post_command: failed to apply brush settings");
             }
@@ -1607,13 +1607,13 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 SetLastError("engine_post_command: brush preset name is empty");
                 return response;
             }
-            if (!renderer->loadBrushPreset(preset_name)) {
+            if (!engine->loadBrushPreset(preset_name)) {
                 response.statusCode = 3;
                 SetLastError("engine_post_command: failed to load brush preset");
                 return response;
             }
 
-            const AnimationAPP::BrushSettings* settings = renderer->getBrushSettings();
+            const AnimationAPP::BrushSettings* settings = engine->getBrushSettings();
             if (!settings) {
                 response.statusCode = -2;
                 SetLastError("engine_post_command: brush settings are unavailable after preset load");
@@ -1735,7 +1735,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             EngineStatus status =
                 DecodeCommandPayload(payload, payload_size, frame_payload, context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyFrameCommand(renderer, frame_payload, type, context);
+                status = ApplyFrameCommand(engine, frame_payload, type, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -1751,7 +1751,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyFrameReferenceCommand(
-                    renderer,
+                    engine,
                     reference_payload,
                     context);
             }
@@ -1768,7 +1768,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyOnionSkinSettingsCommand(
-                    renderer,
+                    engine,
                     settings_payload,
                     context);
             }
@@ -1785,7 +1785,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyPaintLayerExposureOptionsCommand(
-                    renderer,
+                    engine,
                     options_payload,
                     context);
             }
@@ -1799,7 +1799,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 DecodeCommandPayload(payload, payload_size, range_payload, context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyRasterExposureFrameRangeCommand(
-                    renderer,
+                    engine,
                     range_payload,
                     context);
             }
@@ -1813,7 +1813,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 DecodeCommandPayload(payload, payload_size, edit_payload, context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyRasterCelBatchEditCommand(
-                    renderer,
+                    engine,
                     edit_payload,
                     context);
             }
@@ -1834,7 +1834,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
             }
             if (status == ENGINE_STATUS_OK &&
-                !renderer->deleteRasterPayloadReferences(payload_value.drawing_id)) {
+                !engine->deleteRasterPayloadReferences(payload_value.drawing_id)) {
                 SetLastError(std::string(context) + ": renderer failed to delete references");
                 status = ENGINE_STATUS_ENGINE_FAILURE;
             }
@@ -1845,7 +1845,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             const char* context = "engine_post_command: get raster payload library";
             std::vector<AnimationAPP::RasterPayloadDescriptor> payloads;
             EngineStatus status = ENGINE_STATUS_OK;
-            if (!renderer->getRasterPayloadLibrary(&payloads)) {
+            if (!engine->getRasterPayloadLibrary(&payloads)) {
                 SetLastError(std::string(context) + ": renderer failed to collect payloads");
                 status = ENGINE_STATUS_ENGINE_FAILURE;
             } else {
@@ -1870,7 +1870,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
         case ENGINE_COMMAND_DELETE_UNUSED_RASTER_PAYLOADS: {
             const char* context = "engine_post_command: delete unused raster payloads";
             EngineStatus status = ENGINE_STATUS_OK;
-            if (!renderer->deleteUnusedRasterPayloads()) {
+            if (!engine->deleteUnusedRasterPayloads()) {
                 SetLastError(std::string(context) + ": renderer failed to delete unused payloads");
                 status = ENGINE_STATUS_ENGINE_FAILURE;
             }
@@ -1883,7 +1883,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             EngineStatus status =
                 DecodeCommandPayload(payload, payload_size, name_payload, context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyRenameLayerCommand(renderer, name_payload, context);
+                status = ApplyRenameLayerCommand(engine, name_payload, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -1894,7 +1894,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             EngineStatus status =
                 DecodeCommandPayload(payload, payload_size, label_payload, context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyLayerLabelSlotCommand(renderer, label_payload, context);
+                status = ApplyLayerLabelSlotCommand(engine, label_payload, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -1908,7 +1908,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 visible_payload,
                 context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyLayerVisibleCommand(renderer, visible_payload, context);
+                status = ApplyLayerVisibleCommand(engine, visible_payload, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -1919,7 +1919,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             EngineStatus status =
                 DecodeCommandPayload(payload, payload_size, range_payload, context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyLayerFrameRangeCommand(renderer, range_payload, context);
+                status = ApplyLayerFrameRangeCommand(engine, range_payload, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -1934,7 +1934,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyLayerPropertiesCommand(
-                    renderer,
+                    engine,
                     properties_payload,
                     context);
             }
@@ -1947,7 +1947,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             EngineStatus status =
                 DecodeCommandPayload(payload, payload_size, layer_payload, context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyDeleteLayerCommand(renderer, layer_payload, context);
+                status = ApplyDeleteLayerCommand(engine, layer_payload, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -1960,7 +1960,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             std::vector<std::uint8_t> snapshot;
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyDeleteLayerForUndoCommand(
-                    renderer,
+                    engine,
                     layer_payload,
                     context,
                     &snapshot);
@@ -1982,7 +1982,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             std::vector<std::uint8_t> snapshot;
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyDeleteCompositionForUndoCommand(
-                    renderer,
+                    engine,
                     composition_payload,
                     context,
                     &snapshot);
@@ -2001,7 +2001,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
             } else {
                 std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
-                if (!renderer->restoreUndoSnapshot(snapshot)) {
+                if (!engine->restoreUndoSnapshot(snapshot)) {
                     SetLastError(std::string(context) + ": renderer failed to restore snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
@@ -2022,7 +2022,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             std::vector<std::uint8_t> snapshot_pair;
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyFrameCommandForUndo(
-                    renderer,
+                    engine,
                     frame_payload,
                     type,
                     context,
@@ -2043,7 +2043,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             std::vector<std::uint8_t> token;
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyRasterExposureFrameRangeForUndoCommand(
-                    renderer,
+                    engine,
                     range_payload,
                     context,
                     &token);
@@ -2062,7 +2062,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             std::vector<std::uint8_t> token;
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyRasterCelBatchEditForUndoCommand(
-                    renderer,
+                    engine,
                     edit_payload,
                     context,
                     &token);
@@ -2087,8 +2087,8 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                     payload,
                     payload + payload_size);
                 const bool restored = type == ENGINE_COMMAND_UNDO_FRAME_CREATION
-                    ? renderer->restoreUndoSnapshotPairBefore(snapshot_pair)
-                    : renderer->restoreUndoSnapshotPairAfter(snapshot_pair);
+                    ? engine->restoreUndoSnapshotPairBefore(snapshot_pair)
+                    : engine->restoreUndoSnapshotPairAfter(snapshot_pair);
                 if (!restored) {
                     SetLastError(std::string(context) + ": renderer failed to restore frame snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
@@ -2107,7 +2107,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
             } else {
                 const std::vector<std::uint8_t> token(payload, payload + payload_size);
-                if (!renderer->releaseNativeUndoToken(token)) {
+                if (!engine->releaseNativeUndoToken(token)) {
                     SetLastError(std::string(context) + ": renderer failed to release token");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
@@ -2124,7 +2124,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             if (payload && payload_size != 0u) {
                 SetLastError(std::string(context) + ": expected empty payload");
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
-            } else if (!renderer->consumeBrushStrokeUndoSnapshot(&snapshot)) {
+            } else if (!engine->consumeBrushStrokeUndoSnapshot(&snapshot)) {
                 SetLastError(std::string(context) + ": renderer failed to consume stroke snapshot");
                 status = ENGINE_STATUS_ENGINE_FAILURE;
             } else {
@@ -2146,8 +2146,8 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             } else {
                 const std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
                 const bool restored = type == ENGINE_COMMAND_UNDO_BRUSH_STROKE
-                    ? renderer->undoBrushStroke(snapshot)
-                    : renderer->redoBrushStroke(snapshot);
+                    ? engine->undoBrushStroke(snapshot)
+                    : engine->redoBrushStroke(snapshot);
                 if (!restored) {
                     SetLastError(std::string(context) + ": renderer failed to restore brush stroke");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
@@ -2166,7 +2166,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
             } else {
                 const std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
-                if (!renderer->releaseBrushStrokeUndoSnapshot(snapshot)) {
+                if (!engine->releaseBrushStrokeUndoSnapshot(snapshot)) {
                     SetLastError(std::string(context) + ": renderer failed to release brush stroke");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
@@ -2182,7 +2182,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             EngineStatus status =
                 DecodeCommandPayload(payload, payload_size, move_payload, context);
             if (status == ENGINE_STATUS_OK) {
-                status = ApplyMoveLayerCommand(renderer, move_payload, context);
+                status = ApplyMoveLayerCommand(engine, move_payload, context);
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -2203,13 +2203,13 @@ EngineCommandHandler::EngineCommandHandler(EngineApiErrorSink error_sink)
 }
 
 EngineResponse EngineCommandHandler::handle(
-    Renderer& renderer,
+    EngineInstance& engine,
     EngineCommandType type,
     const std::uint8_t* payload,
     std::size_t payload_size)
 {
     g_error_sink = m_error_sink;
-    return HandleEngineCommand(&renderer, type, payload, payload_size);
+    return HandleEngineCommand(&engine, type, payload, payload_size);
 }
 
 void EngineCommandHandler::release_response_payload()
