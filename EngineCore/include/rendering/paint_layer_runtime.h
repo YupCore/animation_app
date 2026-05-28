@@ -264,10 +264,6 @@ private:
     bool finalizeStrokeTileHistory();
     RasterIntRect workspaceRectForWriteRect(RasterIntRect write_rect) const;
     RasterIntRect inflateForSourceSampling(RasterIntRect write_rect) const;
-    std::vector<std::uint32_t> translatedInstanceData(
-        const std::vector<std::uint32_t>& source,
-        std::size_t words_per_instance,
-        bool soft_segments) const;
     bool bakeBrushTipCoverageLayer(const BrushRuntimeResources& runtime,
                                    const BrushSettings& settings,
                                    int width,

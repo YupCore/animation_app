@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/gl_includes.h"
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -114,8 +115,13 @@ private:
     BufferConfig m_vboConfig;
     BufferConfig m_eboConfig; // No layout for EBO
     BufferConfig m_instanceConfig;
+    std::size_t m_instanceRingWriteOffset = 0;
+    std::size_t m_instanceLastUploadOffset = 0;
+    std::size_t m_instanceRingAlignment = 256;
+    static constexpr std::size_t kInstanceRingSegments = 3;
 
-    void applyLayout(const std::vector<VertexAttribute>& layout);
+    void applyLayout(const std::vector<VertexAttribute>& layout, std::size_t base_offset = 0);
+    std::size_t alignInstanceUploadSize(std::size_t size) const;
     void ensureInstanceBufferCapacity(size_t size);
 };
 

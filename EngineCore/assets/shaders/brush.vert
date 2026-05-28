@@ -26,6 +26,7 @@ layout(location = 4) in uint aSegmentStartOpacityFlow;
 layout(location = 5) in uint aSegmentEndOpacityFlow;
 
 uniform mat4 uProjection;
+uniform vec2 uInstanceTranslation;
 
 out vec2 vOffset;
 flat out float vOpacity;
@@ -72,8 +73,8 @@ vec2 unpackFixed13_3Pair(uint bits) {
 
 void main()
 {
-    vec2 aSegmentStart = unpackFixed13_3Pair(aSegmentStartPacked);
-    vec2 aSegmentEnd = unpackFixed13_3Pair(aSegmentEndPacked);
+    vec2 aSegmentStart = unpackFixed13_3Pair(aSegmentStartPacked) - uInstanceTranslation;
+    vec2 aSegmentEnd = unpackFixed13_3Pair(aSegmentEndPacked) - uInstanceTranslation;
     vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
     float maxRadius = max(aSegmentStartSize, aSegmentEndSize) * 0.5 + 2.0;
     vec2 boundsMin = min(aSegmentStart, aSegmentEnd) - vec2(maxRadius);
@@ -167,6 +168,7 @@ layout(location = 15) in uint aPreviousDabOffset; // Packed snorm16 x/y, normali
 #endif
 
 uniform mat4 uProjection;
+uniform vec2 uInstanceTranslation;
 
 // Main brush outputs
 out vec2 vOffset;
@@ -218,7 +220,7 @@ vec2 unpackSnormPair(uint bits) {
 
 void main()
 {
-    vec2 aInstancePos = unpackFixed13_3Pair(aInstancePosPacked);
+    vec2 aInstancePos = unpackFixed13_3Pair(aInstancePosPacked) - uInstanceTranslation;
 
     // === Unpack rotation values ===
     // High 16 bits: main rotation, Low 16 bits: mask rotation

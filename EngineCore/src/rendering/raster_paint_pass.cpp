@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include <gtc/type_ptr.hpp>
 
@@ -78,6 +79,24 @@ void set_cached_uniform_i(GLint location, int value, int* cached_value, bool for
     }
 }
 
+void set_cached_uniform_vec2(
+    GLint location,
+    const glm::vec2& value,
+    float* cached_x,
+    float* cached_y,
+    bool force) {
+    if (location < 0 || !cached_x || !cached_y) {
+        return;
+    }
+    if (force ||
+        std::abs(*cached_x - value.x) > 0.001f ||
+        std::abs(*cached_y - value.y) > 0.001f) {
+        glUniform2f(location, value.x, value.y);
+        *cached_x = value.x;
+        *cached_y = value.y;
+    }
+}
+
 GLuint texture_id(const Framebuffer* framebuffer) {
     const Texture2D* texture =
         framebuffer ? framebuffer->getColorTexture() : nullptr;
@@ -110,6 +129,8 @@ void BrushDrawCache::invalidate() {
     cached_mask_use_texture_array = -1;
     cached_mask_layer_count = -1;
     cached_mask_composite_op = -1;
+    cached_instance_translation_x = std::numeric_limits<float>::infinity();
+    cached_instance_translation_y = std::numeric_limits<float>::infinity();
 }
 
 void RasterPaintPass::setBrushRuntimeResources(
@@ -122,6 +143,10 @@ void RasterPaintPass::setBrushRuntimeResources(
 
 void RasterPaintPass::setSourceDrivenRealtimeQuality(float quality) {
     m_source_driven_realtime_quality = std::clamp(quality, 0.0f, 1.0f);
+}
+
+void RasterPaintPass::setInstanceTranslation(const glm::vec2& translation) {
+    m_instance_translation = translation;
 }
 
 bool RasterPaintPass::initialize(
@@ -277,20 +302,30 @@ void RasterPaintPass::renderBrushInstances(
             ? m_targets->canvas_sample
             : m_targets->work_dest;
     if (sample_canvas && canvas_sample_source && canvas_sample_source->getColorTexture()) {
-        canvas_sample_source->getColorTexture()->bind(gl_pass::kCanvasStateTextureUnit);
+        gl_pass::bindTexture2D(
+            gl_pass::kCanvasStateTextureUnit,
+            canvas_sample_source->getColorTexture()->getID());
     }
 
     const BrushMaterialState material_state =
         resolve_brush_material_state(settings, *m_brush_runtime_resources);
     if (material_state.use_texture_array && material_state.brush_texture_array) {
-        material_state.brush_texture_array->bind(gl_pass::kScratchTextureUnit);
+        gl_pass::bindTextureArray(
+            gl_pass::kScratchTextureUnit,
+            material_state.brush_texture_array->getID());
     } else if (material_state.use_texture && material_state.brush_texture) {
-        material_state.brush_texture->bind(gl_pass::kBrushTextureUnit);
+        gl_pass::bindTexture2D(
+            gl_pass::kBrushTextureUnit,
+            material_state.brush_texture->getID());
     }
     if (material_state.mask_use_texture_array && material_state.mask_texture_array) {
-        material_state.mask_texture_array->bind(gl_pass::kMaskTextureArrayUnit);
+        gl_pass::bindTextureArray(
+            gl_pass::kMaskTextureArrayUnit,
+            material_state.mask_texture_array->getID());
     } else if (material_state.mask_use_texture && material_state.mask_texture) {
-        material_state.mask_texture->bind(gl_pass::kMaskTextureUnit);
+        gl_pass::bindTexture2D(
+            gl_pass::kMaskTextureUnit,
+            material_state.mask_texture->getID());
     }
 
     if (render_debug_enabled()) {
@@ -390,6 +425,12 @@ void RasterPaintPass::renderBrushInstances(
                          material_state.mask_composite_op,
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
+    set_cached_uniform_vec2(
+        uniforms->u_instance_translation,
+        m_instance_translation,
+        &m_draw_cache->cached_instance_translation_x,
+        &m_draw_cache->cached_instance_translation_y,
+        shader_changed);
     if (uniforms->u_realtime_preview_fast >= 0) {
         const float preview_quality =
             source_driven_filter ? m_source_driven_realtime_quality : 0.0f;
@@ -468,6 +509,12 @@ void RasterPaintPass::renderSoftMaskSegments(
         m_draw_cache->cached_brush_width = m_targets->width;
         m_draw_cache->cached_brush_height = m_targets->height;
     }
+    set_cached_uniform_vec2(
+        uniforms->u_instance_translation,
+        m_instance_translation,
+        &m_draw_cache->cached_instance_translation_x,
+        &m_draw_cache->cached_instance_translation_y,
+        shader_changed);
 
     glDisable(GL_FRAMEBUFFER_SRGB);
     glDisable(GL_DEPTH_TEST);
@@ -521,10 +568,14 @@ void RasterPaintPass::compositeToCanvas(
         m_programs->compositeUniforms().u_scratch_stores_color,
         m_targets->scratch_stores_color ? 1 : 0);
 
-    m_targets->clean_source->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
-    m_targets->scratch->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
+    gl_pass::bindTexture2D(
+        gl_pass::kSourceTextureUnit,
+        m_targets->clean_source->getColorTexture()->getID());
+    gl_pass::bindTexture2D(
+        gl_pass::kScratchTextureUnit,
+        m_targets->scratch->getColorTexture()->getID());
     if (m_noise_map && m_noise_map->isValid()) {
-        m_noise_map->bind(gl_pass::kNoiseTextureUnit);
+        gl_pass::bindTexture2D(gl_pass::kNoiseTextureUnit, m_noise_map->getID());
     }
 
     m_fullscreen_triangle.draw();
@@ -636,9 +687,11 @@ void RasterPaintPass::composeCanvasSampleRect(
     m_programs->source_over_shader.use();
     if (const Texture2D* underlay_texture =
             m_targets->filter_scratch_storage.getColor0Texture()) {
-        underlay_texture->bind(gl_pass::kSourceTextureUnit);
+        gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, underlay_texture->getID());
     }
-    m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
+    gl_pass::bindTexture2D(
+        gl_pass::kScratchTextureUnit,
+        m_targets->work_dest->getColorTexture()->getID());
 
     m_fullscreen_triangle.draw();
 
@@ -699,12 +752,14 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
 
     m_programs->filter_apply_shader.use();
 
-    m_targets->work_dest->getColorTexture()->bind(gl_pass::kSourceTextureUnit);
+    gl_pass::bindTexture2D(
+        gl_pass::kSourceTextureUnit,
+        m_targets->work_dest->getColorTexture()->getID());
     if (const Texture2D* result = m_targets->filter_scratch_storage.getColor0Texture()) {
-        result->bind(gl_pass::kScratchTextureUnit);
+        gl_pass::bindTexture2D(gl_pass::kScratchTextureUnit, result->getID());
     }
     if (const Texture2D* mask = m_targets->filter_scratch_storage.getColor1Texture()) {
-        mask->bind(gl_pass::kNoiseTextureUnit);
+        gl_pass::bindTexture2D(gl_pass::kNoiseTextureUnit, mask->getID());
     }
 
     m_fullscreen_triangle.draw();

@@ -1,6 +1,8 @@
 #include "rendering/gl/mesh.h"
+#include <algorithm>
 #include <cstring>
 #include <utility>
+#include <cstdint>
 #include "platform/log.h"
 #include "rendering/render_debug.h"
 
@@ -172,10 +174,13 @@ void Mesh::bind() const
     if (isValid()) glBindVertexArray(m_vao);
 }
 
-void Mesh::applyLayout(const std::vector<VertexAttribute>& layout)
+void Mesh::applyLayout(const std::vector<VertexAttribute>& layout, std::size_t base_offset)
 {
     for (const auto& attr : layout) {
         glEnableVertexAttribArray(attr.index);
+        const std::uintptr_t attr_offset =
+            reinterpret_cast<std::uintptr_t>(attr.pointer) + base_offset;
+        const void* pointer = reinterpret_cast<const void*>(attr_offset);
         // Polezno
         bool isIntegerType = (attr.type == GL_UNSIGNED_INT || 
                               attr.type == GL_INT ||
@@ -184,9 +189,9 @@ void Mesh::applyLayout(const std::vector<VertexAttribute>& layout)
                              attr.normalized == GL_FALSE;
         
         if (isIntegerType) {
-            glVertexAttribIPointer(attr.index, attr.size, attr.type, attr.stride, attr.pointer);
+            glVertexAttribIPointer(attr.index, attr.size, attr.type, attr.stride, pointer);
         } else {
-            glVertexAttribPointer(attr.index, attr.size, attr.type, attr.normalized, attr.stride, attr.pointer);
+            glVertexAttribPointer(attr.index, attr.size, attr.type, attr.normalized, attr.stride, pointer);
         }
         
         glVertexAttribDivisor(attr.index, attr.divisor);
@@ -287,6 +292,8 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     m_instanceConfig.size = size;
     m_instanceConfig.backup_data.clear();
     m_instanceConfig.active = true;
+    m_instanceRingWriteOffset = 0;
+    m_instanceLastUploadOffset = 0;
 
 }
 
@@ -294,12 +301,61 @@ void Mesh::updateInstanceData(const void* data, size_t size)
 {
     if (!isValid() || m_instanceVbo == 0) return;
 
+    const std::size_t aligned_upload = alignInstanceUploadSize(size);
+    const std::size_t needed_capacity =
+        std::max<std::size_t>(m_instanceConfig.size, aligned_upload * kInstanceRingSegments);
+
     glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
-    ensureInstanceBufferCapacity(size);
-    if (size > 0) {
-        glBufferSubData(GL_ARRAY_BUFFER, 0, size, data);
+    ensureInstanceBufferCapacity(needed_capacity);
+    if (aligned_upload > 0 && m_instanceRingWriteOffset + aligned_upload > m_instanceConfig.size) {
+        m_instanceRingWriteOffset = 0;
+    }
+
+    if (size > 0 && data) {
+        GLbitfield map_flags = GL_MAP_WRITE_BIT;
+#ifdef GL_MAP_INVALIDATE_RANGE_BIT
+        map_flags |= GL_MAP_INVALIDATE_RANGE_BIT;
+#endif
+#ifdef GL_MAP_UNSYNCHRONIZED_BIT
+        map_flags |= GL_MAP_UNSYNCHRONIZED_BIT;
+#endif
+        void* mapped = glMapBufferRange(
+            GL_ARRAY_BUFFER,
+            static_cast<GLintptr>(m_instanceRingWriteOffset),
+            static_cast<GLsizeiptr>(size),
+            map_flags);
+        if (mapped) {
+            std::memcpy(mapped, data, size);
+            glUnmapBuffer(GL_ARRAY_BUFFER);
+        } else {
+            // Fallback when map fails on the driver.
+            glBufferSubData(
+                GL_ARRAY_BUFFER,
+                static_cast<GLintptr>(m_instanceRingWriteOffset),
+                static_cast<GLsizeiptr>(size),
+                data);
+        }
     }
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    if (m_instanceLastUploadOffset != m_instanceRingWriteOffset) {
+        glBindVertexArray(m_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
+        applyLayout(m_instanceConfig.layout, m_instanceRingWriteOffset);
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        m_instanceLastUploadOffset = m_instanceRingWriteOffset;
+    }
+    m_instanceRingWriteOffset += aligned_upload;
+}
+
+std::size_t Mesh::alignInstanceUploadSize(std::size_t size) const
+{
+    if (size == 0) {
+        return 0;
+    }
+    const std::size_t alignment = std::max<std::size_t>(1, m_instanceRingAlignment);
+    return ((size + alignment - 1) / alignment) * alignment;
 }
 
 void Mesh::ensureInstanceBufferCapacity(size_t size)

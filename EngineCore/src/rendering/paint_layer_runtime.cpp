@@ -1409,37 +1409,6 @@ namespace AnimationAPP {
         return g_paintLayerGpuReadbackCount;
     }
 
-    std::vector<std::uint32_t> PaintLayerRuntime::translatedInstanceData(
-        const std::vector<std::uint32_t>& source,
-        std::size_t words_per_instance,
-        bool soft_segments) const
-    {
-        if (!m_usesBoundedWorkspace || raster_rect_empty(m_workspaceRect)) {
-            return source;
-        }
-        std::vector<std::uint32_t> translated = source;
-        if (words_per_instance == 0u) {
-            return translated;
-        }
-        const glm::vec2 origin(
-            static_cast<float>(m_workspaceRect.x),
-            static_cast<float>(m_workspaceRect.y));
-        for (std::size_t i = 0; i + words_per_instance <= translated.size(); i += words_per_instance) {
-            const std::size_t first =
-                soft_segments ? packed_stamp::kSegmentStartPositionWord : packed_stamp::kPositionWord;
-            glm::vec2 p = Utilities::unpackFixed13_3s(translated[i + first]) - origin;
-            translated[i + first] = Utilities::packFixed13_3s(p.x, p.y);
-            if (soft_segments) {
-                glm::vec2 end =
-                    Utilities::unpackFixed13_3s(translated[i + packed_stamp::kSegmentEndPositionWord]) -
-                    origin;
-                translated[i + packed_stamp::kSegmentEndPositionWord] =
-                    Utilities::packFixed13_3s(end.x, end.y);
-            }
-        }
-        return translated;
-    }
-
     bool PaintLayerRuntime::bakeBrushTipCoverageLayer(
         const BrushRuntimeResources& runtime,
         const BrushSettings& settings,
@@ -2696,6 +2665,12 @@ namespace AnimationAPP {
                 return result;
             }
             m_paintTargets.scratch->bind();
+            const glm::vec2 instance_translation = m_usesBoundedWorkspace
+                ? glm::vec2(
+                    static_cast<float>(m_workspaceRect.x),
+                    static_cast<float>(m_workspaceRect.y))
+                : glm::vec2(0.0f);
+            m_rasterPaintPass.setInstanceTranslation(instance_translation);
             int scX = layer_dirty.x - (m_usesBoundedWorkspace ? m_workspaceRect.x : 0);
             int scY = layer_dirty.y - (m_usesBoundedWorkspace ? m_workspaceRect.y : 0);
             int scW = layer_dirty.width;
@@ -2703,11 +2678,7 @@ namespace AnimationAPP {
             result.dirty_rect = layer_dirty;
             result.changed_tiles =
                 raster_tiles_for_rect(result.dirty_rect, getLayerWidth(), getLayerHeight());
-            const std::vector<std::uint32_t> translated_data = translatedInstanceData(
-                m_instanceData,
-                wordsPerStamp,
-                sweptSoftMask);
-            const std::uint32_t* draw_words = translated_data.data();
+            const std::uint32_t* draw_words = m_instanceData.data();
 
             if (samplesPaintLayerColor()) {
                 const bool livePaintLayerSamplingBrush =
@@ -2761,8 +2732,8 @@ namespace AnimationAPP {
                     float stampY = 0.0f;
                     float stampSize = 0.0f;
                     const glm::vec2 stampPos = Utilities::unpackFixed13_3s(stampData[0]);
-                    stampX = stampPos.x;
-                    stampY = stampPos.y;
+                    stampX = stampPos.x - instance_translation.x;
+                    stampY = stampPos.y - instance_translation.y;
                     std::memcpy(&stampSize, stampData + packed_stamp::kSizeWord, sizeof(float));
 
                     const float stampRadius = stampSize * 0.5f + 10.0f;
@@ -2859,7 +2830,7 @@ namespace AnimationAPP {
                     updateUBO();
                     m_rasterPaintPass.renderSoftMaskSegments(
                         draw_words,
-                        translated_data.size(),
+                        m_instanceData.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
@@ -2867,7 +2838,7 @@ namespace AnimationAPP {
                     updateUBO();
                     m_rasterPaintPass.renderBrushInstances(
                         draw_words,
-                        translated_data.size(),
+                        m_instanceData.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
@@ -3009,23 +2980,25 @@ namespace AnimationAPP {
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
-                const std::vector<std::uint32_t> translated_data = translatedInstanceData(
-                    m_instanceData,
-                    wordsPerStamp,
-                    sweptSoftMask);
+                const glm::vec2 instance_translation = m_usesBoundedWorkspace
+                    ? glm::vec2(
+                        static_cast<float>(m_workspaceRect.x),
+                        static_cast<float>(m_workspaceRect.y))
+                    : glm::vec2(0.0f);
+                m_rasterPaintPass.setInstanceTranslation(instance_translation);
                 if (sweptSoftMask) {
                     updateUBO();
                     m_rasterPaintPass.renderSoftMaskSegments(
-                        translated_data.data(),
-                        translated_data.size(),
+                        m_instanceData.data(),
+                        m_instanceData.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());
                 } else {
                     updateUBO();
                     m_rasterPaintPass.renderBrushInstances(
-                        translated_data.data(),
-                        translated_data.size(),
+                        m_instanceData.data(),
+                        m_instanceData.size(),
                         totalInstances,
                         m_projection,
                         brushSettings());

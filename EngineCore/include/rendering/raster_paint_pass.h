@@ -28,6 +28,8 @@ struct BrushDrawCache {
     int cached_mask_use_texture_array = -1;
     int cached_mask_layer_count = -1;
     int cached_mask_composite_op = -1;
+    float cached_instance_translation_x = 0.0f;
+    float cached_instance_translation_y = 0.0f;
 
     void invalidate();
 };
@@ -51,6 +53,7 @@ public:
     void resetDrawCache();
     void setBrushRuntimeResources(const BrushRuntimeResources* brush_runtime_resources);
     void setSourceDrivenRealtimeQuality(float quality);
+    void setInstanceTranslation(const glm::vec2& translation);
 
     // Contract: brush stamp draw into current scratch target. Sets framebuffer
     // sRGB off and additive coverage/color blending before drawing; brush, mask,
@@ -120,6 +123,7 @@ private:
     Mesh* m_soft_mask_segment_mesh = nullptr;
     FullscreenTriangle m_fullscreen_triangle;
     float m_source_driven_realtime_quality = 0.0f;
+    glm::vec2 m_instance_translation = glm::vec2(0.0f);
 
     bool hasRequiredState() const;
     static void setupBrushBlendState();
