@@ -3921,5 +3921,53 @@ TEST_F(EngineCommandFixture, ViewportCameraSnapshotRejectsInvalidOutputShape) {
         ENGINE_STATUS_UNSUPPORTED);
 }
 
+TEST_F(EngineCommandFixture, TransformOverlaySettingsAcceptTypedPayload) {
+    create_engine();
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(
+        ENGINE_TRANSFORM_OVERLAY_MODE_ROTATE);
+    settings.bounds_policy = static_cast<std::uint32_t>(
+        ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = 1u;
+
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK);
+}
+
+TEST_F(EngineCommandFixture, TransformOverlaySettingsRejectInvalidPayload) {
+    create_engine();
+
+    EngineTransformOverlaySettings invalid =
+        engine_transform_overlay_settings_defaults_v1();
+    invalid.version = 99u;
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &invalid),
+        ENGINE_STATUS_UNSUPPORTED);
+
+    invalid = engine_transform_overlay_settings_defaults_v1();
+    invalid.enabled = 2u;
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    invalid = engine_transform_overlay_settings_defaults_v1();
+    invalid.mode = 99u;
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    invalid = engine_transform_overlay_settings_defaults_v1();
+    invalid.active_layer_id = 8u;
+    invalid.active_composition_id = 0u;
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
 #endif // _WIN32
 

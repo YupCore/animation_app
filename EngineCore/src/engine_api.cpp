@@ -108,6 +108,16 @@ EngineStatus ValidateViewportCameraContext(
         LastErrorSink());
 }
 
+EngineStatus ValidateTransformOverlaySettings(
+    const EngineTransformOverlaySettings* settings,
+    const char* callsite)
+{
+    return AnimationAPP::validate_transform_overlay_settings(
+        settings,
+        callsite,
+        LastErrorSink());
+}
+
 AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode)
 {
     return AnimationAPP::to_exposure_creation_mode(mode);
@@ -340,6 +350,35 @@ EngineStatus engine_set_viewport_sampling_mode(
     if (!engine->setViewportSamplingMode(renderer_mode)) {
         SetLastError(
             "engine_set_viewport_sampling_mode: renderer rejected sampling command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_transform_overlay_settings(
+    void* handle,
+    const EngineTransformOverlaySettings* settings) {
+    if (!handle) {
+        SetLastError("engine_set_transform_overlay_settings: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status = ValidateTransformOverlaySettings(
+        settings,
+        "engine_set_transform_overlay_settings");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError(
+            "engine_set_transform_overlay_settings: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!engine->setTransformOverlaySettings(*settings)) {
+        SetLastError(
+            "engine_set_transform_overlay_settings: renderer rejected overlay settings");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

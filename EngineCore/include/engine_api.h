@@ -133,6 +133,7 @@ typedef struct {
 #define ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1 1u
+#define ENGINE_TRANSFORM_OVERLAY_SETTINGS_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
 
@@ -170,6 +171,18 @@ typedef enum {
     ENGINE_VIEWPORT_ZOOM_MODE_FIT = 0,
     ENGINE_VIEWPORT_ZOOM_MODE_MANUAL = 1,
 } EngineViewportZoomMode;
+
+typedef enum {
+    ENGINE_TRANSFORM_OVERLAY_MODE_RECT = 0,
+    ENGINE_TRANSFORM_OVERLAY_MODE_TRANSLATE = 1,
+    ENGINE_TRANSFORM_OVERLAY_MODE_ROTATE = 2,
+    ENGINE_TRANSFORM_OVERLAY_MODE_SCALE = 3,
+} EngineTransformOverlayMode;
+
+typedef enum {
+    ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE = 0,
+    ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT = 1,
+} EngineTransformOverlayBoundsPolicy;
 
 typedef struct {
     uint32_t struct_size;
@@ -692,6 +705,34 @@ static inline EngineViewportCameraSnapshot engine_viewport_camera_snapshot_defau
 }
 
 typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t enabled;
+    uint32_t mode;
+    uint32_t bounds_policy;
+    uint32_t active_composition_id;
+    uint32_t active_layer_id;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineTransformOverlaySettings;
+
+static inline EngineTransformOverlaySettings engine_transform_overlay_settings_defaults_v1(void) {
+    EngineTransformOverlaySettings settings = {0};
+    settings.struct_size = (uint32_t)sizeof(EngineTransformOverlaySettings);
+    settings.version = ENGINE_TRANSFORM_OVERLAY_SETTINGS_VERSION_1;
+    settings.enabled = 0u;
+    settings.mode = (uint32_t)ENGINE_TRANSFORM_OVERLAY_MODE_RECT;
+    settings.bounds_policy = (uint32_t)ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE;
+    settings.active_composition_id = 0u;
+    settings.active_layer_id = 0u;
+    settings.reserved0 = 0u;
+    settings.reserved1 = 0u;
+    settings.reserved2 = 0u;
+    return settings;
+}
+
+typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -916,6 +957,9 @@ EngineStatus engine_set_viewport_actual_size(void* handle);
 EngineStatus engine_set_viewport_sampling_mode(
     void* handle,
     EngineViewportSamplingMode mode);
+EngineStatus engine_set_transform_overlay_settings(
+    void* handle,
+    const EngineTransformOverlaySettings* settings);
 EngineStatus engine_get_viewport_camera_snapshot(
     void* handle,
     EngineViewportCameraSnapshot* out_snapshot);

@@ -204,6 +204,7 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
   int? _pendingOutputHeight;
   bool _outputResizeInFlight = false;
   bool _restoreCandidateRequested = false;
+  bool _overlaySyncEngineInitialized = false;
 
   @override
   void initState() {
@@ -279,6 +280,24 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
     final projectReady = ref.watch(
       engineServiceProvider.select((engineState) => engineState.projectReady),
     );
+    final selectedTool = ref.watch(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+    final activeCompositionId = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => state.activeCompositionId,
+      ),
+    );
+    final transformToolState = ref.watch(
+      viewportPanelControllerProvider.select((state) => state.transformTool),
+    );
+    final activeLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.activeCompositionId == activeCompositionId
+            ? state.activeLayerId
+            : 0,
+      ),
+    );
     if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
       _restoreCandidateRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -310,9 +329,22 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
         );
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
+          final forceOverlaySync =
+              engineInitialized && !_overlaySyncEngineInitialized;
+          _overlaySyncEngineInitialized = engineInitialized;
           unawaited(
             _ensureEngineInitialized(outputSize.width, outputSize.height),
           );
+          if (engineInitialized) {
+            unawaited(
+              _viewportController.syncTransformOverlaySettings(
+                enabled: projectReady && selectedTool == ToolId.transform,
+                activeLayerId: projectReady ? activeLayerId : 0,
+                transformTool: transformToolState,
+                force: forceOverlaySync,
+              ),
+            );
+          }
           if (projectReady) {
             unawaited(
               _ensureViewportOutputSize(outputSize.width, outputSize.height),

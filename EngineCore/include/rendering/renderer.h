@@ -92,6 +92,8 @@ private:
     bool resetViewportCamera();
     bool setViewportActualSize();
     bool setViewportSamplingMode(ViewportSamplingMode mode);
+    bool setTransformOverlaySettings(
+        const EngineTransformOverlaySettings& settings);
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
 

@@ -487,6 +487,56 @@ void main() {
     },
   );
 
+  test('setTransformOverlaySettings sends typed payload after init', () async {
+    Map<dynamic, dynamic>? overlayPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'setTransformOverlaySettings':
+          overlayPayload = call.arguments as Map<dynamic, dynamic>;
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.setTransformOverlaySettings(
+      const EngineTransformOverlaySettings(
+        enabled: true,
+        mode: EngineTransformOverlayMode.rotate,
+        boundsPolicy: EngineTransformOverlayBoundsPolicy.contentBounds,
+        activeCompositionId: 7,
+        activeLayerId: 12,
+      ),
+    );
+    expect(overlayPayload, isNull);
+
+    await service.init(640, 480);
+    await service.setTransformOverlaySettings(
+      const EngineTransformOverlaySettings(
+        enabled: true,
+        mode: EngineTransformOverlayMode.rotate,
+        boundsPolicy: EngineTransformOverlayBoundsPolicy.contentBounds,
+        activeCompositionId: 7,
+        activeLayerId: 12,
+      ),
+    );
+
+    expect(overlayPayload?['enabled'], isTrue);
+    expect(overlayPayload?['mode'], EngineTransformOverlayMode.rotate.value);
+    expect(
+      overlayPayload?['boundsPolicy'],
+      EngineTransformOverlayBoundsPolicy.contentBounds.value,
+    );
+    expect(overlayPayload?['activeCompositionId'], 7);
+    expect(overlayPayload?['activeLayerId'], 12);
+  });
+
   test(
     'createProject sends typed payload and stores returned settings',
     () async {

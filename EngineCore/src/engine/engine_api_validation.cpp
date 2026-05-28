@@ -22,6 +22,7 @@ static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range para
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
 static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
+static_assert(sizeof(EngineTransformOverlaySettings) == 48, "Transform overlay settings wire size drifted");
 
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 
@@ -441,6 +442,53 @@ EngineStatus validate_viewport_camera_context(
     if (context->reserved0 != 0u ||
         context->reserved1 != 0u ||
         context->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_transform_overlay_settings(
+    const EngineTransformOverlaySettings* settings,
+    const char* callsite,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(callsite, "engine_set_transform_overlay_settings");
+    if (!settings) {
+        set_engine_api_error(error_sink, prefix + ": null settings");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->struct_size < sizeof(EngineTransformOverlaySettings)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported settings struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->version != ENGINE_TRANSFORM_OVERLAY_SETTINGS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported settings version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (settings->enabled > 1u) {
+        set_engine_api_error(error_sink, prefix + ": enabled must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->mode > static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_SCALE)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported transform overlay mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->bounds_policy >
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported bounds policy");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->active_composition_id == 0u && settings->active_layer_id != 0u) {
+        set_engine_api_error(
+            error_sink,
+            prefix + ": active_layer_id requires active_composition_id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->reserved0 != 0u ||
+        settings->reserved1 != 0u ||
+        settings->reserved2 != 0u) {
         set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

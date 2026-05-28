@@ -45,6 +45,15 @@ void ViewportOverlay::submitPointerEvent(
     m_gizmoOverlay.submitPointerEvent(event, output_x, output_y);
 }
 
+void ViewportOverlay::setTransformOverlaySettings(
+    const EngineTransformOverlaySettings& settings) {
+    m_gizmoOverlay.setTransformOverlaySettings(settings);
+}
+
+bool ViewportOverlay::wantsPointerCapture() const {
+    return m_gizmoOverlay.wantsPointerCapture();
+}
+
 void ViewportOverlay::setBrushTipPreview(const BrushTipPreview& preview) {
     m_brushTipPreview = preview;
 }

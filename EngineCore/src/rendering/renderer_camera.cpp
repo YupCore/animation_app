@@ -84,6 +84,15 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
     return true;
 }
 
+bool Renderer::setTransformOverlaySettings(
+    const EngineTransformOverlaySettings& settings)
+{
+    m_viewportOverlay.setTransformOverlaySettings(settings);
+    m_brushInput.markOverlayDirty();
+    requestFrame();
+    return true;
+}
+
 bool Renderer::getViewportCameraSnapshot(
     EngineViewportCameraSnapshot* out_snapshot) const
 {

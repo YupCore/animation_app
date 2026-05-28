@@ -569,6 +569,9 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
         ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to viewport overlay");
         return false;
     }
+    if (m_viewportOverlay.wantsPointerCapture()) {
+        return true;
+    }
     if (!m_brushInput.routePointerToActiveRasterLayer(*this, event)) {
         ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to active raster layer");
         return false;

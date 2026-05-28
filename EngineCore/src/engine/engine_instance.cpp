@@ -105,6 +105,12 @@ bool EngineInstance::setViewportSamplingMode(ViewportSamplingMode mode)
     return m_renderer->setViewportSamplingMode(mode);
 }
 
+bool EngineInstance::setTransformOverlaySettings(
+    const EngineTransformOverlaySettings& settings)
+{
+    return m_renderer->setTransformOverlaySettings(settings);
+}
+
 bool EngineInstance::getViewportCameraSnapshot(
     EngineViewportCameraSnapshot* out_snapshot) const
 {

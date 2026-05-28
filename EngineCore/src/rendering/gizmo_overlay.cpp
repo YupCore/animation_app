@@ -73,6 +73,28 @@ void GizmoOverlay::setEnabled(bool enabled) {
     }
 }
 
+void GizmoOverlay::setTransformOverlaySettings(
+    const EngineTransformOverlaySettings& settings) {
+    m_mode = static_cast<EngineTransformOverlayMode>(settings.mode);
+    m_boundsPolicy = static_cast<EngineTransformOverlayBoundsPolicy>(
+        settings.bounds_policy);
+    m_activeCompositionId = settings.active_composition_id;
+    m_activeLayerId = settings.active_layer_id;
+    setEnabled(settings.enabled != 0u);
+}
+
+bool GizmoOverlay::wantsPointerCapture() const {
+    if (!m_initialized || !m_enabled || !m_context) {
+        return false;
+    }
+    ImGui::SetCurrentContext(m_context);
+    if (ImGuizmo::IsUsing() || ImGuizmo::IsOver()) {
+        return true;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    return io.WantCaptureMouse;
+}
+
 void GizmoOverlay::submitPointerEvent(
     const EnginePointerEvent& event,
     float output_x,

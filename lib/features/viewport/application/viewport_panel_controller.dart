@@ -22,6 +22,7 @@ class ViewportPanelController extends _$ViewportPanelController {
   final Map<String, ViewportTransformToolState> _transformStateByProjectKey =
       <String, ViewportTransformToolState>{};
   String? _activeTransformProjectKey;
+  EngineTransformOverlaySettings? _lastTransformOverlaySettings;
 
   @override
   ViewportPanelState build() {
@@ -30,6 +31,7 @@ class ViewportPanelController extends _$ViewportPanelController {
     final snapshot = engineState.projectSnapshot;
     if (snapshot == null || snapshot.compositions.isEmpty) {
       _activeTransformProjectKey = null;
+      _lastTransformOverlaySettings = null;
       return initial;
     }
     final activeComposition = _activeCompositionFromSnapshot(snapshot);
@@ -129,6 +131,7 @@ class ViewportPanelController extends _$ViewportPanelController {
     );
     if (resetContext) {
       _lastCameraContext = null;
+      _lastTransformOverlaySettings = null;
     }
   }
 
@@ -180,6 +183,45 @@ class ViewportPanelController extends _$ViewportPanelController {
           .read(engineServiceProvider.notifier)
           .setViewportSamplingMode(mode),
     );
+  }
+
+  Future<void> syncTransformOverlaySettings({
+    required bool enabled,
+    required int activeLayerId,
+    required ViewportTransformToolState transformTool,
+    bool force = false,
+  }) async {
+    if (!ref.read(engineServiceProvider).initialized) {
+      return;
+    }
+    final settings = EngineTransformOverlaySettings(
+      enabled: enabled,
+      mode: _toEngineTransformOverlayMode(transformTool.mode),
+      boundsPolicy: _toEngineTransformOverlayBoundsPolicy(
+        transformTool.boundsPolicy,
+      ),
+      activeCompositionId: state.activeCompositionId,
+      activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
+    );
+    if (!force && _lastTransformOverlaySettings == settings) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setTransformOverlaySettings(settings);
+      _lastTransformOverlaySettings = settings;
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'viewport',
+          context: ErrorDescription('while syncing transform overlay settings'),
+        ),
+      );
+      _lastTransformOverlaySettings = null;
+    }
   }
 
   void setTransformMode(ViewportTransformMode mode) {
@@ -328,4 +370,26 @@ EngineCompositionSnapshot _activeCompositionFromSnapshot(
     );
   }
   return activeComposition;
+}
+
+EngineTransformOverlayMode _toEngineTransformOverlayMode(
+  ViewportTransformMode mode,
+) {
+  return switch (mode) {
+    ViewportTransformMode.rect => EngineTransformOverlayMode.rect,
+    ViewportTransformMode.translate => EngineTransformOverlayMode.translate,
+    ViewportTransformMode.rotate => EngineTransformOverlayMode.rotate,
+    ViewportTransformMode.scale => EngineTransformOverlayMode.scale,
+  };
+}
+
+EngineTransformOverlayBoundsPolicy _toEngineTransformOverlayBoundsPolicy(
+  ViewportTransformBoundsPolicy policy,
+) {
+  return switch (policy) {
+    ViewportTransformBoundsPolicy.sourceBounds =>
+      EngineTransformOverlayBoundsPolicy.sourceBounds,
+    ViewportTransformBoundsPolicy.contentBounds =>
+      EngineTransformOverlayBoundsPolicy.contentBounds,
+  };
 }

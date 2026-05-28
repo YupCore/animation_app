@@ -165,6 +165,67 @@ class EngineViewportCameraContext {
   };
 }
 
+enum EngineTransformOverlayMode {
+  rect(0),
+  translate(1),
+  rotate(2),
+  scale(3);
+
+  const EngineTransformOverlayMode(this.value);
+  final int value;
+}
+
+enum EngineTransformOverlayBoundsPolicy {
+  sourceBounds(0),
+  contentBounds(1);
+
+  const EngineTransformOverlayBoundsPolicy(this.value);
+  final int value;
+}
+
+class EngineTransformOverlaySettings {
+  const EngineTransformOverlaySettings({
+    required this.enabled,
+    required this.mode,
+    required this.boundsPolicy,
+    required this.activeCompositionId,
+    required this.activeLayerId,
+  });
+
+  final bool enabled;
+  final EngineTransformOverlayMode mode;
+  final EngineTransformOverlayBoundsPolicy boundsPolicy;
+  final int activeCompositionId;
+  final int activeLayerId;
+
+  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'enabled': enabled,
+    'mode': mode.value,
+    'boundsPolicy': boundsPolicy.value,
+    'activeCompositionId': activeCompositionId,
+    'activeLayerId': activeLayerId,
+  };
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineTransformOverlaySettings &&
+        other.enabled == enabled &&
+        other.mode == mode &&
+        other.boundsPolicy == boundsPolicy &&
+        other.activeCompositionId == activeCompositionId &&
+        other.activeLayerId == activeLayerId;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    enabled,
+    mode,
+    boundsPolicy,
+    activeCompositionId,
+    activeLayerId,
+  );
+}
+
 enum EngineRasterCelEditOperation {
   move(0),
   pasteReference(1),
@@ -494,6 +555,18 @@ class EngineService extends _$EngineService {
     await _invokeLifecycleStatus('setViewportSamplingMode', {
       'mode': mode.value,
     });
+  }
+
+  Future<void> setTransformOverlaySettings(
+    EngineTransformOverlaySettings settings,
+  ) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus(
+      'setTransformOverlaySettings',
+      settings.toMethodChannelPayload(),
+    );
   }
 
   Future<void> save(String path) async {

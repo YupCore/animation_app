@@ -354,6 +354,25 @@ static bool ReadRequiredUint32List(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredBool(const flutter::EncodableMap& map,
+                             const char* key,
+                             const char* context,
+                             bool* out,
+                             std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  const auto* value = std::get_if<bool>(&it->second);
+  if (!value) {
+    *error = std::string(context) + " field must be bool: " + key;
+    return false;
+  }
+  *out = *value;
+  return true;
+}
+
 static bool ReadRequiredInt64AllowZero(const flutter::EncodableMap& map,
                                        const char* key,
                                        const char* context,
@@ -559,6 +578,58 @@ static bool ParseViewportCameraContext(
   camera_context.reserved1 = 0u;
   camera_context.reserved2 = 0u;
   *out_context = camera_context;
+  return true;
+}
+
+static bool ParseTransformOverlaySettings(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineTransformOverlaySettings* out_settings,
+    std::string* error) {
+  std::string ignored_error;
+  if (!error) {
+    error = &ignored_error;
+  }
+  if (!out_settings) {
+    *error = std::string(context) + " output settings missing";
+    return false;
+  }
+
+  EngineTransformOverlaySettings settings =
+      engine_transform_overlay_settings_defaults_v1();
+  bool enabled = false;
+  if (!ReadRequiredBool(map, "enabled", context, &enabled, error)) {
+    return false;
+  }
+  if (!ReadRequiredUint32AllowZero(
+          map,
+          "mode",
+          context,
+          &settings.mode,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "boundsPolicy",
+          context,
+          &settings.bounds_policy,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "activeCompositionId",
+          context,
+          &settings.active_composition_id,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "activeLayerId",
+          context,
+          &settings.active_layer_id,
+          error)) {
+    return false;
+  }
+
+  settings.enabled = enabled ? 1u : 0u;
+  *out_settings = settings;
   return true;
 }
 
@@ -2390,6 +2461,50 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "SET_VIEWPORT_SAMPLING_MODE_FAILED",
           "engine_set_viewport_sampling_mode",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setTransformOverlaySettings") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setTransformOverlaySettings expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("SET_TRANSFORM_OVERLAY_SETTINGS_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    std::string parse_error;
+    if (!ParseTransformOverlaySettings(
+            *args,
+            "setTransformOverlaySettings",
+            &settings,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, &settings]() {
+        status = engine_
+            ? engine_set_transform_overlay_settings(engine_, &settings)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_TRANSFORM_OVERLAY_SETTINGS_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_TRANSFORM_OVERLAY_SETTINGS_FAILED",
+          "engine_set_transform_overlay_settings",
           status);
       return;
     }

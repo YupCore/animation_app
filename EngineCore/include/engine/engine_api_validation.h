@@ -64,6 +64,11 @@ EngineStatus validate_viewport_camera_context(
     const char* callsite,
     EngineApiErrorSink error_sink);
 
+EngineStatus validate_transform_overlay_settings(
+    const EngineTransformOverlaySettings* settings,
+    const char* callsite,
+    EngineApiErrorSink error_sink);
+
 ExposureCreationMode to_exposure_creation_mode(std::uint32_t mode);
 PrePostBehavior to_pre_post_behavior(std::uint32_t mode);
 

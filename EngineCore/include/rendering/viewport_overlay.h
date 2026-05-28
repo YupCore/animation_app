@@ -18,6 +18,9 @@ public:
         const EnginePointerEvent& event,
         float output_x,
         float output_y);
+    void setTransformOverlaySettings(
+        const EngineTransformOverlaySettings& settings);
+    bool wantsPointerCapture() const;
     void setBrushTipPreview(const BrushTipPreview& preview);
     void clearBrushTipPreview();
     void render(Framebuffer& output_target, const Framebuffer* underlay_target = nullptr);
