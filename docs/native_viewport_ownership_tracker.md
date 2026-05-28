@@ -215,12 +215,15 @@ Remaining canvas-space callers:
 
 - None in production viewport pointer forwarding.
 - Compatibility support for `canvasDocumentPixels` remains in native routing for tests/backward bridge tolerance.
+- `EnginePointerEvent` default coordinate space was also switched to `engineOutputPixels` to reduce accidental canvas-space event construction.
 
 Files changed:
 
 - `lib/features/viewport/application/viewport_input_session.dart`
 - `lib/features/viewport/presentation/viewport_panel.dart`
+- `lib/shared/engine/engine_input.dart`
 - `test/features/viewport/application/viewport_input_session_test.dart`
+- `test/shared/engine/engine_input_test.dart`
 - `EngineCore/include/rendering/renderer.h`
 - `EngineCore/src/rendering/renderer.cpp`
 - `EngineCore/include/rendering/viewport_camera_math.h`
@@ -244,6 +247,7 @@ Validation:
 Handoff summary:
 
 - Phase 4 ownership flip is complete: Flutter no longer maps pointer events to composition pixels and instead sends viewport output-space coordinates. Native now maps output-space pointers through camera/display math into composition space before existing composition->layer routing, preserving down-outside rejection and move/up/cancel clamp behavior.
+- Overlay routing now ignores output-space events that cannot be mapped through camera state, avoiding mis-scaled fallback coordinates in split-overlay mode.
 
 ## Phase 5 Notes
 
@@ -517,6 +521,26 @@ YYYY-MM-DD phase N:
 - command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
 - result: pass
 - notes: full native suite green with phase 4 changes (351/351).
+
+2026-05-28 phase 4:
+- command: `flutter test -r compact test/shared/engine/engine_input_test.dart`
+- result: pass
+- notes: rerun after default coordinate-space change to `engineOutputPixels`.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R EngineOutputPointer --output-on-failure"`
+- result: pass
+- notes: rerun after overlay-map fallback guard; output-space outside-down rejection still green.
+
+2026-05-28 phase 4:
+- command: `flutter analyze`
+- result: pass
+- notes: rerun after phase-4 audit fixes; no warnings/errors.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite rerun after phase-4 audit fixes still green (351/351).
 ```
 
 ## Decisions

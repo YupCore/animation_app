@@ -53,7 +53,7 @@ void main() {
     ]);
   });
 
-  test('pointer event defaults to canvas/document coordinate space', () {
+  test('pointer event defaults to engine output coordinate space', () {
     const event = EnginePointerEvent(
       type: EnginePointerEventType.down,
       kind: EnginePointerKind.mouse,
@@ -63,7 +63,7 @@ void main() {
 
     expect(
       event.coordinateSpace,
-      EnginePointerCoordinateSpace.canvasDocumentPixels,
+      EnginePointerCoordinateSpace.engineOutputPixels,
     );
   });
 }

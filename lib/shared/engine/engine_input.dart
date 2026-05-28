@@ -56,7 +56,7 @@ class EnginePointerEvent {
   const EnginePointerEvent({
     required this.type,
     required this.kind,
-    this.coordinateSpace = EnginePointerCoordinateSpace.canvasDocumentPixels,
+    this.coordinateSpace = EnginePointerCoordinateSpace.engineOutputPixels,
     this.pointerId = 0,
     this.timestampSeconds = 0.0,
     required this.x,

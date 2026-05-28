@@ -4163,15 +4163,18 @@ namespace AnimationAPP
         bool has_composition_point = canvas_space;
         if (output_space) {
             EnginePointerEvent composition_event = event;
-            if (mapOutputPointerToComposition(
+            if (!mapOutputPointerToComposition(
                     event,
                     false,
                     true,
                     &composition_event)) {
-                composition_x = composition_event.x;
-                composition_y = composition_event.y;
-                has_composition_point = true;
+                // Output-space events require camera mapping to align overlay
+                // coordinates with the visible composition rect.
+                return true;
             }
+            composition_x = composition_event.x;
+            composition_y = composition_event.y;
+            has_composition_point = true;
         }
         if (has_composition_point) {
             const Composition* composition = find_composition_by_id(
