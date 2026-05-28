@@ -129,6 +129,7 @@ void BrushDrawCache::invalidate() {
     cached_mask_use_texture_array = -1;
     cached_mask_layer_count = -1;
     cached_mask_composite_op = -1;
+    cached_canvas_state_premul_linear = -1;
     cached_instance_translation_x = std::numeric_limits<float>::infinity();
     cached_instance_translation_y = std::numeric_limits<float>::infinity();
 }
@@ -425,6 +426,11 @@ void RasterPaintPass::renderBrushInstances(
                          material_state.mask_composite_op,
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
+    const int canvas_state_premul_linear = source_driven_filter ? 1 : 0;
+    set_cached_uniform_i(uniforms->u_canvas_state_premul_linear,
+                         canvas_state_premul_linear,
+                         &m_draw_cache->cached_canvas_state_premul_linear,
+                         shader_changed);
     set_cached_uniform_vec2(
         uniforms->u_instance_translation,
         m_instance_translation,
@@ -653,6 +659,7 @@ void RasterPaintPass::composeCanvasSampleRect(
         underlay_texture ? underlay_texture->getID() : m_targets->work_dest->getColorTexture()->getID());
     glUniform1i(m_programs->sourceOverUniforms().u_has_destination, has_underlay ? 1 : 0);
     glUniform1i(m_programs->sourceOverUniforms().u_use_source_rect_mapping, 1);
+    glUniform1i(m_programs->sourceOverUniforms().u_output_premul, 1);
     glUniform4i(
         m_programs->sourceOverUniforms().u_dest_rect,
         sc_x,

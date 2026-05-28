@@ -203,6 +203,13 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
         canvas_sample = nullptr;
         return false;
     }
+    if (canvas_sample && canvas_sample->getColorTexture()) {
+        canvas_sample->getColorTexture()->setParameters(
+            GL_LINEAR,
+            GL_LINEAR,
+            GL_CLAMP_TO_EDGE,
+            GL_CLAMP_TO_EDGE);
+    }
     if (!create_canvas_buffer(
             "LiveNext",
             live_next_storage,

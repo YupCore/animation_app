@@ -35,6 +35,7 @@ struct BrushShaderUniformLocations {
     GLint u_mask_use_texture_array = -1;
     GLint u_mask_layer_count = -1;
     GLint u_mask_composite_op = -1;
+    GLint u_canvas_state_premul_linear = -1;
 };
 
 struct CompositeUniformLocations {
@@ -59,6 +60,7 @@ struct SourceOverUniformLocations {
     GLint u_source_size = -1;
     GLint u_use_source_rect_mapping = -1;
     GLint u_has_destination = -1;
+    GLint u_output_premul = -1;
 };
 
 struct BrushProgramSelection {

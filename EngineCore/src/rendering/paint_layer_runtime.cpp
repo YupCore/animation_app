@@ -554,27 +554,6 @@ namespace AnimationAPP {
                    inner.y + inner.height <= outer.y + outer.height;
         }
 
-        int source_sampling_padding(
-            const BrushSettings& settings,
-            float brush_size)
-        {
-            if (settings.type != BrushType::Blur &&
-                settings.type != BrushType::Smudge &&
-                settings.colorMix.isDefault()) {
-                return 0;
-            }
-            float factor = 0.0f;
-            if (settings.type == BrushType::Blur) {
-                factor = std::max(2.0f, settings.blur.radius.baseValue * 2.5f);
-            } else if (settings.type == BrushType::Smudge) {
-                factor = std::max(
-                    settings.smudge.length.baseValue,
-                    settings.smudge.radius.baseValue) + 1.0f;
-            }
-            brush_size = std::max(1.0f, brush_size);
-            return std::max(8, static_cast<int>(std::ceil(brush_size * factor + 8.0f)));
-        }
-
         glm::vec2 unpack_snorm_pair(std::uint32_t packed)
         {
             const auto unpack_one = [](std::uint32_t bits) {
@@ -589,6 +568,92 @@ namespace AnimationAPP {
                 unpack_one(packed & 0xFFFFu));
         }
 
+        glm::vec2 unpack_unorm_pair(std::uint32_t packed)
+        {
+            const float high = static_cast<float>((packed >> 16u) & 0xFFFFu) / 65535.0f;
+            const float low = static_cast<float>(packed & 0xFFFFu) / 65535.0f;
+            return glm::vec2(high, low);
+        }
+
+        float blur_radius_px(const std::uint32_t* instance, float size)
+        {
+            const float safe_size = std::max(1.0f, std::abs(size));
+            if (!instance) {
+                return 1.0f;
+            }
+            const glm::vec2 strength_radius =
+                unpack_unorm_pair(instance[packed_stamp::kBlurStrengthRadiusWord]);
+            return std::max(1.0f, strength_radius.y * safe_size * 0.5f);
+        }
+
+        float smudge_sample_extent_px(
+            const BrushSettings& settings,
+            const std::uint32_t* instance,
+            float size)
+        {
+            const float safe_size = std::max(1.0f, std::abs(size));
+            float length_factor = std::clamp(settings.smudge.length.baseValue, 0.0f, 1.0f);
+            float radius_factor = std::clamp(settings.smudge.radius.baseValue, 0.0f, 1.0f);
+            if (instance) {
+                const glm::vec2 pickup_length =
+                    unpack_unorm_pair(instance[packed_stamp::kSmudgePickupLengthWord]);
+                const glm::vec2 radius_blend =
+                    unpack_unorm_pair(instance[packed_stamp::kSmudgeRadiusBlendWord]);
+                length_factor = pickup_length.y;
+                radius_factor = radius_blend.x;
+            }
+
+            const float smear_back_px = length_factor * safe_size;
+            const float smear_radius_px = radius_factor * safe_size * 0.5f;
+            if (settings.smudge.mode == SmudgeMode::Blender) {
+                const float trail_px = length_factor * safe_size * 0.65f;
+                const float radius_px = radius_factor * safe_size * 0.65f;
+                return 0.85f * trail_px + radius_px;
+            }
+            if (settings.smudge.mode == SmudgeMode::KritaDull) {
+                const float base_shift_px = length_factor * safe_size * 0.25f;
+                const float radius_px = radius_factor * safe_size * 0.5f;
+                return base_shift_px + radius_px;
+            }
+            return smear_back_px + smear_radius_px;
+        }
+
+        float stamp_write_radius_px(
+            const BrushSettings& settings,
+            const std::uint32_t* instance,
+            float size)
+        {
+            const float safe_size = std::max(1.0f, std::abs(size));
+            const float base_radius = safe_size * 0.5f;
+            if (settings.type == BrushType::Blur) {
+                const float influence = blur_radius_px(instance, size);
+                return base_radius + std::min(3.0f, influence * 0.10f) + 2.0f;
+            }
+            if (settings.type == BrushType::Smudge) {
+                const float influence = smudge_sample_extent_px(settings, instance, size);
+                return base_radius + std::min(3.5f, influence * 0.08f) + 2.0f;
+            }
+            return base_radius + 10.0f;
+        }
+
+        float stamp_source_padding_px(
+            const BrushSettings& settings,
+            const std::uint32_t* instance,
+            float size)
+        {
+            const float safe_size = std::max(1.0f, std::abs(size));
+            if (settings.type == BrushType::Blur) {
+                return blur_radius_px(instance, size) + 2.0f;
+            }
+            if (settings.type == BrushType::Smudge) {
+                return smudge_sample_extent_px(settings, instance, size) + 2.0f;
+            }
+            if (!settings.colorMix.isDefault()) {
+                return std::max(2.0f, safe_size * 0.03f + 1.0f);
+            }
+            return 0.0f;
+        }
+
         RasterIntRect stamp_source_sampling_rect(
             const BrushSettings& settings,
             const std::uint32_t* instance,
@@ -597,13 +662,15 @@ namespace AnimationAPP {
             int width,
             int height)
         {
-            const float stamp_radius = size * 0.5f + 10.0f;
+            const float stamp_radius = stamp_write_radius_px(settings, instance, size);
             RasterIntRect rect = rect_from_float_bounds(
                 position - stamp_radius,
                 position + stamp_radius,
                 width,
                 height);
-            rect = inflate_rect(rect, source_sampling_padding(settings, size));
+            rect = inflate_rect(
+                rect,
+                static_cast<int>(std::ceil(stamp_source_padding_px(settings, instance, size))));
             if (settings.type == BrushType::Smudge &&
                 settings.smudge.mode == SmudgeMode::KritaSmear &&
                 instance != nullptr) {
@@ -630,6 +697,7 @@ namespace AnimationAPP {
             const std::vector<std::uint32_t>& words,
             std::size_t words_per_instance,
             bool soft_segments,
+            const BrushSettings& settings,
             int width,
             int height) {
             if (words.empty() || words_per_instance == 0u) {
@@ -656,7 +724,10 @@ namespace AnimationAPP {
                     const glm::vec2 position =
                         Utilities::unpackFixed13_3s(instance[packed_stamp::kPositionWord]);
                     const float size = packed_float_word(instance, packed_stamp::kSizeWord);
-                    const float radius = size * 0.5f + 10.0f;
+                    const float radius = stamp_write_radius_px(
+                        settings,
+                        instance,
+                        size);
                     min_point = glm::min(min_point, position - radius);
                     max_point = glm::max(max_point, position + radius);
                 }
@@ -695,7 +766,7 @@ namespace AnimationAPP {
                     const float size = std::max(start_size, end_size);
                     const float radius =
                         size * 0.5f + 10.0f +
-                        static_cast<float>(source_sampling_padding(settings, size));
+                        stamp_source_padding_px(settings, nullptr, size);
                     min_point = glm::min(min_point, glm::min(start, end) - radius);
                     max_point = glm::max(max_point, glm::max(start, end) + radius);
                 } else {
@@ -1141,7 +1212,10 @@ namespace AnimationAPP {
         }
         return inflate_rect(
             write_rect,
-            source_sampling_padding(brushSettings(), brushSettings().size.baseValue));
+            static_cast<int>(std::ceil(stamp_source_padding_px(
+                brushSettings(),
+                nullptr,
+                brushSettings().size.baseValue))));
     }
 
     RasterIntRect PaintLayerRuntime::workspaceRectForWriteRect(RasterIntRect write_rect) const
@@ -2624,6 +2698,7 @@ namespace AnimationAPP {
                 m_instanceData,
                 wordsPerStamp,
                 sweptSoftMask,
+                brushSettings(),
                 getLayerWidth(),
                 getLayerHeight());
             if (raster_rect_empty(layer_dirty)) {
@@ -2736,7 +2811,10 @@ namespace AnimationAPP {
                     stampY = stampPos.y - instance_translation.y;
                     std::memcpy(&stampSize, stampData + packed_stamp::kSizeWord, sizeof(float));
 
-                    const float stampRadius = stampSize * 0.5f + 10.0f;
+                    const float stampRadius = stamp_write_radius_px(
+                        brushSettings(),
+                        stampData,
+                        stampSize);
                     const int stampScX = std::max(0, static_cast<int>(std::floor(stampX - stampRadius)));
                     const int stampScY = std::max(0, static_cast<int>(std::floor(stampY - stampRadius)));
                     const int stampScMaxX = std::min(m_width, static_cast<int>(std::ceil(stampX + stampRadius)));

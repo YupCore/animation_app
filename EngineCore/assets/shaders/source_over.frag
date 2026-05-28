@@ -11,6 +11,7 @@ uniform ivec2 uCanvasSize;
 uniform ivec2 uSourceSize;
 uniform int uUseSourceRectMapping;
 uniform int uHasDestination;
+uniform int uOutputPremul;
 
 #include "alpha_common.glsl"
 
@@ -32,5 +33,10 @@ void main() {
             destination = texture(uDestination, fragmentUv);
         }
     }
-    FragColor = alphaOverStraight(source.rgb, source.a, destination);
+    vec4 composed = alphaOverStraight(source.rgb, source.a, destination);
+    if (uOutputPremul != 0) {
+        FragColor = vec4(composed.rgb * composed.a, composed.a);
+    } else {
+        FragColor = composed;
+    }
 }

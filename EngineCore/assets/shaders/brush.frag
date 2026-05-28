@@ -75,6 +75,7 @@ uniform int uMaskCompositeOp;
 uniform sampler2D uCanvasState;
 uniform vec2 uCanvasTexelSize;
 uniform float uRealtimePreviewFast;
+uniform int uCanvasStatePremulLinear;
 
 #ifndef BRUSH_OUTPUT_COLOR
 #define BRUSH_OUTPUT_COLOR 1
@@ -213,6 +214,9 @@ vec4 fetchCanvasPremul(ivec2 pixel) {
     ivec2 canvasSize = textureSize(uCanvasState, 0);
     ivec2 p = clamp(pixel, ivec2(0), canvasSize - ivec2(1));
     vec4 c = texelFetch(uCanvasState, p, 0);
+    if (uCanvasStatePremulLinear != 0) {
+        return c;
+    }
     if (c.a <= 1e-6) {
         return vec4(0.0);
     }
@@ -220,6 +224,9 @@ vec4 fetchCanvasPremul(ivec2 pixel) {
 }
 
 vec4 sampleCanvasPremulLinear(vec2 uv) {
+    if (uCanvasStatePremulLinear != 0) {
+        return texture(uCanvasState, uv);
+    }
     ivec2 canvasSize = textureSize(uCanvasState, 0);
     vec2 pixel = uv * vec2(canvasSize) - vec2(0.5);
     ivec2 base = ivec2(floor(pixel));

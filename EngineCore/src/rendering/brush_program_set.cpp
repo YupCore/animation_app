@@ -46,6 +46,8 @@ bool cache_brush_uniforms(
         glGetUniformLocation(program, "uMaskUseTextureArray");
     uniforms->u_mask_layer_count = glGetUniformLocation(program, "uMaskLayerCount");
     uniforms->u_mask_composite_op = glGetUniformLocation(program, "uMaskCompositeOp");
+    uniforms->u_canvas_state_premul_linear =
+        glGetUniformLocation(program, "uCanvasStatePremulLinear");
     return true;
 }
 
@@ -96,6 +98,7 @@ bool cache_source_over_uniforms(
     uniforms->u_use_source_rect_mapping =
         glGetUniformLocation(program, "uUseSourceRectMapping");
     uniforms->u_has_destination = glGetUniformLocation(program, "uHasDestination");
+    uniforms->u_output_premul = glGetUniformLocation(program, "uOutputPremul");
     return true;
 }
 
@@ -367,6 +370,9 @@ bool BrushProgramSet::initialize() {
     }
     if (source_over_uniforms.u_has_destination >= 0) {
         glUniform1i(source_over_uniforms.u_has_destination, 0);
+    }
+    if (source_over_uniforms.u_output_premul >= 0) {
+        glUniform1i(source_over_uniforms.u_output_premul, 0);
     }
 
     return true;

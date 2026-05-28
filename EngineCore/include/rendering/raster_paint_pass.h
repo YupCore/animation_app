@@ -28,6 +28,7 @@ struct BrushDrawCache {
     int cached_mask_use_texture_array = -1;
     int cached_mask_layer_count = -1;
     int cached_mask_composite_op = -1;
+    int cached_canvas_state_premul_linear = -1;
     float cached_instance_translation_x = 0.0f;
     float cached_instance_translation_y = 0.0f;
 
