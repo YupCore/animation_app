@@ -445,10 +445,10 @@ Bridge services should be honest about failure:
 Current viewport behavior:
 
 - `ViewportPanel` owns layout-size detection because it must initialize/resize native presentation output.
-- `ViewportPanel` computes display metrics from `ViewportTransform` and `EngineCompositionSettings`, then maps Flutter-local coordinates into composition/document pixels before posting input.
+- `ViewportPanel` mirrors viewport camera state (zoom mode/manual scale/pan/viewport/composition size + DPR) to native with `setViewportCameraState`.
 - Flutter captures pointer events with `Listener`.
 - Flutter normalizes pointer kind, pointer id, timestamp, pressure, tilt/orientation, buttons, and coordinates.
-- `ViewportInputSession` owns active stroke pointer, pan pointer, zoomed-out smoothing, space-pan state, and tool-switch stroke cancellation.
+- `ViewportInputSession` posts output-space pointer events (`engineOutputPixels`) and owns active stroke pointer, pan pointer, space-pan state, and tool-switch stroke cancellation.
 - `engineServiceProvider.select((state) => state.textureId)` provides the texture id directly.
 - `Texture(textureId: textureId)` displays the native frame.
 - Empty project state shows viewport actions for open/new project while native output is initialized but no project/composition snapshot is loaded.
@@ -480,7 +480,7 @@ Preserve when available:
 
 - Pointer id.
 - Device kind.
-- Canvas/document position after viewport transform mapping.
+- Output/viewport position in native output pixels.
 - Buttons.
 - Pressure.
 - Tilt and stylus orientation.
@@ -491,7 +491,7 @@ Preserve when available:
 
 High-frequency input such as brush strokes can be batched or coalesced if needed. Do not flood the native boundary with redundant events if it hurts responsiveness.
 
-Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, smoothing, and tool-switch cancellation belongs in the existing small testable `ViewportInputSession`, not inline in the widget.
+Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, and tool-switch cancellation belongs in the existing small testable `ViewportInputSession`, not inline in the widget.
 
 ## Composition Settings UI
 

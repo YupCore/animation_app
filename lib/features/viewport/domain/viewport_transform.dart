@@ -22,20 +22,6 @@ class NativePresentationSize {
   final int height;
 }
 
-class NativeOverlayPresentationMetrics {
-  const NativeOverlayPresentationMetrics({
-    required this.size,
-    required this.visibleRect,
-    required this.canvasOrigin,
-    required this.scale,
-  });
-
-  final NativePresentationSize size;
-  final Rect visibleRect;
-  final Offset canvasOrigin;
-  final Offset scale;
-}
-
 NativePresentationSize computeNativePresentationSize({
   required Size viewportSize,
   required double devicePixelRatio,
@@ -56,56 +42,6 @@ NativePresentationSize computeNativePresentationSize({
       .clamp(1, 0x7fffffff)
       .toInt();
   return NativePresentationSize(width: width, height: height);
-}
-
-NativeOverlayPresentationMetrics computeNativeOverlayPresentationMetrics({
-  required Size viewportSize,
-  required Rect canvasRect,
-  required Size compositionSize,
-  required Size displaySize,
-  required double devicePixelRatio,
-}) {
-  final viewportRect = Offset.zero & viewportSize;
-  final visibleRect = canvasRect.intersect(viewportRect);
-  if (visibleRect.isEmpty ||
-      compositionSize.width <= 0 ||
-      compositionSize.height <= 0 ||
-      displaySize.width <= 0 ||
-      displaySize.height <= 0) {
-    return const NativeOverlayPresentationMetrics(
-      size: NativePresentationSize(width: 1, height: 1),
-      visibleRect: Rect.zero,
-      canvasOrigin: Offset.zero,
-      scale: Offset(1, 1),
-    );
-  }
-
-  final pixelRatio = devicePixelRatio.isFinite && devicePixelRatio > 0
-      ? devicePixelRatio
-      : 1.0;
-  final width = (visibleRect.width * pixelRatio).round().clamp(1, 8192).toInt();
-  final height = (visibleRect.height * pixelRatio)
-      .round()
-      .clamp(1, 8192)
-      .toInt();
-  final visibleCanvasWidth =
-      visibleRect.width / canvasRect.width * compositionSize.width;
-  final visibleCanvasHeight =
-      visibleRect.height / canvasRect.height * compositionSize.height;
-  final canvasOrigin = Offset(
-    (visibleRect.left - canvasRect.left) /
-        canvasRect.width *
-        compositionSize.width,
-    (visibleRect.top - canvasRect.top) /
-        canvasRect.height *
-        compositionSize.height,
-  );
-  return NativeOverlayPresentationMetrics(
-    size: NativePresentationSize(width: width, height: height),
-    visibleRect: visibleRect,
-    canvasOrigin: canvasOrigin,
-    scale: Offset(width / visibleCanvasWidth, height / visibleCanvasHeight),
-  );
 }
 
 ViewportDisplayMetrics computeViewportDisplayMetrics({
@@ -150,39 +86,6 @@ ViewportDisplayMetrics computeViewportDisplayMetrics({
   );
 }
 
-ViewportDisplayMetrics snapViewportDisplayMetricsToDevicePixels(
-  ViewportDisplayMetrics metrics, {
-  required double devicePixelRatio,
-  required Size compositionSize,
-}) {
-  if (!devicePixelRatio.isFinite ||
-      devicePixelRatio <= 0 ||
-      metrics.canvasRect.isEmpty ||
-      compositionSize.width <= 0 ||
-      compositionSize.height <= 0) {
-    return metrics;
-  }
-
-  double snap(double value) =>
-      (value * devicePixelRatio).round() / devicePixelRatio;
-
-  final snappedRect = Rect.fromLTRB(
-    snap(metrics.canvasRect.left),
-    snap(metrics.canvasRect.top),
-    snap(metrics.canvasRect.right),
-    snap(metrics.canvasRect.bottom),
-  );
-  if (snappedRect.width <= 0 || snappedRect.height <= 0) {
-    return metrics;
-  }
-
-  return ViewportDisplayMetrics(
-    fitScale: metrics.fitScale,
-    displayScale: snappedRect.width / compositionSize.width,
-    canvasRect: snappedRect,
-  );
-}
-
 Offset? mapViewportToCanvas({
   required Offset viewportPoint,
   required Size compositionSize,
@@ -217,21 +120,4 @@ Offset? mapViewportToCanvas({
   }
 
   return Offset(x, y);
-}
-
-Offset smoothZoomedOutCanvasPoint({
-  required Offset? previous,
-  required Offset next,
-  required double displayScale,
-}) {
-  if (previous == null || displayScale >= 1.0) {
-    return next;
-  }
-
-  final zoomOutT = ((1.0 - displayScale) / 0.9).clamp(0.0, 1.0);
-  final alpha = lerpDouble(0.72, 0.30, zoomOutT)!;
-  return Offset(
-    previous.dx + (next.dx - previous.dx) * alpha,
-    previous.dy + (next.dy - previous.dy) * alpha,
-  );
 }

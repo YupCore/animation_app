@@ -12,21 +12,19 @@ Status values:
 
 ## Current Production Path
 
-Status: `In progress`
+Status: `Done`
 
 Current known path:
 
 ```text
 Flutter ViewportPanel
-  -> computes viewport-sized native canvas output and overlay origin/scale
-  -> positions canvas Texture as full viewport surface; overlay Texture stays split
+  -> computes viewport-sized native output size and hosts one full-viewport Texture
   -> posts `setViewportCameraState` snapshots to native
   -> ViewportInputSession maps pointers to engineOutputPixels
-  -> EngineService pointerBatch / resize
+  -> EngineService pointerBatch / resize / render
   -> Windows engine plugin
-  -> EngineCore Renderer maps output->composition->layer then renders
-  -> renderActiveCompositionFrame + PresentPass destination rect
-  -> split overlay path remains `render_frame_split` for Phase 3 risk control
+  -> EngineCore Renderer maps output->composition->layer, composites canvas + overlays in one output FBO
+  -> `renderActiveCompositionFrame` + `PresentPass` destination rect + single readback texture
 ```
 
 Update this section whenever the active production path changes.
@@ -41,7 +39,7 @@ Update this section whenever the active production path changes.
 | 3. Full-viewport native canvas presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Canvas output now uses viewport-sized native surface and full-viewport Flutter texture; native camera controls destination rect in present pass while split overlay path remains. |
 | 4. Output-space pointer input | Done | Codex | 2026-05-28 | 2026-05-28 | Flutter now posts engineOutputPixels pointers; native owns output->composition mapping and retains composition->layer mapping/clamp rules. |
 | 5. Unified native overlay presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Production viewport now uses a single native output texture; overlays are rendered into the same FBO path and split overlay transport was removed from Flutter/Windows host flow. |
-| 6. Flutter cleanup and contract freeze | Not started | | | | |
+| 6. Flutter cleanup and contract freeze | Done | Codex | 2026-05-28 | 2026-05-28 | Removed obsolete Flutter viewport helper math, refreshed bridge/native/Flutter docs to final contract, rebuilt structure index, and ran full validation matrix (full Flutter suite still has pre-existing timeline failures). |
 
 ## Phase 0 Notes
 
@@ -302,19 +300,35 @@ Handoff summary:
 
 Stale docs removed:
 
-- None.
+- Updated viewport ownership contract in:
+  - `docs/cpp_flutter_bridge.md`
+  - `docs/flutter_guidance.md`
+  - `docs/native_core.md`
+- Rebuilt structure index: `docs/index.md` via `python tools/rebuild_project_structure.py`.
 
 Deleted obsolete Flutter math:
 
-- None.
+- Removed `NativeOverlayPresentationMetrics`.
+- Removed `computeNativeOverlayPresentationMetrics(...)`.
+- Removed `snapViewportDisplayMetricsToDevicePixels(...)`.
+- Removed `smoothZoomedOutCanvasPoint(...)`.
+- Removed obsolete zoom-smoothing and device-pixel-snap tests from `viewport_transform_test.dart`.
 
 Final validation:
 
-- Not run.
+- `flutter test -r compact test/features/viewport/domain/viewport_transform_test.dart` (pass)
+- `flutter test -r compact test/features/viewport` (pass)
+- `flutter analyze` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` (pass, 351/351)
+- `flutter test -r compact` (fail: existing timeline widget failures at `timeline_panel_widget_test.dart` lines 826, 852, 938)
+- `flutter build windows --debug` (pass)
+- Manual smoke checklist from Phase 3/4 was not run in this headless agent session.
 
 Handoff summary:
 
-- Not started.
+- Phase 6 contract freeze is complete: Flutter now only owns viewport layout/input capture while native owns viewport camera mapping and unified output composition.
+- The production path is single-texture native presentation with output-space pointer input and native output->composition->layer mapping.
+- Remaining known issue is unchanged full-suite timeline widget test failures outside viewport ownership files.
 
 ## Validation Log
 
@@ -617,6 +631,41 @@ YYYY-MM-DD phase N:
 - command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
 - result: pass
 - notes: full native suite rerun remains green after gap fix (351/351).
+
+2026-05-28 phase 6:
+- command: `python tools/rebuild_project_structure.py`
+- result: pass
+- notes: regenerated `docs/index.md` after phase cleanup/doc edits.
+
+2026-05-28 phase 6:
+- command: `flutter test -r compact test/features/viewport/domain/viewport_transform_test.dart`
+- result: pass
+- notes: viewport transform helper cleanup kept fit/pan/mapping and presentation-size coverage green.
+
+2026-05-28 phase 6:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: full viewport application/domain/presentation suites remained green after phase-6 cleanup.
+
+2026-05-28 phase 6:
+- command: `flutter analyze`
+- result: pass
+- notes: analyzer reports no warnings/errors after Flutter cleanup and docs updates.
+
+2026-05-28 phase 6:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite green (351/351), including viewport camera/pointer/present/hover coverage.
+
+2026-05-28 phase 6:
+- command: `flutter test -r compact`
+- result: fail
+- notes: same timeline widget failures observed earlier (`dragging exposure handles commits exposure range resize`, `narrow exposure start and end handles resize independently`, `cel handle works away from layer boundary`).
+
+2026-05-28 phase 6:
+- command: `flutter build windows --debug`
+- result: pass
+- notes: Windows runner builds successfully after phase 6 changes.
 ```
 
 ## Decisions
@@ -637,11 +686,14 @@ YYYY-MM-DD phase N:
 2026-05-28 phase 2:
 - decision: Mirror Flutter camera state to native through one typed `setViewportCameraState` method plus one typed `getViewportCameraSnapshot` method.
 - reason: Matches Phase 2 bridge requirement with explicit ABI/versioning while avoiding command bus and avoiding production behavior flip.
+
+2026-05-28 phase 6:
+- decision: Keep only `computeViewportDisplayMetrics`, `mapViewportToCanvas`, and `computeNativePresentationSize` in `viewport_transform.dart`; delete obsolete split-overlay/smoothing helpers.
+- reason: Native now owns output mapping and unified overlay presentation, so retaining dead Flutter math would keep stale ownership contracts alive.
 ```
 
 ## Open Risks
 
 - Native camera math must not mix viewport/output dimensions with composition/layer dimensions.
-- Pointer coordinate-space migration can break stroke start/clamp/undo semantics if terminal events are dropped.
-- Removing split overlay readback can regress overlay-only refresh unless dirty handling is explicit.
-- Keeping Flutter and native camera state active too long can create behavior drift.
+- Output-space pointer routing must continue awaiting terminal events so stroke undo snapshots stay correct.
+- Full Flutter test suite currently has timeline widget failures outside viewport ownership files; these remain unresolved in phase 6.

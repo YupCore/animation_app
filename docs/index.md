@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (229): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (232): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (229)
-  - `include/` (66)
-    - `rendering/` (37)
+- `EngineCore/` (232)
+  - `include/` (67)
+    - `rendering/` (38)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -63,7 +63,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `layer_transform_math.h`
       - `onion_skin_pass.h`
       - `paint_edit_session.h`
-      - `...` (+0 dirs, +13 files)
+      - `...` (+0 dirs, +14 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -118,8 +118,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `...` (+0 dirs, +3 files)
     - `textures/` (1)
       - `noise.png`
-  - `src/` (44)
-    - `rendering/` (29)
+  - `src/` (45)
+    - `rendering/` (30)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -142,7 +142,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `paint_edit_session.cpp`
       - `paint_layer_runtime.cpp`
       - `present_pass.cpp`
-      - `...` (+0 dirs, +8 files)
+      - `...` (+0 dirs, +9 files)
     - `brush_engine/` (5)
       - `brush_preset_store.cpp`
       - `brush_runtime_resources.cpp`
@@ -164,7 +164,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (35)
+  - `tests/` (36)
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
     - `asset_uri_test.cpp`
@@ -177,7 +177,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `effect_pass_test.cpp`
     - `effect_stack_test.cpp`
     - `engine_command_test.cpp`
-    - `...` (+0 dirs, +23 files)
+    - `...` (+0 dirs, +24 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`

@@ -134,28 +134,6 @@ void main() {
     expect(canvasPoint, isNull);
   });
 
-  test('zoomed-out canvas input smoothing dampens large canvas jumps', () {
-    final smoothed = smoothZoomedOutCanvasPoint(
-      previous: const Offset(100, 100),
-      next: const Offset(200, 100),
-      displayScale: 0.25,
-    );
-
-    expect(smoothed.dx, greaterThan(100));
-    expect(smoothed.dx, lessThan(200));
-    expect(smoothed.dy, 100);
-  });
-
-  test('canvas input smoothing is bypassed at 100 percent and above', () {
-    final smoothed = smoothZoomedOutCanvasPoint(
-      previous: const Offset(100, 100),
-      next: const Offset(200, 150),
-      displayScale: 1.0,
-    );
-
-    expect(smoothed, const Offset(200, 150));
-  });
-
   test('native presentation size matches viewport logical size at 1x', () {
     final size = computeNativePresentationSize(
       viewportSize: const Size(960, 540),
@@ -208,24 +186,5 @@ void main() {
 
     expect(size.width, 1);
     expect(size.height, 1);
-  });
-
-  test('viewport canvas rect snaps to device pixels', () {
-    final metrics = computeViewportDisplayMetrics(
-      viewportSize: const Size(801, 601),
-      compositionSize: const Size(100, 100),
-      zoomMode: ViewportZoomMode.manual,
-      manualScale: 2.335,
-      pan: Offset.zero,
-    );
-
-    final snapped = snapViewportDisplayMetricsToDevicePixels(
-      metrics,
-      devicePixelRatio: 2.0,
-      compositionSize: const Size(100, 100),
-    );
-
-    expect(snapped.canvasRect.left * 2.0, closeTo(568, 0.0001));
-    expect(snapped.canvasRect.width * 2.0, closeTo(467, 0.0001));
   });
 }
