@@ -29,7 +29,7 @@ TEST(EngineProjectCreateTest, AbiDefaultsMatchNativeDefaultsContract) {
         engine_raster_layer_timeline_defaults_v1();
     const EnginePaintLayerExposureOptionsParams exposure =
         engine_paint_layer_exposure_options_defaults_v1();
-    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV1;
+    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV2;
 
     EXPECT_EQ(defaults.version, AnimationAPP::EngineDefaults::kContractVersion);
     EXPECT_EQ(defaults.new_project_composition.width,
@@ -141,3 +141,4 @@ TEST(EngineProjectCreateTest, LayerCreateDefaultsProvideVersionedStructContract)
     EXPECT_EQ(params.reserved1, 0u);
     EXPECT_EQ(params.reserved2, 0u);
 }
+

@@ -14,7 +14,7 @@
  * Binary Format:
  * ┌────────────────────────────────────────┐
  * │ Magic Number (4 bytes): "BRSH"         │
- * │ Version (1 byte): 0x03                 │
+ * │ Version (1 byte): 0x04                 │
  * │ Compressed Size (4 bytes, LE)          │
  * │ Decompressed Size (4 bytes, LE)        │
  * ├────────────────────────────────────────┤
@@ -30,7 +30,7 @@ namespace BrushPreset {
 
     // File format constants
     constexpr uint8_t MAGIC[4] = {'B', 'R', 'S', 'H'};
-    constexpr uint8_t VERSION = 3;
+    constexpr uint8_t VERSION = 4;
     constexpr size_t HEADER_SIZE = 13;  // 4 + 1 + 4 + 4
 
     // File extension for new format

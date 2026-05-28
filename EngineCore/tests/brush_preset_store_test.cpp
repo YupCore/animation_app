@@ -26,6 +26,20 @@ TEST(BrushPresetStoreTest, EnsureDefaultsRefreshesHiddenSmudgeToolPreset)
         AnimationAPP::InputSource::Constant);
     ASSERT_TRUE(AnimationAPP::save_brush_preset_to_preferences("Smudge", stale));
 
+    AnimationAPP::BrushSettings stale_liquify =
+        AnimationAPP::make_liquify_tool_brush_settings();
+    stale_liquify.name = "Stale Liquify";
+    stale_liquify.liquify.mode = AnimationAPP::LiquifyMode::TwirlClockwise;
+    stale_liquify.liquify.strength = AnimationAPP::ParameterSettings(
+        0.11f,
+        AnimationAPP::InputSource::Constant);
+    stale_liquify.liquify.radius = AnimationAPP::ParameterSettings(
+        0.22f,
+        AnimationAPP::InputSource::Constant);
+    ASSERT_TRUE(AnimationAPP::save_brush_preset_to_preferences_overwrite(
+        "Liquify",
+        stale_liquify));
+
     AnimationAPP::ensure_default_brush_presets_in_preferences();
 
     AnimationAPP::BrushSettings loaded;
@@ -42,6 +56,16 @@ TEST(BrushPresetStoreTest, EnsureDefaultsRefreshesHiddenSmudgeToolPreset)
     EXPECT_EQ(loaded.smudge.length.source, AnimationAPP::InputSource::Pressure);
     EXPECT_NEAR(loaded.smudge.radius.baseValue, 0.5f, 0.0001f);
     EXPECT_NEAR(loaded.smudge.colorBlend.baseValue, 0.0f, 0.0001f);
+
+    ASSERT_TRUE(AnimationAPP::load_brush_preset_from_preferences(
+        "Liquify",
+        AnimationAPP::BrushSettings(),
+        &loaded));
+    EXPECT_EQ(loaded.name, "Liquify");
+    EXPECT_EQ(loaded.type, AnimationAPP::BrushType::Liquify);
+    EXPECT_EQ(loaded.liquify.mode, AnimationAPP::LiquifyMode::Push);
+    EXPECT_NEAR(loaded.liquify.strength.baseValue, 0.75f, 0.0001f);
+    EXPECT_NEAR(loaded.liquify.radius.baseValue, 0.45f, 0.0001f);
 
     AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
     fs::remove_all(root);

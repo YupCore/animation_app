@@ -82,6 +82,7 @@ enum class BrushType {
   Smudge,   // Canvas-sampling smudge brush
   Blur,     // Canvas-sampling local blur brush
   Eraser,   // Alpha-removing coverage brush
+  Liquify,  // Canvas-sampling liquify deformation brush
 };
 
 enum class BrushTipColorMode : int {
@@ -94,6 +95,14 @@ enum class SmudgeMode : int {
   Blender = 2,     // Soft short-trail blend for low-contrast smudging
   KritaSmear = 3,  // Previous-dab source smear with independent color rate
   KritaDull = 4,   // Weighted average source color with independent color rate
+};
+
+enum class LiquifyMode : int {
+  Push = 0,
+  TwirlClockwise,
+  TwirlCounterClockwise,
+  Pucker,
+  Bloat,
 };
 
 /**
@@ -429,6 +438,44 @@ struct BlurSettings {
   }
 };
 
+struct LiquifySettings {
+  friend zpp::serializer::access;
+
+  LiquifyMode mode = LiquifyMode::Push;
+  ParameterSettings strength;
+  ParameterSettings radius;
+
+  LiquifySettings()
+      : strength(0.75f, InputSource::Constant),
+        radius(0.45f, InputSource::Constant) {}
+
+  bool isDefault() const {
+    return mode == LiquifyMode::Push &&
+           std::abs(strength.baseValue - 0.75f) < 0.001f &&
+           std::abs(radius.baseValue - 0.45f) < 0.001f;
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint32_t mode = static_cast<std::uint32_t>(self.mode);
+    archive(mode, self.strength, self.radius);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      switch (static_cast<LiquifyMode>(mode)) {
+        case LiquifyMode::Push:
+        case LiquifyMode::TwirlClockwise:
+        case LiquifyMode::TwirlCounterClockwise:
+        case LiquifyMode::Pucker:
+        case LiquifyMode::Bloat:
+          self.mode = static_cast<LiquifyMode>(mode);
+          break;
+        default:
+          self.mode = LiquifyMode::Push;
+          break;
+      }
+    }
+  }
+};
+
 /**
  * @brief Airbrush settings for time-based accumulation (Krita-style)
  */
@@ -740,6 +787,7 @@ struct BrushSettings {
   ColorMixSettings colorMix;
   SmudgeSettings smudge;
   BlurSettings blur;
+  LiquifySettings liquify;
 
   // === Airbrush ===
   AirbrushSettings airbrush;
@@ -779,6 +827,8 @@ struct BrushSettings {
         // Accumulation
         ,
         accumulationMode(AccumulationMode::Normal)
+        ,
+        liquify()
         // Appearance
         ,
         color(0.0f, 0.0f, 0.0f, 1.0f), smoothing(0.0f) {
@@ -833,6 +883,7 @@ struct BrushSettings {
         self.colorMix,
         self.smudge,
         self.blur,
+        self.liquify,
         self.airbrush,
         self.precision);
 

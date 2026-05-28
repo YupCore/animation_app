@@ -65,6 +65,14 @@ class SmudgeKeys {
   static const colorBlend = 'colorBlend';
 }
 
+class LiquifyKeys {
+  const LiquifyKeys._();
+
+  static const mode = 'mode';
+  static const strength = 'strength';
+  static const radius = 'radius';
+}
+
 class BlurKeys {
   const BlurKeys._();
 

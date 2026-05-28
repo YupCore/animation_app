@@ -9,6 +9,7 @@ void main() {
     expect(BrushType.smudge.value, 2);
     expect(BrushType.blur.value, 3);
     expect(BrushType.eraser.value, 4);
+    expect(BrushType.liquify.value, 5);
     expect(BrushTipColorMode.brushColor.value, 0);
     expect(BrushTipColorMode.sourceImage.value, 1);
     expect(AccumulationMode.normal.value, 0);
@@ -47,6 +48,11 @@ void main() {
         'strength': <String, dynamic>{'baseValue': 0.75, 'source': 1},
         'radius': <String, dynamic>{'baseValue': 0.5, 'source': 2},
       },
+      'liquify': <String, dynamic>{
+        'mode': 3,
+        'strength': <String, dynamic>{'baseValue': 0.6, 'source': 0},
+        'radius': <String, dynamic>{'baseValue': 0.4, 'source': 0},
+      },
     };
 
     final settings = BrushSettings.fromMap(map);
@@ -66,6 +72,9 @@ void main() {
     expect(settings.blur.strength.source, InputSource.pressure);
     expect(settings.blur.radius.baseValue, closeTo(0.5, 0.0001));
     expect(settings.blur.radius.source, InputSource.speed);
+    expect(settings.liquify.mode, LiquifyMode.pucker);
+    expect(settings.liquify.strength.baseValue, closeTo(0.6, 0.0001));
+    expect(settings.liquify.radius.baseValue, closeTo(0.4, 0.0001));
     expect(settings.dabShape, DabShape.superellipse);
     expect(settings.tipColorMode, BrushTipColorMode.sourceImage);
     expect(settings.density, closeTo(0.9, 0.0001));
@@ -189,6 +198,7 @@ void main() {
     expect(reencoded['opacity_fade'], encoded['opacity_fade']);
     expect(reencoded['smudge'], encoded['smudge']);
     expect(reencoded['blur'], encoded['blur']);
+    expect(reencoded['liquify'], encoded['liquify']);
   });
 }
 

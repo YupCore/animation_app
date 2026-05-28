@@ -51,6 +51,7 @@ class BrushSettings {
     this.colorMix = const ColorMixSettings(),
     this.smudge = const SmudgeSettings(),
     this.blur = const BlurSettings(),
+    this.liquify = const LiquifySettings(),
     this.airbrush = const AirbrushSettings(),
     this.precision = const PrecisionSettings(),
     this.color = const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
@@ -98,6 +99,7 @@ class BrushSettings {
   final ColorMixSettings colorMix;
   final SmudgeSettings smudge;
   final BlurSettings blur;
+  final LiquifySettings liquify;
   final AirbrushSettings airbrush;
   final PrecisionSettings precision;
   final BrushColor color;
@@ -145,6 +147,7 @@ class BrushSettings {
     ColorMixSettings? colorMix,
     SmudgeSettings? smudge,
     BlurSettings? blur,
+    LiquifySettings? liquify,
     AirbrushSettings? airbrush,
     PrecisionSettings? precision,
     BrushColor? color,
@@ -193,6 +196,7 @@ class BrushSettings {
       colorMix: colorMix ?? this.colorMix,
       smudge: smudge ?? this.smudge,
       blur: blur ?? this.blur,
+      liquify: liquify ?? this.liquify,
       airbrush: airbrush ?? this.airbrush,
       precision: precision ?? this.precision,
       color: color ?? this.color,
@@ -242,6 +246,7 @@ class BrushSettings {
     BrushSettingsBridgeKeys.colorMix: colorMix.toMap(),
     BrushSettingsBridgeKeys.smudge: smudge.toMap(),
     BrushSettingsBridgeKeys.blur: blur.toMap(),
+    BrushSettingsBridgeKeys.liquify: liquify.toMap(),
     BrushSettingsBridgeKeys.airbrush: airbrush.toMap(),
     BrushSettingsBridgeKeys.precision: precision.toMap(),
     BrushSettingsBridgeKeys.color: color.toList(),
@@ -290,6 +295,7 @@ class BrushSettings {
     colorMix.writeTo(writer);
     smudge.writeTo(writer);
     blur.writeTo(writer);
+    liquify.writeTo(writer);
     airbrush.writeTo(writer);
     precision.writeTo(writer);
     color.writeTo(writer);
@@ -339,6 +345,7 @@ class BrushSettings {
       colorMix: ColorMixSettings.readFrom(reader),
       smudge: SmudgeSettings.readFrom(reader),
       blur: BlurSettings.readFrom(reader),
+      liquify: LiquifySettings.readFrom(reader),
       airbrush: AirbrushSettings.readFrom(reader),
       precision: PrecisionSettings.readFrom(reader),
       color: BrushColor.readFrom(reader),
@@ -514,6 +521,9 @@ class BrushSettings {
         source[BrushSettingsBridgeKeys.smudge],
       ),
       blur: BlurSettings.fromDynamic(source[BrushSettingsBridgeKeys.blur]),
+      liquify: LiquifySettings.fromDynamic(
+        source[BrushSettingsBridgeKeys.liquify],
+      ),
       airbrush: AirbrushSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.airbrush],
       ),

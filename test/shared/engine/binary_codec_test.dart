@@ -84,6 +84,11 @@ void main() {
         ),
         radius: ParameterSettings(baseValue: 0.5, source: InputSource.speed),
       ),
+      liquify: LiquifySettings(
+        mode: LiquifyMode.twirlCounterClockwise,
+        strength: ParameterSettings(baseValue: 0.55),
+        radius: ParameterSettings(baseValue: 0.42, source: InputSource.pressure),
+      ),
       color: BrushColor(r: 0.2, g: 0.4, b: 0.6, a: 0.9),
       smoothing: 0.5,
     );
@@ -143,6 +148,16 @@ void main() {
       closeTo(source.blur.radius.baseValue, 0.0001),
     );
     expect(decoded.blur.radius.source, source.blur.radius.source);
+    expect(decoded.liquify.mode, source.liquify.mode);
+    expect(
+      decoded.liquify.strength.baseValue,
+      closeTo(source.liquify.strength.baseValue, 0.0001),
+    );
+    expect(
+      decoded.liquify.radius.baseValue,
+      closeTo(source.liquify.radius.baseValue, 0.0001),
+    );
+    expect(decoded.liquify.radius.source, source.liquify.radius.source);
     expect(decoded.color.r, closeTo(source.color.r, 0.0001));
     expect(decoded.color.g, closeTo(source.color.g, 0.0001));
     expect(decoded.color.b, closeTo(source.color.b, 0.0001));

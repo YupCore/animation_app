@@ -393,6 +393,68 @@ class SmudgeSettings {
   }
 }
 
+class LiquifySettings {
+  const LiquifySettings({
+    this.mode = LiquifyMode.push,
+    this.strength = const ParameterSettings(baseValue: 0.75),
+    this.radius = const ParameterSettings(baseValue: 0.45),
+  });
+
+  final LiquifyMode mode;
+  final ParameterSettings strength;
+  final ParameterSettings radius;
+
+  LiquifySettings copyWith({
+    LiquifyMode? mode,
+    ParameterSettings? strength,
+    ParameterSettings? radius,
+  }) {
+    return LiquifySettings(
+      mode: mode ?? this.mode,
+      strength: strength ?? this.strength,
+      radius: radius ?? this.radius,
+    );
+  }
+
+  Map<String, Object> toMap() => {
+    LiquifyKeys.mode: mode.value,
+    LiquifyKeys.strength: strength.toMap(),
+    LiquifyKeys.radius: radius.toMap(),
+  };
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeU32(mode.value);
+    strength.writeTo(writer);
+    radius.writeTo(writer);
+  }
+
+  factory LiquifySettings.readFrom(BinaryReader reader) {
+    return LiquifySettings(
+      mode: _liquifyModeFromValue(reader.readU32()),
+      strength: ParameterSettings.readFrom(reader),
+      radius: ParameterSettings.readFrom(reader),
+    );
+  }
+
+  factory LiquifySettings.fromDynamic(Object? value) {
+    final map = asBrushMap(value);
+    return LiquifySettings(
+      mode: readEnumValue(
+        LiquifyMode.values,
+        map[LiquifyKeys.mode],
+        (value) => value.value,
+        LiquifyMode.push,
+      ),
+      strength: readParameter(
+        map,
+        LiquifyKeys.strength,
+        fallbackValue: 0.75,
+      ),
+      radius: readParameter(map, LiquifyKeys.radius, fallbackValue: 0.45),
+    );
+  }
+}
+
 SmudgeMode _smudgeModeFromValue(int value) {
   for (final mode in SmudgeMode.values) {
     if (mode.value == value) {
@@ -400,6 +462,15 @@ SmudgeMode _smudgeModeFromValue(int value) {
     }
   }
   return SmudgeMode.smear;
+}
+
+LiquifyMode _liquifyModeFromValue(int value) {
+  for (final mode in LiquifyMode.values) {
+    if (mode.value == value) {
+      return mode;
+    }
+  }
+  return LiquifyMode.push;
 }
 
 class BlurSettings {

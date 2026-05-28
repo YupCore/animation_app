@@ -14,6 +14,7 @@ class EngineDefaults {
     required this.postBehavior,
     required this.smudgeToolSettings,
     required this.blurToolSettings,
+    required this.liquifyToolSettings,
   });
 
   final EngineCompositionSettings newProjectComposition;
@@ -25,10 +26,11 @@ class EngineDefaults {
   final EnginePrePostBehavior postBehavior;
   final BrushSettings smudgeToolSettings;
   final BrushSettings blurToolSettings;
+  final BrushSettings liquifyToolSettings;
 
   factory EngineDefaults.readFrom(BinaryReader reader) {
     final version = reader.readU32();
-    if (version != 1) {
+    if (version != 2) {
       throw const FormatException(
         'unsupported engine defaults payload version',
       );
@@ -86,6 +88,7 @@ class EngineDefaults {
     final postBehavior = EnginePrePostBehavior.fromValue(reader.readU32());
     final smudgeToolSettings = BrushSettings.readFrom(reader);
     final blurToolSettings = BrushSettings.readFrom(reader);
+    final liquifyToolSettings = BrushSettings.readFrom(reader);
     if (!reader.isAtEnd) {
       throw const FormatException('engine defaults payload has trailing bytes');
     }
@@ -100,6 +103,7 @@ class EngineDefaults {
       postBehavior: postBehavior,
       smudgeToolSettings: smudgeToolSettings,
       blurToolSettings: blurToolSettings,
+      liquifyToolSettings: liquifyToolSettings,
     );
   }
 

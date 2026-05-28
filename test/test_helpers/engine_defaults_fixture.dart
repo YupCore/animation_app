@@ -50,11 +50,30 @@ const EngineDefaults defaultEngineDefaultsFixture = EngineDefaults(
     ),
     color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
   ),
+  liquifyToolSettings: BrushSettings(
+    name: 'Liquify',
+    type: BrushType.liquify,
+    size: ParameterSettings(
+      baseValue: 42.0,
+      source: InputSource.pressure,
+      minFactor: 0.3,
+    ),
+    opacity: ParameterSettings(baseValue: 1.0),
+    flow: ParameterSettings(baseValue: 1.0),
+    hardness: ParameterSettings(baseValue: 0.65),
+    spacing: ParameterSettings(baseValue: 0.025),
+    liquify: LiquifySettings(
+      mode: LiquifyMode.push,
+      strength: ParameterSettings(baseValue: 0.75),
+      radius: ParameterSettings(baseValue: 0.45),
+    ),
+    color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+  ),
 );
 
 Uint8List defaultEngineDefaultsFixturePayload() {
   final writer = BinaryWriter()
-    ..writeU32(1)
+    ..writeU32(2)
     ..writeU32(defaultEngineDefaultsFixture.newProjectComposition.width)
     ..writeU32(defaultEngineDefaultsFixture.newProjectComposition.height)
     ..writeU32(defaultEngineDefaultsFixture.newProjectComposition.fpsNumerator)
@@ -97,6 +116,7 @@ Uint8List defaultEngineDefaultsFixturePayload() {
     ..writeU32(defaultEngineDefaultsFixture.postBehavior.value);
   defaultEngineDefaultsFixture.smudgeToolSettings.writeTo(writer);
   defaultEngineDefaultsFixture.blurToolSettings.writeTo(writer);
+  defaultEngineDefaultsFixture.liquifyToolSettings.writeTo(writer);
   return writer.toBytes();
 }
 

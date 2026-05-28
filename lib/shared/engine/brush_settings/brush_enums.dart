@@ -3,7 +3,8 @@ enum BrushType {
   texture(1),
   smudge(2),
   blur(3),
-  eraser(4);
+  eraser(4),
+  liquify(5);
 
   const BrushType(this.value);
   final int value;
@@ -24,6 +25,17 @@ enum SmudgeMode {
   kritaDull(4);
 
   const SmudgeMode(this.value);
+  final int value;
+}
+
+enum LiquifyMode {
+  push(0),
+  twirlClockwise(1),
+  twirlCounterClockwise(2),
+  pucker(3),
+  bloat(4);
+
+  const LiquifyMode(this.value);
   final int value;
 }
 

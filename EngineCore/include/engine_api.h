@@ -188,7 +188,7 @@ typedef struct {
 
 static inline EngineCompositionSettingsParams engine_composition_settings_params_defaults_v1(void) {
     EngineCompositionSettingsParams params = {0};
-    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV1;
+    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV2;
     const auto& composition = defaults.new_project_composition;
     params.struct_size = (uint32_t)sizeof(EngineCompositionSettingsParams);
     params.version = ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1;
@@ -392,7 +392,7 @@ typedef struct {
 
 static inline EngineOnionSkinSettingsParams engine_onion_skin_settings_defaults_v1(void) {
     EngineOnionSkinSettingsParams params = {0};
-    const auto& onion = AnimationAPP::EngineDefaults::kDefaultsV1.onion_skin;
+    const auto& onion = AnimationAPP::EngineDefaults::kDefaultsV2.onion_skin;
     params.struct_size = (uint32_t)sizeof(EngineOnionSkinSettingsParams);
     params.version = ENGINE_ONION_SKIN_SETTINGS_VERSION_1;
     params.composition_id = 0u;
@@ -445,7 +445,7 @@ typedef struct {
 
 static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(void) {
     EngineCompositionTimeline timeline = {0};
-    const auto& onion = AnimationAPP::EngineDefaults::kDefaultsV1.onion_skin;
+    const auto& onion = AnimationAPP::EngineDefaults::kDefaultsV2.onion_skin;
     timeline.struct_size = (uint32_t)sizeof(EngineCompositionTimeline);
     timeline.version = ENGINE_COMPOSITION_TIMELINE_VERSION_1;
     timeline.composition_id = 0u;
@@ -494,7 +494,7 @@ typedef struct {
 
 static inline EngineRasterLayerTimeline engine_raster_layer_timeline_defaults_v1(void) {
     EngineRasterLayerTimeline layer = {0};
-    const auto& exposure = AnimationAPP::EngineDefaults::kDefaultsV1.exposure;
+    const auto& exposure = AnimationAPP::EngineDefaults::kDefaultsV2.exposure;
     layer.struct_size = (uint32_t)sizeof(EngineRasterLayerTimeline);
     layer.version = ENGINE_RASTER_LAYER_TIMELINE_VERSION_1;
     layer.composition_id = 0u;
@@ -551,7 +551,7 @@ typedef struct {
 
 static inline EnginePaintLayerExposureOptionsParams engine_paint_layer_exposure_options_defaults_v1(void) {
     EnginePaintLayerExposureOptionsParams params = {0};
-    const auto& exposure = AnimationAPP::EngineDefaults::kDefaultsV1.exposure;
+    const auto& exposure = AnimationAPP::EngineDefaults::kDefaultsV2.exposure;
     params.struct_size = (uint32_t)sizeof(EnginePaintLayerExposureOptionsParams);
     params.version = ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1;
     params.composition_id = 0u;
@@ -963,3 +963,4 @@ void engine_log_message(int level, const char* message);
 #ifdef __cplusplus
 }
 #endif
+

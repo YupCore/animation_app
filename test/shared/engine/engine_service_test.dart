@@ -171,6 +171,12 @@ void main() {
       defaults.blurToolSettings.blur.strength.baseValue,
       closeTo(0.75, 0.0001),
     );
+    expect(defaults.liquifyToolSettings.type, BrushType.liquify);
+    expect(defaults.liquifyToolSettings.liquify.mode, LiquifyMode.push);
+    expect(
+      defaults.liquifyToolSettings.liquify.strength.baseValue,
+      closeTo(0.75, 0.0001),
+    );
   });
 
   test('save/load update path only after native success', () async {

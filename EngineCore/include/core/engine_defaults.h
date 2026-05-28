@@ -10,7 +10,7 @@ class access;
 
 namespace AnimationAPP::EngineDefaults {
 
-inline constexpr std::uint32_t kContractVersion = 1u;
+inline constexpr std::uint32_t kContractVersion = 2u;
 
 struct CompositionDefaults {
   friend zpp::serializer::access;
@@ -79,7 +79,7 @@ struct ExposureDefaults {
   }
 };
 
-struct SnapshotV1 {
+struct SnapshotV2 {
   friend zpp::serializer::access;
 
   std::uint32_t version = kContractVersion;
@@ -103,47 +103,47 @@ struct SnapshotV1 {
   }
 };
 
-inline constexpr SnapshotV1 kDefaultsV1{};
+inline constexpr SnapshotV2 kDefaultsV2{};
 
 inline constexpr std::uint32_t kCompositionWidth =
-    kDefaultsV1.new_project_composition.width;
+    kDefaultsV2.new_project_composition.width;
 inline constexpr std::uint32_t kCompositionHeight =
-    kDefaultsV1.new_project_composition.height;
+    kDefaultsV2.new_project_composition.height;
 inline constexpr std::uint32_t kCompositionFpsNumerator =
-    kDefaultsV1.new_project_composition.fps_numerator;
+    kDefaultsV2.new_project_composition.fps_numerator;
 inline constexpr std::uint32_t kCompositionFpsDenominator =
-    kDefaultsV1.new_project_composition.fps_denominator;
+    kDefaultsV2.new_project_composition.fps_denominator;
 inline constexpr std::uint32_t kCompositionDurationFrames =
-    kDefaultsV1.new_project_composition.duration_frames;
+    kDefaultsV2.new_project_composition.duration_frames;
 
 inline constexpr std::array<float, 4> kProjectBackgroundRgba =
-    kDefaultsV1.new_project_composition.background_rgba;
+    kDefaultsV2.new_project_composition.background_rgba;
 inline constexpr std::array<float, 4> kNewCompositionBackgroundRgba =
-    kDefaultsV1.new_composition_background_rgba;
+    kDefaultsV2.new_composition_background_rgba;
 
-inline constexpr bool kOnionEnabled = kDefaultsV1.onion_skin.enabled != 0u;
+inline constexpr bool kOnionEnabled = kDefaultsV2.onion_skin.enabled != 0u;
 inline constexpr std::uint32_t kOnionPreviousCount =
-    kDefaultsV1.onion_skin.previous_count;
+    kDefaultsV2.onion_skin.previous_count;
 inline constexpr std::uint32_t kOnionNextCount =
-    kDefaultsV1.onion_skin.next_count;
+    kDefaultsV2.onion_skin.next_count;
 inline constexpr std::uint32_t kOnionSampling =
-    kDefaultsV1.onion_skin.sampling;
+    kDefaultsV2.onion_skin.sampling;
 inline constexpr std::uint32_t kOnionColorMode =
-    kDefaultsV1.onion_skin.color_mode;
+    kDefaultsV2.onion_skin.color_mode;
 inline constexpr bool kOnionOpacityLevelsEnabled =
-    kDefaultsV1.onion_skin.opacity_levels_enabled != 0u;
-inline constexpr float kOnionOpacityStart = kDefaultsV1.onion_skin.opacity_start;
-inline constexpr float kOnionOpacityStep = kDefaultsV1.onion_skin.opacity_step;
+    kDefaultsV2.onion_skin.opacity_levels_enabled != 0u;
+inline constexpr float kOnionOpacityStart = kDefaultsV2.onion_skin.opacity_start;
+inline constexpr float kOnionOpacityStep = kDefaultsV2.onion_skin.opacity_step;
 inline constexpr std::array<float, 4> kOnionPreviousTintRgba =
-    kDefaultsV1.onion_skin.previous_tint_rgba;
+    kDefaultsV2.onion_skin.previous_tint_rgba;
 inline constexpr std::array<float, 4> kOnionNextTintRgba =
-    kDefaultsV1.onion_skin.next_tint_rgba;
+    kDefaultsV2.onion_skin.next_tint_rgba;
 
 inline constexpr std::uint32_t kExposureCreationMode =
-    kDefaultsV1.exposure.creation_mode;
+    kDefaultsV2.exposure.creation_mode;
 inline constexpr std::uint32_t kFixedExposureLength =
-    kDefaultsV1.exposure.fixed_exposure_length;
-inline constexpr std::uint32_t kPreBehavior = kDefaultsV1.exposure.pre_behavior;
-inline constexpr std::uint32_t kPostBehavior = kDefaultsV1.exposure.post_behavior;
+    kDefaultsV2.exposure.fixed_exposure_length;
+inline constexpr std::uint32_t kPreBehavior = kDefaultsV2.exposure.pre_behavior;
+inline constexpr std::uint32_t kPostBehavior = kDefaultsV2.exposure.post_behavior;
 
 }  // namespace AnimationAPP::EngineDefaults

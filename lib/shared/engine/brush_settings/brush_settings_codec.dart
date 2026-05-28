@@ -43,6 +43,7 @@ class BrushSettingsBridgeKeys {
   static const colorMix = 'colorMix';
   static const smudge = 'smudge';
   static const blur = 'blur';
+  static const liquify = 'liquify';
   static const airbrush = 'airbrush';
   static const precision = 'precision';
   static const color = 'color';

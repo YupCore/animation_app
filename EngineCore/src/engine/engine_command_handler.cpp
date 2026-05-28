@@ -86,6 +86,7 @@ struct EngineDefaultsCommandPayloadV1 {
     AnimationAPP::EngineDefaults::ExposureDefaults exposure;
     AnimationAPP::BrushSettings smudge_tool;
     AnimationAPP::BrushSettings blur_tool;
+    AnimationAPP::BrushSettings liquify_tool;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -95,7 +96,8 @@ struct EngineDefaultsCommandPayloadV1 {
                 self.onion_skin,
                 self.exposure,
                 self.smudge_tool,
-                self.blur_tool);
+                self.blur_tool,
+                self.liquify_tool);
     }
 };
 
@@ -510,7 +512,7 @@ struct RasterCelBatchEditCommandPayloadV1 {
 
 EngineDefaultsCommandPayloadV1 MakeEngineDefaultsCommandPayloadV1() {
     EngineDefaultsCommandPayloadV1 payload;
-    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV1;
+    const auto& defaults = AnimationAPP::EngineDefaults::kDefaultsV2;
     payload.version = defaults.version;
     payload.new_project_composition = defaults.new_project_composition;
     payload.new_composition_background_rgba =
@@ -519,6 +521,7 @@ EngineDefaultsCommandPayloadV1 MakeEngineDefaultsCommandPayloadV1() {
     payload.exposure = defaults.exposure;
     payload.smudge_tool = AnimationAPP::make_smudge_tool_brush_settings();
     payload.blur_tool = AnimationAPP::make_blur_tool_brush_settings();
+    payload.liquify_tool = AnimationAPP::make_liquify_tool_brush_settings();
     return payload;
 }
 

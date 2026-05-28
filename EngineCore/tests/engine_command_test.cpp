@@ -106,7 +106,7 @@ bool load_saved_project_document(
     return AnimationAPP::load_project_runtime_payloads(path, out_document, &payloads);
 }
 
-struct EngineDefaultsCommandPayloadV1ForTest {
+struct EngineDefaultsCommandPayloadV2ForTest {
     friend zpp::serializer::access;
 
     std::uint32_t version = 0u;
@@ -116,6 +116,7 @@ struct EngineDefaultsCommandPayloadV1ForTest {
     AnimationAPP::EngineDefaults::ExposureDefaults exposure;
     AnimationAPP::BrushSettings smudge_tool;
     AnimationAPP::BrushSettings blur_tool;
+    AnimationAPP::BrushSettings liquify_tool;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -125,7 +126,8 @@ struct EngineDefaultsCommandPayloadV1ForTest {
                 self.onion_skin,
                 self.exposure,
                 self.smudge_tool,
-                self.blur_tool);
+                self.blur_tool,
+                self.liquify_tool);
     }
 };
 
@@ -609,7 +611,7 @@ TEST_F(EngineCommandFixture, EngineDefaultsCommandReturnsVersionedSnapshot) {
     ASSERT_NE(response.payload, nullptr);
     ASSERT_GT(response.payload_size, 0u);
 
-    EngineDefaultsCommandPayloadV1ForTest defaults;
+    EngineDefaultsCommandPayloadV2ForTest defaults;
     std::string decode_error;
     ASSERT_TRUE(
         decode_payload(
@@ -642,6 +644,10 @@ TEST_F(EngineCommandFixture, EngineDefaultsCommandReturnsVersionedSnapshot) {
     EXPECT_FLOAT_EQ(defaults.smudge_tool.size.baseValue, 42.0f);
     EXPECT_EQ(defaults.blur_tool.type, AnimationAPP::BrushType::Blur);
     EXPECT_FLOAT_EQ(defaults.blur_tool.blur.strength.baseValue, 0.75f);
+    EXPECT_EQ(defaults.liquify_tool.type, AnimationAPP::BrushType::Liquify);
+    EXPECT_EQ(defaults.liquify_tool.liquify.mode, AnimationAPP::LiquifyMode::Push);
+    EXPECT_FLOAT_EQ(defaults.liquify_tool.liquify.strength.baseValue, 0.75f);
+    EXPECT_FLOAT_EQ(defaults.liquify_tool.liquify.radius.baseValue, 0.45f);
 }
 
 TEST_F(EngineCommandFixture, BrushStrokeUndoCommandsUseOpaquePayloads) {
@@ -3916,3 +3922,4 @@ TEST_F(EngineCommandFixture, ViewportCameraSnapshotRejectsInvalidOutputShape) {
 }
 
 #endif // _WIN32
+

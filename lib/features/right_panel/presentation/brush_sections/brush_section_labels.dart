@@ -12,6 +12,8 @@ String brushTypeName(BrushType value) {
       return 'Blur';
     case BrushType.eraser:
       return 'Eraser';
+    case BrushType.liquify:
+      return 'Liquify';
   }
 }
 
@@ -34,6 +36,21 @@ String smudgeModeName(SmudgeMode value) {
       return 'Smear HQ';
     case SmudgeMode.kritaDull:
       return 'Dull';
+  }
+}
+
+String liquifyModeName(LiquifyMode value) {
+  switch (value) {
+    case LiquifyMode.push:
+      return 'Push';
+    case LiquifyMode.twirlClockwise:
+      return 'Twirl CW';
+    case LiquifyMode.twirlCounterClockwise:
+      return 'Twirl CCW';
+    case LiquifyMode.pucker:
+      return 'Pucker';
+    case LiquifyMode.bloat:
+      return 'Bloat';
   }
 }
 

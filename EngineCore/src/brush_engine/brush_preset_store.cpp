@@ -128,6 +128,23 @@ BrushSettings make_blur_tool_brush_settings() {
     return settings;
 }
 
+BrushSettings make_liquify_tool_brush_settings() {
+    BrushSettings settings;
+    settings.name = "Liquify";
+    settings.type = BrushType::Liquify;
+    settings.size = ParameterSettings(42.0f, InputSource::Pressure);
+    settings.size.minFactor = 0.3f;
+    settings.opacity = ParameterSettings(1.0f, InputSource::Constant);
+    settings.flow = ParameterSettings(1.0f, InputSource::Constant);
+    settings.hardness.baseValue = 0.65f;
+    settings.spacing.baseValue = 0.025f;
+    settings.liquify.mode = LiquifyMode::Push;
+    settings.liquify.strength = ParameterSettings(0.75f, InputSource::Constant);
+    settings.liquify.radius = ParameterSettings(0.45f, InputSource::Constant);
+    settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    return settings;
+}
+
 void ensure_default_brush_presets_in_preferences() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -334,6 +351,7 @@ void ensure_default_brush_presets_in_preferences() {
 
         write_preset_to_preferences("Smudge", make_smudge_tool_brush_settings(), true);
         write_preset_to_preferences("Blur", make_blur_tool_brush_settings(), true);
+        write_preset_to_preferences("Liquify", make_liquify_tool_brush_settings(), true);
     });
 }
 
