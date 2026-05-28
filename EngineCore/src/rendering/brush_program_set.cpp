@@ -89,6 +89,13 @@ bool cache_source_over_uniforms(
     const GLuint program = shader.getID();
     uniforms->u_source = glGetUniformLocation(program, "uSource");
     uniforms->u_destination = glGetUniformLocation(program, "uDestination");
+    uniforms->u_dest_rect = glGetUniformLocation(program, "uDestRect");
+    uniforms->u_source_origin = glGetUniformLocation(program, "uSourceOrigin");
+    uniforms->u_canvas_size = glGetUniformLocation(program, "uCanvasSize");
+    uniforms->u_source_size = glGetUniformLocation(program, "uSourceSize");
+    uniforms->u_use_source_rect_mapping =
+        glGetUniformLocation(program, "uUseSourceRectMapping");
+    uniforms->u_has_destination = glGetUniformLocation(program, "uHasDestination");
     return true;
 }
 
@@ -354,6 +361,12 @@ bool BrushProgramSet::initialize() {
     }
     if (source_over_uniforms.u_destination >= 0) {
         glUniform1i(source_over_uniforms.u_destination, 0);
+    }
+    if (source_over_uniforms.u_use_source_rect_mapping >= 0) {
+        glUniform1i(source_over_uniforms.u_use_source_rect_mapping, 0);
+    }
+    if (source_over_uniforms.u_has_destination >= 0) {
+        glUniform1i(source_over_uniforms.u_has_destination, 0);
     }
 
     return true;

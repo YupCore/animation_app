@@ -606,9 +606,7 @@ void RasterPaintPass::composeCanvasSampleRect(
     if (source_y < 0) {
         source_y = sc_y;
     }
-    if (!hasRequiredState() || !m_targets->canvas_sample ||
-        !m_targets->filter_scratch_storage.isValid() ||
-        !m_targets->work_dest ||
+    if (!hasRequiredState() || !m_targets->canvas_sample || !m_targets->work_dest ||
         !m_programs->source_over_shader.isValid()) {
         return;
     }
@@ -636,44 +634,6 @@ void RasterPaintPass::composeCanvasSampleRect(
             texture_id(m_targets->canvas_sample));
     }
 
-    const int gl_y0 = m_targets->height - (sc_y + sc_h);
-    const int gl_y1 = m_targets->height - sc_y;
-
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
-    glViewport(0, 0, m_targets->width, m_targets->height);
-    gl_pass::setOverwriteState(false);
-    if (underlay && underlay->isValid()) {
-        const int underlay_y0 = underlay->getHeight() - (source_y + sc_h);
-        const int underlay_y1 = underlay->getHeight() - source_y;
-        underlay->bind(false, GL_READ_FRAMEBUFFER);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
-        glDrawBuffer(GL_COLOR_ATTACHMENT0);
-        glBlitFramebuffer(
-            source_x,
-            underlay_y0,
-            source_x + sc_w,
-            underlay_y1,
-            sc_x,
-            gl_y0,
-            sc_x + sc_w,
-            gl_y1,
-            GL_COLOR_BUFFER_BIT,
-            GL_NEAREST);
-    } else {
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
-        glDrawBuffer(GL_COLOR_ATTACHMENT0);
-        gl_pass::enableTopLeftScissor(
-            m_targets->height,
-            sc_x,
-            sc_y,
-            sc_w,
-            sc_h);
-        const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-        glClearBufferfv(GL_COLOR, 0, transparent);
-        gl_pass::disableScissor();
-    }
-
     m_targets->canvas_sample->bind(true);
     glDisable(GL_FRAMEBUFFER_SRGB);
     gl_pass::setOverwriteState(false);
@@ -685,9 +645,38 @@ void RasterPaintPass::composeCanvasSampleRect(
         sc_h);
 
     m_programs->source_over_shader.use();
-    if (const Texture2D* underlay_texture =
-            m_targets->filter_scratch_storage.getColor0Texture()) {
-        gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, underlay_texture->getID());
+    const bool has_underlay = underlay && underlay->isValid() &&
+        underlay->getColorTexture() != nullptr;
+    const Texture2D* underlay_texture = has_underlay ? underlay->getColorTexture() : nullptr;
+    gl_pass::bindTexture2D(
+        gl_pass::kSourceTextureUnit,
+        underlay_texture ? underlay_texture->getID() : m_targets->work_dest->getColorTexture()->getID());
+    glUniform1i(m_programs->sourceOverUniforms().u_has_destination, has_underlay ? 1 : 0);
+    glUniform1i(m_programs->sourceOverUniforms().u_use_source_rect_mapping, 1);
+    glUniform4i(
+        m_programs->sourceOverUniforms().u_dest_rect,
+        sc_x,
+        sc_y,
+        sc_w,
+        sc_h);
+    glUniform2i(
+        m_programs->sourceOverUniforms().u_source_origin,
+        source_x,
+        source_y);
+    glUniform2i(
+        m_programs->sourceOverUniforms().u_canvas_size,
+        m_targets->width,
+        m_targets->height);
+    if (has_underlay) {
+        glUniform2i(
+            m_programs->sourceOverUniforms().u_source_size,
+            underlay->getWidth(),
+            underlay->getHeight());
+    } else {
+        glUniform2i(
+            m_programs->sourceOverUniforms().u_source_size,
+            m_targets->width,
+            m_targets->height);
     }
     gl_pass::bindTexture2D(
         gl_pass::kScratchTextureUnit,

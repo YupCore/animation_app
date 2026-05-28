@@ -53,6 +53,12 @@ struct FilterApplyUniformLocations {
 struct SourceOverUniformLocations {
     GLint u_source = -1;
     GLint u_destination = -1;
+    GLint u_dest_rect = -1;
+    GLint u_source_origin = -1;
+    GLint u_canvas_size = -1;
+    GLint u_source_size = -1;
+    GLint u_use_source_rect_mapping = -1;
+    GLint u_has_destination = -1;
 };
 
 struct BrushProgramSelection {
