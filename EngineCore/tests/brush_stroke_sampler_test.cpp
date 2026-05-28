@@ -1,5 +1,6 @@
 #include "brush_engine/stroke_pipeline.h"
 
+#include "brush_engine/brush_preset_store.h"
 #include "brush_engine/stamp_packing.h"
 #include "core/constants.h"
 #include "utils/utilities.h"
@@ -298,6 +299,61 @@ TEST(BrushStrokeSamplerTest, SourceDrivenToolsUseRealtimeSpacingFloor) {
     EXPECT_LT(smudgeCount, standardCount / 2u);
     EXPECT_LT(liquifyCount, standardCount / 2u);
     EXPECT_LT(blurCount, standardCount / 3u);
+}
+
+TEST(BrushStrokeSamplerTest, LiquifyDefaultSpacingFloorKeepsFastStrokeStampCountBounded) {
+    AnimationAPP::BrushSettings standard = makeCoverageBrush();
+    standard.size = AnimationAPP::ParameterSettings(
+        42.0f,
+        AnimationAPP::InputSource::Pressure);
+    standard.spacing = AnimationAPP::ParameterSettings(
+        0.025f,
+        AnimationAPP::InputSource::Constant);
+    standard.dabsPerBasicRadius = 0.0f;
+    standard.dabsPerActualRadius = 0.0f;
+
+    AnimationAPP::BrushSettings liquify =
+        AnimationAPP::make_liquify_tool_brush_settings();
+    liquify.dabsPerBasicRadius = 0.0f;
+    liquify.dabsPerActualRadius = 0.0f;
+
+    const AnimationAPP::StrokePoint p0 = point(-64.0f, 0.000);
+    const AnimationAPP::StrokePoint p1 = point(0.0f, 0.005);
+    const AnimationAPP::StrokePoint p2 = point(1920.0f, 0.010);
+    const AnimationAPP::StrokePoint p3 = point(1984.0f, 0.015);
+
+    AnimationAPP::BrushStrokeState standardState;
+    AnimationAPP::reset_stroke_state(standardState, 2048, 1152);
+    std::vector<std::uint32_t> standardPacked;
+    AnimationAPP::sample_stroke_segment_catmull_rom(
+        standard,
+        standardState,
+        p0,
+        p1,
+        p2,
+        p3,
+        standardPacked);
+    const std::size_t standardCount =
+        standardPacked.size() / AnimationAPP::PACKED_COVERAGE_STAMP_SIZE;
+
+    AnimationAPP::BrushStrokeState liquifyState;
+    AnimationAPP::reset_stroke_state(liquifyState, 2048, 1152);
+    liquifyState.scratchStoresColor = true;
+    std::vector<std::uint32_t> liquifyPacked;
+    AnimationAPP::sample_stroke_segment_catmull_rom(
+        liquify,
+        liquifyState,
+        p0,
+        p1,
+        p2,
+        p3,
+        liquifyPacked);
+    const std::size_t liquifyCount =
+        liquifyPacked.size() / AnimationAPP::PACKED_SMUDGE_STAMP_SIZE;
+
+    EXPECT_GT(standardCount, liquifyCount * 2u);
+    EXPECT_GT(liquifyCount, 350u);
+    EXPECT_LT(liquifyCount, 700u);
 }
 
 TEST(BrushStrokeSamplerTest, DynamicMaterialParametersPackPerStamp) {

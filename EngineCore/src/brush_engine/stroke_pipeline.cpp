@@ -68,10 +68,13 @@ float apply_source_driven_realtime_spacing_floor(
         settings.type != BrushType::Liquify) {
         return spacing;
     }
+    const bool usesBlurFloor =
+        settings.type == BrushType::Blur ||
+        settings.type == BrushType::Liquify;
     const float spacingFactor =
-        settings.type == BrushType::Blur ? 0.08f : 0.025f;
+        usesBlurFloor ? 0.08f : 0.025f;
     const float minSpacingFloor =
-        settings.type == BrushType::Blur ? 1.5f : 1.25f;
+        usesBlurFloor ? 1.5f : 1.25f;
     const float spacingFloor =
         std::clamp(
             std::max(1.0f, std::abs(actualSizePx)) * spacingFactor,
