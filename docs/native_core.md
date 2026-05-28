@@ -265,6 +265,31 @@ Avoid:
 
 The current Windows pixel-buffer path uses readback. Keep it correct first. Optimize the transport later without changing viewport semantics.
 
+## Viewport Coordinate And Readback Contract
+
+Flutter and the Windows pixel-buffer texture consume display rows from top to bottom. OpenGL framebuffer coordinates and `glReadPixels` rows are bottom-origin. Do not let those facts leak across multiple layers.
+
+The current contract is:
+
+- Dart sends pointer, pan, hover, and zoom anchors as top-left native output pixels.
+- `ViewportCameraController` maps top-left output pixels to composition/document pixels. It must not expect Dart to pre-flip Y.
+- Composition, layer, paint, and presentation passes should keep their texture sampling orientation explicit and stable.
+- `PresentPass` must not secretly flip composition Y just to compensate for `glReadPixels`.
+- `ReadbackBuffer::copy_to` is the presentation/readback boundary that converts GL bottom-to-top rows into display top-to-bottom rows for Flutter.
+- `RendererPresentation::readOutputFramebufferPixels` and thumbnail readback must go through that explicit readback conversion path.
+- GL overlays that receive display-space positions but draw directly into an FBO, such as brush tip preview, may convert top-left display Y to framebuffer Y at the overlay draw boundary only.
+- Do not add a second Y flip in bridge parsing, camera math, present shader sampling, or Flutter input to make one local test pass.
+
+Concrete failure to remember: the viewport once relied on an accidental double flip: `present.frag` sampled `uCanvas` with `1.0 - uv.y`, then packed `glReadPixels` bottom-origin rows were handed to Flutter as if row zero were the top row. The two mistakes masked each other for some presentation paths while brush preview, brush input, and panning disagreed about the cursor's real output position. The fix was to remove the shader flip, make readback row conversion explicit, and convert only draw-only overlays at the FBO boundary.
+
+When touching this area, add or update GL regressions that read final pixels in display order. Useful cases:
+
+- Brush input at a small top-left output coordinate renders at the top-left display row, not the mirrored bottom row.
+- Brush tip preview at top display Y appears at top display Y after final readback.
+- Presented composition content keeps the same display orientation before and after `PresentPass`.
+- Panning moves the displayed image in the same display direction as the requested drag/pan delta.
+- Packed and strided readbacks both flip GL rows into display rows.
+
 When diagnosing blank output with no GL errors, inspect state contracts before chasing
 shader math. A correct shader can silently draw nothing if inherited blend, color mask,
 scissor, viewport, FBO, texture unit, or sRGB state is wrong. Use opt-in debug logging

@@ -456,6 +456,18 @@ Current viewport behavior:
 - `Texture(textureId: textureId)` displays the native frame.
 - Empty project state shows viewport actions for open/new project while native output is initialized but no project/composition snapshot is loaded.
 
+Viewport coordinate contract:
+
+- Flutter pointer positions are top-left display coordinates.
+- `ViewportInputSession` converts widget logical coordinates to native output pixels by scale only. It must not flip Y.
+- Brush input, brush hover/preview intent, pan anchors, and cursor-anchored zoom all use the same top-left output-pixel coordinate space when crossing the Dart/native bridge.
+- Middle-button pan and space-pan are drag gestures, not scroll gestures. A held pan pointer must block scroll-wheel zoom handling for that pointer sequence.
+- Pointer signals for wheel zoom should be resolved through Flutter's `PointerSignalResolver` so nested scrollables and viewport zoom do not both consume the same signal.
+- Do not compensate in Dart for OpenGL framebuffer origin. If brush input looks vertically flipped, investigate native presentation/readback/overlay conversion before adding `height - y` in Flutter.
+- Do not create a second Flutter camera model to "fix" pan/zoom drift. Native camera commands own pan/zoom state; Flutter sends explicit logical anchors or output-pixel deltas.
+
+Concrete failure to remember: viewport output once appeared partly correct because native presentation and readback had an accidental double flip. Adding a Dart-side Y flip made brush input and preview wrong while hiding the real native contract bug. Flutter's job is to send top-left display/output coordinates consistently, not to know how GL stores framebuffer rows.
+
 Flutter owns:
 
 - Layout.
@@ -483,7 +495,7 @@ Preserve when available:
 
 - Pointer id.
 - Device kind.
-- Output/viewport position in native output pixels from `logicalViewportToOutputPixel(...)` scaling only.
+- Output/viewport position in native output pixels from `logicalViewportToOutputPixel(...)` scaling only. Do not flip Y here.
 - Buttons.
 - Pressure.
 - Tilt and stylus orientation.
@@ -495,6 +507,14 @@ Preserve when available:
 High-frequency input such as brush strokes can be batched or coalesced if needed. Do not flood the native boundary with redundant events if it hurts responsiveness.
 
 Viewport widgets may host input wiring, but long-lived session state such as active stroke pointer, pan pointer, and tool-switch cancellation belongs in the existing small testable `ViewportInputSession`, not inline in the widget.
+
+When changing viewport input, add tests that assert the bridge-visible behavior, not just helper math. Useful regressions:
+
+- Brush down/move/up forwards unflipped top-left output coordinates.
+- A hover/preview at top display Y renders at top display Y after native readback.
+- Middle-button pan changes the presented image in the same display direction as the drag.
+- Scroll zoom is ignored while a pan pointer is active.
+- Cursor-anchored zoom preserves the document point under the cursor.
 
 ## Composition Settings UI
 
