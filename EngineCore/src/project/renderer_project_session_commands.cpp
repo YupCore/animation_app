@@ -349,7 +349,7 @@ namespace AnimationAPP
     {
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        PaintEditSession previous_edit_session = std::move(renderer.m_paintEditSession);
+        PaintEditSession previous_edit_session = std::move(renderer.m_brushInput.editSession());
         const bool previous_content_dirty = renderer.m_contentDirty;
 
         m_projectDocument = document;
@@ -358,7 +358,7 @@ namespace AnimationAPP
         if (!restored_runtimes.rebuild(m_projectDocument)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
-            renderer.m_paintEditSession = std::move(previous_edit_session);
+            renderer.m_brushInput.editSession() = std::move(previous_edit_session);
             renderer.m_contentDirty = previous_content_dirty;
             return false;
         }
@@ -367,7 +367,7 @@ namespace AnimationAPP
         if (!collect_raster_payload_descriptors(m_projectDocument, &descriptors)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
-            renderer.m_paintEditSession = std::move(previous_edit_session);
+            renderer.m_brushInput.editSession() = std::move(previous_edit_session);
             renderer.m_contentDirty = previous_content_dirty;
             return false;
         }
@@ -383,7 +383,7 @@ namespace AnimationAPP
                     descriptor.height)) {
                 m_projectDocument = std::move(previous_document);
                 m_rasterLayerRuntimes = std::move(previous_runtimes);
-                renderer.m_paintEditSession = std::move(previous_edit_session);
+                renderer.m_brushInput.editSession() = std::move(previous_edit_session);
                 renderer.m_contentDirty = previous_content_dirty;
                 return false;
             }
@@ -396,7 +396,7 @@ namespace AnimationAPP
                     payload.pixels.empty()) {
                     m_projectDocument = std::move(previous_document);
                     m_rasterLayerRuntimes = std::move(previous_runtimes);
-                    renderer.m_paintEditSession = std::move(previous_edit_session);
+                    renderer.m_brushInput.editSession() = std::move(previous_edit_session);
                     renderer.m_contentDirty = previous_content_dirty;
                     return false;
                 }
@@ -411,7 +411,7 @@ namespace AnimationAPP
                         true)) {
                     m_projectDocument = std::move(previous_document);
                     m_rasterLayerRuntimes = std::move(previous_runtimes);
-                    renderer.m_paintEditSession = std::move(previous_edit_session);
+                    renderer.m_brushInput.editSession() = std::move(previous_edit_session);
                     renderer.m_contentDirty = previous_content_dirty;
                     return false;
                 }

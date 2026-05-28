@@ -106,13 +106,13 @@ namespace AnimationAPP
 
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        PaintEditSession previous_edit_session = std::move(renderer.m_paintEditSession);
+        PaintEditSession previous_edit_session = std::move(renderer.m_brushInput.editSession());
         const bool previous_content_dirty = renderer.m_contentDirty;
 
         const auto rollback = [&]() {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
-            renderer.m_paintEditSession = std::move(previous_edit_session);
+            renderer.m_brushInput.editSession() = std::move(previous_edit_session);
             renderer.m_contentDirty = previous_content_dirty;
         };
 

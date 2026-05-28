@@ -1,16 +1,10 @@
 #include "rendering/renderer.h"
 #include "brush_engine/brush_preset_store.h"
-#include "io/png_io.h"
-#include "io/project_runtime_payload_io.h"
-#include "rendering/layer_transform_math.h"
-#include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
-#include "rendering/render_target_utils.h"
 #include "rendering/viewport_overlay.h"
 #include "platform/log.h"
 #include "platform/time.h"
-#include "utils/utilities.h"
 #include <glm.hpp>
 #include "utils/icon_lib.h"
 #include "generated/images.h"
@@ -20,10 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <exception>
 #include <string>
-#include <unordered_set>
-#include <utility>
 #include <vector>
 
 namespace AnimationAPP
@@ -56,6 +47,7 @@ namespace AnimationAPP
         clearBrushStrokeHistory();
         clearNativeUndoStore();
         m_projectSession.m_rasterLayerRuntimes.shutdown();
+        m_brushInput.shutdown();
         m_viewportOverlay.shutdown();
 
         IconLib::Shutdown();
@@ -63,7 +55,6 @@ namespace AnimationAPP
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
         m_thumbnailRenderer.shutdown();
-        m_activeLayerUnderlayFBO.destroy();
         m_renderFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
         m_effectPass.shutdown();
@@ -98,8 +89,8 @@ namespace AnimationAPP
                 active_composition ? active_composition->active_layer_id : 0u,
                 m_projectSession.m_rasterLayerRuntimes.bindingCount(),
                 m_projectSession.m_rasterLayerRuntimes.stateCount(),
-                m_paintEditSession.isDrawing() ? 1 : 0,
-                m_paintEditSession.penDown() ? 1 : 0,
+                m_brushInput.isDrawing() ? 1 : 0,
+                m_brushInput.penDown() ? 1 : 0,
                 m_contentDirty ? 1 : 0,
                 m_cameraController.dirty() ? 1 : 0,
                 active_canvas ? active_canvas->getLayerWidth() : 0,
@@ -156,7 +147,7 @@ namespace AnimationAPP
                     force_present ? 1 : 0,
                     m_contentDirty ? 1 : 0,
                     m_cameraController.dirty() ? 1 : 0,
-                    m_inputStrokeDirty ? 1 : 0,
+                    m_brushInput.inputStrokeDirty() ? 1 : 0,
                     paint_update.painted ? 1 : 0);
             }
             clearDirtyState();
@@ -246,7 +237,7 @@ namespace AnimationAPP
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         m_renderFBO.destroy();
-        m_activeLayerUnderlayFBO.destroy();
+        m_brushInput.releaseContextResources();
         m_thumbnailRenderer.shutdown();
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
@@ -342,7 +333,7 @@ namespace AnimationAPP
         m_viewportHeight = height;
         m_viewportOverlay.setViewport(width, height);
         glViewport(x, y, width, height);
-        m_overlayDirty = true;
+        m_brushInput.markOverlayDirty();
         if (render_debug_enabled()) {
             ENGINE_LOG(
                 "[render.debug] Renderer::setViewport output_rect=(%d,%d %dx%d) render_fbo_valid=%d",
@@ -426,7 +417,7 @@ namespace AnimationAPP
             m_contentDirty ||
             paint_content_dirty;
         dirty_state.camera_dirty = m_cameraController.dirty();
-        dirty_state.overlay_dirty = m_overlayDirty;
+        dirty_state.overlay_dirty = m_brushInput.overlayDirty();
         return dirty_state;
     }
 
@@ -434,8 +425,7 @@ namespace AnimationAPP
     {
         m_contentDirty = false;
         m_cameraController.clearDirty();
-        m_inputStrokeDirty = false;
-        m_overlayDirty = false;
+        m_brushInput.clearDirtyState();
     }
 
     PresentOutputRect Renderer::resolvePresentOutputRect(
@@ -525,8 +515,8 @@ namespace AnimationAPP
         const PaintLayerRuntime* active_canvas = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
         return m_contentDirty ||
                m_cameraController.dirty() ||
-               m_inputStrokeDirty ||
-               m_overlayDirty ||
+               m_brushInput.inputStrokeDirty() ||
+               m_brushInput.overlayDirty() ||
                (active_canvas && active_canvas->needsContinuousRendering());
     }
 
@@ -549,10 +539,7 @@ namespace AnimationAPP
 
     void Renderer::resetEditPreviewState()
     {
-        m_paintEditSession.reset();
-        m_hasBrushPreviewEvent = false;
-        m_overlayDirty = false;
-        m_viewportOverlay.clearBrushTipPreview();
+        m_brushInput.reset(m_viewportOverlay);
     }
 
 
@@ -702,7 +689,7 @@ namespace AnimationAPP
         }
 
         BrushTipPreview brush_preview;
-        if (buildActiveBrushTipPreview(&brush_preview)) {
+        if (m_brushInput.buildActiveBrushTipPreview(*this, &brush_preview)) {
             m_viewportOverlay.setBrushTipPreview(brush_preview);
         } else {
             m_viewportOverlay.clearBrushTipPreview();
@@ -718,146 +705,6 @@ namespace AnimationAPP
         }
         return m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
     }
-
-    bool Renderer::buildActiveBrushTipPreview(BrushTipPreview* out_preview)
-    {
-        if (!out_preview || !m_hasBrushPreviewEvent) {
-            return false;
-        }
-
-        PaintLayerRuntime* active_runtime = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
-        if (!active_runtime || !active_runtime->isValid()) {
-            return false;
-        }
-
-        Composition* composition = find_composition_by_id(
-            m_projectSession.m_projectDocument,
-            m_projectSession.m_projectDocument.active_composition_id);
-        if (!composition || composition->width == 0u || composition->height == 0u) {
-            return false;
-        }
-
-        Layer* layer = find_layer_by_id(
-            *composition,
-            composition->active_layer_id);
-        if (!layer || layer->kind != LayerKind::Raster) {
-            return false;
-        }
-
-        DrawingId active_drawing_id = kInvalidDrawingId;
-        if (!resolve_active_raster_drawing_id(
-                m_projectSession.m_projectDocument,
-                &active_drawing_id)) {
-            return false;
-        }
-
-        glm::mat3 layer_to_composition(1.0f);
-        if (!build_layer_to_composition_matrix(
-                *layer,
-                *composition,
-                &layer_to_composition)) {
-            return false;
-        }
-
-        PaintEditSessionContext context;
-        context.viewport_width = m_viewportWidth;
-        context.viewport_height = m_viewportHeight;
-        context.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-        context.layer_id = composition->active_layer_id;
-        context.now_seconds = Time::getTicksSec();
-
-        BrushTipPreview preview;
-        if (!active_runtime->buildBrushTipPreview(
-                m_lastBrushPreviewEvent,
-                context,
-                &preview)) {
-            return false;
-        }
-
-        const glm::vec3 composition_position =
-            layer_to_composition * glm::vec3(preview.layer_position, 1.0f);
-        if (!std::isfinite(composition_position.x) ||
-            !std::isfinite(composition_position.y)) {
-            return false;
-        }
-
-        int output_width = m_viewportWidth;
-        int output_height = m_viewportHeight;
-        if (m_renderFBO.isValid()) {
-            output_width = m_renderFBO.getWidth();
-            output_height = m_renderFBO.getHeight();
-        }
-        if (output_width <= 0 || output_height <= 0) {
-            return false;
-        }
-
-        ViewportDisplayMetrics metrics;
-        double output_px_per_composition_x = 0.0;
-        double output_px_per_composition_y = 0.0;
-        if (!m_cameraController.computeCompositionOutputMetrics(
-                composition->width,
-                composition->height,
-                output_width,
-                output_height,
-                &metrics,
-                &output_px_per_composition_x,
-                &output_px_per_composition_y)) {
-            return false;
-        }
-
-        const glm::vec2 layer_x_axis =
-            glm::vec2(layer_to_composition * glm::vec3(1.0f, 0.0f, 0.0f));
-        const glm::vec2 layer_y_axis =
-            glm::vec2(layer_to_composition * glm::vec3(0.0f, 1.0f, 0.0f));
-        const float transformed_x_scale =
-            glm::length(glm::vec2(
-                static_cast<float>(layer_x_axis.x * output_px_per_composition_x),
-                static_cast<float>(layer_x_axis.y * output_px_per_composition_y)));
-        const float transformed_y_scale =
-            glm::length(glm::vec2(
-                static_cast<float>(layer_y_axis.x * output_px_per_composition_x),
-                static_cast<float>(layer_y_axis.y * output_px_per_composition_y)));
-        if (transformed_x_scale <= 0.0f || transformed_y_scale <= 0.0f) {
-            return false;
-        }
-
-        if (!m_cameraController.mapCompositionToOutput(
-                composition_position.x,
-                composition_position.y,
-                composition->width,
-                composition->height,
-                output_width,
-                output_height,
-                &preview.output_position.x,
-                &preview.output_position.y)) {
-            return false;
-        }
-        preview.output_size *= transformed_x_scale;
-        preview.aspect *= transformed_y_scale / transformed_x_scale;
-        preview.rotation += std::atan2(layer_x_axis.y, layer_x_axis.x);
-        preview.underlay_scale = glm::vec2(1.0f);
-        preview.underlay_offset = glm::vec2(0.0f);
-        preview.visible =
-            preview.output_size > 0.0f &&
-            std::isfinite(preview.output_position.x) &&
-            std::isfinite(preview.output_position.y);
-
-        *out_preview = preview;
-        return preview.visible;
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1059,7 +906,7 @@ namespace AnimationAPP
         if (active_runtime && !active_runtime->refreshBrushToolState()) {
             return 2;
         }
-        m_overlayDirty = true;
+        m_brushInput.markOverlayDirty();
         requestFrame();
         return 0;
     }
@@ -1092,7 +939,7 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to viewport overlay");
             return false;
         }
-        if (!routePointerToActiveRasterLayer(event)) {
+        if (!m_brushInput.routePointerToActiveRasterLayer(*this, event)) {
             ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to active raster layer");
             return false;
         }
@@ -1149,312 +996,6 @@ namespace AnimationAPP
         }
 
         m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
-        return true;
-    }
-
-    bool Renderer::routePointerToActiveRasterLayer(const EnginePointerEvent& event)
-    {
-        const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
-        if (event_phase == ENGINE_POINTER_CANCEL) {
-            m_hasBrushPreviewEvent = false;
-            m_overlayDirty = true;
-            m_viewportOverlay.clearBrushTipPreview();
-        }
-
-        if (event_phase == ENGINE_POINTER_DOWN &&
-            !ensureActivePaintLayerRuntimeForEdit()) {
-            ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to prepare active edit runtime");
-            return false;
-        }
-
-        PaintLayerRuntime* active_runtime = m_projectSession.m_rasterLayerRuntimes.active(m_projectSession.m_projectDocument);
-        if (!active_runtime) {
-            resetEditPreviewState();
-            return true;
-        }
-        if (!active_runtime->isValid()) {
-            return false;
-        }
-
-        EnginePointerEvent mapped_event = event;
-        if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
-            const bool require_inside =
-                event_phase == ENGINE_POINTER_DOWN ||
-                (event_phase == ENGINE_POINTER_MOVE &&
-                 !m_paintEditSession.isDrawing());
-            const bool clamp_to_bounds = event_phase != ENGINE_POINTER_DOWN;
-            if (!mapOutputPointerToComposition(
-                    event,
-                    require_inside,
-                    clamp_to_bounds,
-                    &mapped_event)) {
-                if (event_phase == ENGINE_POINTER_UP ||
-                    event_phase == ENGINE_POINTER_CANCEL) {
-                    mapped_event.coordinate_space = static_cast<std::uint16_t>(
-                        ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
-                    mapped_event.x = 0.0f;
-                    mapped_event.y = 0.0f;
-                } else {
-                    return true;
-                }
-            }
-        }
-        if (mapped_event.coordinate_space ==
-            ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) {
-            // Flutter sends composition/project pixels. The active paint runtime
-            // consumes active raster-layer pixels.
-            const Composition* composition = find_composition_by_id(
-                m_projectSession.m_projectDocument,
-                m_projectSession.m_projectDocument.active_composition_id);
-            if (!composition) {
-                return false;
-            }
-
-            const Layer* layer = find_layer_by_id(
-                *composition,
-                composition->active_layer_id);
-            if (!layer || layer->kind != LayerKind::Raster) {
-                return false;
-            }
-
-            DrawingId active_drawing_id = kInvalidDrawingId;
-            if (!resolve_active_raster_drawing_id(
-                    m_projectSession.m_projectDocument,
-                    &active_drawing_id)) {
-                return false;
-            }
-
-            LayerCompositeState composite_state;
-            if (!buildLayerCompositeStateForPayload(
-                    *layer,
-                    *composition,
-                    &composite_state)) {
-                return false;
-            }
-
-            const glm::vec3 layer_point =
-                composite_state.composition_to_layer *
-                glm::vec3(mapped_event.x, mapped_event.y, 1.0f);
-            if (!std::isfinite(layer_point.x) || !std::isfinite(layer_point.y)) {
-                return false;
-            }
-
-            const float max_x =
-                static_cast<float>(active_runtime->getLayerWidth() - 1);
-            const float max_y =
-                static_cast<float>(active_runtime->getLayerHeight() - 1);
-            const bool inside_active_layer =
-                layer_point.x >= 0.0f &&
-                layer_point.y >= 0.0f &&
-                layer_point.x <= max_x &&
-                layer_point.y <= max_y;
-            if (render_debug_enabled()) {
-                ENGINE_LOG(
-                    "[render.debug] Renderer::routePointerToActiveRasterLayer phase=%u coord_space=%u "
-                    "project=(%.2f,%.2f) comp_size=%ux%u active_layer=%u runtime_size=%dx%d "
-                    "mapped_layer=(%.2f,%.2f) inside=%d comp_to_layer=[%.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f]",
-                    static_cast<unsigned>(event.phase),
-                    static_cast<unsigned>(mapped_event.coordinate_space),
-                    mapped_event.x,
-                    mapped_event.y,
-                    composition->width,
-                    composition->height,
-                    composition->active_layer_id,
-                    active_runtime->getLayerWidth(),
-                    active_runtime->getLayerHeight(),
-                    layer_point.x,
-                    layer_point.y,
-                    inside_active_layer ? 1 : 0,
-                    composite_state.composition_to_layer[0][0],
-                    composite_state.composition_to_layer[1][0],
-                    composite_state.composition_to_layer[2][0],
-                    composite_state.composition_to_layer[0][1],
-                    composite_state.composition_to_layer[1][1],
-                    composite_state.composition_to_layer[2][1],
-                    composite_state.composition_to_layer[0][2],
-                    composite_state.composition_to_layer[1][2],
-                    composite_state.composition_to_layer[2][2]);
-            }
-            if (!inside_active_layer) {
-                if (event_phase == ENGINE_POINTER_DOWN ||
-                    !m_paintEditSession.isDrawing()) {
-                    return true;
-                }
-                mapped_event.x = std::clamp(layer_point.x, 0.0f, max_x);
-                mapped_event.y = std::clamp(layer_point.y, 0.0f, max_y);
-            } else {
-                mapped_event.x = layer_point.x;
-                mapped_event.y = layer_point.y;
-            }
-        }
-
-        if (event_phase == ENGINE_POINTER_DOWN ||
-            event_phase == ENGINE_POINTER_MOVE ||
-            event_phase == ENGINE_POINTER_UP) {
-            m_lastBrushPreviewEvent = mapped_event;
-            m_hasBrushPreviewEvent = true;
-        }
-
-        if (event_phase == ENGINE_POINTER_DOWN &&
-            !prepareActiveLayerBrushUnderlay(*active_runtime)) {
-            ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to prepare brush underlay");
-            return false;
-        }
-
-        // Approximate dt from last rendered frame. Render thread serialization is
-        // owned by the caller; the edit session only owns stroke-local state.
-        const float dt = m_frameTimerStarted
-            ? (float)Time::elapsedSeconds(m_lastFrameTime, Time::now())
-            : 1.0f / 60.0f;
-        const Composition* active_composition = find_composition_by_id(
-            m_projectSession.m_projectDocument,
-            m_projectSession.m_projectDocument.active_composition_id);
-        if (!active_composition) {
-            return false;
-        }
-        PaintEditSessionContext context;
-        context.viewport_width = m_viewportWidth;
-        context.viewport_height = m_viewportHeight;
-        context.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-        context.layer_id = active_composition->active_layer_id;
-        context.dt = dt;
-        context.now_seconds = Time::getTicksSec();
-
-        if (event_phase == ENGINE_POINTER_MOVE && !m_paintEditSession.isDrawing()) {
-            active_runtime->updateHoverPosition(
-                glm::vec2(mapped_event.x, mapped_event.y),
-                context.now_seconds);
-            m_overlayDirty = true;
-            return true;
-        }
-
-        const PaintEditSessionResult result =
-            m_paintEditSession.handlePointer(mapped_event, *active_runtime, context);
-        if (event_phase == ENGINE_POINTER_UP ||
-            event_phase == ENGINE_POINTER_CANCEL ||
-            result.stroke_committed) {
-            active_runtime->clearCanvasSampleUnderlay();
-        }
-        if (result.stroke_committed) {
-            DrawingId committed_drawing_id = kInvalidDrawingId;
-            if (!resolve_active_raster_drawing_id(
-                    m_projectSession.m_projectDocument,
-                    &committed_drawing_id)) {
-                ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to resolve committed drawing id");
-                return false;
-            }
-            std::vector<PaintStrokeTileChange> stroke_changes =
-                active_runtime->consumeCommittedStrokeTileChanges();
-            if (!captureCommittedBrushStrokeUndo(
-                    m_projectSession.m_projectDocument.active_composition_id,
-                    active_composition->active_layer_id,
-                    committed_drawing_id,
-                    std::move(stroke_changes))) {
-                ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to capture brush stroke undo");
-                return false;
-            }
-            if (!active_runtime->usesBoundedWorkspace()) {
-                if (RasterLayerRuntimeState* active_state =
-                        m_projectSession.m_rasterLayerRuntimes.activeState(m_projectSession.m_projectDocument)) {
-                    if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
-                        ENGINE_LOG_ERROR("Renderer::routePointerToActiveRasterLayer - failed to flush committed stroke tiles");
-                        return false;
-                    }
-                }
-            }
-            Composition* composition = find_composition_by_id(
-                m_projectSession.m_projectDocument,
-                m_projectSession.m_projectDocument.active_composition_id);
-            if (composition) {
-                Layer* layer = find_layer_by_id(
-                    *composition,
-                    composition->active_layer_id);
-                if (layer) {
-                    ++layer->render_revision;
-                    ++layer->content_revision;
-                }
-                ++composition->render_revision;
-            }
-            invalidateActiveCompositionFrameCache();
-        }
-        if (result.frame_dirty && !result.stroke_committed) {
-            m_inputStrokeDirty = true;
-        }
-        if (result.stroke_committed) {
-            requestFrame();
-        }
-        return true;
-    }
-
-    bool Renderer::prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime)
-    {
-        const BrushSettings& brush = active_runtime.getBrushSettings();
-        if (brush.type != BrushType::Smudge && brush.type != BrushType::Blur) {
-            active_runtime.clearCanvasSampleUnderlay();
-            return true;
-        }
-
-        Composition* composition = find_composition_by_id(
-            m_projectSession.m_projectDocument,
-            m_projectSession.m_projectDocument.active_composition_id);
-        if (!composition || composition->width == 0u || composition->height == 0u) {
-            return false;
-        }
-
-        std::size_t active_layer_index = composition->layers.size();
-        for (std::size_t i = 0; i < composition->layers.size(); ++i) {
-            if (composition->layers[i].id == composition->active_layer_id) {
-                active_layer_index = i;
-                break;
-            }
-        }
-        if (active_layer_index == composition->layers.size()) {
-            return false;
-        }
-
-        if (!ensure_framebuffer_target(
-                m_activeLayerUnderlayFBO,
-                "ActiveLayerUnderlay",
-                make_linear_canvas_desc(
-                    static_cast<int>(composition->width),
-                    static_cast<int>(composition->height)))) {
-            return false;
-        }
-
-        const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
-        if (!m_compositionRenderer.renderCompositionPrefixToTarget(
-                m_projectSession.m_projectDocument,
-                composition->id,
-                lookup,
-                composition->active_frame,
-                active_layer_index,
-                m_activeLayerUnderlayFBO)) {
-            return false;
-        }
-
-        if (render_debug_enabled()) {
-            ENGINE_LOG(
-                "[render.debug] Renderer::prepareActiveLayerBrushUnderlay brush='%s' comp=%u active_layer=%u active_index=%zu below_layers=%zu composition_size=%ux%u underlay_fbo=%u underlay_size=%dx%d",
-                brush.name.c_str(),
-                composition->id,
-                composition->active_layer_id,
-                active_layer_index,
-                active_layer_index,
-                composition->width,
-                composition->height,
-                m_activeLayerUnderlayFBO.getID(),
-                m_activeLayerUnderlayFBO.getWidth(),
-                m_activeLayerUnderlayFBO.getHeight());
-            render_debug_log_texture_summary(
-                "active layer brush underlay",
-                m_activeLayerUnderlayFBO.getColorTexture()
-                    ? m_activeLayerUnderlayFBO.getColorTexture()->getID()
-                    : 0u,
-                m_activeLayerUnderlayFBO.getWidth(),
-                m_activeLayerUnderlayFBO.getHeight());
-        }
-
-        active_runtime.setCanvasSampleUnderlay(&m_activeLayerUnderlayFBO);
         return true;
     }
 

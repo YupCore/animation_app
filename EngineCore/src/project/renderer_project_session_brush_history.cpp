@@ -259,7 +259,7 @@ bool read_u64(
 
     bool RendererProjectSession::undoBrushStroke(Renderer& renderer, const std::vector<std::uint8_t>& snapshot_payload)
     {
-        if (!m_hasActiveProject || renderer.m_paintEditSession.isDrawing()) {
+        if (!m_hasActiveProject || renderer.m_brushInput.editSession().isDrawing()) {
             return false;
         }
         std::uint64_t id = 0u;
@@ -305,7 +305,7 @@ bool read_u64(
 
     bool RendererProjectSession::redoBrushStroke(Renderer& renderer, const std::vector<std::uint8_t>& snapshot_payload)
     {
-        if (!m_hasActiveProject || renderer.m_paintEditSession.isDrawing()) {
+        if (!m_hasActiveProject || renderer.m_brushInput.editSession().isDrawing()) {
             return false;
         }
         std::uint64_t id = 0u;

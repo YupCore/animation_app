@@ -14,6 +14,7 @@ namespace AnimationAPP
 {
 
 class Renderer;
+class RendererBrushInput;
 
 struct BrushStrokeHistoryEntry {
     std::uint64_t id = 0u;
@@ -70,6 +71,7 @@ public:
 
 private:
     friend class Renderer;
+    friend class RendererBrushInput;
 
     void clearBrushStrokeHistory();
     void clearNativeUndoStore();

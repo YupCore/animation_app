@@ -7,11 +7,11 @@
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
-#include "rendering/paint_edit_session.h"
 #include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
+#include "rendering/renderer_brush_input.h"
 #include "rendering/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
 #include "rendering/viewport_overlay.h"
@@ -82,6 +82,7 @@ public:
 
 private:
     friend class RendererProjectSession;
+    friend class RendererBrushInput;
     friend class EngineCommandHandler;
     friend class EngineInstance;
 
@@ -302,18 +303,13 @@ private:
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
-    Framebuffer m_activeLayerUnderlayFBO;
     ThumbnailRenderer m_thumbnailRenderer;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
     ViewportOverlay m_viewportOverlay;
 
-    PaintEditSession m_paintEditSession;
+    RendererBrushInput m_brushInput;
     bool  m_contentDirty        = false;
-    bool m_inputStrokeDirty = false;
-    EnginePointerEvent m_lastBrushPreviewEvent{};
-    bool m_hasBrushPreviewEvent = false;
-    bool m_overlayDirty = false;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -336,14 +332,6 @@ private:
     bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
-    bool routePointerToActiveRasterLayer(const EnginePointerEvent& event);
-    bool captureCommittedBrushStrokeUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        DrawingId drawing_id,
-        std::vector<PaintStrokeTileChange> changes);
-    bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
-    bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
     bool captureStructuralTimelineUndoToken(
         const char* debug_label,
         const ProjectDocument& before_document,

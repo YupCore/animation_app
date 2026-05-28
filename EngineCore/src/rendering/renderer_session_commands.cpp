@@ -1,7 +1,5 @@
 #include "rendering/renderer.h"
 
-#include <utility>
-
 namespace AnimationAPP
 {
 
@@ -230,15 +228,6 @@ namespace AnimationAPP
         std::vector<std::uint8_t>* out_snapshot)
     {
         return m_projectSession.consumeBrushStrokeUndoSnapshot(out_snapshot);
-    }
-
-    bool Renderer::captureCommittedBrushStrokeUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        DrawingId drawing_id,
-        std::vector<PaintStrokeTileChange> changes)
-    {
-        return m_projectSession.captureCommittedBrushStrokeUndo(*this, composition_id, layer_id, drawing_id, std::move(changes));
     }
 
     bool Renderer::undoBrushStroke(const std::vector<std::uint8_t>& snapshot_payload)

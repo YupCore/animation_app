@@ -295,3 +295,32 @@ Validation:
 - `cmake --build --preset x64-debug-tests && ctest --preset x64-debug-tests --output-on-failure`: 356/356 passed.
 - `flutter build windows --debug`: passed.
 - `python tools/rebuild_project_structure.py`: refreshed `docs/index.md`.
+
+## Phase 2 Notes
+
+Implemented:
+
+- Added `RendererBrushInput` as the owner for active raster pointer routing,
+  brush preview event state, paint edit session state, brush-specific underlay
+  FBO lifetime, dirty flags, and committed stroke capture orchestration.
+- Moved the long active-raster pointer path, brush tip preview build, and
+  source-driven brush underlay preparation out of `Renderer`.
+- Kept `Renderer::handlePointer(...)` as the public input entrypoint and left
+  viewport overlay routing, presentation dirty collection, frame-cache
+  invalidation, and render-frame sequencing in `Renderer`.
+- Updated project/session rollback and brush history code to access the moved
+  `PaintEditSession` through `RendererBrushInput`, without duplicating session
+  state.
+
+Stayed in `Renderer`:
+
+- Public bridge-facing pointer entrypoint, viewport overlay event routing,
+  global brush settings wrappers, frame-cache invalidation, presentation dirty
+  collection, and render orchestration.
+
+Validation:
+
+- `cmake --build --preset x64-debug-tests --target AnimationAPP`: passed.
+- `ctest --preset x64-debug-tests --output-on-failure`: 356/356 passed.
+- `flutter build windows --debug`: passed.
+- `python tools/rebuild_project_structure.py`: refreshed `docs/index.md`.

@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (252): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (254): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
@@ -20,6 +20,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `android/` (19): deferred Flutter host scaffold
 - `.codex/` (2)
 - `.vscode/` (2)
+- `.gitattributes` (1)
 - `.gitignore` (1)
 - `.gitmodules` (1)
 - `.mcp.json` (1)
@@ -29,15 +30,14 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `extract_icons.py` (1)
 - `llms/` (1): local reference docs used by agents
 - `pubspec.lock` (1)
-- `pubspec.yaml` (1)
-- `...` (+2 root entries)
+- `...` (+3 root entries)
 
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (252)
-  - `include/` (73)
-    - `rendering/` (40)
+- `EngineCore/` (254)
+  - `include/` (74)
+    - `rendering/` (41)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -63,7 +63,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `layer_transform_math.h`
       - `onion_skin_pass.h`
       - `paint_edit_session.h`
-      - `...` (+0 dirs, +16 files)
+      - `...` (+0 dirs, +17 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -105,8 +105,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (58)
-    - `rendering/` (33)
+  - `src/` (59)
+    - `rendering/` (34)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -129,7 +129,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `paint_edit_session.cpp`
       - `paint_layer_runtime.cpp`
       - `present_pass.cpp`
-      - `...` (+0 dirs, +12 files)
+      - `...` (+0 dirs, +13 files)
     - `project/` (8)
       - `project_document.cpp`
       - `renderer_project_session.cpp`
@@ -600,6 +600,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `.mcp.json`
 - `analysis_options.yaml`
 - `extract_icons.py`
+- `.gitattributes`
 - `.gitignore`
 - `.gitmodules`
 - `.metadata`
