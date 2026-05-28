@@ -269,9 +269,34 @@ TEST(BrushStrokeSamplerTest, SourceDrivenToolsUseRealtimeSpacingFloor) {
     const std::size_t smudgeCount =
         smudgePacked.size() / AnimationAPP::PACKED_SMUDGE_STAMP_SIZE;
 
+    AnimationAPP::BrushSettings liquify = standard;
+    liquify.type = AnimationAPP::BrushType::Liquify;
+    liquify.liquify.mode = AnimationAPP::LiquifyMode::Push;
+    liquify.liquify.strength = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    liquify.liquify.radius = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    AnimationAPP::BrushStrokeState liquifyState;
+    AnimationAPP::reset_stroke_state(liquifyState, 512, 512);
+    liquifyState.scratchStoresColor = true;
+    std::vector<std::uint32_t> liquifyPacked;
+    AnimationAPP::sample_stroke_segment_catmull_rom(
+        liquify,
+        liquifyState,
+        p0,
+        p1,
+        p2,
+        p3,
+        liquifyPacked);
+    const std::size_t liquifyCount =
+        liquifyPacked.size() / AnimationAPP::PACKED_SMUDGE_STAMP_SIZE;
+
     EXPECT_GE(standardCount, 80u);
     EXPECT_LE(blurCount, 20u);
     EXPECT_LT(smudgeCount, standardCount / 2u);
+    EXPECT_LT(liquifyCount, standardCount / 2u);
     EXPECT_LT(blurCount, standardCount / 3u);
 }
 

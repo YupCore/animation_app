@@ -222,6 +222,40 @@ namespace AnimationAPP {
                     stamp.seed);
                 return;
             }
+            if (settings.type == BrushType::Liquify) {
+                append_packed_smudge_stamp(
+                    buffer,
+                    stamp.position,
+                    size,
+                    stamp.rotation,
+                    stamp.maskRotation,
+                    opacity,
+                    stamp.flow,
+                    stamp.aspect,
+                    stamp.maskScale,
+                    stamp.layerIndex,
+                    stamp.maskLayerIndex,
+                    stamp.flipH,
+                    stamp.flipV,
+                    glm::vec4(0.0f),
+                    stamp.smudgePickup,
+                    0.0f,
+                    stamp.smudgeRadius,
+                    0.0f,
+                    stamp.strokeDirection,
+                    stamp.previousDabOffset,
+                    stamp.hardness,
+                    stamp.softness,
+                    stamp.sharpness,
+                    stamp.maskOpacity,
+                    stamp.maskFlow,
+                    stamp.maskRatio,
+                    stamp.maskScatter,
+                    stamp.maskFlipH,
+                    stamp.maskFlipV,
+                    stamp.seed);
+                return;
+            }
             if (settings.type == BrushType::Smudge) {
                 append_packed_smudge_stamp(
                     buffer,
@@ -328,6 +362,9 @@ namespace AnimationAPP {
                 return PACKED_BLUR_STAMP_SIZE;
             }
             if (settings.type == BrushType::Smudge) {
+                return PACKED_SMUDGE_STAMP_SIZE;
+            }
+            if (settings.type == BrushType::Liquify) {
                 return PACKED_SMUDGE_STAMP_SIZE;
             }
             if (!settings.colorMix.isDefault()) {
@@ -634,6 +671,9 @@ namespace AnimationAPP {
                 const float influence = smudge_sample_extent_px(settings, instance, size);
                 return base_radius + std::min(3.5f, influence * 0.08f) + 2.0f;
             }
+            if (settings.type == BrushType::Liquify) {
+                return base_radius + 2.0f;
+            }
             return base_radius + 10.0f;
         }
 
@@ -645,6 +685,23 @@ namespace AnimationAPP {
             const float safe_size = std::max(1.0f, std::abs(size));
             if (settings.type == BrushType::Blur) {
                 return blur_radius_px(instance, size) + 2.0f;
+            }
+            if (settings.type == BrushType::Liquify) {
+                const glm::vec2 pickup_length =
+                    instance != nullptr
+                        ? unpack_unorm_pair(instance[packed_stamp::kSmudgePickupLengthWord])
+                        : glm::vec2(
+                              std::clamp(settings.liquify.strength.baseValue, 0.0f, 1.0f),
+                              0.0f);
+                const glm::vec2 radius_blend =
+                    instance != nullptr
+                        ? unpack_unorm_pair(instance[packed_stamp::kSmudgeRadiusBlendWord])
+                        : glm::vec2(
+                              std::clamp(settings.liquify.radius.baseValue, 0.0f, 1.0f),
+                              0.0f);
+                const float max_displacement =
+                    pickup_length.x * radius_blend.x * safe_size;
+                return max_displacement + 2.0f;
             }
             if (settings.type == BrushType::Smudge) {
                 return smudge_sample_extent_px(settings, instance, size) + 2.0f;
@@ -1703,6 +1760,7 @@ namespace AnimationAPP {
     {
         return brushSettings().type == BrushType::Smudge ||
                brushSettings().type == BrushType::Blur ||
+               brushSettings().type == BrushType::Liquify ||
                uses_source_image_tip_color(brushSettings()) ||
                !brushSettings().colorDynamics.isDefault() ||
                (!uses_source_image_tip_color(brushSettings()) &&
@@ -1713,6 +1771,7 @@ namespace AnimationAPP {
     {
         return brushSettings().type == BrushType::Smudge ||
                brushSettings().type == BrushType::Blur ||
+               brushSettings().type == BrushType::Liquify ||
                (!uses_source_image_tip_color(brushSettings()) &&
                 !brushSettings().colorMix.isDefault());
     }
@@ -2230,12 +2289,16 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
-        const bool livePaintLayerSamplingBrush =
+        const bool sourceDrivenFilterBrush =
+            brushSettings().type == BrushType::Smudge ||
+            brushSettings().type == BrushType::Blur ||
+            brushSettings().type == BrushType::Liquify;
+        const bool liveCanvasSampleBrush =
             brushSettings().type == BrushType::Smudge ||
             brushSettings().type == BrushType::Blur;
         m_sourceDrivenRealtimeQuality = 0.0f;
         m_rasterPaintPass.setSourceDrivenRealtimeQuality(0.0f);
-        if (livePaintLayerSamplingBrush && !m_paintTargets.ensureLiveSamplingTargets()) {
+        if (sourceDrivenFilterBrush && !m_paintTargets.ensureLiveSamplingTargets()) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Live sampling framebuffer setup failed");
             return;
         }
@@ -2249,7 +2312,7 @@ namespace AnimationAPP {
         glBlitFramebuffer(0, 0, m_width, m_height,
             0, 0, m_width, m_height,
             GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        if (livePaintLayerSamplingBrush) {
+        if (liveCanvasSampleBrush) {
             const int workspaceOffsetX =
                 m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
             const int workspaceOffsetY =
@@ -2312,7 +2375,8 @@ namespace AnimationAPP {
             brushSettings().colorMix.pressureMix;
         const bool hasLivePaintLayerSampling =
             brushSettings().type == BrushType::Smudge ||
-            brushSettings().type == BrushType::Blur;
+            brushSettings().type == BrushType::Blur ||
+            brushSettings().type == BrushType::Liquify;
         const bool allowsFadeRerender = !hasColorMixSampling && !hasLivePaintLayerSampling;
 
         // Cache fade-out need for Conditional Single Storage optimization.
@@ -2757,11 +2821,15 @@ namespace AnimationAPP {
             const std::uint32_t* draw_words = m_instanceData.data();
 
             if (samplesPaintLayerColor()) {
-                const bool livePaintLayerSamplingBrush =
+                const bool sourceDrivenFilterBrush =
+                    brushSettings().type == BrushType::Smudge ||
+                    brushSettings().type == BrushType::Blur ||
+                    brushSettings().type == BrushType::Liquify;
+                const bool liveCanvasSampleBrush =
                     brushSettings().type == BrushType::Smudge ||
                     brushSettings().type == BrushType::Blur;
                 const RasterIntRect workspace_bounds{0, 0, m_width, m_height};
-                if (livePaintLayerSamplingBrush) {
+                if (sourceDrivenFilterBrush) {
                     // Shader uniform is a fast-preview flag: 0 = HQ, 1 = cheap realtime kernel.
                     float previewQuality = 0.0f;
                     if (!m_strokeState.finishingStroke &&
@@ -2781,7 +2849,7 @@ namespace AnimationAPP {
                     }
                     m_sourceDrivenRealtimeQuality = previewQuality;
                     m_rasterPaintPass.setSourceDrivenRealtimeQuality(previewQuality);
-                    if (!m_canvasSampleCacheValid) {
+                    if (liveCanvasSampleBrush && !m_canvasSampleCacheValid) {
                         const int workspaceOffsetX =
                             m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
                         const int workspaceOffsetY =
@@ -2826,14 +2894,14 @@ namespace AnimationAPP {
                         continue;
                     }
 
-                    if (!livePaintLayerSamplingBrush) {
+                    if (!sourceDrivenFilterBrush) {
                         m_rasterPaintPass.clearScratchRect(
                             stampScX,
                             stampScY,
                             stampScW,
                             stampScH);
                     }
-                    if (livePaintLayerSamplingBrush) {
+                    if (sourceDrivenFilterBrush) {
                         m_rasterPaintPass.clearFilterScratchRect(
                             stampScX,
                             stampScY,
@@ -2841,7 +2909,7 @@ namespace AnimationAPP {
                             stampScH);
                         m_paintTargets.filter_scratch_storage.bind();
                     }
-                    if (!livePaintLayerSamplingBrush) {
+                    if (!sourceDrivenFilterBrush) {
                         updateUBO();
                     }
                     m_rasterPaintPass.renderBrushInstances(
@@ -2857,7 +2925,7 @@ namespace AnimationAPP {
                             : 0,
                         m_width,
                         m_height);
-                    if (livePaintLayerSamplingBrush) {
+                    if (sourceDrivenFilterBrush) {
                         m_rasterPaintPass.applyFilterScratchToWorkViaTemp(
                             stampScX,
                             stampScY,
@@ -2871,22 +2939,24 @@ namespace AnimationAPP {
                                 : 0,
                             m_width,
                             m_height);
-                        const int workspaceOffsetX =
-                            m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
-                        const int workspaceOffsetY =
-                            m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
-                        RasterIntRect refreshLocal = raster_rect_intersection(
-                            RasterIntRect{stampScX, stampScY, stampScW, stampScH},
-                            workspace_bounds);
-                        if (!raster_rect_empty(refreshLocal)) {
-                            m_rasterPaintPass.composeCanvasSampleRect(
-                                m_canvasSampleUnderlay,
-                                refreshLocal.x,
-                                refreshLocal.y,
-                                refreshLocal.width,
-                                refreshLocal.height,
-                                refreshLocal.x + workspaceOffsetX,
-                                refreshLocal.y + workspaceOffsetY);
+                        if (liveCanvasSampleBrush) {
+                            const int workspaceOffsetX =
+                                m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                            const int workspaceOffsetY =
+                                m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                            RasterIntRect refreshLocal = raster_rect_intersection(
+                                RasterIntRect{stampScX, stampScY, stampScW, stampScH},
+                                workspace_bounds);
+                            if (!raster_rect_empty(refreshLocal)) {
+                                m_rasterPaintPass.composeCanvasSampleRect(
+                                    m_canvasSampleUnderlay,
+                                    refreshLocal.x,
+                                    refreshLocal.y,
+                                    refreshLocal.width,
+                                    refreshLocal.height,
+                                    refreshLocal.x + workspaceOffsetX,
+                                    refreshLocal.y + workspaceOffsetY);
+                            }
                         }
                     } else {
                         m_rasterPaintPass.compositeToCanvas(

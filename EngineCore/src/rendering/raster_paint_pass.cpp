@@ -19,6 +19,7 @@ namespace {
 bool samples_canvas_color(const BrushSettings& settings) {
     return settings.type == BrushType::Smudge ||
            settings.type == BrushType::Blur ||
+           settings.type == BrushType::Liquify ||
            (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
 }
 
@@ -257,7 +258,9 @@ void RasterPaintPass::renderBrushInstances(
     glDisable(GL_CULL_FACE);
     glDisable(GL_SCISSOR_TEST);
     const bool writes_filter_result =
-        settings.type == BrushType::Smudge || settings.type == BrushType::Blur;
+        settings.type == BrushType::Smudge ||
+        settings.type == BrushType::Blur ||
+        settings.type == BrushType::Liquify;
     if (!writes_filter_result && render_debug_enabled()) {
         const GLboolean blend_enabled = glIsEnabled(GL_BLEND);
         GLint blend_src_rgb = 0;
@@ -297,9 +300,13 @@ void RasterPaintPass::renderBrushInstances(
         setupBrushBlendState();
     }
     const bool source_driven_filter =
+        settings.type == BrushType::Smudge ||
+        settings.type == BrushType::Blur ||
+        settings.type == BrushType::Liquify;
+    const bool uses_canvas_sample_source =
         settings.type == BrushType::Smudge || settings.type == BrushType::Blur;
     Framebuffer* canvas_sample_source =
-        source_driven_filter && m_targets->canvas_sample
+        uses_canvas_sample_source && m_targets->canvas_sample
             ? m_targets->canvas_sample
             : m_targets->work_dest;
     if (sample_canvas && canvas_sample_source && canvas_sample_source->getColorTexture()) {
@@ -426,7 +433,7 @@ void RasterPaintPass::renderBrushInstances(
                          material_state.mask_composite_op,
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
-    const int canvas_state_premul_linear = source_driven_filter ? 1 : 0;
+    const int canvas_state_premul_linear = uses_canvas_sample_source ? 1 : 0;
     set_cached_uniform_i(uniforms->u_canvas_state_premul_linear,
                          canvas_state_premul_linear,
                          &m_draw_cache->cached_canvas_state_premul_linear,
@@ -453,6 +460,9 @@ void RasterPaintPass::renderBrushInstances(
         break;
     case BrushShaderVariant::Blur:
         mesh = m_blur_quad_mesh;
+        break;
+    case BrushShaderVariant::Liquify:
+        mesh = m_smudge_quad_mesh;
         break;
     case BrushShaderVariant::SmudgeSmear:
     case BrushShaderVariant::SmudgeBlender:

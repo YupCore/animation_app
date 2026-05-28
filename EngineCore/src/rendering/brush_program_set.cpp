@@ -12,6 +12,7 @@ namespace {
 bool samples_canvas_color(const BrushSettings& settings) {
     return settings.type == BrushType::Smudge ||
            settings.type == BrushType::Blur ||
+           settings.type == BrushType::Liquify ||
            (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
 }
 
@@ -189,6 +190,14 @@ bool load_brush_shader_variant(
         samples_canvas = 1;
         tool = 2;
         has_blur_params = 1;
+        break;
+    case BrushShaderVariant::Liquify:
+        name = "BrushLiquify";
+        output_color = 1;
+        output_filter = 1;
+        samples_canvas = 1;
+        tool = 3;
+        has_smudge_params = 1;
         break;
     case BrushShaderVariant::SoftMaskSegment:
         name = "BrushSoftMaskSegment";
@@ -471,6 +480,9 @@ BrushShaderVariant BrushProgramSet::selectBrushVariant(
     bool scratch_stores_color) {
     if (settings.type == BrushType::Blur) {
         return BrushShaderVariant::Blur;
+    }
+    if (settings.type == BrushType::Liquify) {
+        return BrushShaderVariant::Liquify;
     }
     if (settings.type == BrushType::Smudge) {
         switch (settings.smudge.mode) {

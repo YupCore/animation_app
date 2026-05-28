@@ -16,6 +16,7 @@ enum class BrushShaderVariant : int {
     SmudgeKritaSmear,
     SmudgeKritaDull,
     Blur,
+    Liquify,
     SoftMaskSegment,
     Count,
 };

@@ -641,6 +641,30 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
     return blurred;
 }
 
+vec4 applyLiquifyPush(vec4 canvasPremul, float coverage) {
+    vec2 dir = canvasVectorFromStroke(vStrokeDirection);
+    float lenSq = dot(dir, dir);
+    if (lenSq < 1e-4) {
+        dir = vec2(1.0, 0.0);
+    } else {
+        dir = normalize(dir);
+    }
+
+    float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
+    float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
+    float displacementPx = coverage * strength * vInstanceSize * radiusFactor;
+    vec2 displacedUv = gl_FragCoord.xy * uCanvasTexelSize - dir * (displacementPx * uCanvasTexelSize);
+    vec4 displacedPremul = sampleCanvasPremulLinear(displacedUv);
+
+    vec4 displacedStraight = vec4(
+        displacedPremul.a <= 1e-6
+            ? vec3(0.0)
+            : clamp(displacedPremul.rgb / displacedPremul.a, 0.0, 1.0),
+        clamp(displacedPremul.a, 0.0, 1.0));
+    float mask = coverage * strength;
+    return filterMixPremul(canvasPremul, displacedStraight, mask);
+}
+
 vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float mixAmount, float coverage) {
     float value = max(canvasColor.r, max(canvasColor.g, canvasColor.b));
     float darken = clamp(darkenAmount * (1.0 - value) * coverage, 0.0, 1.0);
@@ -778,7 +802,7 @@ void main()
     vec3 paintColor = useSourceTipColor ? sourceTipColor : vPaintColor.rgb;
 
     #if BRUSH_OUTPUT_COLOR
-        #if BRUSH_TOOL == 2
+        #if BRUSH_TOOL == 2 || BRUSH_TOOL == 3
     paintColor = vec3(0.0);
         #else
     paintColor = srgbToLinear(paintColor);
@@ -833,8 +857,11 @@ void main()
         emitFilterResult(filterMixPremul(canvasPremul, blurResult, blurMask));
         return;
     }
+            #elif BRUSH_TOOL == 3
+    emitFilterResult(applyLiquifyPush(canvasPremul, coverage));
+    return;
             #endif
-            #if BRUSH_TOOL != 2
+            #if BRUSH_TOOL != 2 && BRUSH_TOOL != 3
     paintColor = applyDarkenMix(
         paintColor,
         canvasColor,

@@ -64,7 +64,8 @@ float apply_source_driven_realtime_spacing_floor(
     float spacing,
     float actualSizePx) {
     if (settings.type != BrushType::Blur &&
-        settings.type != BrushType::Smudge) {
+        settings.type != BrushType::Smudge &&
+        settings.type != BrushType::Liquify) {
         return spacing;
     }
     const float spacingFactor =
@@ -681,6 +682,25 @@ float emit_brush_stamp(const BrushSettings& settings,
                     get_input_value(settings.blur.radius.source, pressure, speed, tiltMag)),
                 0.0f,
                 1.0f);
+        } else if (settings.type == BrushType::Liquify) {
+            smudgePickup = std::clamp(
+                settings.liquify.strength.compute(
+                    get_input_value(
+                        settings.liquify.strength.source,
+                        pressure,
+                        speed,
+                        tiltMag)),
+                0.0f,
+                1.0f);
+            smudgeRadius = std::clamp(
+                settings.liquify.radius.compute(
+                    get_input_value(
+                        settings.liquify.radius.source,
+                        pressure,
+                        speed,
+                        tiltMag)),
+                0.0f,
+                1.0f);
         } else {
             smudgePickup = std::clamp(
                 settings.smudge.pickup.compute(
@@ -724,7 +744,9 @@ float emit_brush_stamp(const BrushSettings& settings,
 
     const bool firstSmudgeStamp =
         settings.type == BrushType::Smudge && !state.hasPreviousSmudgeDab;
-    if (settings.type == BrushType::Smudge || settings.type == BrushType::Blur) {
+    if (settings.type == BrushType::Smudge ||
+        settings.type == BrushType::Blur ||
+        settings.type == BrushType::Liquify) {
         if (state.hasPreviousSmudgeDab) {
             previousDabOffset = state.previousSmudgeDabPos - finalPos;
         }
@@ -917,6 +939,38 @@ float emit_brush_stamp(const BrushSettings& settings,
                     flipV,
                     effectiveSmudgePickup,
                     smudgeRadius,
+                    materialHardness,
+                    materialSoftness,
+                    materialSharpness,
+                    maskOpacity,
+                    maskFlow,
+                    maskRatio,
+                    maskScatter,
+                    maskFlipH,
+                    maskFlipV,
+                    dabSeed);
+            } else if (settings.type == BrushType::Liquify) {
+                append_packed_smudge_stamp(
+                    packedOut,
+                    finalPos,
+                    finalSize,
+                    baseRot,
+                    maskRotation,
+                    finalOpacity,
+                    finalFlow,
+                    finalAspect,
+                    maskScale,
+                    layerIndex,
+                    maskLayerIndex,
+                    flipH,
+                    flipV,
+                    glm::vec4(0.0f),
+                    effectiveSmudgePickup,
+                    0.0f,
+                    smudgeRadius,
+                    0.0f,
+                    strokeDirection,
+                    previousDabOffset,
                     materialHardness,
                     materialSoftness,
                     materialSharpness,

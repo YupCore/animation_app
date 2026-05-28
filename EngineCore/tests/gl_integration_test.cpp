@@ -5432,6 +5432,170 @@ TEST_F(WglOpenGLFixture, BlurStrokeRefreshesCanvasSampleBetweenSequentialStamps)
         << "Later source-driven stamps must sample pixels written by earlier stamps";
 }
 
+TEST_F(WglOpenGLFixture, LiquifyStrokeSamplesUpdatedWorkDestBetweenSequentialStamps) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 80;
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 24; y < 56; ++y) {
+        for (int x = 20; x < 31; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4u;
+            pixels[index + 0u] = 255u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        pixels.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    const auto readAlpha = [&](int x, int y) {
+        const std::vector<unsigned char> pixel = readTexturePixel(canvas->getDisplayTextureID(), x, y);
+        return pixel.size() == 4u ? pixel[3] : 0u;
+    };
+
+    ASSERT_EQ(readAlpha(50, 40), 0u);
+
+    AnimationAPP::BrushSettings liquify;
+    liquify.name = "Sequential Work Dest Liquify";
+    liquify.type = AnimationAPP::BrushType::Liquify;
+    liquify.blendMode = AnimationAPP::BlendMode::Normal;
+    liquify.size = AnimationAPP::ParameterSettings(16.0f, AnimationAPP::InputSource::Constant);
+    liquify.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    liquify.rotationMode = AnimationAPP::RotationMode::Fixed;
+    liquify.color = glm::vec4(0.0f);
+    liquify.liquify.mode = AnimationAPP::LiquifyMode::Push;
+    liquify.liquify.strength = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.liquify.radius = AnimationAPP::ParameterSettings(0.35f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(liquify), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(32.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(40.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(48.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.032),
+        0.016f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(56.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.048),
+        0.016f);
+    canvas->update();
+    canvas->endStroke();
+
+    EXPECT_GT(readAlpha(50, 40), 8u)
+        << "Liquify push stamps must sample and carry from updated active-layer work_dest";
+}
+
+TEST_F(WglOpenGLFixture, LiquifyStrokeDoesNotBakeOpaqueUnderlayIntoActiveLayer) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    AnimationAPP::Framebuffer underlay;
+    ASSERT_TRUE(underlay.create(
+        "liquify_opaque_underlay",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    underlay.clear(0.0f, 1.0f, 0.0f, 1.0f);
+    canvas->setCanvasSampleUnderlay(&underlay);
+
+    AnimationAPP::BrushSettings liquify;
+    liquify.name = "Underlay Isolation Liquify";
+    liquify.type = AnimationAPP::BrushType::Liquify;
+    liquify.blendMode = AnimationAPP::BlendMode::Normal;
+    liquify.size = AnimationAPP::ParameterSettings(24.0f, AnimationAPP::InputSource::Constant);
+    liquify.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.spacing = AnimationAPP::ParameterSettings(0.08f, AnimationAPP::InputSource::Constant);
+    liquify.rotationMode = AnimationAPP::RotationMode::Fixed;
+    liquify.color = glm::vec4(0.0f);
+    liquify.liquify.mode = AnimationAPP::LiquifyMode::Push;
+    liquify.liquify.strength = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.liquify.radius = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(liquify), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(24.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(40.0f, 32.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas->update();
+    canvas->endStroke();
+
+    const auto readPixel = [&](int x, int y) {
+        return readTexturePixel(canvas->getDisplayTextureID(), x, y);
+    };
+    const std::vector<unsigned char> p0 = readPixel(24, 32);
+    const std::vector<unsigned char> p1 = readPixel(32, 32);
+    const std::vector<unsigned char> p2 = readPixel(40, 32);
+    ASSERT_EQ(p0.size(), 4u);
+    ASSERT_EQ(p1.size(), 4u);
+    ASSERT_EQ(p2.size(), 4u);
+    EXPECT_EQ(p0[3], 0u);
+    EXPECT_EQ(p1[3], 0u);
+    EXPECT_EQ(p2[3], 0u);
+}
+
 TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -7427,6 +7591,86 @@ TEST_F(WglOpenGLFixture, BoundedSmudgeSamplesAcrossTileBoundary) {
     smudge.smudge.radius = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
     smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
     ASSERT_EQ(canvas.applyBrushSettings(smudge), 0);
+
+    canvas.beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(248.0f, 64.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas.continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(280.0f, 64.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    const AnimationAPP::PaintLayerUpdateResult result = canvas.update();
+    EXPECT_TRUE(result.painted);
+    canvas.endStroke();
+
+    EXPECT_TRUE(canvas.usesBoundedWorkspace());
+    EXPECT_LE(canvas.getWorkspaceWidth(), AnimationAPP::kRasterTileSize * 2);
+
+    std::vector<std::uint8_t> output;
+    ASSERT_TRUE(canonical.exportSrgbRgba8(&output));
+    const auto pixel_at = [&](int x, int y) -> const std::uint8_t* {
+        return output.data() + static_cast<std::size_t>((y * kWidth + x) * 4);
+    };
+    const std::uint8_t* dragged = pixel_at(264, 64);
+    EXPECT_GT(dragged[3], 8u);
+    EXPECT_GT(dragged[0], dragged[1] + 24u);
+    EXPECT_GT(dragged[0], dragged[2] + 24u);
+}
+
+TEST_F(WglOpenGLFixture, BoundedLiquifySamplesAcrossTileBoundary) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kWidth = 512;
+    constexpr int kHeight = 128;
+    AnimationAPP::TiledRasterRuntime canonical;
+    ASSERT_TRUE(canonical.initialize(kWidth, kHeight));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kWidth * kHeight * 4), 0u);
+    for (int y = 48; y < 80; ++y) {
+        for (int x = 232; x < 256; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kWidth + x) * 4);
+            pixels[index + 0u] = 255u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(canonical.importSrgbRgba8(
+        pixels.data(),
+        kWidth,
+        kHeight,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::PaintLayerRuntime canvas;
+    ASSERT_TRUE(canvas.initializeLayerWorkspace(kWidth, kHeight));
+    canvas.setCanonicalRuntime(&canonical);
+
+    AnimationAPP::BrushSettings liquify;
+    liquify.name = "Tile Boundary Liquify";
+    liquify.type = AnimationAPP::BrushType::Liquify;
+    liquify.blendMode = AnimationAPP::BlendMode::Normal;
+    liquify.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    liquify.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    liquify.rotationMode = AnimationAPP::RotationMode::Fixed;
+    liquify.color = glm::vec4(0.0f);
+    liquify.liquify.mode = AnimationAPP::LiquifyMode::Push;
+    liquify.liquify.strength = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.liquify.radius = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas.applyBrushSettings(liquify), 0);
 
     canvas.beginStroke(AnimationAPP::StrokePoint(
         glm::vec2(248.0f, 64.0f),
