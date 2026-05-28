@@ -35,14 +35,6 @@ public:
         Framebuffer& target,
         const glm::vec4& background_rgba);
 
-    // Contract: draws source texture unit 0 into target using fixed-function
-    // alpha-over. Kept for legacy direct-pass tests and opaque composition paths.
-    // Returns false for invalid resources or missing source state.
-    bool compositeRasterLayer(
-        const LayerCompositeState& state,
-        GLuint source_texture_id,
-        Framebuffer& target);
-
     // Contract: reads destination, computes straight-alpha over in shader, and
     // overwrites target. destination and target must be different framebuffers.
     bool compositeRasterLayerStraight(

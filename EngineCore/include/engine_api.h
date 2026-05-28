@@ -696,6 +696,7 @@ typedef struct {
     int content_rendered;
     int overlay_rendered;
     int presentation_published;
+    int needs_more_frames; // 1 when host should keep polling render_frame.
 } EngineFrameInfo;
 
 typedef enum {
@@ -909,9 +910,6 @@ EngineStatus engine_set_viewport_actual_size(void* handle);
 EngineStatus engine_get_viewport_camera_snapshot(
     void* handle,
     EngineViewportCameraSnapshot* out_snapshot);
-
-// Copy the last rendered frame into dst. dst must be at least width*height*4 bytes.
-void         engine_read_pixels(void* handle, void* dst, int stride);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
 EngineStatus engine_render_thumbnail_rgba8(

@@ -120,9 +120,10 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
                 static_cast<std::uint32_t>(bounds.width);
             tile_state.source_texture_height =
                 static_cast<std::uint32_t>(bounds.height);
-            if (!layer_composite_pass->compositeRasterLayer(
+            if (!layer_composite_pass->compositeRasterLayerOverColor(
                     tile_state,
                     tile_texture_id,
+                    glm::vec4(0.0f),
                     m_sourceFBO)) {
                 return nullptr;
             }

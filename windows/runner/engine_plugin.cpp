@@ -1349,7 +1349,6 @@ bool EnginePlugin::GenerateThumbnail(HostTextureRecord* record) {
   if (!record->active) {
     return false;
   }
-  record->back_buf = pixels;
   record->pres_buf = std::move(pixels);
   record->presented_width = static_cast<int>(result.width);
   record->presented_height = static_cast<int>(result.height);
@@ -1409,22 +1408,24 @@ void EnginePlugin::PostEngineTask(std::function<void()> task) {
   task_cv_.notify_one();
 }
 
-void EnginePlugin::DrainEngineTasks() {
+bool EnginePlugin::DrainEngineTasks() {
   std::queue<std::function<void()>> local;
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
     std::swap(local, pending_tasks_);
   }
 
+  const bool ran_tasks = !local.empty();
   while (!local.empty()) {
     local.front()();
     local.pop();
   }
 
   LogBridgeTransportMetricsIfNeeded();
+  return ran_tasks;
 }
 
-void EnginePlugin::DrainInputEvents() {
+bool EnginePlugin::DrainInputEvents() {
   std::deque<EnginePointerEvent> local_events;
   {
     std::lock_guard<std::mutex> lock(input_mutex_);
@@ -1433,6 +1434,7 @@ void EnginePlugin::DrainInputEvents() {
   }
   input_cv_.notify_all();
 
+  const bool had_events = !local_events.empty();
   for (const auto& event : local_events) {
     if (!engine_) {
       continue;
@@ -1447,6 +1449,7 @@ void EnginePlugin::DrainInputEvents() {
           detail.empty() ? "<none>" : detail.c_str());
     }
   }
+  return had_events;
 }
 
 bool EnginePlugin::TryDropOldestMoveEventLocked() {
@@ -1878,10 +1881,11 @@ void EnginePlugin::RenderLoop() {
   using clock    = std::chrono::steady_clock;
   preview_target_hz_.store(DetectPreviewRefreshHz(), std::memory_order_relaxed);
   auto next_tick = clock::now();
+  bool render_poll_active = false;
 
   while (running_.load()) {
-    DrainEngineTasks();
-    DrainInputEvents();
+    const bool ran_tasks = DrainEngineTasks();
+    const bool had_input = DrainInputEvents();
 
     int64_t texture_to_mark = -1;
     HostTextureRecord* record = nullptr;
@@ -1896,7 +1900,11 @@ void EnginePlugin::RenderLoop() {
       record = GetTextureRecordLocked();
       if (record &&
           record->active &&
-          !record->back_buf.empty()) {
+          !record->back_buf.empty() &&
+          (record->dirty ||
+           ran_tasks ||
+           had_input ||
+           render_poll_active)) {
         render_frame_id = record->dirty ? 0u : frame_id_;
         texture_record_rendering_ = true;
         can_render = true;
@@ -1997,6 +2005,7 @@ void EnginePlugin::RenderLoop() {
 
       if (can_render) {
         texture_record_rendering_ = false;
+        render_poll_active = frame.needs_more_frames != 0;
       }
       lock.unlock();
       buffer_cv_.notify_all();

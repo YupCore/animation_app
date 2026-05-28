@@ -62,8 +62,8 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread entry point
   void RenderLoop();
   void PostEngineTask(std::function<void()> task);
-  void DrainEngineTasks();
-  void DrainInputEvents();
+  bool DrainEngineTasks();
+  bool DrainInputEvents();
   void EnqueueInputEvent(const EnginePointerEvent& event);
   bool TryDropOldestMoveEventLocked();
   void RunEngineTaskSync(const std::function<void()>& task);

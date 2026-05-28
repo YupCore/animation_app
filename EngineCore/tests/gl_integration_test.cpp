@@ -2798,6 +2798,8 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
 
     AnimationAPP::Framebuffer target;
     ASSERT_TRUE(target.create("layer_composite_target", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
+    AnimationAPP::Framebuffer scratch;
+    ASSERT_TRUE(scratch.create("layer_composite_scratch", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
 
     AnimationAPP::Framebuffer source_red;
     ASSERT_TRUE(source_red.create("layer_composite_red", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
@@ -2820,9 +2822,17 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
     state.opacity = 1.0f;
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_red.getColorTexture()->getID(), target));
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_blue.getColorTexture()->getID(), target));
-    std::vector<unsigned char> pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+        state,
+        source_red.getColorTexture()->getID(),
+        glm::vec4(0.0f),
+        target));
+    ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+        state,
+        source_blue.getColorTexture()->getID(),
+        target,
+        scratch));
+    std::vector<unsigned char> pixel = scratch.getColorTexture()->read(2, 2, 1, 1);
     ASSERT_EQ(pixel.size(), 4u);
     EXPECT_LT(pixel[0], 8u);
     EXPECT_LT(pixel[1], 8u);
@@ -2830,9 +2840,17 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
     EXPECT_GT(pixel[3], 247u);
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_blue.getColorTexture()->getID(), target));
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_red.getColorTexture()->getID(), target));
-    pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+        state,
+        source_blue.getColorTexture()->getID(),
+        glm::vec4(0.0f),
+        target));
+    ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+        state,
+        source_red.getColorTexture()->getID(),
+        target,
+        scratch));
+    pixel = scratch.getColorTexture()->read(2, 2, 1, 1);
     ASSERT_EQ(pixel.size(), 4u);
     EXPECT_GT(pixel[0], 247u);
     EXPECT_LT(pixel[1], 8u);
@@ -2840,10 +2858,18 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
     EXPECT_GT(pixel[3], 247u);
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_red.getColorTexture()->getID(), target));
+    ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+        state,
+        source_red.getColorTexture()->getID(),
+        glm::vec4(0.0f),
+        target));
     state.opacity = 0.5f;
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source_blue.getColorTexture()->getID(), target));
-    pixel = target.getColorTexture()->read(2, 2, 1, 1);
+    ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+        state,
+        source_blue.getColorTexture()->getID(),
+        target,
+        scratch));
+    pixel = scratch.getColorTexture()->read(2, 2, 1, 1);
     ASSERT_EQ(pixel.size(), 4u);
     EXPECT_NEAR(static_cast<int>(pixel[0]), 128, 8);
     EXPECT_LT(pixel[1], 8u);
@@ -2917,7 +2943,11 @@ TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
     state.composition_to_layer[2][0] = -1.0f;
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
-    ASSERT_TRUE(composite_pass.compositeRasterLayer(state, source.getColorTexture()->getID(), target));
+    ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+        state,
+        source.getColorTexture()->getID(),
+        glm::vec4(0.0f),
+        target));
 
     const std::vector<unsigned char> left_pixel = target.getColorTexture()->read(0, 2, 1, 1);
     const std::vector<unsigned char> shifted_pixel = target.getColorTexture()->read(2, 2, 1, 1);

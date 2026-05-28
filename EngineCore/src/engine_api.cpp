@@ -347,13 +347,6 @@ EngineStatus engine_get_viewport_camera_snapshot(
     return ENGINE_STATUS_OK;
 }
 
-void engine_read_pixels(void* handle, void* dst, int stride) {
-    if (!handle) return;
-    auto* engine = EngineFromHandle(handle);
-    if (!engine || !dst) return;
-    engine->readPixels(dst, stride);
-}
-
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride) {
     EngineFrameInfo info{};
     if (!handle || !dst) return info;
@@ -370,6 +363,11 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         return info;
     }
 
+    auto finish_info = [&]() {
+        info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
+        return info;
+    };
+
     const bool shouldRender = (frame_id == 0) || engine->needsContinuousRendering();
     if (shouldRender && AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
@@ -379,14 +377,14 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
             info.height);
     }
 
-    if (!shouldRender) return info;
+    if (!shouldRender) return finish_info();
 
     const auto render_start = std::chrono::steady_clock::now();
     const AnimationAPP::RenderFrameResult render_result =
         engine->renderFrame(frame_id == 0);
     const auto render_end = std::chrono::steady_clock::now();
     if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
-        return info;
+        return finish_info();
     }
     if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
         SetLastError("engine_render_frame: renderer failed to render frame");
@@ -421,6 +419,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.content_rendered = content_rendered ? 1 : 0;
     info.overlay_rendered = overlay_rendered ? 1 : 0;
     info.presentation_published = presentation_published ? 1 : 0;
+    info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] engine_render_frame rendered frame_id=%llu readback_us=%llu",
