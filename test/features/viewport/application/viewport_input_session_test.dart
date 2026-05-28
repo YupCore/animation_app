@@ -10,11 +10,10 @@ void main() {
   ViewportInputContext context({
     required ToolId tool,
     required bool engineInitialized,
-    Size compositionSize = const Size(100, 100),
-    ViewportDisplayMetrics metrics = const ViewportDisplayMetrics(
-      fitScale: 1,
-      displayScale: 1,
-      canvasRect: Rect.fromLTWH(0, 0, 100, 100),
+    Size viewportSize = const Size(100, 100),
+    NativePresentationSize outputSize = const NativePresentationSize(
+      width: 100,
+      height: 100,
     ),
     bool activeLayerAcceptsInput = true,
     int activeCompositionId = 1,
@@ -24,8 +23,8 @@ void main() {
       engineInitialized: engineInitialized,
       activeLayerAcceptsInput: activeLayerAcceptsInput,
       activeCompositionId: activeCompositionId,
-      compositionSize: compositionSize,
-      metrics: metrics,
+      viewportSize: viewportSize,
+      outputSize: outputSize,
     );
   }
 
@@ -578,39 +577,32 @@ void main() {
     },
   );
 
-  test(
-    'forwards canvas/document coordinates with explicit coordinate space',
-    () {
-      final session = ViewportInputSession();
-      final posted = <EnginePointerEvent>[];
-      final frame = context(
-        tool: ToolId.brush,
-        engineInitialized: true,
-        compositionSize: const Size(1920, 1080),
-        metrics: const ViewportDisplayMetrics(
-          fitScale: 1,
-          displayScale: 1,
-          canvasRect: Rect.fromLTWH(100, 60, 1280, 720),
-        ),
-      );
+  test('forwards output-space coordinates with explicit coordinate space', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(
+      tool: ToolId.brush,
+      engineInitialized: true,
+      viewportSize: const Size(1280, 720),
+      outputSize: const NativePresentationSize(width: 2560, height: 1440),
+    );
 
-      session.handlePointerDown(
-        const PointerDownEvent(
-          pointer: 1,
-          position: Offset(740, 420),
-          buttons: kPrimaryButton,
-        ),
-        context: frame,
-        postPointer: posted.add,
-      );
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 1,
+        position: Offset(640, 360),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
 
-      expect(posted, hasLength(1));
-      expect(
-        posted.first.coordinateSpace,
-        EnginePointerCoordinateSpace.canvasDocumentPixels,
-      );
-      expect(posted.first.x, closeTo(960, 0.0001));
-      expect(posted.first.y, closeTo(540, 0.0001));
-    },
-  );
+    expect(posted, hasLength(1));
+    expect(
+      posted.first.coordinateSpace,
+      EnginePointerCoordinateSpace.engineOutputPixels,
+    );
+    expect(posted.first.x, closeTo(1280, 0.0001));
+    expect(posted.first.y, closeTo(720, 0.0001));
+  });
 }

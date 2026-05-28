@@ -198,3 +198,59 @@ TEST(ViewportCameraMathTest, MapViewportToCompositionRejectsOutsideRequireInside
   EXPECT_FALSE(AnimationAPP::map_viewport_to_composition(
       {2.0, 2.0}, kComposition, metrics.canvas_rect, true, false, &mapped));
 }
+
+TEST(ViewportCameraMathTest, MapOutputToCompositionMapsCenterWithDprScaling) {
+  const ViewportSizeD viewport{960.0, 540.0};
+  ViewportTransformState transform{};
+  transform.zoom_mode = ViewportZoomMode::Fit;
+  transform.manual_scale = 1.0;
+  transform.pan = {};
+
+  ViewportVec2 mapped{};
+  ASSERT_TRUE(AnimationAPP::map_output_to_composition(
+      {960.0, 540.0},
+      {1920.0, 1080.0},
+      viewport,
+      kComposition,
+      transform,
+      2.0,
+      true,
+      false,
+      &mapped));
+  EXPECT_NEAR(mapped.x, 960.0, 0.0001);
+  EXPECT_NEAR(mapped.y, 540.0, 0.0001);
+}
+
+TEST(ViewportCameraMathTest, MapOutputToCompositionRespectsInsideAndClampRules) {
+  const ViewportSizeD viewport{100.0, 100.0};
+  const ViewportSizeD composition{32.0, 16.0};
+  ViewportTransformState transform{};
+  transform.zoom_mode = ViewportZoomMode::Fit;
+  transform.manual_scale = 1.0;
+  transform.pan = {};
+
+  ViewportVec2 mapped{};
+  EXPECT_FALSE(AnimationAPP::map_output_to_composition(
+      {50.0, 10.0},
+      {100.0, 100.0},
+      viewport,
+      composition,
+      transform,
+      1.0,
+      true,
+      false,
+      &mapped));
+
+  ASSERT_TRUE(AnimationAPP::map_output_to_composition(
+      {50.0, 10.0},
+      {100.0, 100.0},
+      viewport,
+      composition,
+      transform,
+      1.0,
+      false,
+      true,
+      &mapped));
+  EXPECT_NEAR(mapped.x, 16.0, 0.0001);
+  EXPECT_NEAR(mapped.y, 0.0, 0.0001);
+}

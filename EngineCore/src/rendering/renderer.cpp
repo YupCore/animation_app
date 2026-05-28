@@ -867,6 +867,60 @@ namespace AnimationAPP
         return rect;
     }
 
+    bool Renderer::mapOutputPointerToComposition(
+        const EnginePointerEvent& output_event,
+        bool require_inside,
+        bool clamp_to_bounds,
+        EnginePointerEvent* out_composition_event) const
+    {
+        if (!out_composition_event) {
+            return false;
+        }
+        if (!m_hasViewportCameraState ||
+            !std::isfinite(m_cameraDevicePixelRatio) ||
+            m_cameraDevicePixelRatio <= 0.0 ||
+            !std::isfinite(output_event.x) ||
+            !std::isfinite(output_event.y)) {
+            return false;
+        }
+
+        int output_width = m_viewportWidth;
+        int output_height = m_viewportHeight;
+        if (m_renderFBO.isValid()) {
+            output_width = m_renderFBO.getWidth();
+            output_height = m_renderFBO.getHeight();
+        }
+        if (output_width <= 0 || output_height <= 0) {
+            return false;
+        }
+
+        ViewportVec2 composition_point = {};
+        if (!map_output_to_composition(
+                ViewportVec2{
+                    static_cast<double>(output_event.x),
+                    static_cast<double>(output_event.y)},
+                ViewportSizeD{
+                    static_cast<double>(output_width),
+                    static_cast<double>(output_height)},
+                m_cameraViewportSize,
+                m_cameraCompositionSize,
+                m_cameraTransform,
+                m_cameraDevicePixelRatio,
+                require_inside,
+                clamp_to_bounds,
+                &composition_point)) {
+            return false;
+        }
+
+        *out_composition_event = output_event;
+        out_composition_event->coordinate_space =
+            static_cast<std::uint16_t>(
+                ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        out_composition_event->x = static_cast<float>(composition_point.x);
+        out_composition_event->y = static_cast<float>(composition_point.y);
+        return true;
+    }
+
     void Renderer::setViewportLayers(
         int x,
         int y,
@@ -4101,7 +4155,25 @@ namespace AnimationAPP
         const bool canvas_space =
             event.coordinate_space ==
             ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
-        if (canvas_space) {
+        const bool output_space =
+            event.coordinate_space ==
+            ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS;
+        float composition_x = event.x;
+        float composition_y = event.y;
+        bool has_composition_point = canvas_space;
+        if (output_space) {
+            EnginePointerEvent composition_event = event;
+            if (mapOutputPointerToComposition(
+                    event,
+                    false,
+                    true,
+                    &composition_event)) {
+                composition_x = composition_event.x;
+                composition_y = composition_event.y;
+                has_composition_point = true;
+            }
+        }
+        if (has_composition_point) {
             const Composition* composition = find_composition_by_id(
                 m_projectDocument,
                 m_projectDocument.active_composition_id);
@@ -4110,8 +4182,10 @@ namespace AnimationAPP
                 composition->height > 0u &&
                 m_overlayWidth > 0 &&
                 m_overlayHeight > 0) {
-                output_x = (event.x - m_overlayCanvasOrigin.x) * m_overlayScale.x;
-                output_y = (event.y - m_overlayCanvasOrigin.y) * m_overlayScale.y;
+                output_x =
+                    (composition_x - m_overlayCanvasOrigin.x) * m_overlayScale.x;
+                output_y =
+                    (composition_y - m_overlayCanvasOrigin.y) * m_overlayScale.y;
             }
         }
 
@@ -4148,7 +4222,30 @@ namespace AnimationAPP
         }
 
         EnginePointerEvent mapped_event = event;
-        if (event.coordinate_space == ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) {
+        if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
+            const bool require_inside =
+                event_phase == ENGINE_POINTER_DOWN ||
+                (event_phase == ENGINE_POINTER_MOVE &&
+                 !m_paintEditSession.isDrawing());
+            const bool clamp_to_bounds = event_phase != ENGINE_POINTER_DOWN;
+            if (!mapOutputPointerToComposition(
+                    event,
+                    require_inside,
+                    clamp_to_bounds,
+                    &mapped_event)) {
+                if (event_phase == ENGINE_POINTER_UP ||
+                    event_phase == ENGINE_POINTER_CANCEL) {
+                    mapped_event.coordinate_space = static_cast<std::uint16_t>(
+                        ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+                    mapped_event.x = 0.0f;
+                    mapped_event.y = 0.0f;
+                } else {
+                    return true;
+                }
+            }
+        }
+        if (mapped_event.coordinate_space ==
+            ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) {
             // Flutter sends composition/project pixels. The active paint runtime
             // consumes active raster-layer pixels.
             const Composition* composition = find_composition_by_id(
@@ -4202,9 +4299,9 @@ namespace AnimationAPP
                     "project=(%.2f,%.2f) comp_size=%ux%u active_layer=%u runtime_size=%dx%d "
                     "mapped_layer=(%.2f,%.2f) inside=%d comp_to_layer=[%.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f]",
                     static_cast<unsigned>(event.phase),
-                    static_cast<unsigned>(event.coordinate_space),
-                    event.x,
-                    event.y,
+                    static_cast<unsigned>(mapped_event.coordinate_space),
+                    mapped_event.x,
+                    mapped_event.y,
                     composition->width,
                     composition->height,
                     composition->active_layer_id,

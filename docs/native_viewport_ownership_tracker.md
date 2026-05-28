@@ -21,10 +21,11 @@ Flutter ViewportPanel
   -> computes viewport-sized native canvas output and overlay origin/scale
   -> positions canvas Texture as full viewport surface; overlay Texture stays split
   -> posts `setViewportCameraState` snapshots to native
-  -> ViewportInputSession maps pointers to canvasDocumentPixels
+  -> ViewportInputSession maps pointers to engineOutputPixels
   -> EngineService pointerBatch / resize
   -> Windows engine plugin
-  -> EngineCore Renderer renderActiveCompositionFrame + PresentPass destination rect
+  -> EngineCore Renderer maps output->composition->layer then renders
+  -> renderActiveCompositionFrame + PresentPass destination rect
   -> split overlay path remains `render_frame_split` for Phase 3 risk control
 ```
 
@@ -38,7 +39,7 @@ Update this section whenever the active production path changes.
 | 1. Native viewport camera math, no behavior flip | Done | Codex | 2026-05-28 | 2026-05-28 | Added pure native viewport camera math module and parity tests; Flutter remains source of viewport behavior. |
 | 2. Bridge native camera commands behind existing rendering | Done | Codex | 2026-05-28 | 2026-05-28 | Added typed viewport camera lifecycle methods and C ABI structs/functions; hooked Flutter parity sync; production rendering/input path unchanged. |
 | 3. Full-viewport native canvas presentation | Done | Codex | 2026-05-28 | 2026-05-28 | Canvas output now uses viewport-sized native surface and full-viewport Flutter texture; native camera controls destination rect in present pass while split overlay path remains. |
-| 4. Output-space pointer input | Not started | | | | |
+| 4. Output-space pointer input | Done | Codex | 2026-05-28 | 2026-05-28 | Flutter now posts engineOutputPixels pointers; native owns output->composition mapping and retains composition->layer mapping/clamp rules. |
 | 5. Unified native overlay presentation | Not started | | | | |
 | 6. Flutter cleanup and contract freeze | Not started | | | | |
 
@@ -208,23 +209,41 @@ Handoff summary:
 
 Active pointer coordinate space:
 
-- `canvasDocumentPixels`
+- `engineOutputPixels`
 
 Remaining canvas-space callers:
 
-- `ViewportInputSession` pointer forwarding.
+- None in production viewport pointer forwarding.
+- Compatibility support for `canvasDocumentPixels` remains in native routing for tests/backward bridge tolerance.
 
 Files changed:
 
-- None.
+- `lib/features/viewport/application/viewport_input_session.dart`
+- `lib/features/viewport/presentation/viewport_panel.dart`
+- `test/features/viewport/application/viewport_input_session_test.dart`
+- `EngineCore/include/rendering/renderer.h`
+- `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/include/rendering/viewport_camera_math.h`
+- `EngineCore/src/rendering/viewport_camera_math.cpp`
+- `EngineCore/tests/viewport_camera_math_test.cpp`
+- `EngineCore/tests/engine_command_test.cpp`
 
 Validation:
 
-- Not run.
+- `flutter test -r compact test/features/viewport/application/viewport_input_session_test.dart` (pass)
+- `flutter test -r compact test/shared/engine/engine_input_test.dart` (pass)
+- `flutter test -r compact test/features/viewport` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R EngineOutputPointer --output-on-failure"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"` (pass)
+- `flutter analyze` (pass)
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` (pass, 351/351)
 
 Handoff summary:
 
-- Not started.
+- Phase 4 ownership flip is complete: Flutter no longer maps pointer events to composition pixels and instead sends viewport output-space coordinates. Native now maps output-space pointers through camera/display math into composition space before existing composition->layer routing, preserving down-outside rejection and move/up/cancel clamp behavior.
 
 ## Phase 5 Notes
 
@@ -448,6 +467,56 @@ YYYY-MM-DD phase N:
 - command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
 - result: pass
 - notes: full native suite rerun after audit and test addition green (348/348).
+
+2026-05-28 phase 4:
+- command: `flutter test -r compact test/features/viewport/application/viewport_input_session_test.dart`
+- result: pass
+- notes: session now posts output-space coordinates and preserves stroke lifecycle gating.
+
+2026-05-28 phase 4:
+- command: `flutter test -r compact test/shared/engine/engine_input_test.dart`
+- result: pass
+- notes: pointer batch ABI v2 payload remains stable.
+
+2026-05-28 phase 4:
+- command: `flutter test -r compact test/features/viewport`
+- result: pass
+- notes: viewport widget/application/domain suite remains green after output-space migration.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- result: pass
+- notes: rebuilt native targets after renderer pointer-routing and camera math changes.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R EngineOutputPointer --output-on-failure"`
+- result: pass
+- notes: output-space down outside visible composition is rejected and does not start a stroke.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ViewportCamera --output-on-failure"`
+- result: pass
+- notes: includes new unit coverage for output->composition mapping (inside/clamp + DPR scaling).
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R IdleBrushHoverRendersPreviewWithoutStartingStroke --output-on-failure"`
+- result: pass
+- notes: hover-preview regression remains green with output-space pointer path enabled.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R WglOpenGLFixture.Present --output-on-failure"`
+- result: pass
+- notes: present-path regression coverage remains green after pointer routing migration.
+
+2026-05-28 phase 4:
+- command: `flutter analyze`
+- result: pass
+- notes: no analyzer warnings/errors after phase changes.
+
+2026-05-28 phase 4:
+- command: `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- result: pass
+- notes: full native suite green with phase 4 changes (351/351).
 ```
 
 ## Decisions

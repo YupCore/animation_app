@@ -76,6 +76,17 @@ bool map_viewport_to_composition(
     bool clamp_to_bounds,
     ViewportVec2* out_composition_point);
 
+bool map_output_to_composition(
+    const ViewportVec2& output_point,
+    const ViewportSizeD& output_size_pixels,
+    const ViewportSizeD& viewport_size,
+    const ViewportSizeD& composition_size,
+    const ViewportTransformState& transform,
+    double device_pixel_ratio,
+    bool require_inside,
+    bool clamp_to_bounds,
+    ViewportVec2* out_composition_point);
+
 bool pan_viewport_by(
     const ViewportVec2& delta,
     const ViewportSizeD& viewport_size,

@@ -17,16 +17,16 @@ class ViewportInputContext {
     required this.engineInitialized,
     required this.activeLayerAcceptsInput,
     required this.activeCompositionId,
-    required this.compositionSize,
-    required this.metrics,
+    required this.viewportSize,
+    required this.outputSize,
   });
 
   final ToolId selectedTool;
   final bool engineInitialized;
   final bool activeLayerAcceptsInput;
   final int activeCompositionId;
-  final Size compositionSize;
-  final ViewportDisplayMetrics metrics;
+  final Size viewportSize;
+  final NativePresentationSize outputSize;
 }
 
 bool isEngineBrushTool(ToolId tool) =>
@@ -71,7 +71,6 @@ class ViewportInputSession {
   int? _strokeCompositionId;
   int? _panPointer;
   Offset _lastPanPosition = Offset.zero;
-  Offset? _smoothedCanvasPoint;
   bool _spaceHeld = false;
 
   bool handleKeyEvent(KeyEvent event) {
@@ -98,6 +97,7 @@ class ViewportInputSession {
         const EnginePointerEvent(
           type: EnginePointerEventType.cancel,
           kind: EnginePointerKind.mouse,
+          coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
           x: 0,
           y: 0,
         ),
@@ -108,7 +108,6 @@ class ViewportInputSession {
     _strokeCompositionId = null;
     _panPointer = null;
     _lastPanPosition = Offset.zero;
-    _smoothedCanvasPoint = null;
     _spaceHeld = false;
   }
 
@@ -131,6 +130,7 @@ class ViewportInputSession {
         const EnginePointerEvent(
           type: EnginePointerEventType.cancel,
           kind: EnginePointerKind.mouse,
+          coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
           x: 0,
           y: 0,
         ),
@@ -139,7 +139,6 @@ class ViewportInputSession {
     _forwardedEngineStrokeActive = false;
     _strokePointer = null;
     _strokeCompositionId = null;
-    _smoothedCanvasPoint = null;
   }
 
   void handleInputTargetChange({
@@ -163,6 +162,7 @@ class ViewportInputSession {
         const EnginePointerEvent(
           type: EnginePointerEventType.cancel,
           kind: EnginePointerKind.mouse,
+          coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
           x: 0,
           y: 0,
         ),
@@ -171,7 +171,6 @@ class ViewportInputSession {
     _forwardedEngineStrokeActive = false;
     _strokePointer = null;
     _strokeCompositionId = null;
-    _smoothedCanvasPoint = null;
   }
 
   void handlePointerDown(
@@ -198,22 +197,21 @@ class ViewportInputSession {
       return;
     }
 
-    final canvasPoint = _mapCanvasPoint(
+    final outputPoint = _mapOutputPoint(
       event,
       context: context,
       requireInside: true,
       clampToBounds: false,
     );
-    if (canvasPoint == null) {
+    if (outputPoint == null) {
       return;
     }
 
-    _smoothedCanvasPoint = canvasPoint;
     postPointer(
       _toEnginePointerEvent(
         type: EnginePointerEventType.down,
         event: event,
-        canvasPoint: _smoothedCanvasPoint!,
+        outputPoint: outputPoint,
       ),
     );
     _forwardedEngineStrokeActive = true;
@@ -247,26 +245,21 @@ class ViewportInputSession {
       return;
     }
 
-    final canvasPoint = _mapCanvasPoint(
+    final outputPoint = _mapOutputPoint(
       event,
       context: context,
       requireInside: false,
       clampToBounds: true,
     );
-    if (canvasPoint == null) {
+    if (outputPoint == null) {
       return;
     }
 
-    _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
-      previous: _smoothedCanvasPoint,
-      next: canvasPoint,
-      displayScale: context.metrics.displayScale,
-    );
     postPointer(
       _toEnginePointerEvent(
         type: EnginePointerEventType.move,
         event: event,
-        canvasPoint: _smoothedCanvasPoint!,
+        outputPoint: outputPoint,
       ),
     );
   }
@@ -286,13 +279,13 @@ class ViewportInputSession {
       return;
     }
 
-    final canvasPoint = _mapCanvasPoint(
+    final outputPoint = _mapOutputPoint(
       event,
       context: context,
       requireInside: true,
       clampToBounds: false,
     );
-    if (canvasPoint == null) {
+    if (outputPoint == null) {
       return;
     }
 
@@ -300,7 +293,7 @@ class ViewportInputSession {
       _toEnginePointerEvent(
         type: EnginePointerEventType.move,
         event: event,
-        canvasPoint: canvasPoint,
+        outputPoint: outputPoint,
       ),
     );
   }
@@ -329,26 +322,21 @@ class ViewportInputSession {
         return false;
       }
 
-      final canvasPoint = _mapCanvasPoint(
+      final outputPoint = _mapOutputPoint(
         event,
         context: context,
         requireInside: false,
         clampToBounds: true,
       );
-      if (canvasPoint == null) {
+      if (outputPoint == null) {
         return false;
       }
 
-      _smoothedCanvasPoint = smoothZoomedOutCanvasPoint(
-        previous: _smoothedCanvasPoint,
-        next: canvasPoint,
-        displayScale: context.metrics.displayScale,
-      );
       final posted = postPointer(
         _toEnginePointerEvent(
           type: EnginePointerEventType.up,
           event: event,
-          canvasPoint: _smoothedCanvasPoint!,
+          outputPoint: outputPoint,
         ),
       );
       if (posted is Future<void>) {
@@ -359,7 +347,6 @@ class ViewportInputSession {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;
       _strokeCompositionId = null;
-      _smoothedCanvasPoint = null;
     }
   }
 
@@ -387,13 +374,13 @@ class ViewportInputSession {
         return false;
       }
 
-      final canvasPoint = _mapCanvasPoint(
+      final outputPoint = _mapOutputPoint(
         event,
         context: context,
         requireInside: false,
         clampToBounds: true,
       );
-      if (canvasPoint == null) {
+      if (outputPoint == null) {
         return false;
       }
 
@@ -401,7 +388,7 @@ class ViewportInputSession {
         _toEnginePointerEvent(
           type: EnginePointerEventType.cancel,
           event: event,
-          canvasPoint: _smoothedCanvasPoint ?? canvasPoint,
+          outputPoint: outputPoint,
         ),
       );
       if (posted is Future<void>) {
@@ -412,7 +399,6 @@ class ViewportInputSession {
       _forwardedEngineStrokeActive = false;
       _strokePointer = null;
       _strokeCompositionId = null;
-      _smoothedCanvasPoint = null;
     }
   }
 
@@ -423,25 +409,46 @@ class ViewportInputSession {
     return isMiddleDown || isSpacePanPrimary;
   }
 
-  Offset? _mapCanvasPoint(
+  Offset? _mapOutputPoint(
     PointerEvent event, {
     required ViewportInputContext context,
     required bool requireInside,
     required bool clampToBounds,
   }) {
-    return mapViewportToCanvas(
-      viewportPoint: event.localPosition,
-      compositionSize: context.compositionSize,
-      canvasRect: context.metrics.canvasRect,
-      requireInside: requireInside,
-      clampToBounds: clampToBounds,
-    );
+    final viewportWidth = context.viewportSize.width;
+    final viewportHeight = context.viewportSize.height;
+    if (viewportWidth <= 0 || viewportHeight <= 0) {
+      return null;
+    }
+    final maxOutputX = context.outputSize.width - 1.0;
+    final maxOutputY = context.outputSize.height - 1.0;
+    if (maxOutputX < 0 || maxOutputY < 0) {
+      return null;
+    }
+    final scaleX = context.outputSize.width / viewportWidth;
+    final scaleY = context.outputSize.height / viewportHeight;
+
+    var outputX = event.localPosition.dx * scaleX;
+    var outputY = event.localPosition.dy * scaleY;
+    final inside =
+        outputX >= 0 &&
+        outputY >= 0 &&
+        outputX <= maxOutputX &&
+        outputY <= maxOutputY;
+    if (requireInside && !inside) {
+      return null;
+    }
+    if (clampToBounds) {
+      outputX = outputX.clamp(0.0, maxOutputX);
+      outputY = outputY.clamp(0.0, maxOutputY);
+    }
+    return Offset(outputX, outputY);
   }
 
   EnginePointerEvent _toEnginePointerEvent({
     required EnginePointerEventType type,
     required PointerEvent event,
-    required Offset canvasPoint,
+    required Offset outputPoint,
   }) {
     final orientationRadians = event.orientation;
     final tiltRadians = event.tilt;
@@ -454,10 +461,11 @@ class ViewportInputSession {
     return EnginePointerEvent(
       type: type,
       kind: _kind(event.kind),
+      coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
       pointerId: event.pointer,
       timestampSeconds: event.timeStamp.inMicroseconds / 1000000.0,
-      x: canvasPoint.dx,
-      y: canvasPoint.dy,
+      x: outputPoint.dx,
+      y: outputPoint.dy,
       pressure: event.pressure,
       // Flutter tilt is inclination magnitude (radians); orientation is
       // azimuth. Decompose into X/Y tilt and convert to degrees.

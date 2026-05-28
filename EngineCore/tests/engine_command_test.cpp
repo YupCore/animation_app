@@ -3094,6 +3094,83 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     EXPECT_EQ(engine_render_frame(m_handle, 2u, unchanged_pixels.data(), 0).rendered, 0);
 }
 
+TEST_F(EngineCommandFixture, EngineOutputPointerDownOutsideVisibleCompositionDoesNotStartStroke) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 16u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(engine_resize(m_handle, 100, 100), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EngineViewportCameraState camera = engine_viewport_camera_state_defaults_v1();
+    camera.viewport_width = 100u;
+    camera.viewport_height = 100u;
+    camera.composition_width = 32u;
+    camera.composition_height = 16u;
+    camera.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_FIT;
+    camera.manual_scale = 1.0f;
+    camera.pan_x = 0.0f;
+    camera.pan_y = 0.0f;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_EQ(engine_set_viewport_camera_state(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.buttons = 1u;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    pointer.x = 50.0f;
+    pointer.y = 10.0f; // outside visible composition letterbox
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 60.0f;
+    pointer.y = 50.0f; // inside visible composition area
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    pointer.buttons = 0u;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineResponse undo_response = engine_post_command(
+        m_handle,
+        ENGINE_COMMAND_CONSUME_BRUSH_STROKE_UNDO,
+        nullptr,
+        0u);
+    ASSERT_EQ(undo_response.statusCode, 0)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(undo_response.payload_size, 0u);
+}
+
 TEST_F(EngineCommandFixture, ResizeRejectsOversizedPresentationBuffer) {
     create_engine();
 

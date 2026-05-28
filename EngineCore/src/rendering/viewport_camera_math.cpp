@@ -113,6 +113,59 @@ bool map_viewport_to_composition(
   return true;
 }
 
+bool map_output_to_composition(
+    const ViewportVec2& output_point,
+    const ViewportSizeD& output_size_pixels,
+    const ViewportSizeD& viewport_size,
+    const ViewportSizeD& composition_size,
+    const ViewportTransformState& transform,
+    double device_pixel_ratio,
+    bool require_inside,
+    bool clamp_to_bounds,
+    ViewportVec2* out_composition_point) {
+  if (!out_composition_point || output_size_pixels.width <= 0.0 ||
+      output_size_pixels.height <= 0.0 || viewport_size.width <= 0.0 ||
+      viewport_size.height <= 0.0 || composition_size.width <= 0.0 ||
+      composition_size.height <= 0.0 || !std::isfinite(output_point.x) ||
+      !std::isfinite(output_point.y)) {
+    return false;
+  }
+
+  const double pixel_ratio = is_positive_finite(device_pixel_ratio)
+                                 ? device_pixel_ratio
+                                 : 1.0;
+  const double expected_output_width = viewport_size.width * pixel_ratio;
+  const double expected_output_height = viewport_size.height * pixel_ratio;
+  if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
+    return false;
+  }
+
+  const double output_scale_x = output_size_pixels.width / expected_output_width;
+  const double output_scale_y =
+      output_size_pixels.height / expected_output_height;
+  if (!is_positive_finite(output_scale_x) || !is_positive_finite(output_scale_y)) {
+    return false;
+  }
+
+  const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
+      viewport_size, composition_size, transform);
+  if (metrics.canvas_rect.is_empty()) {
+    return false;
+  }
+
+  const ViewportVec2 viewport_point = {
+      output_point.x / (pixel_ratio * output_scale_x),
+      output_point.y / (pixel_ratio * output_scale_y),
+  };
+  return map_viewport_to_composition(
+      viewport_point,
+      composition_size,
+      metrics.canvas_rect,
+      require_inside,
+      clamp_to_bounds,
+      out_composition_point);
+}
+
 bool pan_viewport_by(
     const ViewportVec2& delta,
     const ViewportSizeD& viewport_size,

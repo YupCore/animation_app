@@ -390,6 +390,11 @@ private:
     PresentOutputRect resolvePresentOutputRect(
         int output_width,
         int output_height) const;
+    bool mapOutputPointerToComposition(
+        const EnginePointerEvent& output_event,
+        bool require_inside,
+        bool clamp_to_bounds,
+        EnginePointerEvent* out_composition_event) const;
     bool renderViewportOverlayFrame();
     bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();
