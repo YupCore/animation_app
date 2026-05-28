@@ -1114,8 +1114,8 @@ void main() {
       await controller.setActiveFrame(20);
       await controller.pasteCelsAtActiveFrame();
 
-      expect(fakeEngine.batchEditCalls, hasLength(1));
-      final call = fakeEngine.batchEditCalls.single;
+      expect(fakeEngine.batchEditForUndoCalls, hasLength(1));
+      final call = fakeEngine.batchEditForUndoCalls.single;
       expect(call.operation, EngineRasterCelEditOperation.pasteReference);
       expect(call.spans.map((span) => span.drawingId), [70, 90]);
       expect(call.spans.map((span) => span.targetLayerId), [12, 13]);
@@ -1159,10 +1159,13 @@ void main() {
       await controller.deleteSelection();
 
       expect(
-        fakeEngine.batchEditCalls.single.operation,
+        fakeEngine.batchEditForUndoCalls.single.operation,
         EngineRasterCelEditOperation.delete,
       );
-      expect(fakeEngine.batchEditCalls.single.spans.single.sourceStartFrame, 4);
+      expect(
+        fakeEngine.batchEditForUndoCalls.single.spans.single.sourceStartFrame,
+        4,
+      );
       expect(fakeEngine.deleteCalls, [const (1, 12)]);
     },
   );
@@ -1206,14 +1209,80 @@ void main() {
         layerDelta: 0,
       );
 
-      final span = fakeEngine.batchEditCalls.single.spans.single;
+      final span = fakeEngine.batchEditForUndoCalls.single.spans.single;
       expect(
-        fakeEngine.batchEditCalls.single.operation,
+        fakeEngine.batchEditForUndoCalls.single.operation,
         EngineRasterCelEditOperation.move,
       );
       expect(span.targetStartFrame, 5);
     },
   );
+
+  test(
+    'new frame command clears redo stack and releases stale native token',
+    () async {
+      final layer = _layer(id: 12);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      await controller.insertHoldFrameAtActiveFrame();
+      await container.read(editorHistoryControllerProvider.notifier).undo();
+      await controller.clearExposureAtActiveFrame();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        fakeEngine.undoFrameCreationTokens.map((token) => token.join(',')),
+        contains('7,8,9'),
+      );
+      expect(
+        fakeEngine.releasedNativeUndoTokens.map((token) => token.join(',')),
+        contains('7,8,9'),
+      );
+    },
+  );
+
+  test('clearing history releases native token from cel batch edit', () async {
+    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 30);
+    final exposure = _exposure(layerId: 12, start: 4, length: 5, drawingId: 70);
+    final timeline = _timelineWithExposures(layerId: 12, exposures: [exposure]);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+      timeline: timeline,
+    );
+
+    await controller.selectCel(exposure);
+    await controller.deleteSelectedCels();
+    container.read(editorHistoryControllerProvider.notifier).clear();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(fakeEngine.batchEditForUndoCalls, hasLength(1));
+    expect(
+      fakeEngine.releasedNativeUndoTokens.map((token) => token.join(',')),
+      contains('16,1,2'),
+    );
+  });
 
   test('active frame command reports native failure without refresh', () async {
     final layer = _layer(id: 12);
@@ -2146,6 +2215,9 @@ class _TimelineEngineService extends EngineService {
       [];
   final List<(String command, int compositionId, int layerId, int frameIndex)>
   frameCommandCalls = [];
+  final List<Uint8List> releasedNativeUndoTokens = [];
+  final List<Uint8List> undoFrameCreationTokens = [];
+  final List<Uint8List> redoFrameCreationTokens = [];
   final List<
     ({
       int compositionId,
@@ -2154,6 +2226,14 @@ class _TimelineEngineService extends EngineService {
     })
   >
   batchEditCalls = [];
+  final List<
+    ({
+      int compositionId,
+      EngineRasterCelEditOperation operation,
+      List<EngineRasterCelEditSpan> spans,
+    })
+  >
+  batchEditForUndoCalls = [];
   final List<
     (
       int compositionId,
@@ -2398,10 +2478,19 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
-  Future<void> undoFrameCreation(Uint8List snapshotPair) async {}
+  Future<void> undoFrameCreation(Uint8List snapshotPair) async {
+    undoFrameCreationTokens.add(Uint8List.fromList(snapshotPair));
+  }
 
   @override
-  Future<void> redoFrameCreation(Uint8List snapshotPair) async {}
+  Future<void> redoFrameCreation(Uint8List snapshotPair) async {
+    redoFrameCreationTokens.add(Uint8List.fromList(snapshotPair));
+  }
+
+  @override
+  Future<void> releaseNativeUndoToken(Uint8List token) async {
+    releasedNativeUndoTokens.add(Uint8List.fromList(token));
+  }
 
   @override
   Future<void> insertHoldFrame({
@@ -2435,6 +2524,42 @@ class _TimelineEngineService extends EngineService {
     if (failFrameCommand) {
       throw StateError('frame command rejected');
     }
+  }
+
+  @override
+  Future<Uint8List> insertHoldFrameForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'insertHoldFrame',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
+    return Uint8List.fromList(<int>[7, 8, 9]);
+  }
+
+  @override
+  Future<Uint8List> clearExposureForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) async {
+    frameCommandCalls.add((
+      'clearExposure',
+      compositionId,
+      layerId,
+      frameIndex,
+    ));
+    if (failFrameCommand) {
+      throw StateError('frame command rejected');
+    }
+    return Uint8List.fromList(<int>[10, 11, 12]);
   }
 
   @override
@@ -2557,6 +2682,24 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
+  Future<Uint8List> setRasterExposureFrameRangeForUndo({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    exposureFrameRangeCalls.add((
+      compositionId,
+      layerId,
+      originalStartFrame,
+      startFrame,
+      endFrameExclusive,
+    ));
+    return Uint8List.fromList(<int>[13, 14, 15]);
+  }
+
+  @override
   Future<void> batchEditRasterExposures({
     required int compositionId,
     required EngineRasterCelEditOperation operation,
@@ -2567,6 +2710,24 @@ class _TimelineEngineService extends EngineService {
       operation: operation,
       spans: List<EngineRasterCelEditSpan>.of(spans),
     ));
+  }
+
+  @override
+  Future<Uint8List> batchEditRasterExposuresForUndo({
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+  }) async {
+    batchEditForUndoCalls.add((
+      compositionId: compositionId,
+      operation: operation,
+      spans: List<EngineRasterCelEditSpan>.of(spans),
+    ));
+    return Uint8List.fromList(<int>[
+      16,
+      batchEditForUndoCalls.length & 0xff,
+      operation.value & 0xff,
+    ]);
   }
 
   @override

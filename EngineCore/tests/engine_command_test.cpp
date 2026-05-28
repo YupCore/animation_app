@@ -1465,6 +1465,27 @@ TEST_F(EngineCommandFixture, UndoSnapshotCommandsRestoreLayerAndFrameState) {
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(timeline.exposure_count, 1u);
 
+    ASSERT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN,
+            frame_snapshot_pair),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN,
+            frame_snapshot_pair),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_UNDO_FRAME_CREATION,
+            frame_snapshot_pair),
+        ENGINE_STATUS_ENGINE_FAILURE);
+
     EngineResponse delete_response = post_test_command(
         m_handle,
         ENGINE_COMMAND_DELETE_LAYER_FOR_UNDO,

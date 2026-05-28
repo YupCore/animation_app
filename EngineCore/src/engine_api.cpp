@@ -1443,6 +1443,20 @@ EngineStatus ApplyFrameCommandForUndo(
                 frame,
                 out_snapshot_pair);
             break;
+        case ENGINE_COMMAND_INSERT_HOLD_FRAME_FOR_UNDO:
+            ok = renderer->insertHoldFrameForUndo(
+                payload.composition_id,
+                payload.layer_id,
+                frame,
+                out_snapshot_pair);
+            break;
+        case ENGINE_COMMAND_CLEAR_EXPOSURE_FOR_UNDO:
+            ok = renderer->clearExposureForUndo(
+                payload.composition_id,
+                payload.layer_id,
+                frame,
+                out_snapshot_pair);
+            break;
         case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO:
             ok = renderer->duplicateDrawingForUndo(
                 payload.composition_id,
@@ -1456,6 +1470,114 @@ EngineStatus ApplyFrameCommandForUndo(
     }
     if (!ok) {
         SetLastError(std::string(context) + ": renderer failed to apply undo frame command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyRasterExposureFrameRangeForUndoCommand(
+    AnimationAPP::Renderer* renderer,
+    const ExposureFrameRangeCommandPayloadV1& payload,
+    const char* context,
+    std::vector<std::uint8_t>* out_token) {
+    if (!out_token) {
+        SetLastError(std::string(context) + ": null undo token output");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    EngineExposureFrameRangeParams params =
+        engine_exposure_frame_range_params_defaults_v1();
+    params.composition_id = payload.composition_id;
+    params.layer_id = payload.layer_id;
+    params.original_start_frame = payload.original_start_frame;
+    params.start_frame = payload.start_frame;
+    params.end_frame_exclusive = payload.end_frame_exclusive;
+    const EngineStatus validation = ValidateExposureFrameRangeParams(&params, context);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    AnimationAPP::FrameRange frame_range;
+    frame_range.start_frame = params.start_frame;
+    frame_range.end_frame_exclusive = params.end_frame_exclusive;
+    if (!renderer->setRasterExposureFrameRangeForUndo(
+            params.composition_id,
+            params.layer_id,
+            params.original_start_frame,
+            frame_range,
+            out_token)) {
+        SetLastError(std::string(context) + ": renderer rejected exposure frame range");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyRasterCelBatchEditForUndoCommand(
+    AnimationAPP::Renderer* renderer,
+    const RasterCelBatchEditCommandPayloadV1& payload,
+    const char* context,
+    std::vector<std::uint8_t>* out_token) {
+    if (!out_token) {
+        SetLastError(std::string(context) + ": null undo token output");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (payload.composition_id == 0u ||
+        payload.span_count == 0u ||
+        payload.span_count > kMaxRasterCelEditSpans) {
+        SetLastError(std::string(context) + ": invalid composition id or span count");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    AnimationAPP::RasterCelEditOperation operation;
+    switch (payload.operation) {
+        case 0u:
+            operation = AnimationAPP::RasterCelEditOperation::Move;
+            break;
+        case 1u:
+            operation = AnimationAPP::RasterCelEditOperation::PasteReference;
+            break;
+        case 2u:
+            operation = AnimationAPP::RasterCelEditOperation::Delete;
+            break;
+        default:
+            SetLastError(std::string(context) + ": unsupported cel edit operation");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    std::array<AnimationAPP::RasterCelEditSpan, kMaxRasterCelEditSpans> spans{};
+    for (std::uint32_t index = 0u; index < payload.span_count; ++index) {
+        const RasterCelEditSpanPayloadV1& input = payload.spans[index];
+        if (input.source_layer_id == 0u ||
+            input.source_start_frame < 0 ||
+            input.source_length <= 0 ||
+            input.target_start_frame < 0 ||
+            input.target_length <= 0) {
+            SetLastError(std::string(context) + ": invalid cel edit span");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if ((operation == AnimationAPP::RasterCelEditOperation::Move ||
+             operation == AnimationAPP::RasterCelEditOperation::PasteReference) &&
+            input.target_layer_id == 0u) {
+            SetLastError(std::string(context) + ": target layer id is required");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        spans[index] = AnimationAPP::RasterCelEditSpan{
+            input.source_layer_id,
+            input.source_start_frame,
+            input.source_length,
+            input.drawing_id,
+            input.target_layer_id,
+            input.target_start_frame,
+            input.target_length,
+        };
+    }
+
+    if (!renderer->batchEditRasterExposuresForUndo(
+            payload.composition_id,
+            operation,
+            spans.data(),
+            payload.span_count,
+            out_token)) {
+        SetLastError(std::string(context) + ": renderer rejected cel edit");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
@@ -2245,7 +2367,9 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             return response;
         }
         case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
-        case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO: {
+        case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO:
+        case ENGINE_COMMAND_INSERT_HOLD_FRAME_FOR_UNDO:
+        case ENGINE_COMMAND_CLEAR_EXPOSURE_FOR_UNDO: {
             FrameCommandPayloadV1 frame_payload;
             const char* context = "engine_post_command: undoable frame command";
             EngineStatus status =
@@ -2261,6 +2385,45 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
             }
             if (status == ENGINE_STATUS_OK) {
                 set_raw_payload(std::move(snapshot_pair));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE_FOR_UNDO: {
+            ExposureFrameRangeCommandPayloadV1 range_payload;
+            const char* context =
+                "engine_post_command: set raster exposure frame range for undo";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, range_payload, context);
+            std::vector<std::uint8_t> token;
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyRasterExposureFrameRangeForUndoCommand(
+                    renderer,
+                    range_payload,
+                    context,
+                    &token);
+            }
+            if (status == ENGINE_STATUS_OK) {
+                set_raw_payload(std::move(token));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES_FOR_UNDO: {
+            RasterCelBatchEditCommandPayloadV1 edit_payload;
+            const char* context = "engine_post_command: batch edit raster exposures for undo";
+            EngineStatus status =
+                DecodeCommandPayload(payload, payload_size, edit_payload, context);
+            std::vector<std::uint8_t> token;
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyRasterCelBatchEditForUndoCommand(
+                    renderer,
+                    edit_payload,
+                    context,
+                    &token);
+            }
+            if (status == ENGINE_STATUS_OK) {
+                set_raw_payload(std::move(token));
             }
             response.statusCode = static_cast<int>(status);
             return response;
@@ -2283,6 +2446,24 @@ EngineResponse HandleEngineCommand(AnimationAPP::Renderer* renderer, const Engin
                     : renderer->restoreUndoSnapshotPairAfter(snapshot_pair);
                 if (!restored) {
                     SetLastError(std::string(context) + ": renderer failed to restore frame snapshot");
+                    status = ENGINE_STATUS_ENGINE_FAILURE;
+                } else {
+                    ClearLastError();
+                }
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN: {
+            const char* context = "engine_post_command: release native undo token";
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (!payload || payload_size == 0u) {
+                SetLastError(std::string(context) + ": payload is empty");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else {
+                const std::vector<std::uint8_t> token(payload, payload + payload_size);
+                if (!renderer->releaseNativeUndoToken(token)) {
+                    SetLastError(std::string(context) + ": renderer failed to release token");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
                     ClearLastError();

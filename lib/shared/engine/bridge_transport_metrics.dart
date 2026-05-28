@@ -21,6 +21,11 @@ class BridgeTransportMetrics {
     28, // duplicateDrawingForUndo
     29, // undoFrameCreation
     30, // redoFrameCreation
+    39, // insertHoldFrameForUndo
+    40, // clearExposureForUndo
+    41, // setRasterExposureFrameRangeForUndo
+    42, // batchEditRasterExposuresForUndo
+    43, // releaseNativeUndoToken
   };
 
   int _pointerEventsWindow = 0;

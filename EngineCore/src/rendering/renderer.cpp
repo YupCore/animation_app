@@ -34,6 +34,10 @@ namespace AnimationAPP
     constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
     constexpr std::size_t kBrushStrokeUndoTokenSize =
         sizeof(std::uint32_t) * 2u + sizeof(std::uint64_t) * 2u;
+    constexpr std::uint32_t kNativeUndoTokenMagic = 0x4f444e55u; // UNDO
+    constexpr std::uint32_t kNativeUndoTokenVersion = 1u;
+    constexpr std::size_t kNativeUndoTokenSize =
+        sizeof(std::uint32_t) * 3u + sizeof(std::uint64_t) * 2u;
 
     struct UndoSnapshotCaptureMetrics {
         std::uint64_t descriptor_count = 0u;
@@ -248,6 +252,57 @@ namespace AnimationAPP
                *out_generation != 0u;
     }
 
+    bool encode_native_undo_token(
+        NativeUndoEntryKind kind,
+        std::uint64_t id,
+        std::uint64_t generation,
+        std::vector<std::uint8_t>* out_payload) {
+        if (!out_payload || id == 0u || generation == 0u) {
+            return false;
+        }
+        out_payload->assign(kNativeUndoTokenSize, 0u);
+        write_u32(*out_payload, 0u, kNativeUndoTokenMagic);
+        write_u32(*out_payload, 4u, kNativeUndoTokenVersion);
+        write_u32(*out_payload, 8u, static_cast<std::uint32_t>(kind));
+        write_u64(*out_payload, 12u, id);
+        write_u64(*out_payload, 20u, generation);
+        return true;
+    }
+
+    bool decode_native_undo_token(
+        const std::vector<std::uint8_t>& payload,
+        NativeUndoEntryKind* out_kind,
+        std::uint64_t* out_id,
+        std::uint64_t* out_generation) {
+        if (!out_kind || !out_id || !out_generation ||
+            payload.size() != kNativeUndoTokenSize) {
+            return false;
+        }
+        std::uint32_t magic = 0u;
+        std::uint32_t version = 0u;
+        std::uint32_t raw_kind = 0u;
+        if (!read_u32(payload, 0u, &magic) ||
+            !read_u32(payload, 4u, &version) ||
+            !read_u32(payload, 8u, &raw_kind) ||
+            !read_u64(payload, 12u, out_id) ||
+            !read_u64(payload, 20u, out_generation)) {
+            return false;
+        }
+        if (magic != kNativeUndoTokenMagic ||
+            version != kNativeUndoTokenVersion ||
+            *out_id == 0u ||
+            *out_generation == 0u) {
+            return false;
+        }
+        switch (static_cast<NativeUndoEntryKind>(raw_kind)) {
+            case NativeUndoEntryKind::StructuralTimeline:
+                *out_kind = NativeUndoEntryKind::StructuralTimeline;
+                return true;
+            default:
+                return false;
+        }
+    }
+
     bool capture_undo_snapshot(
         const ProjectDocument& document,
         const RasterLayerRuntimeTable& runtimes,
@@ -456,6 +511,7 @@ namespace AnimationAPP
     void Renderer::shutdown()
     {
         clearBrushStrokeHistory();
+        clearNativeUndoStore();
         m_rasterLayerRuntimes.shutdown();
         m_viewportOverlay.shutdown();
 
@@ -639,6 +695,7 @@ namespace AnimationAPP
     {
         ENGINE_LOG("App entering background - Backing up canvas...");
         clearBrushStrokeHistory();
+        clearNativeUndoStore();
         m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
@@ -921,6 +978,98 @@ namespace AnimationAPP
     {
         std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
         m_brushStrokeHistory.clear();
+    }
+
+    void Renderer::clearNativeUndoStore()
+    {
+        m_nativeUndoEntries.clear();
+    }
+
+    bool Renderer::captureStructuralTimelineUndoToken(
+        const char* debug_label,
+        const ProjectDocument& before_document,
+        std::vector<std::uint8_t>* out_token)
+    {
+        if (!out_token) {
+            return false;
+        }
+        NativeUndoEntry entry;
+        const std::uint64_t entry_id = m_nextNativeUndoEntryId++;
+        if (m_nextNativeUndoEntryId == 0u) {
+            m_nextNativeUndoEntryId = 1u;
+        }
+        entry.generation = m_nextNativeUndoEntryGeneration++;
+        if (m_nextNativeUndoEntryGeneration == 0u) {
+            m_nextNativeUndoEntryGeneration = 1u;
+        }
+        entry.kind = NativeUndoEntryKind::StructuralTimeline;
+        entry.before_document = before_document;
+        entry.after_document = m_projectDocument;
+        if (!encode_native_undo_token(
+                entry.kind,
+                entry_id,
+                entry.generation,
+                out_token)) {
+            return false;
+        }
+        m_nativeUndoEntries[entry_id] = std::move(entry);
+        const UndoSnapshotCaptureMetrics no_export_metrics{};
+        log_undo_token_metrics(
+            debug_label,
+            out_token->size(),
+            &no_export_metrics,
+            &no_export_metrics);
+        return true;
+    }
+
+    bool Renderer::applyProjectDocumentForUndo(const ProjectDocument& document)
+    {
+        ProjectDocument previous_document = m_projectDocument;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
+        PaintEditSession previous_edit_session = std::move(m_paintEditSession);
+        const bool previous_frame_dirty = m_frameDirty;
+
+        m_projectDocument = document;
+
+        RasterLayerRuntimeTable restored_runtimes;
+        if (!restored_runtimes.rebuild(m_projectDocument)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+            return false;
+        }
+        restored_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
+        std::vector<RasterPayloadDescriptor> descriptors;
+        if (!collect_raster_payload_descriptors(m_projectDocument, &descriptors)) {
+            m_projectDocument = std::move(previous_document);
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            m_paintEditSession = std::move(previous_edit_session);
+            m_frameDirty = previous_frame_dirty;
+            return false;
+        }
+        for (const RasterPayloadDescriptor& descriptor : descriptors) {
+            if (descriptor.drawing_id == kInvalidDrawingId ||
+                descriptor.width == 0u ||
+                descriptor.height == 0u) {
+                continue;
+            }
+            if (!restored_runtimes.ensurePayloadRuntime(
+                    descriptor.drawing_id,
+                    descriptor.width,
+                    descriptor.height)) {
+                m_projectDocument = std::move(previous_document);
+                m_rasterLayerRuntimes = std::move(previous_runtimes);
+                m_paintEditSession = std::move(previous_edit_session);
+                m_frameDirty = previous_frame_dirty;
+                return false;
+            }
+        }
+        m_rasterLayerRuntimes = std::move(restored_runtimes);
+        resetEditPreviewState();
+        m_frameCache.invalidateAll();
+        requestFrame();
+        return true;
     }
 
     void Renderer::invalidateCompositionAndParents(std::uint32_t composition_id)
@@ -1223,6 +1372,7 @@ namespace AnimationAPP
         m_projectDocument = std::move(document);
         m_rasterLayerRuntimes = std::move(runtimes);
         clearBrushStrokeHistory();
+        clearNativeUndoStore();
         resetEditPreviewState();
         requestFrame();
         m_hasActiveProject = true;
@@ -2245,6 +2395,9 @@ namespace AnimationAPP
     bool Renderer::restoreUndoSnapshotPairBefore(
         const std::vector<std::uint8_t>& snapshot_pair_payload)
     {
+        if (applyNativeUndoToken(snapshot_pair_payload, true)) {
+            return true;
+        }
         UndoProjectSnapshotPair pair;
         if (!decode_renderer_payload(snapshot_pair_payload, &pair) ||
             pair.version != kUndoSnapshotVersion) {
@@ -2258,6 +2411,9 @@ namespace AnimationAPP
     bool Renderer::restoreUndoSnapshotPairAfter(
         const std::vector<std::uint8_t>& snapshot_pair_payload)
     {
+        if (applyNativeUndoToken(snapshot_pair_payload, false)) {
+            return true;
+        }
         UndoProjectSnapshotPair pair;
         if (!decode_renderer_payload(snapshot_pair_payload, &pair) ||
             pair.version != kUndoSnapshotVersion) {
@@ -2474,6 +2630,63 @@ namespace AnimationAPP
         return true;
     }
 
+    bool Renderer::applyNativeUndoToken(
+        const std::vector<std::uint8_t>& token_payload,
+        bool restore_before_state)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
+        std::uint64_t id = 0u;
+        std::uint64_t generation = 0u;
+        if (!decode_native_undo_token(
+                token_payload,
+                &kind,
+                &id,
+                &generation)) {
+            return false;
+        }
+        const auto entry_it = m_nativeUndoEntries.find(id);
+        if (entry_it == m_nativeUndoEntries.end() ||
+            entry_it->second.generation != generation ||
+            entry_it->second.kind != kind) {
+            return false;
+        }
+        switch (kind) {
+            case NativeUndoEntryKind::StructuralTimeline:
+                return applyProjectDocumentForUndo(
+                    restore_before_state
+                        ? entry_it->second.before_document
+                        : entry_it->second.after_document);
+            default:
+                return false;
+        }
+    }
+
+    bool Renderer::releaseNativeUndoToken(
+        const std::vector<std::uint8_t>& token_payload)
+    {
+        NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
+        std::uint64_t id = 0u;
+        std::uint64_t generation = 0u;
+        if (!decode_native_undo_token(
+                token_payload,
+                &kind,
+                &id,
+                &generation)) {
+            // Not a native undo token in the current format.
+            return true;
+        }
+        const auto entry_it = m_nativeUndoEntries.find(id);
+        if (entry_it != m_nativeUndoEntries.end() &&
+            entry_it->second.generation == generation &&
+            entry_it->second.kind == kind) {
+            m_nativeUndoEntries.erase(entry_it);
+        }
+        return true;
+    }
+
     bool Renderer::moveLayer(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -2561,43 +2774,119 @@ namespace AnimationAPP
         if (!m_hasActiveProject || !out_snapshot_pair) {
             return false;
         }
-        UndoProjectSnapshotPair pair;
-        UndoSnapshotCaptureMetrics before_capture_metrics;
-        if (!capture_undo_snapshot(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
-                "create_blank_frame_for_undo.before",
-                &before_capture_metrics,
-                &pair.before)) {
-            return false;
-        }
-        std::vector<std::uint8_t> before_encoded;
-        if (!encode_renderer_payload(pair.before, &before_encoded)) {
-            return false;
-        }
+        const ProjectDocument before_document = m_projectDocument;
         if (!createBlankFrame(composition_id, layer_id, frame)) {
-            (void)restoreUndoSnapshot(before_encoded);
             return false;
         }
-        UndoSnapshotCaptureMetrics after_capture_metrics;
-        if (!capture_undo_snapshot(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
-                "create_blank_frame_for_undo.after",
-                &after_capture_metrics,
-                &pair.after)) {
-            (void)restoreUndoSnapshot(before_encoded);
+        if (!captureStructuralTimelineUndoToken(
+                "create_blank_frame_for_undo",
+                before_document,
+                out_snapshot_pair)) {
+            (void)applyProjectDocumentForUndo(before_document);
             return false;
         }
-        if (!encode_renderer_payload(pair, out_snapshot_pair)) {
-            (void)restoreUndoSnapshot(before_encoded);
+        return true;
+    }
+
+    bool Renderer::insertHoldFrameForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_token)
+    {
+        if (!m_hasActiveProject || !out_token) {
             return false;
         }
-        log_undo_token_metrics(
-            "create_blank_frame_for_undo",
-            out_snapshot_pair->size(),
-            &before_capture_metrics,
-            &after_capture_metrics);
+        const ProjectDocument before_document = m_projectDocument;
+        if (!insertHoldFrame(composition_id, layer_id, frame)) {
+            return false;
+        }
+        if (!captureStructuralTimelineUndoToken(
+                "insert_hold_frame_for_undo",
+                before_document,
+                out_token)) {
+            (void)applyProjectDocumentForUndo(before_document);
+            return false;
+        }
+        return true;
+    }
+
+    bool Renderer::clearExposureForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_token)
+    {
+        if (!m_hasActiveProject || !out_token) {
+            return false;
+        }
+        const ProjectDocument before_document = m_projectDocument;
+        if (!clearExposure(composition_id, layer_id, frame)) {
+            return false;
+        }
+        if (!captureStructuralTimelineUndoToken(
+                "clear_exposure_for_undo",
+                before_document,
+                out_token)) {
+            (void)applyProjectDocumentForUndo(before_document);
+            return false;
+        }
+        return true;
+    }
+
+    bool Renderer::setRasterExposureFrameRangeForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameIndex original_start,
+        FrameRange frame_range,
+        std::vector<std::uint8_t>* out_token)
+    {
+        if (!m_hasActiveProject || !out_token) {
+            return false;
+        }
+        const ProjectDocument before_document = m_projectDocument;
+        if (!setRasterExposureFrameRange(
+                composition_id,
+                layer_id,
+                original_start,
+                frame_range)) {
+            return false;
+        }
+        if (!captureStructuralTimelineUndoToken(
+                "set_raster_exposure_frame_range_for_undo",
+                before_document,
+                out_token)) {
+            (void)applyProjectDocumentForUndo(before_document);
+            return false;
+        }
+        return true;
+    }
+
+    bool Renderer::batchEditRasterExposuresForUndo(
+        std::uint32_t composition_id,
+        RasterCelEditOperation operation,
+        const RasterCelEditSpan* spans,
+        std::size_t span_count,
+        std::vector<std::uint8_t>* out_token)
+    {
+        if (!m_hasActiveProject || !out_token) {
+            return false;
+        }
+        const ProjectDocument before_document = m_projectDocument;
+        if (!batchEditRasterExposures(
+                composition_id,
+                operation,
+                spans,
+                span_count)) {
+            return false;
+        }
+        if (!captureStructuralTimelineUndoToken(
+                "batch_edit_raster_exposures_for_undo",
+                before_document,
+                out_token)) {
+            (void)applyProjectDocumentForUndo(before_document);
+            return false;
+        }
         return true;
     }
 
@@ -3592,6 +3881,7 @@ namespace AnimationAPP
         }
 
         clearBrushStrokeHistory();
+        clearNativeUndoStore();
         m_frameCache.invalidateAll();
         requestFrame();
         m_hasActiveProject = true;

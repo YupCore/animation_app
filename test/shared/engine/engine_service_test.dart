@@ -1366,6 +1366,7 @@ void main() {
     await service.restoreCompositionFromUndoSnapshot(snapshot);
     await service.undoFrameCreation(frameSnapshotPair);
     await service.redoFrameCreation(frameSnapshotPair);
+    await service.releaseNativeUndoToken(frameSnapshotPair);
     expect(await service.takeCommittedBrushStrokeUndo(), brushSnapshot);
     await service.undoBrushStroke(brushSnapshot);
     await service.redoBrushStroke(brushSnapshot);
@@ -1405,6 +1406,10 @@ void main() {
     );
     expect(
       commandPayloads[EngineCommandType.redoFrameCreation]!.single,
+      frameSnapshotPair,
+    );
+    expect(
+      commandPayloads[EngineCommandType.releaseNativeUndoToken]!.single,
       frameSnapshotPair,
     );
     expect(

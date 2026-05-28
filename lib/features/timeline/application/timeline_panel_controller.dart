@@ -1129,22 +1129,26 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> insertHoldFrameAtActiveFrame() {
-    return _runActiveRasterFrameCommand(
-      (engine, compositionId, layerId, frameIndex) => engine.insertHoldFrame(
-        compositionId: compositionId,
-        layerId: layerId,
-        frameIndex: frameIndex,
-      ),
+    return _runUndoableActiveRasterFrameCommand(
+      label: 'Insert Hold Frame',
+      command: (engine, compositionId, layerId, frameIndex) =>
+          engine.insertHoldFrameForUndo(
+            compositionId: compositionId,
+            layerId: layerId,
+            frameIndex: frameIndex,
+          ),
     );
   }
 
   Future<void> clearExposureAtActiveFrame() {
-    return _runActiveRasterFrameCommand(
-      (engine, compositionId, layerId, frameIndex) => engine.clearExposure(
-        compositionId: compositionId,
-        layerId: layerId,
-        frameIndex: frameIndex,
-      ),
+    return _runUndoableActiveRasterFrameCommand(
+      label: 'Clear Exposure',
+      command: (engine, compositionId, layerId, frameIndex) =>
+          engine.clearExposureForUndo(
+            compositionId: compositionId,
+            layerId: layerId,
+            frameIndex: frameIndex,
+          ),
     );
   }
 
@@ -1243,52 +1247,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       );
       return;
     }
-    await ref
-        .read(editorHistoryControllerProvider.notifier)
-        .perform(
-          CallbackHistoryCommand(
-            label: 'Paste Cels',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterCelEdit(
-                  compositionId: compositionId,
-                  operation: EngineRasterCelEditOperation.delete,
-                  spans: _deleteSpansForTargets(spans),
-                  clearSelection: true,
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterCelEdit(
-                  compositionId: compositionId,
-                  operation: EngineRasterCelEditOperation.pasteReference,
-                  spans: spans,
-                ),
-          ),
-        );
-  }
-
-  Future<void> applyRasterCelEdit({
-    required int compositionId,
-    required EngineRasterCelEditOperation operation,
-    required List<EngineRasterCelEditSpan> spans,
-    bool clearSelection = false,
-  }) async {
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .batchEditRasterExposures(
-            compositionId: compositionId,
-            operation: operation,
-            spans: spans,
-          );
-    } catch (error) {
-      state = state.copyWith(errorMessage: () => 'Cel command failed: $error');
-      return;
-    }
-    if (clearSelection) {
-      state = state.copyWith(selectedCels: const {});
-    }
-    await _refreshTimelineOnly(compositionId);
+    await _runUndoableRasterCelBatchEdit(
+      label: 'Paste Cels',
+      compositionId: compositionId,
+      operation: EngineRasterCelEditOperation.pasteReference,
+      spans: spans,
+      clearSelectionOnUndo: true,
+    );
   }
 
   Future<void> deleteSelectedCels() async {
@@ -1298,28 +1263,14 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final spans = _deleteSpansForSelections(selected);
-    await ref
-        .read(editorHistoryControllerProvider.notifier)
-        .perform(
-          CallbackHistoryCommand(
-            label: 'Delete Cels',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterCelEdit(
-                  compositionId: compositionId,
-                  operation: EngineRasterCelEditOperation.pasteReference,
-                  spans: _pasteSpansForSelections(selected),
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterCelEdit(
-                  compositionId: compositionId,
-                  operation: EngineRasterCelEditOperation.delete,
-                  spans: spans,
-                  clearSelection: true,
-                ),
-          ),
-        );
+    await _runUndoableRasterCelBatchEdit(
+      label: 'Delete Cels',
+      compositionId: compositionId,
+      operation: EngineRasterCelEditOperation.delete,
+      spans: spans,
+      clearSelectionAfterCommand: true,
+      clearSelectionOnRedo: true,
+    );
   }
 
   Future<void> moveSelectedCelsBy({
@@ -1343,27 +1294,92 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (spans.isEmpty) {
       return;
     }
-    await ref
+    await _runUndoableRasterCelBatchEdit(
+      label: 'Move Cels',
+      compositionId: compositionId,
+      operation: EngineRasterCelEditOperation.move,
+      spans: spans,
+      clearSelectionAfterCommand: true,
+      clearSelectionOnUndo: true,
+      clearSelectionOnRedo: true,
+    );
+  }
+
+  Future<void> _runUndoableRasterCelBatchEdit({
+    required String label,
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+    bool clearSelectionAfterCommand = false,
+    bool clearSelectionOnUndo = false,
+    bool clearSelectionOnRedo = false,
+  }) async {
+    late final Uint8List undoToken;
+    try {
+      undoToken = await ref
+          .read(engineServiceProvider.notifier)
+          .batchEditRasterExposuresForUndo(
+            compositionId: compositionId,
+            operation: operation,
+            spans: spans,
+          );
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Cel command failed: $error');
+      return;
+    }
+
+    if (clearSelectionAfterCommand) {
+      _clearSelectedCels();
+    }
+
+    try {
+      await _refreshTimelineOnly(compositionId);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Timeline refresh failed after cel command: $error',
+      );
+      return;
+    }
+
+    ref
         .read(editorHistoryControllerProvider.notifier)
-        .perform(
+        .recordApplied(
           CallbackHistoryCommand(
-            label: 'Move Cels',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterCelEdit(
-                  compositionId: compositionId,
-                  operation: EngineRasterCelEditOperation.move,
-                  spans: _inverseMoveSpans(spans),
-                  clearSelection: true,
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterCelEdit(
-                  compositionId: compositionId,
-                  operation: EngineRasterCelEditOperation.move,
-                  spans: spans,
-                  clearSelection: true,
-                ),
+            label: label,
+            undo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .undoFrameCreation(undoToken);
+              final controller = ref.read(
+                timelinePanelControllerProvider.notifier,
+              );
+              if (clearSelectionOnUndo) {
+                controller._clearSelectedCels();
+              }
+              await controller._refreshTimelineOnly(compositionId);
+            },
+            redo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .redoFrameCreation(undoToken);
+              final controller = ref.read(
+                timelinePanelControllerProvider.notifier,
+              );
+              if (clearSelectionOnRedo) {
+                controller._clearSelectedCels();
+              }
+              await controller._refreshTimelineOnly(compositionId);
+            },
+            dispose: (ref) {
+              try {
+                unawaited(
+                  ref
+                      .read(engineServiceProvider.notifier)
+                      .releaseNativeUndoToken(undoToken)
+                      .catchError((Object _) {}),
+                );
+              } catch (_) {}
+            },
           ),
         );
   }
@@ -1426,29 +1442,63 @@ class TimelinePanelController extends _$TimelinePanelController {
         boundedEnd == exposure.start + exposure.length) {
       return;
     }
-    await ref
+    late final Uint8List undoToken;
+    try {
+      undoToken = await ref
+          .read(engineServiceProvider.notifier)
+          .setRasterExposureFrameRangeForUndo(
+            compositionId: compositionId,
+            layerId: exposure.layerId,
+            originalStartFrame: exposure.start,
+            startFrame: boundedStart,
+            endFrameExclusive: boundedEnd,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Exposure range command failed: $error',
+      );
+      return;
+    }
+    try {
+      await _refreshTimelineOnly(compositionId);
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () =>
+            'Timeline refresh failed after exposure range command: $error',
+      );
+      return;
+    }
+    ref
         .read(editorHistoryControllerProvider.notifier)
-        .perform(
+        .recordApplied(
           CallbackHistoryCommand(
             label: 'Exposure Range',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterExposureFrameRange(
-                  compositionId: compositionId,
-                  layerId: exposure.layerId,
-                  originalStartFrame: boundedStart,
-                  startFrame: exposure.start,
-                  endFrameExclusive: exposure.endExclusive,
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyRasterExposureFrameRange(
-                  compositionId: compositionId,
-                  layerId: exposure.layerId,
-                  originalStartFrame: exposure.start,
-                  startFrame: boundedStart,
-                  endFrameExclusive: boundedEnd,
-                ),
+            undo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .undoFrameCreation(undoToken);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+            },
+            redo: (ref) async {
+              await ref
+                  .read(engineServiceProvider.notifier)
+                  .redoFrameCreation(undoToken);
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+            },
+            dispose: (ref) {
+              try {
+                unawaited(
+                  ref
+                      .read(engineServiceProvider.notifier)
+                      .releaseNativeUndoToken(undoToken)
+                      .catchError((Object _) {}),
+                );
+              } catch (_) {}
+            },
           ),
         );
   }
@@ -2055,57 +2105,6 @@ class TimelinePanelController extends _$TimelinePanelController {
     ];
   }
 
-  List<EngineRasterCelEditSpan> _pasteSpansForSelections(
-    Iterable<TimelineCelSelection> cels,
-  ) {
-    return [
-      for (final cel in cels)
-        EngineRasterCelEditSpan(
-          sourceLayerId: cel.layerId,
-          sourceStartFrame: cel.start,
-          sourceLength: cel.length,
-          drawingId: cel.payloadId,
-          targetLayerId: cel.layerId,
-          targetStartFrame: cel.start,
-          targetLength: cel.length,
-        ),
-    ];
-  }
-
-  List<EngineRasterCelEditSpan> _deleteSpansForTargets(
-    Iterable<EngineRasterCelEditSpan> spans,
-  ) {
-    return [
-      for (final span in spans)
-        EngineRasterCelEditSpan(
-          sourceLayerId: span.targetLayerId,
-          sourceStartFrame: span.targetStartFrame,
-          sourceLength: span.targetLength,
-          drawingId: span.drawingId,
-          targetLayerId: 0,
-          targetStartFrame: 0,
-          targetLength: span.targetLength,
-        ),
-    ];
-  }
-
-  List<EngineRasterCelEditSpan> _inverseMoveSpans(
-    Iterable<EngineRasterCelEditSpan> spans,
-  ) {
-    return [
-      for (final span in spans)
-        EngineRasterCelEditSpan(
-          sourceLayerId: span.targetLayerId,
-          sourceStartFrame: span.targetStartFrame,
-          sourceLength: span.targetLength,
-          drawingId: span.drawingId,
-          targetLayerId: span.sourceLayerId,
-          targetStartFrame: span.sourceStartFrame,
-          targetLength: span.sourceLength,
-        ),
-    ];
-  }
-
   Iterable<int> _moveFrameDeltas(int preferred) sync* {
     yield preferred;
     if (preferred > 0) {
@@ -2331,6 +2330,16 @@ class TimelinePanelController extends _$TimelinePanelController {
                   ._refreshTimelineOnly(compositionId);
               ref.invalidate(projectFrameLibraryProvider);
             },
+            dispose: (ref) {
+              try {
+                unawaited(
+                  ref
+                      .read(engineServiceProvider.notifier)
+                      .releaseNativeUndoToken(snapshotPair)
+                      .catchError((Object _) {}),
+                );
+              } catch (_) {}
+            },
           ),
         );
   }
@@ -2465,6 +2474,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       errorMessage: () => null,
     );
     ref.invalidate(projectFrameLibraryProvider);
+  }
+
+  void _clearSelectedCels() {
+    if (state.selectedCels.isEmpty) {
+      return;
+    }
+    state = state.copyWith(selectedCels: const {});
   }
 
   void _applyActiveRasterExposureOptions({

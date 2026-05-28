@@ -59,7 +59,12 @@ enum EngineCommandType {
   brushPresetSave(35),
   brushPresetRename(36),
   brushPresetDelete(37),
-  brushAssetPreview(38);
+  brushAssetPreview(38),
+  insertHoldFrameForUndo(39),
+  clearExposureForUndo(40),
+  setRasterExposureFrameRangeForUndo(41),
+  batchEditRasterExposuresForUndo(42),
+  releaseNativeUndoToken(43);
 
   const EngineCommandType(this.value);
   final int value;
@@ -723,6 +728,17 @@ class EngineService extends _$EngineService {
         snapshot: snapshotPair,
       );
 
+  Future<void> releaseNativeUndoToken(Uint8List token) async {
+    if (!state.initialized || token.isEmpty) {
+      return;
+    }
+    await _invokeEngineStatusCommand(
+      EngineCommandType.releaseNativeUndoToken,
+      operation: 'releaseNativeUndoToken',
+      payload: token,
+    );
+  }
+
   Future<Uint8List?> takeCommittedBrushStrokeUndo() async {
     _requireProjectReady();
     final response = await _invokeEngineCommand(
@@ -817,6 +833,30 @@ class EngineService extends _$EngineService {
     required int frameIndex,
   }) => _invokeFrameCommand(
     EngineCommandType.clearExposure,
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<Uint8List> insertHoldFrameForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFramePayloadCommand(
+    EngineCommandType.insertHoldFrameForUndo,
+    operation: 'insertHoldFrameForUndo',
+    compositionId: compositionId,
+    layerId: layerId,
+    frameIndex: frameIndex,
+  );
+
+  Future<Uint8List> clearExposureForUndo({
+    required int compositionId,
+    required int layerId,
+    required int frameIndex,
+  }) => _invokeFramePayloadCommand(
+    EngineCommandType.clearExposureForUndo,
+    operation: 'clearExposureForUndo',
     compositionId: compositionId,
     layerId: layerId,
     frameIndex: frameIndex,
@@ -936,6 +976,43 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<Uint8List> setRasterExposureFrameRangeForUndo({
+    required int compositionId,
+    required int layerId,
+    required int originalStartFrame,
+    required int startFrame,
+    required int endFrameExclusive,
+  }) async {
+    _requireProjectReady();
+    if (originalStartFrame < 0 || startFrame < 0) {
+      throw ArgumentError.value(
+        originalStartFrame < 0 ? originalStartFrame : startFrame,
+        originalStartFrame < 0 ? 'originalStartFrame' : 'startFrame',
+        'must be >= 0',
+      );
+    }
+    if (endFrameExclusive <= startFrame) {
+      throw ArgumentError.value(
+        endFrameExclusive,
+        'endFrameExclusive',
+        'must be greater than startFrame',
+      );
+    }
+    return _invokeEnginePayloadCommand(
+      EngineCommandType.setRasterExposureFrameRangeForUndo,
+      operation: 'setRasterExposureFrameRangeForUndo',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeI64(originalStartFrame)
+                ..writeI64(startFrame)
+                ..writeI64(endFrameExclusive))
+              .toBytes(),
+    );
+  }
+
   Future<void> batchEditRasterExposures({
     required int compositionId,
     required EngineRasterCelEditOperation operation,
@@ -982,6 +1059,56 @@ class EngineService extends _$EngineService {
     await _invokeEngineStatusCommand(
       EngineCommandType.batchEditRasterExposures,
       operation: 'batchEditRasterExposures',
+      payload: writer.toBytes(),
+    );
+  }
+
+  Future<Uint8List> batchEditRasterExposuresForUndo({
+    required int compositionId,
+    required EngineRasterCelEditOperation operation,
+    required List<EngineRasterCelEditSpan> spans,
+  }) async {
+    _requireProjectReady();
+    const maxSpans = 64;
+    if (compositionId <= 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
+    }
+    if (spans.isEmpty || spans.length > maxSpans) {
+      throw ArgumentError.value(
+        spans.length,
+        'spans.length',
+        'must be between 1 and $maxSpans',
+      );
+    }
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(operation.value)
+      ..writeU32(compositionId)
+      ..writeU32(spans.length);
+    for (var index = 0; index < maxSpans; index += 1) {
+      final span = index < spans.length
+          ? spans[index]
+          : const EngineRasterCelEditSpan(
+              sourceLayerId: 0,
+              sourceStartFrame: 0,
+              sourceLength: 1,
+              drawingId: 0,
+              targetLayerId: 0,
+              targetStartFrame: 0,
+              targetLength: 1,
+            );
+      writer
+        ..writeU32(span.sourceLayerId)
+        ..writeI64(span.sourceStartFrame)
+        ..writeI64(span.sourceLength)
+        ..writeU64(BigInt.from(span.drawingId))
+        ..writeU32(span.targetLayerId)
+        ..writeI64(span.targetStartFrame)
+        ..writeI64(span.targetLength);
+    }
+    return _invokeEnginePayloadCommand(
+      EngineCommandType.batchEditRasterExposuresForUndo,
+      operation: 'batchEditRasterExposuresForUndo',
       payload: writer.toBytes(),
     );
   }

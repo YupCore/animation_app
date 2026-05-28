@@ -57,6 +57,17 @@ struct BrushStrokeHistoryEntry {
     std::vector<PaintStrokeTileChange> tiles;
 };
 
+enum class NativeUndoEntryKind : std::uint32_t {
+    StructuralTimeline = 1u,
+};
+
+struct NativeUndoEntry {
+    std::uint64_t generation = 0u;
+    NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
+    ProjectDocument before_document;
+    ProjectDocument after_document;
+};
+
 class Renderer {
 public:
     Renderer();
@@ -198,6 +209,10 @@ public:
     bool undoBrushStroke(const std::vector<std::uint8_t>& snapshot);
     bool redoBrushStroke(const std::vector<std::uint8_t>& snapshot);
     bool releaseBrushStrokeUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
+    bool applyNativeUndoToken(
+        const std::vector<std::uint8_t>& token_payload,
+        bool restore_before_state);
+    bool releaseNativeUndoToken(const std::vector<std::uint8_t>& token_payload);
     bool moveLayer(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -212,6 +227,28 @@ public:
         std::uint32_t layer_id,
         FrameTime frame,
         std::vector<std::uint8_t>* out_snapshot_pair);
+    bool insertHoldFrameForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_token);
+    bool clearExposureForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameTime frame,
+        std::vector<std::uint8_t>* out_token);
+    bool setRasterExposureFrameRangeForUndo(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        FrameIndex original_start,
+        FrameRange frame_range,
+        std::vector<std::uint8_t>* out_token);
+    bool batchEditRasterExposuresForUndo(
+        std::uint32_t composition_id,
+        RasterCelEditOperation operation,
+        const RasterCelEditSpan* spans,
+        std::size_t span_count,
+        std::vector<std::uint8_t>* out_token);
     bool duplicateDrawing(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -324,6 +361,9 @@ private:
     std::unordered_map<std::uint64_t, BrushStrokeHistoryEntry> m_brushStrokeHistory;
     std::uint64_t m_nextBrushStrokeHistoryId = 1u;
     std::uint64_t m_nextBrushStrokeHistoryGeneration = 1u;
+    std::unordered_map<std::uint64_t, NativeUndoEntry> m_nativeUndoEntries;
+    std::uint64_t m_nextNativeUndoEntryId = 1u;
+    std::uint64_t m_nextNativeUndoEntryGeneration = 1u;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -353,6 +393,12 @@ private:
         int output_size,
         std::uint8_t* out_pixels,
         std::size_t out_pixel_bytes);
+    bool captureStructuralTimelineUndoToken(
+        const char* debug_label,
+        const ProjectDocument& before_document,
+        std::vector<std::uint8_t>* out_token);
+    bool applyProjectDocumentForUndo(const ProjectDocument& document);
+    void clearNativeUndoStore();
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void resetEditPreviewState();
     void clearBrushStrokeHistory();
