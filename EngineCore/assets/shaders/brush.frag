@@ -74,6 +74,7 @@ uniform int uMaskLayerCount;
 uniform int uMaskCompositeOp;
 uniform sampler2D uCanvasState;
 uniform vec2 uCanvasTexelSize;
+uniform float uRealtimePreviewFast;
 
 #ifndef BRUSH_OUTPUT_COLOR
 #define BRUSH_OUTPUT_COLOR 1
@@ -277,6 +278,24 @@ vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
     vec2 stepUv = radiusPx * 0.5 * texelSize;
     vec2 fragUv = gl_FragCoord.xy * texelSize;
 
+    if (uRealtimePreviewFast > 0.5) {
+        vec4 sumFast = vec4(0.0);
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, -1.0)) * 1.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(0.0, -1.0)) * 2.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(1.0, -1.0)) * 1.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, 0.0)) * 2.0;
+        sumFast += sampleCanvasLinearPremul(fragUv) * 4.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(1.0, 0.0)) * 2.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, 1.0)) * 1.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(0.0, 1.0)) * 2.0;
+        sumFast += sampleCanvasLinearPremul(fragUv + stepUv * vec2(1.0, 1.0)) * 1.0;
+        vec4 blurredFast = sumFast * (1.0 / 16.0);
+        if (blurredFast.a <= 1e-5) {
+            return vec4(fallback, 0.0);
+        }
+        return vec4(clamp(blurredFast.rgb / blurredFast.a, 0.0, 1.0), blurredFast.a);
+    }
+
     vec4 sum = vec4(0.0);
     sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-2.0, -2.0)) * 1.0;
     sum += sampleCanvasLinearPremul(fragUv + stepUv * vec2(-1.0, -2.0)) * 4.0;
@@ -427,6 +446,14 @@ vec4 sampleSmearPremul(vec2 texelSize, float lengthFactor, float radiusFactor, v
     vec2 baseUv = fragUv - dir * trailUv;
     vec2 midUv = fragUv - dir * trailUv * 0.55;
 
+    if (uRealtimePreviewFast > 0.5) {
+        vec4 sumFast = sampleCanvasPremulLinear(baseUv) * 3.0;
+        sumFast += sampleCanvasPremulLinear(fragUv) * 2.0;
+        sumFast += sampleCanvasPremulLinear(baseUv + perp * radiusUv * 0.5);
+        sumFast += sampleCanvasPremulLinear(baseUv - perp * radiusUv * 0.5);
+        return sumFast / 7.0;
+    }
+
     vec4 sum = sampleCanvasPremulLinear(baseUv) * 4.0;
     sum += sampleCanvasPremulLinear(baseUv + perp * radiusUv * 0.65) * 2.0;
     sum += sampleCanvasPremulLinear(baseUv - perp * radiusUv * 0.65) * 2.0;
@@ -454,6 +481,14 @@ vec4 sampleBlenderPremul(vec2 texelSize, float lengthFactor, float radiusFactor,
     vec2 fragUv = gl_FragCoord.xy * texelSize;
     vec2 trailUv = trailPx * texelSize;
     vec2 radiusUv = sampleRadiusPx * texelSize;
+
+    if (uRealtimePreviewFast > 0.5) {
+        vec4 sumFast = sampleCanvasPremulLinear(fragUv) * 2.0;
+        sumFast += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.50) * 2.0;
+        sumFast += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.35 + perp * radiusUv * 0.5);
+        sumFast += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.35 - perp * radiusUv * 0.5);
+        return sumFast / 6.0;
+    }
 
     vec4 sum = sampleCanvasPremulLinear(fragUv) * 1.5;
     sum += sampleCanvasPremulLinear(fragUv - dir * trailUv * 0.25);
@@ -498,6 +533,15 @@ vec4 sampleDirectionalDullPremul(vec2 texelSize, float lengthFactor, float radiu
     float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
     vec2 baseUv = canvasUvFromPoint(vInstanceCenter) - dir * sampleBackPx * texelSize;
     vec2 radiusUv = sampleRadiusPx * texelSize;
+
+    if (uRealtimePreviewFast > 0.5) {
+        vec4 sumFast = sampleCanvasPremulLinear(baseUv);
+        sumFast += sampleCanvasPremulLinear(baseUv + perp * radiusUv);
+        sumFast += sampleCanvasPremulLinear(baseUv - perp * radiusUv);
+        sumFast += sampleCanvasPremulLinear(baseUv + dir * radiusUv);
+        sumFast += sampleCanvasPremulLinear(baseUv - dir * radiusUv);
+        return sumFast / 5.0;
+    }
 
     vec4 sum = sampleCanvasPremulLinear(baseUv);
     sum += sampleCanvasPremulLinear(baseUv + perp * radiusUv);
@@ -748,7 +792,8 @@ void main()
         max(abs(smudgeResult.r - canvasColor.r), abs(smudgeResult.g - canvasColor.g)),
         abs(smudgeResult.b - canvasColor.b));
     float smudgeColorInjection = clamp(vSmudgeRadiusBlend.y, 0.0, 1.0) * clamp(vPaintColor.a, 0.0, 1.0);
-    float smudgeLocalDelta = localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a);
+    float smudgeLocalDelta =
+        localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a);
     if (!smudgeHasResult ||
         (smudgeColorInjection <= 1e-5 &&
         max(smudgeColorDelta, abs(smudgeResult.a - canvasPremul.a)) <= 1e-5 &&
@@ -761,10 +806,15 @@ void main()
             #elif BRUSH_TOOL == 2
     float blurStrength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     vec4 blurResult = applyBlurTool(canvasColor, canvasPremul.a);
-    float blurMask = coverage * blurStrength * smoothstep(
-        0.002,
-        0.08,
-        localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a));
+    float blurMask = 0.0;
+    if (uRealtimePreviewFast > 0.5) {
+        blurMask = coverage * blurStrength;
+    } else {
+        blurMask = coverage * blurStrength * smoothstep(
+            0.002,
+            0.08,
+            localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a));
+    }
     if (blurMask <= 0.0) {
         coverage = 0.0;
     } else {

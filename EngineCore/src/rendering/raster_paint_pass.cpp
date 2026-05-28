@@ -120,6 +120,10 @@ void RasterPaintPass::setBrushRuntimeResources(
     }
 }
 
+void RasterPaintPass::setSourceDrivenRealtimeQuality(float quality) {
+    m_source_driven_realtime_quality = std::clamp(quality, 0.0f, 1.0f);
+}
+
 bool RasterPaintPass::initialize(
     BrushProgramSet* programs,
     RasterPaintTargets* targets,
@@ -168,6 +172,7 @@ void RasterPaintPass::shutdown() {
     m_blur_quad_mesh = nullptr;
     m_smudge_quad_mesh = nullptr;
     m_soft_mask_segment_mesh = nullptr;
+    m_source_driven_realtime_quality = 0.0f;
     m_fullscreen_triangle.shutdown();
 }
 
@@ -385,6 +390,11 @@ void RasterPaintPass::renderBrushInstances(
                          material_state.mask_composite_op,
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
+    if (uniforms->u_realtime_preview_fast >= 0) {
+        const float preview_quality =
+            source_driven_filter ? m_source_driven_realtime_quality : 0.0f;
+        glUniform1f(uniforms->u_realtime_preview_fast, preview_quality);
+    }
 
     Mesh* mesh = m_quad_mesh;
     switch (program_selection.variant) {

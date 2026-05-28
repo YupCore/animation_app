@@ -772,6 +772,8 @@ namespace AnimationAPP {
         , m_lastHoverPos(std::exchange(other.m_lastHoverPos, glm::vec2(0.0f)))
         , m_lastHoverTime(std::exchange(other.m_lastHoverTime, 0.0))
         , m_hasPreStrokeVelocity(std::exchange(other.m_hasPreStrokeVelocity, false))
+        , m_sourceDrivenRealtimeQuality(
+            std::exchange(other.m_sourceDrivenRealtimeQuality, 0.0f))
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
@@ -825,6 +827,8 @@ namespace AnimationAPP {
             m_lastHoverPos = std::exchange(other.m_lastHoverPos, glm::vec2(0.0f));
             m_lastHoverTime = std::exchange(other.m_lastHoverTime, 0.0);
             m_hasPreStrokeVelocity = std::exchange(other.m_hasPreStrokeVelocity, false);
+            m_sourceDrivenRealtimeQuality =
+                std::exchange(other.m_sourceDrivenRealtimeQuality, 0.0f);
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
@@ -2145,6 +2149,8 @@ namespace AnimationAPP {
     void PaintLayerRuntime::resetStroke()
     {
         m_canvasSampleCacheValid = false;
+        m_sourceDrivenRealtimeQuality = 0.0f;
+        m_rasterPaintPass.setSourceDrivenRealtimeQuality(0.0f);
         reset_stroke_state(m_strokeState, getLayerWidth(), getLayerHeight());
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
@@ -2183,6 +2189,8 @@ namespace AnimationAPP {
         const bool livePaintLayerSamplingBrush =
             brushSettings().type == BrushType::Smudge ||
             brushSettings().type == BrushType::Blur;
+        m_sourceDrivenRealtimeQuality = 0.0f;
+        m_rasterPaintPass.setSourceDrivenRealtimeQuality(0.0f);
         if (livePaintLayerSamplingBrush && !m_paintTargets.ensureLiveSamplingTargets()) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Live sampling framebuffer setup failed");
             return;
@@ -2707,6 +2715,25 @@ namespace AnimationAPP {
                     brushSettings().type == BrushType::Blur;
                 const RasterIntRect workspace_bounds{0, 0, m_width, m_height};
                 if (livePaintLayerSamplingBrush) {
+                    // Shader uniform is a fast-preview flag: 0 = HQ, 1 = cheap realtime kernel.
+                    float previewQuality = 0.0f;
+                    if (!m_strokeState.finishingStroke &&
+                        m_strokeState.currentStroke.size() >= 2u) {
+                        const StrokePoint& previous =
+                            m_strokeState.currentStroke[m_strokeState.currentStroke.size() - 2u];
+                        const StrokePoint& last = m_strokeState.currentStroke.back();
+                        const float normalizedSpeed =
+                            normalizeSpeed(calculateSpeed(previous, last));
+                        constexpr float kFastPreviewEnterSpeed = 0.53f;
+                        constexpr float kFastPreviewExitSpeed = 0.40f;
+                        const bool wasFastPreview = m_sourceDrivenRealtimeQuality > 0.5f;
+                        const bool useFastPreview = wasFastPreview
+                            ? normalizedSpeed > kFastPreviewExitSpeed
+                            : normalizedSpeed > kFastPreviewEnterSpeed;
+                        previewQuality = useFastPreview ? 1.0f : 0.0f;
+                    }
+                    m_sourceDrivenRealtimeQuality = previewQuality;
+                    m_rasterPaintPass.setSourceDrivenRealtimeQuality(previewQuality);
                     if (!m_canvasSampleCacheValid) {
                         const int workspaceOffsetX =
                             m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
@@ -2723,6 +2750,9 @@ namespace AnimationAPP {
                         m_canvasSampleCacheValid = true;
                     }
                     updateUBO();
+                } else {
+                    m_sourceDrivenRealtimeQuality = 0.0f;
+                    m_rasterPaintPass.setSourceDrivenRealtimeQuality(0.0f);
                 }
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =

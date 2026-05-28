@@ -230,6 +230,7 @@ private:
     glm::vec2 m_lastHoverPos = glm::vec2(0.0f);        // Last position while hovering (not drawing)
     double m_lastHoverTime = 0.0;                       // Timestamp of last hover position
     bool m_hasPreStrokeVelocity = false;               // Whether we have valid pre-stroke velocity
+    float m_sourceDrivenRealtimeQuality = 0.0f;
 
     bool m_isDrawing;
 

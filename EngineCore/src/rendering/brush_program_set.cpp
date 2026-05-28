@@ -32,6 +32,8 @@ bool cache_brush_uniforms(
     const GLuint program = shader.getID();
     uniforms->u_projection = glGetUniformLocation(program, "uProjection");
     uniforms->u_canvas_texel_size = glGetUniformLocation(program, "uCanvasTexelSize");
+    uniforms->u_realtime_preview_fast =
+        glGetUniformLocation(program, "uRealtimePreviewFast");
     uniforms->u_use_texture = glGetUniformLocation(program, "uUseTexture");
     uniforms->u_use_texture_array = glGetUniformLocation(program, "uUseTextureArray");
     uniforms->u_layer_count = glGetUniformLocation(program, "uLayerCount");

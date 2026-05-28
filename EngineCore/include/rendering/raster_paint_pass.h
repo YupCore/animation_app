@@ -50,6 +50,7 @@ public:
     void shutdown();
     void resetDrawCache();
     void setBrushRuntimeResources(const BrushRuntimeResources* brush_runtime_resources);
+    void setSourceDrivenRealtimeQuality(float quality);
 
     // Contract: brush stamp draw into current scratch target. Sets framebuffer
     // sRGB off and additive coverage/color blending before drawing; brush, mask,
@@ -118,6 +119,7 @@ private:
     Mesh* m_smudge_quad_mesh = nullptr;
     Mesh* m_soft_mask_segment_mesh = nullptr;
     FullscreenTriangle m_fullscreen_triangle;
+    float m_source_driven_realtime_quality = 0.0f;
 
     bool hasRequiredState() const;
     static void setupBrushBlendState();
