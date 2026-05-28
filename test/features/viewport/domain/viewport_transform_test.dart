@@ -223,6 +223,17 @@ void main() {
     expect(panSize.height, fitSize.height);
   });
 
+  test('native presentation size returns safe 1x1 for invalid dimensions', () {
+    final size = computeNativePresentationSize(
+      compositionSize: const Size(0, 1080),
+      displaySize: const Size(960, 540),
+      devicePixelRatio: 1.0,
+    );
+
+    expect(size.width, 1);
+    expect(size.height, 1);
+  });
+
   test('viewport canvas rect snaps to device pixels', () {
     final metrics = computeViewportDisplayMetrics(
       viewportSize: const Size(801, 601),

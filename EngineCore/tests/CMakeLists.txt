@@ -22,6 +22,7 @@ add_executable(engine_core_tests
     readback_buffer_test.cpp
     render_target_desc_test.cpp
     renderer_raster_layer_test.cpp
+    viewport_camera_math_test.cpp
     utilities_test.cpp
     ../src/io/png_io.cpp
     ../src/io/project_io.cpp
@@ -31,6 +32,7 @@ add_executable(engine_core_tests
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
     ../src/rendering/readback_buffer.cpp
+    ../src/rendering/viewport_camera_math.cpp
 )
 
 target_include_directories(engine_core_tests
