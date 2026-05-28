@@ -3065,14 +3065,14 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EngineViewportCameraState camera = engine_viewport_camera_state_defaults_v1();
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
     camera.viewport_width = 32u;
     camera.viewport_height = 32u;
     camera.composition_width = 32u;
     camera.composition_height = 32u;
-    camera.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_FIT;
     camera.device_pixel_ratio = 1.0f;
-    ASSERT_EQ(engine_set_viewport_camera_state(m_handle, &camera), ENGINE_STATUS_OK)
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
     std::vector<std::uint8_t> initial_pixels(32u * 32u * 4u, 0u);
@@ -3139,17 +3139,14 @@ TEST_F(EngineCommandFixture, EngineOutputPointerDownOutsideVisibleCompositionDoe
 
     ASSERT_EQ(engine_resize(m_handle, 100, 100), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-    EngineViewportCameraState camera = engine_viewport_camera_state_defaults_v1();
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
     camera.viewport_width = 100u;
     camera.viewport_height = 100u;
     camera.composition_width = 32u;
     camera.composition_height = 16u;
-    camera.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_FIT;
-    camera.manual_scale = 1.0f;
-    camera.pan_x = 0.0f;
-    camera.pan_y = 0.0f;
     camera.device_pixel_ratio = 1.0f;
-    ASSERT_EQ(engine_set_viewport_camera_state(m_handle, &camera), ENGINE_STATUS_OK)
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
     EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
@@ -3724,22 +3721,25 @@ TEST_F(EngineCommandFixture, BrushAssetPreviewCommandRejectsInvalidUriAndKind) {
         ENGINE_STATUS_INVALID_ARGUMENT);
 }
 
-TEST_F(EngineCommandFixture, ViewportCameraStateRoundTripsSnapshot) {
+TEST_F(EngineCommandFixture, ViewportCameraCommandsRoundTripSnapshot) {
     create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 1500, 1000), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
 
-    EngineViewportCameraState state = engine_viewport_camera_state_defaults_v1();
-    state.viewport_width = 1200u;
-    state.viewport_height = 800u;
-    state.composition_width = 1920u;
-    state.composition_height = 1080u;
-    state.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_MANUAL;
-    state.manual_scale = 1.5f;
-    state.pan_x = 32.0f;
-    state.pan_y = -18.0f;
-    state.device_pixel_ratio = 1.25f;
+    EngineViewportCameraContext context =
+        engine_viewport_camera_context_defaults_v1();
+    context.viewport_width = 1200u;
+    context.viewport_height = 800u;
+    context.composition_width = 1920u;
+    context.composition_height = 1080u;
+    context.device_pixel_ratio = 1.25f;
     ASSERT_EQ(
-        engine_set_viewport_camera_state(m_handle, &state),
+        engine_set_viewport_camera_context(m_handle, &context),
         ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_set_viewport_actual_size(m_handle), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_pan_viewport_by(m_handle, 40.0f, -22.5f), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
     EngineViewportCameraSnapshot snapshot =
@@ -3749,21 +3749,22 @@ TEST_F(EngineCommandFixture, ViewportCameraStateRoundTripsSnapshot) {
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(snapshot.valid, 1u);
-    EXPECT_EQ(snapshot.viewport_width, state.viewport_width);
-    EXPECT_EQ(snapshot.viewport_height, state.viewport_height);
-    EXPECT_EQ(snapshot.composition_width, state.composition_width);
-    EXPECT_EQ(snapshot.composition_height, state.composition_height);
-    EXPECT_EQ(snapshot.zoom_mode, state.zoom_mode);
-    EXPECT_FLOAT_EQ(snapshot.manual_scale, state.manual_scale);
-    EXPECT_FLOAT_EQ(snapshot.pan_x, state.pan_x);
-    EXPECT_FLOAT_EQ(snapshot.pan_y, state.pan_y);
+    EXPECT_EQ(snapshot.viewport_width, context.viewport_width);
+    EXPECT_EQ(snapshot.viewport_height, context.viewport_height);
+    EXPECT_EQ(snapshot.composition_width, context.composition_width);
+    EXPECT_EQ(snapshot.composition_height, context.composition_height);
+    EXPECT_EQ(snapshot.zoom_mode, ENGINE_VIEWPORT_ZOOM_MODE_MANUAL);
+    EXPECT_FLOAT_EQ(snapshot.manual_scale, 1.0f);
+    EXPECT_FLOAT_EQ(snapshot.pan_x, 32.0f);
+    EXPECT_FLOAT_EQ(snapshot.pan_y, -18.0f);
+    EXPECT_FLOAT_EQ(snapshot.device_pixel_ratio, context.device_pixel_ratio);
     EXPECT_GT(snapshot.fit_scale, 0.0f);
     EXPECT_GT(snapshot.display_scale, 0.0f);
     EXPECT_GT(snapshot.presentation_width, 0u);
     EXPECT_GT(snapshot.presentation_height, 0u);
 }
 
-TEST_F(EngineCommandFixture, ViewportCameraStateDirtiesPresentationOnly) {
+TEST_F(EngineCommandFixture, ViewportCameraContextDirtiesPresentationOnly) {
     create_engine();
 
     ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
@@ -3785,15 +3786,15 @@ TEST_F(EngineCommandFixture, ViewportCameraStateDirtiesPresentationOnly) {
     ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
     ASSERT_EQ(engine_render_frame(m_handle, 1u, pixels.data(), 0).rendered, 0);
 
-    EngineViewportCameraState state = engine_viewport_camera_state_defaults_v1();
+    EngineViewportCameraContext state =
+        engine_viewport_camera_context_defaults_v1();
     state.viewport_width = 64u;
     state.viewport_height = 64u;
     state.composition_width = 32u;
     state.composition_height = 16u;
-    state.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_FIT;
     state.device_pixel_ratio = 1.0f;
     ASSERT_EQ(
-        engine_set_viewport_camera_state(m_handle, &state),
+        engine_set_viewport_camera_context(m_handle, &state),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -3817,22 +3818,6 @@ TEST_F(EngineCommandFixture, ViewportCameraStateDirtiesPresentationOnly) {
     EXPECT_EQ(pixels[center + 3u], 255u);
 
     EXPECT_EQ(engine_render_frame(m_handle, 3u, pixels.data(), 0).rendered, 0);
-}
-
-TEST_F(EngineCommandFixture, ViewportCameraStateRejectsInvalidPayload) {
-    create_engine();
-
-    EngineViewportCameraState invalid = engine_viewport_camera_state_defaults_v1();
-    invalid.version = 99u;
-    EXPECT_EQ(
-        engine_set_viewport_camera_state(m_handle, &invalid),
-        ENGINE_STATUS_UNSUPPORTED);
-
-    invalid = engine_viewport_camera_state_defaults_v1();
-    invalid.viewport_width = 0u;
-    EXPECT_EQ(
-        engine_set_viewport_camera_state(m_handle, &invalid),
-        ENGINE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(EngineCommandFixture, ViewportCameraContextAndCommandsRouteThroughAbi) {

@@ -125,7 +125,6 @@ typedef struct {
 #define ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1 1u
 #define ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1 1u
 #define ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1 1u
-#define ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
@@ -613,42 +612,6 @@ typedef struct {
     uint32_t viewport_height;
     uint32_t composition_width;
     uint32_t composition_height;
-    uint32_t zoom_mode;
-    float manual_scale;
-    float pan_x;
-    float pan_y;
-    float device_pixel_ratio;
-    uint32_t reserved0;
-    uint64_t reserved1;
-    uint64_t reserved2;
-} EngineViewportCameraState;
-
-static inline EngineViewportCameraState engine_viewport_camera_state_defaults_v1(void) {
-    EngineViewportCameraState state = {0};
-    state.struct_size = (uint32_t)sizeof(EngineViewportCameraState);
-    state.version = ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1;
-    state.viewport_width = 1u;
-    state.viewport_height = 1u;
-    state.composition_width = 1u;
-    state.composition_height = 1u;
-    state.zoom_mode = (uint32_t)ENGINE_VIEWPORT_ZOOM_MODE_FIT;
-    state.manual_scale = 1.0f;
-    state.pan_x = 0.0f;
-    state.pan_y = 0.0f;
-    state.device_pixel_ratio = 1.0f;
-    state.reserved0 = 0u;
-    state.reserved1 = 0u;
-    state.reserved2 = 0u;
-    return state;
-}
-
-typedef struct {
-    uint32_t struct_size;
-    uint32_t version;
-    uint32_t viewport_width;
-    uint32_t viewport_height;
-    uint32_t composition_width;
-    uint32_t composition_height;
     float device_pixel_ratio;
     uint32_t reserved0;
     uint64_t reserved1;
@@ -929,9 +892,6 @@ void*        engine_create(const EngineInitParams* params);
 void         engine_destroy(void* handle);
 
 EngineStatus engine_resize(void* handle, int width, int height);
-EngineStatus engine_set_viewport_camera_state(
-    void* handle,
-    const EngineViewportCameraState* state);
 EngineStatus engine_set_viewport_camera_context(
     void* handle,
     const EngineViewportCameraContext* context);

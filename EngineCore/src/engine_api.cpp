@@ -38,7 +38,6 @@ static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wi
 static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
 static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range params wire size drifted");
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
-static_assert(sizeof(EngineViewportCameraState) == 64, "Viewport camera state wire size drifted");
 static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
 
@@ -846,52 +845,6 @@ EngineStatus ValidateExposureFrameRangeParams(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->reserved0 != 0u) {
-        SetLastError(prefix + ": reserved fields must be zero");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus ValidateViewportCameraState(
-    const EngineViewportCameraState* state,
-    const char* context) {
-    const std::string prefix =
-        context ? std::string(context) : "engine_set_viewport_camera_state";
-    if (!state) {
-        SetLastError(prefix + ": null state");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (state->struct_size < sizeof(EngineViewportCameraState)) {
-        SetLastError(prefix + ": unsupported state struct_size");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (state->version != ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1) {
-        SetLastError(prefix + ": unsupported state version");
-        return ENGINE_STATUS_UNSUPPORTED;
-    }
-    if (state->viewport_width == 0u ||
-        state->viewport_height == 0u ||
-        state->composition_width == 0u ||
-        state->composition_height == 0u) {
-        SetLastError(prefix + ": dimensions must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (state->zoom_mode > static_cast<std::uint32_t>(ENGINE_VIEWPORT_ZOOM_MODE_MANUAL)) {
-        SetLastError(prefix + ": unsupported zoom_mode");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (!std::isfinite(state->manual_scale) ||
-        state->manual_scale <= 0.0f ||
-        !std::isfinite(state->pan_x) ||
-        !std::isfinite(state->pan_y) ||
-        !std::isfinite(state->device_pixel_ratio) ||
-        state->device_pixel_ratio <= 0.0f) {
-        SetLastError(prefix + ": camera values must be finite and positive");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (state->reserved0 != 0u ||
-        state->reserved1 != 0u ||
-        state->reserved2 != 0u) {
         SetLastError(prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -2698,32 +2651,6 @@ EngineStatus engine_resize(void* handle, int width, int height) {
     }
 
     renderer->setViewport(0, 0, width, height);
-    ClearLastError();
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus engine_set_viewport_camera_state(
-    void* handle,
-    const EngineViewportCameraState* state) {
-    if (!handle) {
-        SetLastError("engine_set_viewport_camera_state: null engine handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    const EngineStatus validation_status = ValidateViewportCameraState(
-        state, "engine_set_viewport_camera_state");
-    if (validation_status != ENGINE_STATUS_OK) {
-        return validation_status;
-    }
-
-    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
-    if (!renderer) {
-        SetLastError("engine_set_viewport_camera_state: invalid renderer handle");
-        return ENGINE_STATUS_INVALID_HANDLE;
-    }
-    if (!renderer->setViewportCameraState(*state)) {
-        SetLastError("engine_set_viewport_camera_state: renderer rejected camera state");
-        return ENGINE_STATUS_ENGINE_FAILURE;
-    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

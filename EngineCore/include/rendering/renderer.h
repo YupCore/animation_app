@@ -99,7 +99,6 @@ public:
 
     void setViewport(int x, int y, int width, int height);
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
-    bool setViewportCameraState(const EngineViewportCameraState& state);
     bool panViewportByOutput(double output_dx, double output_dy);
     bool zoomViewportAtOutput(
         double anchor_output_x,
@@ -315,6 +314,12 @@ public:
     void invalidateActiveCompositionFrameCache();
 
 private:
+    struct DirtyState {
+        bool content_dirty = false;
+        bool camera_dirty = false;
+        bool overlay_dirty = false;
+    };
+
     int m_viewportWidth  = 0;
     int m_viewportHeight = 0;
     bool m_hasViewportCameraState = false;
@@ -359,7 +364,7 @@ private:
     PaintEditSession m_paintEditSession;
     bool  m_contentDirty        = false;
     bool  m_cameraDirty = false;
-    bool m_strokeInputDirty = false;
+    bool m_inputStrokeDirty = false;
     bool m_hasActiveProject = false;
     EnginePointerEvent m_lastBrushPreviewEvent{};
     bool m_hasBrushPreviewEvent = false;
@@ -385,6 +390,15 @@ private:
         bool require_inside,
         bool clamp_to_bounds,
         EnginePointerEvent* out_composition_event) const;
+    bool resolveOutputScaleFromCameraContext(
+        double* out_scale_x,
+        double* out_scale_y,
+        int* out_output_width = nullptr,
+        int* out_output_height = nullptr) const;
+    DirtyState collectDirtyState(
+        bool force_present,
+        bool paint_content_dirty) const;
+    void clearDirtyState();
     bool renderViewportOverlayFrame();
     bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();

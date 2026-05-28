@@ -118,16 +118,6 @@ namespace AnimationAPP
         std::memcpy(bytes.data() + offset, &value, sizeof(value));
     }
 
-    ViewportZoomMode to_viewport_zoom_mode(std::uint32_t mode) {
-        switch (mode) {
-            case ENGINE_VIEWPORT_ZOOM_MODE_MANUAL:
-                return ViewportZoomMode::Manual;
-            case ENGINE_VIEWPORT_ZOOM_MODE_FIT:
-            default:
-                return ViewportZoomMode::Fit;
-        }
-    }
-
     std::uint32_t to_engine_viewport_zoom_mode(ViewportZoomMode mode) {
         switch (mode) {
             case ViewportZoomMode::Manual:
@@ -541,11 +531,13 @@ namespace AnimationAPP
             }
         }
 
-        const bool content_dirty =
-            force_present || m_contentDirty || paint_update.painted;
-        const bool camera_dirty = m_cameraDirty;
+        const DirtyState dirty_state = collectDirtyState(
+            force_present,
+            paint_update.painted);
         const bool should_present =
-            content_dirty || camera_dirty || m_overlayDirty;
+            dirty_state.content_dirty ||
+            dirty_state.camera_dirty ||
+            dirty_state.overlay_dirty;
         if (!should_present) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
@@ -554,16 +546,17 @@ namespace AnimationAPP
                     force_present ? 1 : 0,
                     m_contentDirty ? 1 : 0,
                     m_cameraDirty ? 1 : 0,
-                    m_strokeInputDirty ? 1 : 0,
+                    m_inputStrokeDirty ? 1 : 0,
                     paint_update.painted ? 1 : 0);
             }
-            m_strokeInputDirty = false;
-            m_overlayDirty = false;
+            clearDirtyState();
             Framebuffer::bindDefault();
             return RenderFrameResult::kUnchanged;
         }
 
-        if (!content_dirty && !camera_dirty && m_overlayDirty) {
+        if (!dirty_state.content_dirty &&
+            !dirty_state.camera_dirty &&
+            dirty_state.overlay_dirty) {
             const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
             if (composition_output && composition_output->isValid()) {
                 const PresentOutputRect present_rect = resolvePresentOutputRect(
@@ -584,8 +577,7 @@ namespace AnimationAPP
                 Framebuffer::bindDefault();
                 return RenderFrameResult::kFailed;
             }
-            m_strokeInputDirty = false;
-            m_overlayDirty = false;
+            clearDirtyState();
             Framebuffer::bindDefault();
             render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
             return RenderFrameResult::kOverlayOnlyPublished;
@@ -596,15 +588,12 @@ namespace AnimationAPP
             Framebuffer::bindDefault();
             return RenderFrameResult::kFailed;
         }
-        m_contentDirty = false;
-        m_cameraDirty = false;
-        m_strokeInputDirty = false;
-        m_overlayDirty = false;
+        clearDirtyState();
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
-        if (!content_dirty && camera_dirty) {
+        if (!dirty_state.content_dirty && dirty_state.camera_dirty) {
             return RenderFrameResult::kCameraOnlyPublished;
         }
         return RenderFrameResult::kPublished;
@@ -805,25 +794,6 @@ namespace AnimationAPP
         return true;
     }
 
-    bool Renderer::setViewportCameraState(const EngineViewportCameraState& state)
-    {
-        m_cameraViewportSize = ViewportSizeD{
-            static_cast<double>(state.viewport_width),
-            static_cast<double>(state.viewport_height)};
-        m_cameraCompositionSize = ViewportSizeD{
-            static_cast<double>(state.composition_width),
-            static_cast<double>(state.composition_height)};
-        m_cameraTransform.zoom_mode = to_viewport_zoom_mode(state.zoom_mode);
-        m_cameraTransform.manual_scale = static_cast<double>(state.manual_scale);
-        m_cameraTransform.pan = ViewportVec2{
-            static_cast<double>(state.pan_x),
-            static_cast<double>(state.pan_y)};
-        m_cameraDevicePixelRatio = static_cast<double>(state.device_pixel_ratio);
-        m_hasViewportCameraState = true;
-        m_cameraDirty = true;
-        return true;
-    }
-
     bool Renderer::panViewportByOutput(double output_dx, double output_dy)
     {
         if (!m_hasViewportCameraState ||
@@ -835,36 +805,11 @@ namespace AnimationAPP
             return true;
         }
 
-        int output_width = m_viewportWidth;
-        int output_height = m_viewportHeight;
-        if (m_renderFBO.isValid()) {
-            output_width = m_renderFBO.getWidth();
-            output_height = m_renderFBO.getHeight();
-        }
-        if (output_width <= 0 ||
-            output_height <= 0 ||
-            !std::isfinite(m_cameraDevicePixelRatio) ||
-            m_cameraDevicePixelRatio <= 0.0 ||
-            m_cameraViewportSize.width <= 0.0 ||
-            m_cameraViewportSize.height <= 0.0) {
-            return false;
-        }
-
-        const double expected_output_width =
-            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
-        const double expected_output_height =
-            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
-        if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
-            return false;
-        }
-        const double output_scale_x =
-            static_cast<double>(output_width) / expected_output_width;
-        const double output_scale_y =
-            static_cast<double>(output_height) / expected_output_height;
-        if (!std::isfinite(output_scale_x) ||
-            !std::isfinite(output_scale_y) ||
-            output_scale_x <= 0.0 ||
-            output_scale_y <= 0.0) {
+        double output_scale_x = 0.0;
+        double output_scale_y = 0.0;
+        if (!resolveOutputScaleFromCameraContext(
+                &output_scale_x,
+                &output_scale_y)) {
             return false;
         }
 
@@ -894,36 +839,11 @@ namespace AnimationAPP
             return false;
         }
 
-        int output_width = m_viewportWidth;
-        int output_height = m_viewportHeight;
-        if (m_renderFBO.isValid()) {
-            output_width = m_renderFBO.getWidth();
-            output_height = m_renderFBO.getHeight();
-        }
-        if (output_width <= 0 ||
-            output_height <= 0 ||
-            !std::isfinite(m_cameraDevicePixelRatio) ||
-            m_cameraDevicePixelRatio <= 0.0 ||
-            m_cameraViewportSize.width <= 0.0 ||
-            m_cameraViewportSize.height <= 0.0) {
-            return false;
-        }
-
-        const double expected_output_width =
-            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
-        const double expected_output_height =
-            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
-        if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
-            return false;
-        }
-        const double output_scale_x =
-            static_cast<double>(output_width) / expected_output_width;
-        const double output_scale_y =
-            static_cast<double>(output_height) / expected_output_height;
-        if (!std::isfinite(output_scale_x) ||
-            !std::isfinite(output_scale_y) ||
-            output_scale_x <= 0.0 ||
-            output_scale_y <= 0.0) {
+        double output_scale_x = 0.0;
+        double output_scale_y = 0.0;
+        if (!resolveOutputScaleFromCameraContext(
+                &output_scale_x,
+                &output_scale_y)) {
             return false;
         }
 
@@ -1036,6 +956,84 @@ namespace AnimationAPP
         return true;
     }
 
+    Renderer::DirtyState Renderer::collectDirtyState(
+        bool force_present,
+        bool paint_content_dirty) const
+    {
+        DirtyState dirty_state;
+        dirty_state.content_dirty =
+            force_present ||
+            m_contentDirty ||
+            paint_content_dirty;
+        dirty_state.camera_dirty = m_cameraDirty;
+        dirty_state.overlay_dirty = m_overlayDirty;
+        return dirty_state;
+    }
+
+    void Renderer::clearDirtyState()
+    {
+        m_contentDirty = false;
+        m_cameraDirty = false;
+        m_inputStrokeDirty = false;
+        m_overlayDirty = false;
+    }
+
+    bool Renderer::resolveOutputScaleFromCameraContext(
+        double* out_scale_x,
+        double* out_scale_y,
+        int* out_output_width,
+        int* out_output_height) const
+    {
+        if (!out_scale_x ||
+            !out_scale_y ||
+            !m_hasViewportCameraState ||
+            !std::isfinite(m_cameraDevicePixelRatio) ||
+            m_cameraDevicePixelRatio <= 0.0 ||
+            m_cameraViewportSize.width <= 0.0 ||
+            m_cameraViewportSize.height <= 0.0) {
+            return false;
+        }
+
+        int output_width = m_viewportWidth;
+        int output_height = m_viewportHeight;
+        if (m_renderFBO.isValid()) {
+            output_width = m_renderFBO.getWidth();
+            output_height = m_renderFBO.getHeight();
+        }
+        if (output_width <= 0 || output_height <= 0) {
+            return false;
+        }
+
+        const double expected_output_width =
+            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
+        const double expected_output_height =
+            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
+        if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
+            return false;
+        }
+
+        const double output_scale_x =
+            static_cast<double>(output_width) / expected_output_width;
+        const double output_scale_y =
+            static_cast<double>(output_height) / expected_output_height;
+        if (!std::isfinite(output_scale_x) ||
+            !std::isfinite(output_scale_y) ||
+            output_scale_x <= 0.0 ||
+            output_scale_y <= 0.0) {
+            return false;
+        }
+
+        *out_scale_x = output_scale_x;
+        *out_scale_y = output_scale_y;
+        if (out_output_width) {
+            *out_output_width = output_width;
+        }
+        if (out_output_height) {
+            *out_output_height = output_height;
+        }
+        return true;
+    }
+
     PresentOutputRect Renderer::resolvePresentOutputRect(
         int output_width,
         int output_height) const
@@ -1066,23 +1064,11 @@ namespace AnimationAPP
             return rect;
         }
 
-        const double expected_output_width =
-            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
-        const double expected_output_height =
-            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
-        const double output_scale_x =
-            expected_output_width > 0.0
-                ? static_cast<double>(output_width) / expected_output_width
-                : 1.0;
-        const double output_scale_y =
-            expected_output_height > 0.0
-                ? static_cast<double>(output_height) / expected_output_height
-                : 1.0;
-
-        if (!std::isfinite(output_scale_x) ||
-            !std::isfinite(output_scale_y) ||
-            output_scale_x <= 0.0 ||
-            output_scale_y <= 0.0) {
+        double output_scale_x = 0.0;
+        double output_scale_y = 0.0;
+        if (!resolveOutputScaleFromCameraContext(
+                &output_scale_x,
+                &output_scale_y)) {
             return rect;
         }
 
@@ -1230,7 +1216,7 @@ namespace AnimationAPP
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         return m_contentDirty ||
                m_cameraDirty ||
-               m_strokeInputDirty ||
+               m_inputStrokeDirty ||
                m_overlayDirty ||
                (active_canvas && active_canvas->needsContinuousRendering());
     }
@@ -4374,16 +4360,6 @@ namespace AnimationAPP
                 return true;
             }
 
-            int output_width = m_viewportWidth;
-            int output_height = m_viewportHeight;
-            if (m_renderFBO.isValid()) {
-                output_width = m_renderFBO.getWidth();
-                output_height = m_renderFBO.getHeight();
-            }
-            if (output_width <= 0 || output_height <= 0) {
-                return true;
-            }
-
             const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
                 m_cameraViewportSize,
                 m_cameraCompositionSize,
@@ -4392,21 +4368,11 @@ namespace AnimationAPP
                 return true;
             }
 
-            const double expected_output_width =
-                m_cameraViewportSize.width * m_cameraDevicePixelRatio;
-            const double expected_output_height =
-                m_cameraViewportSize.height * m_cameraDevicePixelRatio;
-            if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
-                return true;
-            }
-            const double output_scale_x =
-                static_cast<double>(output_width) / expected_output_width;
-            const double output_scale_y =
-                static_cast<double>(output_height) / expected_output_height;
-            if (!std::isfinite(output_scale_x) ||
-                !std::isfinite(output_scale_y) ||
-                output_scale_x <= 0.0 ||
-                output_scale_y <= 0.0) {
+            double output_scale_x = 0.0;
+            double output_scale_y = 0.0;
+            if (!resolveOutputScaleFromCameraContext(
+                    &output_scale_x,
+                    &output_scale_y)) {
                 return true;
             }
 
@@ -4666,7 +4632,7 @@ namespace AnimationAPP
             invalidateActiveCompositionFrameCache();
         }
         if (result.frame_dirty && !result.stroke_committed) {
-            m_strokeInputDirty = true;
+            m_inputStrokeDirty = true;
         }
         if (result.stroke_committed) {
             requestFrame();
