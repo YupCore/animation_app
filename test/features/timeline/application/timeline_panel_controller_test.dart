@@ -948,6 +948,65 @@ void main() {
     );
   });
 
+  test(
+    'commitExternalLayerTransform records one history entry from native-updated layer state',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      final before = TimelineLayerProperties(
+        anchorX: layer.anchorX,
+        anchorY: layer.anchorY,
+        positionX: layer.positionX,
+        positionY: layer.positionY,
+        scaleX: layer.scaleX,
+        scaleY: layer.scaleY,
+        rotationDegrees: layer.rotationDegrees,
+        opacity: layer.opacity,
+      );
+      final updated = _layer(
+        id: layer.id,
+        startFrame: layer.startFrame,
+        endFrameExclusive: layer.endFrameExclusive,
+        positionX: layer.positionX + 24,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [updated],
+        ),
+      );
+
+      await controller.commitExternalLayerTransform(
+        compositionId: 1,
+        layerId: 12,
+        beforeProperties: before,
+      );
+
+      expect(
+        container.read(editorHistoryControllerProvider).undoStack,
+        hasLength(1),
+      );
+      expect(fakeEngine.layerPropertiesCalls, hasLength(1));
+      expect(fakeEngine.layerPropertiesCalls.single.$3, closeTo(24, 0.0001));
+    },
+  );
+
   test('resetLayerProperties can record from preview draft values', () async {
     final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
     final fakeEngine = _TimelineEngineService(layers: [layer]);
@@ -2017,6 +2076,14 @@ EngineLayerSnapshot _layer({
   int order = 0,
   int startFrame = 0,
   int endFrameExclusive = 600,
+  double anchorX = 0,
+  double anchorY = 0,
+  double positionX = 0,
+  double positionY = 0,
+  double scaleX = 1,
+  double scaleY = 1,
+  double rotationDegrees = 0,
+  double opacity = 1,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
@@ -2030,6 +2097,14 @@ EngineLayerSnapshot _layer({
     sourceCompositionId: 0,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
+    anchorX: anchorX,
+    anchorY: anchorY,
+    positionX: positionX,
+    positionY: positionY,
+    scaleX: scaleX,
+    scaleY: scaleY,
+    rotationDegrees: rotationDegrees,
+    opacity: opacity,
   );
 }
 

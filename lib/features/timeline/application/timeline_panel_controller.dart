@@ -1656,6 +1656,29 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
   }
 
+  Future<void> commitExternalLayerTransform({
+    required int compositionId,
+    required int layerId,
+    required TimelineLayerProperties beforeProperties,
+  }) async {
+    if (compositionId <= 0 || layerId <= 0) {
+      return;
+    }
+    if (state.activeCompositionId != compositionId) {
+      return;
+    }
+    final matching = state.layers.where((layer) => layer.id == layerId);
+    if (matching.isEmpty) {
+      return;
+    }
+    final layer = matching.first;
+    await _recordLayerPropertiesChange(
+      layer,
+      before: _normalizeLayerProperties(beforeProperties),
+      after: _propertiesFromLayer(layer),
+    );
+  }
+
   Future<void> applyLayerProperties({
     required int layerId,
     required TimelineLayerProperties properties,

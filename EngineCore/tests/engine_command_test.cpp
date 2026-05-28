@@ -106,6 +106,22 @@ bool load_saved_project_document(
     return AnimationAPP::load_project_runtime_payloads(path, out_document, &payloads);
 }
 
+EnginePointerEvent output_pointer_event(
+    EnginePointerEventType type,
+    float output_x,
+    float output_y,
+    std::uint32_t buttons = 0u) {
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.phase = static_cast<std::uint16_t>(type);
+    event.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    event.coordinate_space = static_cast<std::uint16_t>(
+        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    event.x = output_x;
+    event.y = output_y;
+    event.buttons = buttons;
+    return event;
+}
+
 struct EngineDefaultsCommandPayloadV2ForTest {
     friend zpp::serializer::access;
 
@@ -4033,6 +4049,295 @@ TEST_F(EngineCommandFixture, TransformOverlayRectRendersWhenEnabled) {
         baseline_pixels.end(),
         overlay_pixels.begin(),
         overlay_pixels.end()));
+}
+
+TEST_F(EngineCommandFixture, TransformOverlayRectMoveDragUpdatesLayerTransform) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+    ASSERT_EQ(engine_set_active_layer(m_handle, 1u, layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = layer_id;
+    ASSERT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 64u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    std::vector<EngineLayerSummary> layers_before(list.layer_count);
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers_before.data(),
+            static_cast<std::uint32_t>(layers_before.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const EngineLayerSummary before = layers_before.front();
+    EnginePointerEvent pointer = output_pointer_event(
+        ENGINE_POINTER_DOWN,
+        20.0f,
+        20.0f,
+        1u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer = output_pointer_event(ENGINE_POINTER_MOVE, 28.0f, 20.0f, 1u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer = output_pointer_event(ENGINE_POINTER_UP, 28.0f, 20.0f, 0u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<EngineLayerSummary> layers_after(list.layer_count);
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers_after.data(),
+            static_cast<std::uint32_t>(layers_after.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const EngineLayerSummary after = layers_after.front();
+    EXPECT_NEAR(after.position_x, before.position_x + 8.0f, 0.25f);
+    EXPECT_NEAR(after.position_y, before.position_y, 0.25f);
+}
+
+TEST_F(EngineCommandFixture, TransformOverlayRectPivotDragCompensatesPosition) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+    ASSERT_EQ(engine_set_active_layer(m_handle, 1u, layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = layer_id;
+    ASSERT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 64u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    std::vector<EngineLayerSummary> layers_before(list.layer_count);
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers_before.data(),
+            static_cast<std::uint32_t>(layers_before.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const EngineLayerSummary before = layers_before.front();
+    EnginePointerEvent pointer = output_pointer_event(
+        ENGINE_POINTER_DOWN,
+        32.0f,
+        32.0f,
+        1u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer = output_pointer_event(ENGINE_POINTER_MOVE, 42.0f, 32.0f, 1u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer = output_pointer_event(ENGINE_POINTER_UP, 42.0f, 32.0f, 0u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<EngineLayerSummary> layers_after(list.layer_count);
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers_after.data(),
+            static_cast<std::uint32_t>(layers_after.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const EngineLayerSummary after = layers_after.front();
+    EXPECT_NEAR(after.anchor_x, before.anchor_x + 10.0f, 0.5f);
+    EXPECT_NEAR(after.anchor_y, before.anchor_y, 0.5f);
+    EXPECT_NEAR(after.position_x, before.position_x - 10.0f, 0.5f);
+    EXPECT_NEAR(after.position_y, before.position_y, 0.5f);
+}
+
+TEST_F(EngineCommandFixture, TransformOverlayRectCancelRestoresStartingTransform) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+    ASSERT_EQ(engine_set_active_layer(m_handle, 1u, layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = layer_id;
+    ASSERT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 64u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+
+    EngineCompositionLayerList list =
+        engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    std::vector<EngineLayerSummary> layers_before(list.layer_count);
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers_before.data(),
+            static_cast<std::uint32_t>(layers_before.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const EngineLayerSummary before = layers_before.front();
+    EnginePointerEvent pointer = output_pointer_event(
+        ENGINE_POINTER_DOWN,
+        32.0f,
+        32.0f,
+        1u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer = output_pointer_event(ENGINE_POINTER_MOVE, 40.0f, 32.0f, 1u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    pointer = output_pointer_event(ENGINE_POINTER_CANCEL, 40.0f, 32.0f, 0u);
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<EngineLayerSummary> layers_after(list.layer_count);
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &list,
+            layers_after.data(),
+            static_cast<std::uint32_t>(layers_after.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const EngineLayerSummary after = layers_after.front();
+    EXPECT_NEAR(after.position_x, before.position_x, 0.25f);
+    EXPECT_NEAR(after.position_y, before.position_y, 0.25f);
+    EXPECT_NEAR(after.anchor_x, before.anchor_x, 0.25f);
+    EXPECT_NEAR(after.anchor_y, before.anchor_y, 0.25f);
 }
 
 #endif // _WIN32

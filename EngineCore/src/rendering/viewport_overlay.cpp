@@ -38,11 +38,11 @@ void ViewportOverlay::setViewport(int width, int height) {
     m_gizmoOverlay.setViewport(m_viewportWidth, m_viewportHeight);
 }
 
-void ViewportOverlay::submitPointerEvent(
+TransformOverlayRectInteraction ViewportOverlay::submitPointerEvent(
     const EnginePointerEvent& event,
     float output_x,
     float output_y) {
-    m_gizmoOverlay.submitPointerEvent(event, output_x, output_y);
+    return m_gizmoOverlay.submitPointerEvent(event, output_x, output_y);
 }
 
 void ViewportOverlay::setTransformOverlaySettings(

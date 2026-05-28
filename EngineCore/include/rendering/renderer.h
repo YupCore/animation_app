@@ -15,6 +15,8 @@
 #include "rendering/viewport_overlay.h"
 
 #include <chrono>
+#include <cmath>
+#include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -158,8 +160,63 @@ private:
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
+    bool handleTransformOverlayInteraction(
+        const TransformOverlayRectInteraction& interaction);
+    bool beginRectTransformDrag(const TransformOverlayRectInteraction& interaction);
+    bool updateRectTransformDrag(const TransformOverlayRectInteraction& interaction);
+    bool endRectTransformDrag();
+    bool cancelRectTransformDrag();
+    bool mapOutputPointToComposition(
+        float output_x,
+        float output_y,
+        bool clamp_to_bounds,
+        float* out_composition_x,
+        float* out_composition_y) const;
+    static bool resolveRectHandleLocalPoint(
+        TransformOverlayRectTarget target,
+        float source_width,
+        float source_height,
+        float* out_local_x,
+        float* out_local_y);
+    bool resolveActiveTransformLayer(
+        Composition** out_composition,
+        Layer** out_layer,
+        std::uint32_t* out_source_width,
+        std::uint32_t* out_source_height);
+    static bool buildLayerToCompositionMatrixForSource(
+        const Layer& layer,
+        const Composition& composition,
+        std::uint32_t source_width,
+        std::uint32_t source_height,
+        glm::mat3* out_matrix);
+    static bool applyLayerTransformWithCacheInvalidation(
+        Renderer& renderer,
+        Composition& composition,
+        Layer& layer,
+        const LayerTransform& transform);
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void resetEditPreviewState();
+
+    struct RectTransformDragState {
+        bool active = false;
+        std::uint32_t composition_id = 0u;
+        std::uint32_t layer_id = 0u;
+        std::uint32_t source_width = 0u;
+        std::uint32_t source_height = 0u;
+        TransformOverlayRectTarget target = TransformOverlayRectTarget::None;
+        LayerTransform start_transform = {};
+        float start_output_x = 0.0f;
+        float start_output_y = 0.0f;
+        float start_composition_x = 0.0f;
+        float start_composition_y = 0.0f;
+        float fixed_local_x = 0.0f;
+        float fixed_local_y = 0.0f;
+        float dragged_local_x = 0.0f;
+        float dragged_local_y = 0.0f;
+        float fixed_composition_x = 0.0f;
+        float fixed_composition_y = 0.0f;
+    };
+    RectTransformDragState m_rectTransformDragState;
 };
 
 } // namespace AnimationAPP

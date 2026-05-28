@@ -393,6 +393,9 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
   bool _engineReadyForInput = false;
   bool _activeLayerAcceptsInput = false;
   int _activeCompositionId = 0;
+  TimelineLayerProperties? _transformDragBeforeProperties;
+  int _transformDragCompositionId = 0;
+  int _transformDragLayerId = 0;
 
   @override
   void initState() {
@@ -435,6 +438,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
       engineInitialized: _engineReadyForInput,
       postPointer: _postPointer,
     );
+    _clearTransformDragBaseline();
   }
 
   KeyEventResult _onKeyEvent(KeyEvent event) {
@@ -501,16 +505,90 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         _ => 'Brush stroke',
       };
 
+  void _captureTransformDragBaseline({
+    required ToolId selectedTool,
+    required int activeCompositionId,
+  }) {
+    if (selectedTool != ToolId.transform) {
+      return;
+    }
+    if (_transformDragBeforeProperties != null) {
+      return;
+    }
+    final timelineState = ref.read(timelinePanelControllerProvider);
+    if (timelineState.activeCompositionId != activeCompositionId) {
+      return;
+    }
+    if (timelineState.activeLayerId <= 0) {
+      return;
+    }
+    final activeLayers = timelineState.layers.where(
+      (layer) =>
+          layer.id == timelineState.activeLayerId &&
+          layer.visible &&
+          !layer.locked,
+    );
+    if (activeLayers.isEmpty) {
+      return;
+    }
+    final layer = activeLayers.first;
+    _transformDragBeforeProperties = TimelineLayerProperties(
+      anchorX: layer.anchorX,
+      anchorY: layer.anchorY,
+      positionX: layer.positionX,
+      positionY: layer.positionY,
+      scaleX: layer.scaleX,
+      scaleY: layer.scaleY,
+      rotationDegrees: layer.rotationDegrees,
+      opacity: layer.opacity,
+    );
+    _transformDragCompositionId = layer.compositionId;
+    _transformDragLayerId = layer.id;
+  }
+
+  void _clearTransformDragBaseline() {
+    _transformDragBeforeProperties = null;
+    _transformDragCompositionId = 0;
+    _transformDragLayerId = 0;
+  }
+
+  Future<void> _recordCommittedTransformDragIfAny() async {
+    final before = _transformDragBeforeProperties;
+    final compositionId = _transformDragCompositionId;
+    final layerId = _transformDragLayerId;
+    if (before == null || compositionId <= 0 || layerId <= 0 || _disposed) {
+      return;
+    }
+    await ref
+        .read(timelinePanelControllerProvider.notifier)
+        .refreshActiveCompositionLayers();
+    if (_disposed) {
+      return;
+    }
+    await ref
+        .read(timelinePanelControllerProvider.notifier)
+        .commitExternalLayerTransform(
+          compositionId: compositionId,
+          layerId: layerId,
+          beforeProperties: before,
+        );
+  }
+
   Future<void> _finishPointerStroke(
     Future<bool> terminalPointer,
     ToolId selectedTool,
+    bool terminalWasCancel,
   ) async {
     try {
       final postedTerminalPointer = await terminalPointer;
       if (!postedTerminalPointer) {
         return;
       }
-      await _recordCommittedBrushStroke(selectedTool);
+      if (isEngineBrushTool(selectedTool)) {
+        await _recordCommittedBrushStroke(selectedTool);
+      } else if (selectedTool == ToolId.transform && !terminalWasCancel) {
+        await _recordCommittedTransformDragIfAny();
+      }
     } catch (error, stackTrace) {
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -520,6 +598,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           context: ErrorDescription('while committing a brush stroke'),
         ),
       );
+    } finally {
+      _clearTransformDragBaseline();
     }
   }
 
@@ -565,6 +645,9 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
+        if (previous == ToolId.transform && next != ToolId.transform) {
+          _clearTransformDragBaseline();
+        }
       },
     );
     ref.listen(
@@ -581,6 +664,9 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
+        if (!next) {
+          _clearTransformDragBaseline();
+        }
       },
     );
     ref.listen(
@@ -594,6 +680,9 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
+        if (previous != next) {
+          _clearTransformDragBaseline();
+        }
       },
     );
 
@@ -634,6 +723,10 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             return;
           }
           _focusNode.requestFocus();
+          _captureTransformDragBaseline(
+            selectedTool: selectedTool,
+            activeCompositionId: activeCompositionId,
+          );
           _inputSession.handlePointerDown(
             event,
             context: ViewportInputContext(
@@ -701,6 +794,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
                 postPointer: _postPointerAwaited,
               ),
               selectedTool,
+              false,
             ),
           );
         },
@@ -723,6 +817,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
                 postPointer: _postPointerAwaited,
               ),
               selectedTool,
+              true,
             ),
           );
         },

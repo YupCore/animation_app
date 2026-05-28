@@ -87,6 +87,11 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
 bool Renderer::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {
+    if (settings.enabled == 0u && m_rectTransformDragState.active) {
+        if (!cancelRectTransformDrag()) {
+            return false;
+        }
+    }
     m_transformOverlaySettings = settings;
     m_viewportOverlay.setTransformOverlaySettings(settings);
     m_brushInput.markOverlayDirty();

@@ -14,7 +14,7 @@ public:
     void shutdown();
 
     void setViewport(int width, int height);
-    void submitPointerEvent(
+    TransformOverlayRectInteraction submitPointerEvent(
         const EnginePointerEvent& event,
         float output_x,
         float output_y);

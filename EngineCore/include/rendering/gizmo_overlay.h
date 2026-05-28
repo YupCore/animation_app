@@ -9,6 +9,30 @@ struct ImGuiContext;
 
 namespace AnimationAPP {
 
+enum class TransformOverlayRectTarget : std::uint8_t {
+    None = 0u,
+    MoveRegion = 1u,
+    Pivot = 2u,
+    Handle0 = 3u,
+    Handle1 = 4u,
+    Handle2 = 5u,
+    Handle3 = 6u,
+    Handle4 = 7u,
+    Handle5 = 8u,
+    Handle6 = 9u,
+    Handle7 = 10u,
+};
+
+struct TransformOverlayRectInteraction {
+    bool valid = false;
+    bool drag_began = false;
+    bool drag_ended = false;
+    bool drag_canceled = false;
+    TransformOverlayRectTarget target = TransformOverlayRectTarget::None;
+    float output_x = 0.0f;
+    float output_y = 0.0f;
+};
+
 struct TransformOverlayRectGeometry {
     bool visible = false;
     std::array<float, 8> corners_xy = {
@@ -37,30 +61,16 @@ public:
     void setTransformRectGeometry(const TransformOverlayRectGeometry& geometry);
     bool wantsPointerCapture() const;
 
-    void submitPointerEvent(
+    TransformOverlayRectInteraction submitPointerEvent(
         const EnginePointerEvent& event,
         float output_x,
         float output_y);
     void render(Framebuffer& output_target);
 
 private:
-    enum class RectHitTarget : std::uint8_t {
-        None = 0u,
-        MoveRegion = 1u,
-        Pivot = 2u,
-        Handle0 = 3u,
-        Handle1 = 4u,
-        Handle2 = 5u,
-        Handle3 = 6u,
-        Handle4 = 7u,
-        Handle5 = 8u,
-        Handle6 = 9u,
-        Handle7 = 10u,
-    };
-
     bool ensureContext();
     void shutdownContext();
-    RectHitTarget hitTestRect(float output_x, float output_y) const;
+    TransformOverlayRectTarget hitTestRect(float output_x, float output_y) const;
     static bool pointInsideParallelogram(
         float px,
         float py,
@@ -87,8 +97,8 @@ private:
     float m_lastPointerOutputY = 0.0f;
     bool m_hasPointerPosition = false;
     bool m_primaryButtonDown = false;
-    RectHitTarget m_hoverTarget = RectHitTarget::None;
-    RectHitTarget m_activeTarget = RectHitTarget::None;
+    TransformOverlayRectTarget m_hoverTarget = TransformOverlayRectTarget::None;
+    TransformOverlayRectTarget m_activeTarget = TransformOverlayRectTarget::None;
     ImGuiContext* m_context = nullptr;
 };
 

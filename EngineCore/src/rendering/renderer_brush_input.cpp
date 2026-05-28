@@ -569,6 +569,9 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
         ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to viewport overlay");
         return false;
     }
+    if (m_transformOverlaySettings.enabled != 0u) {
+        return true;
+    }
     if (m_viewportOverlay.wantsPointerCapture()) {
         return true;
     }
@@ -626,7 +629,11 @@ bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
         return true;
     }
 
-    m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
+    const TransformOverlayRectInteraction interaction =
+        m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
+    if (!handleTransformOverlayInteraction(interaction)) {
+        return false;
+    }
     if (m_transformOverlaySettings.enabled != 0u) {
         m_brushInput.markOverlayDirty();
         requestFrame();
@@ -664,6 +671,573 @@ bool Renderer::ensureActivePaintLayerRuntimeForEdit()
         return true;
     }
     return ensureActivePaintLayerRuntime();
+}
+
+bool Renderer::handleTransformOverlayInteraction(
+    const TransformOverlayRectInteraction& interaction)
+{
+    if (!interaction.valid ||
+        m_transformOverlaySettings.enabled == 0u ||
+        m_transformOverlaySettings.mode !=
+            static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT)) {
+        return true;
+    }
+
+    if (interaction.drag_canceled) {
+        return cancelRectTransformDrag();
+    }
+    if (interaction.drag_began) {
+        return beginRectTransformDrag(interaction);
+    }
+    if (m_rectTransformDragState.active) {
+        if (interaction.drag_ended) {
+            return endRectTransformDrag();
+        }
+        return updateRectTransformDrag(interaction);
+    }
+    return true;
+}
+
+bool Renderer::beginRectTransformDrag(
+    const TransformOverlayRectInteraction& interaction)
+{
+    if (interaction.target == TransformOverlayRectTarget::None) {
+        return true;
+    }
+
+    Composition* composition = nullptr;
+    Layer* layer = nullptr;
+    std::uint32_t source_width = 0u;
+    std::uint32_t source_height = 0u;
+    if (!resolveActiveTransformLayer(
+            &composition,
+            &layer,
+            &source_width,
+            &source_height)) {
+        return true;
+    }
+
+    float composition_x = 0.0f;
+    float composition_y = 0.0f;
+    if (!mapOutputPointToComposition(
+            interaction.output_x,
+            interaction.output_y,
+            true,
+            &composition_x,
+            &composition_y)) {
+        return true;
+    }
+
+    glm::mat3 layer_to_composition(1.0f);
+    if (!buildLayerToCompositionMatrixForSource(
+            *layer,
+            *composition,
+            source_width,
+            source_height,
+            &layer_to_composition)) {
+        return true;
+    }
+    const glm::mat3 composition_to_layer = glm::inverse(layer_to_composition);
+    const glm::vec3 local_pointer =
+        composition_to_layer *
+        glm::vec3(composition_x, composition_y, 1.0f);
+    if (!std::isfinite(local_pointer.x) || !std::isfinite(local_pointer.y)) {
+        return true;
+    }
+
+    m_rectTransformDragState = RectTransformDragState{};
+    m_rectTransformDragState.active = true;
+    m_rectTransformDragState.composition_id = composition->id;
+    m_rectTransformDragState.layer_id = layer->id;
+    m_rectTransformDragState.source_width = source_width;
+    m_rectTransformDragState.source_height = source_height;
+    m_rectTransformDragState.target = interaction.target;
+    m_rectTransformDragState.start_transform = layer->transform;
+    m_rectTransformDragState.start_output_x = interaction.output_x;
+    m_rectTransformDragState.start_output_y = interaction.output_y;
+    m_rectTransformDragState.start_composition_x = composition_x;
+    m_rectTransformDragState.start_composition_y = composition_y;
+    m_rectTransformDragState.dragged_local_x = local_pointer.x;
+    m_rectTransformDragState.dragged_local_y = local_pointer.y;
+
+    if (interaction.target >= TransformOverlayRectTarget::Handle0 &&
+        interaction.target <= TransformOverlayRectTarget::Handle7) {
+        const std::uint8_t index = static_cast<std::uint8_t>(interaction.target) -
+            static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0);
+        const std::uint8_t opposite_index = (index + 4u) % 8u;
+        float handle_local_x = 0.0f;
+        float handle_local_y = 0.0f;
+        float fixed_local_x = 0.0f;
+        float fixed_local_y = 0.0f;
+        if (!resolveRectHandleLocalPoint(
+                interaction.target,
+                static_cast<float>(source_width),
+                static_cast<float>(source_height),
+                &handle_local_x,
+                &handle_local_y) ||
+            !resolveRectHandleLocalPoint(
+                static_cast<TransformOverlayRectTarget>(
+                    static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) +
+                    opposite_index),
+                static_cast<float>(source_width),
+                static_cast<float>(source_height),
+                &fixed_local_x,
+                &fixed_local_y)) {
+            m_rectTransformDragState = RectTransformDragState{};
+            return true;
+        }
+        m_rectTransformDragState.dragged_local_x = handle_local_x;
+        m_rectTransformDragState.dragged_local_y = handle_local_y;
+        m_rectTransformDragState.fixed_local_x = fixed_local_x;
+        m_rectTransformDragState.fixed_local_y = fixed_local_y;
+
+        const LayerTransform& start_transform = m_rectTransformDragState.start_transform;
+        const float rotation = start_transform.rotation_radians;
+        const float cos_theta = std::cos(rotation);
+        const float sin_theta = std::sin(rotation);
+        const float center_x =
+            (static_cast<float>(composition->width) - static_cast<float>(source_width)) * 0.5f;
+        const float center_y =
+            (static_cast<float>(composition->height) - static_cast<float>(source_height)) * 0.5f;
+        const float anchor_x = start_transform.anchor[0];
+        const float anchor_y = start_transform.anchor[1];
+        const float local_dx = fixed_local_x - anchor_x;
+        const float local_dy = fixed_local_y - anchor_y;
+        const float scaled_dx = local_dx * start_transform.scale[0];
+        const float scaled_dy = local_dy * start_transform.scale[1];
+        const float rotated_x = cos_theta * scaled_dx - sin_theta * scaled_dy;
+        const float rotated_y = sin_theta * scaled_dx + cos_theta * scaled_dy;
+        m_rectTransformDragState.fixed_composition_x =
+            center_x + start_transform.position[0] + anchor_x + rotated_x;
+        m_rectTransformDragState.fixed_composition_y =
+            center_y + start_transform.position[1] + anchor_y + rotated_y;
+    }
+
+    return updateRectTransformDrag(interaction);
+}
+
+bool Renderer::updateRectTransformDrag(
+    const TransformOverlayRectInteraction& interaction)
+{
+    if (!m_rectTransformDragState.active) {
+        return true;
+    }
+
+    Composition* composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        m_rectTransformDragState.composition_id);
+    if (!composition) {
+        m_rectTransformDragState = RectTransformDragState{};
+        return true;
+    }
+    Layer* layer = find_layer_by_id(*composition, m_rectTransformDragState.layer_id);
+    if (!layer || layer->locked || !layer->visible) {
+        m_rectTransformDragState = RectTransformDragState{};
+        return true;
+    }
+
+    float composition_x = 0.0f;
+    float composition_y = 0.0f;
+    if (!mapOutputPointToComposition(
+            interaction.output_x,
+            interaction.output_y,
+            true,
+            &composition_x,
+            &composition_y)) {
+        return true;
+    }
+
+    LayerTransform next = m_rectTransformDragState.start_transform;
+    const LayerTransform& start = m_rectTransformDragState.start_transform;
+    const float source_width =
+        static_cast<float>(m_rectTransformDragState.source_width);
+    const float source_height =
+        static_cast<float>(m_rectTransformDragState.source_height);
+
+    switch (m_rectTransformDragState.target) {
+        case TransformOverlayRectTarget::MoveRegion: {
+            next.position[0] =
+                start.position[0] +
+                (composition_x - m_rectTransformDragState.start_composition_x);
+            next.position[1] =
+                start.position[1] +
+                (composition_y - m_rectTransformDragState.start_composition_y);
+            break;
+        }
+        case TransformOverlayRectTarget::Pivot: {
+            glm::mat3 layer_to_composition(1.0f);
+            if (!buildLayerToCompositionMatrixForSource(
+                    *layer,
+                    *composition,
+                    m_rectTransformDragState.source_width,
+                    m_rectTransformDragState.source_height,
+                    &layer_to_composition)) {
+                return true;
+            }
+            const glm::mat3 composition_to_layer = glm::inverse(layer_to_composition);
+            const glm::vec3 local_pointer =
+                composition_to_layer *
+                glm::vec3(composition_x, composition_y, 1.0f);
+            if (!std::isfinite(local_pointer.x) || !std::isfinite(local_pointer.y)) {
+                return true;
+            }
+
+            const float rotation = start.rotation_radians;
+            const float cos_theta = std::cos(rotation);
+            const float sin_theta = std::sin(rotation);
+            const float delta_anchor_x = start.anchor[0] - local_pointer.x;
+            const float delta_anchor_y = start.anchor[1] - local_pointer.y;
+            const float scaled_dx = delta_anchor_x * start.scale[0];
+            const float scaled_dy = delta_anchor_y * start.scale[1];
+            const float offset_x = cos_theta * scaled_dx - sin_theta * scaled_dy;
+            const float offset_y = sin_theta * scaled_dx + cos_theta * scaled_dy;
+            next.anchor[0] = local_pointer.x;
+            next.anchor[1] = local_pointer.y;
+            next.position[0] = start.position[0] + offset_x;
+            next.position[1] = start.position[1] + offset_y;
+            break;
+        }
+        case TransformOverlayRectTarget::Handle0:
+        case TransformOverlayRectTarget::Handle1:
+        case TransformOverlayRectTarget::Handle2:
+        case TransformOverlayRectTarget::Handle3:
+        case TransformOverlayRectTarget::Handle4:
+        case TransformOverlayRectTarget::Handle5:
+        case TransformOverlayRectTarget::Handle6:
+        case TransformOverlayRectTarget::Handle7: {
+            const float rotation = start.rotation_radians;
+            const float cos_theta = std::cos(rotation);
+            const float sin_theta = std::sin(rotation);
+            const float axis_x_x = cos_theta;
+            const float axis_x_y = sin_theta;
+            const float axis_y_x = -sin_theta;
+            const float axis_y_y = cos_theta;
+
+            const float world_delta_x =
+                composition_x - m_rectTransformDragState.fixed_composition_x;
+            const float world_delta_y =
+                composition_y - m_rectTransformDragState.fixed_composition_y;
+            const float projected_x =
+                world_delta_x * axis_x_x + world_delta_y * axis_x_y;
+            const float projected_y =
+                world_delta_x * axis_y_x + world_delta_y * axis_y_y;
+
+            const float denominator_x =
+                m_rectTransformDragState.dragged_local_x -
+                m_rectTransformDragState.fixed_local_x;
+            const float denominator_y =
+                m_rectTransformDragState.dragged_local_y -
+                m_rectTransformDragState.fixed_local_y;
+            constexpr float kScaleEpsilon = 1e-4f;
+            float next_scale_x = start.scale[0];
+            float next_scale_y = start.scale[1];
+            if (std::abs(denominator_x) > kScaleEpsilon) {
+                next_scale_x = projected_x / denominator_x;
+            }
+            if (std::abs(denominator_y) > kScaleEpsilon) {
+                next_scale_y = projected_y / denominator_y;
+            }
+
+            const float center_x =
+                (static_cast<float>(composition->width) - source_width) * 0.5f;
+            const float center_y =
+                (static_cast<float>(composition->height) - source_height) * 0.5f;
+            const float anchor_x = start.anchor[0];
+            const float anchor_y = start.anchor[1];
+            const float fixed_local_dx =
+                m_rectTransformDragState.fixed_local_x - anchor_x;
+            const float fixed_local_dy =
+                m_rectTransformDragState.fixed_local_y - anchor_y;
+            const float scaled_fixed_x = fixed_local_dx * next_scale_x;
+            const float scaled_fixed_y = fixed_local_dy * next_scale_y;
+            const float rotated_fixed_x =
+                cos_theta * scaled_fixed_x - sin_theta * scaled_fixed_y;
+            const float rotated_fixed_y =
+                sin_theta * scaled_fixed_x + cos_theta * scaled_fixed_y;
+
+            next.scale[0] = next_scale_x;
+            next.scale[1] = next_scale_y;
+            next.position[0] =
+                m_rectTransformDragState.fixed_composition_x -
+                (center_x + anchor_x + rotated_fixed_x);
+            next.position[1] =
+                m_rectTransformDragState.fixed_composition_y -
+                (center_y + anchor_y + rotated_fixed_y);
+            break;
+        }
+        case TransformOverlayRectTarget::None:
+            return true;
+    }
+
+    if (!applyLayerTransformWithCacheInvalidation(
+            *this,
+            *composition,
+            *layer,
+            next)) {
+        return false;
+    }
+    return true;
+}
+
+bool Renderer::endRectTransformDrag()
+{
+    m_rectTransformDragState = RectTransformDragState{};
+    return true;
+}
+
+bool Renderer::cancelRectTransformDrag()
+{
+    if (!m_rectTransformDragState.active) {
+        return true;
+    }
+    Composition* composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        m_rectTransformDragState.composition_id);
+    Layer* layer = composition
+        ? find_layer_by_id(*composition, m_rectTransformDragState.layer_id)
+        : nullptr;
+    if (composition && layer) {
+        if (!applyLayerTransformWithCacheInvalidation(
+                *this,
+                *composition,
+                *layer,
+                m_rectTransformDragState.start_transform)) {
+            return false;
+        }
+    }
+    m_rectTransformDragState = RectTransformDragState{};
+    return true;
+}
+
+bool Renderer::mapOutputPointToComposition(
+    float output_x,
+    float output_y,
+    bool clamp_to_bounds,
+    float* out_composition_x,
+    float* out_composition_y) const
+{
+    if (!out_composition_x || !out_composition_y) {
+        return false;
+    }
+    const int output_width = presentationOutputWidth();
+    const int output_height = presentationOutputHeight();
+    if (output_width <= 0 || output_height <= 0) {
+        return false;
+    }
+
+    EnginePointerEvent output_event = engine_pointer_event_v2_defaults();
+    output_event.coordinate_space = static_cast<std::uint16_t>(
+        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    output_event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    output_event.x = output_x;
+    output_event.y = output_y;
+
+    EnginePointerEvent composition_event = output_event;
+    if (!m_cameraController.mapOutputPointerToComposition(
+            output_event,
+            output_width,
+            output_height,
+            false,
+            clamp_to_bounds,
+            &composition_event)) {
+        return false;
+    }
+    *out_composition_x = composition_event.x;
+    *out_composition_y = composition_event.y;
+    return std::isfinite(*out_composition_x) && std::isfinite(*out_composition_y);
+}
+
+bool Renderer::resolveRectHandleLocalPoint(
+    TransformOverlayRectTarget target,
+    float source_width,
+    float source_height,
+    float* out_local_x,
+    float* out_local_y)
+{
+    if (!out_local_x || !out_local_y || source_width <= 0.0f || source_height <= 0.0f) {
+        return false;
+    }
+    switch (target) {
+        case TransformOverlayRectTarget::Handle0:
+            *out_local_x = 0.0f;
+            *out_local_y = 0.0f;
+            return true;
+        case TransformOverlayRectTarget::Handle1:
+            *out_local_x = source_width * 0.5f;
+            *out_local_y = 0.0f;
+            return true;
+        case TransformOverlayRectTarget::Handle2:
+            *out_local_x = source_width;
+            *out_local_y = 0.0f;
+            return true;
+        case TransformOverlayRectTarget::Handle3:
+            *out_local_x = source_width;
+            *out_local_y = source_height * 0.5f;
+            return true;
+        case TransformOverlayRectTarget::Handle4:
+            *out_local_x = source_width;
+            *out_local_y = source_height;
+            return true;
+        case TransformOverlayRectTarget::Handle5:
+            *out_local_x = source_width * 0.5f;
+            *out_local_y = source_height;
+            return true;
+        case TransformOverlayRectTarget::Handle6:
+            *out_local_x = 0.0f;
+            *out_local_y = source_height;
+            return true;
+        case TransformOverlayRectTarget::Handle7:
+            *out_local_x = 0.0f;
+            *out_local_y = source_height * 0.5f;
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool Renderer::resolveActiveTransformLayer(
+    Composition** out_composition,
+    Layer** out_layer,
+    std::uint32_t* out_source_width,
+    std::uint32_t* out_source_height)
+{
+    if (!out_composition || !out_layer || !out_source_width || !out_source_height) {
+        return false;
+    }
+    *out_composition = nullptr;
+    *out_layer = nullptr;
+    *out_source_width = 0u;
+    *out_source_height = 0u;
+
+    const std::uint32_t target_composition_id =
+        m_transformOverlaySettings.active_composition_id != 0u
+            ? m_transformOverlaySettings.active_composition_id
+            : m_projectSession.m_projectDocument.active_composition_id;
+    Composition* composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        target_composition_id);
+    if (!composition) {
+        return false;
+    }
+
+    const std::uint32_t target_layer_id =
+        m_transformOverlaySettings.active_layer_id != 0u
+            ? m_transformOverlaySettings.active_layer_id
+            : composition->active_layer_id;
+    if (target_layer_id == 0u) {
+        return false;
+    }
+    Layer* layer = find_layer_by_id(*composition, target_layer_id);
+    if (!layer || layer->locked || !layer->visible) {
+        return false;
+    }
+
+    std::uint32_t source_width = 0u;
+    std::uint32_t source_height = 0u;
+    if (const RasterLayer* raster = raster_content(*layer)) {
+        source_width = raster->width;
+        source_height = raster->height;
+    } else if (const CompositionLayerContent* content = composition_content(*layer)) {
+        const Composition* source = find_composition_by_id(
+            m_projectSession.m_projectDocument,
+            content->source_composition_id);
+        if (source) {
+            source_width = source->width;
+            source_height = source->height;
+        }
+    }
+    if (source_width == 0u || source_height == 0u) {
+        return false;
+    }
+
+    *out_composition = composition;
+    *out_layer = layer;
+    *out_source_width = source_width;
+    *out_source_height = source_height;
+    return true;
+}
+
+bool Renderer::buildLayerToCompositionMatrixForSource(
+    const Layer& layer,
+    const Composition& composition,
+    std::uint32_t source_width,
+    std::uint32_t source_height,
+    glm::mat3* out_matrix)
+{
+    if (!out_matrix || source_width == 0u || source_height == 0u) {
+        return false;
+    }
+
+    glm::mat3 translation_to_position(1.0f);
+    translation_to_position[2][0] = layer.transform.position[0];
+    translation_to_position[2][1] = layer.transform.position[1];
+
+    glm::mat3 translation_to_center(1.0f);
+    translation_to_center[2][0] =
+        (static_cast<float>(composition.width) - static_cast<float>(source_width)) * 0.5f;
+    translation_to_center[2][1] =
+        (static_cast<float>(composition.height) - static_cast<float>(source_height)) * 0.5f;
+
+    glm::mat3 translation_to_anchor(1.0f);
+    translation_to_anchor[2][0] = layer.transform.anchor[0];
+    translation_to_anchor[2][1] = layer.transform.anchor[1];
+
+    const float c = std::cos(layer.transform.rotation_radians);
+    const float s = std::sin(layer.transform.rotation_radians);
+    glm::mat3 rotation(1.0f);
+    rotation[0][0] = c;
+    rotation[1][0] = -s;
+    rotation[0][1] = s;
+    rotation[1][1] = c;
+
+    glm::mat3 scale(1.0f);
+    scale[0][0] = layer.transform.scale[0];
+    scale[1][1] = layer.transform.scale[1];
+
+    glm::mat3 translation_from_anchor(1.0f);
+    translation_from_anchor[2][0] = -layer.transform.anchor[0];
+    translation_from_anchor[2][1] = -layer.transform.anchor[1];
+
+    const glm::mat3 layer_to_composition =
+        translation_to_center *
+        translation_to_position *
+        translation_to_anchor *
+        rotation *
+        scale *
+        translation_from_anchor;
+    const float determinant = glm::determinant(layer_to_composition);
+    if (std::abs(determinant) <= std::numeric_limits<float>::epsilon()) {
+        return false;
+    }
+
+    *out_matrix = layer_to_composition;
+    return true;
+}
+
+bool Renderer::applyLayerTransformWithCacheInvalidation(
+    Renderer& renderer,
+    Composition& composition,
+    Layer& layer,
+    const LayerTransform& transform)
+{
+    const bool changed =
+        layer.transform.position != transform.position ||
+        layer.transform.scale != transform.scale ||
+        layer.transform.rotation_radians != transform.rotation_radians ||
+        layer.transform.anchor != transform.anchor;
+    if (!AnimationAPP::set_layer_properties(
+            renderer.m_projectSession.m_projectDocument,
+            composition.id,
+            layer.id,
+            transform,
+            layer.opacity)) {
+        return false;
+    }
+    if (changed) {
+        renderer.invalidateCompositionAndParents(composition.id);
+        renderer.requestFrame();
+    }
+    return true;
 }
 
 } // namespace AnimationAPP

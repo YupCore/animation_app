@@ -59,8 +59,8 @@ bool GizmoOverlay::initialize() {
     m_initialized = true;
     m_enabled = false;
     m_rectGeometry = TransformOverlayRectGeometry{};
-    m_hoverTarget = RectHitTarget::None;
-    m_activeTarget = RectHitTarget::None;
+    m_hoverTarget = TransformOverlayRectTarget::None;
+    m_activeTarget = TransformOverlayRectTarget::None;
     m_primaryButtonDown = false;
     m_hasPointerPosition = false;
     return true;
@@ -71,8 +71,8 @@ void GizmoOverlay::shutdown() {
     m_initialized = false;
     m_enabled = false;
     m_rectGeometry = TransformOverlayRectGeometry{};
-    m_hoverTarget = RectHitTarget::None;
-    m_activeTarget = RectHitTarget::None;
+    m_hoverTarget = TransformOverlayRectTarget::None;
+    m_activeTarget = TransformOverlayRectTarget::None;
     m_primaryButtonDown = false;
     m_hasPointerPosition = false;
 }
@@ -98,8 +98,8 @@ void GizmoOverlay::setTransformOverlaySettings(
     m_activeLayerId = settings.active_layer_id;
     setEnabled(settings.enabled != 0u);
     if (!m_enabled) {
-        m_hoverTarget = RectHitTarget::None;
-        m_activeTarget = RectHitTarget::None;
+        m_hoverTarget = TransformOverlayRectTarget::None;
+        m_activeTarget = TransformOverlayRectTarget::None;
         m_primaryButtonDown = false;
     }
 }
@@ -108,8 +108,8 @@ void GizmoOverlay::setTransformRectGeometry(
     const TransformOverlayRectGeometry& geometry) {
     m_rectGeometry = geometry;
     if (!m_rectGeometry.visible) {
-        m_hoverTarget = RectHitTarget::None;
-        m_activeTarget = RectHitTarget::None;
+        m_hoverTarget = TransformOverlayRectTarget::None;
+        m_activeTarget = TransformOverlayRectTarget::None;
     }
 }
 
@@ -118,8 +118,8 @@ bool GizmoOverlay::wantsPointerCapture() const {
         return false;
     }
     if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT) {
-        return m_activeTarget != RectHitTarget::None ||
-               m_hoverTarget != RectHitTarget::None;
+        return m_activeTarget != TransformOverlayRectTarget::None ||
+               m_hoverTarget != TransformOverlayRectTarget::None;
     }
     if (!m_context) {
         return false;
@@ -132,17 +132,19 @@ bool GizmoOverlay::wantsPointerCapture() const {
     return io.WantCaptureMouse;
 }
 
-void GizmoOverlay::submitPointerEvent(
+TransformOverlayRectInteraction GizmoOverlay::submitPointerEvent(
     const EnginePointerEvent& event,
     float output_x,
     float output_y) {
+    TransformOverlayRectInteraction interaction;
     if (!m_initialized || !m_enabled || !ensureContext()) {
-        return;
+        return interaction;
     }
 
     ImGui::SetCurrentContext(m_context);
     ImGuiIO& io = ImGui::GetIO();
     const auto phase = static_cast<EnginePointerEventType>(event.phase);
+    const TransformOverlayRectTarget previous_active_target = m_activeTarget;
     if (std::isfinite(output_x) && std::isfinite(output_y)) {
         m_lastPointerOutputX = output_x;
         m_lastPointerOutputY = output_y;
@@ -156,11 +158,19 @@ void GizmoOverlay::submitPointerEvent(
         io.AddMouseButtonEvent(1, false);
         io.AddMouseButtonEvent(2, false);
         io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
-        m_hoverTarget = RectHitTarget::None;
-        m_activeTarget = RectHitTarget::None;
+        m_hoverTarget = TransformOverlayRectTarget::None;
+        m_activeTarget = TransformOverlayRectTarget::None;
         m_primaryButtonDown = false;
         m_hasPointerPosition = false;
-        return;
+        if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT) {
+            interaction.valid = true;
+            interaction.drag_canceled =
+                previous_active_target != TransformOverlayRectTarget::None;
+            interaction.target = previous_active_target;
+            interaction.output_x = output_x;
+            interaction.output_y = output_y;
+        }
+        return interaction;
     }
 
     io.AddMousePosEvent(output_x, output_y);
@@ -172,17 +182,37 @@ void GizmoOverlay::submitPointerEvent(
     io.AddMouseButtonEvent(2, middle_down);
 
     if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT && m_rectGeometry.visible) {
-        const RectHitTarget hit_target = hitTestRect(output_x, output_y);
+        const TransformOverlayRectTarget hit_target = hitTestRect(output_x, output_y);
         if (phase == ENGINE_POINTER_DOWN && primary_down) {
             m_activeTarget = hit_target;
         } else if (!primary_down &&
                    (phase == ENGINE_POINTER_UP ||
                     phase == ENGINE_POINTER_MOVE ||
                     phase == ENGINE_POINTER_HOVER)) {
-            m_activeTarget = RectHitTarget::None;
+            m_activeTarget = TransformOverlayRectTarget::None;
         }
         m_hoverTarget = hit_target;
+
+        interaction.valid = true;
+        interaction.drag_began =
+            previous_active_target == TransformOverlayRectTarget::None &&
+            m_activeTarget != TransformOverlayRectTarget::None;
+        interaction.drag_ended =
+            previous_active_target != TransformOverlayRectTarget::None &&
+            m_activeTarget == TransformOverlayRectTarget::None &&
+            phase == ENGINE_POINTER_UP;
+        interaction.target = m_activeTarget != TransformOverlayRectTarget::None
+            ? m_activeTarget
+            : previous_active_target;
+        interaction.output_x = output_x;
+        interaction.output_y = output_y;
+    } else if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT) {
+        interaction.valid = true;
+        interaction.target = previous_active_target;
+        interaction.output_x = output_x;
+        interaction.output_y = output_y;
     }
+    return interaction;
 }
 
 void GizmoOverlay::render(Framebuffer& output_target) {
@@ -313,11 +343,11 @@ bool GizmoOverlay::pointInsideParallelogram(
     return pu >= 0.0f && pu <= uu && pv >= 0.0f && pv <= vv;
 }
 
-GizmoOverlay::RectHitTarget GizmoOverlay::hitTestRect(
+TransformOverlayRectTarget GizmoOverlay::hitTestRect(
     float output_x,
     float output_y) const {
     if (!m_rectGeometry.visible) {
-        return RectHitTarget::None;
+        return TransformOverlayRectTarget::None;
     }
 
     std::array<ImVec2, 8> handles = {};
@@ -347,8 +377,8 @@ GizmoOverlay::RectHitTarget GizmoOverlay::hitTestRect(
                 handles[i].x,
                 handles[i].y,
                 hit_radius)) {
-            return static_cast<RectHitTarget>(
-                static_cast<std::uint8_t>(RectHitTarget::Handle0) + i);
+            return static_cast<TransformOverlayRectTarget>(
+                static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) + i);
         }
     }
 
@@ -358,15 +388,15 @@ GizmoOverlay::RectHitTarget GizmoOverlay::hitTestRect(
             m_rectGeometry.pivot_x,
             m_rectGeometry.pivot_y,
             kPivotHitRadiusPx)) {
-        return RectHitTarget::Pivot;
+        return TransformOverlayRectTarget::Pivot;
     }
     if (pointInsideParallelogram(
             output_x,
             output_y,
             m_rectGeometry.corners_xy)) {
-        return RectHitTarget::MoveRegion;
+        return TransformOverlayRectTarget::MoveRegion;
     }
-    return RectHitTarget::None;
+    return TransformOverlayRectTarget::None;
 }
 
 void GizmoOverlay::drawRectOverlay() {
@@ -395,12 +425,13 @@ void GizmoOverlay::drawRectOverlay() {
     const ImU32 pivot_color = IM_COL32(255, 255, 255, 255);
 
     const bool move_hovered =
-        m_hoverTarget == RectHitTarget::MoveRegion ||
-        m_activeTarget == RectHitTarget::MoveRegion;
+        m_hoverTarget == TransformOverlayRectTarget::MoveRegion ||
+        m_activeTarget == TransformOverlayRectTarget::MoveRegion;
     draw->AddQuadFilled(tl, tr, br, bl, move_hovered ? move_fill_color : IM_COL32(0, 0, 0, 0));
 
     const ImU32 active_outline_color =
-        m_hoverTarget != RectHitTarget::None || m_activeTarget != RectHitTarget::None
+        m_hoverTarget != TransformOverlayRectTarget::None ||
+            m_activeTarget != TransformOverlayRectTarget::None
             ? hover_color
             : outline_color;
     draw->AddQuad(tl, tr, br, bl, active_outline_color, kRectOutlineThicknessPx);
@@ -417,8 +448,8 @@ void GizmoOverlay::drawRectOverlay() {
 
     const float half_handle = (std::max)(2.0f, 0.5f * m_rectGeometry.handle_size_px);
     for (int i = 0; i < 8; ++i) {
-        const RectHitTarget target = static_cast<RectHitTarget>(
-            static_cast<std::uint8_t>(RectHitTarget::Handle0) + i);
+        const TransformOverlayRectTarget target = static_cast<TransformOverlayRectTarget>(
+            static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) + i);
         const bool hovered = m_hoverTarget == target || m_activeTarget == target;
         const ImU32 fill = hovered ? hover_color : outline_color;
         const ImVec2 p0(handles[i].x - half_handle, handles[i].y - half_handle);
@@ -428,7 +459,8 @@ void GizmoOverlay::drawRectOverlay() {
     }
 
     const bool pivot_hovered =
-        m_hoverTarget == RectHitTarget::Pivot || m_activeTarget == RectHitTarget::Pivot;
+        m_hoverTarget == TransformOverlayRectTarget::Pivot ||
+            m_activeTarget == TransformOverlayRectTarget::Pivot;
     const ImU32 pivot_draw_color = pivot_hovered ? hover_color : pivot_color;
     draw->AddLine(
         ImVec2(pivot.x - kPivotCrossHalfSizePx, pivot.y),
