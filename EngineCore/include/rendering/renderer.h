@@ -7,8 +7,6 @@
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
-#include "rendering/gl/shader.h"
 #include "rendering/paint_edit_session.h"
 #include "rendering/brush_tool_state.h"
 #include "rendering/readback_buffer.h"
@@ -16,7 +14,8 @@
 #include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_layer_runtime.h"
-#include "rendering/viewport_camera_math.h"
+#include "rendering/thumbnail_renderer.h"
+#include "rendering/viewport_camera_controller.h"
 #include "rendering/viewport_overlay.h"
 
 #include <chrono>
@@ -36,14 +35,6 @@ enum class RenderFrameResult {
     kCameraOnlyPublished,
     kPublished,
     kFailed,
-};
-
-struct ThumbnailAlphaBounds {
-    int min_x = 0;
-    int min_y = 0;
-    int max_x_exclusive = 0;
-    int max_y_exclusive = 0;
-    bool has_pixels = false;
 };
 
 struct BrushStrokeHistoryEntry {
@@ -322,11 +313,7 @@ private:
 
     int m_viewportWidth  = 0;
     int m_viewportHeight = 0;
-    bool m_hasViewportCameraState = false;
-    ViewportSizeD m_cameraViewportSize = {};
-    ViewportSizeD m_cameraCompositionSize = {};
-    ViewportTransformState m_cameraTransform = {};
-    double m_cameraDevicePixelRatio = 1.0;
+    ViewportCameraController m_cameraController;
 
     std::chrono::steady_clock::time_point m_lastFrameTime{};
     bool m_frameTimerStarted = false;
@@ -341,21 +328,7 @@ private:
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     Framebuffer m_activeLayerUnderlayFBO;
-    Framebuffer m_thumbnailFBO;
-    Framebuffer m_thumbnailSourceFBO;
-    std::vector<Framebuffer> m_thumbnailBoundsFBOs;
-    FullscreenTriangle m_thumbnailTriangle;
-    Shader m_thumbnailShader;
-    Shader m_thumbnailBoundsInitShader;
-    Shader m_thumbnailBoundsReduceShader;
-    GLint m_thumbnailCanvasUniform = -1;
-    GLint m_thumbnailCropMinUniform = -1;
-    GLint m_thumbnailCropMaxUniform = -1;
-    GLint m_thumbnailSourceSizeUniform = -1;
-    GLint m_thumbnailBoundsInitCanvasUniform = -1;
-    GLint m_thumbnailBoundsInitSourceSizeUniform = -1;
-    GLint m_thumbnailBoundsReduceSourceUniform = -1;
-    GLint m_thumbnailBoundsReduceSourceSizeUniform = -1;
+    ThumbnailRenderer m_thumbnailRenderer;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;
     ViewportOverlay m_viewportOverlay;
@@ -363,7 +336,6 @@ private:
 
     PaintEditSession m_paintEditSession;
     bool  m_contentDirty        = false;
-    bool  m_cameraDirty = false;
     bool m_inputStrokeDirty = false;
     bool m_hasActiveProject = false;
     EnginePointerEvent m_lastBrushPreviewEvent{};
@@ -390,11 +362,6 @@ private:
         bool require_inside,
         bool clamp_to_bounds,
         EnginePointerEvent* out_composition_event) const;
-    bool resolveOutputScaleFromCameraContext(
-        double* out_scale_x,
-        double* out_scale_y,
-        int* out_output_width = nullptr,
-        int* out_output_height = nullptr) const;
     DirtyState collectDirtyState(
         bool force_present,
         bool paint_content_dirty) const;
@@ -411,17 +378,6 @@ private:
         std::vector<PaintStrokeTileChange> changes);
     bool prepareActiveLayerBrushUnderlay(PaintLayerRuntime& active_runtime);
     bool buildActiveBrushTipPreview(BrushTipPreview* out_preview);
-    bool ensureThumbnailResources(int output_size);
-    bool ensureThumbnailBoundsResources(int source_width, int source_height);
-    bool findThumbnailAlphaBoundsGpu(
-        const Framebuffer& source_framebuffer,
-        ThumbnailAlphaBounds* out_bounds);
-    bool renderThumbnailFromFramebuffer(
-        const Framebuffer& source_framebuffer,
-        bool crop_to_alpha,
-        int output_size,
-        std::uint8_t* out_pixels,
-        std::size_t out_pixel_bytes);
     bool captureStructuralTimelineUndoToken(
         const char* debug_label,
         const ProjectDocument& before_document,

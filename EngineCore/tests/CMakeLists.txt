@@ -22,6 +22,7 @@ add_executable(engine_core_tests
     readback_buffer_test.cpp
     render_target_desc_test.cpp
     renderer_raster_layer_test.cpp
+    viewport_camera_controller_test.cpp
     viewport_camera_math_test.cpp
     utilities_test.cpp
     ../src/io/png_io.cpp
@@ -32,6 +33,7 @@ add_executable(engine_core_tests
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
     ../src/rendering/readback_buffer.cpp
+    ../src/rendering/viewport_camera_controller.cpp
     ../src/rendering/viewport_camera_math.cpp
 )
 
@@ -94,7 +96,9 @@ if(WIN32)
         ../src/rendering/raster_layer_runtime.cpp
         ../src/rendering/render_debug.cpp
         ../src/rendering/readback_buffer.cpp
+        ../src/rendering/viewport_camera_controller.cpp
         ../src/rendering/viewport_camera_math.cpp
+        ../src/rendering/thumbnail_renderer.cpp
         ../src/rendering/tiled_raster_runtime.cpp
         ../src/project/project_document.cpp
         ../src/brush_engine/parameter_curve.cpp

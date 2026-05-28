@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (232): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (243): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (232)
-  - `include/` (67)
-    - `rendering/` (38)
+- `EngineCore/` (243)
+  - `include/` (72)
+    - `rendering/` (40)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -63,7 +63,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `layer_transform_math.h`
       - `onion_skin_pass.h`
       - `paint_edit_session.h`
-      - `...` (+0 dirs, +14 files)
+      - `...` (+0 dirs, +16 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -93,6 +93,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `constants.h`
       - `engine_defaults.h`
       - `gl_includes.h`
+    - `engine/` (3)
+      - `engine_api_validation.h`
+      - `engine_command_handler.h`
+      - `engine_instance.h`
     - `assets/` (2)
       - `asset_resolver.h`
       - `asset_uri.h`
@@ -118,8 +122,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `...` (+0 dirs, +3 files)
     - `textures/` (1)
       - `noise.png`
-  - `src/` (45)
-    - `rendering/` (30)
+  - `src/` (50)
+    - `rendering/` (32)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -142,7 +146,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `paint_edit_session.cpp`
       - `paint_layer_runtime.cpp`
       - `present_pass.cpp`
-      - `...` (+0 dirs, +9 files)
+      - `...` (+0 dirs, +11 files)
     - `brush_engine/` (5)
       - `brush_preset_store.cpp`
       - `brush_runtime_resources.cpp`
@@ -154,6 +158,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `png_io.cpp`
       - `project_io.cpp`
       - `project_runtime_payload_io.cpp`
+    - `engine/` (3)
+      - `engine_api_validation.cpp`
+      - `engine_command_handler.cpp`
+      - `engine_instance.cpp`
     - `utils/` (2)
       - `icon_lib.cpp`
       - `zip_util.cpp`
@@ -164,7 +172,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `tests/` (36)
+  - `tests/` (37)
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
     - `asset_uri_test.cpp`
@@ -177,7 +185,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `effect_pass_test.cpp`
     - `effect_stack_test.cpp`
     - `engine_command_test.cpp`
-    - `...` (+0 dirs, +24 files)
+    - `...` (+0 dirs, +25 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`
@@ -542,8 +550,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-  - `native_viewport_cleanup_plan.md`
-  - `native_viewport_cleanup_tracker.md`
+  - `native_engine_monolith_split_plan.md`
+  - `native_engine_monolith_split_tracker.md`
 - `assets/` (27)
   - `icons/` (27)
 - `windows/` (20)

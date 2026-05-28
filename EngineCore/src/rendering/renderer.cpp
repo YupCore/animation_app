@@ -118,16 +118,6 @@ namespace AnimationAPP
         std::memcpy(bytes.data() + offset, &value, sizeof(value));
     }
 
-    std::uint32_t to_engine_viewport_zoom_mode(ViewportZoomMode mode) {
-        switch (mode) {
-            case ViewportZoomMode::Manual:
-                return static_cast<std::uint32_t>(ENGINE_VIEWPORT_ZOOM_MODE_MANUAL);
-            case ViewportZoomMode::Fit:
-            default:
-                return static_cast<std::uint32_t>(ENGINE_VIEWPORT_ZOOM_MODE_FIT);
-        }
-    }
-
     bool read_u32(
         const std::vector<std::uint8_t>& bytes,
         std::size_t offset,
@@ -373,34 +363,6 @@ namespace AnimationAPP
 
     }  // namespace
 
-    ThumbnailAlphaBounds padded_alpha_bounds(
-        const ThumbnailAlphaBounds& bounds,
-        int width,
-        int height)
-    {
-        if (!bounds.has_pixels) {
-            return ThumbnailAlphaBounds{
-                0,
-                0,
-                std::max(1, width),
-                std::max(1, height),
-                false,
-            };
-        }
-
-        const int painted_width = bounds.max_x_exclusive - bounds.min_x;
-        const int painted_height = bounds.max_y_exclusive - bounds.min_y;
-        const int padding = std::max(
-            2,
-            static_cast<int>(std::round(
-                static_cast<double>(std::max(painted_width, painted_height)) * 0.08)));
-        const int min_x = std::max(0, bounds.min_x - padding);
-        const int min_y = std::max(0, bounds.min_y - padding);
-        const int max_x = std::min(width, bounds.max_x_exclusive + padding);
-        const int max_y = std::min(height, bounds.max_y_exclusive + padding);
-        return ThumbnailAlphaBounds{min_x, min_y, max_x, max_y, true};
-    }
-
     Renderer::Renderer()
         : m_compositionRenderer(
               &m_layerCompositePass, &m_onionSkinPass, &m_effectPass) {}
@@ -435,24 +397,7 @@ namespace AnimationAPP
 
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
-        m_thumbnailBoundsReduceShader.destroy();
-        m_thumbnailBoundsInitShader.destroy();
-        m_thumbnailShader.destroy();
-        m_thumbnailTriangle.shutdown();
-        m_thumbnailFBO.destroy();
-        m_thumbnailSourceFBO.destroy();
-        for (Framebuffer& bounds_fbo : m_thumbnailBoundsFBOs) {
-            bounds_fbo.destroy();
-        }
-        m_thumbnailBoundsFBOs.clear();
-        m_thumbnailCanvasUniform = -1;
-        m_thumbnailCropMinUniform = -1;
-        m_thumbnailCropMaxUniform = -1;
-        m_thumbnailSourceSizeUniform = -1;
-        m_thumbnailBoundsInitCanvasUniform = -1;
-        m_thumbnailBoundsInitSourceSizeUniform = -1;
-        m_thumbnailBoundsReduceSourceUniform = -1;
-        m_thumbnailBoundsReduceSourceSizeUniform = -1;
+        m_thumbnailRenderer.shutdown();
         m_activeLayerUnderlayFBO.destroy();
         m_renderFBO.destroy();
         m_readbackBuffer = ReadbackBuffer{};
@@ -491,7 +436,7 @@ namespace AnimationAPP
                 m_paintEditSession.isDrawing() ? 1 : 0,
                 m_paintEditSession.penDown() ? 1 : 0,
                 m_contentDirty ? 1 : 0,
-                m_cameraDirty ? 1 : 0,
+                m_cameraController.dirty() ? 1 : 0,
                 active_canvas ? active_canvas->getLayerWidth() : 0,
                 active_canvas ? active_canvas->getLayerHeight() : 0,
                 active_canvas && active_canvas->isDrawing() ? 1 : 0,
@@ -545,7 +490,7 @@ namespace AnimationAPP
                     "force=%d content_dirty=%d camera_dirty=%d stroke_input_dirty=%d paint_painted=%d",
                     force_present ? 1 : 0,
                     m_contentDirty ? 1 : 0,
-                    m_cameraDirty ? 1 : 0,
+                    m_cameraController.dirty() ? 1 : 0,
                     m_inputStrokeDirty ? 1 : 0,
                     paint_update.painted ? 1 : 0);
             }
@@ -637,6 +582,7 @@ namespace AnimationAPP
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
         m_renderFBO.destroy();
         m_activeLayerUnderlayFBO.destroy();
+        m_thumbnailRenderer.shutdown();
         m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
         ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
@@ -756,75 +702,20 @@ namespace AnimationAPP
     bool Renderer::setViewportCameraContext(
         const EngineViewportCameraContext& context)
     {
-        if (context.viewport_width == 0u ||
-            context.viewport_height == 0u ||
-            context.composition_width == 0u ||
-            context.composition_height == 0u ||
-            !std::isfinite(context.device_pixel_ratio) ||
-            context.device_pixel_ratio <= 0.0f) {
-            return false;
-        }
-
-        const ViewportSizeD next_viewport_size{
-            static_cast<double>(context.viewport_width),
-            static_cast<double>(context.viewport_height)};
-        const ViewportSizeD next_composition_size{
-            static_cast<double>(context.composition_width),
-            static_cast<double>(context.composition_height)};
-        const double next_device_pixel_ratio =
-            static_cast<double>(context.device_pixel_ratio);
-        const bool changed =
-            !m_hasViewportCameraState ||
-            m_cameraViewportSize.width != next_viewport_size.width ||
-            m_cameraViewportSize.height != next_viewport_size.height ||
-            m_cameraCompositionSize.width != next_composition_size.width ||
-            m_cameraCompositionSize.height != next_composition_size.height ||
-            m_cameraDevicePixelRatio != next_device_pixel_ratio;
-
-        m_cameraViewportSize = next_viewport_size;
-        m_cameraCompositionSize = next_composition_size;
-        m_cameraDevicePixelRatio = next_device_pixel_ratio;
-        if (!m_hasViewportCameraState) {
-            m_cameraTransform = ViewportTransformState{};
-            m_hasViewportCameraState = true;
-        }
-        if (changed) {
-            m_cameraDirty = true;
-        }
-        return true;
+        return m_cameraController.setContext(context);
     }
 
     bool Renderer::panViewportByOutput(double output_dx, double output_dy)
     {
-        if (!m_hasViewportCameraState ||
-            !std::isfinite(output_dx) ||
-            !std::isfinite(output_dy)) {
-            return false;
-        }
-        if (output_dx == 0.0 && output_dy == 0.0) {
-            return true;
-        }
-
-        double output_scale_x = 0.0;
-        double output_scale_y = 0.0;
-        if (!resolveOutputScaleFromCameraContext(
-                &output_scale_x,
-                &output_scale_y)) {
-            return false;
-        }
-
-        const ViewportVec2 viewport_delta{
-            output_dx / (m_cameraDevicePixelRatio * output_scale_x),
-            output_dy / (m_cameraDevicePixelRatio * output_scale_y)};
-        const bool changed = pan_viewport_by(
-            viewport_delta,
-            m_cameraViewportSize,
-            m_cameraCompositionSize,
-            &m_cameraTransform);
-        if (changed) {
-            m_cameraDirty = true;
-        }
-        return true;
+        const int output_width =
+            m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+        const int output_height =
+            m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+        return m_cameraController.panByOutput(
+            output_dx,
+            output_dy,
+            output_width,
+            output_height);
     }
 
     bool Renderer::zoomViewportAtOutput(
@@ -832,128 +723,32 @@ namespace AnimationAPP
         double anchor_output_y,
         double zoom_factor)
     {
-        if (!m_hasViewportCameraState ||
-            !std::isfinite(anchor_output_x) ||
-            !std::isfinite(anchor_output_y) ||
-            !std::isfinite(zoom_factor)) {
-            return false;
-        }
-
-        double output_scale_x = 0.0;
-        double output_scale_y = 0.0;
-        if (!resolveOutputScaleFromCameraContext(
-                &output_scale_x,
-                &output_scale_y)) {
-            return false;
-        }
-
-        const ViewportVec2 viewport_anchor{
-            anchor_output_x / (m_cameraDevicePixelRatio * output_scale_x),
-            anchor_output_y / (m_cameraDevicePixelRatio * output_scale_y)};
-        const ZoomConfig config{};
-        const ZoomAtResult result = zoom_viewport_at(
-            viewport_anchor,
-            m_cameraViewportSize,
-            m_cameraCompositionSize,
+        const int output_width =
+            m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+        const int output_height =
+            m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+        return m_cameraController.zoomAtOutput(
+            anchor_output_x,
+            anchor_output_y,
             zoom_factor,
-            config,
-            &m_cameraTransform);
-        if (result == ZoomAtResult::NoChange) {
-            return true;
-        }
-        m_cameraDirty = true;
-        return true;
+            output_width,
+            output_height);
     }
 
     bool Renderer::resetViewportCamera()
     {
-        if (!m_hasViewportCameraState) {
-            return false;
-        }
-        const bool unchanged =
-            m_cameraTransform.zoom_mode == ViewportZoomMode::Fit &&
-            m_cameraTransform.manual_scale == 1.0 &&
-            m_cameraTransform.pan.x == 0.0 &&
-            m_cameraTransform.pan.y == 0.0;
-        if (unchanged) {
-            return true;
-        }
-        m_cameraTransform = ViewportTransformState{};
-        m_cameraDirty = true;
-        return true;
+        return m_cameraController.reset();
     }
 
     bool Renderer::setViewportActualSize()
     {
-        if (!m_hasViewportCameraState) {
-            return false;
-        }
-        const bool unchanged =
-            m_cameraTransform.zoom_mode == ViewportZoomMode::Manual &&
-            m_cameraTransform.manual_scale == 1.0 &&
-            m_cameraTransform.pan.x == 0.0 &&
-            m_cameraTransform.pan.y == 0.0;
-        if (unchanged) {
-            return true;
-        }
-        m_cameraTransform.zoom_mode = ViewportZoomMode::Manual;
-        m_cameraTransform.manual_scale = 1.0;
-        m_cameraTransform.pan = ViewportVec2{};
-        m_cameraDirty = true;
-        return true;
+        return m_cameraController.setActualSize();
     }
 
     bool Renderer::getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const
     {
-        if (!out_snapshot) {
-            return false;
-        }
-
-        *out_snapshot = engine_viewport_camera_snapshot_defaults_v1();
-        if (!m_hasViewportCameraState) {
-            return true;
-        }
-
-        out_snapshot->valid = 1u;
-        out_snapshot->viewport_width =
-            static_cast<std::uint32_t>(m_cameraViewportSize.width);
-        out_snapshot->viewport_height =
-            static_cast<std::uint32_t>(m_cameraViewportSize.height);
-        out_snapshot->composition_width =
-            static_cast<std::uint32_t>(m_cameraCompositionSize.width);
-        out_snapshot->composition_height =
-            static_cast<std::uint32_t>(m_cameraCompositionSize.height);
-        out_snapshot->zoom_mode =
-            to_engine_viewport_zoom_mode(m_cameraTransform.zoom_mode);
-        out_snapshot->manual_scale =
-            static_cast<float>(m_cameraTransform.manual_scale);
-        out_snapshot->pan_x = static_cast<float>(m_cameraTransform.pan.x);
-        out_snapshot->pan_y = static_cast<float>(m_cameraTransform.pan.y);
-        out_snapshot->device_pixel_ratio =
-            static_cast<float>(m_cameraDevicePixelRatio);
-
-        const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
-            m_cameraViewportSize,
-            m_cameraCompositionSize,
-            m_cameraTransform);
-        out_snapshot->fit_scale = static_cast<float>(metrics.fit_scale);
-        out_snapshot->display_scale = static_cast<float>(metrics.display_scale);
-        out_snapshot->canvas_left = static_cast<float>(metrics.canvas_rect.left);
-        out_snapshot->canvas_top = static_cast<float>(metrics.canvas_rect.top);
-        out_snapshot->canvas_width = static_cast<float>(metrics.canvas_rect.width);
-        out_snapshot->canvas_height =
-            static_cast<float>(metrics.canvas_rect.height);
-
-        const NativePresentationSize presentation =
-            compute_native_presentation_size(
-                m_cameraViewportSize,
-                m_cameraDevicePixelRatio);
-        out_snapshot->presentation_width =
-            static_cast<std::uint32_t>(presentation.width);
-        out_snapshot->presentation_height =
-            static_cast<std::uint32_t>(presentation.height);
-        return true;
+        return m_cameraController.getSnapshot(out_snapshot);
     }
 
     Renderer::DirtyState Renderer::collectDirtyState(
@@ -965,7 +760,7 @@ namespace AnimationAPP
             force_present ||
             m_contentDirty ||
             paint_content_dirty;
-        dirty_state.camera_dirty = m_cameraDirty;
+        dirty_state.camera_dirty = m_cameraController.dirty();
         dirty_state.overlay_dirty = m_overlayDirty;
         return dirty_state;
     }
@@ -973,134 +768,18 @@ namespace AnimationAPP
     void Renderer::clearDirtyState()
     {
         m_contentDirty = false;
-        m_cameraDirty = false;
+        m_cameraController.clearDirty();
         m_inputStrokeDirty = false;
         m_overlayDirty = false;
-    }
-
-    bool Renderer::resolveOutputScaleFromCameraContext(
-        double* out_scale_x,
-        double* out_scale_y,
-        int* out_output_width,
-        int* out_output_height) const
-    {
-        if (!out_scale_x ||
-            !out_scale_y ||
-            !m_hasViewportCameraState ||
-            !std::isfinite(m_cameraDevicePixelRatio) ||
-            m_cameraDevicePixelRatio <= 0.0 ||
-            m_cameraViewportSize.width <= 0.0 ||
-            m_cameraViewportSize.height <= 0.0) {
-            return false;
-        }
-
-        int output_width = m_viewportWidth;
-        int output_height = m_viewportHeight;
-        if (m_renderFBO.isValid()) {
-            output_width = m_renderFBO.getWidth();
-            output_height = m_renderFBO.getHeight();
-        }
-        if (output_width <= 0 || output_height <= 0) {
-            return false;
-        }
-
-        const double expected_output_width =
-            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
-        const double expected_output_height =
-            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
-        if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
-            return false;
-        }
-
-        const double output_scale_x =
-            static_cast<double>(output_width) / expected_output_width;
-        const double output_scale_y =
-            static_cast<double>(output_height) / expected_output_height;
-        if (!std::isfinite(output_scale_x) ||
-            !std::isfinite(output_scale_y) ||
-            output_scale_x <= 0.0 ||
-            output_scale_y <= 0.0) {
-            return false;
-        }
-
-        *out_scale_x = output_scale_x;
-        *out_scale_y = output_scale_y;
-        if (out_output_width) {
-            *out_output_width = output_width;
-        }
-        if (out_output_height) {
-            *out_output_height = output_height;
-        }
-        return true;
     }
 
     PresentOutputRect Renderer::resolvePresentOutputRect(
         int output_width,
         int output_height) const
     {
-        PresentOutputRect rect{
-            0,
-            0,
+        return m_cameraController.resolvePresentOutputRect(
             output_width,
-            output_height,
-        };
-        if (!m_hasViewportCameraState ||
-            output_width <= 0 ||
-            output_height <= 0 ||
-            !std::isfinite(m_cameraDevicePixelRatio) ||
-            m_cameraDevicePixelRatio <= 0.0 ||
-            m_cameraViewportSize.width <= 0.0 ||
-            m_cameraViewportSize.height <= 0.0 ||
-            m_cameraCompositionSize.width <= 0.0 ||
-            m_cameraCompositionSize.height <= 0.0) {
-            return rect;
-        }
-
-        const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
-            m_cameraViewportSize,
-            m_cameraCompositionSize,
-            m_cameraTransform);
-        if (metrics.canvas_rect.is_empty()) {
-            return rect;
-        }
-
-        double output_scale_x = 0.0;
-        double output_scale_y = 0.0;
-        if (!resolveOutputScaleFromCameraContext(
-                &output_scale_x,
-                &output_scale_y)) {
-            return rect;
-        }
-
-        const auto snap_output_x = [&](double logical_x) -> int {
-            const double output_x =
-                logical_x * m_cameraDevicePixelRatio * output_scale_x;
-            return static_cast<int>(std::llround(output_x));
-        };
-        const auto snap_output_y = [&](double logical_y) -> int {
-            const double output_y =
-                logical_y * m_cameraDevicePixelRatio * output_scale_y;
-            return static_cast<int>(std::llround(output_y));
-        };
-
-        const int left_px = snap_output_x(metrics.canvas_rect.left);
-        const int right_px =
-            snap_output_x(metrics.canvas_rect.left + metrics.canvas_rect.width);
-        const int top_px = snap_output_y(metrics.canvas_rect.top);
-        const int bottom_px =
-            snap_output_y(metrics.canvas_rect.top + metrics.canvas_rect.height);
-
-        const int width_px = right_px - left_px;
-        const int height_px = bottom_px - top_px;
-        if (width_px <= 0 || height_px <= 0) {
-            return rect;
-        }
-
-        rect.left = left_px;
-        rect.bottom = output_height - bottom_px;
-        rect.width = width_px;
-        rect.height = height_px;
-        return rect;
+            output_height);
     }
 
     bool Renderer::mapOutputPointerToComposition(
@@ -1109,52 +788,17 @@ namespace AnimationAPP
         bool clamp_to_bounds,
         EnginePointerEvent* out_composition_event) const
     {
-        if (!out_composition_event) {
-            return false;
-        }
-        if (!m_hasViewportCameraState ||
-            !std::isfinite(m_cameraDevicePixelRatio) ||
-            m_cameraDevicePixelRatio <= 0.0 ||
-            !std::isfinite(output_event.x) ||
-            !std::isfinite(output_event.y)) {
-            return false;
-        }
-
-        int output_width = m_viewportWidth;
-        int output_height = m_viewportHeight;
-        if (m_renderFBO.isValid()) {
-            output_width = m_renderFBO.getWidth();
-            output_height = m_renderFBO.getHeight();
-        }
-        if (output_width <= 0 || output_height <= 0) {
-            return false;
-        }
-
-        ViewportVec2 composition_point = {};
-        if (!map_output_to_composition(
-                ViewportVec2{
-                    static_cast<double>(output_event.x),
-                    static_cast<double>(output_event.y)},
-                ViewportSizeD{
-                    static_cast<double>(output_width),
-                    static_cast<double>(output_height)},
-                m_cameraViewportSize,
-                m_cameraCompositionSize,
-                m_cameraTransform,
-                m_cameraDevicePixelRatio,
-                require_inside,
-                clamp_to_bounds,
-                &composition_point)) {
-            return false;
-        }
-
-        *out_composition_event = output_event;
-        out_composition_event->coordinate_space =
-            static_cast<std::uint16_t>(
-                ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
-        out_composition_event->x = static_cast<float>(composition_point.x);
-        out_composition_event->y = static_cast<float>(composition_point.y);
-        return true;
+        const int output_width =
+            m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+        const int output_height =
+            m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+        return m_cameraController.mapOutputPointerToComposition(
+            output_event,
+            output_width,
+            output_height,
+            require_inside,
+            clamp_to_bounds,
+            out_composition_event);
     }
 
     void Renderer::readPixels(void* dst, int stride)
@@ -1215,7 +859,7 @@ namespace AnimationAPP
         }
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
         return m_contentDirty ||
-               m_cameraDirty ||
+               m_cameraController.dirty() ||
                m_inputStrokeDirty ||
                m_overlayDirty ||
                (active_canvas && active_canvas->needsContinuousRendering());
@@ -1638,11 +1282,6 @@ namespace AnimationAPP
             return false;
         }
 
-        if (!m_hasViewportCameraState ||
-            !std::isfinite(m_cameraDevicePixelRatio) ||
-            m_cameraDevicePixelRatio <= 0.0) {
-            return false;
-        }
         int output_width = m_viewportWidth;
         int output_height = m_viewportHeight;
         if (m_renderFBO.isValid()) {
@@ -1653,49 +1292,19 @@ namespace AnimationAPP
             return false;
         }
 
-        const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
-            m_cameraViewportSize,
-            m_cameraCompositionSize,
-            m_cameraTransform);
-        if (metrics.canvas_rect.is_empty() ||
-            composition->width == 0u ||
-            composition->height == 0u) {
+        ViewportDisplayMetrics metrics;
+        double output_px_per_composition_x = 0.0;
+        double output_px_per_composition_y = 0.0;
+        if (!m_cameraController.computeCompositionOutputMetrics(
+                composition->width,
+                composition->height,
+                output_width,
+                output_height,
+                &metrics,
+                &output_px_per_composition_x,
+                &output_px_per_composition_y)) {
             return false;
         }
-
-        const double expected_output_width =
-            m_cameraViewportSize.width * m_cameraDevicePixelRatio;
-        const double expected_output_height =
-            m_cameraViewportSize.height * m_cameraDevicePixelRatio;
-        if (expected_output_width <= 0.0 || expected_output_height <= 0.0) {
-            return false;
-        }
-        const double output_scale_x =
-            static_cast<double>(output_width) / expected_output_width;
-        const double output_scale_y =
-            static_cast<double>(output_height) / expected_output_height;
-        if (!std::isfinite(output_scale_x) ||
-            !std::isfinite(output_scale_y) ||
-            output_scale_x <= 0.0 ||
-            output_scale_y <= 0.0) {
-            return false;
-        }
-
-        const double composition_scale_x =
-            metrics.canvas_rect.width / static_cast<double>(composition->width);
-        const double composition_scale_y =
-            metrics.canvas_rect.height / static_cast<double>(composition->height);
-        if (!std::isfinite(composition_scale_x) ||
-            !std::isfinite(composition_scale_y) ||
-            composition_scale_x <= 0.0 ||
-            composition_scale_y <= 0.0) {
-            return false;
-        }
-
-        const double output_px_per_composition_x =
-            composition_scale_x * m_cameraDevicePixelRatio * output_scale_x;
-        const double output_px_per_composition_y =
-            composition_scale_y * m_cameraDevicePixelRatio * output_scale_y;
 
         const glm::vec2 layer_x_axis =
             glm::vec2(layer_to_composition * glm::vec3(1.0f, 0.0f, 0.0f));
@@ -1713,17 +1322,17 @@ namespace AnimationAPP
             return false;
         }
 
-        const double viewport_x =
-            metrics.canvas_rect.left +
-            static_cast<double>(composition_position.x) * composition_scale_x;
-        const double viewport_y =
-            metrics.canvas_rect.top +
-            static_cast<double>(composition_position.y) * composition_scale_y;
-        preview.output_position = {
-            static_cast<float>(
-                viewport_x * m_cameraDevicePixelRatio * output_scale_x),
-            static_cast<float>(
-                viewport_y * m_cameraDevicePixelRatio * output_scale_y)};
+        if (!m_cameraController.mapCompositionToOutput(
+                composition_position.x,
+                composition_position.y,
+                composition->width,
+                composition->height,
+                output_width,
+                output_height,
+                &preview.output_position.x,
+                &preview.output_position.y)) {
+            return false;
+        }
         preview.output_size *= transformed_x_scale;
         preview.aspect *= transformed_y_scale / transformed_x_scale;
         preview.rotation += std::atan2(layer_x_axis.y, layer_x_axis.x);
@@ -3489,369 +3098,6 @@ namespace AnimationAPP
         return true;
     }
 
-    bool Renderer::ensureThumbnailResources(int output_size)
-    {
-        if (output_size <= 0 || output_size > 2048) {
-            return false;
-        }
-
-        if (!m_thumbnailTriangle.isValid() &&
-            !m_thumbnailTriangle.initialize()) {
-            ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - failed to allocate thumbnail VAO");
-            return false;
-        }
-
-        if (!m_thumbnailShader.isValid()) {
-            std::string vertex_source;
-            std::string fragment_source;
-            if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source) ||
-                !Utilities::LoadString("assets/shaders/thumbnail.frag", fragment_source)) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - failed to load shader source");
-                return false;
-            }
-            m_thumbnailShader.setName("ThumbnailPass");
-            m_thumbnailShader.setSourceNames(
-                "assets/shaders/composite.vert",
-                "assets/shaders/thumbnail.frag");
-            if (!m_thumbnailShader.loadFromSource(vertex_source, fragment_source)) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - shader compile/link failed");
-                return false;
-            }
-            m_thumbnailCanvasUniform =
-                glGetUniformLocation(m_thumbnailShader.getProgram(), "uCanvas");
-            m_thumbnailCropMinUniform =
-                glGetUniformLocation(m_thumbnailShader.getProgram(), "uCropMin");
-            m_thumbnailCropMaxUniform =
-                glGetUniformLocation(m_thumbnailShader.getProgram(), "uCropMax");
-            m_thumbnailSourceSizeUniform =
-                glGetUniformLocation(m_thumbnailShader.getProgram(), "uSourceSize");
-            if (m_thumbnailCanvasUniform < 0 ||
-                m_thumbnailCropMinUniform < 0 ||
-                m_thumbnailCropMaxUniform < 0 ||
-                m_thumbnailSourceSizeUniform < 0) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - shader uniform missing");
-                return false;
-            }
-            m_thumbnailShader.use();
-            glUniform1i(m_thumbnailCanvasUniform, 0);
-        }
-
-        if (!m_thumbnailFBO.isValid() ||
-            m_thumbnailFBO.getWidth() != output_size ||
-            m_thumbnailFBO.getHeight() != output_size) {
-            m_thumbnailFBO.destroy();
-            if (!m_thumbnailFBO.create(
-                    "ThumbnailOutput",
-                    make_output_rgba8_desc(output_size, output_size))) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailResources - failed to create thumbnail FBO");
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    bool Renderer::ensureThumbnailBoundsResources(int source_width, int source_height)
-    {
-        if (source_width <= 0 || source_height <= 0) {
-            return false;
-        }
-        if (!m_thumbnailTriangle.isValid() &&
-            !m_thumbnailTriangle.initialize()) {
-            ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - failed to allocate thumbnail VAO");
-            return false;
-        }
-
-        if (!m_thumbnailBoundsInitShader.isValid()) {
-            std::string vertex_source;
-            std::string fragment_source;
-            if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source) ||
-                !Utilities::LoadString("assets/shaders/thumbnail_bounds_init.frag", fragment_source)) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - failed to load init shader");
-                return false;
-            }
-            m_thumbnailBoundsInitShader.setName("ThumbnailBoundsInit");
-            m_thumbnailBoundsInitShader.setSourceNames(
-                "assets/shaders/composite.vert",
-                "assets/shaders/thumbnail_bounds_init.frag");
-            if (!m_thumbnailBoundsInitShader.loadFromSource(vertex_source, fragment_source)) {
-                return false;
-            }
-            m_thumbnailBoundsInitCanvasUniform = glGetUniformLocation(
-                m_thumbnailBoundsInitShader.getProgram(),
-                "uCanvas");
-            m_thumbnailBoundsInitSourceSizeUniform = glGetUniformLocation(
-                m_thumbnailBoundsInitShader.getProgram(),
-                "uSourceSize");
-            if (m_thumbnailBoundsInitCanvasUniform < 0 ||
-                m_thumbnailBoundsInitSourceSizeUniform < 0) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - init uniform missing");
-                return false;
-            }
-            m_thumbnailBoundsInitShader.use();
-            glUniform1i(m_thumbnailBoundsInitCanvasUniform, 0);
-        }
-
-        if (!m_thumbnailBoundsReduceShader.isValid()) {
-            std::string vertex_source;
-            std::string fragment_source;
-            if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source) ||
-                !Utilities::LoadString("assets/shaders/thumbnail_bounds_reduce.frag", fragment_source)) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - failed to load reduce shader");
-                return false;
-            }
-            m_thumbnailBoundsReduceShader.setName("ThumbnailBoundsReduce");
-            m_thumbnailBoundsReduceShader.setSourceNames(
-                "assets/shaders/composite.vert",
-                "assets/shaders/thumbnail_bounds_reduce.frag");
-            if (!m_thumbnailBoundsReduceShader.loadFromSource(vertex_source, fragment_source)) {
-                return false;
-            }
-            m_thumbnailBoundsReduceSourceUniform = glGetUniformLocation(
-                m_thumbnailBoundsReduceShader.getProgram(),
-                "uSource");
-            m_thumbnailBoundsReduceSourceSizeUniform = glGetUniformLocation(
-                m_thumbnailBoundsReduceShader.getProgram(),
-                "uSourceSize");
-            if (m_thumbnailBoundsReduceSourceUniform < 0 ||
-                m_thumbnailBoundsReduceSourceSizeUniform < 0) {
-                ENGINE_LOG_ERROR("Renderer::ensureThumbnailBoundsResources - reduce uniform missing");
-                return false;
-            }
-            m_thumbnailBoundsReduceShader.use();
-            glUniform1i(m_thumbnailBoundsReduceSourceUniform, 0);
-        }
-
-        std::vector<std::pair<int, int>> levels;
-        int width = source_width;
-        int height = source_height;
-        while (true) {
-            levels.emplace_back(width, height);
-            if (width == 1 && height == 1) {
-                break;
-            }
-            width = std::max(1, (width + 1) / 2);
-            height = std::max(1, (height + 1) / 2);
-        }
-
-        if (m_thumbnailBoundsFBOs.size() != levels.size()) {
-            for (Framebuffer& bounds_fbo : m_thumbnailBoundsFBOs) {
-                bounds_fbo.destroy();
-            }
-            m_thumbnailBoundsFBOs.clear();
-            m_thumbnailBoundsFBOs.resize(levels.size());
-        }
-
-        for (std::size_t index = 0; index < levels.size(); ++index) {
-            Framebuffer& fbo = m_thumbnailBoundsFBOs[index];
-            if (fbo.isValid() &&
-                fbo.getWidth() == levels[index].first &&
-                fbo.getHeight() == levels[index].second) {
-                continue;
-            }
-            FramebufferDesc desc;
-            desc.with_depth = false;
-            desc.color.target = GL_TEXTURE_2D;
-            desc.color.width = levels[index].first;
-            desc.color.height = levels[index].second;
-            desc.color.internal_format = GL_RGBA32F;
-            desc.color.format = GL_RGBA;
-            desc.color.type = GL_FLOAT;
-            desc.color.min_filter = GL_NEAREST;
-            desc.color.mag_filter = GL_NEAREST;
-            desc.color.wrap_s = GL_CLAMP_TO_EDGE;
-            desc.color.wrap_t = GL_CLAMP_TO_EDGE;
-            if (!fbo.create("ThumbnailBounds", desc)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    bool Renderer::findThumbnailAlphaBoundsGpu(
-        const Framebuffer& source_framebuffer,
-        ThumbnailAlphaBounds* out_bounds)
-    {
-        if (!out_bounds || !source_framebuffer.isValid()) {
-            return false;
-        }
-        const int source_width = source_framebuffer.getWidth();
-        const int source_height = source_framebuffer.getHeight();
-        if (!ensureThumbnailBoundsResources(source_width, source_height) ||
-            m_thumbnailBoundsFBOs.empty()) {
-            return false;
-        }
-        const Texture2D* source_texture = source_framebuffer.getColorTexture();
-        if (!source_texture || !source_texture->isValid()) {
-            return false;
-        }
-
-        Framebuffer& first_level = m_thumbnailBoundsFBOs.front();
-        first_level.bind(true);
-        gl_pass::setOverwriteState(false);
-        m_thumbnailBoundsInitShader.use();
-        glUniform1i(m_thumbnailBoundsInitCanvasUniform, 0);
-        glUniform2f(
-            m_thumbnailBoundsInitSourceSizeUniform,
-            static_cast<float>(source_width),
-            static_cast<float>(source_height));
-        gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
-        m_thumbnailTriangle.draw();
-
-        for (std::size_t index = 1; index < m_thumbnailBoundsFBOs.size(); ++index) {
-            Framebuffer& previous = m_thumbnailBoundsFBOs[index - 1u];
-            Framebuffer& current = m_thumbnailBoundsFBOs[index];
-            const Texture2D* previous_texture = previous.getColorTexture();
-            if (!previous_texture || !previous_texture->isValid()) {
-                return false;
-            }
-            current.bind(true);
-            gl_pass::setOverwriteState(false);
-            m_thumbnailBoundsReduceShader.use();
-            glUniform1i(m_thumbnailBoundsReduceSourceUniform, 0);
-            glUniform2i(
-                m_thumbnailBoundsReduceSourceSizeUniform,
-                previous.getWidth(),
-                previous.getHeight());
-            gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, previous_texture->getID());
-            m_thumbnailTriangle.draw();
-        }
-
-        const Framebuffer& final_level = m_thumbnailBoundsFBOs.back();
-        float bounds_values[4] = {1.0f, 1.0f, 0.0f, 0.0f};
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, final_level.getID());
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, bounds_values);
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        render_debug_log_gl_errors("Renderer::findThumbnailAlphaBoundsGpu readback");
-
-        if (!(bounds_values[2] > bounds_values[0]) ||
-            !(bounds_values[3] > bounds_values[1])) {
-            *out_bounds = ThumbnailAlphaBounds{
-                0,
-                0,
-                source_width,
-                source_height,
-                false,
-            };
-            return true;
-        }
-
-        const int min_x = std::clamp(
-            static_cast<int>(std::floor(bounds_values[0] * source_width)),
-            0,
-            source_width);
-        const int min_y = std::clamp(
-            static_cast<int>(std::floor(bounds_values[1] * source_height)),
-            0,
-            source_height);
-        const int max_x = std::clamp(
-            static_cast<int>(std::ceil(bounds_values[2] * source_width)),
-            0,
-            source_width);
-        const int max_y = std::clamp(
-            static_cast<int>(std::ceil(bounds_values[3] * source_height)),
-            0,
-            source_height);
-        *out_bounds = ThumbnailAlphaBounds{
-            min_x,
-            min_y,
-            std::max(min_x + 1, max_x),
-            std::max(min_y + 1, max_y),
-            true,
-        };
-        return true;
-    }
-
-    bool Renderer::renderThumbnailFromFramebuffer(
-        const Framebuffer& source_framebuffer,
-        bool crop_to_alpha,
-        int output_size,
-        std::uint8_t* out_pixels,
-        std::size_t out_pixel_bytes)
-    {
-        if (!source_framebuffer.isValid() ||
-            output_size <= 0 ||
-            !out_pixels ||
-            out_pixel_bytes <
-                static_cast<std::size_t>(output_size) *
-                    static_cast<std::size_t>(output_size) * 4u) {
-            return false;
-        }
-
-        if (!ensureThumbnailResources(output_size)) {
-            return false;
-        }
-
-        const int source_width = source_framebuffer.getWidth();
-        const int source_height = source_framebuffer.getHeight();
-        if (source_width <= 0 || source_height <= 0) {
-            return false;
-        }
-
-        ThumbnailAlphaBounds crop_bounds{
-            0,
-            0,
-            source_width,
-            source_height,
-            false,
-        };
-        if (crop_to_alpha) {
-            crop_bounds = padded_alpha_bounds(
-                [&]() {
-                    ThumbnailAlphaBounds bounds;
-                    if (!findThumbnailAlphaBoundsGpu(source_framebuffer, &bounds)) {
-                        return ThumbnailAlphaBounds{
-                            0,
-                            0,
-                            source_width,
-                            source_height,
-                            false,
-                        };
-                    }
-                    return bounds;
-                }(),
-                source_width,
-                source_height);
-        }
-
-        const Texture2D* source_texture = source_framebuffer.getColorTexture();
-        if (!source_texture || !source_texture->isValid()) {
-            return false;
-        }
-
-        m_thumbnailFBO.bind(true);
-        gl_pass::setOverwriteState(false);
-        m_thumbnailShader.use();
-        glUniform1i(m_thumbnailCanvasUniform, 0);
-        glUniform2f(
-            m_thumbnailCropMinUniform,
-            static_cast<float>(crop_bounds.min_x) /
-                static_cast<float>(source_width),
-            static_cast<float>(crop_bounds.min_y) /
-                static_cast<float>(source_height));
-        glUniform2f(
-            m_thumbnailCropMaxUniform,
-            static_cast<float>(crop_bounds.max_x_exclusive) /
-                static_cast<float>(source_width),
-            static_cast<float>(crop_bounds.max_y_exclusive) /
-                static_cast<float>(source_height));
-        glUniform2f(
-            m_thumbnailSourceSizeUniform,
-            static_cast<float>(source_width),
-            static_cast<float>(source_height));
-        gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
-        m_thumbnailTriangle.draw();
-        render_debug_log_gl_errors("Renderer::renderThumbnailFromFramebuffer draw");
-
-        return readFramebufferPixels(
-            m_thumbnailFBO,
-            m_readbackBuffer,
-            out_pixels,
-            output_size * 4);
-    }
-
     bool Renderer::renderThumbnailRgba8(
         const EngineThumbnailRequest& request,
         std::uint8_t* out_pixels,
@@ -3882,61 +3128,10 @@ namespace AnimationAPP
             if (!source_state) {
                 return false;
             }
-            if (source_state->tiled_runtime &&
-                source_state->tiled_runtime->isInitialized()) {
-                const int source_width = static_cast<int>(source_state->width);
-                const int source_height = static_cast<int>(source_state->height);
-                if (source_width <= 0 || source_height <= 0) {
-                    return false;
-                }
-                if (!m_thumbnailSourceFBO.isValid() ||
-                    m_thumbnailSourceFBO.getWidth() != source_width ||
-                    m_thumbnailSourceFBO.getHeight() != source_height) {
-                    m_thumbnailSourceFBO.destroy();
-                    if (!m_thumbnailSourceFBO.create(
-                            "ThumbnailRasterSource",
-                            make_linear_canvas_desc(source_width, source_height))) {
-                        return false;
-                    }
-                }
-                m_layerCompositePass.beginCompositionTarget(
-                    m_thumbnailSourceFBO,
-                    glm::vec4(0.0f));
-                LayerCompositeState tile_state;
-                tile_state.source_width = source_state->width;
-                tile_state.source_height = source_state->height;
-                tile_state.opacity = 1.0f;
-                for (const RasterTileRuntime& tile : source_state->tiled_runtime->tiles()) {
-                    if (!tile.framebuffer.isValid()) {
-                        continue;
-                    }
-                    const Texture2D* tile_texture = tile.framebuffer.getColorTexture();
-                    const GLuint tile_texture_id =
-                        tile_texture ? tile_texture->getID() : 0u;
-                    if (tile_texture_id == 0u) {
-                        continue;
-                    }
-                    const RasterIntRect bounds =
-                        raster_tile_bounds(tile.coord, source_width, source_height);
-                    tile_state.source_origin =
-                        glm::vec2(static_cast<float>(bounds.x), static_cast<float>(bounds.y));
-                    tile_state.source_texture_width =
-                        static_cast<std::uint32_t>(bounds.width);
-                    tile_state.source_texture_height =
-                        static_cast<std::uint32_t>(bounds.height);
-                    if (!m_layerCompositePass.compositeRasterLayer(
-                            tile_state,
-                            tile_texture_id,
-                            m_thumbnailSourceFBO)) {
-                        return false;
-                    }
-                }
-                source_framebuffer = &m_thumbnailSourceFBO;
-            } else if (source_state->paint_workspace &&
-                       source_state->paint_workspace->isValid() &&
-                       !source_state->paint_workspace->usesBoundedWorkspace()) {
-                source_framebuffer = source_state->paint_workspace->getDisplayFramebuffer();
-            } else {
+            source_framebuffer = m_thumbnailRenderer.renderRasterPayloadSource(
+                *source_state,
+                &m_layerCompositePass);
+            if (!source_framebuffer) {
                 return false;
             }
         } else if (request.source_kind == ENGINE_THUMBNAIL_SOURCE_COMPOSITION) {
@@ -3969,7 +3164,7 @@ namespace AnimationAPP
         }
 
         if (!source_framebuffer ||
-            !renderThumbnailFromFramebuffer(
+            !m_thumbnailRenderer.renderFromFramebuffer(
                 *source_framebuffer,
                 crop_to_alpha,
                 output_size,
@@ -4353,29 +3548,13 @@ namespace AnimationAPP
                 m_projectDocument.active_composition_id);
             if (!composition ||
                 composition->width == 0u ||
-                composition->height == 0u ||
-                !m_hasViewportCameraState ||
-                !std::isfinite(m_cameraDevicePixelRatio) ||
-                m_cameraDevicePixelRatio <= 0.0) {
+                composition->height == 0u) {
                 return true;
             }
-
-            const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
-                m_cameraViewportSize,
-                m_cameraCompositionSize,
-                m_cameraTransform);
-            if (metrics.canvas_rect.is_empty()) {
-                return true;
-            }
-
-            double output_scale_x = 0.0;
-            double output_scale_y = 0.0;
-            if (!resolveOutputScaleFromCameraContext(
-                    &output_scale_x,
-                    &output_scale_y)) {
-                return true;
-            }
-
+            const int output_width =
+                m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+            const int output_height =
+                m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
             const double comp_x = std::clamp(
                 static_cast<double>(event.x),
                 0.0,
@@ -4384,18 +3563,17 @@ namespace AnimationAPP
                 static_cast<double>(event.y),
                 0.0,
                 static_cast<double>(composition->height) - 1.0);
-            const double viewport_x =
-                metrics.canvas_rect.left +
-                comp_x / static_cast<double>(composition->width) *
-                    metrics.canvas_rect.width;
-            const double viewport_y =
-                metrics.canvas_rect.top +
-                comp_y / static_cast<double>(composition->height) *
-                    metrics.canvas_rect.height;
-            output_x = static_cast<float>(
-                viewport_x * m_cameraDevicePixelRatio * output_scale_x);
-            output_y = static_cast<float>(
-                viewport_y * m_cameraDevicePixelRatio * output_scale_y);
+            if (!m_cameraController.mapCompositionToOutput(
+                    comp_x,
+                    comp_y,
+                    composition->width,
+                    composition->height,
+                    output_width,
+                    output_height,
+                    &output_x,
+                    &output_y)) {
+                return true;
+            }
         }
 
         if (!std::isfinite(output_x) || !std::isfinite(output_y)) {
