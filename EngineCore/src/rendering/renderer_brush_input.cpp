@@ -113,12 +113,8 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
         return false;
     }
 
-    int output_width = renderer.m_viewportWidth;
-    int output_height = renderer.m_viewportHeight;
-    if (renderer.m_renderFBO.isValid()) {
-        output_width = renderer.m_renderFBO.getWidth();
-        output_height = renderer.m_renderFBO.getHeight();
-    }
+    const int output_width = renderer.presentationOutputWidth();
+    const int output_height = renderer.presentationOutputHeight();
     if (output_width <= 0 || output_height <= 0) {
         return false;
     }

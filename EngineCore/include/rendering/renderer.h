@@ -6,12 +6,10 @@
 #include "rendering/composition_renderer.h"
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
-#include "rendering/gl/framebuffer.h"
-#include "rendering/readback_buffer.h"
 #include "rendering/layer_composite_pass.h"
 #include "rendering/onion_skin_pass.h"
-#include "rendering/present_pass.h"
 #include "rendering/renderer_brush_input.h"
+#include "rendering/renderer_presentation.h"
 #include "rendering/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
 #include "rendering/viewport_overlay.h"
@@ -296,7 +294,6 @@ private:
     bool m_frameTimerStarted = false;
 
     RendererProjectSession m_projectSession;
-    Framebuffer m_renderFBO;
     LayerCompositePass m_layerCompositePass;
     OnionSkinPass m_onionSkinPass;
     EffectPass m_effectPass;
@@ -304,8 +301,7 @@ private:
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     ThumbnailRenderer m_thumbnailRenderer;
-    PresentPass m_presentPass;
-    ReadbackBuffer m_readbackBuffer;
+    RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
 
     RendererBrushInput m_brushInput;
@@ -316,9 +312,9 @@ private:
     bool ensureActivePaintLayerRuntime();
     bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
-    PresentOutputRect resolvePresentOutputRect(
-        int output_width,
-        int output_height) const;
+    int presentationOutputWidth() const;
+    int presentationOutputHeight() const;
+    PresentOutputRect resolvePresentOutputRect() const;
     bool mapOutputPointerToComposition(
         const EnginePointerEvent& output_event,
         bool require_inside,
@@ -329,7 +325,6 @@ private:
         bool paint_content_dirty) const;
     void clearDirtyState();
     bool renderViewportOverlayFrame();
-    bool readFramebufferPixels(Framebuffer& framebuffer, ReadbackBuffer& readback, void* dst, int stride);
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
     bool captureStructuralTimelineUndoToken(

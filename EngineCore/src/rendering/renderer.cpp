@@ -1,7 +1,6 @@
 #include "rendering/renderer.h"
 #include "brush_engine/brush_preset_store.h"
 #include "rendering/render_debug.h"
-#include "rendering/render_target_desc.h"
 #include "rendering/viewport_overlay.h"
 #include "platform/log.h"
 #include "platform/time.h"
@@ -55,12 +54,10 @@ namespace AnimationAPP
         m_compositionRenderer.shutdown();
         m_frameCache.shutdown();
         m_thumbnailRenderer.shutdown();
-        m_renderFBO.destroy();
-        m_readbackBuffer = ReadbackBuffer{};
+        m_presentation.shutdown();
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
-        m_presentPass.shutdown();
     }
 
     RenderFrameResult Renderer::renderFrame(bool force_present)
@@ -83,8 +80,8 @@ namespace AnimationAPP
                 "renderer_drawing=%d pen_down=%d content_dirty=%d camera_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
                 m_viewportWidth,
                 m_viewportHeight,
-                m_renderFBO.getID(),
-                m_renderFBO.isValid() ? 1 : 0,
+                m_presentation.outputFramebuffer().getID(),
+                m_presentation.outputValid() ? 1 : 0,
                 m_projectSession.m_projectDocument.active_composition_id,
                 active_composition ? active_composition->active_layer_id : 0u,
                 m_projectSession.m_rasterLayerRuntimes.bindingCount(),
@@ -160,12 +157,9 @@ namespace AnimationAPP
             dirty_state.overlay_dirty) {
             const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
             if (composition_output && composition_output->isValid()) {
-                const PresentOutputRect present_rect = resolvePresentOutputRect(
-                    m_renderFBO.getWidth(),
-                    m_renderFBO.getHeight());
-                if (!m_presentPass.presentToOutput(
+                const PresentOutputRect present_rect = resolvePresentOutputRect();
+                if (!m_presentation.presentComposition(
                         *composition_output,
-                        m_renderFBO,
                         &present_rect)) {
                     ENGINE_LOG_ERROR(
                         "Renderer::render - failed to refresh composition underlay for overlay");
@@ -236,10 +230,9 @@ namespace AnimationAPP
         m_projectSession.m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
 
         ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
-        m_renderFBO.destroy();
+        m_presentation.releaseContextResources();
         m_brushInput.releaseContextResources();
         m_thumbnailRenderer.shutdown();
-        m_readbackBuffer = ReadbackBuffer{};
         m_compositionRenderer.shutdown();
         ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
         m_frameCache.shutdown();
@@ -247,7 +240,6 @@ namespace AnimationAPP
         m_effectPass.shutdown();
         m_onionSkinPass.shutdown();
         m_layerCompositePass.shutdown();
-        m_presentPass.shutdown();
         m_viewportOverlay.shutdown();
     }
 
@@ -284,7 +276,7 @@ namespace AnimationAPP
         if (!m_effectPass.recreate()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - effect pass recreation failed");
         }
-        if (!m_presentPass.recreate()) {
+        if (!m_presentation.recreatePass()) {
             ENGINE_LOG_ERROR("Renderer::onContextRestored - present pass recreation failed");
         }
         if (!m_compositionRenderer.initialize()) {
@@ -323,35 +315,18 @@ namespace AnimationAPP
         const bool size_unchanged =
             width == m_viewportWidth &&
             height == m_viewportHeight;
-        if (size_unchanged && m_renderFBO.isValid()) {
+        if (size_unchanged && m_presentation.outputValid()) {
             m_viewportOverlay.setViewport(width, height);
-            glViewport(x, y, width, height);
+            m_presentation.setViewport(x, y, width, height);
             return;
         }
 
         m_viewportWidth = width;
         m_viewportHeight = height;
         m_viewportOverlay.setViewport(width, height);
-        glViewport(x, y, width, height);
         m_brushInput.markOverlayDirty();
-        if (render_debug_enabled()) {
-            ENGINE_LOG(
-                "[render.debug] Renderer::setViewport output_rect=(%d,%d %dx%d) render_fbo_valid=%d",
-                x,
-                y,
-                width,
-                height,
-                m_renderFBO.isValid() ? 1 : 0);
-        }
-
-        if (!size_unchanged || !m_renderFBO.isValid()) {
-            m_renderFBO.destroy();
-            if (!m_renderFBO.create(
-                    "RendererOutputCanvas",
-                    make_output_rgba8_desc(width, height))) {
-                ENGINE_LOG_ERROR("Renderer::setViewport - failed to recreate canvas FBO");
-            }
-            m_readbackBuffer = ReadbackBuffer{};
+        if (!m_presentation.setViewport(x, y, width, height)) {
+            ENGINE_LOG_ERROR("Renderer::setViewport - failed to update presentation output");
         }
     }
 
@@ -364,9 +339,9 @@ namespace AnimationAPP
     bool Renderer::panViewportByOutput(double output_dx, double output_dy)
     {
         const int output_width =
-            m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+            presentationOutputWidth();
         const int output_height =
-            m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+            presentationOutputHeight();
         return m_cameraController.panByOutput(
             output_dx,
             output_dy,
@@ -380,9 +355,9 @@ namespace AnimationAPP
         double zoom_factor)
     {
         const int output_width =
-            m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+            presentationOutputWidth();
         const int output_height =
-            m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+            presentationOutputHeight();
         return m_cameraController.zoomAtOutput(
             anchor_output_x,
             anchor_output_y,
@@ -428,13 +403,25 @@ namespace AnimationAPP
         m_brushInput.clearDirtyState();
     }
 
-    PresentOutputRect Renderer::resolvePresentOutputRect(
-        int output_width,
-        int output_height) const
+    int Renderer::presentationOutputWidth() const
+    {
+        return m_presentation.outputValid()
+            ? m_presentation.outputWidth()
+            : m_viewportWidth;
+    }
+
+    int Renderer::presentationOutputHeight() const
+    {
+        return m_presentation.outputValid()
+            ? m_presentation.outputHeight()
+            : m_viewportHeight;
+    }
+
+    PresentOutputRect Renderer::resolvePresentOutputRect() const
     {
         return m_cameraController.resolvePresentOutputRect(
-            output_width,
-            output_height);
+            presentationOutputWidth(),
+            presentationOutputHeight());
     }
 
     bool Renderer::mapOutputPointerToComposition(
@@ -444,9 +431,9 @@ namespace AnimationAPP
         EnginePointerEvent* out_composition_event) const
     {
         const int output_width =
-            m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+            presentationOutputWidth();
         const int output_height =
-            m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+            presentationOutputHeight();
         return m_cameraController.mapOutputPointerToComposition(
             output_event,
             output_width,
@@ -458,53 +445,7 @@ namespace AnimationAPP
 
     void Renderer::readPixels(void* dst, int stride)
     {
-        readFramebufferPixels(m_renderFBO, m_readbackBuffer, dst, stride);
-    }
-
-    bool Renderer::readFramebufferPixels(
-        Framebuffer& framebuffer,
-        ReadbackBuffer& readback,
-        void* dst,
-        int stride)
-    {
-        if (!dst || !framebuffer.isValid()) return false;
-
-        const int w = framebuffer.getWidth();
-        const int h = framebuffer.getHeight();
-        if (w <= 0 || h <= 0) return false;
-
-        const int rowBytes = (stride > 0) ? stride : w * 4;
-
-        // Presentation/readback boundary contract: read display-oriented RGBA8
-        // rows from the output FBO, use packed GL rows, then repack only when
-        // the caller stride is wider than width * 4. No render pass relies on
-        // this GL_READ_FRAMEBUFFER or pack-alignment state after return.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer.getID());
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-
-        if (rowBytes == w * 4) {
-            // Render target is already display-oriented; direct packed readback.
-            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
-        } else {
-            // Non-packed stride path: one packed readback, then repack rows.
-            if (!readback.ensure_size(w, h, 4)) {
-                glPixelStorei(GL_PACK_ALIGNMENT, 4);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-                return false;
-            }
-            std::uint8_t* scratch = readback.data();
-            if (!scratch) {
-                glPixelStorei(GL_PACK_ALIGNMENT, 4);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-                return false;
-            }
-            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
-            readback.copy_to(dst, w, h, 4, rowBytes);
-        }
-
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        return true;
+        m_presentation.readPixels(dst, stride);
     }
 
     bool Renderer::needsContinuousRendering() const
@@ -589,10 +530,11 @@ namespace AnimationAPP
 
     bool Renderer::renderActiveCompositionFrame()
     {
-        if (!m_renderFBO.isValid()) {
+        if (!m_presentation.outputValid()) {
             return false;
         }
 
+        Framebuffer& output_framebuffer = m_presentation.outputFramebuffer();
         const Composition* active_composition = find_composition_by_id(
             m_projectSession.m_projectDocument,
             m_projectSession.m_projectDocument.active_composition_id);
@@ -603,9 +545,9 @@ namespace AnimationAPP
         if (render_debug_enabled()) {
             ENGINE_LOG(
                 "[render.debug] Renderer::renderActiveCompositionFrame output_fbo=%u output_size=%dx%d active_comp=%u active_layer=%u",
-                m_renderFBO.getID(),
-                m_renderFBO.getWidth(),
-                m_renderFBO.getHeight(),
+                output_framebuffer.getID(),
+                output_framebuffer.getWidth(),
+                output_framebuffer.getHeight(),
                 m_projectSession.m_projectDocument.active_composition_id,
                 active_composition ? active_composition->active_layer_id : 0u);
         }
@@ -656,12 +598,9 @@ namespace AnimationAPP
                 composition_output->getHeight());
         }
 
-        const PresentOutputRect present_rect = resolvePresentOutputRect(
-            m_renderFBO.getWidth(),
-            m_renderFBO.getHeight());
-        if (!m_presentPass.presentToOutput(
+        const PresentOutputRect present_rect = resolvePresentOutputRect();
+        if (!m_presentation.presentComposition(
                 *composition_output,
-                m_renderFBO,
                 &present_rect)) {
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
             return false;
@@ -671,12 +610,12 @@ namespace AnimationAPP
             return false;
         }
         if (render_debug_enabled()) {
-            const Texture2D* render_texture = m_renderFBO.getColorTexture();
+            const Texture2D* render_texture = output_framebuffer.getColorTexture();
             render_debug_log_texture_summary(
                 "renderer output after present",
                 render_texture ? render_texture->getID() : 0u,
-                m_renderFBO.getWidth(),
-                m_renderFBO.getHeight());
+                output_framebuffer.getWidth(),
+                output_framebuffer.getHeight());
             render_debug_log_gl_errors("Renderer::renderActiveCompositionFrame");
         }
         return true;
@@ -684,7 +623,7 @@ namespace AnimationAPP
 
     bool Renderer::renderViewportOverlayFrame()
     {
-        if (!m_renderFBO.isValid()) {
+        if (!m_presentation.outputValid()) {
             return false;
         }
 
@@ -694,7 +633,7 @@ namespace AnimationAPP
         } else {
             m_viewportOverlay.clearBrushTipPreview();
         }
-        m_viewportOverlay.render(m_renderFBO, nullptr);
+        m_viewportOverlay.render(m_presentation.outputFramebuffer(), nullptr);
         return true;
     }
 
@@ -967,9 +906,9 @@ namespace AnimationAPP
                 return true;
             }
             const int output_width =
-                m_renderFBO.isValid() ? m_renderFBO.getWidth() : m_viewportWidth;
+                presentationOutputWidth();
             const int output_height =
-                m_renderFBO.isValid() ? m_renderFBO.getHeight() : m_viewportHeight;
+                presentationOutputHeight();
             const double comp_x = std::clamp(
                 static_cast<double>(event.x),
                 0.0,
@@ -1031,7 +970,7 @@ namespace AnimationAPP
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize effect pass");
             return false;
         }
-        if (!m_presentPass.initialize()) {
+        if (!m_presentation.initialize()) {
             ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize present pass");
             return false;
         }

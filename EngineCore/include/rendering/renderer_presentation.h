@@ -1,0 +1,38 @@
+#pragma once
+
+#include "rendering/gl/framebuffer.h"
+#include "rendering/present_pass.h"
+#include "rendering/readback_buffer.h"
+
+namespace AnimationAPP
+{
+
+class RendererPresentation {
+public:
+    bool initialize();
+    bool recreatePass();
+    void shutdown();
+    void releaseContextResources();
+
+    bool setViewport(int x, int y, int width, int height);
+
+    bool presentComposition(
+        const Framebuffer& composition_output,
+        const PresentOutputRect* output_rect);
+    void readPixels(void* dst, int stride);
+
+    Framebuffer& outputFramebuffer() { return m_outputFBO; }
+    const Framebuffer& outputFramebuffer() const { return m_outputFBO; }
+    bool outputValid() const { return m_outputFBO.isValid(); }
+    int outputWidth() const { return m_outputFBO.getWidth(); }
+    int outputHeight() const { return m_outputFBO.getHeight(); }
+
+private:
+    bool readOutputFramebufferPixels(void* dst, int stride);
+
+    Framebuffer m_outputFBO;
+    PresentPass m_presentPass;
+    ReadbackBuffer m_readbackBuffer;
+};
+
+} // namespace AnimationAPP

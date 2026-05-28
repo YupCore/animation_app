@@ -324,3 +324,31 @@ Validation:
 - `ctest --preset x64-debug-tests --output-on-failure`: 356/356 passed.
 - `flutter build windows --debug`: passed.
 - `python tools/rebuild_project_structure.py`: refreshed `docs/index.md`.
+
+## Phase 3 Notes
+
+Implemented:
+
+- Added `RendererPresentation` as the owner for presentation output FBO
+  lifetime, present pass lifecycle, viewport output resize behavior, and
+  viewport readback scratch storage.
+- Moved display-oriented RGBA8 readback out of `Renderer` into
+  `RendererPresentation`, keeping the existing packed/strided row contract.
+- Kept `Renderer` responsible for high-level frame orchestration, composition
+  render/cache sequencing, camera math, overlay ordering, and explicit dirty
+  state clearing.
+- Routed brush preview/input output-size queries through renderer presentation
+  accessors instead of reaching into the output FBO directly.
+
+Stayed in `Renderer`:
+
+- Context-loss sequencing for non-presentation GL owners, render pass ordering,
+  viewport overlay rendering, composition presentation rectangle resolution, and
+  frame-cache invalidation.
+
+Validation:
+
+- `cmake --build --preset x64-debug-tests --target AnimationAPP`: passed.
+- `ctest --preset x64-debug-tests --output-on-failure`: 356/356 passed.
+- `flutter build windows --debug`: passed.
+- `python tools/rebuild_project_structure.py`: refreshed `docs/index.md`.
