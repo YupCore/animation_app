@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (245): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (252): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
-- `docs/` (47): repo guidance and generated project index
+- `docs/` (46): repo guidance and generated project index
 - `assets/` (27): Flutter app assets
 - `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -35,7 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (245)
+- `EngineCore/` (252)
   - `include/` (73)
     - `rendering/` (40)
       - `gl/` (12)
@@ -105,26 +105,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `assets/` (53)
-    - `brush_resources/` (37)
-    - `shaders/` (15)
-      - `alpha_common.glsl`
-      - `brush.frag`
-      - `brush.vert`
-      - `brush_tip_preview.frag`
-      - `composite.vert`
-      - `effect_color_multiply.frag`
-      - `filter_apply.frag`
-      - `layer_composite.frag`
-      - `onion_skin.frag`
-      - `present.frag`
-      - `source_over.frag`
-      - `stroke_composite.frag`
-      - `...` (+0 dirs, +3 files)
-    - `textures/` (1)
-      - `noise.png`
-  - `src/` (51)
-    - `rendering/` (32)
+  - `src/` (58)
+    - `rendering/` (33)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -147,7 +129,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `paint_edit_session.cpp`
       - `paint_layer_runtime.cpp`
       - `present_pass.cpp`
-      - `...` (+0 dirs, +11 files)
+      - `...` (+0 dirs, +12 files)
+    - `project/` (8)
+      - `project_document.cpp`
+      - `renderer_project_session.cpp`
+      - `renderer_project_session_brush_history.cpp`
+      - `renderer_project_session_commands.cpp`
+      - `renderer_project_session_io_payloads.cpp`
+      - `renderer_project_session_project.cpp`
+      - `renderer_project_session_snapshot.cpp`
+      - `renderer_project_session_timeline.cpp`
     - `brush_engine/` (5)
       - `brush_preset_store.cpp`
       - `brush_runtime_resources.cpp`
@@ -163,9 +154,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_api_validation.cpp`
       - `engine_command_handler.cpp`
       - `engine_instance.cpp`
-    - `project/` (2)
-      - `project_document.cpp`
-      - `renderer_project_session.cpp`
     - `utils/` (2)
       - `icon_lib.cpp`
       - `zip_util.cpp`
@@ -174,6 +162,24 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
+  - `assets/` (53)
+    - `brush_resources/` (37)
+    - `shaders/` (15)
+      - `alpha_common.glsl`
+      - `brush.frag`
+      - `brush.vert`
+      - `brush_tip_preview.frag`
+      - `composite.vert`
+      - `effect_color_multiply.frag`
+      - `filter_apply.frag`
+      - `layer_composite.frag`
+      - `onion_skin.frag`
+      - `present.frag`
+      - `source_over.frag`
+      - `stroke_composite.frag`
+      - `...` (+0 dirs, +3 files)
+    - `textures/` (1)
+      - `noise.png`
   - `tests/` (37)
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
@@ -516,7 +522,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (47)
+- `docs/` (46)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -552,8 +558,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `native_core.md`
-  - `native_engine_monolith_split_plan.md`
-  - `native_engine_monolith_split_tracker.md`
+  - `native_renderer_cleanup_plan.md`
 - `assets/` (27)
   - `icons/` (27)
 - `windows/` (20)

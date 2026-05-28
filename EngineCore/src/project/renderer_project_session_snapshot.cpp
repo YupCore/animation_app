@@ -1,0 +1,271 @@
+#include "project/renderer_project_session.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace AnimationAPP
+{
+
+    bool RendererProjectSession::getProjectSnapshot(
+        EngineProjectSnapshot* out_snapshot,
+        EngineCompositionSummary* out_compositions,
+        std::uint32_t composition_capacity) const
+    {
+        if (!m_hasActiveProject || !out_snapshot) {
+            return false;
+        }
+        if (!out_compositions && composition_capacity != 0u) {
+            return false;
+        }
+        if (out_compositions &&
+            composition_capacity < m_projectDocument.compositions.size()) {
+            return false;
+        }
+
+        EngineProjectSnapshot snapshot =
+            engine_project_snapshot_defaults_v1();
+        snapshot.default_composition_id =
+            m_projectDocument.default_composition_id;
+        snapshot.active_composition_id =
+            m_projectDocument.active_composition_id;
+        snapshot.composition_count =
+            static_cast<std::uint32_t>(m_projectDocument.compositions.size());
+        *out_snapshot = snapshot;
+
+        if (!out_compositions) {
+            return true;
+        }
+
+        for (std::size_t index = 0u;
+             index < m_projectDocument.compositions.size();
+             ++index) {
+            const Composition& composition =
+                m_projectDocument.compositions[index];
+            EngineCompositionSummary summary =
+                engine_composition_summary_defaults_v1();
+            summary.composition_id = composition.id;
+            summary.width = composition.width;
+            summary.height = composition.height;
+            summary.fps_numerator = composition.fps_num;
+            summary.fps_denominator = composition.fps_den;
+            summary.duration_frames = composition.duration_frames;
+            summary.background_rgba[0] = composition.bg_rgba[0];
+            summary.background_rgba[1] = composition.bg_rgba[1];
+            summary.background_rgba[2] = composition.bg_rgba[2];
+            summary.background_rgba[3] = composition.bg_rgba[3];
+            const std::size_t copy_size = (std::min)(
+                composition.name.size(),
+                static_cast<std::size_t>(
+                    ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY - 1u));
+            if (copy_size > 0u) {
+                std::memcpy(summary.name, composition.name.data(), copy_size);
+            }
+            summary.name[copy_size] = '\0';
+            out_compositions[index] = summary;
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::getCompositionLayers(
+        std::uint32_t composition_id,
+        EngineCompositionLayerList* out_list,
+        EngineLayerSummary* out_layers,
+        std::uint32_t layer_capacity) const
+    {
+        if (!m_hasActiveProject || !out_list) {
+            return false;
+        }
+        if (!out_layers && layer_capacity != 0u) {
+            return false;
+        }
+        const Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition) {
+            return false;
+        }
+        if (out_layers && layer_capacity < composition->layers.size()) {
+            return false;
+        }
+
+        EngineCompositionLayerList list =
+            engine_composition_layer_list_defaults_v1();
+        list.composition_id = composition->id;
+        list.layer_count =
+            static_cast<std::uint32_t>(composition->layers.size());
+        list.active_layer_id = composition->active_layer_id;
+        *out_list = list;
+
+        if (!out_layers) {
+            return true;
+        }
+
+        for (std::size_t index = 0u; index < composition->layers.size(); ++index) {
+            const Layer& layer = composition->layers[index];
+            EngineLayerSummary summary = engine_layer_summary_defaults_v1();
+            summary.composition_id = composition->id;
+            summary.layer_id = layer.id;
+            summary.order = static_cast<std::uint32_t>(index);
+            summary.kind = static_cast<std::uint32_t>(layer.kind);
+            summary.visible = layer.visible ? 1u : 0u;
+            summary.locked = layer.locked ? 1u : 0u;
+            summary.fx_count =
+                static_cast<std::uint32_t>(layer.effect_stack.effects.size());
+            if (const CompositionLayerContent* content =
+                    composition_content(layer)) {
+                summary.source_composition_id = content->source_composition_id;
+            }
+            summary.start_frame = layer.frame_range.start_frame;
+            summary.end_frame_exclusive =
+                layer.frame_range.end_frame_exclusive;
+            summary.position_x = layer.transform.position[0];
+            summary.position_y = layer.transform.position[1];
+            summary.scale_x = layer.transform.scale[0];
+            summary.scale_y = layer.transform.scale[1];
+            constexpr float kRadiansToDegrees = 57.29577951308232f;
+            summary.rotation_degrees =
+                layer.transform.rotation_radians * kRadiansToDegrees;
+            summary.anchor_x = layer.transform.anchor[0];
+            summary.anchor_y = layer.transform.anchor[1];
+            summary.opacity = layer.opacity;
+            const std::size_t copy_size = (std::min)(
+                layer.name.size(),
+                static_cast<std::size_t>(
+                    ENGINE_LAYER_SUMMARY_NAME_CAPACITY - 1u));
+            if (copy_size > 0u) {
+                std::memcpy(summary.name, layer.name.data(), copy_size);
+            }
+            summary.name[copy_size] = '\0';
+            summary.label_slot = layer.label_slot;
+            out_layers[index] = summary;
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::getCompositionTimeline(
+        std::uint32_t composition_id,
+        EngineCompositionTimeline* out_timeline,
+        EngineRasterLayerTimeline* out_layers,
+        std::uint32_t layer_capacity,
+        EngineExposureSpanSummary* out_exposures,
+        std::uint32_t exposure_capacity) const
+    {
+        if (!m_hasActiveProject || !out_timeline) {
+            return false;
+        }
+        if (!out_layers && layer_capacity != 0u) {
+            return false;
+        }
+        if (!out_exposures && exposure_capacity != 0u) {
+            return false;
+        }
+        const Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        std::uint32_t raster_layer_count = 0u;
+        std::uint32_t exposure_count = 0u;
+        for (const Layer& layer : composition->layers) {
+            const RasterLayer* raster = raster_content(layer);
+            if (!raster) {
+                continue;
+            }
+            ++raster_layer_count;
+            exposure_count += static_cast<std::uint32_t>(
+                raster->exposures.size());
+        }
+
+        EngineCompositionTimeline timeline =
+            engine_composition_timeline_defaults_v1();
+        timeline.composition_id = composition->id;
+        timeline.active_layer_id = composition->active_layer_id;
+        timeline.active_frame = composition->active_frame.frame_index;
+        timeline.duration_frames = composition->duration_frames;
+        timeline.fps_numerator = composition->fps_num;
+        timeline.fps_denominator = composition->fps_den;
+        timeline.raster_layer_count = raster_layer_count;
+        timeline.exposure_count = exposure_count;
+        timeline.onion_enabled = composition->onion_skin.enabled ? 1u : 0u;
+        timeline.onion_previous_count = composition->onion_skin.previous_count;
+        timeline.onion_next_count = composition->onion_skin.next_count;
+        timeline.onion_sampling =
+            static_cast<std::uint32_t>(composition->onion_skin.sampling);
+        timeline.onion_color_mode =
+            static_cast<std::uint32_t>(composition->onion_skin.color_mode);
+        timeline.onion_opacity_levels_enabled =
+            composition->onion_skin.opacity_levels_enabled ? 1u : 0u;
+        timeline.onion_opacity_start =
+            composition->onion_skin.opacity_start;
+        timeline.onion_opacity_step = composition->onion_skin.opacity_step;
+        for (std::size_t index = 0u; index < 4u; ++index) {
+            timeline.onion_previous_tint_rgba[index] =
+                composition->onion_skin.previous_tint_rgba[index];
+            timeline.onion_next_tint_rgba[index] =
+                composition->onion_skin.next_tint_rgba[index];
+        }
+        *out_timeline = timeline;
+
+        if (out_layers && layer_capacity < raster_layer_count) {
+            return false;
+        }
+        if (out_exposures && exposure_capacity < exposure_count) {
+            return false;
+        }
+        if (!out_layers && !out_exposures) {
+            return true;
+        }
+
+        std::uint32_t raster_index = 0u;
+        std::uint32_t exposure_index = 0u;
+        for (const Layer& layer : composition->layers) {
+            const RasterLayer* raster = raster_content(layer);
+            if (!raster) {
+                continue;
+            }
+
+            if (out_layers) {
+                EngineRasterLayerTimeline layer_timeline =
+                    engine_raster_layer_timeline_defaults_v1();
+                layer_timeline.composition_id = composition->id;
+                layer_timeline.layer_id = layer.id;
+                layer_timeline.creation_mode =
+                    static_cast<std::uint32_t>(raster->creation_mode);
+                layer_timeline.fixed_exposure_length =
+                    raster->fixed_exposure_length;
+                layer_timeline.pre_behavior =
+                    static_cast<std::uint32_t>(raster->pre_behavior);
+                layer_timeline.post_behavior =
+                    static_cast<std::uint32_t>(raster->post_behavior);
+                layer_timeline.exposure_start_index = exposure_index;
+                layer_timeline.exposure_count =
+                    static_cast<std::uint32_t>(raster->exposures.size());
+                out_layers[raster_index] = layer_timeline;
+            }
+
+            if (out_exposures) {
+                for (const ExposureSpan& exposure : raster->exposures) {
+                    EngineExposureSpanSummary summary =
+                        engine_exposure_span_summary_defaults_v1();
+                    summary.composition_id = composition->id;
+                    summary.layer_id = layer.id;
+                    summary.start = exposure.start;
+                    summary.length = exposure.length;
+                    summary.drawing_id = exposure.drawing_id;
+                    summary.is_blank =
+                        exposure.drawing_id == kInvalidDrawingId ? 1u : 0u;
+                    out_exposures[exposure_index] = summary;
+                    ++exposure_index;
+                }
+            } else {
+                exposure_index += static_cast<std::uint32_t>(
+                    raster->exposures.size());
+            }
+            ++raster_index;
+        }
+        return true;
+    }
+
+} // namespace AnimationAPP

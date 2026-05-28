@@ -81,6 +81,7 @@ public:
     PaintLayerRuntime* getActivePaintLayerRuntime();
 
 private:
+    friend class RendererProjectSession;
     friend class EngineCommandHandler;
     friend class EngineInstance;
 
