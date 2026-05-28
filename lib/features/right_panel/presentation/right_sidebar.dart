@@ -2,6 +2,7 @@ import 'package:animation_app/features/right_panel/application/right_panel_brush
 import 'package:animation_app/features/right_panel/domain/tool_properties_kind.dart';
 import 'package:animation_app/features/right_panel/presentation/blur_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_properties_panel.dart';
+import 'package:animation_app/features/right_panel/presentation/liquify_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/smudge_tool_properties_panel.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
@@ -78,6 +79,9 @@ class _ToolPropertiesContent extends StatelessWidget {
     }
     if (kind == ToolPropertiesKind.blur) {
       return const BlurToolPropertiesPanel();
+    }
+    if (kind == ToolPropertiesKind.liquify) {
+      return const LiquifyToolPropertiesPanel();
     }
     if (kind == ToolPropertiesKind.eraser) {
       return const BrushPropertiesPanel();

@@ -950,6 +950,10 @@ float emit_brush_stamp(const BrushSettings& settings,
                     maskFlipV,
                     dabSeed);
             } else if (settings.type == BrushType::Liquify) {
+                const int liquify_mode = std::clamp(
+                    static_cast<int>(settings.liquify.mode),
+                    static_cast<int>(LiquifyMode::Push),
+                    static_cast<int>(LiquifyMode::Bloat));
                 append_packed_smudge_stamp(
                     packedOut,
                     finalPos,
@@ -966,7 +970,7 @@ float emit_brush_stamp(const BrushSettings& settings,
                     flipV,
                     glm::vec4(0.0f),
                     effectiveSmudgePickup,
-                    0.0f,
+                    static_cast<float>(liquify_mode) * 0.25f,
                     smudgeRadius,
                     0.0f,
                     strokeDirection,

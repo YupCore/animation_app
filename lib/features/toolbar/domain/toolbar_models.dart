@@ -16,6 +16,7 @@ enum ToolId {
   selectArea,
   magnifyingGlass,
   droplet,
+  liquify,
   handMovingRight,
   lightbulb,
   skeleton,
@@ -96,6 +97,11 @@ const toolbarTools = <ToolDefinition>[
     id: ToolId.droplet,
     asset: CustomIcon.droplet,
     tooltip: 'Blur',
+  ),
+  ToolDefinition(
+    id: ToolId.liquify,
+    asset: CustomIcon.liquify,
+    tooltip: 'Liquify',
   ),
   ToolDefinition(
     id: ToolId.handMovingRight,

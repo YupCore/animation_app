@@ -1,4 +1,5 @@
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../../test_helpers/app_harness.dart';
@@ -15,6 +16,12 @@ void main() {
     );
 
     expect(toolButtons, findsWidgets);
+    expect(
+      tester
+          .widgetList<AppIconButton>(toolButtons)
+          .where((button) => button.asset == CustomIcon.liquify),
+      hasLength(1),
+    );
 
     final beforeFirst = tester.widget<AppIconButton>(toolButtons.at(0));
     final beforeSecond = tester.widget<AppIconButton>(toolButtons.at(1));

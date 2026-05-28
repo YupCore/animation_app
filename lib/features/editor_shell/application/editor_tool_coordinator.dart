@@ -37,6 +37,13 @@ class EditorToolCoordinator {
       return;
     }
 
+    if (tool == ToolId.liquify) {
+      await _ref
+          .read(rightPanelBrushControllerProvider.notifier)
+          .activateLiquifyTool();
+      return;
+    }
+
     if (tool == ToolId.eraser) {
       await _ref
           .read(rightPanelBrushControllerProvider.notifier)

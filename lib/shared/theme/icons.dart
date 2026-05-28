@@ -12,6 +12,7 @@ class CustomIcon {
   static const String handMovingRight = '$_iconPath/ic_hand_moving_right.svg';
   static const String lasso = '$_iconPath/ic_lasso.svg';
   static const String lightbulb = '$_iconPath/ic_lightbulb.svg';
+  static const String liquify = '$_iconPath/ic_liquify.svg';
   static const String magnifyingGlass = '$_iconPath/ic_magnifying_glass.svg';
   static const String paintBucket = '$_iconPath/ic_paint_bucket.svg';
   static const String penTool = '$_iconPath/ic_pen_tool.svg';

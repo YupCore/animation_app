@@ -74,6 +74,51 @@ void main() {
     expect(settings.blur.radius.baseValue, closeTo(0.45, 0.0001));
   });
 
+  test(
+    'liquify tool selects toolbar item and transparent liquify brush',
+    () async {
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+
+      await container
+          .read(editorToolCoordinatorProvider)
+          .selectTool(ToolId.liquify);
+
+      expect(
+        container.read(toolbarControllerProvider).selectedTool,
+        ToolId.liquify,
+      );
+      final settings = container
+          .read(rightPanelBrushControllerProvider)
+          .settings;
+      expect(settings.type, BrushType.liquify);
+      expect(settings.color.a, 0.0);
+      expect(settings.liquify.mode, LiquifyMode.push);
+      expect(settings.liquify.strength.baseValue, closeTo(0.75, 0.0001));
+      expect(settings.liquify.radius.baseValue, closeTo(0.45, 0.0001));
+    },
+  );
+
+  test('paint tool restores prior paint settings after liquify tool', () async {
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+
+    await container
+        .read(rightPanelBrushControllerProvider.notifier)
+        .applySettings(const BrushSettings(type: BrushType.texture));
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.liquify);
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
+
+    expect(
+      container.read(rightPanelBrushControllerProvider).settings.type,
+      BrushType.texture,
+    );
+  });
+
   test('paint tool restores prior paint settings after blur tool', () async {
     final container = ProviderContainer.test();
     addTearDown(container.dispose);

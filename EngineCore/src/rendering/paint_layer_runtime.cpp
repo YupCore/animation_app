@@ -699,8 +699,22 @@ namespace AnimationAPP {
                         : glm::vec2(
                               std::clamp(settings.liquify.radius.baseValue, 0.0f, 1.0f),
                               0.0f);
-                const float max_displacement =
-                    pickup_length.x * radius_blend.x * safe_size;
+                const int mode =
+                    instance != nullptr
+                        ? static_cast<int>(std::round(std::clamp(pickup_length.y, 0.0f, 1.0f) * 4.0f))
+                        : std::clamp(
+                              static_cast<int>(settings.liquify.mode),
+                              static_cast<int>(LiquifyMode::Push),
+                              static_cast<int>(LiquifyMode::Bloat));
+                float max_displacement = pickup_length.x * radius_blend.x * safe_size;
+                if (mode == static_cast<int>(LiquifyMode::TwirlClockwise) ||
+                    mode == static_cast<int>(LiquifyMode::TwirlCounterClockwise)) {
+                    const float angle = std::clamp(pickup_length.x, 0.0f, 1.0f) * 3.14159265f;
+                    max_displacement = safe_size * std::sin(angle * 0.5f);
+                } else if (mode == static_cast<int>(LiquifyMode::Pucker) ||
+                           mode == static_cast<int>(LiquifyMode::Bloat)) {
+                    max_displacement = 0.5f * safe_size * pickup_length.x * radius_blend.x;
+                }
                 return max_displacement + 2.0f;
             }
             if (settings.type == BrushType::Smudge) {

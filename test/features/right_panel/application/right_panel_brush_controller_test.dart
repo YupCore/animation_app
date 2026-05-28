@@ -62,7 +62,7 @@ void main() {
     expect(state.lastError, isNotNull);
   });
 
-  test('initialize hides internal Smudge/Blur presets from UI state', () async {
+  test('initialize hides internal source-tool presets from UI state', () async {
     final engine = _FakeEngineService(
       onInvoke: (type, _) {
         if (type == EngineCommandType.brushSettingsGet) {
@@ -76,6 +76,7 @@ void main() {
             'Hard Round',
             'Smudge',
             'Blur',
+            'Liquify',
             'Ink',
           ], writer.writeStringUtf8);
           return EngineResponse(statusCode: 0, payload: writer.toBytes());
@@ -608,6 +609,92 @@ void main() {
       );
       expect(appliedBlur.type, BrushType.blur);
       expect(appliedBlur.color.a, 0.0);
+    },
+  );
+
+  test(
+    'liquify tool loads hidden preset, applies transparent settings, and keeps its own cache',
+    () async {
+      final appliedPayloads = <Uint8List>[];
+      final loadedPresetNames = <String>[];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            loadedPresetNames.add(BinaryReader(payload!).readStringUtf8());
+            final writer = BinaryWriter();
+            const BrushSettings(
+              name: 'Liquify',
+              type: BrushType.liquify,
+              liquify: LiquifySettings(
+                mode: LiquifyMode.twirlClockwise,
+                strength: ParameterSettings(baseValue: 0.62),
+                radius: ParameterSettings(baseValue: 0.28),
+              ),
+              color: BrushColor(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+            ).writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.applySettings(
+        const BrushSettings(
+          type: BrushType.texture,
+          color: BrushColor(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+        ),
+      );
+      await controller.activateLiquifyTool();
+
+      final liquifyState = container.read(rightPanelBrushControllerProvider);
+      expect(loadedPresetNames, ['Liquify']);
+      expect(liquifyState.settings.type, BrushType.liquify);
+      expect(liquifyState.settings.color.a, 0.0);
+      expect(liquifyState.settings.liquify.mode, LiquifyMode.twirlClockwise);
+      expect(
+        liquifyState.settings.liquify.strength.baseValue,
+        closeTo(0.62, 0.0001),
+      );
+      expect(
+        liquifyState.settings.liquify.radius.baseValue,
+        closeTo(0.28, 0.0001),
+      );
+
+      await controller.updateSetting(
+        (current) => current.copyWith(
+          liquify: current.liquify.copyWith(
+            mode: LiquifyMode.bloat,
+            strength: current.liquify.strength.copyWith(baseValue: 0.4),
+          ),
+        ),
+      );
+      await controller.activatePaintTool();
+      await controller.activateLiquifyTool();
+
+      final restoredLiquify = container.read(rightPanelBrushControllerProvider);
+      expect(restoredLiquify.settings.type, BrushType.liquify);
+      expect(restoredLiquify.settings.liquify.mode, LiquifyMode.bloat);
+      expect(
+        restoredLiquify.settings.liquify.strength.baseValue,
+        closeTo(0.4, 0.0001),
+      );
+
+      final appliedLiquify = BrushSettings.readFrom(
+        BinaryReader(appliedPayloads.last),
+      );
+      expect(appliedLiquify.type, BrushType.liquify);
+      expect(appliedLiquify.color.a, 0.0);
+      expect(appliedLiquify.liquify.mode, LiquifyMode.bloat);
     },
   );
 

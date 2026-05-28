@@ -14,7 +14,7 @@ part 'right_panel_brush_controller.g.dart';
 
 enum BrushApplyMode { immediate, debounced }
 
-enum ActiveBrushToolSlot { paint, smudge, blur, eraser }
+enum ActiveBrushToolSlot { paint, smudge, blur, liquify, eraser }
 
 @Riverpod(keepAlive: true)
 class RightPanelBrushController extends _$RightPanelBrushController {
@@ -23,6 +23,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       EngineBrushPresetNames.hardRound;
   static const String _hiddenSmudgePresetName = EngineBrushPresetNames.smudge;
   static const String _hiddenBlurPresetName = EngineBrushPresetNames.blur;
+  static const String _hiddenLiquifyPresetName = EngineBrushPresetNames.liquify;
   static const double _sizeStep = 2.0;
   static const double _unitStep = 0.05;
 
@@ -34,6 +35,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   BrushSettings? _paintToolSettings;
   BrushSettings? _smudgeToolSettings;
   BrushSettings? _blurToolSettings;
+  BrushSettings? _liquifyToolSettings;
 
   @override
   RightPanelBrushState build() {
@@ -68,6 +70,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         nextSettings = switch (_activeToolSlot) {
           ActiveBrushToolSlot.smudge => _smudgeToolSettings ?? state.settings,
           ActiveBrushToolSlot.blur => _blurToolSettings ?? state.settings,
+          ActiveBrushToolSlot.liquify => _liquifyToolSettings ?? state.settings,
           ActiveBrushToolSlot.eraser => _paintToolSettings ?? state.settings,
           ActiveBrushToolSlot.paint => _paintToolSettings ?? state.settings,
         };
@@ -123,7 +126,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       if (settings != null) {
         final colorPreservingSettings = settings.copyWith(color: currentColor);
         if (_activeToolSlot == ActiveBrushToolSlot.smudge ||
-            _activeToolSlot == ActiveBrushToolSlot.blur) {
+            _activeToolSlot == ActiveBrushToolSlot.blur ||
+            _activeToolSlot == ActiveBrushToolSlot.liquify) {
           _activeToolSlot = ActiveBrushToolSlot.paint;
         }
         _paintToolSettings = colorPreservingSettings;
@@ -368,7 +372,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       a: color.alpha8 / 255.0,
     );
     if (_activeToolSlot == ActiveBrushToolSlot.smudge ||
-        _activeToolSlot == ActiveBrushToolSlot.blur) {
+        _activeToolSlot == ActiveBrushToolSlot.blur ||
+        _activeToolSlot == ActiveBrushToolSlot.liquify) {
       final paint = _paintToolSettings ?? BrushSettings.defaults();
       _paintToolSettings = paint.copyWith(color: nextColor);
       return;
@@ -415,6 +420,24 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           presetName: _hiddenBlurPresetName,
         );
     _blurToolSettings = next;
+    await applySettings(next);
+  }
+
+  Future<void> activateLiquifyTool() async {
+    await _flushDebouncedSettings();
+    if (_activeToolSlot == ActiveBrushToolSlot.paint) {
+      _paintToolSettings = state.settings;
+    } else {
+      _cacheActiveSettings(state.settings);
+    }
+    _activeToolSlot = ActiveBrushToolSlot.liquify;
+    final next =
+        _liquifyToolSettings ??
+        await _loadToolSettings(
+          slot: ActiveBrushToolSlot.liquify,
+          presetName: _hiddenLiquifyPresetName,
+        );
+    _liquifyToolSettings = next;
     await applySettings(next);
   }
 
@@ -541,6 +564,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         _smudgeToolSettings = settings;
       case ActiveBrushToolSlot.blur:
         _blurToolSettings = settings;
+      case ActiveBrushToolSlot.liquify:
+        _liquifyToolSettings = settings;
       case ActiveBrushToolSlot.eraser:
         _paintToolSettings = settings;
     }
@@ -557,7 +582,9 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     return List.unmodifiable(
       names.where(
         (name) =>
-            name != _hiddenSmudgePresetName && name != _hiddenBlurPresetName,
+            name != _hiddenSmudgePresetName &&
+            name != _hiddenBlurPresetName &&
+            name != _hiddenLiquifyPresetName,
       ),
     );
   }
@@ -626,6 +653,10 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           slot,
           defaults.blurToolSettings,
         ),
+        ActiveBrushToolSlot.liquify => _normalizeToolSettings(
+          slot,
+          defaults.liquifyToolSettings,
+        ),
         ActiveBrushToolSlot.eraser => _paintToolSettings ?? state.settings,
         ActiveBrushToolSlot.paint => state.settings,
       };
@@ -644,6 +675,14 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         const BrushSettings(
           name: 'Blur Tool',
           type: BrushType.blur,
+          color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+        ),
+      ),
+      ActiveBrushToolSlot.liquify => _normalizeToolSettings(
+        slot,
+        const BrushSettings(
+          name: 'Liquify Tool',
+          type: BrushType.liquify,
           color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
         ),
       ),
@@ -667,6 +706,13 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       ActiveBrushToolSlot.blur => settings.copyWith(
         name: 'Blur Tool',
         type: BrushType.blur,
+        brushTipUri: '',
+        maskUri: '',
+        color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+      ),
+      ActiveBrushToolSlot.liquify => settings.copyWith(
+        name: 'Liquify Tool',
+        type: BrushType.liquify,
         brushTipUri: '',
         maskUri: '',
         color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),

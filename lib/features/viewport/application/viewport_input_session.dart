@@ -71,6 +71,7 @@ bool isEngineBrushTool(ToolId tool) =>
     tool == ToolId.brush ||
     tool == ToolId.handMovingRight ||
     tool == ToolId.droplet ||
+    tool == ToolId.liquify ||
     tool == ToolId.eraser;
 
 bool canForwardEngineViewportPointer({

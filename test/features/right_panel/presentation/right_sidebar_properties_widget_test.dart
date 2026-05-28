@@ -40,9 +40,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Masking Brush'), findsOneWidget);
 
-    await tester.ensureVisible(toolButtons.at(15)); // smudge
+    await tester.ensureVisible(toolButtons.at(16)); // smudge
     await tester.pumpAndSettle();
-    await tester.tap(toolButtons.at(15));
+    await tester.tap(toolButtons.at(16));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('smudge-tool-section-smudge')), findsOneWidget);
@@ -85,6 +85,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('blurTool-tool-section-essentials')),
+      findsOneWidget,
+    );
+    expect(find.text('Blend Mode'), findsNothing);
+    expect(find.text('Accumulation'), findsNothing);
+
+    await tester.ensureVisible(toolButtons.at(15)); // liquify
+    await tester.pumpAndSettle();
+    await tester.tap(toolButtons.at(15));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('liquify-tool-section-liquify')),
+      findsOneWidget,
+    );
+    expect(find.text('Mode'), findsWidgets);
+    expect(find.text('Strength'), findsOneWidget);
+    expect(find.text('Radius'), findsOneWidget);
+    expect(
+      find.byKey(const Key('brush-liquifyTool.strength-curve')),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('liquifyTool-tool-section-essentials')),
+      220,
+      scrollable: rightPanelScroll,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('liquifyTool-tool-section-essentials')),
       findsOneWidget,
     );
     expect(find.text('Blend Mode'), findsNothing);

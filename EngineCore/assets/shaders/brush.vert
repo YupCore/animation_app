@@ -138,6 +138,7 @@ void main()
 //   ColorMix: [11] PaintColor, [12] MixDarken
 //   Smudge:   [11] PaintColor, [12] SmudgePickupLength, [13] SmudgeRadiusBlend,
 //             [14] StrokeDirection, [15] PreviousDabOffset
+//   Liquify:  Smudge layout reused; [12].y stores mode / 4.
 // ============================================================================
 
 layout(location = 0) in uint aInstancePosPacked;

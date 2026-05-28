@@ -463,6 +463,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         ToolId.droplet => 'Blur stroke',
         ToolId.eraser => 'Eraser stroke',
         ToolId.handMovingRight => 'Smudge stroke',
+        ToolId.liquify => 'Liquify stroke',
         _ => 'Brush stroke',
       };
 

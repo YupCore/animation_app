@@ -46,6 +46,15 @@ void main() {
       expect(
         canForwardEngineViewportPointer(
           type: EnginePointerEventType.down,
+          selectedTool: ToolId.liquify,
+          activeLayerAcceptsInput: true,
+          forwardedEngineStrokeActive: false,
+        ),
+        isTrue,
+      );
+      expect(
+        canForwardEngineViewportPointer(
+          type: EnginePointerEventType.down,
           selectedTool: ToolId.eraser,
           activeLayerAcceptsInput: true,
           forwardedEngineStrokeActive: false,
@@ -144,6 +153,14 @@ void main() {
       shouldCancelForwardedEngineStrokeOnToolSwitch(
         previous: ToolId.brush,
         next: ToolId.droplet,
+        forwardedEngineStrokeActive: true,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldCancelForwardedEngineStrokeOnToolSwitch(
+        previous: ToolId.brush,
+        next: ToolId.liquify,
         forwardedEngineStrokeActive: true,
       ),
       isFalse,

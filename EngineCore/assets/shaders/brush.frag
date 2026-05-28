@@ -641,7 +641,16 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
     return blurred;
 }
 
-vec4 applyLiquifyPush(vec4 canvasPremul, float coverage) {
+vec4 liquifySampleStraight(vec2 samplePoint) {
+    vec4 sampledPremul = sampleCanvasPremulLinear(samplePoint * uCanvasTexelSize);
+    return vec4(
+        sampledPremul.a <= 1e-6
+            ? vec3(0.0)
+            : clamp(sampledPremul.rgb / sampledPremul.a, 0.0, 1.0),
+        clamp(sampledPremul.a, 0.0, 1.0));
+}
+
+vec4 applyLiquify(vec4 canvasPremul, float coverage) {
     vec2 dir = canvasVectorFromStroke(vStrokeDirection);
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
@@ -652,15 +661,31 @@ vec4 applyLiquifyPush(vec4 canvasPremul, float coverage) {
 
     float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
-    float displacementPx = coverage * strength * vInstanceSize * radiusFactor;
-    vec2 displacedUv = gl_FragCoord.xy * uCanvasTexelSize - dir * (displacementPx * uCanvasTexelSize);
-    vec4 displacedPremul = sampleCanvasPremulLinear(displacedUv);
+    int mode = int(floor(clamp(vSmudgePickupLength.y, 0.0, 1.0) * 4.0 + 0.5));
+    vec2 fragPoint = gl_FragCoord.xy;
+    vec2 samplePoint = fragPoint;
 
-    vec4 displacedStraight = vec4(
-        displacedPremul.a <= 1e-6
-            ? vec3(0.0)
-            : clamp(displacedPremul.rgb / displacedPremul.a, 0.0, 1.0),
-        clamp(displacedPremul.a, 0.0, 1.0));
+    if (mode == 1 || mode == 2) {
+        vec2 delta = fragPoint - vInstanceCenter;
+        float angle = coverage * strength * 3.14159265;
+        if (mode == 1) {
+            angle = -angle;
+        }
+        float c = cos(angle);
+        float s = sin(angle);
+        samplePoint = vInstanceCenter + mat2(c, s, -s, c) * delta;
+    } else if (mode == 3) {
+        float scale = 1.0 + coverage * strength * radiusFactor;
+        samplePoint = vInstanceCenter + (fragPoint - vInstanceCenter) * scale;
+    } else if (mode == 4) {
+        float scale = max(0.15, 1.0 - coverage * strength * radiusFactor);
+        samplePoint = vInstanceCenter + (fragPoint - vInstanceCenter) * scale;
+    } else {
+        float displacementPx = coverage * strength * vInstanceSize * radiusFactor;
+        samplePoint = fragPoint - dir * displacementPx;
+    }
+
+    vec4 displacedStraight = liquifySampleStraight(samplePoint);
     float mask = coverage * strength;
     return filterMixPremul(canvasPremul, displacedStraight, mask);
 }
@@ -858,7 +883,7 @@ void main()
         return;
     }
             #elif BRUSH_TOOL == 3
-    emitFilterResult(applyLiquifyPush(canvasPremul, coverage));
+    emitFilterResult(applyLiquify(canvasPremul, coverage));
     return;
             #endif
             #if BRUSH_TOOL != 2 && BRUSH_TOOL != 3

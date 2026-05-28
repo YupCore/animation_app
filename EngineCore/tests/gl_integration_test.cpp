@@ -1203,6 +1203,7 @@ TEST_F(WglOpenGLFixture, ProjectBrushAndCompositeShadersCompile) {
         {"brush_variant_smudge_krita_smear", 1, 1, 1, 3, 1},
         {"brush_variant_smudge_krita_dull", 1, 1, 1, 4, 1},
         {"brush_variant_blur", 1, 1, 2, 0, 1},
+        {"brush_variant_liquify", 1, 1, 3, 0, 1},
     };
     for (const BrushVariantCase& variant : variants) {
         AnimationAPP::Shader variantShader;
@@ -5594,6 +5595,116 @@ TEST_F(WglOpenGLFixture, LiquifyStrokeDoesNotBakeOpaqueUnderlayIntoActiveLayer) 
     EXPECT_EQ(p0[3], 0u);
     EXPECT_EQ(p1[3], 0u);
     EXPECT_EQ(p2[3], 0u);
+}
+
+TEST_F(WglOpenGLFixture, LiquifyShaderModesVisiblyDifferAndPreserveAlpha) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    constexpr int kCenter = 32;
+
+    const auto render_mode = [&](AnimationAPP::LiquifyMode mode) {
+        auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+        EXPECT_TRUE(canvas->initialize(kSize, kSize));
+
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        for (int y = 10; y < 54; ++y) {
+            for (int x = 10; x < 54; ++x) {
+                const std::size_t index =
+                    (static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4u;
+                pixels[index + 0u] = static_cast<std::uint8_t>(x * 4);
+                pixels[index + 1u] = static_cast<std::uint8_t>(y * 4);
+                pixels[index + 2u] = static_cast<std::uint8_t>((x + y) * 2);
+                pixels[index + 3u] = 255u;
+            }
+        }
+        EXPECT_TRUE(canvas->importSrgbRgba8(
+            pixels.data(),
+            kSize,
+            kSize,
+            /*pixels_top_to_bottom=*/true));
+
+        AnimationAPP::BrushSettings liquify;
+        liquify.name = "Mode Test Liquify";
+        liquify.type = AnimationAPP::BrushType::Liquify;
+        liquify.blendMode = AnimationAPP::BlendMode::Normal;
+        liquify.size = AnimationAPP::ParameterSettings(36.0f, AnimationAPP::InputSource::Constant);
+        liquify.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+        liquify.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+        liquify.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+        liquify.spacing = AnimationAPP::ParameterSettings(0.12f, AnimationAPP::InputSource::Constant);
+        liquify.rotationMode = AnimationAPP::RotationMode::Fixed;
+        liquify.color = glm::vec4(0.0f);
+        liquify.liquify.mode = mode;
+        liquify.liquify.strength = AnimationAPP::ParameterSettings(0.65f, AnimationAPP::InputSource::Constant);
+        liquify.liquify.radius = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+        EXPECT_EQ(canvas->applyBrushSettings(liquify), 0);
+
+        canvas->beginStroke(AnimationAPP::StrokePoint(
+            glm::vec2(static_cast<float>(kCenter), static_cast<float>(kCenter)),
+            1.0f,
+            glm::vec2(0.0f),
+            0.0f,
+            0.0f,
+            0u,
+            0.0));
+        canvas->continueStroke(AnimationAPP::StrokePoint(
+            glm::vec2(static_cast<float>(kCenter + 1), static_cast<float>(kCenter)),
+            1.0f,
+            glm::vec2(0.0f),
+            0.0f,
+            0.0f,
+            0u,
+            0.016),
+            0.016f);
+        canvas->update();
+        canvas->endStroke();
+
+        const GLuint texture_id = canvas->getDisplayTextureID();
+        return std::array<std::vector<unsigned char>, 4>{
+            readTexturePixel(texture_id, 42, 32),
+            readTexturePixel(texture_id, 40, 24),
+            readTexturePixel(texture_id, 32, 32),
+            readTexturePixel(texture_id, 4, 4),
+        };
+    };
+
+    const auto push = render_mode(AnimationAPP::LiquifyMode::Push);
+    const auto twirl_cw = render_mode(AnimationAPP::LiquifyMode::TwirlClockwise);
+    const auto twirl_ccw = render_mode(AnimationAPP::LiquifyMode::TwirlCounterClockwise);
+    const auto pucker = render_mode(AnimationAPP::LiquifyMode::Pucker);
+    const auto bloat = render_mode(AnimationAPP::LiquifyMode::Bloat);
+
+    const auto pixel_distance = [](const std::vector<unsigned char>& a,
+                                   const std::vector<unsigned char>& b) {
+        int distance = 0;
+        for (std::size_t i = 0; i < 4u; ++i) {
+            distance += std::abs(static_cast<int>(a[i]) - static_cast<int>(b[i]));
+        }
+        return distance;
+    };
+
+    ASSERT_EQ(push[0].size(), 4u);
+    ASSERT_EQ(twirl_cw[1].size(), 4u);
+    ASSERT_EQ(twirl_ccw[1].size(), 4u);
+    ASSERT_EQ(pucker[0].size(), 4u);
+    ASSERT_EQ(bloat[0].size(), 4u);
+
+    EXPECT_GT(pixel_distance(twirl_cw[1], twirl_ccw[1]), 24)
+        << "Twirl directions should produce different source samples";
+    EXPECT_GT(static_cast<int>(pucker[0][0]), static_cast<int>(bloat[0][0]) + 12)
+        << "Pucker should sample farther from center than bloat on an x gradient";
+    EXPECT_GT(pixel_distance(push[0], pucker[0]), 24)
+        << "Push should remain distinct from radial pucker";
+
+    for (const auto& mode_pixels : {push, twirl_cw, twirl_ccw, pucker, bloat}) {
+        EXPECT_GT(mode_pixels[2][3], 200u)
+            << "Opaque center source should stay opaque through liquify";
+        EXPECT_EQ(mode_pixels[3][3], 0u)
+            << "Transparent pixels outside the affected brush footprint must stay transparent";
+    }
 }
 
 TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
