@@ -193,6 +193,88 @@ TEST(BrushStrokeSamplerTest, FirstSmudgeStampEmitsWithPickupSuppressed) {
         AnimationAPP::Utilities::packSnorm2x16(-8.0f / 20.0f, 0.0f));
 }
 
+TEST(BrushStrokeSamplerTest, SourceDrivenToolsUseRealtimeSpacingFloor) {
+    AnimationAPP::BrushSettings standard = makeCoverageBrush();
+    standard.size = AnimationAPP::ParameterSettings(
+        100.0f,
+        AnimationAPP::InputSource::Constant);
+    standard.spacing = AnimationAPP::ParameterSettings(
+        0.01f,
+        AnimationAPP::InputSource::Constant);
+    standard.dabsPerBasicRadius = 0.0f;
+    standard.dabsPerActualRadius = 0.0f;
+
+    const AnimationAPP::StrokePoint p0 = point(-32.0f, 0.0);
+    const AnimationAPP::StrokePoint p1 = point(0.0f, 0.1);
+    const AnimationAPP::StrokePoint p2 = point(96.0f, 0.2);
+    const AnimationAPP::StrokePoint p3 = point(128.0f, 0.3);
+
+    AnimationAPP::BrushStrokeState standardState;
+    AnimationAPP::reset_stroke_state(standardState, 512, 512);
+    std::vector<std::uint32_t> standardPacked;
+    AnimationAPP::sample_stroke_segment_catmull_rom(
+        standard,
+        standardState,
+        p0,
+        p1,
+        p2,
+        p3,
+        standardPacked);
+    const std::size_t standardCount =
+        standardPacked.size() / AnimationAPP::PACKED_COVERAGE_STAMP_SIZE;
+
+    AnimationAPP::BrushSettings blur = standard;
+    blur.type = AnimationAPP::BrushType::Blur;
+    AnimationAPP::BrushStrokeState blurState;
+    AnimationAPP::reset_stroke_state(blurState, 512, 512);
+    blurState.scratchStoresColor = true;
+    std::vector<std::uint32_t> blurPacked;
+    AnimationAPP::sample_stroke_segment_catmull_rom(
+        blur,
+        blurState,
+        p0,
+        p1,
+        p2,
+        p3,
+        blurPacked);
+    const std::size_t blurCount =
+        blurPacked.size() / AnimationAPP::PACKED_BLUR_STAMP_SIZE;
+
+    AnimationAPP::BrushSettings smudge = standard;
+    smudge.type = AnimationAPP::BrushType::Smudge;
+    smudge.smudge.pickup = AnimationAPP::ParameterSettings(
+        0.8f,
+        AnimationAPP::InputSource::Constant);
+    smudge.smudge.length = AnimationAPP::ParameterSettings(
+        0.5f,
+        AnimationAPP::InputSource::Constant);
+    smudge.smudge.radius = AnimationAPP::ParameterSettings(
+        0.5f,
+        AnimationAPP::InputSource::Constant);
+    smudge.smudge.colorBlend = AnimationAPP::ParameterSettings(
+        0.0f,
+        AnimationAPP::InputSource::Constant);
+    AnimationAPP::BrushStrokeState smudgeState;
+    AnimationAPP::reset_stroke_state(smudgeState, 512, 512);
+    smudgeState.scratchStoresColor = true;
+    std::vector<std::uint32_t> smudgePacked;
+    AnimationAPP::sample_stroke_segment_catmull_rom(
+        smudge,
+        smudgeState,
+        p0,
+        p1,
+        p2,
+        p3,
+        smudgePacked);
+    const std::size_t smudgeCount =
+        smudgePacked.size() / AnimationAPP::PACKED_SMUDGE_STAMP_SIZE;
+
+    EXPECT_GE(standardCount, 80u);
+    EXPECT_LE(blurCount, 20u);
+    EXPECT_LT(smudgeCount, standardCount / 2u);
+    EXPECT_LT(blurCount, standardCount / 3u);
+}
+
 TEST(BrushStrokeSamplerTest, DynamicMaterialParametersPackPerStamp) {
     AnimationAPP::BrushSettings settings = makeCoverageBrush();
     settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Pressure);

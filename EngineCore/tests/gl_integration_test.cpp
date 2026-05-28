@@ -5343,6 +5343,95 @@ TEST_F(WglOpenGLFixture, BlurStrokeWritesSourceDrivenScratchBackToActiveLayer) {
         << "Source-driven blur must render its stamp into scratch before compositing to live pixels";
 }
 
+TEST_F(WglOpenGLFixture, BlurStrokeRefreshesCanvasSampleBetweenSequentialStamps) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 80;
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 24; y < 56; ++y) {
+        for (int x = 20; x < 31; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4u;
+            pixels[index + 0u] = 255u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        pixels.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    const auto readAlpha = [&](int x, int y) {
+        const std::vector<unsigned char> pixel = readTexturePixel(canvas->getDisplayTextureID(), x, y);
+        return pixel.size() == 4u ? pixel[3] : 0u;
+    };
+
+    ASSERT_EQ(readAlpha(42, 40), 0u);
+
+    AnimationAPP::BrushSettings blur;
+    blur.name = "Sequential Source Cache Blur";
+    blur.type = AnimationAPP::BrushType::Blur;
+    blur.blendMode = AnimationAPP::BlendMode::Normal;
+    blur.size = AnimationAPP::ParameterSettings(20.0f, AnimationAPP::InputSource::Constant);
+    blur.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    blur.rotationMode = AnimationAPP::RotationMode::Fixed;
+    blur.color = glm::vec4(0.0f);
+    blur.blur.strength = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    blur.blur.radius = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(blur), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(32.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(40.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(48.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.032),
+        0.016f);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(56.0f, 40.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.048),
+        0.016f);
+    canvas->update();
+    canvas->endStroke();
+
+    EXPECT_GT(readAlpha(42, 40), 8u)
+        << "Later source-driven stamps must sample pixels written by earlier stamps";
+}
+
 TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

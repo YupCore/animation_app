@@ -218,6 +218,7 @@ private:
     std::unique_ptr<BrushToolState> m_ownedBrushToolState;
     BrushToolState* m_brushToolState = nullptr;
     const Framebuffer* m_canvasSampleUnderlay = nullptr;
+    bool m_canvasSampleCacheValid = false;
     TiledRasterRuntime* m_canonicalRuntime = nullptr;
 
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss

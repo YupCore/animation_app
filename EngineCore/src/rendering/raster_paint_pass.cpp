@@ -528,58 +528,6 @@ void RasterPaintPass::compositeToCanvas(
     render_debug_pop_gl_group();
 }
 
-void RasterPaintPass::composeCanvasSample(const Framebuffer* underlay) {
-    if (!hasRequiredState() || !m_targets->canvas_sample ||
-        !m_targets->filter_scratch_storage.isValid() ||
-        !m_targets->work_dest ||
-        !m_programs->source_over_shader.isValid()) {
-        return;
-    }
-    render_debug_push_gl_group("RasterPaintPass::composeCanvasSample");
-
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
-    glViewport(0, 0, m_targets->width, m_targets->height);
-    gl_pass::setOverwriteState(false);
-    if (underlay && underlay->isValid()) {
-        underlay->bind(false, GL_READ_FRAMEBUFFER);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_targets->filter_scratch_storage.getID());
-        glDrawBuffer(GL_COLOR_ATTACHMENT0);
-        glBlitFramebuffer(
-            0,
-            0,
-            underlay->getWidth(),
-            underlay->getHeight(),
-            0,
-            0,
-            m_targets->width,
-            m_targets->height,
-            GL_COLOR_BUFFER_BIT,
-            GL_NEAREST);
-    } else {
-        const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-        glClearBufferfv(GL_COLOR, 0, transparent);
-    }
-
-    m_targets->canvas_sample->bind(true);
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    gl_pass::setOverwriteState(false);
-
-    m_programs->source_over_shader.use();
-    if (const Texture2D* underlay_texture =
-            m_targets->filter_scratch_storage.getColor0Texture()) {
-        underlay_texture->bind(gl_pass::kSourceTextureUnit);
-    }
-    m_targets->work_dest->getColorTexture()->bind(gl_pass::kScratchTextureUnit);
-
-    m_fullscreen_triangle.draw();
-
-    glBindVertexArray(0);
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    setupBrushBlendState();
-    render_debug_pop_gl_group();
-}
-
 void RasterPaintPass::composeCanvasSampleRect(
     const Framebuffer* underlay,
     int sc_x,
@@ -691,11 +639,7 @@ void RasterPaintPass::composeCanvasSampleRect(
     render_debug_pop_gl_group();
 }
 
-void RasterPaintPass::applyFilterScratchToLive(
-    int copy_x,
-    int copy_y,
-    int copy_w,
-    int copy_h,
+void RasterPaintPass::applyFilterScratchToWorkViaTemp(
     int sc_x,
     int sc_y,
     int sc_w,
@@ -707,10 +651,18 @@ void RasterPaintPass::applyFilterScratchToLive(
         !m_programs->filter_apply_shader.isValid()) {
         return;
     }
-    render_debug_push_gl_group("RasterPaintPass::applyFilterScratchToLive");
+    sc_x = std::clamp(sc_x, 0, m_targets->width);
+    sc_y = std::clamp(sc_y, 0, m_targets->height);
+    sc_w = std::min(sc_w, m_targets->width - sc_x);
+    sc_h = std::min(sc_h, m_targets->height - sc_y);
+    if (sc_w <= 0 || sc_h <= 0) {
+        return;
+    }
+
+    render_debug_push_gl_group("RasterPaintPass::applyFilterScratchToWorkViaTemp");
     if (render_debug_enabled()) {
         ENGINE_LOG(
-            "[render.debug] RasterPaintPass::applyFilterScratchToLive rect=(%d,%d %dx%d) "
+            "[render.debug] RasterPaintPass::applyFilterScratchToWorkViaTemp rect=(%d,%d %dx%d) "
             "work_dest_fbo=%u work_dest_tex=%u live_next_fbo=%u live_next_tex=%u scratch_fbo=%u scratch_tex=%u scratch_color=%d",
             sc_x,
             sc_y,
@@ -726,19 +678,14 @@ void RasterPaintPass::applyFilterScratchToLive(
     }
 
     gl_pass::setOverwriteState(false);
-    m_targets->copyWorkRectToLive(copy_x, copy_y, copy_w, copy_h);
-
     m_targets->live_next->bind();
     gl_pass::setOverwriteState(false);
-
-    if (sc_w > 0 && sc_h > 0) {
-        gl_pass::enableTopLeftScissor(
-            m_targets->height,
-            sc_x,
-            sc_y,
-            sc_w,
-            sc_h);
-    }
+    gl_pass::enableTopLeftScissor(
+        m_targets->height,
+        sc_x,
+        sc_y,
+        sc_w,
+        sc_h);
 
     m_programs->filter_apply_shader.use();
 
@@ -752,9 +699,23 @@ void RasterPaintPass::applyFilterScratchToLive(
 
     m_fullscreen_triangle.draw();
 
-    if (sc_w > 0 && sc_h > 0) {
-        gl_pass::disableScissor();
-    }
+    gl_pass::disableScissor();
+
+    const int gl_y0 = m_targets->height - (sc_y + sc_h);
+    const int gl_y1 = m_targets->height - sc_y;
+    m_targets->live_next->bind(false, GL_READ_FRAMEBUFFER);
+    m_targets->work_dest->bind(false, GL_DRAW_FRAMEBUFFER);
+    glBlitFramebuffer(
+        sc_x,
+        gl_y0,
+        sc_x + sc_w,
+        gl_y1,
+        sc_x,
+        gl_y0,
+        sc_x + sc_w,
+        gl_y1,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
 
     glBindVertexArray(0);
     glDisable(GL_FRAMEBUFFER_SRGB);

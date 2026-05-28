@@ -81,7 +81,6 @@ public:
 
     // Contract: overwrites canvas_sample from underlay plus current active
     // layer live pixels. The underlay may be null, which means transparent.
-    void composeCanvasSample(const Framebuffer* underlay);
     void composeCanvasSampleRect(
         const Framebuffer* underlay,
         int sc_x,
@@ -91,13 +90,9 @@ public:
         int source_x = -1,
         int source_y = -1);
 
-    // Contract: copies the preserved work rect into live_next, then applies the
-    // explicit filter result/mask only inside the apply rect.
-    void applyFilterScratchToLive(
-        int copy_x,
-        int copy_y,
-        int copy_w,
-        int copy_h,
+    // Contract: applies the explicit filter result/mask into live_next only
+    // inside the rect, then copies that rect back into work_dest.
+    void applyFilterScratchToWorkViaTemp(
         int sc_x,
         int sc_y,
         int sc_w,

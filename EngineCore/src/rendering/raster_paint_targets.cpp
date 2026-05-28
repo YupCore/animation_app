@@ -4,7 +4,6 @@
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 
-#include <algorithm>
 #include <utility>
 
 namespace AnimationAPP {
@@ -89,7 +88,6 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
 
     clean_source_slot = RasterPaintTargetSlot::BufferA;
     work_dest_slot = RasterPaintTargetSlot::BufferB;
-    live_next_slot = RasterPaintTargetSlot::None;
     syncPointers();
     return true;
 }
@@ -172,7 +170,6 @@ void RasterPaintTargets::shutdown() {
     work_dest = nullptr;
     clean_source_slot = RasterPaintTargetSlot::None;
     work_dest_slot = RasterPaintTargetSlot::None;
-    live_next_slot = RasterPaintTargetSlot::None;
     width = 0;
     height = 0;
     scratch_stores_color = false;
@@ -216,7 +213,6 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
         live_next = nullptr;
         return false;
     }
-    live_next_slot = RasterPaintTargetSlot::LiveNext;
     syncPointers();
     canvas_sample->clear(0.0f, 0.0f, 0.0f, 0.0f);
     live_next->clear(0.0f, 0.0f, 0.0f, 0.0f);
@@ -235,42 +231,8 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
     return true;
 }
 
-void RasterPaintTargets::copyWorkRectToLive(int x, int y, int w, int h) {
-    if (!work_dest || !work_dest->isValid() || !live_next || !live_next->isValid()) {
-        return;
-    }
-    x = std::clamp(x, 0, width);
-    y = std::clamp(y, 0, height);
-    w = std::min(w, width - x);
-    h = std::min(h, height - y);
-    if (w <= 0 || h <= 0) {
-        return;
-    }
-
-    const int gl_y0 = height - (y + h);
-    const int gl_y1 = height - y;
-    work_dest->bind(false, GL_READ_FRAMEBUFFER);
-    live_next->bind(false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        x,
-        gl_y0,
-        x + w,
-        gl_y1,
-        x,
-        gl_y0,
-        x + w,
-        gl_y1,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
-}
-
 void RasterPaintTargets::swapCanvasPingPong() {
     std::swap(clean_source_slot, work_dest_slot);
-    syncPointers();
-}
-
-void RasterPaintTargets::swapWorkAndLiveNext() {
-    std::swap(work_dest_slot, live_next_slot);
     syncPointers();
 }
 
@@ -280,8 +242,6 @@ Framebuffer* RasterPaintTargets::target(RasterPaintTargetSlot slot) {
         return buffer_a;
     case RasterPaintTargetSlot::BufferB:
         return buffer_b;
-    case RasterPaintTargetSlot::LiveNext:
-        return live_next_storage.isValid() ? &live_next_storage : nullptr;
     case RasterPaintTargetSlot::None:
     default:
         return nullptr;
@@ -299,7 +259,7 @@ void RasterPaintTargets::syncPointers() {
     buffer_a = buffer_a_storage.isValid() ? &buffer_a_storage : nullptr;
     buffer_b = buffer_b_storage.isValid() ? &buffer_b_storage : nullptr;
     canvas_sample = canvas_sample_storage.isValid() ? &canvas_sample_storage : nullptr;
-    live_next = target(live_next_slot);
+    live_next = live_next_storage.isValid() ? &live_next_storage : nullptr;
     clean_source = target(clean_source_slot);
     work_dest = target(work_dest_slot);
 }
@@ -318,7 +278,6 @@ void RasterPaintTargets::moveFrom(RasterPaintTargets&& other) {
     scratch_stores_color = other.scratch_stores_color;
     clean_source_slot = other.clean_source_slot;
     work_dest_slot = other.work_dest_slot;
-    live_next_slot = other.live_next_slot;
 
     syncPointers();
     other.scratch = nullptr;
@@ -335,7 +294,6 @@ void RasterPaintTargets::moveFrom(RasterPaintTargets&& other) {
     other.scratch_stores_color = false;
     other.clean_source_slot = RasterPaintTargetSlot::None;
     other.work_dest_slot = RasterPaintTargetSlot::None;
-    other.live_next_slot = RasterPaintTargetSlot::None;
 }
 
 } // namespace AnimationAPP

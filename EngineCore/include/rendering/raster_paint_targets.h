@@ -10,7 +10,6 @@ enum class RasterPaintTargetSlot : std::uint8_t {
     None = 0u,
     BufferA = 1u,
     BufferB = 2u,
-    LiveNext = 3u,
 };
 
 struct RasterPaintTargets {
@@ -48,9 +47,7 @@ struct RasterPaintTargets {
 
     bool selectScratchFormat(bool stores_color);
     bool ensureLiveSamplingTargets();
-    void copyWorkRectToLive(int x, int y, int w, int h);
     void swapCanvasPingPong();
-    void swapWorkAndLiveNext();
 
 private:
     Framebuffer* target(RasterPaintTargetSlot slot);
@@ -60,7 +57,6 @@ private:
 
     RasterPaintTargetSlot clean_source_slot = RasterPaintTargetSlot::None;
     RasterPaintTargetSlot work_dest_slot = RasterPaintTargetSlot::None;
-    RasterPaintTargetSlot live_next_slot = RasterPaintTargetSlot::None;
 };
 
 } // namespace AnimationAPP

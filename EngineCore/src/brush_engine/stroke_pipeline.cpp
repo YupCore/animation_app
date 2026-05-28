@@ -59,6 +59,26 @@ float compute_movement_spacing_px(float legacySpacingValue,
     return spacing * glm::clamp(curvatureSpacingFactor, 0.1f, 1.0f);
 }
 
+float apply_source_driven_realtime_spacing_floor(
+    const BrushSettings& settings,
+    float spacing,
+    float actualSizePx) {
+    if (settings.type != BrushType::Blur &&
+        settings.type != BrushType::Smudge) {
+        return spacing;
+    }
+    const float spacingFactor =
+        settings.type == BrushType::Blur ? 0.08f : 0.025f;
+    const float minSpacingFloor =
+        settings.type == BrushType::Blur ? 1.5f : 1.25f;
+    const float spacingFloor =
+        std::clamp(
+            std::max(1.0f, std::abs(actualSizePx)) * spacingFactor,
+            minSpacingFloor,
+            6.0f);
+    return std::max(spacing, spacingFloor);
+}
+
 float get_input_value(InputSource src, float pressure, float speed, float tiltMag) {
     switch (src) {
         case InputSource::Pressure:
@@ -1076,6 +1096,10 @@ void sample_stroke_segment_catmull_rom(const BrushSettings& settings,
         settings.dabsPerBasicRadius,
         settings.dabsPerActualRadius,
         1.0f);
+    currentSpacing = apply_source_driven_realtime_spacing_floor(
+        settings,
+        currentSpacing,
+        startSizeVal);
 
     const float invSegmentLength = 1.0f / segmentLength;
     float d = currentSpacing - state.distanceRemainder;
@@ -1206,6 +1230,10 @@ void sample_stroke_segment_catmull_rom(const BrushSettings& settings,
             settings.dabsPerBasicRadius,
             settings.dabsPerActualRadius,
             curvatureFactor);
+        currentSpacing = apply_source_driven_realtime_spacing_floor(
+            settings,
+            currentSpacing,
+            finalSize);
 
         lastD = d;
         d += currentSpacing;

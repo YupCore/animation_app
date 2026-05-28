@@ -763,6 +763,8 @@ namespace AnimationAPP {
         , m_noiseMap(std::move(other.m_noiseMap))
         , m_ownedBrushToolState(std::move(other.m_ownedBrushToolState))
         , m_brushToolState(other.m_brushToolState)
+        , m_canvasSampleUnderlay(std::exchange(other.m_canvasSampleUnderlay, nullptr))
+        , m_canvasSampleCacheValid(std::exchange(other.m_canvasSampleCacheValid, false))
         , m_backupPixels(std::move(other.m_backupPixels))
         , m_backupValid(std::exchange(other.m_backupValid, false))
         , m_strokeState(std::move(other.m_strokeState))
@@ -814,6 +816,8 @@ namespace AnimationAPP {
             m_noiseMap = std::move(other.m_noiseMap);
             m_ownedBrushToolState = std::move(other.m_ownedBrushToolState);
             m_brushToolState = other.m_brushToolState;
+            m_canvasSampleUnderlay = std::exchange(other.m_canvasSampleUnderlay, nullptr);
+            m_canvasSampleCacheValid = std::exchange(other.m_canvasSampleCacheValid, false);
             m_backupPixels = std::move(other.m_backupPixels);
             m_backupValid = std::exchange(other.m_backupValid, false);
             m_strokeState = std::move(other.m_strokeState);
@@ -1158,6 +1162,7 @@ namespace AnimationAPP {
 
         m_rasterPaintPass.shutdown();
         m_paintTargets.shutdown();
+        m_canvasSampleCacheValid = false;
         if (!m_paintTargets.initialize(workspace_rect.width, workspace_rect.height)) {
             return false;
         }
@@ -2139,6 +2144,7 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::resetStroke()
     {
+        m_canvasSampleCacheValid = false;
         reset_stroke_state(m_strokeState, getLayerWidth(), getLayerHeight());
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
@@ -2192,7 +2198,19 @@ namespace AnimationAPP {
             0, 0, m_width, m_height,
             GL_COLOR_BUFFER_BIT, GL_NEAREST);
         if (livePaintLayerSamplingBrush) {
-            m_paintTargets.copyWorkRectToLive(0, 0, m_width, m_height);
+            const int workspaceOffsetX =
+                m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+            const int workspaceOffsetY =
+                m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+            m_rasterPaintPass.composeCanvasSampleRect(
+                m_canvasSampleUnderlay,
+                0,
+                0,
+                m_width,
+                m_height,
+                workspaceOffsetX,
+                workspaceOffsetY);
+            m_canvasSampleCacheValid = true;
         }
         Framebuffer::bindDefault();
 
@@ -2688,12 +2706,23 @@ namespace AnimationAPP {
                     brushSettings().type == BrushType::Smudge ||
                     brushSettings().type == BrushType::Blur;
                 const RasterIntRect workspace_bounds{0, 0, m_width, m_height};
-                RasterIntRect accumulated_live_dirty{};
                 if (livePaintLayerSamplingBrush) {
-                    // Source-driven brushes ping-pong between work_dest and live_next after
-                    // every stamp. Seed live_next with the current layer so source samples
-                    // outside the write footprint still see valid WYSIWYG layer pixels.
-                    m_paintTargets.copyWorkRectToLive(0, 0, m_width, m_height);
+                    if (!m_canvasSampleCacheValid) {
+                        const int workspaceOffsetX =
+                            m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                        const int workspaceOffsetY =
+                            m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                        m_rasterPaintPass.composeCanvasSampleRect(
+                            m_canvasSampleUnderlay,
+                            0,
+                            0,
+                            m_width,
+                            m_height,
+                            workspaceOffsetX,
+                            workspaceOffsetY);
+                        m_canvasSampleCacheValid = true;
+                    }
+                    updateUBO();
                 }
                 for (int i = 0; i < totalInstances; ++i) {
                     const uint32_t* stampData =
@@ -2725,46 +2754,6 @@ namespace AnimationAPP {
                             stampScH);
                     }
                     if (livePaintLayerSamplingBrush) {
-                        const int workspaceOffsetX =
-                            m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
-                        const int workspaceOffsetY =
-                            m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
-                        RasterIntRect sampleLayer = stamp_source_sampling_rect(
-                            brushSettings(),
-                            stampData,
-                            glm::vec2(
-                                stampX + static_cast<float>(workspaceOffsetX),
-                                stampY + static_cast<float>(workspaceOffsetY)),
-                            stampSize,
-                            getLayerWidth(),
-                            getLayerHeight());
-                        RasterIntRect sampleLocal{
-                            sampleLayer.x - workspaceOffsetX,
-                            sampleLayer.y - workspaceOffsetY,
-                            sampleLayer.width,
-                            sampleLayer.height,
-                        };
-                        sampleLocal = raster_rect_intersection(sampleLocal, workspace_bounds);
-                        if (raster_rect_empty(sampleLocal)) {
-                            continue;
-                        }
-                        m_rasterPaintPass.composeCanvasSampleRect(
-                            m_canvasSampleUnderlay,
-                            sampleLocal.x,
-                            sampleLocal.y,
-                            sampleLocal.width,
-                            sampleLocal.height,
-                            sampleLocal.x + workspaceOffsetX,
-                            sampleLocal.y + workspaceOffsetY);
-                        render_debug_log_texture_summary(
-                            "canvas_sample after compose",
-                            m_paintTargets.canvas_sample && m_paintTargets.canvas_sample->getColorTexture()
-                                ? m_paintTargets.canvas_sample->getColorTexture()->getID()
-                                : 0,
-                            m_width,
-                            m_height);
-                        // composeCanvasSampleRect binds canvas_sample as a framebuffer; source-driven
-                        // tools write their explicit result/mask into the filter scratch.
                         m_rasterPaintPass.clearFilterScratchRect(
                             stampScX,
                             stampScY,
@@ -2772,7 +2761,9 @@ namespace AnimationAPP {
                             stampScH);
                         m_paintTargets.filter_scratch_storage.bind();
                     }
-                    updateUBO();
+                    if (!livePaintLayerSamplingBrush) {
+                        updateUBO();
+                    }
                     m_rasterPaintPass.renderBrushInstances(
                         stampData,
                         wordsPerStamp,
@@ -2787,12 +2778,7 @@ namespace AnimationAPP {
                         m_width,
                         m_height);
                     if (livePaintLayerSamplingBrush) {
-                        const RasterIntRect preserveRect = accumulated_live_dirty;
-                        m_rasterPaintPass.applyFilterScratchToLive(
-                            preserveRect.x,
-                            preserveRect.y,
-                            preserveRect.width,
-                            preserveRect.height,
+                        m_rasterPaintPass.applyFilterScratchToWorkViaTemp(
                             stampScX,
                             stampScY,
                             stampScW,
@@ -2805,10 +2791,23 @@ namespace AnimationAPP {
                                 : 0,
                             m_width,
                             m_height);
-                        m_paintTargets.swapWorkAndLiveNext();
-                        accumulated_live_dirty = raster_rect_union(
-                            accumulated_live_dirty,
-                            RasterIntRect{stampScX, stampScY, stampScW, stampScH});
+                        const int workspaceOffsetX =
+                            m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                        const int workspaceOffsetY =
+                            m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                        RasterIntRect refreshLocal = raster_rect_intersection(
+                            RasterIntRect{stampScX, stampScY, stampScW, stampScH},
+                            workspace_bounds);
+                        if (!raster_rect_empty(refreshLocal)) {
+                            m_rasterPaintPass.composeCanvasSampleRect(
+                                m_canvasSampleUnderlay,
+                                refreshLocal.x,
+                                refreshLocal.y,
+                                refreshLocal.width,
+                                refreshLocal.height,
+                                refreshLocal.x + workspaceOffsetX,
+                                refreshLocal.y + workspaceOffsetY);
+                        }
                     } else {
                         m_rasterPaintPass.compositeToCanvas(
                             stampScX,
@@ -3271,11 +3270,13 @@ namespace AnimationAPP {
     void PaintLayerRuntime::setCanvasSampleUnderlay(const Framebuffer* underlay)
     {
         m_canvasSampleUnderlay = underlay;
+        m_canvasSampleCacheValid = false;
     }
 
     void PaintLayerRuntime::clearCanvasSampleUnderlay()
     {
         m_canvasSampleUnderlay = nullptr;
+        m_canvasSampleCacheValid = false;
     }
 
     void PaintLayerRuntime::backup()
