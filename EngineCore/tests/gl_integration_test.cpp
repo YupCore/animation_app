@@ -7904,8 +7904,8 @@ TEST_F(WglOpenGLFixture, SmudgeHqAndDullCarryColorAcrossEdgeInTiledRuntime) {
                 0u,
                 static_cast<double>(i) * 0.016),
                 0.016f);
-            (void)canvas.update();
         }
+        (void)canvas.update();
         canvas.endStroke();
 
         std::vector<std::uint8_t> output;
