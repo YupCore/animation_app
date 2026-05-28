@@ -942,6 +942,7 @@ TEST_F(EngineCommandFixture, RenderFrameSeparatesRenderTickFromDirtyState) {
     EngineFrameInfo idle =
         engine_render_frame(m_handle, 1u, pixels.data(), 0);
     EXPECT_EQ(idle.rendered, 0);
+    EXPECT_EQ(idle.presentation_published, 0);
 
     ASSERT_EQ(engine_set_active_composition(m_handle, 1u), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -3092,8 +3093,9 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     const EngineFrameInfo hover_frame =
         engine_render_frame(m_handle, 1u, hover_pixels.data(), 0);
     EXPECT_EQ(hover_frame.rendered, 1);
-    EXPECT_EQ(hover_frame.canvas_rendered, 0);
+    EXPECT_EQ(hover_frame.content_rendered, 0);
     EXPECT_EQ(hover_frame.overlay_rendered, 1);
+    EXPECT_EQ(hover_frame.presentation_published, 1);
     EXPECT_FALSE(std::equal(
         initial_pixels.begin(),
         initial_pixels.end(),
@@ -3799,7 +3801,9 @@ TEST_F(EngineCommandFixture, ViewportCameraStateDirtiesPresentationOnly) {
     const EngineFrameInfo camera_frame =
         engine_render_frame(m_handle, 2u, pixels.data(), 0);
     EXPECT_EQ(camera_frame.rendered, 1);
-    EXPECT_EQ(camera_frame.canvas_rendered, 1);
+    EXPECT_EQ(camera_frame.content_rendered, 0);
+    EXPECT_EQ(camera_frame.overlay_rendered, 1);
+    EXPECT_EQ(camera_frame.presentation_published, 1);
 
     const auto pixel_index = [](int x, int y) -> std::size_t {
         return static_cast<std::size_t>((y * 64 + x) * 4);

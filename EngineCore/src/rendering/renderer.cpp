@@ -489,7 +489,7 @@ namespace AnimationAPP
             ENGINE_LOG(
                 "[render.debug] Renderer::render begin output=%dx%d render_fbo=%u render_valid=%d "
                 "active_comp=%u active_layer=%u runtime_bindings=%zu runtime_states=%zu "
-                "renderer_drawing=%d pen_down=%d frame_dirty=%d presentation_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
+                "renderer_drawing=%d pen_down=%d content_dirty=%d camera_dirty=%d canvas=%dx%d canvas_drawing=%d display_tex=%u",
                 m_viewportWidth,
                 m_viewportHeight,
                 m_renderFBO.getID(),
@@ -500,8 +500,8 @@ namespace AnimationAPP
                 m_rasterLayerRuntimes.stateCount(),
                 m_paintEditSession.isDrawing() ? 1 : 0,
                 m_paintEditSession.penDown() ? 1 : 0,
-                m_frameDirty ? 1 : 0,
-                m_presentationDirty ? 1 : 0,
+                m_contentDirty ? 1 : 0,
+                m_cameraDirty ? 1 : 0,
                 active_canvas ? active_canvas->getLayerWidth() : 0,
                 active_canvas ? active_canvas->getLayerHeight() : 0,
                 active_canvas && active_canvas->isDrawing() ? 1 : 0,
@@ -541,32 +541,29 @@ namespace AnimationAPP
             }
         }
 
+        const bool content_dirty =
+            force_present || m_contentDirty || paint_update.painted;
+        const bool camera_dirty = m_cameraDirty;
         const bool should_present =
-            force_present ||
-            m_frameDirty ||
-            m_presentationDirty ||
-            m_brushPreviewDirty ||
-            paint_update.painted;
+            content_dirty || camera_dirty || m_overlayDirty;
         if (!should_present) {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
                     "[render.debug] Renderer::render skipped present no output change "
-                    "force=%d frame_dirty=%d presentation_dirty=%d stroke_input_dirty=%d paint_painted=%d",
+                    "force=%d content_dirty=%d camera_dirty=%d stroke_input_dirty=%d paint_painted=%d",
                     force_present ? 1 : 0,
-                    m_frameDirty ? 1 : 0,
-                    m_presentationDirty ? 1 : 0,
+                    m_contentDirty ? 1 : 0,
+                    m_cameraDirty ? 1 : 0,
                     m_strokeInputDirty ? 1 : 0,
                     paint_update.painted ? 1 : 0);
             }
             m_strokeInputDirty = false;
-            m_brushPreviewDirty = false;
+            m_overlayDirty = false;
             Framebuffer::bindDefault();
             return RenderFrameResult::kUnchanged;
         }
 
-        const bool canvas_dirty =
-            force_present || m_frameDirty || m_presentationDirty || paint_update.painted;
-        if (!canvas_dirty && m_brushPreviewDirty) {
+        if (!content_dirty && !camera_dirty && m_overlayDirty) {
             const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
             if (composition_output && composition_output->isValid()) {
                 const PresentOutputRect present_rect = resolvePresentOutputRect(
@@ -588,10 +585,10 @@ namespace AnimationAPP
                 return RenderFrameResult::kFailed;
             }
             m_strokeInputDirty = false;
-            m_brushPreviewDirty = false;
+            m_overlayDirty = false;
             Framebuffer::bindDefault();
-            render_debug_log_gl_errors("Renderer::render overlay-only end");
-            return RenderFrameResult::kOverlayRendered;
+            render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
+            return RenderFrameResult::kOverlayOnlyPublished;
         }
 
         if (!renderActiveCompositionFrame()) {
@@ -599,15 +596,18 @@ namespace AnimationAPP
             Framebuffer::bindDefault();
             return RenderFrameResult::kFailed;
         }
-        m_frameDirty = false;
-        m_presentationDirty = false;
+        m_contentDirty = false;
+        m_cameraDirty = false;
         m_strokeInputDirty = false;
-        m_brushPreviewDirty = false;
+        m_overlayDirty = false;
 
         // Restore default FBO — platform plugin owns swap/present.
         Framebuffer::bindDefault();
         render_debug_log_gl_errors("Renderer::render end");
-        return RenderFrameResult::kRendered;
+        if (!content_dirty && camera_dirty) {
+            return RenderFrameResult::kCameraOnlyPublished;
+        }
+        return RenderFrameResult::kPublished;
     }
 
     bool Renderer::hasActiveProject() const
@@ -742,7 +742,7 @@ namespace AnimationAPP
         m_viewportHeight = height;
         m_viewportOverlay.setViewport(width, height);
         glViewport(x, y, width, height);
-        m_brushPreviewDirty = true;
+        m_overlayDirty = true;
         if (render_debug_enabled()) {
             ENGINE_LOG(
                 "[render.debug] Renderer::setViewport output_rect=(%d,%d %dx%d) render_fbo_valid=%d",
@@ -779,7 +779,7 @@ namespace AnimationAPP
             static_cast<double>(state.pan_y)};
         m_cameraDevicePixelRatio = static_cast<double>(state.device_pixel_ratio);
         m_hasViewportCameraState = true;
-        m_presentationDirty = true;
+        m_cameraDirty = true;
         return true;
     }
 
@@ -1028,16 +1028,16 @@ namespace AnimationAPP
             return false;
         }
         const PaintLayerRuntime* active_canvas = m_rasterLayerRuntimes.active(m_projectDocument);
-        return m_frameDirty ||
-               m_presentationDirty ||
+        return m_contentDirty ||
+               m_cameraDirty ||
                m_strokeInputDirty ||
-               m_brushPreviewDirty ||
+               m_overlayDirty ||
                (active_canvas && active_canvas->needsContinuousRendering());
     }
 
     void Renderer::requestFrame()
     {
-        m_frameDirty = true;
+        m_contentDirty = true;
     }
 
     void Renderer::invalidateActiveCompositionFrameCache()
@@ -1056,7 +1056,7 @@ namespace AnimationAPP
     {
         m_paintEditSession.reset();
         m_hasBrushPreviewEvent = false;
-        m_brushPreviewDirty = false;
+        m_overlayDirty = false;
         m_viewportOverlay.clearBrushTipPreview();
     }
 
@@ -1162,7 +1162,7 @@ namespace AnimationAPP
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
-        const bool previous_frame_dirty = m_frameDirty;
+        const bool previous_content_dirty = m_contentDirty;
 
         m_projectDocument = document;
 
@@ -1171,7 +1171,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
             return false;
         }
         restored_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
@@ -1180,7 +1180,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
             return false;
         }
         for (const RasterPayloadDescriptor& descriptor : descriptors) {
@@ -1196,7 +1196,7 @@ namespace AnimationAPP
                 m_projectDocument = std::move(previous_document);
                 m_rasterLayerRuntimes = std::move(previous_runtimes);
                 m_paintEditSession = std::move(previous_edit_session);
-                m_frameDirty = previous_frame_dirty;
+                m_contentDirty = previous_content_dirty;
                 return false;
             }
         }
@@ -1209,7 +1209,7 @@ namespace AnimationAPP
                     m_projectDocument = std::move(previous_document);
                     m_rasterLayerRuntimes = std::move(previous_runtimes);
                     m_paintEditSession = std::move(previous_edit_session);
-                    m_frameDirty = previous_frame_dirty;
+                    m_contentDirty = previous_content_dirty;
                     return false;
                 }
                 RasterLayerRuntimeState* runtime =
@@ -1224,7 +1224,7 @@ namespace AnimationAPP
                     m_projectDocument = std::move(previous_document);
                     m_rasterLayerRuntimes = std::move(previous_runtimes);
                     m_paintEditSession = std::move(previous_edit_session);
-                    m_frameDirty = previous_frame_dirty;
+                    m_contentDirty = previous_content_dirty;
                     return false;
                 }
             }
@@ -1910,7 +1910,7 @@ namespace AnimationAPP
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable updated_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
-        const bool previous_frame_dirty = m_frameDirty;
+        const bool previous_content_dirty = m_contentDirty;
 
         composition->width = settings.width;
         composition->height = settings.height;
@@ -1983,7 +1983,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(updated_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
         };
 
         if (duration_changed &&
@@ -2102,7 +2102,7 @@ namespace AnimationAPP
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
-        const bool previous_frame_dirty = m_frameDirty;
+        const bool previous_content_dirty = m_contentDirty;
 
         if (!AnimationAPP::delete_composition(m_projectDocument, composition_id)) {
             m_rasterLayerRuntimes = std::move(previous_runtimes);
@@ -2115,7 +2115,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
             return false;
         }
 
@@ -2202,7 +2202,7 @@ namespace AnimationAPP
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
-        const bool previous_frame_dirty = m_frameDirty;
+        const bool previous_content_dirty = m_contentDirty;
 
         PrecomposeLayersResult precompose_result;
         if (!AnimationAPP::precompose_layers(
@@ -2216,7 +2216,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
             return false;
         }
 
@@ -2225,7 +2225,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
             return false;
         }
 
@@ -2247,7 +2247,7 @@ namespace AnimationAPP
                 m_projectDocument = std::move(previous_document);
                 m_rasterLayerRuntimes = std::move(previous_runtimes);
                 m_paintEditSession = std::move(previous_edit_session);
-                m_frameDirty = previous_frame_dirty;
+                m_contentDirty = previous_content_dirty;
                 return false;
             }
         }
@@ -2468,7 +2468,7 @@ namespace AnimationAPP
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
-        const bool previous_frame_dirty = m_frameDirty;
+        const bool previous_content_dirty = m_contentDirty;
 
         if (!AnimationAPP::delete_layer(
                 m_projectDocument,
@@ -2484,7 +2484,7 @@ namespace AnimationAPP
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
             return false;
         }
 
@@ -3993,13 +3993,13 @@ namespace AnimationAPP
         ProjectDocument previous_document = m_projectDocument;
         RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         PaintEditSession previous_edit_session = std::move(m_paintEditSession);
-        const bool previous_frame_dirty = m_frameDirty;
+        const bool previous_content_dirty = m_contentDirty;
 
         const auto rollback = [&]() {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             m_paintEditSession = std::move(previous_edit_session);
-            m_frameDirty = previous_frame_dirty;
+            m_contentDirty = previous_content_dirty;
         };
 
         m_projectDocument = std::move(loaded_document);
@@ -4012,7 +4012,7 @@ namespace AnimationAPP
         }
         m_rasterLayerRuntimes.clear();
         resetEditPreviewState();
-        m_frameDirty = true;
+        m_contentDirty = true;
 
         if (!import_project_runtime_payloads(
                 m_projectDocument,
@@ -4110,7 +4110,7 @@ namespace AnimationAPP
         if (active_runtime && !active_runtime->refreshBrushToolState()) {
             return 2;
         }
-        m_brushPreviewDirty = true;
+        m_overlayDirty = true;
         requestFrame();
         return 0;
     }
@@ -4245,7 +4245,7 @@ namespace AnimationAPP
         const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
         if (event_phase == ENGINE_POINTER_CANCEL) {
             m_hasBrushPreviewEvent = false;
-            m_brushPreviewDirty = true;
+            m_overlayDirty = true;
             m_viewportOverlay.clearBrushTipPreview();
         }
 
@@ -4412,7 +4412,7 @@ namespace AnimationAPP
             active_runtime->updateHoverPosition(
                 glm::vec2(mapped_event.x, mapped_event.y),
                 context.now_seconds);
-            m_brushPreviewDirty = true;
+            m_overlayDirty = true;
             return true;
         }
 

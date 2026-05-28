@@ -6152,7 +6152,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     auto render_center_pixel = [&]() {
-        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
         std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         renderer.readPixels(pixels.data(), 0);
         const std::size_t index =
@@ -6287,7 +6287,7 @@ TEST_F(WglOpenGLFixture, DuplicateDrawingUndoRedoRestoresPinnedPixelsWhenSourceC
 
     auto read_center_pixel = [&](std::int64_t frame_index) {
         EXPECT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{frame_index}));
-        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
         std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
         renderer.readPixels(pixels.data(), 0);
         const std::size_t index =
@@ -6448,7 +6448,7 @@ TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
         AnimationAPP::FrameTime{0},
         drawing_id));
 
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
     std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
     renderer.readPixels(pixels.data(), 0);
     const std::size_t center_index =
@@ -6654,7 +6654,7 @@ TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     settings.duration_frames = 48u;
     settings.bg_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
     ASSERT_TRUE(renderer.createProject(settings));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
     renderer.readPixels(pixels.data(), 0);
@@ -6743,7 +6743,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     ASSERT_TRUE(renderer.handlePointer(pointer));
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
@@ -6814,7 +6814,7 @@ TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
     ASSERT_TRUE(renderer.handlePointer(pointer));
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
@@ -7273,20 +7273,20 @@ TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
     pointer.x = 24.0f;
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
     pointer.x = 280.0f;
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     pointer.x = 536.0f;
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     pointer.x = 792.0f;
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 
     AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
@@ -7295,7 +7295,7 @@ TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
 
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
 }
 
 TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {

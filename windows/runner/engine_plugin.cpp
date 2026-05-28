@@ -1908,8 +1908,7 @@ void EnginePlugin::RenderLoop() {
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       if (can_render && frame.rendered) {
-          const bool rendered = frame.canvas_rendered != 0 ||
-              frame.overlay_rendered != 0;
+          const bool rendered = frame.presentation_published != 0;
           PreviewRequest request{};
           {
             std::lock_guard<std::mutex> status_lock(

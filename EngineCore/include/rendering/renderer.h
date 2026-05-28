@@ -32,8 +32,9 @@ namespace AnimationAPP
 
 enum class RenderFrameResult {
     kUnchanged,
-    kOverlayRendered,
-    kRendered,
+    kOverlayOnlyPublished,
+    kCameraOnlyPublished,
+    kPublished,
     kFailed,
 };
 
@@ -348,13 +349,13 @@ private:
     BrushToolState m_brushToolState;
 
     PaintEditSession m_paintEditSession;
-    bool  m_frameDirty        = false;
-    bool  m_presentationDirty = false;
+    bool  m_contentDirty        = false;
+    bool  m_cameraDirty = false;
     bool m_strokeInputDirty = false;
     bool m_hasActiveProject = false;
     EnginePointerEvent m_lastBrushPreviewEvent{};
     bool m_hasBrushPreviewEvent = false;
-    bool m_brushPreviewDirty = false;
+    bool m_overlayDirty = false;
     std::vector<std::uint8_t> m_pendingBrushStrokeUndoToken;
     std::unordered_map<std::uint64_t, BrushStrokeHistoryEntry> m_brushStrokeHistory;
     std::uint64_t m_nextBrushStrokeHistoryId = 1u;

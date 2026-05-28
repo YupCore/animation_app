@@ -2767,13 +2767,17 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         SetLastError("engine_render_frame: renderer failed to render frame");
         return info;
     }
-    const bool canvas_rendered =
-        render_result == AnimationAPP::RenderFrameResult::kRendered;
+    const bool content_rendered =
+        render_result == AnimationAPP::RenderFrameResult::kPublished;
     const bool overlay_rendered =
-        render_result == AnimationAPP::RenderFrameResult::kRendered ||
-        render_result == AnimationAPP::RenderFrameResult::kOverlayRendered;
+        render_result == AnimationAPP::RenderFrameResult::kPublished ||
+        render_result ==
+            AnimationAPP::RenderFrameResult::kCameraOnlyPublished ||
+        render_result ==
+            AnimationAPP::RenderFrameResult::kOverlayOnlyPublished;
     const auto readback_start = std::chrono::steady_clock::now();
-    if (canvas_rendered || overlay_rendered) {
+    const bool presentation_published = content_rendered || overlay_rendered;
+    if (presentation_published) {
         renderer->readPixels(dst, stride);
     }
     const auto readback_end = std::chrono::steady_clock::now();
@@ -2789,8 +2793,9 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.frame_index = renderer->activeFrameIndex();
 
     info.rendered = 1;
-    info.canvas_rendered = canvas_rendered ? 1 : 0;
+    info.content_rendered = content_rendered ? 1 : 0;
     info.overlay_rendered = overlay_rendered ? 1 : 0;
+    info.presentation_published = presentation_published ? 1 : 0;
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] engine_render_frame rendered frame_id=%llu readback_us=%llu",

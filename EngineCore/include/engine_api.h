@@ -701,8 +701,9 @@ typedef struct {
     uint64_t render_time_us; // renderer render duration when rendered == 1
     uint32_t composition_id; // active composition rendered into dst
     int64_t frame_index; // active composition frame rendered into dst
-    int canvas_rendered;
+    int content_rendered;
     int overlay_rendered;
+    int presentation_published;
 } EngineFrameInfo;
 
 typedef enum {
