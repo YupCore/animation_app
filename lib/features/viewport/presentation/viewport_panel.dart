@@ -32,10 +32,78 @@ class ViewportPanel extends ConsumerStatefulWidget {
   ConsumerState<ViewportPanel> createState() => _ViewportPanelState();
 }
 
-class _ViewportPanelState extends ConsumerState<ViewportPanel>
-    with WidgetsBindingObserver {
-  final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
-  final ViewportInputSession _inputSession = ViewportInputSession();
+class _ViewportPanelState extends ConsumerState<ViewportPanel> {
+  @override
+  Widget build(BuildContext context) {
+    return _ViewportEngineHost(
+      builder: (context, hostFrame) {
+        final colors = ColorScheme.of(context);
+        return _ViewportInputSurface(
+          viewportLogicalSize: hostFrame.viewportLogicalSize,
+          outputPixelSize: hostFrame.outputPixelSize,
+          child: _ViewportCompositionDropTarget(
+            enabled: hostFrame.projectReady,
+            child: ColoredBox(
+              color: colors.viewport,
+              child: ClipRect(
+                child: Stack(
+                  children: [
+                    if (hostFrame.projectReady)
+                      Positioned.fill(
+                        child: hostFrame.textureId != -1
+                            ? Texture(
+                                textureId: hostFrame.textureId,
+                                filterQuality: FilterQuality.none,
+                              )
+                            : const SizedBox.expand(),
+                      )
+                    else
+                      Positioned.fill(
+                        child: _ViewportEmptyProjectSurface(
+                          engineInitialized: hostFrame.engineInitialized,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+typedef _ViewportEngineHostBuilder =
+    Widget Function(BuildContext context, _ViewportHostFrame frame);
+
+class _ViewportHostFrame {
+  const _ViewportHostFrame({
+    required this.viewportLogicalSize,
+    required this.outputPixelSize,
+    required this.engineInitialized,
+    required this.projectReady,
+    required this.textureId,
+  });
+
+  final Size viewportLogicalSize;
+  final ViewportOutputSize outputPixelSize;
+  final bool engineInitialized;
+  final bool projectReady;
+  final int textureId;
+}
+
+class _ViewportEngineHost extends ConsumerStatefulWidget {
+  const _ViewportEngineHost({required this.builder});
+
+  final _ViewportEngineHostBuilder builder;
+
+  @override
+  ConsumerState<_ViewportEngineHost> createState() =>
+      _ViewportEngineHostState();
+}
+
+class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
   late final EngineService _engine;
   late final ViewportPanelController _viewportController;
   int? _lastOutputWidth;
@@ -43,17 +111,11 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   int? _pendingOutputWidth;
   int? _pendingOutputHeight;
   bool _outputResizeInFlight = false;
-  bool _disposed = false;
-  bool _engineInitialized = false;
-  bool _engineReadyForInput = false;
-  bool _activeLayerAcceptsInput = false;
   bool _restoreCandidateRequested = false;
-  int _activeCompositionId = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _engine = ref.read(engineServiceProvider.notifier);
     _viewportController = ref.read(viewportPanelControllerProvider.notifier);
   }
@@ -62,7 +124,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     if (width <= 0 || height <= 0) {
       return;
     }
-    if (_engineInitialized) {
+    if (ref.read(engineServiceProvider).initialized) {
       return;
     }
     try {
@@ -72,43 +134,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     }
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    WidgetsBinding.instance.removeObserver(this);
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    switch (state) {
-      case AppLifecycleState.inactive:
-      case AppLifecycleState.hidden:
-      case AppLifecycleState.paused:
-      case AppLifecycleState.detached:
-        _cancelTransientInput();
-      case AppLifecycleState.resumed:
-        break;
-    }
-  }
-
-  @override
-  void didChangeViewFocus(ViewFocusEvent event) {
-    if (event.state == ViewFocusState.unfocused) {
-      _cancelTransientInput();
-    }
-  }
-
-  void _cancelTransientInput() {
-    _inputSession.cancelTransientInput(
-      engineInitialized: _engineReadyForInput,
-      postPointer: _postPointer,
-    );
-  }
-
   Future<void> _ensureViewportOutputSize(int width, int height) async {
-    if (width <= 0 || height <= 0 || !_engineInitialized) {
+    if (width <= 0 || height <= 0) {
       return;
     }
     _pendingOutputWidth = width;
@@ -147,6 +174,139 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     } finally {
       _outputResizeInFlight = false;
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textureId = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.textureId),
+    );
+    final engineInitialized = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.initialized),
+    );
+    final projectReady = ref.watch(
+      engineServiceProvider.select((engineState) => engineState.projectReady),
+    );
+    if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
+      _restoreCandidateRequested = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          ref
+              .read(projectStartupControllerProvider.notifier)
+              .loadRestoreCandidate(),
+        );
+      });
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+        final devicePixelRatio = View.of(context).devicePixelRatio;
+        final outputSize = computeViewportOutputSize(
+          viewportSize: viewportSize,
+          devicePixelRatio: devicePixelRatio,
+        );
+        _viewportController.rememberViewportMetrics(
+          viewportSize: viewportSize,
+          outputSize: outputSize,
+          devicePixelRatio: devicePixelRatio,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(
+            _ensureEngineInitialized(outputSize.width, outputSize.height),
+          );
+          if (projectReady) {
+            unawaited(
+              _ensureViewportOutputSize(outputSize.width, outputSize.height),
+            );
+            unawaited(_viewportController.syncViewportCameraContext());
+          }
+        });
+        return widget.builder(
+          context,
+          _ViewportHostFrame(
+            viewportLogicalSize: viewportSize,
+            outputPixelSize: outputSize,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            textureId: textureId,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ViewportInputSurface extends ConsumerStatefulWidget {
+  const _ViewportInputSurface({
+    required this.viewportLogicalSize,
+    required this.outputPixelSize,
+    required this.child,
+  });
+
+  final Size viewportLogicalSize;
+  final ViewportOutputSize outputPixelSize;
+  final Widget child;
+
+  @override
+  ConsumerState<_ViewportInputSurface> createState() =>
+      _ViewportInputSurfaceState();
+}
+
+class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
+    with WidgetsBindingObserver {
+  final FocusNode _focusNode = FocusNode(debugLabel: 'viewport_panel_focus');
+  final ViewportInputSession _inputSession = ViewportInputSession();
+  late final EngineService _engine;
+  late final ViewportPanelController _viewportController;
+  bool _disposed = false;
+  bool _engineReadyForInput = false;
+  bool _activeLayerAcceptsInput = false;
+  int _activeCompositionId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _engine = ref.read(engineServiceProvider.notifier);
+    _viewportController = ref.read(viewportPanelControllerProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        _cancelTransientInput();
+      case AppLifecycleState.resumed:
+        break;
+    }
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (event.state == ViewFocusState.unfocused) {
+      _cancelTransientInput();
+    }
+  }
+
+  void _cancelTransientInput() {
+    _inputSession.cancelTransientInput(
+      engineInitialized: _engineReadyForInput,
+      postPointer: _postPointer,
+    );
   }
 
   KeyEventResult _onKeyEvent(KeyEvent event) {
@@ -236,9 +396,8 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
 
   @override
   Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    final fallbackTextureId = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.textureId),
+    final selectedTool = ref.watch(
+      toolbarControllerProvider.select((state) => state.selectedTool),
     );
     final engineInitialized = ref.watch(
       engineServiceProvider.select((engineState) => engineState.initialized),
@@ -246,38 +405,27 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     final projectReady = ref.watch(
       engineServiceProvider.select((engineState) => engineState.projectReady),
     );
-    final selectedTool = ref.watch(
-      toolbarControllerProvider.select((state) => state.selectedTool),
-    );
     final historyBusy = ref.watch(
       editorHistoryControllerProvider.select((state) => state.busy),
     );
-    final viewportState = ref.watch(viewportPanelControllerProvider);
+    final activeCompositionId = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => state.activeCompositionId,
+      ),
+    );
     final timelineActiveLayerAcceptsInput = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => _activeLayerAcceptsInputForTimelineState(
           state,
-          viewportState.activeCompositionId,
+          activeCompositionId,
         ),
       ),
     );
     final activeLayerAcceptsInput =
         timelineActiveLayerAcceptsInput && !historyBusy;
-    _engineInitialized = engineInitialized;
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
-    _activeCompositionId = viewportState.activeCompositionId;
-    if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
-      _restoreCandidateRequested = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        unawaited(
-          ref
-              .read(projectStartupControllerProvider.notifier)
-              .loadRestoreCandidate(),
-        );
-      });
-    }
+    _activeCompositionId = activeCompositionId;
 
     ref.listen(
       toolbarControllerProvider.select((state) => state.selectedTool),
@@ -294,7 +442,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
       timelinePanelControllerProvider.select(
         (state) => _activeLayerAcceptsInputForTimelineState(
           state,
-          viewportState.activeCompositionId,
+          activeCompositionId,
         ),
       ),
       (previous, next) {
@@ -328,205 +476,145 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
         }
       },
       onKeyEvent: (_, event) => _onKeyEvent(event),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final viewportSize = Size(
-            constraints.maxWidth,
-            constraints.maxHeight,
+      child: Listener(
+        key: ValueKey('viewport-input-listener-$activeCompositionId'),
+        behavior: HitTestBehavior.opaque,
+        onPointerSignal: (event) {
+          if (_disposed || event is! PointerScrollEvent) {
+            return;
+          }
+          final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
+            event.scrollDelta.dy,
           );
-          final devicePixelRatio = View.of(context).devicePixelRatio;
-          final presentationSize = computeViewportOutputSize(
-            viewportSize: viewportSize,
-            devicePixelRatio: devicePixelRatio,
+          _viewportController.zoomAt(
+            anchorLogical: event.localPosition,
+            zoomFactor: zoomFactor,
           );
-          _viewportController.rememberViewportMetrics(
-            viewportSize: viewportSize,
-            outputSize: presentationSize,
-            devicePixelRatio: devicePixelRatio,
-          );
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            unawaited(
-              _ensureEngineInitialized(
-                presentationSize.width,
-                presentationSize.height,
-              ),
-            );
-            if (projectReady) {
-              unawaited(
-                _ensureViewportOutputSize(
-                  presentationSize.width,
-                  presentationSize.height,
-                ),
-              );
-              unawaited(_viewportController.syncViewportCameraContext());
-            }
-          });
-          final textureId = fallbackTextureId;
-
-          return Listener(
-            key: ValueKey(
-              'viewport-input-listener-${viewportState.activeCompositionId}',
+        },
+        onPointerDown: (event) {
+          if (_disposed) {
+            return;
+          }
+          _focusNode.requestFocus();
+          _inputSession.handlePointerDown(
+            event,
+            context: ViewportInputContext(
+              selectedTool: selectedTool,
+              engineInitialized: _engineReadyForInput,
+              activeLayerAcceptsInput: activeLayerAcceptsInput,
+              activeCompositionId: activeCompositionId,
+              viewportLogicalSize: widget.viewportLogicalSize,
+              outputPixelSize: widget.outputPixelSize,
             ),
-            behavior: HitTestBehavior.opaque,
-            onPointerSignal: (event) {
-              if (_disposed) {
-                return;
-              }
-              if (event is! PointerScrollEvent) {
-                return;
-              }
-              final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
-                event.scrollDelta.dy,
-              );
-              _viewportController.zoomAt(
-                anchorLogical: event.localPosition,
-                zoomFactor: zoomFactor,
-              );
-            },
-            onPointerDown: (event) {
-              if (_disposed) {
-                return;
-              }
-              _focusNode.requestFocus();
-              _inputSession.handlePointerDown(
+            postPointer: _postPointer,
+          );
+        },
+        onPointerMove: (event) {
+          if (_disposed) {
+            return;
+          }
+          _inputSession.handlePointerMove(
+            event,
+            context: ViewportInputContext(
+              selectedTool: selectedTool,
+              engineInitialized: _engineReadyForInput,
+              activeLayerAcceptsInput: activeLayerAcceptsInput,
+              activeCompositionId: activeCompositionId,
+              viewportLogicalSize: widget.viewportLogicalSize,
+              outputPixelSize: widget.outputPixelSize,
+            ),
+            panBy: (delta) => _viewportController.panBy(delta: delta),
+            postPointer: _postPointer,
+          );
+        },
+        onPointerHover: (event) {
+          if (_disposed) {
+            return;
+          }
+          _inputSession.handlePointerHover(
+            event,
+            context: ViewportInputContext(
+              selectedTool: selectedTool,
+              engineInitialized: _engineReadyForInput,
+              activeLayerAcceptsInput: activeLayerAcceptsInput,
+              activeCompositionId: activeCompositionId,
+              viewportLogicalSize: widget.viewportLogicalSize,
+              outputPixelSize: widget.outputPixelSize,
+            ),
+            postPointer: _postPointer,
+          );
+        },
+        onPointerUp: (event) {
+          if (_disposed) {
+            return;
+          }
+          unawaited(
+            _finishPointerStroke(
+              _inputSession.handlePointerUp(
                 event,
                 context: ViewportInputContext(
                   selectedTool: selectedTool,
-                  engineInitialized: engineInitialized && projectReady,
+                  engineInitialized: _engineReadyForInput,
                   activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: viewportState.activeCompositionId,
-                  viewportLogicalSize: viewportSize,
-                  outputPixelSize: presentationSize,
+                  activeCompositionId: activeCompositionId,
+                  viewportLogicalSize: widget.viewportLogicalSize,
+                  outputPixelSize: widget.outputPixelSize,
                 ),
-                postPointer: _postPointer,
-              );
-            },
-            onPointerMove: (event) {
-              if (_disposed) {
-                return;
-              }
-              _inputSession.handlePointerMove(
-                event,
-                context: ViewportInputContext(
-                  selectedTool: selectedTool,
-                  engineInitialized: engineInitialized && projectReady,
-                  activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: viewportState.activeCompositionId,
-                  viewportLogicalSize: viewportSize,
-                  outputPixelSize: presentationSize,
-                ),
-                panBy: (delta) {
-                  _viewportController.panBy(delta: delta);
-                },
-                postPointer: _postPointer,
-              );
-            },
-            onPointerHover: (event) {
-              if (_disposed) {
-                return;
-              }
-              _inputSession.handlePointerHover(
-                event,
-                context: ViewportInputContext(
-                  selectedTool: selectedTool,
-                  engineInitialized: engineInitialized && projectReady,
-                  activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: viewportState.activeCompositionId,
-                  viewportLogicalSize: viewportSize,
-                  outputPixelSize: presentationSize,
-                ),
-                postPointer: _postPointer,
-              );
-            },
-            onPointerUp: (event) {
-              if (_disposed) {
-                return;
-              }
-              unawaited(
-                _finishPointerStroke(
-                  _inputSession.handlePointerUp(
-                    event,
-                    context: ViewportInputContext(
-                      selectedTool: selectedTool,
-                      engineInitialized: engineInitialized && projectReady,
-                      activeLayerAcceptsInput: activeLayerAcceptsInput,
-                      activeCompositionId: viewportState.activeCompositionId,
-                      viewportLogicalSize: viewportSize,
-                      outputPixelSize: presentationSize,
-                    ),
-                    postPointer: _postPointerAwaited,
-                  ),
-                  selectedTool,
-                ),
-              );
-            },
-            onPointerCancel: (event) {
-              if (_disposed) {
-                return;
-              }
-              unawaited(
-                _finishPointerStroke(
-                  _inputSession.handlePointerCancel(
-                    event,
-                    context: ViewportInputContext(
-                      selectedTool: selectedTool,
-                      engineInitialized: engineInitialized && projectReady,
-                      activeLayerAcceptsInput: activeLayerAcceptsInput,
-                      activeCompositionId: viewportState.activeCompositionId,
-                      viewportLogicalSize: viewportSize,
-                      outputPixelSize: presentationSize,
-                    ),
-                    postPointer: _postPointerAwaited,
-                  ),
-                  selectedTool,
-                ),
-              );
-            },
-            child: _ViewportCompositionDropTarget(
-              enabled: projectReady,
-              child: ColoredBox(
-                color: colors.viewport,
-                child: ClipRect(
-                  child: Stack(
-                    children: [
-                      if (projectReady) ...[
-                        Positioned.fill(
-                          child: textureId != -1
-                              ? Texture(
-                                  textureId: textureId,
-                                  filterQuality: FilterQuality.none,
-                                )
-                              : const SizedBox.expand(),
-                        ),
-                      ] else
-                        Positioned.fill(
-                          child: ViewportEmptyProjectActions(
-                            engineInitialized: engineInitialized,
-                            busy: ref.watch(
-                              projectStartupControllerProvider.select(
-                                (state) => state.busy,
-                              ),
-                            ),
-                            restoreCandidateLoading: ref.watch(
-                              projectStartupControllerProvider.select(
-                                (state) => state.restoreCandidateLoading,
-                              ),
-                            ),
-                            lastProjectPath: ref.watch(
-                              projectStartupControllerProvider.select(
-                                (state) => state.lastProjectPath,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                postPointer: _postPointerAwaited,
               ),
+              selectedTool,
             ),
           );
         },
+        onPointerCancel: (event) {
+          if (_disposed) {
+            return;
+          }
+          unawaited(
+            _finishPointerStroke(
+              _inputSession.handlePointerCancel(
+                event,
+                context: ViewportInputContext(
+                  selectedTool: selectedTool,
+                  engineInitialized: _engineReadyForInput,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                  activeCompositionId: activeCompositionId,
+                  viewportLogicalSize: widget.viewportLogicalSize,
+                  outputPixelSize: widget.outputPixelSize,
+                ),
+                postPointer: _postPointerAwaited,
+              ),
+              selectedTool,
+            ),
+          );
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _ViewportEmptyProjectSurface extends ConsumerWidget {
+  const _ViewportEmptyProjectSurface({required this.engineInitialized});
+
+  final bool engineInitialized;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ViewportEmptyProjectActions(
+      engineInitialized: engineInitialized,
+      busy: ref.watch(
+        projectStartupControllerProvider.select((state) => state.busy),
+      ),
+      restoreCandidateLoading: ref.watch(
+        projectStartupControllerProvider.select(
+          (state) => state.restoreCandidateLoading,
+        ),
+      ),
+      lastProjectPath: ref.watch(
+        projectStartupControllerProvider.select(
+          (state) => state.lastProjectPath,
+        ),
       ),
     );
   }
