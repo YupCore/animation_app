@@ -95,12 +95,15 @@ void main() {
     await tester.tap(toolButtons.at(5));
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('eraser-tool-section-essentials')),
-      findsOneWidget,
+    expect(find.text('Preset & Identity'), findsOneWidget);
+    expect(find.text('Select preset'), findsOneWidget);
+    expect(find.byKey(const Key('brush-section-general')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('brush-section-tip-shape')),
+      220,
+      scrollable: rightPanelScroll,
     );
-    expect(find.text('Strength'), findsOneWidget);
-    expect(find.text('Blend Mode'), findsNothing);
-    expect(find.text('Color Blend'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('brush-section-tip-shape')), findsOneWidget);
   });
 }

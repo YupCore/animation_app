@@ -94,7 +94,7 @@ void main() {
     );
   });
 
-  test('eraser tool selects toolbar item and owns eraser settings', () async {
+  test('eraser tool selects toolbar item and reuses paint settings', () async {
     final container = ProviderContainer.test();
     addTearDown(container.dispose);
 
@@ -116,8 +116,7 @@ void main() {
       ToolId.eraser,
     );
     final eraser = container.read(rightPanelBrushControllerProvider).settings;
-    expect(eraser.type, BrushType.eraser);
-    expect(eraser.blendMode, BrushBlendMode.normal);
+    expect(eraser.type, BrushType.texture);
     expect(eraser.size.baseValue, 47.0);
     expect(eraser.color.a, 1.0);
   });

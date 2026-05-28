@@ -45,7 +45,8 @@ BrushMaterialState resolve_brush_material_state(const BrushSettings& settings,
     if (state.brush_texture_array && state.brush_texture_array->isValid()) {
         state.use_texture_array = true;
         state.layer_count = state.brush_texture_array->getLayerCount();
-    } else if (settings.type == BrushType::Texture) {
+    } else if (settings.type == BrushType::Texture ||
+               settings.type == BrushType::Eraser) {
         state.brush_texture = runtime_resources.brushTexture.get();
         state.use_texture = state.brush_texture != nullptr;
     }

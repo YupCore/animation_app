@@ -5067,6 +5067,85 @@ TEST_F(WglOpenGLFixture, EraserStrokeClearsActiveLayerAlpha) {
     EXPECT_GT(corner[3], 240u);
 }
 
+TEST_F(WglOpenGLFixture, EraserStrokeUsesBrushTipTextureCoverage) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+    constexpr int kTipSize = 8;
+    AnimationAPP::ImageRgba8 tip;
+    tip.width = kTipSize;
+    tip.height = kTipSize;
+    tip.pixels.resize(static_cast<std::size_t>(kTipSize * kTipSize * 4), 0u);
+    for (int y = 0; y < kTipSize; ++y) {
+        for (int x = 0; x < kTipSize / 2; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kTipSize + static_cast<std::size_t>(x)) * 4u;
+            tip.pixels[index + 0u] = 255u;
+            tip.pixels[index + 3u] = 255u;
+        }
+    }
+
+    const std::filesystem::path tip_png =
+        uniquePath("eraser_texture_tip", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(tip, tip_png.string().c_str()));
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> red(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int i = 0; i < kSize * kSize; ++i) {
+        const std::size_t index = static_cast<std::size_t>(i) * 4u;
+        red[index + 0u] = 255u;
+        red[index + 3u] = 255u;
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        red.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::BrushSettings eraser;
+    eraser.name = "Textured Alpha Eraser";
+    eraser.type = AnimationAPP::BrushType::Eraser;
+    eraser.brushTipURI = tip_png.string();
+    eraser.size = AnimationAPP::ParameterSettings(16.0f, AnimationAPP::InputSource::Constant);
+    eraser.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    eraser.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    eraser.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    eraser.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    eraser.rotationMode = AnimationAPP::RotationMode::Fixed;
+    eraser.color = glm::vec4(1.0f);
+    ASSERT_EQ(canvas->applyBrushSettings(eraser), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(16.0f, 16.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->update();
+    canvas->endStroke();
+
+    const GLuint erasedTextureId = canvas->getDisplayTextureID();
+    ASSERT_NE(erasedTextureId, 0u);
+    const std::vector<unsigned char> erasedSide =
+        readTexturePixel(erasedTextureId, 12, 16);
+    const std::vector<unsigned char> protectedSide =
+        readTexturePixel(erasedTextureId, 20, 16);
+    ASSERT_EQ(erasedSide.size(), 4u);
+    ASSERT_EQ(protectedSide.size(), 4u);
+    EXPECT_LT(erasedSide[3], 16u);
+    EXPECT_GT(protectedSide[0], 240u);
+    EXPECT_GT(protectedSide[3], 240u);
+
+    std::error_code ignored;
+    std::filesystem::remove(tip_png, ignored);
+}
+
 TEST_F(WglOpenGLFixture, BlurStrokePreservesUntouchedLivePixelsAcrossPingPongSwaps) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

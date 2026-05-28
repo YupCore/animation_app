@@ -324,6 +324,75 @@ void main() {
   );
 
   test(
+    'loadPreset while erasing keeps preset shape and applies erase mode',
+    () async {
+      final appliedPayloads = <Uint8List>[];
+      final engine = _FakeEngineService(
+        onInvoke: (type, payload) {
+          if (type == EngineCommandType.brushPresetLoad) {
+            final writer = BinaryWriter();
+            const BrushSettings(
+              name: 'Pencil',
+              type: BrushType.texture,
+              brushTipUri: 'assets://brush_resources/graphite_grain.abtt',
+              maskUri: 'assets://brush_resources/brush_noise.png',
+              size: ParameterSettings(baseValue: 61.0),
+              color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+            ).writeTo(writer);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          if (type == EngineCommandType.brushSettingsSet) {
+            appliedPayloads.add(payload!);
+            return const EngineResponse(statusCode: 0);
+          }
+          if (type == EngineCommandType.brushPresetList) {
+            final writer = BinaryWriter();
+            writer.writeList(['Pencil'], writer.writeStringUtf8);
+            return EngineResponse(statusCode: 0, payload: writer.toBytes());
+          }
+          return const EngineResponse(statusCode: 0);
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => engine)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(
+        rightPanelBrushControllerProvider.notifier,
+      );
+      await controller.activateEraserTool();
+      await controller.loadPreset('Pencil');
+
+      final state = container.read(rightPanelBrushControllerProvider);
+      expect(state.selectedPresetName, 'Pencil');
+      expect(state.settings.name, 'Pencil');
+      expect(state.settings.type, BrushType.texture);
+      expect(
+        state.settings.brushTipUri,
+        'assets://brush_resources/graphite_grain.abtt',
+      );
+      expect(
+        state.settings.maskUri,
+        'assets://brush_resources/brush_noise.png',
+      );
+
+      final applied = BrushSettings.readFrom(
+        BinaryReader(appliedPayloads.last),
+      );
+      expect(applied.name, 'Pencil');
+      expect(applied.type, BrushType.eraser);
+      expect(applied.blendMode, BrushBlendMode.normal);
+      expect(
+        applied.brushTipUri,
+        'assets://brush_resources/graphite_grain.abtt',
+      );
+      expect(applied.maskUri, 'assets://brush_resources/brush_noise.png');
+      expect(applied.size.baseValue, closeTo(61.0, 0.0001));
+    },
+  );
+
+  test(
     'resetSelectedPreset reloads selected preset and keeps opaque paint color',
     () async {
       final loadedPresetNames = <String>[];
@@ -589,7 +658,7 @@ void main() {
     },
   );
 
-  test('eraser clones paint geometry once and keeps its own cache', () async {
+  test('eraser applies shared paint preset settings as erase mode', () async {
     final appliedPayloads = <Uint8List>[];
     final engine = _FakeEngineService(
       onInvoke: (type, payload) {
@@ -612,6 +681,8 @@ void main() {
         name: 'Paint Brush',
         type: BrushType.texture,
         blendMode: BrushBlendMode.multiply,
+        brushTipUri: 'assets://brush_resources/graphite_grain.abtt',
+        maskUri: 'assets://brush_resources/brush_noise.png',
         size: ParameterSettings(baseValue: 47.0),
         hardness: ParameterSettings(baseValue: 0.42),
         colorMix: ColorMixSettings(mix: ParameterSettings(baseValue: 0.6)),
@@ -621,14 +692,26 @@ void main() {
     await controller.activateEraserTool();
 
     final eraser = container.read(rightPanelBrushControllerProvider).settings;
-    expect(eraser.name, 'Eraser Tool');
-    expect(eraser.type, BrushType.eraser);
-    expect(eraser.blendMode, BrushBlendMode.normal);
+    expect(eraser.name, 'Paint Brush');
+    expect(eraser.type, BrushType.texture);
+    expect(eraser.blendMode, BrushBlendMode.multiply);
     expect(eraser.size.baseValue, closeTo(47.0, 0.0001));
     expect(eraser.hardness.baseValue, closeTo(0.42, 0.0001));
-    expect(eraser.colorMix.mix.baseValue, 0.0);
-    expect(eraser.brushTipUri, isEmpty);
-    expect(eraser.maskUri, isEmpty);
+    expect(eraser.colorMix.mix.baseValue, 0.6);
+    expect(eraser.brushTipUri, 'assets://brush_resources/graphite_grain.abtt');
+    expect(eraser.maskUri, 'assets://brush_resources/brush_noise.png');
+
+    final appliedEraser = BrushSettings.readFrom(
+      BinaryReader(appliedPayloads.last),
+    );
+    expect(appliedEraser.type, BrushType.eraser);
+    expect(appliedEraser.blendMode, BrushBlendMode.normal);
+    expect(
+      appliedEraser.brushTipUri,
+      'assets://brush_resources/graphite_grain.abtt',
+    );
+    expect(appliedEraser.maskUri, 'assets://brush_resources/brush_noise.png');
+    expect(appliedEraser.colorMix.mix.baseValue, closeTo(0.6, 0.0001));
 
     await controller.updateSetting(
       (current) =>
@@ -641,17 +724,18 @@ void main() {
     );
     await controller.activateEraserTool();
 
-    final restoredEraser = container
+    final sharedEraser = container
         .read(rightPanelBrushControllerProvider)
         .settings;
-    expect(restoredEraser.type, BrushType.eraser);
-    expect(restoredEraser.size.baseValue, closeTo(12.0, 0.0001));
+    expect(sharedEraser.type, BrushType.texture);
+    expect(sharedEraser.size.baseValue, closeTo(91.0, 0.0001));
 
-    final appliedEraser = BrushSettings.readFrom(
+    final reappliedEraser = BrushSettings.readFrom(
       BinaryReader(appliedPayloads.last),
     );
-    expect(appliedEraser.type, BrushType.eraser);
-    expect(appliedEraser.blendMode, BrushBlendMode.normal);
+    expect(reappliedEraser.type, BrushType.eraser);
+    expect(reappliedEraser.size.baseValue, closeTo(91.0, 0.0001));
+    expect(reappliedEraser.blendMode, BrushBlendMode.normal);
   });
 
   test(

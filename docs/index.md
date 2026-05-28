@@ -235,16 +235,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakePresets.json`
   - `.clangd`
 - `lib/` (148)
-  - `features/` (102)
-    - `right_panel/` (37)
-      - `presentation/` (32)
+  - `features/` (101)
+    - `right_panel/` (36)
+      - `presentation/` (31)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
         - `brush_controls/` (10)
           - `...` (0 dirs, 10 files)
         - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
-        - `eraser_tool_properties_panel.dart`
         - `right_fx_panel.dart`
         - `right_layer_properties_panel.dart`
         - `right_media_panel.dart`
@@ -330,8 +329,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `viewport_panel_state.dart`
       - `presentation/` (1)
         - `viewport_panel.dart`
-  - `shared/` (44)
-    - `engine/` (25)
+  - `shared/` (45)
+    - `engine/` (26)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -357,7 +356,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_layer_snapshot.dart`
       - `engine_presentation_status.dart`
       - `engine_project_snapshot.dart`
-      - `...` (+0 dirs, +2 files)
+      - `...` (+0 dirs, +3 files)
     - `ui/` (13)
       - `color_picker/` (3)
         - `color_picker_panel.dart`

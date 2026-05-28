@@ -34,7 +34,6 @@ class RightPanelBrushController extends _$RightPanelBrushController {
   BrushSettings? _paintToolSettings;
   BrushSettings? _smudgeToolSettings;
   BrushSettings? _blurToolSettings;
-  BrushSettings? _eraserToolSettings;
 
   @override
   RightPanelBrushState build() {
@@ -69,7 +68,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         nextSettings = switch (_activeToolSlot) {
           ActiveBrushToolSlot.smudge => _smudgeToolSettings ?? state.settings,
           ActiveBrushToolSlot.blur => _blurToolSettings ?? state.settings,
-          ActiveBrushToolSlot.eraser => _eraserToolSettings ?? state.settings,
+          ActiveBrushToolSlot.eraser => _paintToolSettings ?? state.settings,
           ActiveBrushToolSlot.paint => _paintToolSettings ?? state.settings,
         };
         _cacheActiveSettings(nextSettings);
@@ -85,7 +84,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
             : null,
       );
       if (_activeToolSlot != ActiveBrushToolSlot.paint) {
-        await _applyToEngine(nextSettings, busy: false);
+        await _applyActiveSettingsToEngine(nextSettings, busy: false);
       }
     } catch (error) {
       _recordError('Failed to initialize brush settings', error);
@@ -123,7 +122,10 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       final settings = await _service.loadPresetByName(name);
       if (settings != null) {
         final colorPreservingSettings = settings.copyWith(color: currentColor);
-        _activeToolSlot = ActiveBrushToolSlot.paint;
+        if (_activeToolSlot == ActiveBrushToolSlot.smudge ||
+            _activeToolSlot == ActiveBrushToolSlot.blur) {
+          _activeToolSlot = ActiveBrushToolSlot.paint;
+        }
         _paintToolSettings = colorPreservingSettings;
         _cacheActiveSettings(colorPreservingSettings);
         state = state.copyWith(
@@ -131,7 +133,10 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           selectedPresetName: () => name,
           lastError: () => null,
         );
-        await _applyToEngine(colorPreservingSettings, busy: false);
+        await _applyActiveSettingsToEngine(
+          colorPreservingSettings,
+          busy: false,
+        );
       } else {
         state = state.copyWith(
           lastError: () => 'Failed to load brush preset "$name".',
@@ -181,7 +186,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       );
       _cacheActiveSettings(next);
       if (ref.read(engineServiceProvider).initialized) {
-        await _applyToEngine(next, busy: false);
+        await _applyActiveSettingsToEngine(next, busy: false);
       }
       await _refreshPresetsAfterMutation(selectedName: presetName);
       _clearError();
@@ -215,7 +220,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       );
       _cacheActiveSettings(next);
       if (ref.read(engineServiceProvider).initialized) {
-        await _applyToEngine(next, busy: false);
+        await _applyActiveSettingsToEngine(next, busy: false);
       }
       await _refreshPresetsAfterMutation(selectedName: selected);
       _clearError();
@@ -264,7 +269,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     }
     state = state.copyWith(settings: settings);
     _cacheActiveSettings(settings);
-    await _applyToEngine(settings, busy: true);
+    await _applyActiveSettingsToEngine(settings, busy: true);
   }
 
   Future<void> updateSetting(
@@ -289,7 +294,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     if (applyMode == BrushApplyMode.immediate) {
       _historyDraftBase = null;
       await _flushDebouncedSettings();
-      await _applyToEngine(next, busy: true);
+      await _applyActiveSettingsToEngine(next, busy: true);
       _recordBrushHistory(before, next);
       return;
     }
@@ -362,7 +367,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       b: color.blue8 / 255.0,
       a: color.alpha8 / 255.0,
     );
-    if (_activeToolSlot != ActiveBrushToolSlot.paint) {
+    if (_activeToolSlot == ActiveBrushToolSlot.smudge ||
+        _activeToolSlot == ActiveBrushToolSlot.blur) {
       final paint = _paintToolSettings ?? BrushSettings.defaults();
       _paintToolSettings = paint.copyWith(color: nextColor);
       return;
@@ -420,10 +426,8 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       _cacheActiveSettings(state.settings);
     }
     _activeToolSlot = ActiveBrushToolSlot.eraser;
-    final next =
-        _eraserToolSettings ??
-        _normalizeEraserSettings(_paintToolSettings ?? state.settings);
-    _eraserToolSettings = next;
+    final next = _paintToolSettings ?? state.settings;
+    _paintToolSettings = next;
     await applySettings(next);
   }
 
@@ -449,7 +453,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
     if (!ref.read(engineServiceProvider).initialized) {
       return;
     }
-    await _applyToEngine(settings, busy: false);
+    await _applyActiveSettingsToEngine(settings, busy: false);
     final before = _historyDraftBase;
     _historyDraftBase = null;
     if (before != null) {
@@ -484,6 +488,13 @@ class RightPanelBrushController extends _$RightPanelBrushController {
                 .applySettingsRaw(value),
           ),
         );
+  }
+
+  Future<void> _applyActiveSettingsToEngine(
+    BrushSettings settings, {
+    required bool busy,
+  }) async {
+    await _applyToEngine(_engineSettingsForActiveSlot(settings), busy: busy);
   }
 
   Future<void> _applyToEngine(
@@ -531,7 +542,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
       case ActiveBrushToolSlot.blur:
         _blurToolSettings = settings;
       case ActiveBrushToolSlot.eraser:
-        _eraserToolSettings = settings;
+        _paintToolSettings = settings;
     }
   }
 
@@ -615,9 +626,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           slot,
           defaults.blurToolSettings,
         ),
-        ActiveBrushToolSlot.eraser => _normalizeEraserSettings(
-          _paintToolSettings ?? state.settings,
-        ),
+        ActiveBrushToolSlot.eraser => _paintToolSettings ?? state.settings,
         ActiveBrushToolSlot.paint => state.settings,
       };
     }
@@ -638,9 +647,7 @@ class RightPanelBrushController extends _$RightPanelBrushController {
           color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
         ),
       ),
-      ActiveBrushToolSlot.eraser => _normalizeEraserSettings(
-        _paintToolSettings ?? state.settings,
-      ),
+      ActiveBrushToolSlot.eraser => _paintToolSettings ?? state.settings,
       ActiveBrushToolSlot.paint => state.settings,
     };
   }
@@ -664,23 +671,18 @@ class RightPanelBrushController extends _$RightPanelBrushController {
         maskUri: '',
         color: const BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
       ),
-      ActiveBrushToolSlot.eraser => _normalizeEraserSettings(settings),
+      ActiveBrushToolSlot.eraser => settings,
       ActiveBrushToolSlot.paint => settings,
     };
   }
 
-  BrushSettings _normalizeEraserSettings(BrushSettings settings) {
+  BrushSettings _engineSettingsForActiveSlot(BrushSettings settings) {
+    if (_activeToolSlot != ActiveBrushToolSlot.eraser) {
+      return settings;
+    }
     return settings.copyWith(
-      name: 'Eraser Tool',
       blendMode: BrushBlendMode.normal,
       type: BrushType.eraser,
-      brushTipUri: '',
-      maskUri: '',
-      accumulationMode: AccumulationMode.normal,
-      colorDynamics: const ColorDynamics(),
-      colorMix: const ColorMixSettings(),
-      smudge: const SmudgeSettings(),
-      blur: const BlurSettings(),
       color: const BrushColor(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
     );
   }
