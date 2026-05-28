@@ -244,8 +244,10 @@ void main() {
     container
         .read(viewportPanelControllerProvider.notifier)
         .zoomAt(
-          anchor: Offset(viewportSize.width * 0.5, viewportSize.height * 0.5),
-          viewportSize: viewportSize,
+          anchorLogical: Offset(
+            viewportSize.width * 0.5,
+            viewportSize.height * 0.5,
+          ),
           zoomFactor: 1000.0,
         );
     await tester.pump();
@@ -254,7 +256,7 @@ void main() {
     expect(resizeCalls, isEmpty);
   });
 
-  testWidgets('viewport pushes camera parity state to engine service', (
+  testWidgets('viewport syncs camera context and routes zoom command', (
     WidgetTester tester,
   ) async {
     tester.view.devicePixelRatio = 1.0;
@@ -264,12 +266,14 @@ void main() {
       tester.binding.setSurfaceSize(null);
     });
 
-    final cameraCalls = <EngineViewportCameraCall>[];
+    final cameraContextCalls = <EngineViewportCameraContextCall>[];
+    final zoomCalls = <EngineViewportZoomCall>[];
     final container = ProviderContainer.test(
       overrides: [
         readyEngineServiceOverride(
           initialized: true,
-          viewportCameraCalls: cameraCalls,
+          viewportCameraContextCalls: cameraContextCalls,
+          viewportZoomCalls: zoomCalls,
         ),
       ],
     );
@@ -278,8 +282,8 @@ void main() {
     await pumpAnimationApp(tester, container: container);
     await tester.pump();
 
-    expect(cameraCalls, isNotEmpty);
-    final initial = cameraCalls.last.state;
+    expect(cameraContextCalls, isNotEmpty);
+    final initial = cameraContextCalls.last.context;
     expect(initial.viewportWidth, greaterThan(0));
     expect(initial.viewportHeight, greaterThan(0));
     expect(initial.compositionWidth, 1920);
@@ -289,15 +293,17 @@ void main() {
     container
         .read(viewportPanelControllerProvider.notifier)
         .zoomAt(
-          anchor: Offset(viewportSize.width * 0.5, viewportSize.height * 0.5),
-          viewportSize: viewportSize,
+          anchorLogical: Offset(
+            viewportSize.width * 0.5,
+            viewportSize.height * 0.5,
+          ),
           zoomFactor: 1.6,
         );
     await tester.pump();
     await tester.pump();
 
-    expect(cameraCalls, isNotEmpty);
-    expect(cameraCalls.last.state.zoomMode.value, 1);
+    expect(zoomCalls, isNotEmpty);
+    expect(zoomCalls.last.zoomFactor, 1.6);
   });
 
   testWidgets('viewport output resize coalesces while resize is in flight', (

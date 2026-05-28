@@ -6,6 +6,8 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../test_helpers/app_harness.dart';
+
 void main() {
   test('ViewportPanelController applies native project snapshot', () {
     final container = ProviderContainer.test();
@@ -88,130 +90,109 @@ void main() {
     },
   );
 
-  test('ViewportPanelController resetView restores fit transform', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-    _seedViewport(notifier);
-    notifier.panBy(
-      delta: const Offset(15, 20),
-      viewportSize: const Size(1200, 800),
-    );
-    notifier.zoomAt(
-      anchor: const Offset(400, 200),
-      viewportSize: const Size(1200, 800),
-      zoomFactor: 1.2,
-    );
-
-    notifier.resetView();
-
-    final state = container.read(viewportPanelControllerProvider);
-    expect(state.transform.zoomMode, ViewportZoomMode.fit);
-    expect(state.transform.pan, Offset.zero);
-    expect(state.transform.manualScale, 1.0);
-  });
-
-  test('ViewportPanelController zoomAt clamps manual scale', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-    _seedViewport(notifier);
-
-    notifier.zoomAt(
-      anchor: const Offset(300, 200),
-      viewportSize: const Size(1200, 800),
-      zoomFactor: 1000.0,
-    );
-    var state = container.read(viewportPanelControllerProvider);
-    expect(state.transform.zoomMode, ViewportZoomMode.manual);
-    expect(state.transform.manualScale, ViewportPanelController.maxManualScale);
-
-    notifier.zoomAt(
-      anchor: const Offset(300, 200),
-      viewportSize: const Size(1200, 800),
-      zoomFactor: 0.00001,
-    );
-    state = container.read(viewportPanelControllerProvider);
-    expect(state.transform.manualScale, ViewportPanelController.minManualScale);
-  });
-
-  test('ViewportPanelController panBy keeps current fit scale', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-    _seedViewport(notifier);
-
-    notifier.panBy(
-      delta: const Offset(24, 12),
-      viewportSize: const Size(960, 540),
-    );
-
-    final state = container.read(viewportPanelControllerProvider);
-    expect(state.transform.zoomMode, ViewportZoomMode.manual);
-    expect(state.transform.manualScale, closeTo(0.5, 0.0001));
-    expect(state.transform.pan, const Offset(24, 12));
-  });
-
-  test('ViewportPanelController zoomAt snaps near actual size', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-    _seedViewport(notifier);
-
-    notifier.zoomAt(
-      anchor: const Offset(480, 270),
-      viewportSize: const Size(960, 540),
-      zoomFactor: 2.02,
-    );
-
-    final state = container.read(viewportPanelControllerProvider);
-    expect(state.transform.zoomMode, ViewportZoomMode.manual);
-    expect(state.transform.manualScale, 1.0);
-  });
-
-  test('ViewportPanelController zoomAt snaps close to fit mode', () {
-    final container = ProviderContainer.test();
-    final notifier = container.read(viewportPanelControllerProvider.notifier);
-    _seedViewport(notifier);
-
-    notifier.zoomAt(
-      anchor: const Offset(480, 270),
-      viewportSize: const Size(960, 540),
-      zoomFactor: 2.0,
-    );
-    notifier.panBy(
-      delta: const Offset(20, 10),
-      viewportSize: const Size(960, 540),
-    );
-    notifier.zoomAt(
-      anchor: const Offset(480, 270),
-      viewportSize: const Size(960, 540),
-      zoomFactor: 0.51,
-    );
-
-    final state = container.read(viewportPanelControllerProvider);
-    expect(state.transform.zoomMode, ViewportZoomMode.fit);
-    expect(state.transform.manualScale, 1.0);
-    expect(state.transform.pan, Offset.zero);
-  });
-}
-
-void _seedViewport(ViewportPanelController notifier) {
-  notifier.applyProjectSnapshot(
-    const EngineProjectSnapshot(
-      defaultCompositionId: 1,
-      activeCompositionId: 1,
-      compositions: [
-        EngineCompositionSnapshot(
-          id: 1,
-          name: 'Composition 1',
-          width: 1920,
-          height: 1080,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          durationFrames: 600,
-          backgroundR: 0.0,
-          backgroundG: 0.0,
-          backgroundB: 0.0,
-          backgroundA: 0.0,
+  test('syncViewportCameraContext sends typed context payload', () async {
+    final contextCalls = <EngineViewportCameraContextCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportCameraContextCalls: contextCalls,
         ),
       ],
-    ),
-  );
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+    notifier.rememberViewportMetrics(
+      viewportSize: const Size(1000, 750),
+      outputSize: const NativePresentationSize(width: 1500, height: 1125),
+      devicePixelRatio: 1.5,
+    );
+    notifier.applyProjectSnapshot(defaultHarnessProjectSnapshot());
+
+    await notifier.syncViewportCameraContext();
+    await notifier.syncViewportCameraContext();
+
+    expect(contextCalls, hasLength(1));
+    expect(contextCalls.single.context.viewportWidth, 1000);
+    expect(contextCalls.single.context.viewportHeight, 750);
+    expect(contextCalls.single.context.compositionWidth, 1920);
+    expect(contextCalls.single.context.compositionHeight, 1080);
+    expect(contextCalls.single.context.devicePixelRatio, 1.5);
+  });
+
+  test('zoomAt converts logical anchor to output pixels', () async {
+    final zoomCalls = <EngineViewportZoomCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportZoomCalls: zoomCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+    notifier.rememberViewportMetrics(
+      viewportSize: const Size(800, 600),
+      outputSize: const NativePresentationSize(width: 1600, height: 1200),
+      devicePixelRatio: 2.0,
+    );
+
+    notifier.zoomAt(anchorLogical: const Offset(100, 50), zoomFactor: 1.25);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(zoomCalls, hasLength(1));
+    expect(zoomCalls.single.anchorOutputX, 200);
+    expect(zoomCalls.single.anchorOutputY, 100);
+    expect(zoomCalls.single.zoomFactor, 1.25);
+  });
+
+  test('panBy converts logical delta to output pixels', () async {
+    final panCalls = <EngineViewportPanCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportPanCalls: panCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+    notifier.rememberViewportMetrics(
+      viewportSize: const Size(800, 600),
+      outputSize: const NativePresentationSize(width: 1200, height: 900),
+      devicePixelRatio: 1.5,
+    );
+
+    notifier.panBy(delta: const Offset(8, -6));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(panCalls, hasLength(1));
+    expect(panCalls.single.outputDx, 12);
+    expect(panCalls.single.outputDy, -9);
+  });
+
+  test('resetView and setActualSize route native camera commands', () async {
+    final commandCalls = <EngineViewportCommandCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportCommandCalls: commandCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    notifier.resetView();
+    notifier.setActualSize();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(commandCalls.map((entry) => entry.command), [
+      'reset',
+      'actualSize',
+    ]);
+  });
 }

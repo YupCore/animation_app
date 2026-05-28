@@ -189,100 +189,28 @@ class EngineViewportCameraState {
   };
 }
 
-class EngineViewportCameraSnapshot {
-  const EngineViewportCameraSnapshot({
-    required this.valid,
+class EngineViewportCameraContext {
+  const EngineViewportCameraContext({
     required this.viewportWidth,
     required this.viewportHeight,
     required this.compositionWidth,
     required this.compositionHeight,
-    required this.zoomMode,
-    required this.manualScale,
-    required this.panX,
-    required this.panY,
     required this.devicePixelRatio,
-    required this.fitScale,
-    required this.displayScale,
-    required this.canvasLeft,
-    required this.canvasTop,
-    required this.canvasWidth,
-    required this.canvasHeight,
-    required this.presentationWidth,
-    required this.presentationHeight,
   });
 
-  final bool valid;
   final int viewportWidth;
   final int viewportHeight;
   final int compositionWidth;
   final int compositionHeight;
-  final EngineViewportCameraZoomMode zoomMode;
-  final double manualScale;
-  final double panX;
-  final double panY;
   final double devicePixelRatio;
-  final double fitScale;
-  final double displayScale;
-  final double canvasLeft;
-  final double canvasTop;
-  final double canvasWidth;
-  final double canvasHeight;
-  final int presentationWidth;
-  final int presentationHeight;
 
-  static EngineViewportCameraSnapshot fromMethodChannelResult(Object? result) {
-    if (result is! Map) {
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message:
-            'Engine getViewportCameraSnapshot response has unexpected shape.',
-        details: result,
-      );
-    }
-    final status = EngineCompositionSettings.statusCodeFromLifecycleResult(
-      result,
-    );
-    if (status != 0) {
-      throw PlatformException(
-        code: 'ENGINE_STATUS_$status',
-        message: 'Engine getViewportCameraSnapshot failed with status=$status',
-      );
-    }
-    final snapshotMap =
-        result['viewportCameraSnapshot'] as Map<dynamic, dynamic>? ?? result;
-
-    T read<T>(String key) {
-      final value = snapshotMap[key];
-      if (value is T) {
-        return value;
-      }
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine viewport camera snapshot missing $key.',
-      );
-    }
-
-    return EngineViewportCameraSnapshot(
-      valid: read<bool>('valid'),
-      viewportWidth: read<int>('viewportWidth'),
-      viewportHeight: read<int>('viewportHeight'),
-      compositionWidth: read<int>('compositionWidth'),
-      compositionHeight: read<int>('compositionHeight'),
-      zoomMode: EngineViewportCameraZoomMode.fromValue(read<int>('zoomMode')),
-      manualScale: read<double>('manualScale'),
-      panX: read<double>('panX'),
-      panY: read<double>('panY'),
-      devicePixelRatio: read<double>('devicePixelRatio'),
-      fitScale: read<double>('fitScale'),
-      displayScale: read<double>('displayScale'),
-      canvasLeft: read<double>('canvasLeft'),
-      canvasTop: read<double>('canvasTop'),
-      canvasWidth: read<double>('canvasWidth'),
-      canvasHeight: read<double>('canvasHeight'),
-      presentationWidth: read<int>('presentationWidth'),
-      presentationHeight: read<int>('presentationHeight'),
-    );
-  }
+  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'viewportWidth': viewportWidth,
+    'viewportHeight': viewportHeight,
+    'compositionWidth': compositionWidth,
+    'compositionHeight': compositionHeight,
+    'devicePixelRatio': devicePixelRatio,
+  };
 }
 
 enum EngineRasterCelEditOperation {
@@ -561,6 +489,60 @@ class EngineService extends _$EngineService {
       'setViewportCameraState',
       camera.toMethodChannelPayload(),
     );
+  }
+
+  Future<void> setViewportCameraContext(
+    EngineViewportCameraContext cameraContext,
+  ) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus(
+      'setViewportCameraContext',
+      cameraContext.toMethodChannelPayload(),
+    );
+  }
+
+  Future<void> panViewportBy({
+    required double outputDx,
+    required double outputDy,
+  }) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('panViewportBy', {
+      'outputDx': outputDx,
+      'outputDy': outputDy,
+    });
+  }
+
+  Future<void> zoomViewportAt({
+    required double anchorOutputX,
+    required double anchorOutputY,
+    required double zoomFactor,
+  }) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('zoomViewportAt', {
+      'anchorOutputX': anchorOutputX,
+      'anchorOutputY': anchorOutputY,
+      'zoomFactor': zoomFactor,
+    });
+  }
+
+  Future<void> resetViewportCamera() async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('resetViewportCamera', <String, Object?>{});
+  }
+
+  Future<void> setViewportActualSize() async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('setViewportActualSize', <String, Object?>{});
   }
 
   Future<void> save(String path) async {

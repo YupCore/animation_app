@@ -556,6 +556,71 @@ static bool ParseViewportCameraState(
   return true;
 }
 
+static bool ParseViewportCameraContext(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineViewportCameraContext* out_context,
+    std::string* error) {
+  std::string ignored_error;
+  if (!error) {
+    error = &ignored_error;
+  }
+  if (!out_context) {
+    *error = std::string(context) + " output context missing";
+    return false;
+  }
+
+  EngineViewportCameraContext camera_context =
+      engine_viewport_camera_context_defaults_v1();
+  if (!ReadRequiredUint32(
+          map,
+          "viewportWidth",
+          context,
+          &camera_context.viewport_width,
+          error) ||
+      !ReadRequiredUint32(
+          map,
+          "viewportHeight",
+          context,
+          &camera_context.viewport_height,
+          error) ||
+      !ReadRequiredUint32(
+          map,
+          "compositionWidth",
+          context,
+          &camera_context.composition_width,
+          error) ||
+      !ReadRequiredUint32(
+          map,
+          "compositionHeight",
+          context,
+          &camera_context.composition_height,
+          error)) {
+    return false;
+  }
+
+  const auto dpr_it = map.find(flutter::EncodableValue("devicePixelRatio"));
+  if (dpr_it == map.end()) {
+    *error = std::string(context) + " missing field: devicePixelRatio";
+    return false;
+  }
+  double device_pixel_ratio = 0.0;
+  if (!ReadNumber(dpr_it->second, &device_pixel_ratio) ||
+      !std::isfinite(device_pixel_ratio)) {
+    *error =
+        std::string(context) +
+        " field must be finite number: devicePixelRatio";
+    return false;
+  }
+
+  camera_context.device_pixel_ratio = static_cast<float>(device_pixel_ratio);
+  camera_context.reserved0 = 0u;
+  camera_context.reserved1 = 0u;
+  camera_context.reserved2 = 0u;
+  *out_context = camera_context;
+  return true;
+}
+
 static std::string BoundedCString(const char* text, std::size_t capacity) {
   if (!text || capacity == 0u) {
     return std::string();
@@ -2167,94 +2232,212 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
-  } else if (name == "getViewportCameraSnapshot") {
+  } else if (name == "setViewportCameraContext") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setViewportCameraContext expects a map");
+      return;
+    }
     if (!engine_) {
       result->Error(
-          "GET_VIEWPORT_CAMERA_SNAPSHOT_FAILED",
+          "SET_VIEWPORT_CAMERA_CONTEXT_FAILED",
           "missing engine instance");
       return;
     }
 
-    EngineViewportCameraSnapshot snapshot =
-        engine_viewport_camera_snapshot_defaults_v1();
+    EngineViewportCameraContext camera_context =
+        engine_viewport_camera_context_defaults_v1();
+    std::string parse_error;
+    if (!ParseViewportCameraContext(
+            *args,
+            "setViewportCameraContext",
+            &camera_context,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, &status, &snapshot]() {
+      RunEngineTaskSync([this, &camera_context, &status]() {
         status = engine_
-            ? engine_get_viewport_camera_snapshot(engine_, &snapshot)
+            ? engine_set_viewport_camera_context(engine_, &camera_context)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
-      result->Error("GET_VIEWPORT_CAMERA_SNAPSHOT_FAILED", e.what());
+      result->Error("SET_VIEWPORT_CAMERA_CONTEXT_FAILED", e.what());
       return;
     }
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(
           result.get(),
-          "GET_VIEWPORT_CAMERA_SNAPSHOT_FAILED",
-          "engine_get_viewport_camera_snapshot",
+          "SET_VIEWPORT_CAMERA_CONTEXT_FAILED",
+          "engine_set_viewport_camera_context",
           status);
       return;
     }
+    result->Success(StatusOkValue());
 
-    result->Success(flutter::EncodableValue(flutter::EncodableMap{
-        {flutter::EncodableValue("statusCode"),
-         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-        {flutter::EncodableValue("viewportCameraSnapshot"),
-         flutter::EncodableValue(flutter::EncodableMap{
-             {flutter::EncodableValue("valid"),
-              flutter::EncodableValue(snapshot.valid != 0u)},
-             {flutter::EncodableValue("viewportWidth"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.viewport_width))},
-             {flutter::EncodableValue("viewportHeight"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.viewport_height))},
-             {flutter::EncodableValue("compositionWidth"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.composition_width))},
-             {flutter::EncodableValue("compositionHeight"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.composition_height))},
-             {flutter::EncodableValue("zoomMode"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.zoom_mode))},
-             {flutter::EncodableValue("manualScale"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.manual_scale))},
-             {flutter::EncodableValue("panX"),
-              flutter::EncodableValue(static_cast<double>(snapshot.pan_x))},
-             {flutter::EncodableValue("panY"),
-              flutter::EncodableValue(static_cast<double>(snapshot.pan_y))},
-             {flutter::EncodableValue("devicePixelRatio"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.device_pixel_ratio))},
-             {flutter::EncodableValue("fitScale"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.fit_scale))},
-             {flutter::EncodableValue("displayScale"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.display_scale))},
-             {flutter::EncodableValue("canvasLeft"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.canvas_left))},
-             {flutter::EncodableValue("canvasTop"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.canvas_top))},
-             {flutter::EncodableValue("canvasWidth"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.canvas_width))},
-             {flutter::EncodableValue("canvasHeight"),
-              flutter::EncodableValue(
-                  static_cast<double>(snapshot.canvas_height))},
-             {flutter::EncodableValue("presentationWidth"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.presentation_width))},
-             {flutter::EncodableValue("presentationHeight"),
-              flutter::EncodableValue(
-                  static_cast<int64_t>(snapshot.presentation_height))},
-         })},
-    }));
+  } else if (name == "panViewportBy") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "panViewportBy expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("PAN_VIEWPORT_FAILED", "missing engine instance");
+      return;
+    }
+    double output_dx = 0.0;
+    double output_dy = 0.0;
+    const auto dx_it = args->find(flutter::EncodableValue("outputDx"));
+    const auto dy_it = args->find(flutter::EncodableValue("outputDy"));
+    if (dx_it == args->end() ||
+        dy_it == args->end() ||
+        !ReadNumber(dx_it->second, &output_dx) ||
+        !ReadNumber(dy_it->second, &output_dy) ||
+        !std::isfinite(output_dx) ||
+        !std::isfinite(output_dy)) {
+      result->Error(
+          "BAD_ARGS",
+          "panViewportBy requires finite outputDx/outputDy");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, output_dx, output_dy]() {
+        status = engine_
+            ? engine_pan_viewport_by(
+                  engine_,
+                  static_cast<float>(output_dx),
+                  static_cast<float>(output_dy))
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("PAN_VIEWPORT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "PAN_VIEWPORT_FAILED",
+          "engine_pan_viewport_by",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "zoomViewportAt") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "zoomViewportAt expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("ZOOM_VIEWPORT_FAILED", "missing engine instance");
+      return;
+    }
+    double anchor_output_x = 0.0;
+    double anchor_output_y = 0.0;
+    double zoom_factor = 0.0;
+    const auto x_it = args->find(flutter::EncodableValue("anchorOutputX"));
+    const auto y_it = args->find(flutter::EncodableValue("anchorOutputY"));
+    const auto factor_it = args->find(flutter::EncodableValue("zoomFactor"));
+    if (x_it == args->end() ||
+        y_it == args->end() ||
+        factor_it == args->end() ||
+        !ReadNumber(x_it->second, &anchor_output_x) ||
+        !ReadNumber(y_it->second, &anchor_output_y) ||
+        !ReadNumber(factor_it->second, &zoom_factor) ||
+        !std::isfinite(anchor_output_x) ||
+        !std::isfinite(anchor_output_y) ||
+        !std::isfinite(zoom_factor)) {
+      result->Error(
+          "BAD_ARGS",
+          "zoomViewportAt requires finite anchorOutputX/anchorOutputY/zoomFactor");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync(
+          [this, &status, anchor_output_x, anchor_output_y, zoom_factor]() {
+            status = engine_
+                ? engine_zoom_viewport_at(
+                      engine_,
+                      static_cast<float>(anchor_output_x),
+                      static_cast<float>(anchor_output_y),
+                      static_cast<float>(zoom_factor))
+                : ENGINE_STATUS_INVALID_HANDLE;
+          });
+    } catch (const std::exception& e) {
+      result->Error("ZOOM_VIEWPORT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "ZOOM_VIEWPORT_FAILED",
+          "engine_zoom_viewport_at",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "resetViewportCamera") {
+    if (!engine_) {
+      result->Error("RESET_VIEWPORT_CAMERA_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status]() {
+        status = engine_
+            ? engine_reset_viewport_camera(engine_)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("RESET_VIEWPORT_CAMERA_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "RESET_VIEWPORT_CAMERA_FAILED",
+          "engine_reset_viewport_camera",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setViewportActualSize") {
+    if (!engine_) {
+      result->Error("SET_VIEWPORT_ACTUAL_SIZE_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status]() {
+        status = engine_
+            ? engine_set_viewport_actual_size(engine_)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_VIEWPORT_ACTUAL_SIZE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_VIEWPORT_ACTUAL_SIZE_FAILED",
+          "engine_set_viewport_actual_size",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
 
   } else if (name == "createProject") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

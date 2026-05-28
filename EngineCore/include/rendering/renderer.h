@@ -98,7 +98,15 @@ public:
     void onContextRestored();
 
     void setViewport(int x, int y, int width, int height);
+    bool setViewportCameraContext(const EngineViewportCameraContext& context);
     bool setViewportCameraState(const EngineViewportCameraState& state);
+    bool panViewportByOutput(double output_dx, double output_dy);
+    bool zoomViewportAtOutput(
+        double anchor_output_x,
+        double anchor_output_y,
+        double zoom_factor);
+    bool resetViewportCamera();
+    bool setViewportActualSize();
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
 

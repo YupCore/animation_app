@@ -175,37 +175,44 @@ void main() {
   testWidgets('viewport shortcuts require active viewport window', (
     tester,
   ) async {
+    final zoomCalls = <EngineViewportZoomCall>[];
+    final commandCalls = <EngineViewportCommandCall>[];
     final container = ProviderContainer(
-      overrides: [readyEngineServiceOverride(initialized: false)],
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportZoomCalls: zoomCalls,
+          viewportCommandCalls: commandCalls,
+        ),
+      ],
     );
     addTearDown(container.dispose);
     container
         .read(viewportPanelControllerProvider.notifier)
-        .rememberViewportSize(const Size(800, 600));
+        .rememberViewportMetrics(
+          viewportSize: const Size(800, 600),
+          outputSize: const NativePresentationSize(width: 1600, height: 1200),
+          devicePixelRatio: 2.0,
+        );
     await _pumpHotkeyHost(tester, container);
 
     container
         .read(activeEditorWindowControllerProvider.notifier)
         .activate(EditorDockPanelId.timeline);
     await _sendShortcut(tester, LogicalKeyboardKey.equal, ctrl: true);
-    expect(
-      container.read(viewportPanelControllerProvider).transform.zoomMode,
-      ViewportZoomMode.fit,
-    );
+    expect(zoomCalls, isEmpty);
+    expect(commandCalls, isEmpty);
 
     container
         .read(activeEditorWindowControllerProvider.notifier)
         .activate(EditorDockPanelId.viewport);
     await _sendShortcut(tester, LogicalKeyboardKey.equal, ctrl: true);
-    expect(
-      container.read(viewportPanelControllerProvider).transform.zoomMode,
-      ViewportZoomMode.manual,
-    );
+    expect(zoomCalls, hasLength(1));
+    expect(zoomCalls.single.anchorOutputX, 800);
+    expect(zoomCalls.single.anchorOutputY, 600);
 
     await _sendShortcut(tester, LogicalKeyboardKey.digit1, ctrl: true);
-    final transform = container.read(viewportPanelControllerProvider).transform;
-    expect(transform.zoomMode, ViewportZoomMode.manual);
-    expect(transform.manualScale, 1.0);
+    expect(commandCalls.map((entry) => entry.command), ['actualSize']);
   });
 
   testWidgets('brush adjustment shortcuts require active viewport window', (

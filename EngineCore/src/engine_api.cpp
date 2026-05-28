@@ -39,6 +39,7 @@ static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer 
 static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range params wire size drifted");
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
 static_assert(sizeof(EngineViewportCameraState) == 64, "Viewport camera state wire size drifted");
+static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
 
 std::mutex g_last_error_mutex;
@@ -891,6 +892,44 @@ EngineStatus ValidateViewportCameraState(
     if (state->reserved0 != 0u ||
         state->reserved1 != 0u ||
         state->reserved2 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateViewportCameraContext(
+    const EngineViewportCameraContext* context,
+    const char* callsite) {
+    const std::string prefix =
+        callsite ? std::string(callsite) : "engine_set_viewport_camera_context";
+    if (!context) {
+        SetLastError(prefix + ": null context");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (context->struct_size < sizeof(EngineViewportCameraContext)) {
+        SetLastError(prefix + ": unsupported context struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (context->version != ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1) {
+        SetLastError(prefix + ": unsupported context version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (context->viewport_width == 0u ||
+        context->viewport_height == 0u ||
+        context->composition_width == 0u ||
+        context->composition_height == 0u) {
+        SetLastError(prefix + ": dimensions must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(context->device_pixel_ratio) ||
+        context->device_pixel_ratio <= 0.0f) {
+        SetLastError(prefix + ": device_pixel_ratio must be finite and > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (context->reserved0 != 0u ||
+        context->reserved1 != 0u ||
+        context->reserved2 != 0u) {
         SetLastError(prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -2683,6 +2722,134 @@ EngineStatus engine_set_viewport_camera_state(
     }
     if (!renderer->setViewportCameraState(*state)) {
         SetLastError("engine_set_viewport_camera_state: renderer rejected camera state");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_viewport_camera_context(
+    void* handle,
+    const EngineViewportCameraContext* context) {
+    if (!handle) {
+        SetLastError("engine_set_viewport_camera_context: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status = ValidateViewportCameraContext(
+        context, "engine_set_viewport_camera_context");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError(
+            "engine_set_viewport_camera_context: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->setViewportCameraContext(*context)) {
+        SetLastError(
+            "engine_set_viewport_camera_context: renderer rejected camera context");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_pan_viewport_by(
+    void* handle,
+    float output_dx,
+    float output_dy) {
+    if (!handle) {
+        SetLastError("engine_pan_viewport_by: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!std::isfinite(output_dx) || !std::isfinite(output_dy)) {
+        SetLastError("engine_pan_viewport_by: delta must be finite");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_pan_viewport_by: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->panViewportByOutput(
+            static_cast<double>(output_dx),
+            static_cast<double>(output_dy))) {
+        SetLastError("engine_pan_viewport_by: renderer rejected pan command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_zoom_viewport_at(
+    void* handle,
+    float anchor_output_x,
+    float anchor_output_y,
+    float zoom_factor) {
+    if (!handle) {
+        SetLastError("engine_zoom_viewport_at: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!std::isfinite(anchor_output_x) ||
+        !std::isfinite(anchor_output_y) ||
+        !std::isfinite(zoom_factor) ||
+        zoom_factor <= 0.0f) {
+        SetLastError(
+            "engine_zoom_viewport_at: anchor and zoom_factor must be finite and zoom_factor > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_zoom_viewport_at: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->zoomViewportAtOutput(
+            static_cast<double>(anchor_output_x),
+            static_cast<double>(anchor_output_y),
+            static_cast<double>(zoom_factor))) {
+        SetLastError("engine_zoom_viewport_at: renderer rejected zoom command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_reset_viewport_camera(void* handle) {
+    if (!handle) {
+        SetLastError("engine_reset_viewport_camera: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_reset_viewport_camera: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->resetViewportCamera()) {
+        SetLastError(
+            "engine_reset_viewport_camera: renderer rejected reset command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_viewport_actual_size(void* handle) {
+    if (!handle) {
+        SetLastError("engine_set_viewport_actual_size: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_set_viewport_actual_size: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->setViewportActualSize()) {
+        SetLastError(
+            "engine_set_viewport_actual_size: renderer rejected actual-size command");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

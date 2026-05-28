@@ -42,11 +42,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   int? _lastOutputHeight;
   int? _pendingOutputWidth;
   int? _pendingOutputHeight;
-  EngineViewportCameraState? _lastViewportCameraState;
-  EngineViewportCameraState? _pendingViewportCameraState;
   bool _outputResizeInFlight = false;
-  bool _viewportCameraSyncInFlight = false;
-  bool _viewportCameraSyncErrorReported = false;
   bool _disposed = false;
   bool _engineInitialized = false;
   bool _engineReadyForInput = false;
@@ -150,60 +146,6 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
       }
     } finally {
       _outputResizeInFlight = false;
-    }
-  }
-
-  Future<void> _ensureViewportCameraState(
-    EngineViewportCameraState cameraState,
-  ) async {
-    if (!_engineInitialized) {
-      return;
-    }
-    _pendingViewportCameraState = cameraState;
-    if (_viewportCameraSyncInFlight) {
-      return;
-    }
-
-    _viewportCameraSyncInFlight = true;
-    try {
-      while (mounted) {
-        final nextState = _pendingViewportCameraState;
-        if (nextState == null) {
-          break;
-        }
-        _pendingViewportCameraState = null;
-        final previousState = _lastViewportCameraState;
-        if (previousState != null &&
-            _viewportCameraStateEquals(previousState, nextState)) {
-          continue;
-        }
-
-        try {
-          await _engine.setViewportCameraState(nextState);
-          _lastViewportCameraState = nextState;
-          _viewportCameraSyncErrorReported = false;
-        } catch (error, stackTrace) {
-          if (!_viewportCameraSyncErrorReported) {
-            _viewportCameraSyncErrorReported = true;
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stackTrace,
-                library: 'viewport',
-                context: ErrorDescription(
-                  'while syncing viewport camera parity state',
-                ),
-              ),
-            );
-          }
-          _lastViewportCameraState = null;
-          if (_pendingViewportCameraState == null) {
-            break;
-          }
-        }
-      }
-    } finally {
-      _viewportCameraSyncInFlight = false;
     }
   }
 
@@ -321,18 +263,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     );
     final activeLayerAcceptsInput =
         timelineActiveLayerAcceptsInput && !historyBusy;
-    final compositionSize = Size(
-      viewportState.compositionWidth.toDouble(),
-      viewportState.compositionHeight.toDouble(),
-    );
     _engineInitialized = engineInitialized;
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
     _activeCompositionId = viewportState.activeCompositionId;
-    if (!projectReady) {
-      _lastViewportCameraState = null;
-      _pendingViewportCameraState = null;
-    }
     if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
       _restoreCandidateRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -401,34 +335,13 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
             constraints.maxHeight,
           );
           final devicePixelRatio = View.of(context).devicePixelRatio;
-          _viewportController.rememberViewportSize(viewportSize);
           final presentationSize = computeNativePresentationSize(
             viewportSize: viewportSize,
             devicePixelRatio: devicePixelRatio,
           );
-          final cameraState = EngineViewportCameraState(
-            viewportWidth: viewportSize.width
-                .round()
-                .clamp(1, 0x7fffffff)
-                .toInt(),
-            viewportHeight: viewportSize.height
-                .round()
-                .clamp(1, 0x7fffffff)
-                .toInt(),
-            compositionWidth: compositionSize.width
-                .round()
-                .clamp(1, 0x7fffffff)
-                .toInt(),
-            compositionHeight: compositionSize.height
-                .round()
-                .clamp(1, 0x7fffffff)
-                .toInt(),
-            zoomMode: _toEngineViewportZoomMode(
-              viewportState.transform.zoomMode,
-            ),
-            manualScale: viewportState.transform.manualScale,
-            panX: viewportState.transform.pan.dx,
-            panY: viewportState.transform.pan.dy,
+          _viewportController.rememberViewportMetrics(
+            viewportSize: viewportSize,
+            outputSize: presentationSize,
             devicePixelRatio: devicePixelRatio,
           );
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -446,7 +359,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                   presentationSize.height,
                 ),
               );
-              unawaited(_ensureViewportCameraState(cameraState));
+              unawaited(_viewportController.syncViewportCameraContext());
             }
           });
           final textureId = fallbackTextureId;
@@ -467,8 +380,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                 event.scrollDelta.dy,
               );
               _viewportController.zoomAt(
-                anchor: event.localPosition,
-                viewportSize: viewportSize,
+                anchorLogical: event.localPosition,
                 zoomFactor: zoomFactor,
               );
             },
@@ -505,10 +417,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                   outputSize: presentationSize,
                 ),
                 panBy: (delta) {
-                  _viewportController.panBy(
-                    delta: delta,
-                    viewportSize: viewportSize,
-                  );
+                  _viewportController.panBy(delta: delta);
                 },
                 postPointer: _postPointer,
               );
@@ -642,28 +551,6 @@ bool _activeLayerAcceptsInputForTimelineState(
         layer.containsFrame(state.activeFrame);
   }
   return false;
-}
-
-EngineViewportCameraZoomMode _toEngineViewportZoomMode(
-  ViewportZoomMode zoomMode,
-) => switch (zoomMode) {
-  ViewportZoomMode.fit => EngineViewportCameraZoomMode.fit,
-  ViewportZoomMode.manual => EngineViewportCameraZoomMode.manual,
-};
-
-bool _viewportCameraStateEquals(
-  EngineViewportCameraState left,
-  EngineViewportCameraState right,
-) {
-  return left.viewportWidth == right.viewportWidth &&
-      left.viewportHeight == right.viewportHeight &&
-      left.compositionWidth == right.compositionWidth &&
-      left.compositionHeight == right.compositionHeight &&
-      left.zoomMode == right.zoomMode &&
-      left.manualScale == right.manualScale &&
-      left.panX == right.panX &&
-      left.panY == right.panY &&
-      left.devicePixelRatio == right.devicePixelRatio;
 }
 
 class _ViewportCompositionDropTarget extends ConsumerStatefulWidget {

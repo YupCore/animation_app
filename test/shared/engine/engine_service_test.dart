@@ -474,6 +474,99 @@ void main() {
     );
   });
 
+  test('setViewportCameraContext sends typed payload after init', () async {
+    Map<dynamic, dynamic>? contextPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'setViewportCameraContext':
+          contextPayload = call.arguments as Map<dynamic, dynamic>;
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.setViewportCameraContext(
+      const EngineViewportCameraContext(
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        compositionWidth: 1920,
+        compositionHeight: 1080,
+        devicePixelRatio: 1.25,
+      ),
+    );
+    expect(contextPayload, isNull);
+
+    await service.init(640, 480);
+    await service.setViewportCameraContext(
+      const EngineViewportCameraContext(
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        compositionWidth: 1920,
+        compositionHeight: 1080,
+        devicePixelRatio: 1.25,
+      ),
+    );
+
+    expect(contextPayload?['viewportWidth'], 1280);
+    expect(contextPayload?['viewportHeight'], 720);
+    expect(contextPayload?['compositionWidth'], 1920);
+    expect(contextPayload?['compositionHeight'], 1080);
+    expect(contextPayload?['devicePixelRatio'], 1.25);
+  });
+
+  test('viewport camera command methods route typed lifecycle payloads', () async {
+    final calls = <(String method, Map<dynamic, dynamic>? payload)>[];
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'panViewportBy':
+        case 'zoomViewportAt':
+        case 'resetViewportCamera':
+        case 'setViewportActualSize':
+          calls.add((call.method, call.arguments as Map<dynamic, dynamic>?));
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.panViewportBy(outputDx: 12.0, outputDy: -5.0);
+    await service.zoomViewportAt(
+      anchorOutputX: 320.0,
+      anchorOutputY: 240.0,
+      zoomFactor: 1.2,
+    );
+    await service.resetViewportCamera();
+    await service.setViewportActualSize();
+
+    expect(calls.map((entry) => entry.$1), [
+      'panViewportBy',
+      'zoomViewportAt',
+      'resetViewportCamera',
+      'setViewportActualSize',
+    ]);
+    expect(calls[0].$2?['outputDx'], 12.0);
+    expect(calls[0].$2?['outputDy'], -5.0);
+    expect(calls[1].$2?['anchorOutputX'], 320.0);
+    expect(calls[1].$2?['anchorOutputY'], 240.0);
+    expect(calls[1].$2?['zoomFactor'], 1.2);
+    expect(calls[2].$2, isEmpty);
+    expect(calls[3].$2, isEmpty);
+  });
+
   test(
     'createProject sends typed payload and stores returned settings',
     () async {

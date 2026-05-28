@@ -126,6 +126,7 @@ typedef struct {
 #define ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1 1u
 #define ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1 1u
+#define ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
@@ -644,6 +645,34 @@ static inline EngineViewportCameraState engine_viewport_camera_state_defaults_v1
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
+    uint32_t viewport_width;
+    uint32_t viewport_height;
+    uint32_t composition_width;
+    uint32_t composition_height;
+    float device_pixel_ratio;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineViewportCameraContext;
+
+static inline EngineViewportCameraContext engine_viewport_camera_context_defaults_v1(void) {
+    EngineViewportCameraContext context = {0};
+    context.struct_size = (uint32_t)sizeof(EngineViewportCameraContext);
+    context.version = ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1;
+    context.viewport_width = 1u;
+    context.viewport_height = 1u;
+    context.composition_width = 1u;
+    context.composition_height = 1u;
+    context.device_pixel_ratio = 1.0f;
+    context.reserved0 = 0u;
+    context.reserved1 = 0u;
+    context.reserved2 = 0u;
+    return context;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
     uint32_t valid;
     uint32_t viewport_width;
     uint32_t viewport_height;
@@ -903,6 +932,20 @@ EngineStatus engine_resize(void* handle, int width, int height);
 EngineStatus engine_set_viewport_camera_state(
     void* handle,
     const EngineViewportCameraState* state);
+EngineStatus engine_set_viewport_camera_context(
+    void* handle,
+    const EngineViewportCameraContext* context);
+EngineStatus engine_pan_viewport_by(
+    void* handle,
+    float output_dx,
+    float output_dy);
+EngineStatus engine_zoom_viewport_at(
+    void* handle,
+    float anchor_output_x,
+    float anchor_output_y,
+    float zoom_factor);
+EngineStatus engine_reset_viewport_camera(void* handle);
+EngineStatus engine_set_viewport_actual_size(void* handle);
 EngineStatus engine_get_viewport_camera_snapshot(
     void* handle,
     EngineViewportCameraSnapshot* out_snapshot);

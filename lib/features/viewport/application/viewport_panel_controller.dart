@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -5,18 +6,17 @@ import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart
 import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'viewport_panel_controller.g.dart';
 
 @Riverpod(keepAlive: true)
 class ViewportPanelController extends _$ViewportPanelController {
-  static const double minManualScale = 0.02;
-  static const double maxManualScale = 8.0;
-  static const double fitSnapFraction = 0.035;
-  static const double actualSizeSnapFraction = 0.035;
-
   Size? _lastViewportSize;
+  NativePresentationSize? _lastOutputSize;
+  double _lastDevicePixelRatio = 1.0;
+  EngineViewportCameraContext? _lastCameraContext;
 
   @override
   ViewportPanelState build() {
@@ -41,9 +41,64 @@ class ViewportPanelController extends _$ViewportPanelController {
     _lastViewportSize = size;
   }
 
+  void rememberViewportMetrics({
+    required Size viewportSize,
+    required NativePresentationSize outputSize,
+    required double devicePixelRatio,
+  }) {
+    rememberViewportSize(viewportSize);
+    _lastOutputSize = outputSize;
+    _lastDevicePixelRatio = devicePixelRatio;
+  }
+
+  Future<void> syncViewportCameraContext() async {
+    final viewportSize = _lastViewportSize;
+    final outputSize = _lastOutputSize;
+    if (viewportSize == null || outputSize == null) {
+      return;
+    }
+    if (state.compositionWidth <= 0 || state.compositionHeight <= 0) {
+      return;
+    }
+
+    final cameraContext = EngineViewportCameraContext(
+      viewportWidth: viewportSize.width.round().clamp(1, 0x7fffffff).toInt(),
+      viewportHeight: viewportSize.height.round().clamp(1, 0x7fffffff).toInt(),
+      compositionWidth: state.compositionWidth,
+      compositionHeight: state.compositionHeight,
+      devicePixelRatio: _lastDevicePixelRatio,
+    );
+    final previous = _lastCameraContext;
+    if (previous != null &&
+        previous.viewportWidth == cameraContext.viewportWidth &&
+        previous.viewportHeight == cameraContext.viewportHeight &&
+        previous.compositionWidth == cameraContext.compositionWidth &&
+        previous.compositionHeight == cameraContext.compositionHeight &&
+        previous.devicePixelRatio == cameraContext.devicePixelRatio) {
+      return;
+    }
+
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setViewportCameraContext(cameraContext);
+      _lastCameraContext = cameraContext;
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'viewport',
+          context: ErrorDescription('while syncing viewport camera context'),
+        ),
+      );
+      _lastCameraContext = null;
+    }
+  }
+
   void applyProjectSnapshot(EngineProjectSnapshot snapshot) {
     final activeComposition = _activeCompositionFromSnapshot(snapshot);
-    final resetTransform =
+    final resetContext =
         state.activeCompositionId != activeComposition.id ||
         state.compositionWidth != activeComposition.width ||
         state.compositionHeight != activeComposition.height;
@@ -52,150 +107,116 @@ class ViewportPanelController extends _$ViewportPanelController {
       activeCompositionTitle: activeComposition.name,
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
-      transform: resetTransform ? ViewportTransformState.initial() : null,
+      transform: resetContext ? ViewportTransformState.initial() : null,
     );
+    if (resetContext) {
+      _lastCameraContext = null;
+    }
   }
 
-  void panBy({required Offset delta, required Size viewportSize}) {
-    if (delta == Offset.zero) {
+  void panBy({required Offset delta}) {
+    final viewportSize = _lastViewportSize;
+    final outputSize = _lastOutputSize;
+    if (viewportSize == null || outputSize == null) {
       return;
     }
-    final transform = state.transform;
-    final compositionSize = Size(
-      state.compositionWidth.toDouble(),
-      state.compositionHeight.toDouble(),
-    );
-    final metrics = computeViewportDisplayMetrics(
-      viewportSize: viewportSize,
-      compositionSize: compositionSize,
-      zoomMode: transform.zoomMode,
-      manualScale: transform.manualScale,
-      pan: transform.pan,
-    );
-    state = state.copyWith(
-      transform: transform.copyWith(
-        zoomMode: ViewportZoomMode.manual,
-        manualScale: metrics.displayScale,
-        pan: transform.pan + delta,
+    if (viewportSize.width <= 0 ||
+        viewportSize.height <= 0 ||
+        (delta.dx == 0 && delta.dy == 0)) {
+      return;
+    }
+    final outputDx = delta.dx * outputSize.width / viewportSize.width;
+    final outputDy = delta.dy * outputSize.height / viewportSize.height;
+    _dispatchCameraCommand(
+      operation: 'pan viewport',
+      action: () => ref.read(engineServiceProvider.notifier).panViewportBy(
+        outputDx: outputDx,
+        outputDy: outputDy,
       ),
     );
   }
 
   void resetView() {
-    final transform = state.transform;
-    if (transform.zoomMode == ViewportZoomMode.fit &&
-        transform.pan == Offset.zero &&
-        transform.manualScale == 1.0) {
-      return;
-    }
-    state = state.copyWith(transform: ViewportTransformState.initial());
+    _dispatchCameraCommand(
+      operation: 'reset viewport camera',
+      action: () => ref.read(engineServiceProvider.notifier).resetViewportCamera(),
+    );
   }
 
   void setActualSize() {
-    final transform = state.transform;
-    if (transform.zoomMode == ViewportZoomMode.manual &&
-        transform.manualScale == 1.0 &&
-        transform.pan == Offset.zero) {
-      return;
-    }
-    state = state.copyWith(
-      transform: transform.copyWith(
-        zoomMode: ViewportZoomMode.manual,
-        manualScale: 1.0,
-        pan: Offset.zero,
-      ),
+    _dispatchCameraCommand(
+      operation: 'set viewport actual size',
+      action: () => ref.read(engineServiceProvider.notifier).setViewportActualSize(),
     );
   }
 
   void zoomAtViewportCenter(double zoomFactor) {
-    final viewportSize = _lastViewportSize;
-    if (viewportSize == null) {
+    final outputSize = _lastOutputSize;
+    if (outputSize == null) {
       return;
     }
-    zoomAt(
-      anchor: Offset(viewportSize.width * 0.5, viewportSize.height * 0.5),
-      viewportSize: viewportSize,
+    zoomAtOutput(
+      anchorOutput: Offset(
+        outputSize.width * 0.5,
+        outputSize.height * 0.5,
+      ),
       zoomFactor: zoomFactor,
     );
   }
 
   void zoomAt({
-    required Offset anchor,
-    required Size viewportSize,
+    required Offset anchorLogical,
     required double zoomFactor,
   }) {
-    final compositionSize = Size(
-      state.compositionWidth.toDouble(),
-      state.compositionHeight.toDouble(),
-    );
-    final metrics = computeViewportDisplayMetrics(
-      viewportSize: viewportSize,
-      compositionSize: compositionSize,
-      zoomMode: state.transform.zoomMode,
-      manualScale: state.transform.manualScale,
-      pan: state.transform.pan,
-    );
-    final currentScale = metrics.displayScale;
-    if (currentScale <= 0 || zoomFactor <= 0) {
+    final viewportSize = _lastViewportSize;
+    final outputSize = _lastOutputSize;
+    if (viewportSize == null || outputSize == null) {
       return;
     }
-
-    var nextScale = (currentScale * zoomFactor).clamp(
-      minManualScale,
-      maxManualScale,
-    );
-    if ((nextScale - currentScale).abs() < 0.0001) {
+    if (viewportSize.width <= 0 || viewportSize.height <= 0) {
       return;
     }
-
-    final fitDistance =
-        ((nextScale - metrics.fitScale).abs() / metrics.fitScale).abs();
-    if (fitDistance <= fitSnapFraction) {
-      state = state.copyWith(
-        transform: state.transform.copyWith(
-          zoomMode: ViewportZoomMode.fit,
-          manualScale: 1.0,
-          pan: Offset.zero,
-        ),
-      );
-      return;
-    }
-
-    if ((nextScale - 1.0).abs() <= actualSizeSnapFraction) {
-      nextScale = 1.0;
-    }
-
-    final canvasPoint = mapViewportToCanvas(
-      viewportPoint: anchor,
-      compositionSize: compositionSize,
-      canvasRect: metrics.canvasRect,
-      requireInside: false,
-      clampToBounds: false,
+    final anchorOutput = Offset(
+      anchorLogical.dx * outputSize.width / viewportSize.width,
+      anchorLogical.dy * outputSize.height / viewportSize.height,
     );
-    if (canvasPoint == null) {
-      return;
-    }
+    zoomAtOutput(anchorOutput: anchorOutput, zoomFactor: zoomFactor);
+  }
 
-    final nextCenterLeft =
-        (viewportSize.width - compositionSize.width * nextScale) * 0.5;
-    final nextCenterTop =
-        (viewportSize.height - compositionSize.height * nextScale) * 0.5;
-    final nextPan = Offset(
-      anchor.dx - nextCenterLeft - canvasPoint.dx * nextScale,
-      anchor.dy - nextCenterTop - canvasPoint.dy * nextScale,
-    );
-
-    state = state.copyWith(
-      transform: state.transform.copyWith(
-        zoomMode: ViewportZoomMode.manual,
-        manualScale: nextScale,
-        pan: nextPan,
+  void zoomAtOutput({
+    required Offset anchorOutput,
+    required double zoomFactor,
+  }) {
+    _dispatchCameraCommand(
+      operation: 'zoom viewport',
+      action: () => ref.read(engineServiceProvider.notifier).zoomViewportAt(
+        anchorOutputX: anchorOutput.dx,
+        anchorOutputY: anchorOutput.dy,
+        zoomFactor: zoomFactor,
       ),
     );
   }
 
   double zoomFactorFromScrollDelta(double scrollDeltaDy) {
     return math.exp(-scrollDeltaDy * 0.0015);
+  }
+
+  void _dispatchCameraCommand({
+    required String operation,
+    required Future<void> Function() action,
+  }) {
+    unawaited(
+      action().catchError((Object error, StackTrace stackTrace) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'viewport',
+            context: ErrorDescription('while trying to $operation'),
+          ),
+        );
+      }),
+    );
   }
 }
 

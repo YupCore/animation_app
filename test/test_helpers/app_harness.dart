@@ -20,7 +20,11 @@ Override readyEngineServiceOverride({
   bool projectReady = true,
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
-  List<EngineViewportCameraCall>? viewportCameraCalls,
+  List<EngineViewportCameraStateCall>? viewportCameraStateCalls,
+  List<EngineViewportCameraContextCall>? viewportCameraContextCalls,
+  List<EngineViewportPanCall>? viewportPanCalls,
+  List<EngineViewportZoomCall>? viewportZoomCalls,
+  List<EngineViewportCommandCall>? viewportCommandCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
@@ -55,7 +59,11 @@ Override readyEngineServiceOverride({
       projectReady: projectReady,
       initialized: initialized,
       resizeCalls: resizeCalls,
-      viewportCameraCalls: viewportCameraCalls,
+      viewportCameraStateCalls: viewportCameraStateCalls,
+      viewportCameraContextCalls: viewportCameraContextCalls,
+      viewportPanCalls: viewportPanCalls,
+      viewportZoomCalls: viewportZoomCalls,
+      viewportCommandCalls: viewportCommandCalls,
       timelineLayers: timelineLayers,
       rasterTimelines: rasterTimelines,
       activeLayerCalls: activeLayerCalls,
@@ -100,10 +108,41 @@ class EngineResizeCall {
   final bool init;
 }
 
-class EngineViewportCameraCall {
-  const EngineViewportCameraCall({required this.state});
+class EngineViewportCameraStateCall {
+  const EngineViewportCameraStateCall({required this.state});
 
   final EngineViewportCameraState state;
+}
+
+class EngineViewportCameraContextCall {
+  const EngineViewportCameraContextCall({required this.context});
+
+  final EngineViewportCameraContext context;
+}
+
+class EngineViewportPanCall {
+  const EngineViewportPanCall({required this.outputDx, required this.outputDy});
+
+  final double outputDx;
+  final double outputDy;
+}
+
+class EngineViewportZoomCall {
+  const EngineViewportZoomCall({
+    required this.anchorOutputX,
+    required this.anchorOutputY,
+    required this.zoomFactor,
+  });
+
+  final double anchorOutputX;
+  final double anchorOutputY;
+  final double zoomFactor;
+}
+
+class EngineViewportCommandCall {
+  const EngineViewportCommandCall({required this.command});
+
+  final String command;
 }
 
 class EngineSetActiveLayerCall {
@@ -364,7 +403,11 @@ Future<void> pumpAnimationApp(
   bool projectReady = true,
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
-  List<EngineViewportCameraCall>? viewportCameraCalls,
+  List<EngineViewportCameraStateCall>? viewportCameraStateCalls,
+  List<EngineViewportCameraContextCall>? viewportCameraContextCalls,
+  List<EngineViewportPanCall>? viewportPanCalls,
+  List<EngineViewportZoomCall>? viewportZoomCalls,
+  List<EngineViewportCommandCall>? viewportCommandCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
@@ -400,7 +443,11 @@ Future<void> pumpAnimationApp(
               projectReady: projectReady,
               initialized: initialized,
               resizeCalls: resizeCalls,
-              viewportCameraCalls: viewportCameraCalls,
+              viewportCameraStateCalls: viewportCameraStateCalls,
+              viewportCameraContextCalls: viewportCameraContextCalls,
+              viewportPanCalls: viewportPanCalls,
+              viewportZoomCalls: viewportZoomCalls,
+              viewportCommandCalls: viewportCommandCalls,
               timelineLayers: timelineLayers,
               rasterTimelines: rasterTimelines,
               activeLayerCalls: activeLayerCalls,
@@ -446,7 +493,11 @@ class _HarnessEngineService extends EngineService {
     required this.projectReady,
     required this.initialized,
     required this.resizeCalls,
-    required this.viewportCameraCalls,
+    required this.viewportCameraStateCalls,
+    required this.viewportCameraContextCalls,
+    required this.viewportPanCalls,
+    required this.viewportZoomCalls,
+    required this.viewportCommandCalls,
     required List<EngineLayerSnapshot> timelineLayers,
     required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
     required this.activeLayerCalls,
@@ -491,7 +542,11 @@ class _HarnessEngineService extends EngineService {
   final bool projectReady;
   final bool initialized;
   final List<EngineResizeCall>? resizeCalls;
-  final List<EngineViewportCameraCall>? viewportCameraCalls;
+  final List<EngineViewportCameraStateCall>? viewportCameraStateCalls;
+  final List<EngineViewportCameraContextCall>? viewportCameraContextCalls;
+  final List<EngineViewportPanCall>? viewportPanCalls;
+  final List<EngineViewportZoomCall>? viewportZoomCalls;
+  final List<EngineViewportCommandCall>? viewportCommandCalls;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineSetLayerLabelSlotCall>? labelCalls;
@@ -555,7 +610,53 @@ class _HarnessEngineService extends EngineService {
 
   @override
   Future<void> setViewportCameraState(EngineViewportCameraState camera) async {
-    viewportCameraCalls?.add(EngineViewportCameraCall(state: camera));
+    viewportCameraStateCalls?.add(EngineViewportCameraStateCall(state: camera));
+  }
+
+  @override
+  Future<void> setViewportCameraContext(
+    EngineViewportCameraContext cameraContext,
+  ) async {
+    viewportCameraContextCalls?.add(
+      EngineViewportCameraContextCall(context: cameraContext),
+    );
+  }
+
+  @override
+  Future<void> panViewportBy({
+    required double outputDx,
+    required double outputDy,
+  }) async {
+    viewportPanCalls?.add(EngineViewportPanCall(outputDx: outputDx, outputDy: outputDy));
+  }
+
+  @override
+  Future<void> zoomViewportAt({
+    required double anchorOutputX,
+    required double anchorOutputY,
+    required double zoomFactor,
+  }) async {
+    viewportZoomCalls?.add(
+      EngineViewportZoomCall(
+        anchorOutputX: anchorOutputX,
+        anchorOutputY: anchorOutputY,
+        zoomFactor: zoomFactor,
+      ),
+    );
+  }
+
+  @override
+  Future<void> resetViewportCamera() async {
+    viewportCommandCalls?.add(
+      const EngineViewportCommandCall(command: 'reset'),
+    );
+  }
+
+  @override
+  Future<void> setViewportActualSize() async {
+    viewportCommandCalls?.add(
+      const EngineViewportCommandCall(command: 'actualSize'),
+    );
   }
 
   @override
