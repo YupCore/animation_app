@@ -140,8 +140,19 @@ bool BrushTipPreviewPass::render(
     const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
 
     output_target.bind(true, GL_FRAMEBUFFER);
-    gl_pass::setOverwriteState(false);
-    gl_pass::setAlphaOverBlendState();
+    // Force explicit draw state for preview overlay. Do not rely on cached
+    // pass-state here because other passes still mutate GL state directly.
+    glDisable(GL_FRAMEBUFFER_SRGB);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glEnable(GL_BLEND);
+    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+    glBlendFuncSeparate(
+        GL_SRC_ALPHA,
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_ONE,
+        GL_ONE_MINUS_SRC_ALPHA);
 
     m_shader.use();
     glUniform1i(m_uTipTexture, 0);

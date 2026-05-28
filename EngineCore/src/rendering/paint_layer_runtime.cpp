@@ -626,8 +626,9 @@ namespace AnimationAPP {
             const float safe_size = std::max(1.0f, std::abs(size));
             const float base_radius = safe_size * 0.5f;
             if (settings.type == BrushType::Blur) {
-                const float influence = blur_radius_px(instance, size);
-                return base_radius + std::min(3.0f, influence * 0.10f) + 2.0f;
+                // Blur feedback can move alpha through sequential stamps inside
+                // one update; a narrower rect clips the cache refresh too early.
+                return base_radius + 10.0f;
             }
             if (settings.type == BrushType::Smudge) {
                 const float influence = smudge_sample_extent_px(settings, instance, size);

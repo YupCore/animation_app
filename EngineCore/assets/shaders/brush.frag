@@ -817,10 +817,15 @@ void main()
     if (uRealtimePreviewFast > 0.5) {
         blurMask = coverage * blurStrength;
     } else {
+        float blurGateDelta =
+            localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a);
+        if (uCanvasStatePremulLinear != 0) {
+            blurGateDelta = max(blurGateDelta, abs(blurResult.a - canvasPremul.a));
+        }
         blurMask = coverage * blurStrength * smoothstep(
             0.002,
             0.08,
-            localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a));
+            blurGateDelta);
     }
     if (blurMask <= 0.0) {
         coverage = 0.0;
