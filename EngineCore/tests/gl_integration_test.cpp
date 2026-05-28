@@ -300,6 +300,17 @@ bool isLightPixel(const std::vector<unsigned char>& pixel) {
     return pixel.size() == 4u && pixel[0] > 190u && pixel[1] > 190u && pixel[2] > 190u;
 }
 
+bool isMidGrayPixel(const std::vector<unsigned char>& pixel) {
+    return pixel.size() == 4u &&
+           pixel[0] > 96u && pixel[0] < 160u &&
+           pixel[1] > 96u && pixel[1] < 160u &&
+           pixel[2] > 96u && pixel[2] < 160u;
+}
+
+bool isCursorContrastPixel(const std::vector<unsigned char>& pixel) {
+    return isDarkPixel(pixel) || isLightPixel(pixel);
+}
+
 std::vector<uint32_t> makePackedStamp(
     const glm::vec2& position,
     float size,
@@ -2332,10 +2343,10 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsBlackOverLightPixels) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    const std::vector<unsigned char> edge =
-        readTexturePixel(output.getColorTexture()->getID(), 24, 16);
-    ASSERT_EQ(edge.size(), 4u);
-    EXPECT_TRUE(isDarkPixel(edge));
+    const std::vector<unsigned char> halo =
+        readTexturePixel(output.getColorTexture()->getID(), 26, 16);
+    ASSERT_EQ(halo.size(), 4u);
+    EXPECT_TRUE(isDarkPixel(halo));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsWhiteOverDarkPixels) {
@@ -2388,7 +2399,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewConvertsDisplayYToFramebufferY) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    output.clear(0.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2400,8 +2411,8 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewConvertsDisplayYToFramebufferY) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 7)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 24)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 7)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 24)));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
@@ -2420,7 +2431,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2432,9 +2443,9 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 16)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 21, 16)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 27, 16)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 16)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 26, 16)));
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 29, 16)));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
@@ -2471,7 +2482,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2487,8 +2498,8 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 14, 10)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 22, 16)));
+    EXPECT_TRUE(isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 14, 10)));
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 22, 16)));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewUsesCachedProceduralRectOutline) {
@@ -2527,7 +2538,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewUsesCachedProceduralRectOutline) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2536,14 +2547,15 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewUsesCachedProceduralRectOutline) {
     bool has_rect_corner_outline = false;
     for (int y = 32; y <= 42 && !has_rect_corner_outline; ++y) {
         for (int x = 24; x <= 34; ++x) {
-            if (isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), x, y))) {
+            if (isCursorContrastPixel(
+                    readTexturePixel(output.getColorTexture()->getID(), x, y))) {
                 has_rect_corner_outline = true;
                 break;
             }
         }
     }
     EXPECT_TRUE(has_rect_corner_outline);
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
@@ -2582,7 +2594,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2591,20 +2603,20 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
     bool has_top_outline = false;
     bool has_bottom_outline = false;
     for (int y = 20; y <= 28; ++y) {
-        has_top_outline =
-            has_top_outline ||
-            isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, y));
+            has_top_outline =
+                has_top_outline ||
+            isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 40, y));
     }
     for (int y = 52; y <= 60; ++y) {
-        has_bottom_outline =
-            has_bottom_outline ||
-            isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, y));
+            has_bottom_outline =
+                has_bottom_outline ||
+            isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 40, y));
     }
     EXPECT_TRUE(has_top_outline);
     EXPECT_TRUE(has_bottom_outline);
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 40)));
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 56, 40)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+    EXPECT_TRUE(isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 40)));
+    EXPECT_TRUE(isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 56, 40)));
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewDryMarkerStyleEllipseUsesCachedOutline) {
@@ -2683,14 +2695,14 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutl
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    output.clear(1.0f, 1.0f, 1.0f, 1.0f);
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 25, 25)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+    EXPECT_TRUE(isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 25, 25)));
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
 
     std::error_code ignored;
     std::filesystem::remove(tip_png, ignored);

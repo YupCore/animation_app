@@ -24,6 +24,7 @@ typedef enum {
     ENGINE_POINTER_MOVE   = 1,
     ENGINE_POINTER_UP     = 2,
     ENGINE_POINTER_CANCEL = 3,
+    ENGINE_POINTER_HOVER  = 4,
 } EnginePointerEventType;
 
 typedef enum {
@@ -819,7 +820,7 @@ static inline EngineStatus engine_validate_input_batch_v2(
         if (event.layout_padding0 != 0u) {
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
-        if (event.phase > (uint16_t)ENGINE_POINTER_CANCEL) {
+        if (event.phase > (uint16_t)ENGINE_POINTER_HOVER) {
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
         if (event.kind > (uint16_t)ENGINE_POINTER_KIND_STYLUS) {

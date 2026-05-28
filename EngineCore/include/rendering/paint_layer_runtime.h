@@ -98,7 +98,7 @@ public:
      * @param position Current position in PaintLayerRuntime space
      * @param timestamp Current time
      */
-    void updateHoverPosition(glm::vec2 position, double timestamp);
+    bool updateHoverPosition(glm::vec2 position, double timestamp);
 
     /**
      * @brief Continue current brush stroke

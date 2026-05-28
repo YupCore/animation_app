@@ -94,7 +94,7 @@ EngineStatus validate_pointer_event(
         set_engine_api_error(error_sink, prefix + ": layout_padding0 must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (event->phase > static_cast<uint16_t>(ENGINE_POINTER_CANCEL)) {
+    if (event->phase > static_cast<uint16_t>(ENGINE_POINTER_HOVER)) {
         set_engine_api_error(error_sink, prefix + ": invalid pointer phase");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

@@ -3,8 +3,6 @@
 #include "platform/log.h"
 #include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
-#include "rendering/render_target_desc.h"
-#include "rendering/render_target_utils.h"
 #include "utils/utilities.h"
 
 #include <algorithm>
@@ -82,7 +80,6 @@ bool BrushTipPreviewPass::recreate() {
         ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to allocate VAO");
         return false;
     }
-    m_underlay_scratch.destroy();
     if (m_shader.isValid()) {
         if (!m_shader.recreate()) {
             return false;
@@ -95,12 +92,8 @@ bool BrushTipPreviewPass::recreate() {
 void BrushTipPreviewPass::shutdown() {
     m_shader.destroy();
     m_fullscreen_triangle.shutdown();
-    m_underlay_scratch.destroy();
-    m_uUnderlay = -1;
     m_uTipTexture = -1;
     m_uTipTextureArray = -1;
-    m_uUnderlayOrigin = -1;
-    m_uUnderlaySize = -1;
     m_uCenter = -1;
     m_uSize = -1;
     m_uAspect = -1;
@@ -113,6 +106,7 @@ bool BrushTipPreviewPass::render(
     Framebuffer& output_target,
     const BrushTipPreview& preview,
     const Framebuffer* underlay_target) {
+    (void)underlay_target;
     if (!preview.visible || !output_target.isValid()) {
         return true;
     }
@@ -135,19 +129,6 @@ bool BrushTipPreviewPass::render(
             &bounds)) {
         return true;
     }
-    if (!ensureScratch(bounds.width, bounds.height)) {
-        return false;
-    }
-    if (!copyUnderlayToScratch(
-            output_target,
-            underlay_target,
-            framebuffer_preview,
-            bounds.x,
-            bounds.y,
-            bounds.width,
-            bounds.height)) {
-        return false;
-    }
 
     const int tip_mode = preview.outline_texture_array != 0u
         ? 2
@@ -158,17 +139,8 @@ bool BrushTipPreviewPass::render(
     gl_pass::setAlphaOverBlendState();
 
     m_shader.use();
-    glUniform1i(m_uUnderlay, 0);
-    glUniform1i(m_uTipTexture, 1);
-    glUniform1i(m_uTipTextureArray, 2);
-    glUniform2f(
-        m_uUnderlayOrigin,
-        static_cast<float>(bounds.x),
-        static_cast<float>(bounds.y));
-    glUniform2f(
-        m_uUnderlaySize,
-        static_cast<float>(bounds.width),
-        static_cast<float>(bounds.height));
+    glUniform1i(m_uTipTexture, 0);
+    glUniform1i(m_uTipTextureArray, 1);
     glUniform2f(
         m_uCenter,
         framebuffer_preview.output_position.x,
@@ -178,10 +150,8 @@ bool BrushTipPreviewPass::render(
     glUniform1f(m_uRotation, framebuffer_preview.rotation);
     glUniform1i(m_uTipMode, tip_mode);
     glUniform1f(m_uLayerIndex, preview.layer_index);
-    const Texture2D* scratch_texture = m_underlay_scratch.getColorTexture();
-    gl_pass::bindTexture2D(0u, scratch_texture ? scratch_texture->getID() : 0u);
-    gl_pass::bindTexture2D(1u, preview.outline_texture);
-    gl_pass::bindTextureArray(2u, preview.outline_texture_array);
+    gl_pass::bindTexture2D(0u, preview.outline_texture);
+    gl_pass::bindTextureArray(1u, preview.outline_texture_array);
 
     glEnable(GL_SCISSOR_TEST);
     glScissor(bounds.x, bounds.y, bounds.width, bounds.height);
@@ -211,11 +181,8 @@ bool BrushTipPreviewPass::loadShader() {
     }
 
     const GLuint program = m_shader.getProgram();
-    m_uUnderlay = glGetUniformLocation(program, "uUnderlay");
     m_uTipTexture = glGetUniformLocation(program, "uTipTexture");
     m_uTipTextureArray = glGetUniformLocation(program, "uTipTextureArray");
-    m_uUnderlayOrigin = glGetUniformLocation(program, "uUnderlayOrigin");
-    m_uUnderlaySize = glGetUniformLocation(program, "uUnderlaySize");
     m_uCenter = glGetUniformLocation(program, "uCenter");
     m_uSize = glGetUniformLocation(program, "uSize");
     m_uAspect = glGetUniformLocation(program, "uAspect");
@@ -223,11 +190,8 @@ bool BrushTipPreviewPass::loadShader() {
     m_uTipMode = glGetUniformLocation(program, "uTipMode");
     m_uLayerIndex = glGetUniformLocation(program, "uLayerIndex");
 
-    if (m_uUnderlay < 0 ||
-        m_uTipTexture < 0 ||
+    if (m_uTipTexture < 0 ||
         m_uTipTextureArray < 0 ||
-        m_uUnderlayOrigin < 0 ||
-        m_uUnderlaySize < 0 ||
         m_uCenter < 0 ||
         m_uSize < 0 ||
         m_uAspect < 0 ||
@@ -239,95 +203,8 @@ bool BrushTipPreviewPass::loadShader() {
     }
 
     m_shader.use();
-    glUniform1i(m_uUnderlay, 0);
-    glUniform1i(m_uTipTexture, 1);
-    glUniform1i(m_uTipTextureArray, 2);
-    return true;
-}
-
-bool BrushTipPreviewPass::ensureScratch(int width, int height) {
-    return ensure_framebuffer_target(
-        m_underlay_scratch,
-        "BrushTipPreviewUnderlay",
-        make_output_rgba8_desc(width, height));
-}
-
-bool BrushTipPreviewPass::copyUnderlayToScratch(
-    Framebuffer& output_target,
-    const Framebuffer* underlay_target,
-    const BrushTipPreview& preview,
-    int x,
-    int y,
-    int width,
-    int height) {
-    const Framebuffer* source_target = underlay_target ? underlay_target : &output_target;
-    if (!source_target->isValid() || !m_underlay_scratch.isValid()) {
-        return false;
-    }
-    if (width <= 0 || height <= 0) {
-        return true;
-    }
-
-    const int output_width = output_target.getWidth();
-    const int output_height = output_target.getHeight();
-    const int source_width = source_target->getWidth();
-    const int source_height = source_target->getHeight();
-    if (output_width <= 0 || output_height <= 0 || source_width <= 0 || source_height <= 0) {
-        return false;
-    }
-
-    int src_x0 = x;
-    int src_y0 = y;
-    int src_x1 = x + width;
-    int src_y1 = y + height;
-    if (underlay_target) {
-        const float scale_x = std::isfinite(preview.underlay_scale.x)
-            ? preview.underlay_scale.x
-            : 1.0f;
-        const float scale_y = std::isfinite(preview.underlay_scale.y)
-            ? preview.underlay_scale.y
-            : 1.0f;
-        const float offset_x = std::isfinite(preview.underlay_offset.x)
-            ? preview.underlay_offset.x
-            : 0.0f;
-        const float offset_y = std::isfinite(preview.underlay_offset.y)
-            ? preview.underlay_offset.y
-            : 0.0f;
-        src_x0 = std::clamp(static_cast<int>(std::floor(offset_x + static_cast<float>(x) * scale_x)), 0, source_width);
-        src_y0 = std::clamp(static_cast<int>(std::floor(offset_y + static_cast<float>(y) * scale_y)), 0, source_height);
-        src_x1 = std::clamp(static_cast<int>(std::ceil(offset_x + static_cast<float>(x + width) * scale_x)), 0, source_width);
-        src_y1 = std::clamp(static_cast<int>(std::ceil(offset_y + static_cast<float>(y + height) * scale_y)), 0, source_height);
-        if (src_x1 <= src_x0 || src_y1 <= src_y0) {
-            return true;
-        }
-    } else if (source_width != output_width || source_height != output_height) {
-        const float scale_x = static_cast<float>(source_width) / static_cast<float>(output_width);
-        const float scale_y = static_cast<float>(source_height) / static_cast<float>(output_height);
-        src_x0 = std::clamp(static_cast<int>(std::floor(static_cast<float>(x) * scale_x)), 0, source_width);
-        src_y0 = std::clamp(static_cast<int>(std::floor(static_cast<float>(y) * scale_y)), 0, source_height);
-        src_x1 = std::clamp(static_cast<int>(std::ceil(static_cast<float>(x + width) * scale_x)), 0, source_width);
-        src_y1 = std::clamp(static_cast<int>(std::ceil(static_cast<float>(y + height) * scale_y)), 0, source_height);
-        if (src_x1 <= src_x0 || src_y1 <= src_y0) {
-            return true;
-        }
-    }
-
-    source_target->bind(false, GL_READ_FRAMEBUFFER);
-    m_underlay_scratch.bind(false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        src_x0,
-        src_y0,
-        src_x1,
-        src_y1,
-        0,
-        0,
-        width,
-        height,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    render_debug_log_gl_errors("BrushTipPreviewPass::copyUnderlayToScratch");
+    glUniform1i(m_uTipTexture, 0);
+    glUniform1i(m_uTipTextureArray, 1);
     return true;
 }
 

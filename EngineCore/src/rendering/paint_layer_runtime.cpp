@@ -1964,10 +1964,13 @@ namespace AnimationAPP {
         }
     }
 
-    void PaintLayerRuntime::updateHoverPosition(glm::vec2 position, double timestamp)
+    bool PaintLayerRuntime::updateHoverPosition(glm::vec2 position, double timestamp)
     {
+        const bool had_hover_position = m_lastHoverTime > 0.0;
+        const glm::vec2 previous_position = m_lastHoverPos;
+
         // Calculate velocity from hover movement (for pre-stroke direction)
-        if (m_lastHoverTime > 0.0) {
+        if (had_hover_position) {
             double dt = timestamp - m_lastHoverTime;
             if (dt > 0.001 && dt < 0.5) { // Valid time delta (not too small, not stale)
                 glm::vec2 delta = position - m_lastHoverPos;
@@ -1980,6 +1983,17 @@ namespace AnimationAPP {
         }
         m_lastHoverPos = position;
         m_lastHoverTime = timestamp;
+        if (!had_hover_position) {
+            return true;
+        }
+        if (!std::isfinite(position.x) ||
+            !std::isfinite(position.y) ||
+            !std::isfinite(previous_position.x) ||
+            !std::isfinite(previous_position.y)) {
+            return true;
+        }
+        constexpr float kHoverPreviewPositionEpsilon = 0.001f;
+        return glm::length(position - previous_position) > kHoverPreviewPositionEpsilon;
     }
 
     static float calculateSpeed(const StrokePoint& p1, const StrokePoint& p2) {

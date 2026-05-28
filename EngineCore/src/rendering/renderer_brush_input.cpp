@@ -208,7 +208,9 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
     if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
         const bool require_inside =
             event_phase == ENGINE_POINTER_DOWN ||
-            (event_phase == ENGINE_POINTER_MOVE && !m_paintEditSession.isDrawing());
+            ((event_phase == ENGINE_POINTER_MOVE ||
+              event_phase == ENGINE_POINTER_HOVER) &&
+             !m_paintEditSession.isDrawing());
         const bool clamp_to_bounds = event_phase != ENGINE_POINTER_DOWN;
         if (!renderer.mapOutputPointerToComposition(
                 event,
@@ -315,7 +317,8 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
 
     if (event_phase == ENGINE_POINTER_DOWN ||
         event_phase == ENGINE_POINTER_MOVE ||
-        event_phase == ENGINE_POINTER_UP) {
+        event_phase == ENGINE_POINTER_UP ||
+        event_phase == ENGINE_POINTER_HOVER) {
         m_lastBrushPreviewEvent = mapped_event;
         m_hasBrushPreviewEvent = true;
     }
@@ -345,11 +348,22 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
     context.dt = dt;
     context.now_seconds = Time::getTicksSec();
 
+    if (event_phase == ENGINE_POINTER_HOVER) {
+        if (!m_paintEditSession.isDrawing() &&
+            active_runtime->updateHoverPosition(
+                glm::vec2(mapped_event.x, mapped_event.y),
+                context.now_seconds)) {
+            m_overlayDirty = true;
+        }
+        return true;
+    }
+
     if (event_phase == ENGINE_POINTER_MOVE && !m_paintEditSession.isDrawing()) {
-        active_runtime->updateHoverPosition(
-            glm::vec2(mapped_event.x, mapped_event.y),
-            context.now_seconds);
-        m_overlayDirty = true;
+        if (active_runtime->updateHoverPosition(
+                glm::vec2(mapped_event.x, mapped_event.y),
+                context.now_seconds)) {
+            m_overlayDirty = true;
+        }
         return true;
     }
 

@@ -1454,7 +1454,8 @@ bool EnginePlugin::DrainInputEvents() {
 
 bool EnginePlugin::TryDropOldestMoveEventLocked() {
   for (auto it = input_events_.begin(); it != input_events_.end(); ++it) {
-    if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+    if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE) ||
+        it->phase == static_cast<uint16_t>(ENGINE_POINTER_HOVER)) {
       input_events_.erase(it);
       pointer_move_dropped_window_.fetch_add(1, std::memory_order_relaxed);
       input_queue_depth_.store(input_events_.size(), std::memory_order_relaxed);
@@ -1469,12 +1470,15 @@ void EnginePlugin::EnqueueInputEvent(const EnginePointerEvent& event) {
   last_input_time_ms_.store(SteadyNowMs(), std::memory_order_relaxed);
   std::unique_lock<std::mutex> lock(input_mutex_);
 
-  if (event.phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+  const bool coalescible_pointer_event =
+      event.phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE) ||
+      event.phase == static_cast<uint16_t>(ENGINE_POINTER_HOVER);
+  if (coalescible_pointer_event) {
     for (auto it = input_events_.rbegin(); it != input_events_.rend(); ++it) {
       if (it->pointer_id != event.pointer_id) {
         continue;
       }
-      if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+      if (it->phase == event.phase) {
         *it = event;
         pointer_move_coalesced_window_.fetch_add(1, std::memory_order_relaxed);
         lock.unlock();
@@ -1486,7 +1490,7 @@ void EnginePlugin::EnqueueInputEvent(const EnginePointerEvent& event) {
   }
 
   while (input_events_.size() >= kMaxInputQueueDepth) {
-    if (event.phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE)) {
+    if (coalescible_pointer_event) {
       pointer_move_dropped_window_.fetch_add(1, std::memory_order_relaxed);
       return;
     }
@@ -1999,7 +2003,9 @@ void EnginePlugin::RenderLoop() {
           }
           if (rendered) {
             texture_to_mark = record->texture_id;
-            MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
+            if (frame.content_rendered != 0) {
+              MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
+            }
           }
       }
 

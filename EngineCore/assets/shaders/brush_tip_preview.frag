@@ -3,11 +3,8 @@
 in vec2 fragmentUv;
 out vec4 FragColor;
 
-uniform sampler2D uUnderlay;
 uniform sampler2D uTipTexture;
 uniform sampler2DArray uTipTextureArray;
-uniform vec2 uUnderlayOrigin;
-uniform vec2 uUnderlaySize;
 uniform vec2 uCenter;
 uniform float uSize;
 uniform float uAspect;
@@ -41,6 +38,26 @@ float circleOutline(vec2 local) {
     return 1.0 - smoothstep(halfLine, halfLine + aa, abs(radius - 0.5));
 }
 
+float circleHalo(vec2 local) {
+    float radius = length(local);
+    float halfLine = 2.4 / max(uSize, 1.0);
+    float aa = 1.0 / max(uSize, 1.0);
+    return 1.0 - smoothstep(halfLine, halfLine + aa, abs(radius - 0.5));
+}
+
+float textureHalo(vec2 uv, vec2 localPixel) {
+    float halo = textureMask(uv);
+    halo = max(halo, textureMask(uv + vec2(localPixel.x, 0.0)));
+    halo = max(halo, textureMask(uv - vec2(localPixel.x, 0.0)));
+    halo = max(halo, textureMask(uv + vec2(0.0, localPixel.y)));
+    halo = max(halo, textureMask(uv - vec2(0.0, localPixel.y)));
+    halo = max(halo, textureMask(uv + localPixel));
+    halo = max(halo, textureMask(uv - localPixel));
+    halo = max(halo, textureMask(uv + vec2(localPixel.x, -localPixel.y)));
+    halo = max(halo, textureMask(uv + vec2(-localPixel.x, localPixel.y)));
+    return halo;
+}
+
 void main() {
     vec2 delta = gl_FragCoord.xy - uCenter;
 
@@ -52,16 +69,22 @@ void main() {
         unrotated.x / max(uSize, 1.0),
         unrotated.y / max(uSize * uAspect, 1.0));
 
+    vec2 tipUv = local + vec2(0.5);
+    vec2 localPixel = vec2(
+        1.5 / max(uSize, 1.0),
+        1.5 / max(uSize * uAspect, 1.0));
     float cursor = uTipMode == 0
         ? circleOutline(local)
-        : textureMask(local + vec2(0.5));
-    if (cursor <= 0.001) {
+        : textureMask(tipUv);
+    float halo = uTipMode == 0
+        ? circleHalo(local)
+        : textureHalo(tipUv, localPixel);
+    float haloOnly = max(halo - cursor, 0.0);
+    if (cursor <= 0.001 && haloOnly <= 0.001) {
         discard;
     }
 
-    vec2 underlayUv = (gl_FragCoord.xy - uUnderlayOrigin) / uUnderlaySize;
-    vec3 underlay = texture(uUnderlay, underlayUv).rgb;
-    float luminance = dot(underlay, vec3(0.2126, 0.7152, 0.0722));
-    vec3 cursorColor = luminance < 0.5 ? vec3(1.0) : vec3(0.0);
-    FragColor = vec4(cursorColor, cursor);
+    vec3 cursorColor = cursor > 0.001 ? vec3(1.0) : vec3(0.0);
+    float alpha = cursor > 0.001 ? cursor : haloOnly * 0.85;
+    FragColor = vec4(cursorColor, alpha);
 }

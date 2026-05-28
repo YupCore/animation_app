@@ -166,7 +166,7 @@ TEST(EngineInputBatchTest, DecodeRejectsNonZeroLayoutPadding) {
 
 TEST(EngineInputBatchTest, DecodeRejectsInvalidPointerPhase) {
   EnginePointerEvent event = engine_pointer_event_v2_defaults();
-  event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_CANCEL + 1);
+  event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_HOVER + 1);
   const auto payload = BuildBatch({event});
 
   EngineInputBatchViewV2 view{};

@@ -117,7 +117,15 @@ PaintEditSessionResult PaintEditSession::handlePointer(
             result.frame_dirty = true;
             render_debug_log_gl_errors("PaintEditSession::continueStroke");
         } else {
-            runtime.updateHoverPosition(
+            (void)runtime.updateHoverPosition(
+                glm::vec2(canvas_x, canvas_y),
+                context.now_seconds);
+        }
+        break;
+
+    case ENGINE_POINTER_HOVER:
+        if (!m_isDrawing) {
+            (void)runtime.updateHoverPosition(
                 glm::vec2(canvas_x, canvas_y),
                 context.now_seconds);
         }

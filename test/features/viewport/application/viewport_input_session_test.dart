@@ -217,7 +217,7 @@ void main() {
     expect(posted, isEmpty);
   });
 
-  test('brush hover forwards move without starting stroke', () {
+  test('brush hover forwards hover without starting stroke', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];
     final frame = context(tool: ToolId.brush, engineInitialized: true);
@@ -237,7 +237,7 @@ void main() {
       postPointer: posted.add,
     );
 
-    expect(posted.map((event) => event.type), [EnginePointerEventType.move]);
+    expect(posted.map((event) => event.type), [EnginePointerEventType.hover]);
     expect(posted.single.x, 40);
     expect(posted.single.y, 40);
   });

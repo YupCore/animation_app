@@ -13,7 +13,8 @@ enum EnginePointerEventType {
   down(0),
   move(1),
   up(2),
-  cancel(3);
+  cancel(3),
+  hover(4);
 
   const EnginePointerEventType(this.value);
   final int value;

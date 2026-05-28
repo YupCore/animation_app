@@ -86,6 +86,10 @@ bool canForwardEngineViewportPointer({
       return isEngineBrushTool(selectedTool) &&
           activeLayerAcceptsInput &&
           forwardedEngineStrokeActive;
+    case EnginePointerEventType.hover:
+      return isEngineBrushTool(selectedTool) &&
+          activeLayerAcceptsInput &&
+          !forwardedEngineStrokeActive;
     case EnginePointerEventType.up:
     case EnginePointerEventType.cancel:
       return forwardedEngineStrokeActive;
@@ -339,7 +343,7 @@ class ViewportInputSession {
 
     postPointer(
       _toEnginePointerEvent(
-        type: EnginePointerEventType.move,
+        type: EnginePointerEventType.hover,
         event: event,
         outputPoint: outputPoint,
       ),
