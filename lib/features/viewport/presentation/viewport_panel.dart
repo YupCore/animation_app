@@ -50,7 +50,11 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
   int? _pendingOverlayOutputHeight;
   Offset? _pendingOverlayCanvasOrigin;
   Offset? _pendingOverlayScale;
+  EngineViewportCameraState? _lastViewportCameraState;
+  EngineViewportCameraState? _pendingViewportCameraState;
   bool _outputResizeInFlight = false;
+  bool _viewportCameraSyncInFlight = false;
+  bool _viewportCameraSyncErrorReported = false;
   bool _disposed = false;
   bool _engineInitialized = false;
   bool _engineReadyForInput = false;
@@ -226,6 +230,60 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     }
   }
 
+  Future<void> _ensureViewportCameraState(
+    EngineViewportCameraState cameraState,
+  ) async {
+    if (!_engineInitialized) {
+      return;
+    }
+    _pendingViewportCameraState = cameraState;
+    if (_viewportCameraSyncInFlight) {
+      return;
+    }
+
+    _viewportCameraSyncInFlight = true;
+    try {
+      while (mounted) {
+        final nextState = _pendingViewportCameraState;
+        if (nextState == null) {
+          break;
+        }
+        _pendingViewportCameraState = null;
+        final previousState = _lastViewportCameraState;
+        if (previousState != null &&
+            _viewportCameraStateEquals(previousState, nextState)) {
+          continue;
+        }
+
+        try {
+          await _engine.setViewportCameraState(nextState);
+          _lastViewportCameraState = nextState;
+          _viewportCameraSyncErrorReported = false;
+        } catch (error, stackTrace) {
+          if (!_viewportCameraSyncErrorReported) {
+            _viewportCameraSyncErrorReported = true;
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stackTrace,
+                library: 'viewport',
+                context: ErrorDescription(
+                  'while syncing viewport camera parity state',
+                ),
+              ),
+            );
+          }
+          _lastViewportCameraState = null;
+          if (_pendingViewportCameraState == null) {
+            break;
+          }
+        }
+      }
+    } finally {
+      _viewportCameraSyncInFlight = false;
+    }
+  }
+
   KeyEventResult _onKeyEvent(KeyEvent event) {
     final hotkeyResult = ref.read(editorHotkeyDispatcherProvider).handle(event);
     if (hotkeyResult == KeyEventResult.handled) {
@@ -353,6 +411,10 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
     _activeCompositionId = viewportState.activeCompositionId;
+    if (!projectReady) {
+      _lastViewportCameraState = null;
+      _pendingViewportCameraState = null;
+    }
     if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
       _restoreCandidateRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -445,6 +507,31 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
             displaySize: metrics.canvasRect.size,
             devicePixelRatio: devicePixelRatio,
           );
+          final cameraState = EngineViewportCameraState(
+            viewportWidth: viewportSize.width
+                .round()
+                .clamp(1, 0x7fffffff)
+                .toInt(),
+            viewportHeight: viewportSize.height
+                .round()
+                .clamp(1, 0x7fffffff)
+                .toInt(),
+            compositionWidth: compositionSize.width
+                .round()
+                .clamp(1, 0x7fffffff)
+                .toInt(),
+            compositionHeight: compositionSize.height
+                .round()
+                .clamp(1, 0x7fffffff)
+                .toInt(),
+            zoomMode: _toEngineViewportZoomMode(
+              viewportState.transform.zoomMode,
+            ),
+            manualScale: viewportState.transform.manualScale,
+            panX: viewportState.transform.pan.dx,
+            panY: viewportState.transform.pan.dy,
+            devicePixelRatio: devicePixelRatio,
+          );
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             unawaited(
@@ -462,6 +549,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel>
                   overlayMetrics: overlayMetrics,
                 ),
               );
+              unawaited(_ensureViewportCameraState(cameraState));
             }
           });
           final textureId = fallbackTextureId;
@@ -674,6 +762,28 @@ bool _activeLayerAcceptsInputForTimelineState(
         layer.containsFrame(state.activeFrame);
   }
   return false;
+}
+
+EngineViewportCameraZoomMode _toEngineViewportZoomMode(
+  ViewportZoomMode zoomMode,
+) => switch (zoomMode) {
+  ViewportZoomMode.fit => EngineViewportCameraZoomMode.fit,
+  ViewportZoomMode.manual => EngineViewportCameraZoomMode.manual,
+};
+
+bool _viewportCameraStateEquals(
+  EngineViewportCameraState left,
+  EngineViewportCameraState right,
+) {
+  return left.viewportWidth == right.viewportWidth &&
+      left.viewportHeight == right.viewportHeight &&
+      left.compositionWidth == right.compositionWidth &&
+      left.compositionHeight == right.compositionHeight &&
+      left.zoomMode == right.zoomMode &&
+      left.manualScale == right.manualScale &&
+      left.panX == right.panX &&
+      left.panY == right.panY &&
+      left.devicePixelRatio == right.devicePixelRatio;
 }
 
 class _ViewportCompositionDropTarget extends ConsumerStatefulWidget {

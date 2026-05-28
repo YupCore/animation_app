@@ -38,6 +38,8 @@ static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wi
 static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
 static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range params wire size drifted");
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
+static_assert(sizeof(EngineViewportCameraState) == 64, "Viewport camera state wire size drifted");
+static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
 
 std::mutex g_last_error_mutex;
 std::string g_last_error;
@@ -45,6 +47,53 @@ thread_local std::vector<std::uint8_t> g_command_response_scratch;
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 constexpr std::uint32_t kCommandPayloadVersion1 = 1u;
 constexpr std::uint32_t kMaxRasterCelEditSpans = 64u;
+
+void alpha_over_rgba8(
+    std::uint8_t* canvas_bytes,
+    const std::uint8_t* overlay_bytes,
+    int width,
+    int height,
+    int stride_bytes) {
+    if (!canvas_bytes || !overlay_bytes || width <= 0 || height <= 0) {
+        return;
+    }
+    const int row_bytes = stride_bytes > 0 ? stride_bytes : width * 4;
+    if (row_bytes < width * 4) {
+        return;
+    }
+    for (int y = 0; y < height; ++y) {
+        std::uint8_t* canvas_row =
+            canvas_bytes + static_cast<std::size_t>(y) * row_bytes;
+        const std::uint8_t* overlay_row =
+            overlay_bytes + static_cast<std::size_t>(y) * row_bytes;
+        for (int x = 0; x < width; ++x) {
+            const int i = x * 4;
+            const std::uint8_t src_a_u8 = overlay_row[i + 3];
+            if (src_a_u8 == 0u) {
+                continue;
+            }
+            const std::uint32_t src_a = static_cast<std::uint32_t>(src_a_u8);
+            const std::uint32_t inv_src_a = 255u - src_a;
+            const std::uint32_t dst_a =
+                static_cast<std::uint32_t>(canvas_row[i + 3]);
+
+            for (int c = 0; c < 3; ++c) {
+                const std::uint32_t src =
+                    static_cast<std::uint32_t>(overlay_row[i + c]);
+                const std::uint32_t dst =
+                    static_cast<std::uint32_t>(canvas_row[i + c]);
+                const std::uint32_t out =
+                    src + ((dst * inv_src_a + 127u) / 255u);
+                canvas_row[i + c] = static_cast<std::uint8_t>(
+                    (std::min)(out, 255u));
+            }
+            const std::uint32_t out_a =
+                src_a + ((dst_a * inv_src_a + 127u) / 255u);
+            canvas_row[i + 3] = static_cast<std::uint8_t>(
+                (std::min)(out_a, 255u));
+        }
+    }
+}
 
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
@@ -843,6 +892,52 @@ EngineStatus ValidateExposureFrameRangeParams(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->reserved0 != 0u) {
+        SetLastError(prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ValidateViewportCameraState(
+    const EngineViewportCameraState* state,
+    const char* context) {
+    const std::string prefix =
+        context ? std::string(context) : "engine_set_viewport_camera_state";
+    if (!state) {
+        SetLastError(prefix + ": null state");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (state->struct_size < sizeof(EngineViewportCameraState)) {
+        SetLastError(prefix + ": unsupported state struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (state->version != ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1) {
+        SetLastError(prefix + ": unsupported state version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (state->viewport_width == 0u ||
+        state->viewport_height == 0u ||
+        state->composition_width == 0u ||
+        state->composition_height == 0u) {
+        SetLastError(prefix + ": dimensions must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (state->zoom_mode > static_cast<std::uint32_t>(ENGINE_VIEWPORT_ZOOM_MODE_MANUAL)) {
+        SetLastError(prefix + ": unsupported zoom_mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(state->manual_scale) ||
+        state->manual_scale <= 0.0f ||
+        !std::isfinite(state->pan_x) ||
+        !std::isfinite(state->pan_y) ||
+        !std::isfinite(state->device_pixel_ratio) ||
+        state->device_pixel_ratio <= 0.0f) {
+        SetLastError(prefix + ": camera values must be finite and positive");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (state->reserved0 != 0u ||
+        state->reserved1 != 0u ||
+        state->reserved2 != 0u) {
         SetLastError(prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -2649,6 +2744,65 @@ EngineStatus engine_resize_split(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_viewport_camera_state(
+    void* handle,
+    const EngineViewportCameraState* state) {
+    if (!handle) {
+        SetLastError("engine_set_viewport_camera_state: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status = ValidateViewportCameraState(
+        state, "engine_set_viewport_camera_state");
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_set_viewport_camera_state: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->setViewportCameraState(*state)) {
+        SetLastError("engine_set_viewport_camera_state: renderer rejected camera state");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_viewport_camera_snapshot(
+    void* handle,
+    EngineViewportCameraSnapshot* out_snapshot) {
+    if (!handle) {
+        SetLastError("engine_get_viewport_camera_snapshot: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_snapshot) {
+        SetLastError("engine_get_viewport_camera_snapshot: null output snapshot");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_snapshot->struct_size < sizeof(EngineViewportCameraSnapshot)) {
+        SetLastError("engine_get_viewport_camera_snapshot: unsupported snapshot struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_snapshot->version != ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1) {
+        SetLastError("engine_get_viewport_camera_snapshot: unsupported snapshot version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+
+    auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
+    if (!renderer) {
+        SetLastError("engine_get_viewport_camera_snapshot: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!renderer->getViewportCameraSnapshot(out_snapshot)) {
+        SetLastError("engine_get_viewport_camera_snapshot: renderer failed to produce snapshot");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 void engine_read_pixels(void* handle, void* dst, int stride) {
     if (!handle) return;
     auto* renderer = static_cast<AnimationAPP::Renderer*>(handle);
@@ -2694,11 +2848,36 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         SetLastError("engine_render_frame: renderer failed to render frame");
         return info;
     }
-    if (render_result == AnimationAPP::RenderFrameResult::kOverlayRendered) {
-        return info;
-    }
+    const bool canvas_rendered =
+        render_result == AnimationAPP::RenderFrameResult::kRendered;
+    const bool overlay_rendered =
+        render_result == AnimationAPP::RenderFrameResult::kRendered ||
+        render_result == AnimationAPP::RenderFrameResult::kOverlayRendered;
     const auto readback_start = std::chrono::steady_clock::now();
-    renderer->readPixels(dst, stride);
+    if (canvas_rendered || overlay_rendered) {
+        renderer->readPixels(dst, stride);
+    }
+    if (overlay_rendered) {
+        const int width = info.width;
+        const int height = info.height;
+        const int row_bytes = (stride > 0) ? stride : width * 4;
+        if (width > 0 && height > 0 && row_bytes >= width * 4) {
+            const int overlay_width = renderer->getOverlayWidth();
+            const int overlay_height = renderer->getOverlayHeight();
+            if (overlay_width == width && overlay_height == height) {
+                std::vector<std::uint8_t> overlay_pixels(
+                    static_cast<std::size_t>(row_bytes) * static_cast<std::size_t>(height),
+                    0u);
+                renderer->readOverlayPixels(overlay_pixels.data(), row_bytes);
+                alpha_over_rgba8(
+                    static_cast<std::uint8_t*>(dst),
+                    overlay_pixels.data(),
+                    width,
+                    height,
+                    row_bytes);
+            }
+        }
+    }
     const auto readback_end = std::chrono::steady_clock::now();
     info.render_time_us = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
@@ -2712,8 +2891,8 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.frame_index = renderer->activeFrameIndex();
 
     info.rendered = 1;
-    info.canvas_rendered = 1;
-    info.overlay_rendered = 0;
+    info.canvas_rendered = canvas_rendered ? 1 : 0;
+    info.overlay_rendered = overlay_rendered ? 1 : 0;
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] engine_render_frame rendered frame_id=%llu readback_us=%llu",

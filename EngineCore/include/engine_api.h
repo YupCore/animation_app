@@ -125,6 +125,8 @@ typedef struct {
 #define ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1 1u
 #define ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1 1u
 #define ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1 1u
+#define ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1 1u
+#define ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
 
@@ -157,6 +159,11 @@ typedef enum {
     ENGINE_ONION_SKIN_HALF_COLOR = 1,
     ENGINE_ONION_SKIN_MONOCHROME = 2,
 } EngineOnionSkinColorMode;
+
+typedef enum {
+    ENGINE_VIEWPORT_ZOOM_MODE_FIT = 0,
+    ENGINE_VIEWPORT_ZOOM_MODE_MANUAL = 1,
+} EngineViewportZoomMode;
 
 typedef struct {
     uint32_t struct_size;
@@ -599,6 +606,94 @@ static inline EngineExposureFrameRangeParams engine_exposure_frame_range_params_
 }
 
 typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t viewport_width;
+    uint32_t viewport_height;
+    uint32_t composition_width;
+    uint32_t composition_height;
+    uint32_t zoom_mode;
+    float manual_scale;
+    float pan_x;
+    float pan_y;
+    float device_pixel_ratio;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineViewportCameraState;
+
+static inline EngineViewportCameraState engine_viewport_camera_state_defaults_v1(void) {
+    EngineViewportCameraState state = {0};
+    state.struct_size = (uint32_t)sizeof(EngineViewportCameraState);
+    state.version = ENGINE_VIEWPORT_CAMERA_STATE_VERSION_1;
+    state.viewport_width = 1u;
+    state.viewport_height = 1u;
+    state.composition_width = 1u;
+    state.composition_height = 1u;
+    state.zoom_mode = (uint32_t)ENGINE_VIEWPORT_ZOOM_MODE_FIT;
+    state.manual_scale = 1.0f;
+    state.pan_x = 0.0f;
+    state.pan_y = 0.0f;
+    state.device_pixel_ratio = 1.0f;
+    state.reserved0 = 0u;
+    state.reserved1 = 0u;
+    state.reserved2 = 0u;
+    return state;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t valid;
+    uint32_t viewport_width;
+    uint32_t viewport_height;
+    uint32_t composition_width;
+    uint32_t composition_height;
+    uint32_t zoom_mode;
+    float manual_scale;
+    float pan_x;
+    float pan_y;
+    float device_pixel_ratio;
+    float fit_scale;
+    float display_scale;
+    float canvas_left;
+    float canvas_top;
+    float canvas_width;
+    float canvas_height;
+    uint32_t presentation_width;
+    uint32_t presentation_height;
+    uint32_t reserved0;
+    uint64_t reserved1;
+} EngineViewportCameraSnapshot;
+
+static inline EngineViewportCameraSnapshot engine_viewport_camera_snapshot_defaults_v1(void) {
+    EngineViewportCameraSnapshot snapshot = {0};
+    snapshot.struct_size = (uint32_t)sizeof(EngineViewportCameraSnapshot);
+    snapshot.version = ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1;
+    snapshot.valid = 0u;
+    snapshot.viewport_width = 0u;
+    snapshot.viewport_height = 0u;
+    snapshot.composition_width = 0u;
+    snapshot.composition_height = 0u;
+    snapshot.zoom_mode = (uint32_t)ENGINE_VIEWPORT_ZOOM_MODE_FIT;
+    snapshot.manual_scale = 1.0f;
+    snapshot.pan_x = 0.0f;
+    snapshot.pan_y = 0.0f;
+    snapshot.device_pixel_ratio = 1.0f;
+    snapshot.fit_scale = 1.0f;
+    snapshot.display_scale = 1.0f;
+    snapshot.canvas_left = 0.0f;
+    snapshot.canvas_top = 0.0f;
+    snapshot.canvas_width = 0.0f;
+    snapshot.canvas_height = 0.0f;
+    snapshot.presentation_width = 1u;
+    snapshot.presentation_height = 1u;
+    snapshot.reserved0 = 0u;
+    snapshot.reserved1 = 0u;
+    return snapshot;
+}
+
+typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -814,6 +909,12 @@ EngineStatus engine_resize_split(
     float overlay_canvas_origin_y,
     float overlay_scale_x,
     float overlay_scale_y);
+EngineStatus engine_set_viewport_camera_state(
+    void* handle,
+    const EngineViewportCameraState* state);
+EngineStatus engine_get_viewport_camera_snapshot(
+    void* handle,
+    EngineViewportCameraSnapshot* out_snapshot);
 
 // Copy the last rendered frame into dst. dst must be at least width*height*4 bytes.
 void         engine_read_pixels(void* handle, void* dst, int stride);

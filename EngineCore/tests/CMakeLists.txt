@@ -94,6 +94,7 @@ if(WIN32)
         ../src/rendering/raster_layer_runtime.cpp
         ../src/rendering/render_debug.cpp
         ../src/rendering/readback_buffer.cpp
+        ../src/rendering/viewport_camera_math.cpp
         ../src/rendering/tiled_raster_runtime.cpp
         ../src/project/project_document.cpp
         ../src/brush_engine/parameter_curve.cpp

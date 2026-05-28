@@ -118,6 +118,26 @@ namespace AnimationAPP
         std::memcpy(bytes.data() + offset, &value, sizeof(value));
     }
 
+    ViewportZoomMode to_viewport_zoom_mode(std::uint32_t mode) {
+        switch (mode) {
+            case ENGINE_VIEWPORT_ZOOM_MODE_MANUAL:
+                return ViewportZoomMode::Manual;
+            case ENGINE_VIEWPORT_ZOOM_MODE_FIT:
+            default:
+                return ViewportZoomMode::Fit;
+        }
+    }
+
+    std::uint32_t to_engine_viewport_zoom_mode(ViewportZoomMode mode) {
+        switch (mode) {
+            case ViewportZoomMode::Manual:
+                return static_cast<std::uint32_t>(ENGINE_VIEWPORT_ZOOM_MODE_MANUAL);
+            case ViewportZoomMode::Fit:
+            default:
+                return static_cast<std::uint32_t>(ENGINE_VIEWPORT_ZOOM_MODE_FIT);
+        }
+    }
+
     bool read_u32(
         const std::vector<std::uint8_t>& bytes,
         std::size_t offset,
@@ -693,6 +713,80 @@ namespace AnimationAPP
     void Renderer::setViewport(int x, int y, int width, int height)
     {
         setViewportLayers(x, y, width, height, width, height);
+    }
+
+    bool Renderer::setViewportCameraState(const EngineViewportCameraState& state)
+    {
+        m_cameraViewportSize = ViewportSizeD{
+            static_cast<double>(state.viewport_width),
+            static_cast<double>(state.viewport_height)};
+        m_cameraCompositionSize = ViewportSizeD{
+            static_cast<double>(state.composition_width),
+            static_cast<double>(state.composition_height)};
+        m_cameraTransform.zoom_mode = to_viewport_zoom_mode(state.zoom_mode);
+        m_cameraTransform.manual_scale = static_cast<double>(state.manual_scale);
+        m_cameraTransform.pan = ViewportVec2{
+            static_cast<double>(state.pan_x),
+            static_cast<double>(state.pan_y)};
+        m_cameraDevicePixelRatio = static_cast<double>(state.device_pixel_ratio);
+        m_hasViewportCameraState = true;
+        return true;
+    }
+
+    bool Renderer::getViewportCameraSnapshot(
+        EngineViewportCameraSnapshot* out_snapshot) const
+    {
+        if (!out_snapshot) {
+            return false;
+        }
+
+        *out_snapshot = engine_viewport_camera_snapshot_defaults_v1();
+        if (!m_hasViewportCameraState) {
+            return true;
+        }
+
+        out_snapshot->valid = 1u;
+        out_snapshot->viewport_width =
+            static_cast<std::uint32_t>(m_cameraViewportSize.width);
+        out_snapshot->viewport_height =
+            static_cast<std::uint32_t>(m_cameraViewportSize.height);
+        out_snapshot->composition_width =
+            static_cast<std::uint32_t>(m_cameraCompositionSize.width);
+        out_snapshot->composition_height =
+            static_cast<std::uint32_t>(m_cameraCompositionSize.height);
+        out_snapshot->zoom_mode =
+            to_engine_viewport_zoom_mode(m_cameraTransform.zoom_mode);
+        out_snapshot->manual_scale =
+            static_cast<float>(m_cameraTransform.manual_scale);
+        out_snapshot->pan_x = static_cast<float>(m_cameraTransform.pan.x);
+        out_snapshot->pan_y = static_cast<float>(m_cameraTransform.pan.y);
+        out_snapshot->device_pixel_ratio =
+            static_cast<float>(m_cameraDevicePixelRatio);
+
+        const ViewportDisplayMetrics metrics = compute_viewport_display_metrics(
+            m_cameraViewportSize,
+            m_cameraCompositionSize,
+            m_cameraTransform);
+        out_snapshot->fit_scale = static_cast<float>(metrics.fit_scale);
+        out_snapshot->display_scale = static_cast<float>(metrics.display_scale);
+        out_snapshot->canvas_left = static_cast<float>(metrics.canvas_rect.left);
+        out_snapshot->canvas_top = static_cast<float>(metrics.canvas_rect.top);
+        out_snapshot->canvas_width = static_cast<float>(metrics.canvas_rect.width);
+        out_snapshot->canvas_height =
+            static_cast<float>(metrics.canvas_rect.height);
+
+        const NativePresentationSize presentation =
+            compute_native_presentation_size(
+                m_cameraCompositionSize,
+                ViewportSizeD{
+                    metrics.canvas_rect.width,
+                    metrics.canvas_rect.height},
+                m_cameraDevicePixelRatio);
+        out_snapshot->presentation_width =
+            static_cast<std::uint32_t>(presentation.width);
+        out_snapshot->presentation_height =
+            static_cast<std::uint32_t>(presentation.height);
+        return true;
     }
 
     void Renderer::setViewportLayers(

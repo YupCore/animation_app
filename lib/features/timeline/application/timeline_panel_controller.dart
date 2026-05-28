@@ -2221,53 +2221,6 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  Future<void> _runActiveRasterFrameCommand(
-    Future<void> Function(
-      EngineService engine,
-      int compositionId,
-      int layerId,
-      int frameIndex,
-    )
-    command,
-  ) async {
-    final compositionId = state.activeCompositionId;
-    final layerId = state.activeLayerId;
-    if (compositionId == null || compositionId <= 0 || layerId <= 0) {
-      return;
-    }
-    final activeLayer = state.layers.where((layer) => layer.id == layerId);
-    if (activeLayer.isEmpty ||
-        activeLayer.first.kind != EngineLayerKind.raster) {
-      return;
-    }
-    if (!activeLayer.first.containsFrame(state.activeFrame)) {
-      return;
-    }
-
-    try {
-      await command(
-        ref.read(engineServiceProvider.notifier),
-        compositionId,
-        layerId,
-        state.activeFrame,
-      );
-    } catch (error) {
-      state = state.copyWith(
-        errorMessage: () => 'Frame command failed: $error',
-      );
-      return;
-    }
-
-    try {
-      await _refreshTimelineOnly(compositionId);
-    } catch (error) {
-      state = state.copyWith(
-        errorMessage: () =>
-            'Timeline refresh failed after frame command: $error',
-      );
-    }
-  }
-
   Future<void> _runUndoableActiveRasterFrameCommand({
     required String label,
     required Future<Uint8List> Function(

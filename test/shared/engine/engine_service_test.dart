@@ -378,6 +378,151 @@ void main() {
     );
   });
 
+  test('setViewportCameraState sends typed payload after init', () async {
+    Map<dynamic, dynamic>? cameraPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'setViewportCameraState':
+          cameraPayload = call.arguments as Map<dynamic, dynamic>;
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.setViewportCameraState(
+      const EngineViewportCameraState(
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        compositionWidth: 1920,
+        compositionHeight: 1080,
+        zoomMode: EngineViewportCameraZoomMode.manual,
+        manualScale: 1.5,
+        panX: 12.5,
+        panY: -4.25,
+        devicePixelRatio: 1.25,
+      ),
+    );
+    expect(cameraPayload, isNull);
+
+    await service.init(640, 480);
+    await service.setViewportCameraState(
+      const EngineViewportCameraState(
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        compositionWidth: 1920,
+        compositionHeight: 1080,
+        zoomMode: EngineViewportCameraZoomMode.manual,
+        manualScale: 1.5,
+        panX: 12.5,
+        panY: -4.25,
+        devicePixelRatio: 1.25,
+      ),
+    );
+
+    expect(cameraPayload?['viewportWidth'], 1280);
+    expect(cameraPayload?['viewportHeight'], 720);
+    expect(cameraPayload?['compositionWidth'], 1920);
+    expect(cameraPayload?['compositionHeight'], 1080);
+    expect(cameraPayload?['zoomMode'], 1);
+    expect(cameraPayload?['manualScale'], 1.5);
+    expect(cameraPayload?['panX'], 12.5);
+    expect(cameraPayload?['panY'], -4.25);
+    expect(cameraPayload?['devicePixelRatio'], 1.25);
+  });
+
+  test('setViewportCameraState throws when engine status is nonzero', () async {
+    var cameraStatus = 0;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'setViewportCameraState':
+          return cameraStatus;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+    await service.init(640, 480);
+    cameraStatus = 2;
+
+    await expectLater(
+      service.setViewportCameraState(
+        const EngineViewportCameraState(
+          viewportWidth: 1200,
+          viewportHeight: 800,
+          compositionWidth: 1920,
+          compositionHeight: 1080,
+          zoomMode: EngineViewportCameraZoomMode.fit,
+          manualScale: 1.0,
+          panX: 0.0,
+          panY: 0.0,
+          devicePixelRatio: 1.0,
+        ),
+      ),
+      throwsA(isA<PlatformException>()),
+    );
+  });
+
+  test('getViewportCameraSnapshot parses typed lifecycle response', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'getViewportCameraSnapshot':
+          return <String, Object>{
+            'statusCode': 0,
+            'viewportCameraSnapshot': <String, Object>{
+              'valid': true,
+              'viewportWidth': 1280,
+              'viewportHeight': 720,
+              'compositionWidth': 1920,
+              'compositionHeight': 1080,
+              'zoomMode': 1,
+              'manualScale': 1.25,
+              'panX': 16.0,
+              'panY': -8.0,
+              'devicePixelRatio': 1.5,
+              'fitScale': 0.6667,
+              'displayScale': 1.25,
+              'canvasLeft': -40.0,
+              'canvasTop': -20.0,
+              'canvasWidth': 2400.0,
+              'canvasHeight': 1350.0,
+              'presentationWidth': 1920,
+              'presentationHeight': 1080,
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+    await service.init(640, 480);
+
+    final snapshot = await service.getViewportCameraSnapshot();
+    expect(snapshot.valid, isTrue);
+    expect(snapshot.zoomMode, EngineViewportCameraZoomMode.manual);
+    expect(snapshot.viewportWidth, 1280);
+    expect(snapshot.compositionWidth, 1920);
+    expect(snapshot.manualScale, 1.25);
+    expect(snapshot.panX, 16.0);
+    expect(snapshot.presentationWidth, 1920);
+  });
+
   test(
     'createProject sends typed payload and stores returned settings',
     () async {

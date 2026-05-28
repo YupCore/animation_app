@@ -20,6 +20,7 @@ Override readyEngineServiceOverride({
   bool projectReady = true,
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
+  List<EngineViewportCameraCall>? viewportCameraCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
@@ -54,6 +55,7 @@ Override readyEngineServiceOverride({
       projectReady: projectReady,
       initialized: initialized,
       resizeCalls: resizeCalls,
+      viewportCameraCalls: viewportCameraCalls,
       timelineLayers: timelineLayers,
       rasterTimelines: rasterTimelines,
       activeLayerCalls: activeLayerCalls,
@@ -96,6 +98,12 @@ class EngineResizeCall {
   final int width;
   final int height;
   final bool init;
+}
+
+class EngineViewportCameraCall {
+  const EngineViewportCameraCall({required this.state});
+
+  final EngineViewportCameraState state;
 }
 
 class EngineSetActiveLayerCall {
@@ -356,6 +364,7 @@ Future<void> pumpAnimationApp(
   bool projectReady = true,
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
+  List<EngineViewportCameraCall>? viewportCameraCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
@@ -391,6 +400,7 @@ Future<void> pumpAnimationApp(
               projectReady: projectReady,
               initialized: initialized,
               resizeCalls: resizeCalls,
+              viewportCameraCalls: viewportCameraCalls,
               timelineLayers: timelineLayers,
               rasterTimelines: rasterTimelines,
               activeLayerCalls: activeLayerCalls,
@@ -436,6 +446,7 @@ class _HarnessEngineService extends EngineService {
     required this.projectReady,
     required this.initialized,
     required this.resizeCalls,
+    required this.viewportCameraCalls,
     required List<EngineLayerSnapshot> timelineLayers,
     required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
     required this.activeLayerCalls,
@@ -480,6 +491,7 @@ class _HarnessEngineService extends EngineService {
   final bool projectReady;
   final bool initialized;
   final List<EngineResizeCall>? resizeCalls;
+  final List<EngineViewportCameraCall>? viewportCameraCalls;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineSetLayerLabelSlotCall>? labelCalls;
@@ -558,6 +570,11 @@ class _HarnessEngineService extends EngineService {
       EngineResizeCall(width: width, height: height, init: false),
     );
     await onResizeOutput?.call();
+  }
+
+  @override
+  Future<void> setViewportCameraState(EngineViewportCameraState camera) async {
+    viewportCameraCalls?.add(EngineViewportCameraCall(state: camera));
   }
 
   @override

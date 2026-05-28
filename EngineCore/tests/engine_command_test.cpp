@@ -3082,6 +3082,8 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     const EngineFrameInfo hover_frame =
         engine_render_frame(m_handle, 1u, hover_pixels.data(), 0);
     EXPECT_EQ(hover_frame.rendered, 1);
+    EXPECT_EQ(hover_frame.canvas_rendered, 0);
+    EXPECT_EQ(hover_frame.overlay_rendered, 1);
     EXPECT_FALSE(std::equal(
         initial_pixels.begin(),
         initial_pixels.end(),
@@ -3631,6 +3633,76 @@ TEST_F(EngineCommandFixture, BrushAssetPreviewCommandRejectsInvalidUriAndKind) {
     EXPECT_EQ(
         static_cast<EngineStatus>(invalid_kind_response.statusCode),
         ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST_F(EngineCommandFixture, ViewportCameraStateRoundTripsSnapshot) {
+    create_engine();
+
+    EngineViewportCameraState state = engine_viewport_camera_state_defaults_v1();
+    state.viewport_width = 1200u;
+    state.viewport_height = 800u;
+    state.composition_width = 1920u;
+    state.composition_height = 1080u;
+    state.zoom_mode = ENGINE_VIEWPORT_ZOOM_MODE_MANUAL;
+    state.manual_scale = 1.5f;
+    state.pan_x = 32.0f;
+    state.pan_y = -18.0f;
+    state.device_pixel_ratio = 1.25f;
+    ASSERT_EQ(
+        engine_set_viewport_camera_state(m_handle, &state),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraSnapshot snapshot =
+        engine_viewport_camera_snapshot_defaults_v1();
+    ASSERT_EQ(
+        engine_get_viewport_camera_snapshot(m_handle, &snapshot),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(snapshot.valid, 1u);
+    EXPECT_EQ(snapshot.viewport_width, state.viewport_width);
+    EXPECT_EQ(snapshot.viewport_height, state.viewport_height);
+    EXPECT_EQ(snapshot.composition_width, state.composition_width);
+    EXPECT_EQ(snapshot.composition_height, state.composition_height);
+    EXPECT_EQ(snapshot.zoom_mode, state.zoom_mode);
+    EXPECT_FLOAT_EQ(snapshot.manual_scale, state.manual_scale);
+    EXPECT_FLOAT_EQ(snapshot.pan_x, state.pan_x);
+    EXPECT_FLOAT_EQ(snapshot.pan_y, state.pan_y);
+    EXPECT_GT(snapshot.fit_scale, 0.0f);
+    EXPECT_GT(snapshot.display_scale, 0.0f);
+    EXPECT_GT(snapshot.presentation_width, 0u);
+    EXPECT_GT(snapshot.presentation_height, 0u);
+}
+
+TEST_F(EngineCommandFixture, ViewportCameraStateRejectsInvalidPayload) {
+    create_engine();
+
+    EngineViewportCameraState invalid = engine_viewport_camera_state_defaults_v1();
+    invalid.version = 99u;
+    EXPECT_EQ(
+        engine_set_viewport_camera_state(m_handle, &invalid),
+        ENGINE_STATUS_UNSUPPORTED);
+
+    invalid = engine_viewport_camera_state_defaults_v1();
+    invalid.viewport_width = 0u;
+    EXPECT_EQ(
+        engine_set_viewport_camera_state(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+}
+
+TEST_F(EngineCommandFixture, ViewportCameraSnapshotRejectsInvalidOutputShape) {
+    create_engine();
+
+    EXPECT_EQ(
+        engine_get_viewport_camera_snapshot(m_handle, nullptr),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    EngineViewportCameraSnapshot snapshot =
+        engine_viewport_camera_snapshot_defaults_v1();
+    snapshot.version = 99u;
+    EXPECT_EQ(
+        engine_get_viewport_camera_snapshot(m_handle, &snapshot),
+        ENGINE_STATUS_UNSUPPORTED);
 }
 
 #endif // _WIN32

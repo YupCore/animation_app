@@ -16,6 +16,7 @@
 #include "rendering/onion_skin_pass.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_layer_runtime.h"
+#include "rendering/viewport_camera_math.h"
 #include "rendering/viewport_overlay.h"
 
 #include <chrono>
@@ -107,6 +108,9 @@ public:
         float overlay_canvas_origin_y = 0.0f,
         float overlay_scale_x = 1.0f,
         float overlay_scale_y = 1.0f);
+    bool setViewportCameraState(const EngineViewportCameraState& state);
+    bool getViewportCameraSnapshot(
+        EngineViewportCameraSnapshot* out_snapshot) const;
 
     // Read the last rendered frame (RGBA, top-to-bottom) into dst.
     // dst must hold at least width * height * 4 bytes.
@@ -322,6 +326,11 @@ private:
     int m_overlayHeight = 0;
     glm::vec2 m_overlayCanvasOrigin = glm::vec2(0.0f);
     glm::vec2 m_overlayScale = glm::vec2(1.0f);
+    bool m_hasViewportCameraState = false;
+    ViewportSizeD m_cameraViewportSize = {};
+    ViewportSizeD m_cameraCompositionSize = {};
+    ViewportTransformState m_cameraTransform = {};
+    double m_cameraDevicePixelRatio = 1.0;
 
     std::chrono::steady_clock::time_point m_lastFrameTime{};
     bool m_frameTimerStarted = false;

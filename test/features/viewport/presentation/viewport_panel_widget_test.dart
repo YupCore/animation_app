@@ -260,6 +260,52 @@ void main() {
     expect(resizeCalls.last.height, 1080);
   });
 
+  testWidgets('viewport pushes camera parity state to engine service', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1.0;
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() {
+      tester.view.resetDevicePixelRatio();
+      tester.binding.setSurfaceSize(null);
+    });
+
+    final cameraCalls = <EngineViewportCameraCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportCameraCalls: cameraCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+    await tester.pump();
+
+    expect(cameraCalls, isNotEmpty);
+    final initial = cameraCalls.last.state;
+    expect(initial.viewportWidth, greaterThan(0));
+    expect(initial.viewportHeight, greaterThan(0));
+    expect(initial.compositionWidth, 1920);
+    expect(initial.compositionHeight, 1080);
+
+    final viewportSize = tester.getSize(find.byType(ViewportPanel));
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .zoomAt(
+          anchor: Offset(viewportSize.width * 0.5, viewportSize.height * 0.5),
+          viewportSize: viewportSize,
+          zoomFactor: 1.6,
+        );
+    await tester.pump();
+    await tester.pump();
+
+    expect(cameraCalls, isNotEmpty);
+    expect(cameraCalls.last.state.zoomMode.value, 1);
+  });
+
   testWidgets('viewport output resize coalesces while resize is in flight', (
     WidgetTester tester,
   ) async {
