@@ -314,6 +314,38 @@ EngineStatus engine_set_viewport_actual_size(void* handle) {
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_viewport_sampling_mode(
+    void* handle,
+    EngineViewportSamplingMode mode) {
+    if (!handle) {
+        SetLastError("engine_set_viewport_sampling_mode: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (mode != ENGINE_VIEWPORT_SAMPLING_PIXELATED &&
+        mode != ENGINE_VIEWPORT_SAMPLING_FILTERED) {
+        SetLastError("engine_set_viewport_sampling_mode: unsupported sampling mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError(
+            "engine_set_viewport_sampling_mode: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const AnimationAPP::ViewportSamplingMode renderer_mode =
+        mode == ENGINE_VIEWPORT_SAMPLING_FILTERED
+            ? AnimationAPP::ViewportSamplingMode::Filtered
+            : AnimationAPP::ViewportSamplingMode::Pixelated;
+    if (!engine->setViewportSamplingMode(renderer_mode)) {
+        SetLastError(
+            "engine_set_viewport_sampling_mode: renderer rejected sampling command");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_viewport_camera_snapshot(
     void* handle,
     EngineViewportCameraSnapshot* out_snapshot) {

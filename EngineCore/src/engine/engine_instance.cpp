@@ -100,6 +100,11 @@ bool EngineInstance::setViewportActualSize()
     return m_renderer->setViewportActualSize();
 }
 
+bool EngineInstance::setViewportSamplingMode(ViewportSamplingMode mode)
+{
+    return m_renderer->setViewportSamplingMode(mode);
+}
+
 bool EngineInstance::getViewportCameraSnapshot(
     EngineViewportCameraSnapshot* out_snapshot) const
 {

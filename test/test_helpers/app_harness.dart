@@ -9,6 +9,7 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -641,6 +642,13 @@ class _HarnessEngineService extends EngineService {
   Future<void> setViewportActualSize() async {
     viewportCommandCalls?.add(
       const EngineViewportCommandCall(command: 'actualSize'),
+    );
+  }
+
+  @override
+  Future<void> setViewportSamplingMode(EngineViewportSamplingMode mode) async {
+    viewportCommandCalls?.add(
+      EngineViewportCommandCall(command: 'sampling:${mode.name}'),
     );
   }
 

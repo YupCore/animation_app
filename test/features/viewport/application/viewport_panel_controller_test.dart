@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -191,5 +192,34 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(commandCalls.map((entry) => entry.command), ['reset', 'actualSize']);
+  });
+
+  test('setSamplingMode commits state and routes native command', () async {
+    final commandCalls = <EngineViewportCommandCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportCommandCalls: commandCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(viewportPanelControllerProvider.notifier);
+
+    expect(
+      container.read(viewportPanelControllerProvider).samplingMode,
+      EngineViewportSamplingMode.pixelated,
+    );
+
+    notifier.setSamplingMode(EngineViewportSamplingMode.filtered);
+    notifier.setSamplingMode(EngineViewportSamplingMode.filtered);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      container.read(viewportPanelControllerProvider).samplingMode,
+      EngineViewportSamplingMode.filtered,
+    );
+    expect(commandCalls.map((entry) => entry.command), ['sampling:filtered']);
   });
 }

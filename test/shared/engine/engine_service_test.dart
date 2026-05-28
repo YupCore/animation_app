@@ -6,6 +6,7 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/engine/binary/binary_reader.dart';
 import 'package:flutter/services.dart';
@@ -437,6 +438,7 @@ void main() {
           case 'zoomViewportAt':
           case 'resetViewportCamera':
           case 'setViewportActualSize':
+          case 'setViewportSamplingMode':
             calls.add((call.method, call.arguments as Map<dynamic, dynamic>?));
             return 0;
           default:
@@ -457,17 +459,22 @@ void main() {
       );
       await service.resetViewportCamera();
       await service.setViewportActualSize();
+      await service.setViewportSamplingMode(
+        EngineViewportSamplingMode.filtered,
+      );
 
       expect(calls.map((entry) => entry.$1), [
         'panViewportBy',
         'zoomViewportAt',
         'resetViewportCamera',
         'setViewportActualSize',
+        'setViewportSamplingMode',
       ]);
       expect(calls[0].$2?['outputDx'], 12.0);
       expect(calls[0].$2?['outputDy'], -5.0);
       expect(calls[1].$2?['anchorOutputX'], 320.0);
       expect(calls[1].$2?['anchorOutputY'], 240.0);
+      expect(calls[4].$2?['mode'], EngineViewportSamplingMode.filtered.value);
       expect(calls[1].$2?['zoomFactor'], 1.2);
       expect(calls[2].$2, isEmpty);
       expect(calls[3].$2, isEmpty);

@@ -38,6 +38,11 @@ typedef enum {
     ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS = 1,
 } EnginePointerCoordinateSpace;
 
+typedef enum {
+    ENGINE_VIEWPORT_SAMPLING_PIXELATED = 0,
+    ENGINE_VIEWPORT_SAMPLING_FILTERED = 1,
+} EngineViewportSamplingMode;
+
 #define ENGINE_POINTER_EVENT_VERSION_2 2u
 #define ENGINE_POINTER_INPUT_FLAG_HAS_ORIENTATION_RADIANS (1u << 0)
 #define ENGINE_POINTER_INPUT_FLAG_HAS_TILT_RADIANS (1u << 1)
@@ -908,6 +913,9 @@ EngineStatus engine_zoom_viewport_at(
     float zoom_factor);
 EngineStatus engine_reset_viewport_camera(void* handle);
 EngineStatus engine_set_viewport_actual_size(void* handle);
+EngineStatus engine_set_viewport_sampling_mode(
+    void* handle,
+    EngineViewportSamplingMode mode);
 EngineStatus engine_get_viewport_camera_snapshot(
     void* handle,
     EngineViewportCameraSnapshot* out_snapshot);

@@ -90,10 +90,14 @@ bool BrushTipPreviewPass::recreate() {
 }
 
 void BrushTipPreviewPass::shutdown() {
+    m_underlaySnapshot.destroy();
     m_shader.destroy();
     m_fullscreen_triangle.shutdown();
     m_uTipTexture = -1;
     m_uTipTextureArray = -1;
+    m_uUnderlay = -1;
+    m_uUnderlaySize = -1;
+    m_uUseUnderlay = -1;
     m_uCenter = -1;
     m_uSize = -1;
     m_uAspect = -1;
@@ -133,6 +137,7 @@ bool BrushTipPreviewPass::render(
     const int tip_mode = preview.outline_texture_array != 0u
         ? 2
         : (preview.outline_texture != 0u ? 1 : 0);
+    const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
 
     output_target.bind(true, GL_FRAMEBUFFER);
     gl_pass::setOverwriteState(false);
@@ -141,6 +146,12 @@ bool BrushTipPreviewPass::render(
     m_shader.use();
     glUniform1i(m_uTipTexture, 0);
     glUniform1i(m_uTipTextureArray, 1);
+    glUniform1i(m_uUnderlay, 2);
+    glUniform1i(m_uUseUnderlay, has_underlay ? 1 : 0);
+    glUniform2f(
+        m_uUnderlaySize,
+        static_cast<float>(output_target.getWidth()),
+        static_cast<float>(output_target.getHeight()));
     glUniform2f(
         m_uCenter,
         framebuffer_preview.output_position.x,
@@ -152,6 +163,11 @@ bool BrushTipPreviewPass::render(
     glUniform1f(m_uLayerIndex, preview.layer_index);
     gl_pass::bindTexture2D(0u, preview.outline_texture);
     gl_pass::bindTextureArray(1u, preview.outline_texture_array);
+    gl_pass::bindTexture2D(
+        2u,
+        has_underlay && m_underlaySnapshot.getColorTexture()
+            ? m_underlaySnapshot.getColorTexture()->getID()
+            : 0u);
 
     glEnable(GL_SCISSOR_TEST);
     glScissor(bounds.x, bounds.y, bounds.width, bounds.height);
@@ -183,6 +199,9 @@ bool BrushTipPreviewPass::loadShader() {
     const GLuint program = m_shader.getProgram();
     m_uTipTexture = glGetUniformLocation(program, "uTipTexture");
     m_uTipTextureArray = glGetUniformLocation(program, "uTipTextureArray");
+    m_uUnderlay = glGetUniformLocation(program, "uUnderlay");
+    m_uUnderlaySize = glGetUniformLocation(program, "uUnderlaySize");
+    m_uUseUnderlay = glGetUniformLocation(program, "uUseUnderlay");
     m_uCenter = glGetUniformLocation(program, "uCenter");
     m_uSize = glGetUniformLocation(program, "uSize");
     m_uAspect = glGetUniformLocation(program, "uAspect");
@@ -192,6 +211,9 @@ bool BrushTipPreviewPass::loadShader() {
 
     if (m_uTipTexture < 0 ||
         m_uTipTextureArray < 0 ||
+        m_uUnderlay < 0 ||
+        m_uUnderlaySize < 0 ||
+        m_uUseUnderlay < 0 ||
         m_uCenter < 0 ||
         m_uSize < 0 ||
         m_uAspect < 0 ||
@@ -205,6 +227,53 @@ bool BrushTipPreviewPass::loadShader() {
     m_shader.use();
     glUniform1i(m_uTipTexture, 0);
     glUniform1i(m_uTipTextureArray, 1);
+    glUniform1i(m_uUnderlay, 2);
+    return true;
+}
+
+bool BrushTipPreviewPass::ensureUnderlaySnapshot(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    if (m_underlaySnapshot.isValid() &&
+        m_underlaySnapshot.getWidth() == width &&
+        m_underlaySnapshot.getHeight() == height) {
+        return true;
+    }
+    return m_underlaySnapshot.create(
+        "BrushTipPreviewUnderlaySnapshot",
+        width,
+        height,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE);
+}
+
+bool BrushTipPreviewPass::copyOutputToUnderlaySnapshot(
+    const Framebuffer& output_target) {
+    const int width = output_target.getWidth();
+    const int height = output_target.getHeight();
+    if (!output_target.isValid() || !ensureUnderlaySnapshot(width, height)) {
+        return false;
+    }
+
+    output_target.bind(false, GL_READ_FRAMEBUFFER);
+    m_underlaySnapshot.bind(false, GL_DRAW_FRAMEBUFFER);
+    glBlitFramebuffer(
+        0,
+        0,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    render_debug_log_gl_errors("BrushTipPreviewPass::copyOutputToUnderlaySnapshot");
     return true;
 }
 

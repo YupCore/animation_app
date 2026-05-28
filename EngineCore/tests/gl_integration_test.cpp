@@ -2315,6 +2315,88 @@ TEST_F(WglOpenGLFixture, PresentPassDestRectLimitsCanvasToRequestedOutputRegion)
     EXPECT_EQ(outside_top[3], 0u);
 }
 
+TEST_F(WglOpenGLFixture, PresentPassDefaultsToPixelatedMagnification) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::PresentPass presentPass;
+    ASSERT_TRUE(presentPass.initialize());
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create(
+        "present_sampling_source",
+        2,
+        2,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_LINEAR,
+        GL_CLAMP_TO_EDGE));
+    const unsigned char pixels[] = {
+        255, 0, 0, 255,
+        0, 255, 0, 255,
+        0, 0, 255, 255,
+        255, 255, 255, 255,
+    };
+    glBindTexture(GL_TEXTURE_2D, source.getColorTexture()->getID());
+    glTexSubImage2D(
+        GL_TEXTURE_2D,
+        0,
+        0,
+        0,
+        2,
+        2,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        pixels);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    AnimationAPP::Framebuffer pixelatedOutput;
+    ASSERT_TRUE(pixelatedOutput.create(
+        "present_pixelated_output",
+        4,
+        4,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    ASSERT_TRUE(presentPass.presentToOutput(source, pixelatedOutput));
+
+    const std::vector<unsigned char> pixelated =
+        readTexturePixel(pixelatedOutput.getColorTexture()->getID(), 1, 1);
+    ASSERT_EQ(pixelated.size(), 4u);
+    EXPECT_GT(pixelated[0], 250u);
+    EXPECT_LT(pixelated[1], 5u);
+    EXPECT_LT(pixelated[2], 5u);
+    EXPECT_EQ(pixelated[3], 255u);
+
+    presentPass.setSamplingMode(AnimationAPP::ViewportSamplingMode::Filtered);
+    AnimationAPP::Framebuffer filteredOutput;
+    ASSERT_TRUE(filteredOutput.create(
+        "present_filtered_output",
+        4,
+        4,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    ASSERT_TRUE(presentPass.presentToOutput(source, filteredOutput));
+
+    const std::vector<unsigned char> filtered =
+        readTexturePixel(filteredOutput.getColorTexture()->getID(), 1, 1);
+    ASSERT_EQ(filtered.size(), 4u);
+    EXPECT_LT(filtered[0], 250u);
+    EXPECT_GT(filtered[1], 10u);
+    EXPECT_GT(filtered[2], 10u);
+    EXPECT_EQ(filtered[3], 255u);
+}
+
 TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsBlackOverLightPixels) {
     if (!supportsFramebuffers() || !supportsShaders()) {
         GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
@@ -2343,10 +2425,10 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsBlackOverLightPixels) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    const std::vector<unsigned char> halo =
-        readTexturePixel(output.getColorTexture()->getID(), 26, 16);
-    ASSERT_EQ(halo.size(), 4u);
-    EXPECT_TRUE(isDarkPixel(halo));
+    const std::vector<unsigned char> edge =
+        readTexturePixel(output.getColorTexture()->getID(), 24, 16);
+    ASSERT_EQ(edge.size(), 4u);
+    EXPECT_TRUE(isDarkPixel(edge));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsWhiteOverDarkPixels) {
@@ -2443,8 +2525,8 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 16)));
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 26, 16)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 16)));
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 26, 16)));
     EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 29, 16)));
 }
 

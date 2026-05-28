@@ -6,6 +6,7 @@ out vec4 FragColor;
 uniform sampler2D uCanvas;
 uniform vec2 uSourceSize;
 uniform vec4 uDestRect;
+uniform int uSamplingMode;
 
 vec3 linearToSrgb(vec3 c) {
     c = clamp(c, 0.0, 1.0);
@@ -23,9 +24,18 @@ void main() {
         return;
     }
 
-    vec2 uv = local / destSize;
-    vec4 canvas = texture(uCanvas, uv);
     vec2 minify = uSourceSize / destSize;
+    vec2 uv = local / destSize;
+    vec4 canvas;
+    if (uSamplingMode == 0 && max(minify.x, minify.y) <= 1.05) {
+        ivec2 nearestPixel = ivec2(clamp(
+            floor(uv * uSourceSize),
+            vec2(0.0),
+            uSourceSize - vec2(1.0)));
+        canvas = texelFetch(uCanvas, nearestPixel, 0);
+    } else {
+        canvas = texture(uCanvas, uv);
+    }
     if (max(minify.x, minify.y) > 1.05) {
         vec2 pixel = floor(local);
         float srcX0 = pixel.x / destSize.x * uSourceSize.x;

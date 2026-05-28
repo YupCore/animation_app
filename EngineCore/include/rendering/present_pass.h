@@ -6,6 +6,11 @@
 
 namespace AnimationAPP {
 
+enum class ViewportSamplingMode {
+    Pixelated = 0,
+    Filtered = 1,
+};
+
 struct PresentOutputRect {
     int left = 0;
     int bottom = 0;
@@ -29,13 +34,19 @@ public:
         Framebuffer& output_target,
         const PresentOutputRect* output_rect = nullptr);
 
+    void setSamplingMode(ViewportSamplingMode mode) { m_sampling_mode = mode; }
+    ViewportSamplingMode samplingMode() const { return m_sampling_mode; }
+
 private:
     bool loadShader();
+    bool refreshUniformLocations(const char* context);
 
     Shader m_shader;
     GLint m_uCanvas = -1;
     GLint m_uSourceSize = -1;
     GLint m_uDestRect = -1;
+    GLint m_uSamplingMode = -1;
+    ViewportSamplingMode m_sampling_mode = ViewportSamplingMode::Pixelated;
     FullscreenTriangle m_fullscreen_triangle;
 };
 

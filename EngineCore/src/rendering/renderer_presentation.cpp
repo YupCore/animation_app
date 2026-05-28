@@ -81,6 +81,12 @@ bool RendererPresentation::setViewport(int x, int y, int width, int height)
     return true;
 }
 
+bool RendererPresentation::setSamplingMode(ViewportSamplingMode mode)
+{
+    m_presentPass.setSamplingMode(mode);
+    return true;
+}
+
 bool RendererPresentation::presentComposition(
     const Framebuffer& composition_output,
     const PresentOutputRect* output_rect)

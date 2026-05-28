@@ -17,6 +17,7 @@ import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
@@ -24,6 +25,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+const double _viewportControlBarHeight = 30;
 
 class ViewportPanel extends ConsumerStatefulWidget {
   const ViewportPanel({super.key});
@@ -38,40 +41,127 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     return _ViewportEngineHost(
       builder: (context, hostFrame) {
         final colors = ColorScheme.of(context);
-        return _ViewportInputSurface(
-          viewportLogicalSize: hostFrame.viewportLogicalSize,
-          outputPixelSize: hostFrame.outputPixelSize,
-          child: _ViewportCompositionDropTarget(
-            enabled: hostFrame.projectReady,
-            child: ColoredBox(
-              color: colors.viewport,
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    if (hostFrame.projectReady)
-                      Positioned.fill(
-                        child: hostFrame.textureId != -1
-                            ? Texture(
-                                textureId: hostFrame.textureId,
-                                filterQuality: FilterQuality.none,
-                              )
-                            : const SizedBox.expand(),
-                      )
-                    else
-                      Positioned.fill(
-                        child: _ViewportEmptyProjectSurface(
-                          engineInitialized: hostFrame.engineInitialized,
-                        ),
+        return Column(
+          children: [
+            Expanded(
+              child: _ViewportInputSurface(
+                viewportLogicalSize: hostFrame.viewportLogicalSize,
+                outputPixelSize: hostFrame.outputPixelSize,
+                child: _ViewportCompositionDropTarget(
+                  enabled: hostFrame.projectReady,
+                  child: ColoredBox(
+                    color: colors.viewport,
+                    child: ClipRect(
+                      child: Stack(
+                        children: [
+                          if (hostFrame.projectReady)
+                            Positioned.fill(
+                              child: hostFrame.textureId != -1
+                                  ? Texture(
+                                      textureId: hostFrame.textureId,
+                                      filterQuality: FilterQuality.none,
+                                    )
+                                  : const SizedBox.expand(),
+                            )
+                          else
+                            Positioned.fill(
+                              child: _ViewportEmptyProjectSurface(
+                                engineInitialized: hostFrame.engineInitialized,
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+            const _ViewportControlBar(),
+          ],
         );
       },
     );
   }
+}
+
+class _ViewportControlBar extends StatelessWidget {
+  const _ViewportControlBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      key: const ValueKey('viewport-control-bar'),
+      height: _viewportControlBarHeight,
+      decoration: BoxDecoration(
+        color: colors.bottomBar,
+        border: Border(top: BorderSide(color: colors.editorControlBorder)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: const Row(children: [_ViewportSamplingSelect(), Spacer()]),
+    );
+  }
+}
+
+class _ViewportSamplingSelect extends ConsumerWidget {
+  const _ViewportSamplingSelect();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(
+      viewportPanelControllerProvider.select((state) => state.samplingMode),
+    );
+    final colors = ColorScheme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Sampling',
+          style: TextStyle(
+            color: colors.mutedForeground,
+            fontSize: 11,
+            height: 1,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(
+          width: 116,
+          child: Select<EngineViewportSamplingMode>(
+            key: const ValueKey('viewport-sampling-select'),
+            value: mode,
+            itemBuilder: (context, item) =>
+                Text(_viewportSamplingModeLabel(item)),
+            onChanged: (next) {
+              if (next != null) {
+                ref
+                    .read(viewportPanelControllerProvider.notifier)
+                    .setSamplingMode(next);
+              }
+            },
+            popup: SelectPopup(
+              items: SelectItemList(
+                children: [
+                  for (final item in EngineViewportSamplingMode.values)
+                    SelectItemButton(
+                      value: item,
+                      child: Text(_viewportSamplingModeLabel(item)),
+                    ),
+                ],
+              ),
+            ).call,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _viewportSamplingModeLabel(EngineViewportSamplingMode mode) {
+  return switch (mode) {
+    EngineViewportSamplingMode.pixelated => 'Pixelated',
+    EngineViewportSamplingMode.filtered => 'Filtered',
+  };
 }
 
 typedef _ViewportEngineHostBuilder =
@@ -201,7 +291,11 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+        final viewportHeight =
+            (constraints.maxHeight - _viewportControlBarHeight)
+                .clamp(0.0, double.infinity)
+                .toDouble();
+        final viewportSize = Size(constraints.maxWidth, viewportHeight);
         final devicePixelRatio = View.of(context).devicePixelRatio;
         final outputSize = computeViewportOutputSize(
           viewportSize: viewportSize,

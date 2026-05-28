@@ -15,6 +15,8 @@ public:
     void releaseContextResources();
 
     bool setViewport(int x, int y, int width, int height);
+    bool setSamplingMode(ViewportSamplingMode mode);
+    ViewportSamplingMode samplingMode() const { return m_presentPass.samplingMode(); }
 
     bool presentComposition(
         const Framebuffer& composition_output,

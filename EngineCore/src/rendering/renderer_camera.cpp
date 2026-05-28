@@ -75,6 +75,15 @@ bool Renderer::setViewportActualSize()
     return m_cameraController.setActualSize();
 }
 
+bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
+{
+    if (!m_presentation.setSamplingMode(mode)) {
+        return false;
+    }
+    requestFrame();
+    return true;
+}
+
 bool Renderer::getViewportCameraSnapshot(
     EngineViewportCameraSnapshot* out_snapshot) const
 {

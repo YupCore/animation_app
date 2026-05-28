@@ -28,11 +28,7 @@ bool PresentPass::recreate() {
         if (!m_shader.recreate()) {
             return false;
         }
-        m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
-        m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
-        m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
-        if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uDestRect < 0) {
-            ENGINE_LOG_ERROR("PresentPass::recreate - required uniform missing");
+        if (!refreshUniformLocations("PresentPass::recreate")) {
             return false;
         }
         m_shader.use();
@@ -48,6 +44,7 @@ void PresentPass::shutdown() {
     m_uCanvas = -1;
     m_uSourceSize = -1;
     m_uDestRect = -1;
+    m_uSamplingMode = -1;
     m_fullscreen_triangle.shutdown();
 }
 
@@ -99,6 +96,9 @@ bool PresentPass::presentToOutput(
 
     m_shader.use();
     glUniform1i(m_uCanvas, 0);
+    glUniform1i(
+        m_uSamplingMode,
+        m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
     glUniform2f(
         m_uSourceSize,
         static_cast<float>(composition_output.getWidth()),
@@ -146,16 +146,27 @@ bool PresentPass::loadShader() {
         return false;
     }
 
-    m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
-    m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
-    m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
-    if (m_uCanvas < 0 || m_uSourceSize < 0 || m_uDestRect < 0) {
-        ENGINE_LOG_ERROR("PresentPass::loadShader - required uniform missing");
+    if (!refreshUniformLocations("PresentPass::loadShader")) {
         return false;
     }
 
     m_shader.use();
     glUniform1i(m_uCanvas, 0);
+    return true;
+}
+
+bool PresentPass::refreshUniformLocations(const char* context) {
+    m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
+    m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
+    m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
+    m_uSamplingMode = glGetUniformLocation(m_shader.getProgram(), "uSamplingMode");
+    if (m_uCanvas < 0 ||
+        m_uSourceSize < 0 ||
+        m_uDestRect < 0 ||
+        m_uSamplingMode < 0) {
+        ENGINE_LOG_ERROR("%s - required uniform missing", context);
+        return false;
+    }
     return true;
 }
 

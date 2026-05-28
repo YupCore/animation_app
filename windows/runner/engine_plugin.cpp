@@ -2353,6 +2353,48 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
+  } else if (name == "setViewportSamplingMode") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setViewportSamplingMode expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("SET_VIEWPORT_SAMPLING_MODE_FAILED", "missing engine instance");
+      return;
+    }
+    const int mode_value = GetArg<int>(*args, "mode", -1);
+    if (mode_value != static_cast<int>(ENGINE_VIEWPORT_SAMPLING_PIXELATED) &&
+        mode_value != static_cast<int>(ENGINE_VIEWPORT_SAMPLING_FILTERED)) {
+      result->Error(
+          "BAD_ARGS",
+          "setViewportSamplingMode requires supported mode");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, mode_value]() {
+        status = engine_
+            ? engine_set_viewport_sampling_mode(
+                  engine_,
+                  static_cast<EngineViewportSamplingMode>(mode_value))
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_VIEWPORT_SAMPLING_MODE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_VIEWPORT_SAMPLING_MODE_FAILED",
+          "engine_set_viewport_sampling_mode",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
   } else if (name == "createProject") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "createProject expects a map"); return; }

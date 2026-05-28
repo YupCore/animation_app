@@ -6,6 +6,7 @@ import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -147,6 +148,19 @@ class ViewportPanelController extends _$ViewportPanelController {
       operation: 'set viewport actual size',
       action: () =>
           ref.read(engineServiceProvider.notifier).setViewportActualSize(),
+    );
+  }
+
+  void setSamplingMode(EngineViewportSamplingMode mode) {
+    if (state.samplingMode == mode) {
+      return;
+    }
+    state = state.copyWith(samplingMode: mode);
+    _dispatchCameraCommand(
+      operation: 'set viewport sampling mode',
+      action: () => ref
+          .read(engineServiceProvider.notifier)
+          .setViewportSamplingMode(mode),
     );
   }
 

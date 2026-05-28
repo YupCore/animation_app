@@ -16,6 +16,7 @@ import 'engine_presentation_status.dart';
 import 'engine_project_snapshot.dart';
 import 'engine_composition_settings.dart';
 import 'engine_timeline_snapshot.dart';
+import 'engine_viewport_sampling_mode.dart';
 
 part 'engine_service.g.dart';
 
@@ -484,6 +485,15 @@ class EngineService extends _$EngineService {
       return;
     }
     await _invokeLifecycleStatus('setViewportActualSize', <String, Object?>{});
+  }
+
+  Future<void> setViewportSamplingMode(EngineViewportSamplingMode mode) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('setViewportSamplingMode', {
+      'mode': mode.value,
+    });
   }
 
   Future<void> save(String path) async {

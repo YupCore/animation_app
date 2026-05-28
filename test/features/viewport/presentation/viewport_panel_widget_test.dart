@@ -11,6 +11,7 @@ import 'package:animation_app/features/viewport/presentation/viewport_panel.dart
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -42,6 +43,36 @@ void main() {
     );
 
     expect(listener.behavior, HitTestBehavior.opaque);
+  });
+
+  testWidgets('viewport control bar changes sampling mode', (
+    WidgetTester tester,
+  ) async {
+    final commandCalls = <EngineViewportCommandCall>[];
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportCommandCalls: commandCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+
+    expect(find.byKey(const ValueKey('viewport-control-bar')), findsOneWidget);
+    expect(find.text('Pixelated'), findsOneWidget);
+
+    final select = tester.widget<shadcn.Select<EngineViewportSamplingMode>>(
+      find.byKey(const ValueKey('viewport-sampling-select')),
+    );
+    select.onChanged?.call(EngineViewportSamplingMode.filtered);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Filtered'), findsOneWidget);
+    expect(commandCalls.map((entry) => entry.command), ['sampling:filtered']);
   });
 
   testWidgets(
@@ -352,7 +383,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(resizeCalls, hasLength(2));
-    final finalViewportSize = tester.getSize(find.byType(ViewportPanel));
+    final finalViewportSize = tester.getSize(
+      find.byKey(const ValueKey('viewport-input-listener-1')),
+    );
     expect(resizeCalls.last.width, finalViewportSize.width.round());
     expect(resizeCalls.last.height, finalViewportSize.height.round());
   });

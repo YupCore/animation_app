@@ -91,6 +91,7 @@ private:
         double zoom_factor);
     bool resetViewportCamera();
     bool setViewportActualSize();
+    bool setViewportSamplingMode(ViewportSamplingMode mode);
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
 

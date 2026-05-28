@@ -20,12 +20,18 @@ public:
 
 private:
     bool loadShader();
+    bool ensureUnderlaySnapshot(int width, int height);
+    bool copyOutputToUnderlaySnapshot(const Framebuffer& output_target);
 
     Shader m_shader;
     FullscreenTriangle m_fullscreen_triangle;
+    Framebuffer m_underlaySnapshot;
 
     GLint m_uTipTexture = -1;
     GLint m_uTipTextureArray = -1;
+    GLint m_uUnderlay = -1;
+    GLint m_uUnderlaySize = -1;
+    GLint m_uUseUnderlay = -1;
     GLint m_uCenter = -1;
     GLint m_uSize = -1;
     GLint m_uAspect = -1;
