@@ -1,0 +1,480 @@
+#include "engine/engine_api_validation.h"
+
+#include <cmath>
+#include <cctype>
+#include <cstring>
+#include <limits>
+
+namespace AnimationAPP {
+namespace {
+
+static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size drifted");
+static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
+static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settings params wire size drifted");
+static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
+static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
+static_assert(sizeof(EngineLayerSummary) == 224, "Layer summary wire size drifted");
+static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
+static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
+static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
+static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
+static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range params wire size drifted");
+static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
+static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
+static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
+
+constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
+
+std::string prefix_or_default(const char* context, const char* fallback)
+{
+    return context ? std::string(context) : std::string(fallback);
+}
+
+} // namespace
+
+void set_engine_api_error(EngineApiErrorSink sink, const std::string& message)
+{
+    if (sink.set) {
+        sink.set(message);
+    }
+}
+
+void clear_engine_api_error(EngineApiErrorSink sink)
+{
+    if (sink.clear) {
+        sink.clear();
+    }
+}
+
+bool is_presentation_size_allowed(int width, int height)
+{
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    const auto pixels =
+        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
+    return pixels <= kMaxPresentationPixels;
+}
+
+bool has_non_whitespace_text(const char* text)
+{
+    if (!text) {
+        return false;
+    }
+    for (const unsigned char* cursor =
+             reinterpret_cast<const unsigned char*>(text);
+         *cursor != '\0';
+         ++cursor) {
+        if (!std::isspace(*cursor)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+EngineStatus validate_pointer_event(
+    const EnginePointerEvent* event,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix = prefix_or_default(context, "pointer_event");
+    if (!event) {
+        set_engine_api_error(error_sink, prefix + ": null event");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->size != sizeof(EnginePointerEvent)) {
+        set_engine_api_error(error_sink, prefix + ": invalid pointer event size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->version != ENGINE_POINTER_EVENT_VERSION_2) {
+        set_engine_api_error(error_sink, prefix + ": unsupported pointer event version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (event->layout_padding0 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": layout_padding0 must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->phase > static_cast<uint16_t>(ENGINE_POINTER_CANCEL)) {
+        set_engine_api_error(error_sink, prefix + ": invalid pointer phase");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->kind > static_cast<uint16_t>(ENGINE_POINTER_KIND_STYLUS)) {
+        set_engine_api_error(error_sink, prefix + ": invalid pointer kind");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (event->coordinate_space >
+        static_cast<uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS)) {
+        set_engine_api_error(error_sink, prefix + ": invalid pointer coordinate space");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus decode_input_batch_v2(
+    const std::uint8_t* payload,
+    std::size_t payload_size,
+    EngineInputBatchViewV2* out_view,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_decode_input_batch_v2");
+
+    if (!out_view) {
+        set_engine_api_error(error_sink, prefix + ": null output view");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    out_view->header = EngineInputBatchHeaderV2{};
+    out_view->events_bytes = nullptr;
+
+    if (!payload || payload_size < sizeof(EngineInputBatchHeaderV2)) {
+        set_engine_api_error(error_sink, prefix + ": payload missing batch header");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    EngineInputBatchHeaderV2 header{};
+    std::memcpy(&header, payload, sizeof(header));
+
+    if (header.magic != ENGINE_INPUT_BATCH_MAGIC_V2) {
+        set_engine_api_error(error_sink, prefix + ": invalid batch magic");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (header.version != ENGINE_INPUT_BATCH_VERSION_2) {
+        set_engine_api_error(error_sink, prefix + ": unsupported batch version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (header.event_size != sizeof(EnginePointerEvent)) {
+        set_engine_api_error(error_sink, prefix + ": unexpected event_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    constexpr std::size_t kHeaderSize = sizeof(EngineInputBatchHeaderV2);
+    if (header.event_count >
+        (std::numeric_limits<std::size_t>::max() - kHeaderSize) /
+            static_cast<std::size_t>(header.event_size)) {
+        set_engine_api_error(error_sink, prefix + ": event_count overflow");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const std::size_t events_size =
+        static_cast<std::size_t>(header.event_count) *
+        static_cast<std::size_t>(header.event_size);
+    const std::size_t expected_size = kHeaderSize + events_size;
+    if (expected_size != payload_size) {
+        set_engine_api_error(error_sink, prefix + ": payload size does not match batch header");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    const auto* events_bytes = payload + kHeaderSize;
+    for (std::size_t index = 0; index < header.event_count; ++index) {
+        EnginePointerEvent event{};
+        std::memcpy(
+            &event,
+            events_bytes + index * static_cast<std::size_t>(header.event_size),
+            sizeof(event));
+        const EngineStatus status =
+            validate_pointer_event(&event, "engine_decode_input_batch_v2", error_sink);
+        if (status != ENGINE_STATUS_OK) {
+            return status;
+        }
+    }
+
+    out_view->header = header;
+    out_view->events_bytes = events_bytes;
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_composition_settings_params(
+    const EngineCompositionSettingsParams* params,
+    CompositionCreateParams* out_params,
+    const char* context,
+    EngineApiErrorSink error_sink,
+    bool require_composition_id)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_update_composition_settings");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineCompositionSettingsParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (require_composition_id && params->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->width == 0u || params->height == 0u) {
+        set_engine_api_error(error_sink, prefix + ": width and height must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->fps_numerator == 0u || params->fps_denominator == 0u) {
+        set_engine_api_error(error_sink, prefix + ": fps numerator/denominator must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->duration_frames == 0u) {
+        set_engine_api_error(error_sink, prefix + ": duration_frames must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!std::isfinite(params->background_rgba[i])) {
+            set_engine_api_error(error_sink, prefix + ": background color components must be finite");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (params->reserved1 != 0u || params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_params) {
+        set_engine_api_error(error_sink, prefix + ": output params are missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    out_params->width = params->width;
+    out_params->height = params->height;
+    out_params->fps_num = params->fps_numerator;
+    out_params->fps_den = params->fps_denominator;
+    out_params->duration_frames = params->duration_frames;
+    out_params->bg_rgba = {
+        params->background_rgba[0],
+        params->background_rgba[1],
+        params->background_rgba[2],
+        params->background_rgba[3],
+    };
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_layer_create_params(
+    const EngineLayerCreateParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix = prefix_or_default(context, "engine_create_layer");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineLayerCreateParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_LAYER_CREATE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->creation_mode >
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SHIFT_REPLACE)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported creation_mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->label_slot > 16u) {
+        set_engine_api_error(error_sink, prefix + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved1 != 0u || params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_paint_layer_exposure_options_params(
+    const EnginePaintLayerExposureOptionsParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_set_paint_layer_exposure_options");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EnginePaintLayerExposureOptionsParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u || params->layer_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->creation_mode >
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SHIFT_REPLACE)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported creation_mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->fixed_exposure_length == 0u) {
+        set_engine_api_error(error_sink, prefix + ": fixed_exposure_length must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->pre_behavior >
+        static_cast<std::uint32_t>(ENGINE_PRE_POST_PING_PONG)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported pre_behavior");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->post_behavior >
+        static_cast<std::uint32_t>(ENGINE_PRE_POST_PING_PONG)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported post_behavior");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved1 != 0u || params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_layer_frame_range_params(
+    const EngineLayerFrameRangeParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_set_layer_frame_range");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineLayerFrameRangeParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u || params->layer_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->start_frame < 0 ||
+        params->end_frame_exclusive <= params->start_frame) {
+        set_engine_api_error(error_sink, prefix + ": invalid frame range");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_exposure_frame_range_params(
+    const EngineExposureFrameRangeParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_set_raster_exposure_frame_range");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineExposureFrameRangeParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_EXPOSURE_FRAME_RANGE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u || params->layer_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->original_start_frame < 0 ||
+        params->start_frame < 0 ||
+        params->end_frame_exclusive <= params->start_frame) {
+        set_engine_api_error(error_sink, prefix + ": invalid exposure frame range");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_viewport_camera_context(
+    const EngineViewportCameraContext* context,
+    const char* callsite,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(callsite, "engine_set_viewport_camera_context");
+    if (!context) {
+        set_engine_api_error(error_sink, prefix + ": null context");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (context->struct_size < sizeof(EngineViewportCameraContext)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported context struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (context->version != ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported context version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (context->viewport_width == 0u ||
+        context->viewport_height == 0u ||
+        context->composition_width == 0u ||
+        context->composition_height == 0u) {
+        set_engine_api_error(error_sink, prefix + ": dimensions must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(context->device_pixel_ratio) ||
+        context->device_pixel_ratio <= 0.0f) {
+        set_engine_api_error(error_sink, prefix + ": device_pixel_ratio must be finite and > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (context->reserved0 != 0u ||
+        context->reserved1 != 0u ||
+        context->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+ExposureCreationMode to_exposure_creation_mode(std::uint32_t mode)
+{
+    switch (mode) {
+        case ENGINE_EXPOSURE_CREATION_SINGLE_FRAME:
+            return ExposureCreationMode::SingleFrame;
+        case ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE:
+            return ExposureCreationMode::FixedExposure;
+        case ENGINE_EXPOSURE_CREATION_SHIFT_REPLACE:
+            return ExposureCreationMode::ShiftReplace;
+        case ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT:
+        default:
+            return ExposureCreationMode::HoldUntilNext;
+    }
+}
+
+PrePostBehavior to_pre_post_behavior(std::uint32_t mode)
+{
+    switch (mode) {
+        case ENGINE_PRE_POST_HOLD:
+            return PrePostBehavior::Hold;
+        case ENGINE_PRE_POST_LOOP:
+            return PrePostBehavior::Loop;
+        case ENGINE_PRE_POST_PING_PONG:
+            return PrePostBehavior::PingPong;
+        case ENGINE_PRE_POST_NONE:
+        default:
+            return PrePostBehavior::None;
+    }
+}
+
+} // namespace AnimationAPP

@@ -1,0 +1,70 @@
+#pragma once
+
+#include "engine_api.h"
+#include "project/project_document.h"
+
+#include <cstdint>
+#include <cstddef>
+#include <string>
+
+namespace AnimationAPP {
+
+struct EngineApiErrorSink {
+    void (*set)(const std::string& message) = nullptr;
+    void (*clear)() = nullptr;
+};
+
+void set_engine_api_error(EngineApiErrorSink sink, const std::string& message);
+void clear_engine_api_error(EngineApiErrorSink sink);
+
+bool is_presentation_size_allowed(int width, int height);
+bool has_non_whitespace_text(const char* text);
+
+EngineStatus validate_pointer_event(
+    const EnginePointerEvent* event,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus decode_input_batch_v2(
+    const std::uint8_t* payload,
+    std::size_t payload_size,
+    EngineInputBatchViewV2* out_view,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_composition_settings_params(
+    const EngineCompositionSettingsParams* params,
+    CompositionCreateParams* out_params,
+    const char* context,
+    EngineApiErrorSink error_sink,
+    bool require_composition_id = true);
+
+EngineStatus validate_layer_create_params(
+    const EngineLayerCreateParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_paint_layer_exposure_options_params(
+    const EnginePaintLayerExposureOptionsParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_layer_frame_range_params(
+    const EngineLayerFrameRangeParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_exposure_frame_range_params(
+    const EngineExposureFrameRangeParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_viewport_camera_context(
+    const EngineViewportCameraContext* context,
+    const char* callsite,
+    EngineApiErrorSink error_sink);
+
+ExposureCreationMode to_exposure_creation_mode(std::uint32_t mode);
+PrePostBehavior to_pre_post_behavior(std::uint32_t mode);
+
+} // namespace AnimationAPP
