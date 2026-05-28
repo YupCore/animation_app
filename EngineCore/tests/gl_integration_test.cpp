@@ -2372,7 +2372,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsWhiteOverDarkPixels) {
     EXPECT_TRUE(isLightPixel(edge));
 }
 
-TEST_F(WglOpenGLFixture, BrushTipPreviewUsesOutputPixelYWithoutVerticalFlip) {
+TEST_F(WglOpenGLFixture, BrushTipPreviewConvertsDisplayYToFramebufferY) {
     if (!supportsFramebuffers() || !supportsShaders()) {
         GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
     }
@@ -2400,8 +2400,8 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewUsesOutputPixelYWithoutVerticalFlip) {
 
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 24)));
-    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 7)));
+    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 7)));
+    EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 20, 24)));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
@@ -2588,8 +2588,20 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
     ASSERT_TRUE(pass.initialize());
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 24)));
-    EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 56)));
+    bool has_top_outline = false;
+    bool has_bottom_outline = false;
+    for (int y = 20; y <= 28; ++y) {
+        has_top_outline =
+            has_top_outline ||
+            isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, y));
+    }
+    for (int y = 52; y <= 60; ++y) {
+        has_bottom_outline =
+            has_bottom_outline ||
+            isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 40, y));
+    }
+    EXPECT_TRUE(has_top_outline);
+    EXPECT_TRUE(has_bottom_outline);
     EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 24, 40)));
     EXPECT_TRUE(isDarkPixel(readTexturePixel(output.getColorTexture()->getID(), 56, 40)));
     EXPECT_TRUE(isLightPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
@@ -4864,8 +4876,8 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     const GLuint outputTextureId = output.getColorTexture()->getID();
     const int outputBottomDark = countDarkPixels(outputTextureId, 0, kSize / 2);
     const int outputTopDark = countDarkPixels(outputTextureId, kSize / 2, kSize);
-    EXPECT_GT(outputBottomDark, 20);
-    EXPECT_LT(outputTopDark, outputBottomDark / 4);
+    EXPECT_GT(outputTopDark, 20);
+    EXPECT_LT(outputBottomDark, outputTopDark / 4);
 }
 
 TEST_F(WglOpenGLFixture, EraserStrokeClearsActiveLayerAlpha) {
@@ -6756,6 +6768,195 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     EXPECT_LT(pixels[index + 1u], 32u);
     EXPECT_LT(pixels[index + 2u], 32u);
     EXPECT_GT(pixels[index + 3u], 180u);
+}
+
+TEST_F(WglOpenGLFixture, OutputSpaceBrushInputRendersAtTopLeftDisplayY) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    constexpr int kPointerX = 20;
+    constexpr int kPointerY = 12;
+    constexpr int kMirroredY = kSize - 1 - kPointerY;
+
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    EngineViewportCameraContext camera = engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = kSize;
+    camera.viewport_height = kSize;
+    camera.composition_width = kSize;
+    camera.composition_height = kSize;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Output Space Y Regression Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(7.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = static_cast<float>(kPointerX) + 0.5f;
+    pointer.y = static_cast<float>(kPointerY) + 0.5f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    renderer.readPixels(pixels.data(), 0);
+
+    auto pixel_at = [&](int x, int y) {
+        return &pixels[static_cast<std::size_t>((y * kSize + x) * 4)];
+    };
+    const std::uint8_t* painted = pixel_at(kPointerX, kPointerY);
+    EXPECT_GT(painted[0], 180u);
+    EXPECT_LT(painted[1], 80u);
+    EXPECT_LT(painted[2], 80u);
+    EXPECT_EQ(painted[3], 255u);
+
+    const std::uint8_t* mirrored = pixel_at(kPointerX, kMirroredY);
+    EXPECT_GT(mirrored[1], 100u);
+    EXPECT_GT(mirrored[2], 100u);
+}
+
+TEST_F(WglOpenGLFixture, ViewportPanMovesPresentedImageInDisplayDirection) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+    constexpr int kSourceX = 8;
+    constexpr int kSourceY = 8;
+    constexpr int kPanX = 4;
+    constexpr int kPanY = 6;
+
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    EngineViewportCameraContext camera = engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = kSize;
+    camera.viewport_height = kSize;
+    camera.composition_width = kSize;
+    camera.composition_height = kSize;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_NE(raster_layer_id, 0u);
+
+    AnimationAPP::ImageRgba8 image;
+    image.width = kSize;
+    image.height = kSize;
+    image.pixels.resize(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = kSourceY - 2; y <= kSourceY + 2; ++y) {
+        for (int x = kSourceX - 2; x <= kSourceX + 2; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kSize + x) * 4);
+            image.pixels[index + 0u] = 255u;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+
+    const std::filesystem::path image_png =
+        uniquePath("viewport_pan_display_direction", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image, image_png.string().c_str()));
+    ASSERT_TRUE(renderer.importImageToActiveRasterLayer(image_png.string().c_str(), false));
+
+    auto read_frame = [&]() {
+        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+        std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        renderer.readPixels(pixels.data(), 0);
+        return pixels;
+    };
+    auto pixel_at = [=](const std::vector<unsigned char>& pixels, int x, int y) {
+        return &pixels[static_cast<std::size_t>((y * kSize + x) * 4)];
+    };
+
+    const std::vector<unsigned char> before = read_frame();
+    const std::uint8_t* original = pixel_at(before, kSourceX, kSourceY);
+    EXPECT_GT(original[0], 220u);
+    EXPECT_GT(original[3], 220u);
+
+    ASSERT_TRUE(renderer.panViewportByOutput(kPanX, kPanY));
+    const std::vector<unsigned char> after = read_frame();
+    const std::uint8_t* moved = pixel_at(after, kSourceX + kPanX, kSourceY + kPanY);
+    EXPECT_GT(moved[0], 220u);
+    EXPECT_GT(moved[3], 220u);
+
+    const std::uint8_t* old_location = pixel_at(after, kSourceX, kSourceY);
+    EXPECT_LT(old_location[0], 220u);
+
+    std::error_code ignored;
+    std::filesystem::remove(image_png, ignored);
 }
 
 TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {

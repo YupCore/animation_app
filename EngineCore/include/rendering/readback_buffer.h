@@ -9,8 +9,8 @@ namespace AnimationAPP {
 struct ReadbackBuffer {
     bool ensure_size(int width, int height, int bytes_per_pixel);
 
-    // Contract: copies display-oriented packed rows from the latest GL readback
-    // into dst. dst_stride must hold width * bytes_per_pixel bytes per row.
+    // Contract: copies GL bottom-to-top readback rows into display top-to-bottom
+    // rows. dst_stride must hold width * bytes_per_pixel bytes per row.
     bool copy_to(
         void* dst,
         int width,

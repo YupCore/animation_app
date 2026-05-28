@@ -24,14 +24,14 @@ void main() {
     }
 
     vec2 uv = local / destSize;
-    vec4 canvas = texture(uCanvas, vec2(uv.x, 1.0 - uv.y));
+    vec4 canvas = texture(uCanvas, uv);
     vec2 minify = uSourceSize / destSize;
     if (max(minify.x, minify.y) > 1.05) {
         vec2 pixel = floor(local);
         float srcX0 = pixel.x / destSize.x * uSourceSize.x;
         float srcX1 = (pixel.x + 1.0) / destSize.x * uSourceSize.x;
-        float srcY0 = (1.0 - ((pixel.y + 1.0) / destSize.y)) * uSourceSize.y;
-        float srcY1 = (1.0 - (pixel.y / destSize.y)) * uSourceSize.y;
+        float srcY0 = pixel.y / destSize.y * uSourceSize.y;
+        float srcY1 = (pixel.y + 1.0) / destSize.y * uSourceSize.y;
 
         int ix0 = int(clamp(floor(srcX0), 0.0, uSourceSize.x - 1.0));
         int ix1 = int(clamp(ceil(srcX1), 1.0, uSourceSize.x));

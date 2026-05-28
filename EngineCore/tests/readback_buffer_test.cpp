@@ -18,7 +18,7 @@ TEST(ReadbackBufferTest, EnsureSizeRejectsInvalidDimensions) {
     EXPECT_EQ(buffer.size_bytes(), 0u);
 }
 
-TEST(ReadbackBufferTest, CopyToPackedDestinationPreservesRows) {
+TEST(ReadbackBufferTest, CopyToPackedDestinationFlipsGlRowsToDisplayRows) {
     AnimationAPP::ReadbackBuffer buffer;
     ASSERT_TRUE(buffer.ensure_size(2, 2, 4));
     for (std::size_t i = 0; i < buffer.size_bytes(); ++i) {
@@ -27,12 +27,13 @@ TEST(ReadbackBufferTest, CopyToPackedDestinationPreservesRows) {
 
     std::uint8_t dst[16] = {};
     EXPECT_TRUE(buffer.copy_to(dst, 2, 2, 4, 8));
-    for (std::size_t i = 0; i < sizeof(dst); ++i) {
-        EXPECT_EQ(dst[i], static_cast<std::uint8_t>(i + 1));
-    }
+    EXPECT_EQ(dst[0], 9);
+    EXPECT_EQ(dst[7], 16);
+    EXPECT_EQ(dst[8], 1);
+    EXPECT_EQ(dst[15], 8);
 }
 
-TEST(ReadbackBufferTest, CopyToStridedDestinationPadsRows) {
+TEST(ReadbackBufferTest, CopyToStridedDestinationFlipsRowsAndPadsRows) {
     AnimationAPP::ReadbackBuffer buffer;
     ASSERT_TRUE(buffer.ensure_size(2, 2, 4));
     for (std::size_t i = 0; i < buffer.size_bytes(); ++i) {
@@ -41,10 +42,10 @@ TEST(ReadbackBufferTest, CopyToStridedDestinationPadsRows) {
 
     std::uint8_t dst[24] = {};
     EXPECT_TRUE(buffer.copy_to(dst, 2, 2, 4, 12));
-    EXPECT_EQ(dst[0], 10);
-    EXPECT_EQ(dst[7], 17);
+    EXPECT_EQ(dst[0], 18);
+    EXPECT_EQ(dst[7], 25);
     EXPECT_EQ(dst[8], 0);
     EXPECT_EQ(dst[11], 0);
-    EXPECT_EQ(dst[12], 18);
-    EXPECT_EQ(dst[19], 25);
+    EXPECT_EQ(dst[12], 10);
+    EXPECT_EQ(dst[19], 17);
 }

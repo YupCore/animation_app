@@ -124,9 +124,12 @@ bool BrushTipPreviewPass::render(
         output_target.getHeight() <= 0) {
         return true;
     }
+    BrushTipPreview framebuffer_preview = preview;
+    framebuffer_preview.output_position.y =
+        static_cast<float>(output_target.getHeight()) - preview.output_position.y;
     PreviewBounds bounds;
     if (!computePreviewBounds(
-            preview,
+            framebuffer_preview,
             output_target.getWidth(),
             output_target.getHeight(),
             &bounds)) {
@@ -138,7 +141,7 @@ bool BrushTipPreviewPass::render(
     if (!copyUnderlayToScratch(
             output_target,
             underlay_target,
-            preview,
+            framebuffer_preview,
             bounds.x,
             bounds.y,
             bounds.width,
@@ -166,10 +169,13 @@ bool BrushTipPreviewPass::render(
         m_uUnderlaySize,
         static_cast<float>(bounds.width),
         static_cast<float>(bounds.height));
-    glUniform2f(m_uCenter, preview.output_position.x, preview.output_position.y);
-    glUniform1f(m_uSize, preview.output_size);
-    glUniform1f(m_uAspect, std::max(0.05f, preview.aspect));
-    glUniform1f(m_uRotation, preview.rotation);
+    glUniform2f(
+        m_uCenter,
+        framebuffer_preview.output_position.x,
+        framebuffer_preview.output_position.y);
+    glUniform1f(m_uSize, framebuffer_preview.output_size);
+    glUniform1f(m_uAspect, std::max(0.05f, framebuffer_preview.aspect));
+    glUniform1f(m_uRotation, framebuffer_preview.rotation);
     glUniform1i(m_uTipMode, tip_mode);
     glUniform1f(m_uLayerIndex, preview.layer_index);
     const Texture2D* scratch_texture = m_underlay_scratch.getColorTexture();

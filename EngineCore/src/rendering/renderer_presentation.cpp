@@ -109,36 +109,28 @@ bool RendererPresentation::readOutputFramebufferPixels(void* dst, int stride)
 
     const int rowBytes = (stride > 0) ? stride : w * 4;
 
-    // Presentation/readback boundary contract: read display-oriented RGBA8
-    // rows from the output FBO, use packed GL rows, then repack only when
-    // the caller stride is wider than width * 4. No render pass relies on
-    // this GL_READ_FRAMEBUFFER or pack-alignment state after return.
+    // Presentation/readback boundary contract: Flutter consumes top-to-bottom
+    // rows, while glReadPixels returns bottom-to-top rows.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_outputFBO.getID());
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
-    if (rowBytes == w * 4) {
-        // Render target is already display-oriented; direct packed readback.
-        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
-    } else {
-        // Non-packed stride path: one packed readback, then repack rows.
-        if (!m_readbackBuffer.ensure_size(w, h, 4)) {
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            return false;
-        }
-        std::uint8_t* scratch = m_readbackBuffer.data();
-        if (!scratch) {
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            return false;
-        }
-        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
-        m_readbackBuffer.copy_to(dst, w, h, 4, rowBytes);
+    if (!m_readbackBuffer.ensure_size(w, h, 4)) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return false;
     }
+    std::uint8_t* scratch = m_readbackBuffer.data();
+    if (!scratch) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return false;
+    }
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
+    const bool copied = m_readbackBuffer.copy_to(dst, w, h, 4, rowBytes);
 
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    return true;
+    return copied;
 }
 
 void Renderer::readPixels(void* dst, int stride)

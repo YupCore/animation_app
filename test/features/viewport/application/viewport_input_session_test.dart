@@ -98,6 +98,60 @@ void main() {
     expect(pans, equals(const [Offset(20, 15)]));
   });
 
+  test('scroll zoom is blocked while mouse-button pan is active', () async {
+    final session = ViewportInputSession();
+    final frame = context(tool: ToolId.brush, engineInitialized: true);
+
+    expect(
+      session.shouldHandleScrollZoom(
+        const PointerScrollEvent(
+          position: Offset(10, 10),
+          scrollDelta: Offset(0, -8),
+        ),
+      ),
+      isTrue,
+    );
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 1,
+        position: Offset(10, 10),
+        buttons: kMiddleMouseButton,
+      ),
+      context: frame,
+      postPointer: (_) {},
+    );
+
+    expect(
+      session.shouldHandleScrollZoom(
+        const PointerScrollEvent(
+          position: Offset(12, 12),
+          scrollDelta: Offset(0, -8),
+        ),
+      ),
+      isFalse,
+    );
+
+    await session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 1,
+        position: Offset(12, 12),
+        buttons: kMiddleMouseButton,
+      ),
+      context: frame,
+      postPointer: (_) {},
+    );
+
+    expect(
+      session.shouldHandleScrollZoom(
+        const PointerScrollEvent(
+          position: Offset(12, 12),
+          scrollDelta: Offset(0, -8),
+        ),
+      ),
+      isTrue,
+    );
+  });
+
   test('brush move ignored without prior down', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];

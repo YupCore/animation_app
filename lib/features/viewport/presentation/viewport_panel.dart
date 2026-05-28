@@ -483,13 +483,22 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           if (_disposed || event is! PointerScrollEvent) {
             return;
           }
-          final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
-            event.scrollDelta.dy,
-          );
-          _viewportController.zoomAt(
-            anchorLogical: event.localPosition,
-            zoomFactor: zoomFactor,
-          );
+          GestureBinding.instance.pointerSignalResolver.register(event, (
+            signalEvent,
+          ) {
+            if (_disposed ||
+                signalEvent is! PointerScrollEvent ||
+                !_inputSession.shouldHandleScrollZoom(signalEvent)) {
+              return;
+            }
+            final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
+              signalEvent.scrollDelta.dy,
+            );
+            _viewportController.zoomAt(
+              anchorLogical: signalEvent.localPosition,
+              zoomFactor: zoomFactor,
+            );
+          });
         },
         onPointerDown: (event) {
           if (_disposed) {

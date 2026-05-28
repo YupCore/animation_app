@@ -487,27 +487,23 @@ bool ThumbnailRenderer::readFramebufferPixels(
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer.getID());
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
-    if (row_bytes == width * 4) {
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, dst);
-    } else {
-        if (!m_readbackBuffer.ensure_size(width, height, 4)) {
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            return false;
-        }
-        std::uint8_t* scratch = m_readbackBuffer.data();
-        if (!scratch) {
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            return false;
-        }
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
-        m_readbackBuffer.copy_to(dst, width, height, 4, row_bytes);
+    if (!m_readbackBuffer.ensure_size(width, height, 4)) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return false;
     }
+    std::uint8_t* scratch = m_readbackBuffer.data();
+    if (!scratch) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return false;
+    }
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
+    const bool copied = m_readbackBuffer.copy_to(dst, width, height, 4, row_bytes);
 
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    return true;
+    return copied;
 }
 
 }  // namespace AnimationAPP

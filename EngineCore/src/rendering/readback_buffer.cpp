@@ -52,9 +52,10 @@ bool ReadbackBuffer::copy_to(
 
     auto* out = static_cast<std::uint8_t*>(dst);
     for (int row = 0; row < height; ++row) {
+        const int source_row = height - 1 - row;
         std::memcpy(
             out + static_cast<std::size_t>(row) * static_cast<std::size_t>(dst_stride),
-            m_bytes.data() + static_cast<std::size_t>(row) * row_bytes,
+            m_bytes.data() + static_cast<std::size_t>(source_row) * row_bytes,
             row_bytes);
     }
     return true;

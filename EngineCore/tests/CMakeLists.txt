@@ -75,6 +75,11 @@ if(WIN32)
         ../src/engine/engine_api_validation.cpp
         ../src/engine/engine_command_handler.cpp
         ../src/engine/engine_instance.cpp
+        ../src/rendering/renderer_brush_input.cpp
+        ../src/rendering/renderer_camera.cpp
+        ../src/rendering/renderer_context.cpp
+        ../src/rendering/renderer_presentation.cpp
+        ../src/rendering/renderer_thumbnail.cpp
         ../src/rendering/renderer.cpp
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
@@ -104,6 +109,12 @@ if(WIN32)
         ../src/rendering/thumbnail_renderer.cpp
         ../src/rendering/tiled_raster_runtime.cpp
         ../src/project/project_document.cpp
+        ../src/project/renderer_project_session_brush_history.cpp
+        ../src/project/renderer_project_session_commands.cpp
+        ../src/project/renderer_project_session_io_payloads.cpp
+        ../src/project/renderer_project_session_project.cpp
+        ../src/project/renderer_project_session_snapshot.cpp
+        ../src/project/renderer_project_session_timeline.cpp
         ../src/project/renderer_project_session.cpp
         ../src/brush_engine/parameter_curve.cpp
         ../src/brush_engine/stamp_packing.cpp

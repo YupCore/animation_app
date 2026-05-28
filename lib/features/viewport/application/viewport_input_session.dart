@@ -111,6 +111,13 @@ class ViewportInputSession {
   Offset _lastPanPosition = Offset.zero;
   bool _spaceHeld = false;
 
+  bool shouldHandleScrollZoom(PointerScrollEvent event) {
+    if (_panPointer != null) {
+      return false;
+    }
+    return true;
+  }
+
   bool handleKeyEvent(KeyEvent event) {
     if (event.logicalKey != LogicalKeyboardKey.space) {
       return false;
