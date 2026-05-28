@@ -1,6 +1,7 @@
 #include "rendering/renderer_presentation.h"
 
 #include "platform/log.h"
+#include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 
@@ -138,6 +139,11 @@ bool RendererPresentation::readOutputFramebufferPixels(void* dst, int stride)
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     return true;
+}
+
+void Renderer::readPixels(void* dst, int stride)
+{
+    m_presentation.readPixels(dst, stride);
 }
 
 } // namespace AnimationAPP

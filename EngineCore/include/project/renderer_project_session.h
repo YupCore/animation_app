@@ -15,6 +15,7 @@ namespace AnimationAPP
 
 class Renderer;
 class RendererBrushInput;
+class EngineInstance;
 
 struct BrushStrokeHistoryEntry {
     std::uint64_t id = 0u;
@@ -70,6 +71,7 @@ public:
     const BrushToolState& brushToolState() const { return m_brushToolState; }
 
 private:
+    friend class EngineInstance;
     friend class Renderer;
     friend class RendererBrushInput;
 

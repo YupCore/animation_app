@@ -1,5 +1,6 @@
 #include "rendering/renderer_brush_input.h"
 
+#include "brush_engine/brush_preset_store.h"
 #include "rendering/renderer.h"
 #include "platform/log.h"
 #include "platform/time.h"
@@ -488,6 +489,160 @@ bool RendererBrushInput::prepareActiveLayerBrushUnderlay(
 
     active_runtime.setCanvasSampleUnderlay(&m_activeLayerUnderlayFBO);
     return true;
+}
+
+PaintLayerRuntime* Renderer::getActivePaintLayerRuntime()
+{
+    if (!ensureActivePaintLayerRuntime()) {
+        return nullptr;
+    }
+    return m_projectSession.m_rasterLayerRuntimes.active(
+        m_projectSession.m_projectDocument);
+}
+
+void Renderer::resetEditPreviewState()
+{
+    m_brushInput.reset(m_viewportOverlay);
+}
+
+const BrushSettings* Renderer::getBrushSettings() const
+{
+    return &m_projectSession.m_brushToolState.settings();
+}
+
+int Renderer::applyBrushSettings(const BrushSettings& settings)
+{
+    const int status = m_projectSession.m_brushToolState.applySettings(settings);
+    if (status != 0) {
+        return status;
+    }
+    PaintLayerRuntime* active_runtime =
+        m_projectSession.m_rasterLayerRuntimes.active(
+            m_projectSession.m_projectDocument);
+    if (active_runtime && !active_runtime->refreshBrushToolState()) {
+        return 2;
+    }
+    m_brushInput.markOverlayDirty();
+    requestFrame();
+    return 0;
+}
+
+bool Renderer::loadBrushPreset(const std::string& preset_name)
+{
+    BrushSettings next_settings;
+    if (!load_brush_preset_from_preferences(
+            preset_name,
+            m_projectSession.m_brushToolState.settings(),
+            &next_settings)) {
+        return false;
+    }
+    return applyBrushSettings(next_settings) == 0;
+}
+
+void Renderer::setBrushSettings(const BrushSettings& settings)
+{
+    if (applyBrushSettings(settings) != 0) {
+        return;
+    }
+}
+
+bool Renderer::handlePointer(const EnginePointerEvent& event)
+{
+    if (!m_projectSession.m_hasActiveProject) {
+        return false;
+    }
+    if (!routePointerToViewportOverlay(event)) {
+        ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to viewport overlay");
+        return false;
+    }
+    if (!m_brushInput.routePointerToActiveRasterLayer(*this, event)) {
+        ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to active raster layer");
+        return false;
+    }
+    return true;
+}
+
+bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
+{
+    float output_x = event.x;
+    float output_y = event.y;
+
+    const bool canvas_space =
+        event.coordinate_space ==
+        ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
+    const bool output_space =
+        event.coordinate_space ==
+        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS;
+    if (!output_space && canvas_space) {
+        const Composition* composition = find_composition_by_id(
+            m_projectSession.m_projectDocument,
+            m_projectSession.m_projectDocument.active_composition_id);
+        if (!composition ||
+            composition->width == 0u ||
+            composition->height == 0u) {
+            return true;
+        }
+        const int output_width = presentationOutputWidth();
+        const int output_height = presentationOutputHeight();
+        const double comp_x = std::clamp(
+            static_cast<double>(event.x),
+            0.0,
+            static_cast<double>(composition->width) - 1.0);
+        const double comp_y = std::clamp(
+            static_cast<double>(event.y),
+            0.0,
+            static_cast<double>(composition->height) - 1.0);
+        if (!m_cameraController.mapCompositionToOutput(
+                comp_x,
+                comp_y,
+                composition->width,
+                composition->height,
+                output_width,
+                output_height,
+                &output_x,
+                &output_y)) {
+            return true;
+        }
+    }
+
+    if (!std::isfinite(output_x) || !std::isfinite(output_y)) {
+        return true;
+    }
+
+    m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
+    return true;
+}
+
+bool Renderer::ensureActivePaintLayerRuntime()
+{
+    return m_projectSession.m_rasterLayerRuntimes.ensureActive(
+        m_projectSession.m_projectDocument,
+        &m_projectSession.m_brushToolState);
+}
+
+bool Renderer::ensureActivePaintLayerRuntimeForEdit()
+{
+    if (!m_projectSession.m_hasActiveProject) {
+        return false;
+    }
+    Composition* composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        m_projectSession.m_projectDocument.active_composition_id);
+    if (!composition || composition->active_layer_id == 0u) {
+        return true;
+    }
+    Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
+    if (!layer || !raster_content(*layer) || !layer->visible || layer->locked) {
+        return true;
+    }
+
+    DrawingId drawing_id = kInvalidDrawingId;
+    if (!resolve_active_raster_drawing_id(
+            m_projectSession.m_projectDocument,
+            &drawing_id)) {
+        return true;
+    }
+    return ensureActivePaintLayerRuntime();
 }
 
 } // namespace AnimationAPP

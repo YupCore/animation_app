@@ -279,8 +279,9 @@ Implemented:
   `renderer_project_session_io_payloads.cpp`,
   `renderer_project_session_commands.cpp`, and
   `renderer_project_session_brush_history.cpp`.
-- Kept `Renderer` command methods as thin compatibility wrappers so
-  `EngineInstance`, tests, and bridge-facing code keep the same call surface.
+- Initially kept `Renderer` command methods as thin compatibility wrappers so
+  `EngineInstance`, tests, and bridge-facing code kept the same call surface;
+  these wrappers were removed in phase 4.
 - Left frame-cache invalidation, frame requests, edit-preview reset, and active
   paint edit rollback as explicit renderer glue passed into the session methods.
 
@@ -352,3 +353,28 @@ Validation:
 - `ctest --preset x64-debug-tests --output-on-failure`: 356/356 passed.
 - `flutter build windows --debug`: passed.
 - `python tools/rebuild_project_structure.py`: refreshed `docs/index.md`.
+
+## Phase 4 Notes
+
+Implemented:
+
+- Reduced `renderer.cpp` to constructor/destructor, high-level render-frame
+  orchestration, dirty-state collection, frame-cache invalidation, and overlay
+  presentation sequencing.
+- Split same-class `Renderer` glue by concrete remaining responsibility:
+  `renderer_context.cpp` for engine/context lifecycle,
+  `renderer_camera.cpp` for viewport/camera/output mapping wrappers, and
+  `renderer_thumbnail.cpp` for thumbnail bridge glue.
+- Kept remaining brush settings, active paint runtime, and public pointer
+  entrypoints beside `RendererBrushInput` in `renderer_brush_input.cpp`, where
+  the actual pointer/stroke owner already lives.
+- Removed the phase-1 `Renderer` session-command compatibility wrappers and
+  deleted `renderer_session_commands.cpp`; `EngineInstance` now routes directly
+  to `RendererProjectSession` for document/session/timeline/undo/IO commands.
+- Did not add new owners or APIs; this phase is compile-unit auditability only.
+
+Validation:
+
+- `cmake --build --preset x64-debug-tests --target AnimationAPP`: passed.
+- `ctest --preset x64-debug-tests --output-on-failure`: 356/356 passed.
+- `flutter build windows --debug`: passed.

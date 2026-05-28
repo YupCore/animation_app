@@ -81,7 +81,6 @@ public:
 private:
     friend class RendererProjectSession;
     friend class RendererBrushInput;
-    friend class EngineCommandHandler;
     friend class EngineInstance;
 
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
@@ -100,184 +99,11 @@ private:
     int applyBrushSettings(const BrushSettings& settings);
     bool loadBrushPreset(const std::string& preset_name);
 
-    bool createProject(const CompositionCreateParams& settings);
-    bool getProjectSnapshot(
-        EngineProjectSnapshot* out_snapshot,
-        EngineCompositionSummary* out_compositions,
-        std::uint32_t composition_capacity) const;
-    bool getCompositionLayers(
-        std::uint32_t composition_id,
-        EngineCompositionLayerList* out_list,
-        EngineLayerSummary* out_layers,
-        std::uint32_t layer_capacity) const;
-    bool getCompositionTimeline(
-        std::uint32_t composition_id,
-        EngineCompositionTimeline* out_timeline,
-        EngineRasterLayerTimeline* out_layers,
-        std::uint32_t layer_capacity,
-        EngineExposureSpanSummary* out_exposures,
-        std::uint32_t exposure_capacity) const;
-    bool updateCompositionSettings(
-        std::uint32_t composition_id,
-        const CompositionCreateParams& settings);
-    bool createComposition(
-        const CompositionCreateParams& params,
-        std::uint32_t* out_composition_id);
-    bool renameComposition(std::uint32_t composition_id, const std::string& name);
-    bool deleteComposition(std::uint32_t composition_id);
-    bool setDefaultComposition(std::uint32_t composition_id);
-    bool createRasterLayer(
-        std::uint32_t composition_id,
-        ExposureCreationMode creation_mode,
-        std::uint32_t label_slot,
-        std::uint32_t* out_layer_id);
-    bool createCompositionLayer(
-        std::uint32_t parent_composition_id,
-        std::uint32_t source_composition_id,
-        std::uint32_t label_slot,
-        std::uint32_t* out_layer_id);
-    bool precomposeLayers(
-        std::uint32_t parent_composition_id,
-        const std::uint32_t* layer_ids,
-        std::size_t layer_count,
-        const std::string& name,
-        std::uint32_t label_slot,
-        std::uint32_t* out_composition_id,
-        std::uint32_t* out_layer_id);
-    bool setActiveComposition(std::uint32_t composition_id);
-    bool setActiveLayer(std::uint32_t composition_id, std::uint32_t layer_id);
-    bool renameLayer(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        const std::string& name);
-    bool setLayerLabelSlot(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint32_t label_slot);
-    bool setLayerVisible(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        bool visible);
-    bool setLayerFrameRange(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameRange frame_range);
-    bool setLayerProperties(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        const LayerTransform& transform,
-        float opacity);
-    bool deleteLayer(std::uint32_t composition_id, std::uint32_t layer_id);
-    bool deleteLayerForUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::vector<std::uint8_t>* out_snapshot);
-    bool deleteCompositionForUndo(
-        std::uint32_t composition_id,
-        std::vector<std::uint8_t>* out_snapshot);
-    bool restoreUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
-    bool restoreUndoSnapshotPairBefore(const std::vector<std::uint8_t>& snapshot_pair);
-    bool restoreUndoSnapshotPairAfter(const std::vector<std::uint8_t>& snapshot_pair);
-    bool consumeBrushStrokeUndoSnapshot(std::vector<std::uint8_t>* out_snapshot);
-    bool undoBrushStroke(const std::vector<std::uint8_t>& snapshot);
-    bool redoBrushStroke(const std::vector<std::uint8_t>& snapshot);
-    bool releaseBrushStrokeUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
-    bool applyNativeUndoToken(
-        const std::vector<std::uint8_t>& token_payload,
-        bool restore_before_state);
-    bool releaseNativeUndoToken(const std::vector<std::uint8_t>& token_payload);
-    bool moveLayer(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint32_t before_layer_id);
-    bool setActiveFrame(std::uint32_t composition_id, FrameTime frame);
-    bool createBlankFrame(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame);
-    bool createBlankFrameForUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame,
-        std::vector<std::uint8_t>* out_snapshot_pair);
-    bool insertHoldFrameForUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame,
-        std::vector<std::uint8_t>* out_token);
-    bool clearExposureForUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame,
-        std::vector<std::uint8_t>* out_token);
-    bool setRasterExposureFrameRangeForUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameIndex original_start,
-        FrameRange frame_range,
-        std::vector<std::uint8_t>* out_token);
-    bool batchEditRasterExposuresForUndo(
-        std::uint32_t composition_id,
-        RasterCelEditOperation operation,
-        const RasterCelEditSpan* spans,
-        std::size_t span_count,
-        std::vector<std::uint8_t>* out_token);
-    bool duplicateDrawing(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame);
-    bool duplicateDrawingForUndo(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame,
-        std::vector<std::uint8_t>* out_snapshot_pair);
-    bool createFrameReference(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame,
-        DrawingId drawing_id);
-    bool insertHoldFrame(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame);
-    bool clearExposure(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameTime frame);
-    bool setRasterExposureFrameRange(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        FrameIndex original_start,
-        FrameRange frame_range);
-    bool batchEditRasterExposures(
-        std::uint32_t composition_id,
-        RasterCelEditOperation operation,
-        const RasterCelEditSpan* spans,
-        std::size_t span_count);
     bool renderThumbnailRgba8(
         const EngineThumbnailRequest& request,
         std::uint8_t* out_pixels,
         std::size_t out_pixel_bytes,
         EngineThumbnailResult* out_result);
-    bool getRasterPayloadLibrary(
-        std::vector<RasterPayloadDescriptor>* out_payloads) const;
-    bool deleteRasterPayloadReferences(DrawingId drawing_id);
-    bool deleteUnusedRasterPayloads();
-    bool setOnionSkinSettings(
-        std::uint32_t composition_id,
-        const OnionSkinSettings& settings);
-    bool setPaintLayerExposureOptions(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        ExposureCreationMode creation_mode,
-        std::uint32_t fixed_exposure_length,
-        PrePostBehavior pre_behavior,
-        PrePostBehavior post_behavior);
-    bool saveProjectToFile(const std::string& path);
-    bool loadProjectFromFile(const std::string& path);
-    bool importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds);
-    bool saveActiveRasterLayerToFile(const std::string& path);
-    bool loadActiveRasterLayerFromFile(const std::string& path);
     void invalidateActiveCompositionFrameCache();
 
     struct DirtyState {
@@ -327,22 +153,8 @@ private:
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
-    bool captureStructuralTimelineUndoToken(
-        const char* debug_label,
-        const ProjectDocument& before_document,
-        std::vector<std::uint8_t>* out_token);
-    bool capturePixelRuntimeUndoToken(
-        const char* debug_label,
-        const ProjectDocument& before_document,
-        std::vector<NativeUndoPayloadPixels> after_payloads,
-        std::vector<std::uint8_t>* out_token);
-    bool applyProjectDocumentForUndo(
-        const ProjectDocument& document,
-        const std::vector<NativeUndoPayloadPixels>* payloads = nullptr);
-    void clearNativeUndoStore();
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void resetEditPreviewState();
-    void clearBrushStrokeHistory();
 };
 
 } // namespace AnimationAPP
