@@ -11,11 +11,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (258): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (148): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (149): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
-- `docs/` (46): repo guidance and generated project index
-- `assets/` (27): Flutter app assets
+- `docs/` (47): repo guidance and generated project index
+- `assets/` (28): Flutter app assets
 - `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
 - `.codex/` (2)
@@ -234,16 +234,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (148)
-  - `features/` (101)
-    - `right_panel/` (36)
-      - `presentation/` (31)
+- `lib/` (149)
+  - `features/` (102)
+    - `right_panel/` (37)
+      - `presentation/` (32)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
         - `brush_controls/` (10)
           - `...` (0 dirs, 10 files)
         - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
+        - `liquify_tool_properties_panel.dart`
         - `right_fx_panel.dart`
         - `right_layer_properties_panel.dart`
         - `right_media_panel.dart`
@@ -521,7 +522,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (46)
+- `docs/` (47)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -556,10 +557,11 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `feature_checklist.md`
   - `flutter_guidance.md`
   - `index.md`
+  - `layer_transform_gizmo_plan.md`
+  - `liquify_tool_plan.md`
   - `native_core.md`
-  - `native_renderer_cleanup_plan.md`
-- `assets/` (27)
-  - `icons/` (27)
+- `assets/` (28)
+  - `icons/` (28)
 - `windows/` (20)
   - `runner/` (17)
     - `resources/` (1)
