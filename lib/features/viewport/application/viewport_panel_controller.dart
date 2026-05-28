@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
-import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter/foundation.dart';
@@ -14,7 +14,7 @@ part 'viewport_panel_controller.g.dart';
 @Riverpod(keepAlive: true)
 class ViewportPanelController extends _$ViewportPanelController {
   Size? _lastViewportSize;
-  NativePresentationSize? _lastOutputSize;
+  ViewportOutputSize? _lastOutputSize;
   double _lastDevicePixelRatio = 1.0;
   EngineViewportCameraContext? _lastCameraContext;
 
@@ -43,7 +43,7 @@ class ViewportPanelController extends _$ViewportPanelController {
 
   void rememberViewportMetrics({
     required Size viewportSize,
-    required NativePresentationSize outputSize,
+    required ViewportOutputSize outputSize,
     required double devicePixelRatio,
   }) {
     rememberViewportSize(viewportSize);
@@ -107,7 +107,6 @@ class ViewportPanelController extends _$ViewportPanelController {
       activeCompositionTitle: activeComposition.name,
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
-      transform: resetContext ? ViewportTransformState.initial() : null,
     );
     if (resetContext) {
       _lastCameraContext = null;
@@ -129,24 +128,25 @@ class ViewportPanelController extends _$ViewportPanelController {
     final outputDy = delta.dy * outputSize.height / viewportSize.height;
     _dispatchCameraCommand(
       operation: 'pan viewport',
-      action: () => ref.read(engineServiceProvider.notifier).panViewportBy(
-        outputDx: outputDx,
-        outputDy: outputDy,
-      ),
+      action: () => ref
+          .read(engineServiceProvider.notifier)
+          .panViewportBy(outputDx: outputDx, outputDy: outputDy),
     );
   }
 
   void resetView() {
     _dispatchCameraCommand(
       operation: 'reset viewport camera',
-      action: () => ref.read(engineServiceProvider.notifier).resetViewportCamera(),
+      action: () =>
+          ref.read(engineServiceProvider.notifier).resetViewportCamera(),
     );
   }
 
   void setActualSize() {
     _dispatchCameraCommand(
       operation: 'set viewport actual size',
-      action: () => ref.read(engineServiceProvider.notifier).setViewportActualSize(),
+      action: () =>
+          ref.read(engineServiceProvider.notifier).setViewportActualSize(),
     );
   }
 
@@ -156,18 +156,12 @@ class ViewportPanelController extends _$ViewportPanelController {
       return;
     }
     zoomAtOutput(
-      anchorOutput: Offset(
-        outputSize.width * 0.5,
-        outputSize.height * 0.5,
-      ),
+      anchorOutput: Offset(outputSize.width * 0.5, outputSize.height * 0.5),
       zoomFactor: zoomFactor,
     );
   }
 
-  void zoomAt({
-    required Offset anchorLogical,
-    required double zoomFactor,
-  }) {
+  void zoomAt({required Offset anchorLogical, required double zoomFactor}) {
     final viewportSize = _lastViewportSize;
     final outputSize = _lastOutputSize;
     if (viewportSize == null || outputSize == null) {
@@ -189,11 +183,13 @@ class ViewportPanelController extends _$ViewportPanelController {
   }) {
     _dispatchCameraCommand(
       operation: 'zoom viewport',
-      action: () => ref.read(engineServiceProvider.notifier).zoomViewportAt(
-        anchorOutputX: anchorOutput.dx,
-        anchorOutputY: anchorOutput.dy,
-        zoomFactor: zoomFactor,
-      ),
+      action: () => ref
+          .read(engineServiceProvider.notifier)
+          .zoomViewportAt(
+            anchorOutputX: anchorOutput.dx,
+            anchorOutputY: anchorOutput.dy,
+            zoomFactor: zoomFactor,
+          ),
     );
   }
 

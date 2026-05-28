@@ -20,7 +20,6 @@ Override readyEngineServiceOverride({
   bool projectReady = true,
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
-  List<EngineViewportCameraStateCall>? viewportCameraStateCalls,
   List<EngineViewportCameraContextCall>? viewportCameraContextCalls,
   List<EngineViewportPanCall>? viewportPanCalls,
   List<EngineViewportZoomCall>? viewportZoomCalls,
@@ -59,7 +58,6 @@ Override readyEngineServiceOverride({
       projectReady: projectReady,
       initialized: initialized,
       resizeCalls: resizeCalls,
-      viewportCameraStateCalls: viewportCameraStateCalls,
       viewportCameraContextCalls: viewportCameraContextCalls,
       viewportPanCalls: viewportPanCalls,
       viewportZoomCalls: viewportZoomCalls,
@@ -106,12 +104,6 @@ class EngineResizeCall {
   final int width;
   final int height;
   final bool init;
-}
-
-class EngineViewportCameraStateCall {
-  const EngineViewportCameraStateCall({required this.state});
-
-  final EngineViewportCameraState state;
 }
 
 class EngineViewportCameraContextCall {
@@ -403,7 +395,6 @@ Future<void> pumpAnimationApp(
   bool projectReady = true,
   bool initialized = false,
   List<EngineResizeCall>? resizeCalls,
-  List<EngineViewportCameraStateCall>? viewportCameraStateCalls,
   List<EngineViewportCameraContextCall>? viewportCameraContextCalls,
   List<EngineViewportPanCall>? viewportPanCalls,
   List<EngineViewportZoomCall>? viewportZoomCalls,
@@ -443,7 +434,6 @@ Future<void> pumpAnimationApp(
               projectReady: projectReady,
               initialized: initialized,
               resizeCalls: resizeCalls,
-              viewportCameraStateCalls: viewportCameraStateCalls,
               viewportCameraContextCalls: viewportCameraContextCalls,
               viewportPanCalls: viewportPanCalls,
               viewportZoomCalls: viewportZoomCalls,
@@ -493,7 +483,6 @@ class _HarnessEngineService extends EngineService {
     required this.projectReady,
     required this.initialized,
     required this.resizeCalls,
-    required this.viewportCameraStateCalls,
     required this.viewportCameraContextCalls,
     required this.viewportPanCalls,
     required this.viewportZoomCalls,
@@ -542,7 +531,6 @@ class _HarnessEngineService extends EngineService {
   final bool projectReady;
   final bool initialized;
   final List<EngineResizeCall>? resizeCalls;
-  final List<EngineViewportCameraStateCall>? viewportCameraStateCalls;
   final List<EngineViewportCameraContextCall>? viewportCameraContextCalls;
   final List<EngineViewportPanCall>? viewportPanCalls;
   final List<EngineViewportZoomCall>? viewportZoomCalls;
@@ -609,11 +597,6 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> setViewportCameraState(EngineViewportCameraState camera) async {
-    viewportCameraStateCalls?.add(EngineViewportCameraStateCall(state: camera));
-  }
-
-  @override
   Future<void> setViewportCameraContext(
     EngineViewportCameraContext cameraContext,
   ) async {
@@ -627,7 +610,9 @@ class _HarnessEngineService extends EngineService {
     required double outputDx,
     required double outputDy,
   }) async {
-    viewportPanCalls?.add(EngineViewportPanCall(outputDx: outputDx, outputDy: outputDy));
+    viewportPanCalls?.add(
+      EngineViewportPanCall(outputDx: outputDx, outputDy: outputDy),
+    );
   }
 
   @override

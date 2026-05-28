@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
-import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -26,7 +26,7 @@ class ViewportInputContext {
   final bool activeLayerAcceptsInput;
   final int activeCompositionId;
   final Size viewportSize;
-  final NativePresentationSize outputSize;
+  final ViewportOutputSize outputSize;
 }
 
 bool isEngineBrushTool(ToolId tool) =>

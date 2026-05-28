@@ -140,55 +140,6 @@ class EngineThumbnailHandle {
   }
 }
 
-enum EngineViewportCameraZoomMode {
-  fit(0),
-  manual(1);
-
-  const EngineViewportCameraZoomMode(this.value);
-  final int value;
-
-  static EngineViewportCameraZoomMode fromValue(int value) => switch (value) {
-    1 => EngineViewportCameraZoomMode.manual,
-    _ => EngineViewportCameraZoomMode.fit,
-  };
-}
-
-class EngineViewportCameraState {
-  const EngineViewportCameraState({
-    required this.viewportWidth,
-    required this.viewportHeight,
-    required this.compositionWidth,
-    required this.compositionHeight,
-    required this.zoomMode,
-    required this.manualScale,
-    required this.panX,
-    required this.panY,
-    required this.devicePixelRatio,
-  });
-
-  final int viewportWidth;
-  final int viewportHeight;
-  final int compositionWidth;
-  final int compositionHeight;
-  final EngineViewportCameraZoomMode zoomMode;
-  final double manualScale;
-  final double panX;
-  final double panY;
-  final double devicePixelRatio;
-
-  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
-    'viewportWidth': viewportWidth,
-    'viewportHeight': viewportHeight,
-    'compositionWidth': compositionWidth,
-    'compositionHeight': compositionHeight,
-    'zoomMode': zoomMode.value,
-    'manualScale': manualScale,
-    'panX': panX,
-    'panY': panY,
-    'devicePixelRatio': devicePixelRatio,
-  };
-}
-
 class EngineViewportCameraContext {
   const EngineViewportCameraContext({
     required this.viewportWidth,
@@ -479,16 +430,6 @@ class EngineService extends _$EngineService {
   Future<void> resizeOutput(int width, int height) async {
     if (!state.initialized) return;
     await _invokeLifecycleStatus('resize', {'width': width, 'height': height});
-  }
-
-  Future<void> setViewportCameraState(EngineViewportCameraState camera) async {
-    if (!state.initialized) {
-      return;
-    }
-    await _invokeLifecycleStatus(
-      'setViewportCameraState',
-      camera.toMethodChannelPayload(),
-    );
   }
 
   Future<void> setViewportCameraContext(

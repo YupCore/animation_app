@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,7 +104,7 @@ void main() {
     final notifier = container.read(viewportPanelControllerProvider.notifier);
     notifier.rememberViewportMetrics(
       viewportSize: const Size(1000, 750),
-      outputSize: const NativePresentationSize(width: 1500, height: 1125),
+      outputSize: const ViewportOutputSize(width: 1500, height: 1125),
       devicePixelRatio: 1.5,
     );
     notifier.applyProjectSnapshot(defaultHarnessProjectSnapshot());
@@ -134,7 +134,7 @@ void main() {
     final notifier = container.read(viewportPanelControllerProvider.notifier);
     notifier.rememberViewportMetrics(
       viewportSize: const Size(800, 600),
-      outputSize: const NativePresentationSize(width: 1600, height: 1200),
+      outputSize: const ViewportOutputSize(width: 1600, height: 1200),
       devicePixelRatio: 2.0,
     );
 
@@ -161,7 +161,7 @@ void main() {
     final notifier = container.read(viewportPanelControllerProvider.notifier);
     notifier.rememberViewportMetrics(
       viewportSize: const Size(800, 600),
-      outputSize: const NativePresentationSize(width: 1200, height: 900),
+      outputSize: const ViewportOutputSize(width: 1200, height: 900),
       devicePixelRatio: 1.5,
     );
 
@@ -190,9 +190,6 @@ void main() {
     notifier.setActualSize();
     await Future<void>.delayed(Duration.zero);
 
-    expect(commandCalls.map((entry) => entry.command), [
-      'reset',
-      'actualSize',
-    ]);
+    expect(commandCalls.map((entry) => entry.command), ['reset', 'actualSize']);
   });
 }

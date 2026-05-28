@@ -11,7 +11,7 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter/services.dart';
@@ -191,7 +191,7 @@ void main() {
         .read(viewportPanelControllerProvider.notifier)
         .rememberViewportMetrics(
           viewportSize: const Size(800, 600),
-          outputSize: const NativePresentationSize(width: 1600, height: 1200),
+          outputSize: const ViewportOutputSize(width: 1600, height: 1200),
           devicePixelRatio: 2.0,
         );
     await _pumpHotkeyHost(tester, container);

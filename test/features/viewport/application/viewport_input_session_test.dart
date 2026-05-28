@@ -1,6 +1,6 @@
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
-import 'package:animation_app/features/viewport/domain/viewport_transform.dart';
+import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +11,7 @@ void main() {
     required ToolId tool,
     required bool engineInitialized,
     Size viewportSize = const Size(100, 100),
-    NativePresentationSize outputSize = const NativePresentationSize(
+    ViewportOutputSize outputSize = const ViewportOutputSize(
       width: 100,
       height: 100,
     ),
@@ -584,7 +584,7 @@ void main() {
       tool: ToolId.brush,
       engineInitialized: true,
       viewportSize: const Size(1280, 720),
-      outputSize: const NativePresentationSize(width: 2560, height: 1440),
+      outputSize: const ViewportOutputSize(width: 2560, height: 1440),
     );
 
     session.handlePointerDown(

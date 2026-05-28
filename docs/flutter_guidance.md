@@ -445,7 +445,8 @@ Bridge services should be honest about failure:
 Current viewport behavior:
 
 - `ViewportPanel` owns layout-size detection because it must initialize/resize native presentation output.
-- `ViewportPanel` mirrors viewport camera state (zoom mode/manual scale/pan/viewport/composition size + DPR) to native with `setViewportCameraState`.
+- `ViewportPanel` syncs viewport/composition/DPR context to native with `setViewportCameraContext`.
+- Camera mutations route to native typed commands (`panViewportBy`, `zoomViewportAt`, `resetViewportCamera`, `setViewportActualSize`) instead of Flutter-owned fit/manual/pan state mirroring.
 - Flutter captures pointer events with `Listener`.
 - Flutter normalizes pointer kind, pointer id, timestamp, pressure, tilt/orientation, buttons, and coordinates.
 - `ViewportInputSession` posts output-space pointer events (`engineOutputPixels`) and owns active stroke pointer, pan pointer, space-pan state, and tool-switch stroke cancellation.
