@@ -59,6 +59,12 @@ struct BrushStrokeHistoryEntry {
 
 enum class NativeUndoEntryKind : std::uint32_t {
     StructuralTimeline = 1u,
+    PixelRuntime = 2u,
+};
+
+struct NativeUndoPayloadPixels {
+    RasterPayloadDescriptor descriptor;
+    std::vector<std::uint8_t> pixels;
 };
 
 struct NativeUndoEntry {
@@ -66,6 +72,8 @@ struct NativeUndoEntry {
     NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
     ProjectDocument before_document;
     ProjectDocument after_document;
+    std::vector<NativeUndoPayloadPixels> before_payloads;
+    std::vector<NativeUndoPayloadPixels> after_payloads;
 };
 
 class Renderer {
@@ -397,7 +405,14 @@ private:
         const char* debug_label,
         const ProjectDocument& before_document,
         std::vector<std::uint8_t>* out_token);
-    bool applyProjectDocumentForUndo(const ProjectDocument& document);
+    bool capturePixelRuntimeUndoToken(
+        const char* debug_label,
+        const ProjectDocument& before_document,
+        std::vector<NativeUndoPayloadPixels> after_payloads,
+        std::vector<std::uint8_t>* out_token);
+    bool applyProjectDocumentForUndo(
+        const ProjectDocument& document,
+        const std::vector<NativeUndoPayloadPixels>* payloads = nullptr);
     void clearNativeUndoStore();
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void resetEditPreviewState();

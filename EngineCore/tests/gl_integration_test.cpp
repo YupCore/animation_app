@@ -6141,6 +6141,148 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     std::filesystem::remove(import_png, ec);
 }
 
+TEST_F(WglOpenGLFixture, DuplicateDrawingUndoRedoRestoresPinnedPixelsWhenSourceChanges) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    AnimationAPP::Renderer renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 48u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+
+    auto write_solid_png =
+        [&](const char* stem, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+            AnimationAPP::ImageRgba8 image;
+            image.width = kSize;
+            image.height = kSize;
+            image.pixels.resize(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+            for (int y = 0; y < kSize; ++y) {
+                for (int x = 0; x < kSize; ++x) {
+                    const std::size_t index =
+                        static_cast<std::size_t>((y * kSize + x) * 4);
+                    image.pixels[index + 0u] = r;
+                    image.pixels[index + 1u] = g;
+                    image.pixels[index + 2u] = b;
+                    image.pixels[index + 3u] = 255u;
+                }
+            }
+            const std::filesystem::path png_path = uniquePath(stem, ".png");
+            EXPECT_TRUE(AnimationAPP::write_png_rgba8(image, png_path.string().c_str()));
+            return png_path;
+        };
+
+    const std::filesystem::path green_png = write_solid_png(
+        "duplicate_undo_source_green",
+        0u,
+        255u,
+        0u);
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+    ASSERT_TRUE(renderer.importImageToActiveRasterLayer(green_png.string().c_str(), false));
+    ASSERT_TRUE(renderer.insertHoldFrame(1u, raster_layer_id, AnimationAPP::FrameTime{1}));
+
+    std::vector<std::uint8_t> duplicate_token;
+    ASSERT_TRUE(renderer.duplicateDrawingForUndo(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{1},
+        &duplicate_token));
+    ASSERT_FALSE(duplicate_token.empty());
+
+    auto read_center_pixel = [&](std::int64_t frame_index) {
+        EXPECT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{frame_index}));
+        EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kRendered);
+        std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+        renderer.readPixels(pixels.data(), 0);
+        const std::size_t index =
+            static_cast<std::size_t>(((kSize / 2) * kSize + (kSize / 2)) * 4);
+        return std::array<unsigned char, 4>{
+            pixels[index + 0u],
+            pixels[index + 1u],
+            pixels[index + 2u],
+            pixels[index + 3u],
+        };
+    };
+
+    const std::array<unsigned char, 4> duplicated_green_before_source_change =
+        read_center_pixel(1);
+    EXPECT_LT(duplicated_green_before_source_change[0], 8u);
+    EXPECT_GT(duplicated_green_before_source_change[1], 240u);
+    EXPECT_LT(duplicated_green_before_source_change[2], 8u);
+    EXPECT_GT(duplicated_green_before_source_change[3], 240u);
+
+    const std::filesystem::path red_png = write_solid_png(
+        "duplicate_undo_source_red",
+        255u,
+        0u,
+        0u);
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+    ASSERT_TRUE(renderer.importImageToActiveRasterLayer(red_png.string().c_str(), false));
+
+    const std::array<unsigned char, 4> source_red = read_center_pixel(0);
+    EXPECT_GT(source_red[0], 240u);
+    EXPECT_LT(source_red[1], 8u);
+    EXPECT_LT(source_red[2], 8u);
+    EXPECT_GT(source_red[3], 240u);
+
+    const std::array<unsigned char, 4> duplicated_green_after_source_change =
+        read_center_pixel(1);
+    EXPECT_LT(duplicated_green_after_source_change[0], 8u);
+    EXPECT_GT(duplicated_green_after_source_change[1], 240u);
+    EXPECT_LT(duplicated_green_after_source_change[2], 8u);
+    EXPECT_GT(duplicated_green_after_source_change[3], 240u);
+
+    ASSERT_TRUE(renderer.restoreUndoSnapshotPairBefore(duplicate_token));
+    const std::array<unsigned char, 4> frame1_after_undo = read_center_pixel(1);
+    EXPECT_GT(frame1_after_undo[0], 240u);
+    EXPECT_LT(frame1_after_undo[1], 8u);
+    EXPECT_LT(frame1_after_undo[2], 8u);
+    EXPECT_GT(frame1_after_undo[3], 240u);
+
+    ASSERT_TRUE(renderer.restoreUndoSnapshotPairAfter(duplicate_token));
+    const std::array<unsigned char, 4> frame1_after_redo = read_center_pixel(1);
+    EXPECT_LT(frame1_after_redo[0], 8u);
+    EXPECT_GT(frame1_after_redo[1], 240u);
+    EXPECT_LT(frame1_after_redo[2], 8u);
+    EXPECT_GT(frame1_after_redo[3], 240u);
+
+    ASSERT_TRUE(renderer.releaseNativeUndoToken(duplicate_token));
+    ASSERT_TRUE(renderer.releaseNativeUndoToken(duplicate_token));
+    EXPECT_FALSE(renderer.restoreUndoSnapshotPairAfter(duplicate_token));
+
+    std::error_code ec;
+    std::filesystem::remove(green_png, ec);
+    std::filesystem::remove(red_png, ec);
+}
+
 TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

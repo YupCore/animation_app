@@ -1,5 +1,12 @@
 # Optimize Undo/Redo Around Compact Native Tokens
 
+[Progress tracker](undo_redo_refactor_progress.md)
+
+## Execution Protocol
+- Before starting each phase, set that phase to `In Progress` in the tracker and run the phase-specific gate checks.
+- Execute the phase tasks, then mark completion only after tests/verification are recorded.
+- After finishing, move phase status to `Done`, add evidence links, and capture remaining risks before moving to next phase.
+
 ## Summary
 Keep the Flutter history stack, but stop storing full native project pixel snapshots in Dart. Engine commands will return small opaque undo tokens; native owns the actual undo entry until Dart disposes the history command. Common timeline/document edits become cheap synchronous operations with no GPU readback. Pixel-heavy edits use native dirty-region or pinned-runtime entries, with readback only when unavoidable and never for structural cel edits.
 
@@ -26,24 +33,34 @@ Keep the Flutter history stack, but stop storing full native project pixel snaps
   - Prefer GPU-side copies or pinned tiled runtime data for immediate undo; add delayed CPU materialization only for pixel entries that truly need CPU backing.
 
 ## Implementation Plan
-- Phase 1: Instrument and prove the bottleneck.
+
+### Phase 1 — Instrument and prove the bottleneck
   - Add debug timing/byte counters around undo capture, pixel export, token payload size, and MethodChannel response size.
   - Confirm structural cel commands report zero pixel exports/readbacks.
+  - [ ] Before starting, verify current baseline metrics and open a tracker entry.
+  - [ ] After finishing, record baseline/target deltas in tracker.
 
-- Phase 2: Native token store and structural timeline undo.
+### Phase 2 — Native token store and structural timeline undo
   - Implement `NativeUndoStore` inside `Renderer`.
   - Convert `createBlankFrameForUndo`, hold/clear/range/batch exposure commands to token entries.
   - Undo/redo applies the before/after exposure state, payload descriptors, active frame/layer state, invalidates affected composition caches, and requests a frame.
+  - [ ] Before starting, confirm Phase 1 is marked `Done` and clear in tracker.
+  - [ ] After finishing, list changed command paths and test results in tracker.
 
-- Phase 3: Replace remaining full snapshots.
+### Phase 3 — Replace remaining full snapshots
   - Convert delete layer/composition undo to subtree-plus-pinned-payload tokens.
   - Convert layer scalar/property commands to compact before/after tokens.
   - Remove full-project snapshot capture from interactive undo paths; keep restore snapshot only for temporary fallback/tests until all callers are migrated.
+  - [ ] Before starting, verify no remaining full-project captures remain in untouched command paths.
+  - [ ] After finishing, log fallback removals and regression checks in tracker.
 
-- Phase 4: Pixel-heavy undo.
+### Phase 4 — Pixel-heavy undo
   - Convert duplicate/import/pixel replacement to dirty-region or pinned-runtime undo entries.
+  - Retire legacy full-snapshot fallback decode/restore paths after all remaining callers are migrated.
   - Add async/delayed readback only behind pixel undo entry materialization; structural commands must never wait on it.
   - Ensure undo/redo can either apply immediately from native-held GPU/runtime data or fail visibly if an entry was invalidated by project close/context loss.
+  - [ ] Before starting, confirm Phases 1–3 are marked `Done`.
+  - [ ] After finishing, confirm pixel paths have no full-project capture, legacy snapshot fallback paths are removed, and attach perf evidence in tracker.
 
 ## Test Plan
 - Native unit tests:
