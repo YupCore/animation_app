@@ -80,6 +80,7 @@ if(WIN32)
         ../src/rendering/renderer_context.cpp
         ../src/rendering/renderer_presentation.cpp
         ../src/rendering/renderer_thumbnail.cpp
+        ../src/rendering/alpha_bounds_gpu_reducer.cpp
         ../src/rendering/renderer.cpp
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp

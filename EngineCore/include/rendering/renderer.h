@@ -2,6 +2,7 @@
 
 #include "engine_api.h"
 #include "project/renderer_project_session.h"
+#include "rendering/alpha_bounds_gpu_reducer.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/composition_renderer.h"
 #include "rendering/effect_pass.h"
@@ -13,6 +14,7 @@
 #include "rendering/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
 #include "rendering/viewport_overlay.h"
+#include "rendering/raster_tile.h"
 
 #include <chrono>
 #include <cmath>
@@ -185,15 +187,21 @@ private:
         glm::mat3* out_output_to_composition) const;
     static bool resolveRectHandleLocalPoint(
         TransformOverlayRectTarget target,
-        float source_width,
-        float source_height,
+        const RasterIntRect& source_bounds,
         float* out_local_x,
         float* out_local_y);
+    bool resolveTransformOverlaySourceBounds(
+        const Composition& composition,
+        const Layer& layer,
+        std::uint32_t source_width,
+        std::uint32_t source_height,
+        RasterIntRect* out_source_bounds);
     bool resolveActiveTransformLayer(
         Composition** out_composition,
         Layer** out_layer,
         std::uint32_t* out_source_width,
-        std::uint32_t* out_source_height);
+        std::uint32_t* out_source_height,
+        RasterIntRect* out_source_bounds = nullptr);
     static bool buildLayerToCompositionMatrixForSource(
         const Layer& layer,
         const Composition& composition,
@@ -221,6 +229,7 @@ private:
         std::uint32_t layer_id = 0u;
         std::uint32_t source_width = 0u;
         std::uint32_t source_height = 0u;
+        RasterIntRect source_bounds = {0, 0, 0, 0};
         TransformOverlayRectTarget target = TransformOverlayRectTarget::None;
         LayerTransform start_transform = {};
         float start_output_x = 0.0f;
@@ -245,6 +254,30 @@ private:
         LayerTransform start_transform = {};
     };
     GizmoTransformDragState m_gizmoTransformDragState;
+
+    struct TransformContentBoundsCacheKey {
+        std::uintptr_t layer_identity = 0u;
+        std::uint32_t composition_id = 0u;
+        std::uint32_t layer_id = 0u;
+        std::uint32_t source_width = 0u;
+        std::uint32_t source_height = 0u;
+        std::uint32_t source_kind = 0u;
+        std::uint64_t source_id = 0u;
+        std::int64_t source_frame_index = 0;
+        std::uint64_t source_revision = 0u;
+        std::uint64_t layer_content_revision = 0u;
+        std::uint64_t layer_effect_revision = 0u;
+    };
+
+    struct TransformContentBoundsCacheEntry {
+        bool valid = false;
+        TransformContentBoundsCacheKey key = {};
+        RasterIntRect bounds = {0, 0, 0, 0};
+        bool has_content_pixels = false;
+    };
+
+    AlphaBoundsGpuReducer m_transformBoundsReducer;
+    TransformContentBoundsCacheEntry m_transformContentBoundsCache;
 };
 
 } // namespace AnimationAPP

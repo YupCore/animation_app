@@ -718,11 +718,13 @@ bool Renderer::beginRectTransformDrag(
     Layer* layer = nullptr;
     std::uint32_t source_width = 0u;
     std::uint32_t source_height = 0u;
+    RasterIntRect source_bounds{0, 0, 0, 0};
     if (!resolveActiveTransformLayer(
             &composition,
             &layer,
             &source_width,
-            &source_height)) {
+            &source_height,
+            &source_bounds)) {
         return true;
     }
 
@@ -760,6 +762,7 @@ bool Renderer::beginRectTransformDrag(
     m_rectTransformDragState.layer_id = layer->id;
     m_rectTransformDragState.source_width = source_width;
     m_rectTransformDragState.source_height = source_height;
+    m_rectTransformDragState.source_bounds = source_bounds;
     m_rectTransformDragState.target = interaction.target;
     m_rectTransformDragState.start_transform = layer->transform;
     m_rectTransformDragState.start_output_x = interaction.output_x;
@@ -780,16 +783,14 @@ bool Renderer::beginRectTransformDrag(
         float fixed_local_y = 0.0f;
         if (!resolveRectHandleLocalPoint(
                 interaction.target,
-                static_cast<float>(source_width),
-                static_cast<float>(source_height),
+                source_bounds,
                 &handle_local_x,
                 &handle_local_y) ||
             !resolveRectHandleLocalPoint(
                 static_cast<TransformOverlayRectTarget>(
                     static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) +
                     opposite_index),
-                static_cast<float>(source_width),
-                static_cast<float>(source_height),
+                source_bounds,
                 &fixed_local_x,
                 &fixed_local_y)) {
             m_rectTransformDragState = RectTransformDragState{};
@@ -1268,46 +1269,53 @@ bool Renderer::mapOutputPointToComposition(
 
 bool Renderer::resolveRectHandleLocalPoint(
     TransformOverlayRectTarget target,
-    float source_width,
-    float source_height,
+    const RasterIntRect& source_bounds,
     float* out_local_x,
     float* out_local_y)
 {
-    if (!out_local_x || !out_local_y || source_width <= 0.0f || source_height <= 0.0f) {
+    if (!out_local_x || !out_local_y ||
+        source_bounds.width <= 0 ||
+        source_bounds.height <= 0) {
         return false;
     }
+    const float min_x = static_cast<float>(source_bounds.x);
+    const float min_y = static_cast<float>(source_bounds.y);
+    const float max_x = static_cast<float>(source_bounds.x + source_bounds.width);
+    const float max_y = static_cast<float>(source_bounds.y + source_bounds.height);
+    const float center_x = 0.5f * (min_x + max_x);
+    const float center_y = 0.5f * (min_y + max_y);
     switch (target) {
         case TransformOverlayRectTarget::Handle0:
-            *out_local_x = 0.0f;
-            *out_local_y = 0.0f;
+            *out_local_x = min_x;
+            *out_local_y = min_y;
             return true;
         case TransformOverlayRectTarget::Handle1:
-            *out_local_x = source_width * 0.5f;
-            *out_local_y = 0.0f;
+            *out_local_x = center_x;
+            *out_local_y = min_y;
             return true;
         case TransformOverlayRectTarget::Handle2:
-            *out_local_x = source_width;
-            *out_local_y = 0.0f;
+            *out_local_x = max_x;
+            *out_local_y = min_y;
             return true;
         case TransformOverlayRectTarget::Handle3:
-            *out_local_x = source_width;
-            *out_local_y = source_height * 0.5f;
+            *out_local_x = max_x;
+            *out_local_y = center_y;
             return true;
         case TransformOverlayRectTarget::Handle4:
-            *out_local_x = source_width;
-            *out_local_y = source_height;
+            *out_local_x = max_x;
+            *out_local_y = max_y;
             return true;
         case TransformOverlayRectTarget::Handle5:
-            *out_local_x = source_width * 0.5f;
-            *out_local_y = source_height;
+            *out_local_x = center_x;
+            *out_local_y = max_y;
             return true;
         case TransformOverlayRectTarget::Handle6:
-            *out_local_x = 0.0f;
-            *out_local_y = source_height;
+            *out_local_x = min_x;
+            *out_local_y = max_y;
             return true;
         case TransformOverlayRectTarget::Handle7:
-            *out_local_x = 0.0f;
-            *out_local_y = source_height * 0.5f;
+            *out_local_x = min_x;
+            *out_local_y = center_y;
             return true;
         default:
             return false;
@@ -1318,7 +1326,8 @@ bool Renderer::resolveActiveTransformLayer(
     Composition** out_composition,
     Layer** out_layer,
     std::uint32_t* out_source_width,
-    std::uint32_t* out_source_height)
+    std::uint32_t* out_source_height,
+    RasterIntRect* out_source_bounds)
 {
     if (!out_composition || !out_layer || !out_source_width || !out_source_height) {
         return false;
@@ -1327,6 +1336,9 @@ bool Renderer::resolveActiveTransformLayer(
     *out_layer = nullptr;
     *out_source_width = 0u;
     *out_source_height = 0u;
+    if (out_source_bounds) {
+        *out_source_bounds = RasterIntRect{0, 0, 0, 0};
+    }
 
     const std::uint32_t target_composition_id =
         m_transformOverlaySettings.active_composition_id != 0u
@@ -1367,6 +1379,30 @@ bool Renderer::resolveActiveTransformLayer(
     }
     if (source_width == 0u || source_height == 0u) {
         return false;
+    }
+
+    if (out_source_bounds) {
+        if (!resolveTransformOverlaySourceBounds(
+                *composition,
+                *layer,
+                source_width,
+                source_height,
+                out_source_bounds)) {
+            *out_source_bounds = RasterIntRect{
+                0,
+                0,
+                static_cast<int>(source_width),
+                static_cast<int>(source_height),
+            };
+        }
+        if (out_source_bounds->width <= 0 || out_source_bounds->height <= 0) {
+            *out_source_bounds = RasterIntRect{
+                0,
+                0,
+                static_cast<int>(source_width),
+                static_cast<int>(source_height),
+            };
+        }
     }
 
     *out_composition = composition;

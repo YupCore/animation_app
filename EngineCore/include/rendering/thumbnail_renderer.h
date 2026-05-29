@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
+#include "rendering/alpha_bounds_gpu_reducer.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
@@ -10,20 +11,11 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 namespace AnimationAPP {
 
 class ThumbnailRenderer {
 public:
-    struct AlphaBounds {
-        int min_x = 0;
-        int min_y = 0;
-        int max_x_exclusive = 0;
-        int max_y_exclusive = 0;
-        bool has_pixels = false;
-    };
-
     void shutdown();
 
     const Framebuffer* renderRasterPayloadSource(
@@ -39,26 +31,16 @@ public:
 private:
     Framebuffer m_outputFBO;
     Framebuffer m_sourceFBO;
-    std::vector<Framebuffer> m_boundsFBOs;
     FullscreenTriangle m_triangle;
     Shader m_shader;
-    Shader m_boundsInitShader;
-    Shader m_boundsReduceShader;
+    AlphaBoundsGpuReducer m_alphaBoundsReducer;
     ReadbackBuffer m_readbackBuffer;
     GLint m_canvasUniform = -1;
     GLint m_cropMinUniform = -1;
     GLint m_cropMaxUniform = -1;
     GLint m_sourceSizeUniform = -1;
-    GLint m_boundsInitCanvasUniform = -1;
-    GLint m_boundsInitSourceSizeUniform = -1;
-    GLint m_boundsReduceSourceUniform = -1;
-    GLint m_boundsReduceSourceSizeUniform = -1;
 
     bool ensureResources(int output_size);
-    bool ensureBoundsResources(int source_width, int source_height);
-    bool findAlphaBoundsGpu(
-        const Framebuffer& source_framebuffer,
-        AlphaBounds* out_bounds);
     bool readFramebufferPixels(
         Framebuffer& framebuffer,
         void* dst,
