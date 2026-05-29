@@ -97,7 +97,7 @@ Minimum:
 - [ ] Lock toggle
 - [ ] Opacity
 - [ ] Blend mode UI beyond Normal
-- [ ] Basic transform per layer
+- [x] Basic transform per layer
 - [ ] Layer parenting
 - [ ] Solo/shy switches
 
@@ -110,6 +110,12 @@ Base layer types:
 - [ ] Text layer
 - [ ] Shape layer
 - [x] Composition/precomp layer
+
+Current transform scope:
+
+- Viewport transform tool supports Rect/Translate/Rotate/Scale on one active layer.
+- Content-bounds mode uses active-frame alpha bounds for raster layers and source-bounds fallback when unavailable.
+- Composition-layer content bounds currently use source-bounds fallback.
 
 ## 4. Keyframes
 

@@ -201,13 +201,13 @@ approaching 25 files, split it before implementation.
 
 | Phase | Status | Expected File Count | Scope |
 | --- | --- | ---: | --- |
-| 1. Tool State + Floating Controls | Not started | 8-14 | Add transform mode/domain models, per-project settings in Flutter state, hotkeys, and `FloatingEditorWindow` controls shown only for transform tool. |
-| 2. Overlay Bridge Contract | Not started | 9-16 | Add typed Dart service method, Windows method-channel parsing, native ABI/command state, and tests for syncing active transform overlay settings. |
-| 3. Native Rect Overlay MVP | Not started | 10-18 | Draw selected layer rect, handles, pivot, hover states, and route pointer capture for one active layer without ImGuizmo. |
-| 4. Rect Editing + History Commit | Not started | 10-18 | Implement move/scale/pivot drag math, preview while dragging, one history command on release, cancel on tool switch or focus loss. |
-| 5. ImGuizmo Translate/Rotate/Scale | Not started | 8-16 | Wire ImGuizmo to selected layer matrix, local/global mode, translate/rotate/scale operations, snapping, and 2D constraints. |
-| 6. Content Bounds Cache | Not started | 10-18 | Extract reusable GPU alpha-bounds reducer from thumbnail code, cache active-frame bounds, add source-bounds fallback and native tests. |
-| 7. Polish + Regression Pass | Not started | 8-18 | Add rebuild tests, GL overlay tests, locked/hidden behavior, cursor polish, docs update, and issue cleanup. |
+| 1. Tool State + Floating Controls | Completed | 8-14 | Add transform mode/domain models, per-project settings in Flutter state, hotkeys, and `FloatingEditorWindow` controls shown only for transform tool. |
+| 2. Overlay Bridge Contract | Completed | 9-16 | Add typed Dart service method, Windows method-channel parsing, native ABI/command state, and tests for syncing active transform overlay settings. |
+| 3. Native Rect Overlay MVP | Completed | 10-18 | Draw selected layer rect, handles, pivot, hover states, and route pointer capture for one active layer without ImGuizmo. |
+| 4. Rect Editing + History Commit | Completed | 10-18 | Implement move/scale/pivot drag math, preview while dragging, one history command on release, cancel on tool switch or focus loss. |
+| 5. ImGuizmo Translate/Rotate/Scale | Completed | 8-16 | Wire ImGuizmo to selected layer matrix, local/global mode, translate/rotate/scale operations, snapping, and 2D constraints. |
+| 6. Content Bounds Cache | Completed | 10-18 | Extract reusable GPU alpha-bounds reducer from thumbnail code, cache active-frame bounds, add source-bounds fallback and native tests. |
+| 7. Polish + Regression Pass | Completed | 8-18 | Add rebuild tests, GL overlay tests, locked/hidden behavior, cursor polish, docs update, and issue cleanup. |
 
 ## Phase Details
 
@@ -405,6 +405,14 @@ Validation:
 - Native `engine_core_tests` and `engine_gl_tests`
 - `flutter build windows --debug`
 
+## Current limitations (post phase 7)
+
+- Single active-layer transform only; no multi-layer box/gizmo editing.
+- Rect mode content-bounds scaling uses active-frame alpha bounds for raster layers only.
+- Composition-layer content-bounds currently fall back to source bounds.
+- No lock-toggle command in Flutter UI yet, so transform lock behavior is native-only.
+- No cross-layer/guide snapping; only per-mode increment snapping.
+
 ## Non-Goals For This Plan
 
 - Multi-layer transform.
@@ -428,4 +436,3 @@ Validation:
 - Do not duplicate viewport camera math in Dart.
 - Do not use CPU full-texture scans for content bounds in interactive paths.
 - Do not change more than one ownership boundary in a phase.
-

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
@@ -23,6 +22,7 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -694,137 +694,164 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         }
       },
       onKeyEvent: (_, event) => _onKeyEvent(event),
-      child: Listener(
-        key: ValueKey('viewport-input-listener-$activeCompositionId'),
-        behavior: HitTestBehavior.opaque,
-        onPointerSignal: (event) {
-          if (_disposed || event is! PointerScrollEvent) {
-            return;
-          }
-          GestureBinding.instance.pointerSignalResolver.register(event, (
-            signalEvent,
-          ) {
-            if (_disposed ||
-                signalEvent is! PointerScrollEvent ||
-                !_inputSession.shouldHandleScrollZoom(signalEvent)) {
+      child: MouseRegion(
+        key: const ValueKey('viewport-mouse-region'),
+        cursor: _viewportCursor(
+          selectedTool: selectedTool,
+          engineReady: _engineReadyForInput,
+          activeLayerAcceptsInput: activeLayerAcceptsInput,
+        ),
+        child: Listener(
+          key: ValueKey('viewport-input-listener-$activeCompositionId'),
+          behavior: HitTestBehavior.opaque,
+          onPointerSignal: (event) {
+            if (_disposed || event is! PointerScrollEvent) {
               return;
             }
-            final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
-              signalEvent.scrollDelta.dy,
+            GestureBinding.instance.pointerSignalResolver.register(event, (
+              signalEvent,
+            ) {
+              if (_disposed ||
+                  signalEvent is! PointerScrollEvent ||
+                  !_inputSession.shouldHandleScrollZoom(signalEvent)) {
+                return;
+              }
+              final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
+                signalEvent.scrollDelta.dy,
+              );
+              _viewportController.zoomAt(
+                anchorLogical: signalEvent.localPosition,
+                zoomFactor: zoomFactor,
+              );
+            });
+          },
+          onPointerDown: (event) {
+            if (_disposed) {
+              return;
+            }
+            _focusNode.requestFocus();
+            _captureTransformDragBaseline(
+              selectedTool: selectedTool,
+              activeCompositionId: activeCompositionId,
             );
-            _viewportController.zoomAt(
-              anchorLogical: signalEvent.localPosition,
-              zoomFactor: zoomFactor,
+            _inputSession.handlePointerDown(
+              event,
+              context: ViewportInputContext(
+                selectedTool: selectedTool,
+                engineInitialized: _engineReadyForInput,
+                activeLayerAcceptsInput: activeLayerAcceptsInput,
+                activeCompositionId: activeCompositionId,
+                viewportLogicalSize: widget.viewportLogicalSize,
+                outputPixelSize: widget.outputPixelSize,
+              ),
+              postPointer: _postPointer,
             );
-          });
-        },
-        onPointerDown: (event) {
-          if (_disposed) {
-            return;
-          }
-          _focusNode.requestFocus();
-          _captureTransformDragBaseline(
-            selectedTool: selectedTool,
-            activeCompositionId: activeCompositionId,
-          );
-          _inputSession.handlePointerDown(
-            event,
-            context: ViewportInputContext(
-              selectedTool: selectedTool,
-              engineInitialized: _engineReadyForInput,
-              activeLayerAcceptsInput: activeLayerAcceptsInput,
-              activeCompositionId: activeCompositionId,
-              viewportLogicalSize: widget.viewportLogicalSize,
-              outputPixelSize: widget.outputPixelSize,
-            ),
-            postPointer: _postPointer,
-          );
-        },
-        onPointerMove: (event) {
-          if (_disposed) {
-            return;
-          }
-          _inputSession.handlePointerMove(
-            event,
-            context: ViewportInputContext(
-              selectedTool: selectedTool,
-              engineInitialized: _engineReadyForInput,
-              activeLayerAcceptsInput: activeLayerAcceptsInput,
-              activeCompositionId: activeCompositionId,
-              viewportLogicalSize: widget.viewportLogicalSize,
-              outputPixelSize: widget.outputPixelSize,
-            ),
-            panBy: (delta) => _viewportController.panBy(delta: delta),
-            postPointer: _postPointer,
-          );
-        },
-        onPointerHover: (event) {
-          if (_disposed) {
-            return;
-          }
-          _inputSession.handlePointerHover(
-            event,
-            context: ViewportInputContext(
-              selectedTool: selectedTool,
-              engineInitialized: _engineReadyForInput,
-              activeLayerAcceptsInput: activeLayerAcceptsInput,
-              activeCompositionId: activeCompositionId,
-              viewportLogicalSize: widget.viewportLogicalSize,
-              outputPixelSize: widget.outputPixelSize,
-            ),
-            postPointer: _postPointer,
-          );
-        },
-        onPointerUp: (event) {
-          if (_disposed) {
-            return;
-          }
-          unawaited(
-            _finishPointerStroke(
-              _inputSession.handlePointerUp(
-                event,
-                context: ViewportInputContext(
-                  selectedTool: selectedTool,
-                  engineInitialized: _engineReadyForInput,
-                  activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: activeCompositionId,
-                  viewportLogicalSize: widget.viewportLogicalSize,
-                  outputPixelSize: widget.outputPixelSize,
-                ),
-                postPointer: _postPointerAwaited,
+          },
+          onPointerMove: (event) {
+            if (_disposed) {
+              return;
+            }
+            _inputSession.handlePointerMove(
+              event,
+              context: ViewportInputContext(
+                selectedTool: selectedTool,
+                engineInitialized: _engineReadyForInput,
+                activeLayerAcceptsInput: activeLayerAcceptsInput,
+                activeCompositionId: activeCompositionId,
+                viewportLogicalSize: widget.viewportLogicalSize,
+                outputPixelSize: widget.outputPixelSize,
               ),
-              selectedTool,
-              false,
-            ),
-          );
-        },
-        onPointerCancel: (event) {
-          if (_disposed) {
-            return;
-          }
-          unawaited(
-            _finishPointerStroke(
-              _inputSession.handlePointerCancel(
-                event,
-                context: ViewportInputContext(
-                  selectedTool: selectedTool,
-                  engineInitialized: _engineReadyForInput,
-                  activeLayerAcceptsInput: activeLayerAcceptsInput,
-                  activeCompositionId: activeCompositionId,
-                  viewportLogicalSize: widget.viewportLogicalSize,
-                  outputPixelSize: widget.outputPixelSize,
-                ),
-                postPointer: _postPointerAwaited,
+              panBy: (delta) => _viewportController.panBy(delta: delta),
+              postPointer: _postPointer,
+            );
+          },
+          onPointerHover: (event) {
+            if (_disposed) {
+              return;
+            }
+            _inputSession.handlePointerHover(
+              event,
+              context: ViewportInputContext(
+                selectedTool: selectedTool,
+                engineInitialized: _engineReadyForInput,
+                activeLayerAcceptsInput: activeLayerAcceptsInput,
+                activeCompositionId: activeCompositionId,
+                viewportLogicalSize: widget.viewportLogicalSize,
+                outputPixelSize: widget.outputPixelSize,
               ),
-              selectedTool,
-              true,
-            ),
-          );
-        },
-        child: widget.child,
+              postPointer: _postPointer,
+            );
+          },
+          onPointerUp: (event) {
+            if (_disposed) {
+              return;
+            }
+            unawaited(
+              _finishPointerStroke(
+                _inputSession.handlePointerUp(
+                  event,
+                  context: ViewportInputContext(
+                    selectedTool: selectedTool,
+                    engineInitialized: _engineReadyForInput,
+                    activeLayerAcceptsInput: activeLayerAcceptsInput,
+                    activeCompositionId: activeCompositionId,
+                    viewportLogicalSize: widget.viewportLogicalSize,
+                    outputPixelSize: widget.outputPixelSize,
+                  ),
+                  postPointer: _postPointerAwaited,
+                ),
+                selectedTool,
+                false,
+              ),
+            );
+          },
+          onPointerCancel: (event) {
+            if (_disposed) {
+              return;
+            }
+            unawaited(
+              _finishPointerStroke(
+                _inputSession.handlePointerCancel(
+                  event,
+                  context: ViewportInputContext(
+                    selectedTool: selectedTool,
+                    engineInitialized: _engineReadyForInput,
+                    activeLayerAcceptsInput: activeLayerAcceptsInput,
+                    activeCompositionId: activeCompositionId,
+                    viewportLogicalSize: widget.viewportLogicalSize,
+                    outputPixelSize: widget.outputPixelSize,
+                  ),
+                  postPointer: _postPointerAwaited,
+                ),
+                selectedTool,
+                true,
+              ),
+            );
+          },
+          child: widget.child,
+        ),
       ),
     );
   }
+}
+
+MouseCursor _viewportCursor({
+  required ToolId selectedTool,
+  required bool engineReady,
+  required bool activeLayerAcceptsInput,
+}) {
+  if (!engineReady) {
+    return SystemMouseCursors.basic;
+  }
+  if (selectedTool == ToolId.transform) {
+    return SystemMouseCursors.move;
+  }
+  if (isEngineBrushTool(selectedTool)) {
+    return activeLayerAcceptsInput
+        ? SystemMouseCursors.precise
+        : SystemMouseCursors.basic;
+  }
+  return SystemMouseCursors.basic;
 }
 
 class _ViewportEmptyProjectSurface extends ConsumerWidget {

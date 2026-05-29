@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (258): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (149): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (260): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (151): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (51): Flutter widget and controller tests
-- `docs/` (47): repo guidance and generated project index
+- `docs/` (46): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (258)
-  - `include/` (75)
-    - `rendering/` (42)
+- `EngineCore/` (260)
+  - `include/` (76)
+    - `rendering/` (43)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -51,6 +51,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `two_attachment_framebuffer.h`
         - `typed_uniform_buffer.h`
         - `uniform_buffer.h`
+      - `alpha_bounds_gpu_reducer.h`
       - `brush_program_set.h`
       - `brush_tip_preview.h`
       - `brush_tip_preview_pass.h`
@@ -62,8 +63,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `layer_composite_pass.h`
       - `layer_transform_math.h`
       - `onion_skin_pass.h`
-      - `paint_edit_session.h`
-      - `...` (+0 dirs, +18 files)
+      - `...` (+0 dirs, +19 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -105,8 +105,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (62)
-    - `rendering/` (37)
+  - `src/` (63)
+    - `rendering/` (38)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -117,6 +117,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture_array.cpp`
         - `two_attachment_framebuffer.cpp`
         - `uniform_buffer.cpp`
+      - `alpha_bounds_gpu_reducer.cpp`
       - `brush_program_set.cpp`
       - `brush_tip_preview_pass.cpp`
       - `brush_tool_state.cpp`
@@ -128,8 +129,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `onion_skin_pass.cpp`
       - `paint_edit_session.cpp`
       - `paint_layer_runtime.cpp`
-      - `present_pass.cpp`
-      - `...` (+0 dirs, +16 files)
+      - `...` (+0 dirs, +17 files)
     - `project/` (8)
       - `project_document.cpp`
       - `renderer_project_session.cpp`
@@ -234,8 +234,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (149)
-  - `features/` (102)
+- `lib/` (151)
+  - `features/` (104)
     - `right_panel/` (37)
       - `presentation/` (32)
         - `brush_sections/` (13)
@@ -321,15 +321,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_sections.dart`
       - `application/` (1)
         - `toolbar_controller.dart`
-    - `viewport/` (5)
+    - `viewport/` (7)
+      - `domain/` (3)
+        - `viewport_output_size.dart`
+        - `viewport_panel_state.dart`
+        - `viewport_transform_tool.dart`
       - `application/` (2)
         - `viewport_input_session.dart`
         - `viewport_panel_controller.dart`
-      - `domain/` (2)
-        - `viewport_output_size.dart`
-        - `viewport_panel_state.dart`
-      - `presentation/` (1)
+      - `presentation/` (2)
         - `viewport_panel.dart`
+        - `viewport_transform_controls.dart`
   - `shared/` (45)
     - `engine/` (26)
       - `brush_settings/` (9)
@@ -522,7 +524,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (47)
+- `docs/` (46)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -558,7 +560,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `flutter_guidance.md`
   - `index.md`
   - `layer_transform_gizmo_plan.md`
-  - `liquify_tool_plan.md`
   - `native_core.md`
 - `assets/` (28)
   - `icons/` (28)

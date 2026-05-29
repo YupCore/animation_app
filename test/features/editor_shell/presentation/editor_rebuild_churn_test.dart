@@ -9,6 +9,8 @@ import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +47,16 @@ void main() {
     await container
         .read(editorToolCoordinatorProvider)
         .selectTool(ToolId.brush);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectTransformTool(
+    WidgetTester tester,
+    ProviderContainer container,
+  ) async {
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.transform);
     await tester.pumpAndSettle();
   }
 
@@ -208,4 +220,20 @@ void main() {
       'ViewportPanel',
     ]);
   });
+
+  testWidgets(
+    'transform mode updates keep non-viewport chrome out of rebuild churn',
+    (tester) async {
+      final container = await pumpEditor(tester);
+      await selectTransformTool(tester, container);
+
+      final logs = await captureRebuildLogs(tester, () async {
+        container
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformMode(ViewportTransformMode.rotate);
+      });
+
+      expectNoRebuilds(logs, ['Toolbar', 'RightSidebar', 'TopPanel']);
+    },
+  );
 }

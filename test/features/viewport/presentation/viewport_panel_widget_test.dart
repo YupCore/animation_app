@@ -47,6 +47,46 @@ void main() {
     expect(listener.behavior, HitTestBehavior.opaque);
   });
 
+  testWidgets('viewport cursor follows tool and editable input state', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(pointerEvents: pointerEvents);
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    MouseRegion mouseRegion() => tester.widget<MouseRegion>(
+      find.byKey(const ValueKey('viewport-mouse-region')),
+    );
+
+    expect(mouseRegion().cursor, SystemMouseCursors.precise);
+
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pump();
+    expect(mouseRegion().cursor, SystemMouseCursors.move);
+
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.cursor);
+    await tester.pump();
+    expect(mouseRegion().cursor, SystemMouseCursors.basic);
+
+    container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [_layer(id: 10, visible: false)],
+          ),
+        );
+    await tester.pump();
+    expect(mouseRegion().cursor, SystemMouseCursors.basic);
+  });
+
   testWidgets('viewport control bar changes sampling mode', (
     WidgetTester tester,
   ) async {
