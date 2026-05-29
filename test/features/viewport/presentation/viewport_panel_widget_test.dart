@@ -128,6 +128,18 @@ void main() {
     boundsSelect.onChanged?.call(ViewportTransformBoundsPolicy.contentBounds);
     await tester.pump();
 
+    final spaceSelect = tester.widget<shadcn.Select<ViewportTransformSpace>>(
+      find.byKey(const ValueKey('viewport-transform-space-select')),
+    );
+    spaceSelect.onChanged?.call(ViewportTransformSpace.world);
+    await tester.pump();
+
+    final snapSwitch = tester.widget<EditorSwitch>(
+      find.byKey(const ValueKey('viewport-transform-snap-switch')),
+    );
+    snapSwitch.onChanged(true);
+    await tester.pump();
+
     final switchWidget = tester.widget<EditorSwitch>(
       find.byKey(
         const ValueKey('viewport-transform-pivot-compensation-switch'),
@@ -144,6 +156,8 @@ void main() {
       transformState.boundsPolicy,
       ViewportTransformBoundsPolicy.contentBounds,
     );
+    expect(transformState.space, ViewportTransformSpace.world);
+    expect(transformState.snapEnabled, isTrue);
     expect(transformState.pivotCompensationEnabled, isFalse);
   });
 

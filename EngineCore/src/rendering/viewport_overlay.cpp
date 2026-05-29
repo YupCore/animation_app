@@ -55,6 +55,15 @@ void ViewportOverlay::setTransformRectGeometry(
     m_gizmoOverlay.setTransformRectGeometry(geometry);
 }
 
+void ViewportOverlay::setTransformGizmoGeometry(
+    const TransformOverlayGizmoGeometry& geometry) {
+    m_gizmoOverlay.setTransformGizmoGeometry(geometry);
+}
+
+TransformOverlayGizmoInteraction ViewportOverlay::consumeTransformGizmoInteraction() {
+    return m_gizmoOverlay.consumeGizmoInteraction();
+}
+
 bool ViewportOverlay::wantsPointerCapture() const {
     return m_gizmoOverlay.wantsPointerCapture();
 }

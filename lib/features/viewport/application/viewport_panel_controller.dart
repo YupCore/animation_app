@@ -202,6 +202,11 @@ class ViewportPanelController extends _$ViewportPanelController {
       ),
       activeCompositionId: state.activeCompositionId,
       activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
+      space: _toEngineTransformOverlaySpace(transformTool.space),
+      snapEnabled: transformTool.snapEnabled,
+      translateSnap: transformTool.translateSnap,
+      rotateSnapDegrees: transformTool.rotateSnapDegrees,
+      scaleSnap: transformTool.scaleSnap,
     );
     if (!force && _lastTransformOverlaySettings == settings) {
       return;
@@ -247,10 +252,25 @@ class ViewportPanelController extends _$ViewportPanelController {
     );
   }
 
+  void setTransformSpace(ViewportTransformSpace space) {
+    if (state.transformTool.space == space) {
+      return;
+    }
+    _setTransformToolState(state.transformTool.copyWith(space: space));
+  }
+
   void toggleTransformPivotCompensation() {
     _setTransformToolState(
       state.transformTool.copyWith(
         pivotCompensationEnabled: !state.transformTool.pivotCompensationEnabled,
+      ),
+    );
+  }
+
+  void toggleTransformSnapEnabled() {
+    _setTransformToolState(
+      state.transformTool.copyWith(
+        snapEnabled: !state.transformTool.snapEnabled,
       ),
     );
   }
@@ -391,5 +411,14 @@ EngineTransformOverlayBoundsPolicy _toEngineTransformOverlayBoundsPolicy(
       EngineTransformOverlayBoundsPolicy.sourceBounds,
     ViewportTransformBoundsPolicy.contentBounds =>
       EngineTransformOverlayBoundsPolicy.contentBounds,
+  };
+}
+
+EngineTransformOverlaySpace _toEngineTransformOverlaySpace(
+  ViewportTransformSpace space,
+) {
+  return switch (space) {
+    ViewportTransformSpace.local => EngineTransformOverlaySpace.local,
+    ViewportTransformSpace.world => EngineTransformOverlaySpace.world,
   };
 }

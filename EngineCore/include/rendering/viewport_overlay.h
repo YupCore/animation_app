@@ -22,6 +22,9 @@ public:
         const EngineTransformOverlaySettings& settings);
     void setTransformRectGeometry(
         const TransformOverlayRectGeometry& geometry);
+    void setTransformGizmoGeometry(
+        const TransformOverlayGizmoGeometry& geometry);
+    TransformOverlayGizmoInteraction consumeTransformGizmoInteraction();
     bool wantsPointerCapture() const;
     void setBrushTipPreview(const BrushTipPreview& preview);
     void clearBrushTipPreview();

@@ -3978,6 +3978,18 @@ TEST_F(EngineCommandFixture, TransformOverlaySettingsRejectInvalidPayload) {
         ENGINE_STATUS_INVALID_ARGUMENT);
 
     invalid = engine_transform_overlay_settings_defaults_v1();
+    invalid.space = 99u;
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    invalid = engine_transform_overlay_settings_defaults_v1();
+    invalid.snap_enabled = 2u;
+    EXPECT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &invalid),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    invalid = engine_transform_overlay_settings_defaults_v1();
     invalid.active_layer_id = 8u;
     invalid.active_composition_id = 0u;
     EXPECT_EQ(

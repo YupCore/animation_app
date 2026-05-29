@@ -653,6 +653,11 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setTransformOverlaySettings(
+    EngineTransformOverlaySettings settings,
+  ) async {}
+
+  @override
   Future<void> setActiveComposition(int compositionId) async {
     activeCompositionCalls?.add(
       EngineSetActiveCompositionCall(compositionId: compositionId),

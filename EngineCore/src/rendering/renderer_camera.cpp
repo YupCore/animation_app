@@ -87,10 +87,33 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
 bool Renderer::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {
-    if (settings.enabled == 0u && m_rectTransformDragState.active) {
+    const bool current_enabled = m_transformOverlaySettings.enabled != 0u;
+    const bool current_rect_mode =
+        m_transformOverlaySettings.mode ==
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    const bool next_enabled = settings.enabled != 0u;
+    const bool next_rect_mode =
+        settings.mode ==
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+
+    if (m_rectTransformDragState.active &&
+        (!next_enabled || !next_rect_mode)) {
         if (!cancelRectTransformDrag()) {
             return false;
         }
+    }
+    if (m_gizmoTransformDragState.active &&
+        (!next_enabled || next_rect_mode ||
+         settings.mode != m_transformOverlaySettings.mode ||
+         settings.active_composition_id !=
+             m_transformOverlaySettings.active_composition_id ||
+         settings.active_layer_id != m_transformOverlaySettings.active_layer_id)) {
+        if (!cancelGizmoTransformDrag()) {
+            return false;
+        }
+    }
+    if (current_enabled && !current_rect_mode && !next_enabled) {
+        m_gizmoTransformDragState = GizmoTransformDragState{};
     }
     m_transformOverlaySettings = settings;
     m_viewportOverlay.setTransformOverlaySettings(settings);

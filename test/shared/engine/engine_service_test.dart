@@ -535,6 +535,11 @@ void main() {
     );
     expect(overlayPayload?['activeCompositionId'], 7);
     expect(overlayPayload?['activeLayerId'], 12);
+    expect(overlayPayload?['space'], EngineTransformOverlaySpace.local.value);
+    expect(overlayPayload?['snapEnabled'], isFalse);
+    expect(overlayPayload?['translateSnap'], 8.0);
+    expect(overlayPayload?['rotateSnapDegrees'], 15.0);
+    expect(overlayPayload?['scaleSnap'], 0.1);
   });
 
   test(

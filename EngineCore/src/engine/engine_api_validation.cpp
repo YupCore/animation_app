@@ -480,16 +480,40 @@ EngineStatus validate_transform_overlay_settings(
         set_engine_api_error(error_sink, prefix + ": unsupported bounds policy");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
+    if (settings->space >
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_SPACE_WORLD)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported transform space");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->snap_enabled > 1u) {
+        set_engine_api_error(error_sink, prefix + ": snap_enabled must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(settings->translate_snap) ||
+        settings->translate_snap < 0.0f) {
+        set_engine_api_error(
+            error_sink,
+            prefix + ": translate_snap must be finite and >= 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(settings->rotate_snap_degrees) ||
+        settings->rotate_snap_degrees < 0.0f) {
+        set_engine_api_error(
+            error_sink,
+            prefix + ": rotate_snap_degrees must be finite and >= 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(settings->scale_snap) ||
+        settings->scale_snap < 0.0f) {
+        set_engine_api_error(
+            error_sink,
+            prefix + ": scale_snap must be finite and >= 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
     if (settings->active_composition_id == 0u && settings->active_layer_id != 0u) {
         set_engine_api_error(
             error_sink,
             prefix + ": active_layer_id requires active_composition_id");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (settings->reserved0 != 0u ||
-        settings->reserved1 != 0u ||
-        settings->reserved2 != 0u) {
-        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     return ENGINE_STATUS_OK;

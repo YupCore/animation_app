@@ -367,6 +367,8 @@ bool Renderer::renderViewportOverlayFrame()
     TransformOverlayRectGeometry rect_geometry = {};
     rect_geometry.visible = false;
     rect_geometry.handle_size_px = 10.0f;
+    TransformOverlayGizmoGeometry gizmo_geometry = {};
+    gizmo_geometry.visible = false;
 
     const bool overlay_enabled = m_transformOverlaySettings.enabled != 0u;
     const bool overlay_rect_mode =
@@ -385,7 +387,6 @@ bool Renderer::renderViewportOverlayFrame()
             ? m_transformOverlaySettings.active_layer_id
             : (active_composition ? active_composition->active_layer_id : 0u);
     if (overlay_enabled &&
-        overlay_rect_mode &&
         active_composition &&
         target_layer_id != 0u) {
         const Layer* active_layer = find_layer_by_id(
@@ -409,127 +410,121 @@ bool Renderer::renderViewportOverlayFrame()
             }
 
             if (source_width > 0u && source_height > 0u) {
-                const glm::mat3 translation_to_position = [](
-                    const Layer& layer) {
-                    glm::mat3 mat(1.0f);
-                    mat[2][0] = layer.transform.position[0];
-                    mat[2][1] = layer.transform.position[1];
-                    return mat;
-                }(*active_layer);
-                const glm::mat3 translation_to_center = [&]() {
-                    glm::mat3 mat(1.0f);
-                    mat[2][0] =
-                        (static_cast<float>(active_composition->width) -
-                         static_cast<float>(source_width)) *
-                        0.5f;
-                    mat[2][1] =
-                        (static_cast<float>(active_composition->height) -
-                         static_cast<float>(source_height)) *
-                        0.5f;
-                    return mat;
-                }();
-                const glm::mat3 translation_to_anchor = [](
-                    const Layer& layer) {
-                    glm::mat3 mat(1.0f);
-                    mat[2][0] = layer.transform.anchor[0];
-                    mat[2][1] = layer.transform.anchor[1];
-                    return mat;
-                }(*active_layer);
-                const float c = std::cos(active_layer->transform.rotation_radians);
-                const float s = std::sin(active_layer->transform.rotation_radians);
-                glm::mat3 rotation(1.0f);
-                rotation[0][0] = c;
-                rotation[1][0] = -s;
-                rotation[0][1] = s;
-                rotation[1][1] = c;
-                glm::mat3 scale(1.0f);
-                scale[0][0] = active_layer->transform.scale[0];
-                scale[1][1] = active_layer->transform.scale[1];
-                const glm::mat3 translation_from_anchor = [](
-                    const Layer& layer) {
-                    glm::mat3 mat(1.0f);
-                    mat[2][0] = -layer.transform.anchor[0];
-                    mat[2][1] = -layer.transform.anchor[1];
-                    return mat;
-                }(*active_layer);
+                glm::mat3 layer_to_composition(1.0f);
+                if (buildLayerToCompositionMatrixForSource(
+                        *active_layer,
+                        *active_composition,
+                        source_width,
+                        source_height,
+                        &layer_to_composition)) {
+                    glm::mat3 composition_to_output(1.0f);
+                    glm::mat3 output_to_composition(1.0f);
+                    if (buildCompositionOutputMatrix(
+                            *active_composition,
+                            &composition_to_output,
+                            &output_to_composition)) {
+                        const auto map_point = [&](const glm::vec3& composition_point,
+                                                   float* out_x,
+                                                   float* out_y) -> bool {
+                            const glm::vec3 output_point =
+                                composition_to_output * composition_point;
+                            if (!std::isfinite(output_point.x) ||
+                                !std::isfinite(output_point.y)) {
+                                return false;
+                            }
+                            *out_x = output_point.x;
+                            *out_y = output_point.y;
+                            return true;
+                        };
 
-                const glm::mat3 layer_to_composition =
-                    translation_to_center *
-                    translation_to_position *
-                    translation_to_anchor *
-                    rotation *
-                    scale *
-                    translation_from_anchor;
-                const float determinant = glm::determinant(layer_to_composition);
-                if (std::abs(determinant) >
-                    std::numeric_limits<float>::epsilon()) {
-                    const glm::vec3 top_left =
-                        layer_to_composition * glm::vec3(0.0f, 0.0f, 1.0f);
-                    const glm::vec3 top_right =
-                        layer_to_composition *
-                        glm::vec3(static_cast<float>(source_width), 0.0f, 1.0f);
-                    const glm::vec3 bottom_right =
-                        layer_to_composition *
-                        glm::vec3(
-                            static_cast<float>(source_width),
-                            static_cast<float>(source_height),
-                            1.0f);
-                    const glm::vec3 bottom_left =
-                        layer_to_composition *
-                        glm::vec3(0.0f, static_cast<float>(source_height), 1.0f);
-                    const glm::vec3 pivot =
-                        layer_to_composition *
-                        glm::vec3(
-                            active_layer->transform.anchor[0],
-                            active_layer->transform.anchor[1],
-                            1.0f);
-                    const glm::vec3 center =
-                        layer_to_composition *
-                        glm::vec3(
-                            0.5f * static_cast<float>(source_width),
-                            0.5f * static_cast<float>(source_height),
-                            1.0f);
-
-                    float output_x = 0.0f;
-                    float output_y = 0.0f;
-                    const int output_width = presentationOutputWidth();
-                    const int output_height = presentationOutputHeight();
-                    const auto map_point = [&](const glm::vec3& composition_point,
-                                               float* out_x,
-                                               float* out_y) {
-                        return m_cameraController.mapCompositionToOutput(
-                            composition_point.x,
-                            composition_point.y,
-                            active_composition->width,
-                            active_composition->height,
-                            output_width,
-                            output_height,
-                            out_x,
-                            out_y);
-                    };
-                    if (map_point(top_left, &output_x, &output_y)) {
-                        rect_geometry.corners_xy[0] = output_x;
-                        rect_geometry.corners_xy[1] = output_y;
-                        if (map_point(top_right, &output_x, &output_y)) {
-                            rect_geometry.corners_xy[2] = output_x;
-                            rect_geometry.corners_xy[3] = output_y;
-                            if (map_point(bottom_right, &output_x, &output_y)) {
-                                rect_geometry.corners_xy[4] = output_x;
-                                rect_geometry.corners_xy[5] = output_y;
-                                if (map_point(bottom_left, &output_x, &output_y)) {
-                                    rect_geometry.corners_xy[6] = output_x;
-                                    rect_geometry.corners_xy[7] = output_y;
-                                    if (map_point(pivot, &output_x, &output_y)) {
-                                        rect_geometry.pivot_x = output_x;
-                                        rect_geometry.pivot_y = output_y;
-                                        if (map_point(center, &output_x, &output_y)) {
-                                            rect_geometry.center_x = output_x;
-                                            rect_geometry.center_y = output_y;
-                                            rect_geometry.visible = true;
+                        if (overlay_rect_mode) {
+                            const glm::vec3 top_left =
+                                layer_to_composition * glm::vec3(0.0f, 0.0f, 1.0f);
+                            const glm::vec3 top_right =
+                                layer_to_composition *
+                                glm::vec3(static_cast<float>(source_width), 0.0f, 1.0f);
+                            const glm::vec3 bottom_right =
+                                layer_to_composition *
+                                glm::vec3(
+                                    static_cast<float>(source_width),
+                                    static_cast<float>(source_height),
+                                    1.0f);
+                            const glm::vec3 bottom_left =
+                                layer_to_composition *
+                                glm::vec3(0.0f, static_cast<float>(source_height), 1.0f);
+                            const glm::vec3 pivot =
+                                layer_to_composition *
+                                glm::vec3(
+                                    active_layer->transform.anchor[0],
+                                    active_layer->transform.anchor[1],
+                                    1.0f);
+                            const glm::vec3 center =
+                                layer_to_composition *
+                                glm::vec3(
+                                    0.5f * static_cast<float>(source_width),
+                                    0.5f * static_cast<float>(source_height),
+                                    1.0f);
+                            float output_x = 0.0f;
+                            float output_y = 0.0f;
+                            if (map_point(top_left, &output_x, &output_y)) {
+                                rect_geometry.corners_xy[0] = output_x;
+                                rect_geometry.corners_xy[1] = output_y;
+                                if (map_point(top_right, &output_x, &output_y)) {
+                                    rect_geometry.corners_xy[2] = output_x;
+                                    rect_geometry.corners_xy[3] = output_y;
+                                    if (map_point(bottom_right, &output_x, &output_y)) {
+                                        rect_geometry.corners_xy[4] = output_x;
+                                        rect_geometry.corners_xy[5] = output_y;
+                                        if (map_point(bottom_left, &output_x, &output_y)) {
+                                            rect_geometry.corners_xy[6] = output_x;
+                                            rect_geometry.corners_xy[7] = output_y;
+                                            if (map_point(pivot, &output_x, &output_y)) {
+                                                rect_geometry.pivot_x = output_x;
+                                                rect_geometry.pivot_y = output_y;
+                                                if (map_point(center, &output_x, &output_y)) {
+                                                    rect_geometry.center_x = output_x;
+                                                    rect_geometry.center_y = output_y;
+                                                    rect_geometry.visible = true;
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+                        } else {
+                            const glm::mat3 layer_to_output =
+                                composition_to_output * layer_to_composition;
+                            gizmo_geometry.visible = true;
+                            gizmo_geometry.model = {
+                                layer_to_output[0][0], layer_to_output[0][1], 0.0f, 0.0f,
+                                layer_to_output[1][0], layer_to_output[1][1], 0.0f, 0.0f,
+                                0.0f,                 0.0f,                 1.0f, 0.0f,
+                                layer_to_output[2][0], layer_to_output[2][1], 0.0f, 1.0f,
+                            };
+                            const float output_width =
+                                static_cast<float>(presentationOutputWidth());
+                            const float output_height =
+                                static_cast<float>(presentationOutputHeight());
+                            if (output_width > 0.0f && output_height > 0.0f) {
+                                gizmo_geometry.projection = {
+                                    2.0f / output_width, 0.0f, 0.0f, 0.0f,
+                                    0.0f, -2.0f / output_height, 0.0f, 0.0f,
+                                    0.0f, 0.0f, -1.0f, 0.0f,
+                                    -1.0f, 1.0f, 0.0f, 1.0f,
+                                };
+                            }
+                            gizmo_geometry.local_space =
+                                m_transformOverlaySettings.space ==
+                                    static_cast<std::uint32_t>(
+                                        ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL);
+                            gizmo_geometry.snap_enabled =
+                                m_transformOverlaySettings.snap_enabled != 0u;
+                            gizmo_geometry.translate_snap =
+                                (std::max)(0.0f, m_transformOverlaySettings.translate_snap);
+                            gizmo_geometry.rotate_snap_degrees =
+                                (std::max)(0.0f, m_transformOverlaySettings.rotate_snap_degrees);
+                            gizmo_geometry.scale_snap =
+                                (std::max)(0.0f, m_transformOverlaySettings.scale_snap);
                         }
                     }
                 }
@@ -537,7 +532,13 @@ bool Renderer::renderViewportOverlayFrame()
         }
     }
     m_viewportOverlay.setTransformRectGeometry(rect_geometry);
+    m_viewportOverlay.setTransformGizmoGeometry(gizmo_geometry);
     m_viewportOverlay.render(m_presentation.outputFramebuffer(), nullptr);
+    const TransformOverlayGizmoInteraction gizmo_interaction =
+        m_viewportOverlay.consumeTransformGizmoInteraction();
+    if (!handleTransformGizmoInteraction(gizmo_interaction)) {
+        return false;
+    }
     return true;
 }
 

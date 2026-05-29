@@ -184,6 +184,11 @@ typedef enum {
     ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT = 1,
 } EngineTransformOverlayBoundsPolicy;
 
+typedef enum {
+    ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL = 0,
+    ENGINE_TRANSFORM_OVERLAY_SPACE_WORLD = 1,
+} EngineTransformOverlaySpace;
+
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
@@ -712,9 +717,11 @@ typedef struct {
     uint32_t bounds_policy;
     uint32_t active_composition_id;
     uint32_t active_layer_id;
-    uint32_t reserved0;
-    uint64_t reserved1;
-    uint64_t reserved2;
+    uint32_t space;
+    uint32_t snap_enabled;
+    float translate_snap;
+    float rotate_snap_degrees;
+    float scale_snap;
 } EngineTransformOverlaySettings;
 
 static inline EngineTransformOverlaySettings engine_transform_overlay_settings_defaults_v1(void) {
@@ -726,9 +733,11 @@ static inline EngineTransformOverlaySettings engine_transform_overlay_settings_d
     settings.bounds_policy = (uint32_t)ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE;
     settings.active_composition_id = 0u;
     settings.active_layer_id = 0u;
-    settings.reserved0 = 0u;
-    settings.reserved1 = 0u;
-    settings.reserved2 = 0u;
+    settings.space = (uint32_t)ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL;
+    settings.snap_enabled = 0u;
+    settings.translate_snap = 8.0f;
+    settings.rotate_snap_degrees = 15.0f;
+    settings.scale_snap = 0.1f;
     return settings;
 }
 

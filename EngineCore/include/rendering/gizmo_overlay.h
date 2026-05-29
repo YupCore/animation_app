@@ -48,6 +48,46 @@ struct TransformOverlayRectGeometry {
     float handle_size_px = 10.0f;
 };
 
+struct TransformOverlayGizmoGeometry {
+    bool visible = false;
+    std::array<float, 16> view = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f,
+    };
+    std::array<float, 16> projection = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f,
+    };
+    std::array<float, 16> model = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f,
+    };
+    bool local_space = true;
+    bool snap_enabled = false;
+    float translate_snap = 8.0f;
+    float rotate_snap_degrees = 15.0f;
+    float scale_snap = 0.1f;
+};
+
+struct TransformOverlayGizmoInteraction {
+    bool valid = false;
+    bool drag_began = false;
+    bool drag_ended = false;
+    bool dragging = false;
+    std::array<float, 16> model = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f,
+    };
+};
+
 class GizmoOverlay {
 public:
     bool initialize();
@@ -59,6 +99,8 @@ public:
     void setTransformOverlaySettings(
         const EngineTransformOverlaySettings& settings);
     void setTransformRectGeometry(const TransformOverlayRectGeometry& geometry);
+    void setTransformGizmoGeometry(const TransformOverlayGizmoGeometry& geometry);
+    TransformOverlayGizmoInteraction consumeGizmoInteraction();
     bool wantsPointerCapture() const;
 
     TransformOverlayRectInteraction submitPointerEvent(
@@ -82,6 +124,7 @@ private:
         float ty,
         float radius);
     void drawRectOverlay();
+    void drawGizmoOverlay();
 
     int m_viewportWidth = 0;
     int m_viewportHeight = 0;
@@ -93,6 +136,9 @@ private:
     std::uint32_t m_activeCompositionId = 0u;
     std::uint32_t m_activeLayerId = 0u;
     TransformOverlayRectGeometry m_rectGeometry = {};
+    TransformOverlayGizmoGeometry m_gizmoGeometry = {};
+    TransformOverlayGizmoInteraction m_gizmoInteraction = {};
+    bool m_gizmoWasUsing = false;
     float m_lastPointerOutputX = 0.0f;
     float m_lastPointerOutputY = 0.0f;
     bool m_hasPointerPosition = false;

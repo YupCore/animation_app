@@ -373,6 +373,29 @@ static bool ReadRequiredBool(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredFloatNonNegative(const flutter::EncodableMap& map,
+                                         const char* key,
+                                         const char* context,
+                                         float* out,
+                                         std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  double value = 0.0;
+  if (!ReadNumber(it->second, &value) ||
+      !std::isfinite(value) ||
+      value < 0.0 ||
+      value > static_cast<double>((std::numeric_limits<float>::max)())) {
+    *error =
+        std::string(context) + " field must be finite non-negative number: " + key;
+    return false;
+  }
+  *out = static_cast<float>(value);
+  return true;
+}
+
 static bool ReadRequiredInt64AllowZero(const flutter::EncodableMap& map,
                                        const char* key,
                                        const char* context,
@@ -597,10 +620,11 @@ static bool ParseTransformOverlaySettings(
 
   EngineTransformOverlaySettings settings =
       engine_transform_overlay_settings_defaults_v1();
-  bool enabled = false;
-  if (!ReadRequiredBool(map, "enabled", context, &enabled, error)) {
+  bool overlay_enabled = false;
+  if (!ReadRequiredBool(map, "enabled", context, &overlay_enabled, error)) {
     return false;
   }
+  bool snap_enabled = false;
   if (!ReadRequiredUint32AllowZero(
           map,
           "mode",
@@ -624,11 +648,42 @@ static bool ParseTransformOverlaySettings(
           "activeLayerId",
           context,
           &settings.active_layer_id,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "space",
+          context,
+          &settings.space,
+          error) ||
+      !ReadRequiredBool(
+          map,
+          "snapEnabled",
+          context,
+          &snap_enabled,
+          error) ||
+      !ReadRequiredFloatNonNegative(
+          map,
+          "translateSnap",
+          context,
+          &settings.translate_snap,
+          error) ||
+      !ReadRequiredFloatNonNegative(
+          map,
+          "rotateSnapDegrees",
+          context,
+          &settings.rotate_snap_degrees,
+          error) ||
+      !ReadRequiredFloatNonNegative(
+          map,
+          "scaleSnap",
+          context,
+          &settings.scale_snap,
           error)) {
     return false;
   }
 
-  settings.enabled = enabled ? 1u : 0u;
+  settings.enabled = overlay_enabled ? 1u : 0u;
+  settings.snap_enabled = snap_enabled ? 1u : 0u;
   *out_settings = settings;
   return true;
 }

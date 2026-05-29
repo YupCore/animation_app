@@ -162,16 +162,27 @@ private:
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
     bool handleTransformOverlayInteraction(
         const TransformOverlayRectInteraction& interaction);
+    bool handleTransformGizmoInteraction(
+        const TransformOverlayGizmoInteraction& interaction);
     bool beginRectTransformDrag(const TransformOverlayRectInteraction& interaction);
     bool updateRectTransformDrag(const TransformOverlayRectInteraction& interaction);
     bool endRectTransformDrag();
     bool cancelRectTransformDrag();
+    bool beginGizmoTransformDrag();
+    bool updateGizmoTransformDrag(
+        const TransformOverlayGizmoInteraction& interaction);
+    bool endGizmoTransformDrag();
+    bool cancelGizmoTransformDrag();
     bool mapOutputPointToComposition(
         float output_x,
         float output_y,
         bool clamp_to_bounds,
         float* out_composition_x,
         float* out_composition_y) const;
+    bool buildCompositionOutputMatrix(
+        const Composition& composition,
+        glm::mat3* out_composition_to_output,
+        glm::mat3* out_output_to_composition) const;
     static bool resolveRectHandleLocalPoint(
         TransformOverlayRectTarget target,
         float source_width,
@@ -189,6 +200,13 @@ private:
         std::uint32_t source_width,
         std::uint32_t source_height,
         glm::mat3* out_matrix);
+    static bool decomposeLayerToCompositionMatrix(
+        const glm::mat3& layer_to_composition,
+        const LayerTransform& reference_transform,
+        const Composition& composition,
+        std::uint32_t source_width,
+        std::uint32_t source_height,
+        LayerTransform* out_transform);
     static bool applyLayerTransformWithCacheInvalidation(
         Renderer& renderer,
         Composition& composition,
@@ -217,6 +235,16 @@ private:
         float fixed_composition_y = 0.0f;
     };
     RectTransformDragState m_rectTransformDragState;
+
+    struct GizmoTransformDragState {
+        bool active = false;
+        std::uint32_t composition_id = 0u;
+        std::uint32_t layer_id = 0u;
+        std::uint32_t source_width = 0u;
+        std::uint32_t source_height = 0u;
+        LayerTransform start_transform = {};
+    };
+    GizmoTransformDragState m_gizmoTransformDragState;
 };
 
 } // namespace AnimationAPP

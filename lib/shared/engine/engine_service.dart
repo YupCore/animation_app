@@ -183,6 +183,14 @@ enum EngineTransformOverlayBoundsPolicy {
   final int value;
 }
 
+enum EngineTransformOverlaySpace {
+  local(0),
+  world(1);
+
+  const EngineTransformOverlaySpace(this.value);
+  final int value;
+}
+
 class EngineTransformOverlaySettings {
   const EngineTransformOverlaySettings({
     required this.enabled,
@@ -190,6 +198,11 @@ class EngineTransformOverlaySettings {
     required this.boundsPolicy,
     required this.activeCompositionId,
     required this.activeLayerId,
+    this.space = EngineTransformOverlaySpace.local,
+    this.snapEnabled = false,
+    this.translateSnap = 8.0,
+    this.rotateSnapDegrees = 15.0,
+    this.scaleSnap = 0.1,
   });
 
   final bool enabled;
@@ -197,6 +210,11 @@ class EngineTransformOverlaySettings {
   final EngineTransformOverlayBoundsPolicy boundsPolicy;
   final int activeCompositionId;
   final int activeLayerId;
+  final EngineTransformOverlaySpace space;
+  final bool snapEnabled;
+  final double translateSnap;
+  final double rotateSnapDegrees;
+  final double scaleSnap;
 
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
     'enabled': enabled,
@@ -204,6 +222,11 @@ class EngineTransformOverlaySettings {
     'boundsPolicy': boundsPolicy.value,
     'activeCompositionId': activeCompositionId,
     'activeLayerId': activeLayerId,
+    'space': space.value,
+    'snapEnabled': snapEnabled,
+    'translateSnap': translateSnap,
+    'rotateSnapDegrees': rotateSnapDegrees,
+    'scaleSnap': scaleSnap,
   };
 
   @override
@@ -213,7 +236,12 @@ class EngineTransformOverlaySettings {
         other.mode == mode &&
         other.boundsPolicy == boundsPolicy &&
         other.activeCompositionId == activeCompositionId &&
-        other.activeLayerId == activeLayerId;
+        other.activeLayerId == activeLayerId &&
+        other.space == space &&
+        other.snapEnabled == snapEnabled &&
+        other.translateSnap == translateSnap &&
+        other.rotateSnapDegrees == rotateSnapDegrees &&
+        other.scaleSnap == scaleSnap;
   }
 
   @override
@@ -223,6 +251,11 @@ class EngineTransformOverlaySettings {
     boundsPolicy,
     activeCompositionId,
     activeLayerId,
+    space,
+    snapEnabled,
+    translateSnap,
+    rotateSnapDegrees,
+    scaleSnap,
   );
 }
 

@@ -24,6 +24,25 @@ constexpr float kPivotCrossHalfSizePx = 7.0f;
 constexpr float kPivotHitRadiusPx = 8.0f;
 constexpr float kRectHandleHitPaddingPx = 2.0f;
 
+ImGuizmo::OPERATION operation_for_mode(EngineTransformOverlayMode mode) {
+    switch (mode) {
+        case ENGINE_TRANSFORM_OVERLAY_MODE_TRANSLATE:
+            return static_cast<ImGuizmo::OPERATION>(
+                ImGuizmo::TRANSLATE_X | ImGuizmo::TRANSLATE_Y);
+        case ENGINE_TRANSFORM_OVERLAY_MODE_ROTATE:
+            return ImGuizmo::ROTATE_Z;
+        case ENGINE_TRANSFORM_OVERLAY_MODE_SCALE:
+            return static_cast<ImGuizmo::OPERATION>(
+                ImGuizmo::SCALE_X |
+                ImGuizmo::SCALE_Y |
+                ImGuizmo::SCALE_XU |
+                ImGuizmo::SCALE_YU);
+        case ENGINE_TRANSFORM_OVERLAY_MODE_RECT:
+        default:
+            return ImGuizmo::TRANSLATE_X;
+    }
+}
+
 void configure_imgui_style() {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
@@ -59,6 +78,9 @@ bool GizmoOverlay::initialize() {
     m_initialized = true;
     m_enabled = false;
     m_rectGeometry = TransformOverlayRectGeometry{};
+    m_gizmoGeometry = TransformOverlayGizmoGeometry{};
+    m_gizmoInteraction = TransformOverlayGizmoInteraction{};
+    m_gizmoWasUsing = false;
     m_hoverTarget = TransformOverlayRectTarget::None;
     m_activeTarget = TransformOverlayRectTarget::None;
     m_primaryButtonDown = false;
@@ -71,6 +93,9 @@ void GizmoOverlay::shutdown() {
     m_initialized = false;
     m_enabled = false;
     m_rectGeometry = TransformOverlayRectGeometry{};
+    m_gizmoGeometry = TransformOverlayGizmoGeometry{};
+    m_gizmoInteraction = TransformOverlayGizmoInteraction{};
+    m_gizmoWasUsing = false;
     m_hoverTarget = TransformOverlayRectTarget::None;
     m_activeTarget = TransformOverlayRectTarget::None;
     m_primaryButtonDown = false;
@@ -101,6 +126,8 @@ void GizmoOverlay::setTransformOverlaySettings(
         m_hoverTarget = TransformOverlayRectTarget::None;
         m_activeTarget = TransformOverlayRectTarget::None;
         m_primaryButtonDown = false;
+        m_gizmoWasUsing = false;
+        m_gizmoInteraction = TransformOverlayGizmoInteraction{};
     }
 }
 
@@ -111,6 +138,21 @@ void GizmoOverlay::setTransformRectGeometry(
         m_hoverTarget = TransformOverlayRectTarget::None;
         m_activeTarget = TransformOverlayRectTarget::None;
     }
+}
+
+void GizmoOverlay::setTransformGizmoGeometry(
+    const TransformOverlayGizmoGeometry& geometry) {
+    m_gizmoGeometry = geometry;
+    if (!m_gizmoGeometry.visible) {
+        m_gizmoWasUsing = false;
+        m_gizmoInteraction = TransformOverlayGizmoInteraction{};
+    }
+}
+
+TransformOverlayGizmoInteraction GizmoOverlay::consumeGizmoInteraction() {
+    const TransformOverlayGizmoInteraction interaction = m_gizmoInteraction;
+    m_gizmoInteraction = TransformOverlayGizmoInteraction{};
+    return interaction;
 }
 
 bool GizmoOverlay::wantsPointerCapture() const {
@@ -239,6 +281,7 @@ void GizmoOverlay::render(Framebuffer& output_target) {
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
     drawRectOverlay();
+    drawGizmoOverlay();
     ImGui::Render();
 
     output_target.bind(true, GL_FRAMEBUFFER);
@@ -473,6 +516,78 @@ void GizmoOverlay::drawRectOverlay() {
         pivot_draw_color,
         1.5f);
     draw->AddCircle(pivot, 3.0f, IM_COL32(20, 20, 20, 255), 12, 1.0f);
+}
+
+void GizmoOverlay::drawGizmoOverlay() {
+    m_gizmoInteraction = TransformOverlayGizmoInteraction{};
+    if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT || !m_gizmoGeometry.visible) {
+        m_gizmoWasUsing = false;
+        return;
+    }
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    if (!draw) {
+        m_gizmoWasUsing = false;
+        return;
+    }
+
+    ImGuizmo::SetDrawlist(draw);
+    ImGuizmo::SetRect(
+        0.0f,
+        0.0f,
+        static_cast<float>(m_viewportWidth),
+        static_cast<float>(m_viewportHeight));
+    ImGuizmo::SetOrthographic(true);
+
+    const ImGuizmo::OPERATION operation = operation_for_mode(m_mode);
+    const ImGuizmo::MODE mode =
+        m_gizmoGeometry.local_space ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+
+    std::array<float, 16> working_model = m_gizmoGeometry.model;
+    float snap_values[3] = {0.0f, 0.0f, 0.0f};
+    const float* snap_ptr = nullptr;
+    if (m_gizmoGeometry.snap_enabled) {
+        switch (m_mode) {
+            case ENGINE_TRANSFORM_OVERLAY_MODE_TRANSLATE:
+                snap_values[0] = m_gizmoGeometry.translate_snap;
+                snap_values[1] = m_gizmoGeometry.translate_snap;
+                snap_values[2] = m_gizmoGeometry.translate_snap;
+                snap_ptr = snap_values;
+                break;
+            case ENGINE_TRANSFORM_OVERLAY_MODE_ROTATE:
+                snap_values[0] = m_gizmoGeometry.rotate_snap_degrees;
+                snap_ptr = snap_values;
+                break;
+            case ENGINE_TRANSFORM_OVERLAY_MODE_SCALE:
+                snap_values[0] = m_gizmoGeometry.scale_snap;
+                snap_values[1] = m_gizmoGeometry.scale_snap;
+                snap_values[2] = m_gizmoGeometry.scale_snap;
+                snap_ptr = snap_values;
+                break;
+            case ENGINE_TRANSFORM_OVERLAY_MODE_RECT:
+            default:
+                break;
+        }
+    }
+
+    const bool changed = ImGuizmo::Manipulate(
+        m_gizmoGeometry.view.data(),
+        m_gizmoGeometry.projection.data(),
+        operation,
+        mode,
+        working_model.data(),
+        nullptr,
+        snap_ptr);
+    const bool using_now = ImGuizmo::IsUsing();
+
+    TransformOverlayGizmoInteraction interaction;
+    interaction.valid = changed || using_now || m_gizmoWasUsing;
+    interaction.drag_began = !m_gizmoWasUsing && using_now;
+    interaction.drag_ended = m_gizmoWasUsing && !using_now;
+    interaction.dragging = using_now;
+    interaction.model = working_model;
+    m_gizmoWasUsing = using_now;
+    m_gizmoInteraction = interaction;
 }
 
 } // namespace AnimationAPP

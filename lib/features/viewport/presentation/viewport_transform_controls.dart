@@ -138,6 +138,45 @@ class _ViewportTransformControls extends ConsumerWidget {
                 ),
               ),
               _TransformControlRow(
+                label: 'Space',
+                child: SizedBox(
+                  height: 28,
+                  child: Select<ViewportTransformSpace>(
+                    key: const ValueKey('viewport-transform-space-select'),
+                    value: state.space,
+                    itemBuilder: (context, item) =>
+                        Text(viewportTransformSpaceLabel(item)),
+                    onChanged: (next) {
+                      if (next != null) {
+                        controller.setTransformSpace(next);
+                      }
+                    },
+                    popup: SelectPopup(
+                      items: SelectItemList(
+                        children: [
+                          for (final item in ViewportTransformSpace.values)
+                            SelectItemButton(
+                              value: item,
+                              child: Text(viewportTransformSpaceLabel(item)),
+                            ),
+                        ],
+                      ),
+                    ).call,
+                  ),
+                ),
+              ),
+              _TransformControlRow(
+                label: 'Snap',
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: EditorSwitch(
+                    key: const ValueKey('viewport-transform-snap-switch'),
+                    value: state.snapEnabled,
+                    onChanged: (_) => controller.toggleTransformSnapEnabled(),
+                  ),
+                ),
+              ),
+              _TransformControlRow(
                 label: 'Pivot Compensate',
                 child: Align(
                   alignment: Alignment.centerRight,
