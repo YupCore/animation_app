@@ -116,6 +116,7 @@ Current transform scope:
 - Viewport transform tool supports Rect/Translate/Rotate/Scale on one active layer.
 - Content-bounds mode uses active-frame alpha bounds for raster layers and source-bounds fallback when unavailable.
 - Composition-layer content bounds currently use source-bounds fallback.
+- Transform interaction is technically wired and test-covered, but a dedicated UI/UX polish pass is still pending (visual clarity, handle feel, and overall interaction quality).
 
 ## 4. Keyframes
 
@@ -157,15 +158,15 @@ Minimum:
 - [x] Raster paint layer
 - [x] Brush tool
 - [x] Eraser tool shortcut and tool route
-- [ ] Eraser behavior polish
+- [x] Eraser behavior polish
 - [ ] Fill tool
 - [x] Brush settings bridge
 - [x] Brush presets
 - [x] Brush preset/cache storage under app data
 - [ ] Alpha lock / protect transparency
-- [ ] Per-layer undo for strokes
+- [x] Per-layer undo for strokes
 - [x] Save/load painted content
-- [ ] Brush cursor/preview polish
+- [x] Brush cursor/preview polish
 
 Since the brush engine is already powerful, the main job is making it behave well inside the timeline/layer system.
 
@@ -216,7 +217,6 @@ Minimum:
 - [x] Onion skin sampling mode in native/settings snapshot
 - [x] Different tint for previous/next frames in native/settings snapshot
 - [x] Frame exposure/hold system
-- [ ] Full onion skin UI for opacity/tint/sampling
 
 Basic model:
 
