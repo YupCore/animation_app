@@ -17,6 +17,7 @@ public:
     void shutdown();
     void releaseContextResources();
     void reset(ViewportOverlay& overlay);
+    void clearBrushPreview(ViewportOverlay& overlay);
 
     bool routePointerToActiveRasterLayer(Renderer& renderer, const EnginePointerEvent& event);
     bool buildActiveBrushTipPreview(Renderer& renderer, BrushTipPreview* out_preview);

@@ -39,6 +39,11 @@ void RendererBrushInput::releaseContextResources()
 void RendererBrushInput::reset(ViewportOverlay& overlay)
 {
     m_paintEditSession.reset();
+    clearBrushPreview(overlay);
+}
+
+void RendererBrushInput::clearBrushPreview(ViewportOverlay& overlay)
+{
     m_hasBrushPreviewEvent = false;
     m_overlayDirty = false;
     overlay.clearBrushTipPreview();
@@ -182,9 +187,8 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
 {
     const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
     if (event_phase == ENGINE_POINTER_CANCEL) {
-        m_hasBrushPreviewEvent = false;
+        clearBrushPreview(renderer.m_viewportOverlay);
         m_overlayDirty = true;
-        renderer.m_viewportOverlay.clearBrushTipPreview();
     }
 
     if (event_phase == ENGINE_POINTER_DOWN &&
@@ -569,6 +573,11 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
     if (!routePointerToViewportOverlay(event)) {
         ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to viewport overlay");
         return false;
+    }
+    if (static_cast<EnginePointerEventType>(event.phase) == ENGINE_POINTER_CANCEL) {
+        m_brushInput.clearBrushPreview(m_viewportOverlay);
+        m_brushInput.markOverlayDirty();
+        requestFrame();
     }
     if (m_transformOverlaySettings.enabled != 0u) {
         return true;

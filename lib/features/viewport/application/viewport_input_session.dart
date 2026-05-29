@@ -113,8 +113,18 @@ bool shouldCancelForwardedEngineStrokeOnToolSwitch({
       forwardedEngineStrokeActive;
 }
 
+bool shouldClearEngineBrushPreviewOnToolSwitch({
+  required ToolId? previous,
+  required ToolId next,
+}) {
+  return previous != null &&
+      isEngineBrushTool(previous) &&
+      !isEngineBrushTool(next);
+}
+
 class ViewportInputSession {
   bool _forwardedEngineStrokeActive = false;
+  ToolId? _selectedTool;
   int? _strokePointer;
   int? _strokeCompositionId;
   int? _panPointer;
@@ -172,11 +182,21 @@ class ViewportInputSession {
     required bool engineInitialized,
     required ViewportPointerPost postPointer,
   }) {
-    if (!shouldCancelForwardedEngineStrokeOnToolSwitch(
-      previous: previous,
+    final effectivePrevious = _selectedTool ?? previous;
+    if (_selectedTool == next) {
+      return;
+    }
+    final shouldCancelStroke = shouldCancelForwardedEngineStrokeOnToolSwitch(
+      previous: effectivePrevious,
       next: next,
       forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
-    )) {
+    );
+    final shouldClearBrushPreview = shouldClearEngineBrushPreviewOnToolSwitch(
+      previous: effectivePrevious,
+      next: next,
+    );
+    _selectedTool = next;
+    if (!shouldCancelStroke && !shouldClearBrushPreview) {
       return;
     }
 

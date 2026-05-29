@@ -369,6 +369,21 @@ void main() {
     expect(cancelEvents, hasLength(1));
   });
 
+  test('tool switch clears brush hover preview without active stroke', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+
+    session.handleToolSelectionChange(
+      previous: ToolId.brush,
+      next: ToolId.transform,
+      engineInitialized: true,
+      postPointer: posted.add,
+    );
+
+    expect(posted, hasLength(1));
+    expect(posted.single.type, EnginePointerEventType.cancel);
+  });
+
   test('eraser forwards pointer stroke like brush', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];

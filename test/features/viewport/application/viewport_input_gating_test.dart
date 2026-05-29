@@ -166,4 +166,38 @@ void main() {
       isFalse,
     );
   });
+
+  test(
+    'switching away from brush clears hover preview without active stroke',
+    () {
+      expect(
+        shouldClearEngineBrushPreviewOnToolSwitch(
+          previous: ToolId.brush,
+          next: ToolId.transform,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldClearEngineBrushPreviewOnToolSwitch(
+          previous: ToolId.eraser,
+          next: ToolId.cursor,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldClearEngineBrushPreviewOnToolSwitch(
+          previous: ToolId.brush,
+          next: ToolId.droplet,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldClearEngineBrushPreviewOnToolSwitch(
+          previous: ToolId.transform,
+          next: ToolId.cursor,
+        ),
+        isFalse,
+      );
+    },
+  );
 }

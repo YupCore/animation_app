@@ -3129,6 +3129,91 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     EXPECT_EQ(engine_render_frame(m_handle, 2u, unchanged_pixels.data(), 0).rendered, 0);
 }
 
+TEST_F(EngineCommandFixture, BrushTipPreviewClearsWhenTransformOverlayEnabled) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 0}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 32u;
+    camera.viewport_height = 32u;
+    camera.composition_width = 32u;
+    camera.composition_height = 32u;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> initial_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, initial_pixels.data(), 0).rendered, 1);
+
+    EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.pressure = 1.0f;
+    pointer.x = 16.0f;
+    pointer.y = 16.0f;
+    ASSERT_EQ(engine_post_movement(m_handle, &pointer), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> hover_pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 1u, hover_pixels.data(), 0).rendered, 1);
+    ASSERT_FALSE(std::equal(
+        initial_pixels.begin(),
+        initial_pixels.end(),
+        hover_pixels.begin(),
+        hover_pixels.end()));
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = 999999u;
+    ASSERT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> transform_pixels(32u * 32u * 4u, 0u);
+    const EngineFrameInfo transform_frame =
+        engine_render_frame(m_handle, 2u, transform_pixels.data(), 0);
+    EXPECT_EQ(transform_frame.rendered, 1);
+    EXPECT_TRUE(std::equal(
+        initial_pixels.begin(),
+        initial_pixels.end(),
+        transform_pixels.begin(),
+        transform_pixels.end()));
+}
+
 TEST_F(EngineCommandFixture, EngineOutputPointerDownOutsideVisibleCompositionDoesNotStartStroke) {
     create_engine();
 

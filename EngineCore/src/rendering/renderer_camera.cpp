@@ -120,6 +120,9 @@ bool Renderer::setTransformOverlaySettings(
     if (current_enabled && !current_rect_mode && !next_enabled) {
         m_gizmoTransformDragState = GizmoTransformDragState{};
     }
+    if (next_enabled) {
+        m_brushInput.clearBrushPreview(m_viewportOverlay);
+    }
     m_transformOverlaySettings = settings;
     m_viewportOverlay.setTransformOverlaySettings(settings);
     m_brushInput.markOverlayDirty();

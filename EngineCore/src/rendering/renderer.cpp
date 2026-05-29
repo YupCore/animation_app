@@ -363,8 +363,11 @@ bool Renderer::renderViewportOverlayFrame()
         return false;
     }
 
+    const bool overlay_enabled = m_transformOverlaySettings.enabled != 0u;
+
     BrushTipPreview brush_preview;
-    if (m_brushInput.buildActiveBrushTipPreview(*this, &brush_preview)) {
+    if (!overlay_enabled &&
+        m_brushInput.buildActiveBrushTipPreview(*this, &brush_preview)) {
         m_viewportOverlay.setBrushTipPreview(brush_preview);
     } else {
         m_viewportOverlay.clearBrushTipPreview();
@@ -376,7 +379,6 @@ bool Renderer::renderViewportOverlayFrame()
     TransformOverlayGizmoGeometry gizmo_geometry = {};
     gizmo_geometry.visible = false;
 
-    const bool overlay_enabled = m_transformOverlaySettings.enabled != 0u;
     const bool overlay_rect_mode =
         m_transformOverlaySettings.mode ==
         static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);

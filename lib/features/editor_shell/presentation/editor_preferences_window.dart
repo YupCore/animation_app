@@ -4,6 +4,7 @@ import 'package:animation_app/features/editor_shell/application/editor_color_coo
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
+import 'package:animation_app/features/editor_shell/presentation/docked_editor_theme.dart';
 import 'package:animation_app/features/toolbar/presentation/editor_color_adapter.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -107,19 +108,22 @@ class _EditorPreferencesFormState
       children: [
         widgets.SizedBox(
           height: 430,
-          child: tv.TabbedView(
-            controller: _tabs,
-            tabReorderEnabled: false,
-            contentClip: true,
-            viewBuilder: (_, tab) {
-              return widgets.Padding(
-                padding: const widgets.EdgeInsets.fromLTRB(16, 14, 16, 12),
-                child: switch (tab.id) {
-                  'general' => _buildGeneralTab(busy),
-                  _ => _buildLabelsTab(busy, state?.errorMessage, colors),
-                },
-              );
-            },
+          child: tv.TabbedViewTheme(
+            data: buildTabbedTheme(colors),
+            child: tv.TabbedView(
+              controller: _tabs,
+              tabReorderEnabled: false,
+              contentClip: true,
+              viewBuilder: (_, tab) {
+                return widgets.Padding(
+                  padding: const widgets.EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: switch (tab.id) {
+                    'general' => _buildGeneralTab(busy),
+                    _ => _buildLabelsTab(busy, state?.errorMessage, colors),
+                  },
+                );
+              },
+            ),
           ),
         ),
         widgets.DecoratedBox(
@@ -248,71 +252,73 @@ class _EditorPreferencesFormState
     String? errorMessage,
     ColorScheme colors,
   ) {
-    return widgets.Column(
-      spacing: 14,
-      crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
-      children: [
-        _GroupBox(
-          title: 'Label Defaults',
-          child: widgets.Wrap(
-            spacing: 20,
-            runSpacing: 8,
-            children: [
-              for (final key in defaultEditorLabelDefaults.keys)
-                _DefaultPicker(
-                  label: _defaultLabel(key),
-                  value: _defaults[key] ?? EditorPreferences.noneLabelSlot,
-                  palette: _palette,
-                  enabled: !busy,
-                  onChanged: (value) {
-                    setState(() => _defaults[key] = value);
-                  },
-                ),
-            ],
+    return widgets.SingleChildScrollView(
+      child: widgets.Column(
+        spacing: 14,
+        crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
+        children: [
+          _GroupBox(
+            title: 'Label Defaults',
+            child: widgets.Wrap(
+              spacing: 20,
+              runSpacing: 8,
+              children: [
+                for (final key in defaultEditorLabelDefaults.keys)
+                  _DefaultPicker(
+                    label: _defaultLabel(key),
+                    value: _defaults[key] ?? EditorPreferences.noneLabelSlot,
+                    palette: _palette,
+                    enabled: !busy,
+                    onChanged: (value) {
+                      setState(() => _defaults[key] = value);
+                    },
+                  ),
+              ],
+            ),
           ),
-        ),
-        _GroupBox(
-          title: 'Label Colors',
-          child: widgets.Column(
-            spacing: 8,
-            children: [
-              for (var index = 0; index < _palette.length ~/ 2; index += 1)
-                widgets.Row(
-                  spacing: 28,
-                  children: [
-                    widgets.Expanded(
-                      child: _PaletteEntryRow(
-                        entry: _palette[index],
-                        controller: _nameControllers[index],
-                        enabled: !busy,
-                        onNameChanged: (name) =>
-                            _updatePaletteName(index, name),
-                        onColorChanged: (colorArgb) =>
-                            _updatePaletteColor(index, colorArgb),
+          _GroupBox(
+            title: 'Label Colors',
+            child: widgets.Column(
+              spacing: 8,
+              children: [
+                for (var index = 0; index < _palette.length ~/ 2; index += 1)
+                  widgets.Row(
+                    spacing: 28,
+                    children: [
+                      widgets.Expanded(
+                        child: _PaletteEntryRow(
+                          entry: _palette[index],
+                          controller: _nameControllers[index],
+                          enabled: !busy,
+                          onNameChanged: (name) =>
+                              _updatePaletteName(index, name),
+                          onColorChanged: (colorArgb) =>
+                              _updatePaletteColor(index, colorArgb),
+                        ),
                       ),
-                    ),
-                    widgets.Expanded(
-                      child: _PaletteEntryRow(
-                        entry: _palette[index + 8],
-                        controller: _nameControllers[index + 8],
-                        enabled: !busy,
-                        onNameChanged: (name) =>
-                            _updatePaletteName(index + 8, name),
-                        onColorChanged: (colorArgb) =>
-                            _updatePaletteColor(index + 8, colorArgb),
+                      widgets.Expanded(
+                        child: _PaletteEntryRow(
+                          entry: _palette[index + 8],
+                          controller: _nameControllers[index + 8],
+                          enabled: !busy,
+                          onNameChanged: (name) =>
+                              _updatePaletteName(index + 8, name),
+                          onColorChanged: (colorArgb) =>
+                              _updatePaletteColor(index + 8, colorArgb),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-            ],
+                    ],
+                  ),
+              ],
+            ),
           ),
-        ),
-        if (errorMessage != null)
-          widgets.Text(
-            errorMessage,
-            style: widgets.TextStyle(color: colors.destructive, fontSize: 11),
-          ),
-      ],
+          if (errorMessage != null)
+            widgets.Text(
+              errorMessage,
+              style: widgets.TextStyle(color: colors.destructive, fontSize: 11),
+            ),
+        ],
+      ),
     );
   }
 
@@ -395,6 +401,7 @@ class _DefaultPicker extends widgets.StatelessWidget {
             child: widgets.SizedBox(
               height: 26,
               child: Select<int>(
+                filled: true,
                 value: selected,
                 itemBuilder: (context, item) => widgets.Text(
                   _labelNameForSlot(palette, item),
