@@ -709,9 +709,12 @@ bool Renderer::resolveTransformOverlaySourceBounds(
     RasterIntRect resolved_bounds = source_bounds;
     if (content_bounds.has_pixels) {
         const int min_x = std::clamp(content_bounds.min_x, 0, source_bounds.width);
-        const int min_y = std::clamp(content_bounds.min_y, 0, source_bounds.height);
         const int max_x = std::clamp(content_bounds.max_x_exclusive, 0, source_bounds.width);
-        const int max_y = std::clamp(content_bounds.max_y_exclusive, 0, source_bounds.height);
+        const int gl_min_y = std::clamp(content_bounds.min_y, 0, source_bounds.height);
+        const int gl_max_y =
+            std::clamp(content_bounds.max_y_exclusive, 0, source_bounds.height);
+        const int min_y = source_bounds.height - gl_max_y;
+        const int max_y = source_bounds.height - gl_min_y;
         resolved_bounds.x = min_x;
         resolved_bounds.y = min_y;
         resolved_bounds.width = std::max(1, max_x - min_x);

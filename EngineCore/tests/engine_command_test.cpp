@@ -3,6 +3,7 @@
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
+#include "engine/engine_instance.h"
 #include "engine_api.h"
 #include "io/project_io.h"
 #include "io/project_runtime_payload_io.h"
@@ -4465,6 +4466,119 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFallbackUsesSourceBoun
     const EngineLayerSummary after = layers_after.front();
     EXPECT_NEAR(after.position_x, before.position_x + 8.0f, 0.25f);
     EXPECT_NEAR(after.position_y, before.position_y, 0.25f);
+}
+
+TEST_F(EngineCommandFixture, TransformOverlayContentBoundsUseTopOrigin) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+    ASSERT_EQ(engine_set_active_layer(m_handle, 1u, layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session =
+        instance->renderer().projectSession();
+    AnimationAPP::FrameTime frame;
+    frame.frame_index = 0;
+    AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::ensure_raster_drawing_for_edit(
+        session.document(),
+        1u,
+        layer_id,
+        frame,
+        &drawing_id));
+    ASSERT_NE(drawing_id, AnimationAPP::kInvalidDrawingId);
+    ASSERT_TRUE(session.rasterLayerRuntimes().ensureActive(
+        session.document(),
+        &session.brushToolState()));
+    AnimationAPP::RasterLayerRuntimeState* runtime =
+        session.rasterLayerRuntimes().activeState(session.document());
+    ASSERT_NE(runtime, nullptr);
+
+    std::vector<std::uint8_t> source_pixels(64u * 64u * 4u, 0u);
+    for (int y = 4; y < 13; ++y) {
+        for (int x = 16; x < 49; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u;
+            source_pixels[index] = 0u;
+            source_pixels[index + 1u] = 0u;
+            source_pixels[index + 2u] = 0u;
+            source_pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(AnimationAPP::import_raster_runtime_srgb_rgba8(
+        *runtime,
+        source_pixels.data(),
+        64,
+        64,
+        true));
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    settings.bounds_policy =
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = layer_id;
+    ASSERT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 64u * 4u, 0u);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+
+    const auto is_overlay_blue = [&](int x, int y) {
+        const std::size_t index =
+            (static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u;
+        return pixels[index] < 130u &&
+               pixels[index + 1u] > 120u &&
+               pixels[index + 2u] > 180u;
+    };
+    const auto count_blue_in_band = [&](int min_y, int max_y) {
+        int count = 0;
+        for (int y = min_y; y < max_y; ++y) {
+            for (int x = 0; x < 64; ++x) {
+                if (is_overlay_blue(x, y)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+
+    const int top_overlay_pixels = count_blue_in_band(0, 28);
+    const int bottom_overlay_pixels = count_blue_in_band(36, 64);
+    EXPECT_GT(top_overlay_pixels, 40);
+    EXPECT_LT(bottom_overlay_pixels, top_overlay_pixels / 2);
 }
 
 TEST_F(EngineCommandFixture, TransformOverlayRectDragIgnoresHiddenLayer) {
