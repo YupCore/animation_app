@@ -123,6 +123,7 @@ private:
         float tx,
         float ty,
         float radius);
+    void drawBoundsGuideOverlay();
     void drawRectOverlay();
     void drawGizmoOverlay();
 

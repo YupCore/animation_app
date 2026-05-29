@@ -625,6 +625,7 @@ static bool ParseTransformOverlaySettings(
     return false;
   }
   bool snap_enabled = false;
+  bool pivot_compensation_enabled = true;
   if (!ReadRequiredUint32AllowZero(
           map,
           "mode",
@@ -657,6 +658,12 @@ static bool ParseTransformOverlaySettings(
           error) ||
       !ReadRequiredBool(
           map,
+          "pivotCompensationEnabled",
+          context,
+          &pivot_compensation_enabled,
+          error) ||
+      !ReadRequiredBool(
+          map,
           "snapEnabled",
           context,
           &snap_enabled,
@@ -683,6 +690,8 @@ static bool ParseTransformOverlaySettings(
   }
 
   settings.enabled = overlay_enabled ? 1u : 0u;
+  settings.pivot_compensation_enabled =
+      pivot_compensation_enabled ? 1u : 0u;
   settings.snap_enabled = snap_enabled ? 1u : 0u;
   *out_settings = settings;
   return true;

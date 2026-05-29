@@ -512,6 +512,7 @@ void main() {
         boundsPolicy: EngineTransformOverlayBoundsPolicy.contentBounds,
         activeCompositionId: 7,
         activeLayerId: 12,
+        pivotCompensationEnabled: false,
       ),
     );
     expect(overlayPayload, isNull);
@@ -524,6 +525,7 @@ void main() {
         boundsPolicy: EngineTransformOverlayBoundsPolicy.contentBounds,
         activeCompositionId: 7,
         activeLayerId: 12,
+        pivotCompensationEnabled: false,
       ),
     );
 
@@ -536,6 +538,7 @@ void main() {
     expect(overlayPayload?['activeCompositionId'], 7);
     expect(overlayPayload?['activeLayerId'], 12);
     expect(overlayPayload?['space'], EngineTransformOverlaySpace.local.value);
+    expect(overlayPayload?['pivotCompensationEnabled'], isFalse);
     expect(overlayPayload?['snapEnabled'], isFalse);
     expect(overlayPayload?['translateSnap'], 8.0);
     expect(overlayPayload?['rotateSnapDegrees'], 15.0);

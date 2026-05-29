@@ -45,37 +45,43 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
         return Column(
           children: [
             Expanded(
-              child: _ViewportInputSurface(
-                viewportLogicalSize: hostFrame.viewportLogicalSize,
-                outputPixelSize: hostFrame.outputPixelSize,
-                child: _ViewportCompositionDropTarget(
-                  enabled: hostFrame.projectReady,
-                  child: ColoredBox(
-                    color: colors.viewport,
-                    child: ClipRect(
-                      child: Stack(
-                        children: [
-                          if (hostFrame.projectReady)
-                            Positioned.fill(
-                              child: hostFrame.textureId != -1
-                                  ? Texture(
-                                      textureId: hostFrame.textureId,
-                                      filterQuality: FilterQuality.none,
-                                    )
-                                  : const SizedBox.expand(),
-                            )
-                          else
-                            Positioned.fill(
-                              child: _ViewportEmptyProjectSurface(
-                                engineInitialized: hostFrame.engineInitialized,
-                              ),
-                            ),
-                          const ViewportTransformControlsHost(),
-                        ],
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ViewportInputSurface(
+                    viewportLogicalSize: hostFrame.viewportLogicalSize,
+                    outputPixelSize: hostFrame.outputPixelSize,
+                    child: _ViewportCompositionDropTarget(
+                      enabled: hostFrame.projectReady,
+                      child: ColoredBox(
+                        color: colors.viewport,
+                        child: ClipRect(
+                          child: Stack(
+                            children: [
+                              if (hostFrame.projectReady)
+                                Positioned.fill(
+                                  child: hostFrame.textureId != -1
+                                      ? Texture(
+                                          textureId: hostFrame.textureId,
+                                          filterQuality: FilterQuality.none,
+                                        )
+                                      : const SizedBox.expand(),
+                                )
+                              else
+                                Positioned.fill(
+                                  child: _ViewportEmptyProjectSurface(
+                                    engineInitialized:
+                                        hostFrame.engineInitialized,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  const ViewportTransformControlsHost(),
+                ],
               ),
             ),
             const _ViewportControlBar(),

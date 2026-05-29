@@ -458,6 +458,102 @@ void main() {
     },
   );
 
+  test('transform move and up can leave output bounds', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(
+      tool: ToolId.transform,
+      engineInitialized: true,
+      viewportLogicalSize: const Size(100, 100),
+      outputPixelSize: const ViewportOutputSize(width: 100, height: 100),
+      activeLayerAcceptsInput: false,
+    );
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 5,
+        position: Offset(20, 20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+    session.handlePointerMove(
+      const PointerMoveEvent(
+        pointer: 5,
+        position: Offset(140, -20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      panBy: (_) {},
+      postPointer: posted.add,
+    );
+    session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 5,
+        position: Offset(150, -25),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.move,
+      EnginePointerEventType.up,
+    ]);
+    expect(posted[1].x, 140);
+    expect(posted[1].y, -20);
+    expect(posted[2].x, 150);
+    expect(posted[2].y, -25);
+  });
+
+  test('brush move and up stay clamped to output bounds', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(
+      tool: ToolId.brush,
+      engineInitialized: true,
+      viewportLogicalSize: const Size(100, 100),
+      outputPixelSize: const ViewportOutputSize(width: 100, height: 100),
+    );
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 5,
+        position: Offset(20, 20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+    session.handlePointerMove(
+      const PointerMoveEvent(
+        pointer: 5,
+        position: Offset(140, -20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      panBy: (_) {},
+      postPointer: posted.add,
+    );
+    session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 5,
+        position: Offset(150, -25),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted[1].x, 99);
+    expect(posted[1].y, 0);
+    expect(posted[2].x, 99);
+    expect(posted[2].y, 0);
+  });
+
   test('transform hover forwards without active brush layer', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];

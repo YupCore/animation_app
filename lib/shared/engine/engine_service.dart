@@ -199,6 +199,7 @@ class EngineTransformOverlaySettings {
     required this.activeCompositionId,
     required this.activeLayerId,
     this.space = EngineTransformOverlaySpace.local,
+    this.pivotCompensationEnabled = true,
     this.snapEnabled = false,
     this.translateSnap = 8.0,
     this.rotateSnapDegrees = 15.0,
@@ -211,6 +212,7 @@ class EngineTransformOverlaySettings {
   final int activeCompositionId;
   final int activeLayerId;
   final EngineTransformOverlaySpace space;
+  final bool pivotCompensationEnabled;
   final bool snapEnabled;
   final double translateSnap;
   final double rotateSnapDegrees;
@@ -223,6 +225,7 @@ class EngineTransformOverlaySettings {
     'activeCompositionId': activeCompositionId,
     'activeLayerId': activeLayerId,
     'space': space.value,
+    'pivotCompensationEnabled': pivotCompensationEnabled,
     'snapEnabled': snapEnabled,
     'translateSnap': translateSnap,
     'rotateSnapDegrees': rotateSnapDegrees,
@@ -238,6 +241,7 @@ class EngineTransformOverlaySettings {
         other.activeCompositionId == activeCompositionId &&
         other.activeLayerId == activeLayerId &&
         other.space == space &&
+        other.pivotCompensationEnabled == pivotCompensationEnabled &&
         other.snapEnabled == snapEnabled &&
         other.translateSnap == translateSnap &&
         other.rotateSnapDegrees == rotateSnapDegrees &&
@@ -252,6 +256,7 @@ class EngineTransformOverlaySettings {
     activeCompositionId,
     activeLayerId,
     space,
+    pivotCompensationEnabled,
     snapEnabled,
     translateSnap,
     rotateSnapDegrees,

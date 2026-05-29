@@ -5,6 +5,8 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+enum FloatingEditorWindowInitialPlacement { center, bottomRight }
+
 class FloatingEditorWindow extends StatefulWidget {
   const FloatingEditorWindow({
     required this.title,
@@ -15,6 +17,7 @@ class FloatingEditorWindow extends StatefulWidget {
     this.minSize = const Size(360, 360),
     this.margin = const EdgeInsets.all(24),
     this.shrinkWrapHeight = false,
+    this.initialPlacement = FloatingEditorWindowInitialPlacement.center,
     this.surfaceKey,
     this.titleBarKey,
     super.key,
@@ -28,6 +31,7 @@ class FloatingEditorWindow extends StatefulWidget {
   final Size minSize;
   final EdgeInsets margin;
   final bool shrinkWrapHeight;
+  final FloatingEditorWindowInitialPlacement initialPlacement;
   final Key? surfaceKey;
   final Key? titleBarKey;
 
@@ -112,7 +116,7 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow>
         }
 
         final offset = _clampOffset(
-          _offset ?? _centeredOffset(overlaySize, windowSize),
+          _offset ?? _initialOffset(overlaySize, windowSize),
           overlaySize,
           windowSize,
         );
@@ -201,6 +205,19 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow>
       (overlaySize.width - windowSize.width) / 2,
       (overlaySize.height - windowSize.height) / 2,
     );
+  }
+
+  Offset _initialOffset(Size overlaySize, Size windowSize) {
+    return switch (widget.initialPlacement) {
+      FloatingEditorWindowInitialPlacement.center => _centeredOffset(
+        overlaySize,
+        windowSize,
+      ),
+      FloatingEditorWindowInitialPlacement.bottomRight => Offset(
+        overlaySize.width - widget.margin.right - windowSize.width,
+        overlaySize.height - widget.margin.bottom - windowSize.height,
+      ),
+    };
   }
 
   Offset _clampOffset(Offset offset, Size overlaySize, Size windowSize) {

@@ -386,14 +386,12 @@ bool Renderer::renderViewportOverlayFrame()
         std::uint32_t source_width = 0u;
         std::uint32_t source_height = 0u;
         RasterIntRect source_bounds{0, 0, 0, 0};
-        RasterIntRect* overlay_source_bounds =
-            overlay_rect_mode ? &source_bounds : nullptr;
         if (resolveActiveTransformLayer(
                 &active_composition,
                 &active_layer,
                 &source_width,
                 &source_height,
-                overlay_source_bounds)) {
+                &source_bounds)) {
             glm::mat3 layer_to_composition(1.0f);
             if (buildLayerToCompositionMatrixForSource(
                     *active_layer,
@@ -421,7 +419,7 @@ bool Renderer::renderViewportOverlayFrame()
                         return true;
                     };
 
-                    if (overlay_rect_mode) {
+                    {
                         const float min_x =
                             static_cast<float>(source_bounds.x);
                         const float min_y =
@@ -478,15 +476,22 @@ bool Renderer::renderViewportOverlayFrame()
                                 }
                             }
                         }
-                    } else {
+                    }
+                    if (!overlay_rect_mode) {
                         const glm::mat3 layer_to_output =
                             composition_to_output * layer_to_composition;
+                        const glm::vec3 pivot_to_output =
+                            layer_to_output *
+                            glm::vec3(
+                                active_layer->transform.anchor[0],
+                                active_layer->transform.anchor[1],
+                                1.0f);
                         gizmo_geometry.visible = true;
                         gizmo_geometry.model = {
                             layer_to_output[0][0], layer_to_output[0][1], 0.0f, 0.0f,
                             layer_to_output[1][0], layer_to_output[1][1], 0.0f, 0.0f,
                             0.0f,                 0.0f,                 1.0f, 0.0f,
-                            layer_to_output[2][0], layer_to_output[2][1], 0.0f, 1.0f,
+                            pivot_to_output.x,     pivot_to_output.y,     0.0f, 1.0f,
                         };
                         const float output_width =
                             static_cast<float>(presentationOutputWidth());
@@ -560,6 +565,7 @@ bool Renderer::resolveTransformOverlaySourceBounds(
     key.source_frame_index = composition.active_frame.frame_index;
     key.layer_content_revision = layer.content_revision;
     key.layer_effect_revision = layer.effect_stack.revision;
+    key.layer_mask_revision = layer.mask_stack_revision;
     const auto cache_resolved_bounds = [&](const RasterIntRect& bounds,
                                            bool has_content_pixels) {
         m_transformContentBoundsCache.valid = true;
@@ -611,7 +617,9 @@ bool Renderer::resolveTransformOverlaySourceBounds(
             m_transformContentBoundsCache.key.layer_content_revision ==
                 key.layer_content_revision &&
             m_transformContentBoundsCache.key.layer_effect_revision ==
-                key.layer_effect_revision) {
+                key.layer_effect_revision &&
+            m_transformContentBoundsCache.key.layer_mask_revision ==
+                key.layer_mask_revision) {
             *out_source_bounds = m_transformContentBoundsCache.bounds;
             return true;
         }
@@ -659,12 +667,23 @@ bool Renderer::resolveTransformOverlaySourceBounds(
             m_transformContentBoundsCache.key.layer_content_revision ==
                 key.layer_content_revision &&
             m_transformContentBoundsCache.key.layer_effect_revision ==
-                key.layer_effect_revision) {
+                key.layer_effect_revision &&
+            m_transformContentBoundsCache.key.layer_mask_revision ==
+                key.layer_mask_revision) {
             *out_source_bounds = m_transformContentBoundsCache.bounds;
             return true;
         }
-        cache_resolved_bounds(source_bounds, false);
-        return true;
+        const RasterLayerRuntimeLookup lookup =
+            m_projectSession.m_rasterLayerRuntimes.lookup();
+        if (!m_compositionRenderer.renderComposition(
+                m_projectSession.m_projectDocument,
+                source->id,
+                source_frame,
+                lookup)) {
+            cache_resolved_bounds(source_bounds, false);
+            return true;
+        }
+        source_framebuffer = m_compositionRenderer.currentOutput();
     } else {
         return true;
     }

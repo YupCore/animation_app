@@ -718,6 +718,7 @@ typedef struct {
     uint32_t active_composition_id;
     uint32_t active_layer_id;
     uint32_t space;
+    uint32_t pivot_compensation_enabled;
     uint32_t snap_enabled;
     float translate_snap;
     float rotate_snap_degrees;
@@ -734,6 +735,7 @@ static inline EngineTransformOverlaySettings engine_transform_overlay_settings_d
     settings.active_composition_id = 0u;
     settings.active_layer_id = 0u;
     settings.space = (uint32_t)ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL;
+    settings.pivot_compensation_enabled = 1u;
     settings.snap_enabled = 0u;
     settings.translate_snap = 8.0f;
     settings.rotate_snap_degrees = 15.0f;

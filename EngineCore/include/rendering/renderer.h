@@ -196,6 +196,19 @@ private:
         std::uint32_t source_width,
         std::uint32_t source_height,
         RasterIntRect* out_source_bounds);
+    bool snapTransformPointToCompositionBounds(
+        const Composition& composition,
+        bool snap_x,
+        bool snap_y,
+        float* composition_x,
+        float* composition_y) const;
+    bool snapRectMoveToCompositionBounds(
+        const Composition& composition,
+        const LayerTransform& transform,
+        std::uint32_t source_width,
+        std::uint32_t source_height,
+        const RasterIntRect& source_bounds,
+        LayerTransform* in_out_transform) const;
     bool resolveActiveTransformLayer(
         Composition** out_composition,
         Layer** out_layer,
@@ -267,6 +280,7 @@ private:
         std::uint64_t source_revision = 0u;
         std::uint64_t layer_content_revision = 0u;
         std::uint64_t layer_effect_revision = 0u;
+        std::uint64_t layer_mask_revision = 0u;
     };
 
     struct TransformContentBoundsCacheEntry {

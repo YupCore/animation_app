@@ -69,6 +69,15 @@ void configure_imgui_style() {
     colors[ImGuiCol_Button] = ImVec4(0.15f, 0.15f, 0.18f, 1.00f);
     colors[ImGuiCol_ButtonHovered] = ImVec4(0.24f, 0.24f, 0.28f, 1.00f);
     colors[ImGuiCol_ButtonActive] = ImVec4(0.30f, 0.30f, 0.35f, 1.00f);
+
+    ImGuizmo::Style& gizmo_style = ImGuizmo::GetStyle();
+    gizmo_style.CenterCircleSize = 7.0f;
+    gizmo_style.Colors[ImGuizmo::INACTIVE] =
+        ImVec4(0.10f, 0.12f, 0.15f, 0.95f);
+    gizmo_style.Colors[ImGuizmo::TRANSLATION_LINE] =
+        ImVec4(0.10f, 0.12f, 0.15f, 0.82f);
+    gizmo_style.Colors[ImGuizmo::SELECTION] =
+        ImVec4(1.00f, 0.70f, 0.28f, 0.95f);
 }
 
 } // namespace
@@ -465,7 +474,8 @@ void GizmoOverlay::drawRectOverlay() {
         171,
         255,
         static_cast<int>(255.0f * kRectMoveFillAlpha));
-    const ImU32 pivot_color = IM_COL32(255, 255, 255, 255);
+    const ImU32 pivot_color = IM_COL32(28, 31, 36, 255);
+    const ImU32 pivot_halo_color = IM_COL32(238, 242, 247, 245);
 
     const bool move_hovered =
         m_hoverTarget == TransformOverlayRectTarget::MoveRegion ||
@@ -506,6 +516,16 @@ void GizmoOverlay::drawRectOverlay() {
             m_activeTarget == TransformOverlayRectTarget::Pivot;
     const ImU32 pivot_draw_color = pivot_hovered ? hover_color : pivot_color;
     draw->AddLine(
+        ImVec2(pivot.x - kPivotCrossHalfSizePx - 1.0f, pivot.y),
+        ImVec2(pivot.x + kPivotCrossHalfSizePx + 1.0f, pivot.y),
+        pivot_halo_color,
+        3.0f);
+    draw->AddLine(
+        ImVec2(pivot.x, pivot.y - kPivotCrossHalfSizePx - 1.0f),
+        ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx + 1.0f),
+        pivot_halo_color,
+        3.0f);
+    draw->AddLine(
         ImVec2(pivot.x - kPivotCrossHalfSizePx, pivot.y),
         ImVec2(pivot.x + kPivotCrossHalfSizePx, pivot.y),
         pivot_draw_color,
@@ -515,7 +535,39 @@ void GizmoOverlay::drawRectOverlay() {
         ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx),
         pivot_draw_color,
         1.5f);
-    draw->AddCircle(pivot, 3.0f, IM_COL32(20, 20, 20, 255), 12, 1.0f);
+    draw->AddCircleFilled(pivot, 3.5f, pivot_halo_color, 12);
+    draw->AddCircleFilled(pivot, 2.2f, pivot_draw_color, 12);
+}
+
+void GizmoOverlay::drawBoundsGuideOverlay() {
+    if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT || !m_rectGeometry.visible) {
+        return;
+    }
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    if (!draw) {
+        return;
+    }
+    const ImVec2 tl(m_rectGeometry.corners_xy[0], m_rectGeometry.corners_xy[1]);
+    const ImVec2 tr(m_rectGeometry.corners_xy[2], m_rectGeometry.corners_xy[3]);
+    const ImVec2 br(m_rectGeometry.corners_xy[4], m_rectGeometry.corners_xy[5]);
+    const ImVec2 bl(m_rectGeometry.corners_xy[6], m_rectGeometry.corners_xy[7]);
+    draw->AddQuad(
+        tl,
+        tr,
+        br,
+        bl,
+        IM_COL32(28, 31, 36, 125),
+        1.0f);
+    draw->AddCircleFilled(
+        ImVec2(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y),
+        4.0f,
+        IM_COL32(238, 242, 247, 220),
+        12);
+    draw->AddCircleFilled(
+        ImVec2(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y),
+        2.6f,
+        IM_COL32(28, 31, 36, 255),
+        12);
 }
 
 void GizmoOverlay::drawGizmoOverlay() {
@@ -530,6 +582,7 @@ void GizmoOverlay::drawGizmoOverlay() {
         m_gizmoWasUsing = false;
         return;
     }
+    drawBoundsGuideOverlay();
 
     ImGuizmo::SetDrawlist(draw);
     ImGuizmo::SetRect(
@@ -544,6 +597,9 @@ void GizmoOverlay::drawGizmoOverlay() {
         m_gizmoGeometry.local_space ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
 
     std::array<float, 16> working_model = m_gizmoGeometry.model;
+    const ImVec2 pivot(working_model[12], working_model[13]);
+    draw->AddCircleFilled(pivot, 5.0f, IM_COL32(238, 242, 247, 225), 16);
+    draw->AddCircleFilled(pivot, 3.2f, IM_COL32(28, 31, 36, 255), 16);
     float snap_values[3] = {0.0f, 0.0f, 0.0f};
     const float* snap_ptr = nullptr;
     if (m_gizmoGeometry.snap_enabled) {

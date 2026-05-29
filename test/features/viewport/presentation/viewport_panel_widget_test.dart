@@ -142,6 +142,74 @@ void main() {
     );
   });
 
+  testWidgets('transform controls open bottom right of viewport', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [readyEngineServiceOverride(initialized: true)],
+    );
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    final surface = find.byKey(
+      const ValueKey('viewport-transform-floating-window-surface'),
+    );
+    final viewport = find.byKey(const ValueKey('viewport-input-listener-1'));
+    final surfaceTopLeft = tester.getTopLeft(surface);
+    final surfaceSize = tester.getSize(surface);
+    final viewportTopLeft = tester.getTopLeft(viewport);
+    final viewportSize = tester.getSize(viewport);
+
+    expect(
+      surfaceTopLeft.dx,
+      closeTo(
+        viewportTopLeft.dx + viewportSize.width - 12 - surfaceSize.width,
+        0.1,
+      ),
+    );
+    expect(
+      surfaceTopLeft.dy,
+      closeTo(
+        viewportTopLeft.dy + viewportSize.height - 12 - surfaceSize.height,
+        0.1,
+      ),
+    );
+  });
+
+  testWidgets('dragging transform controls does not post viewport pointer', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final container = _viewportInputContainer(pointerEvents: pointerEvents);
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    final surface = find.byKey(
+      const ValueKey('viewport-transform-floating-window-surface'),
+    );
+    final before = tester.getTopLeft(surface);
+    await tester.drag(
+      find.byKey(const ValueKey('viewport-transform-floating-window-titlebar')),
+      const Offset(-34, -22),
+    );
+    await tester.pump();
+
+    final after = tester.getTopLeft(surface);
+    expect(after.dx, lessThan(before.dx));
+    expect(after.dy, lessThan(before.dy));
+    expect(pointerEvents, isEmpty);
+  });
+
   testWidgets('transform controls update viewport transform state', (
     WidgetTester tester,
   ) async {

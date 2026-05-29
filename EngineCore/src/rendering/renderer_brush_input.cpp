@@ -733,7 +733,7 @@ bool Renderer::beginRectTransformDrag(
     if (!mapOutputPointToComposition(
             interaction.output_x,
             interaction.output_y,
-            true,
+            false,
             &composition_x,
             &composition_y)) {
         return true;
@@ -851,7 +851,7 @@ bool Renderer::updateRectTransformDrag(
     if (!mapOutputPointToComposition(
             interaction.output_x,
             interaction.output_y,
-            true,
+            false,
             &composition_x,
             &composition_y)) {
         return true;
@@ -863,6 +863,7 @@ bool Renderer::updateRectTransformDrag(
         static_cast<float>(m_rectTransformDragState.source_width);
     const float source_height =
         static_cast<float>(m_rectTransformDragState.source_height);
+    const bool snap_enabled = m_transformOverlaySettings.snap_enabled != 0u;
 
     switch (m_rectTransformDragState.target) {
         case TransformOverlayRectTarget::MoveRegion: {
@@ -872,6 +873,15 @@ bool Renderer::updateRectTransformDrag(
             next.position[1] =
                 start.position[1] +
                 (composition_y - m_rectTransformDragState.start_composition_y);
+            if (snap_enabled) {
+                snapRectMoveToCompositionBounds(
+                    *composition,
+                    next,
+                    m_rectTransformDragState.source_width,
+                    m_rectTransformDragState.source_height,
+                    m_rectTransformDragState.source_bounds,
+                    &next);
+            }
             break;
         }
         case TransformOverlayRectTarget::Pivot: {
@@ -903,8 +913,10 @@ bool Renderer::updateRectTransformDrag(
             const float offset_y = sin_theta * scaled_dx + cos_theta * scaled_dy;
             next.anchor[0] = local_pointer.x;
             next.anchor[1] = local_pointer.y;
-            next.position[0] = start.position[0] + offset_x;
-            next.position[1] = start.position[1] + offset_y;
+            if (m_transformOverlaySettings.pivot_compensation_enabled != 0u) {
+                next.position[0] = start.position[0] + offset_x;
+                next.position[1] = start.position[1] + offset_y;
+            }
             break;
         }
         case TransformOverlayRectTarget::Handle0:
@@ -922,6 +934,36 @@ bool Renderer::updateRectTransformDrag(
             const float axis_x_y = sin_theta;
             const float axis_y_x = -sin_theta;
             const float axis_y_y = cos_theta;
+
+            bool snap_x = false;
+            bool snap_y = false;
+            switch (m_rectTransformDragState.target) {
+                case TransformOverlayRectTarget::Handle0:
+                case TransformOverlayRectTarget::Handle2:
+                case TransformOverlayRectTarget::Handle4:
+                case TransformOverlayRectTarget::Handle6:
+                    snap_x = true;
+                    snap_y = true;
+                    break;
+                case TransformOverlayRectTarget::Handle1:
+                case TransformOverlayRectTarget::Handle5:
+                    snap_y = true;
+                    break;
+                case TransformOverlayRectTarget::Handle3:
+                case TransformOverlayRectTarget::Handle7:
+                    snap_x = true;
+                    break;
+                default:
+                    break;
+            }
+            if (snap_enabled) {
+                snapTransformPointToCompositionBounds(
+                    *composition,
+                    snap_x,
+                    snap_y,
+                    &composition_x,
+                    &composition_y);
+            }
 
             const float world_delta_x =
                 composition_x - m_rectTransformDragState.fixed_composition_x;
@@ -1108,12 +1150,18 @@ bool Renderer::updateGizmoTransformDrag(
     layer_to_output[2][0] = model[12];
     layer_to_output[2][1] = model[13];
 
+    const LayerTransform& reference = layer->transform;
+    glm::mat3 translation_from_anchor(1.0f);
+    translation_from_anchor[2][0] = -reference.anchor[0];
+    translation_from_anchor[2][1] = -reference.anchor[1];
+    layer_to_output = layer_to_output * translation_from_anchor;
+
     const glm::mat3 layer_to_composition =
         output_to_composition * layer_to_output;
     LayerTransform next = layer->transform;
     if (!decomposeLayerToCompositionMatrix(
             layer_to_composition,
-            layer->transform,
+            reference,
             *composition,
             m_gizmoTransformDragState.source_width,
             m_gizmoTransformDragState.source_height,
@@ -1265,6 +1313,167 @@ bool Renderer::mapOutputPointToComposition(
     *out_composition_x = composition_event.x;
     *out_composition_y = composition_event.y;
     return std::isfinite(*out_composition_x) && std::isfinite(*out_composition_y);
+}
+
+bool Renderer::snapTransformPointToCompositionBounds(
+    const Composition& composition,
+    bool snap_x,
+    bool snap_y,
+    float* composition_x,
+    float* composition_y) const
+{
+    if ((!snap_x && !snap_y) || !composition_x || !composition_y) {
+        return false;
+    }
+    glm::mat3 composition_to_output(1.0f);
+    glm::mat3 output_to_composition(1.0f);
+    if (!buildCompositionOutputMatrix(
+            composition,
+            &composition_to_output,
+            &output_to_composition)) {
+        return false;
+    }
+
+    constexpr float kSnapThresholdOutputPx = 12.0f;
+    bool snapped = false;
+    if (snap_x) {
+        const glm::vec3 pointer_output =
+            composition_to_output *
+            glm::vec3(*composition_x, *composition_y, 1.0f);
+        const glm::vec3 left_output =
+            composition_to_output *
+            glm::vec3(0.0f, *composition_y, 1.0f);
+        const glm::vec3 right_output =
+            composition_to_output *
+            glm::vec3(static_cast<float>(composition.width), *composition_y, 1.0f);
+        if (std::abs(pointer_output.x - left_output.x) <=
+            kSnapThresholdOutputPx) {
+            *composition_x = 0.0f;
+            snapped = true;
+        } else if (std::abs(pointer_output.x - right_output.x) <=
+                   kSnapThresholdOutputPx) {
+            *composition_x = static_cast<float>(composition.width);
+            snapped = true;
+        }
+    }
+    if (snap_y) {
+        const glm::vec3 pointer_output =
+            composition_to_output *
+            glm::vec3(*composition_x, *composition_y, 1.0f);
+        const glm::vec3 top_output =
+            composition_to_output *
+            glm::vec3(*composition_x, 0.0f, 1.0f);
+        const glm::vec3 bottom_output =
+            composition_to_output *
+            glm::vec3(*composition_x, static_cast<float>(composition.height), 1.0f);
+        if (std::abs(pointer_output.y - top_output.y) <=
+            kSnapThresholdOutputPx) {
+            *composition_y = 0.0f;
+            snapped = true;
+        } else if (std::abs(pointer_output.y - bottom_output.y) <=
+                   kSnapThresholdOutputPx) {
+            *composition_y = static_cast<float>(composition.height);
+            snapped = true;
+        }
+    }
+    return snapped;
+}
+
+bool Renderer::snapRectMoveToCompositionBounds(
+    const Composition& composition,
+    const LayerTransform& transform,
+    std::uint32_t source_width,
+    std::uint32_t source_height,
+    const RasterIntRect& source_bounds,
+    LayerTransform* in_out_transform) const
+{
+    if (!in_out_transform ||
+        source_width == 0u ||
+        source_height == 0u ||
+        source_bounds.width <= 0 ||
+        source_bounds.height <= 0) {
+        return false;
+    }
+
+    Layer probe;
+    probe.transform = transform;
+    glm::mat3 layer_to_composition(1.0f);
+    if (!buildLayerToCompositionMatrixForSource(
+            probe,
+            composition,
+            source_width,
+            source_height,
+            &layer_to_composition)) {
+        return false;
+    }
+
+    const float min_x = static_cast<float>(source_bounds.x);
+    const float min_y = static_cast<float>(source_bounds.y);
+    const float max_x = static_cast<float>(source_bounds.x + source_bounds.width);
+    const float max_y = static_cast<float>(source_bounds.y + source_bounds.height);
+    const glm::vec3 points[4] = {
+        layer_to_composition * glm::vec3(min_x, min_y, 1.0f),
+        layer_to_composition * glm::vec3(max_x, min_y, 1.0f),
+        layer_to_composition * glm::vec3(max_x, max_y, 1.0f),
+        layer_to_composition * glm::vec3(min_x, max_y, 1.0f),
+    };
+
+    float bounds_min_x = points[0].x;
+    float bounds_max_x = points[0].x;
+    float bounds_min_y = points[0].y;
+    float bounds_max_y = points[0].y;
+    for (const glm::vec3& point : points) {
+        bounds_min_x = std::min(bounds_min_x, point.x);
+        bounds_max_x = std::max(bounds_max_x, point.x);
+        bounds_min_y = std::min(bounds_min_y, point.y);
+        bounds_max_y = std::max(bounds_max_y, point.y);
+    }
+
+    glm::mat3 composition_to_output(1.0f);
+    glm::mat3 output_to_composition(1.0f);
+    if (!buildCompositionOutputMatrix(
+            composition,
+            &composition_to_output,
+            &output_to_composition)) {
+        return false;
+    }
+    const float output_scale_x = glm::length(
+        glm::vec2(composition_to_output[0][0], composition_to_output[0][1]));
+    const float output_scale_y = glm::length(
+        glm::vec2(composition_to_output[1][0], composition_to_output[1][1]));
+    constexpr float kSnapThresholdOutputPx = 12.0f;
+    float correction_x = 0.0f;
+    float correction_y = 0.0f;
+    bool snapped = false;
+    if (output_scale_x > 0.0f) {
+        if (std::abs(bounds_min_x) * output_scale_x <=
+            kSnapThresholdOutputPx) {
+            correction_x = -bounds_min_x;
+            snapped = true;
+        } else if (std::abs(static_cast<float>(composition.width) - bounds_max_x) *
+                       output_scale_x <=
+                   kSnapThresholdOutputPx) {
+            correction_x = static_cast<float>(composition.width) - bounds_max_x;
+            snapped = true;
+        }
+    }
+    if (output_scale_y > 0.0f) {
+        if (std::abs(bounds_min_y) * output_scale_y <=
+            kSnapThresholdOutputPx) {
+            correction_y = -bounds_min_y;
+            snapped = true;
+        } else if (std::abs(static_cast<float>(composition.height) - bounds_max_y) *
+                       output_scale_y <=
+                   kSnapThresholdOutputPx) {
+            correction_y = static_cast<float>(composition.height) - bounds_max_y;
+            snapped = true;
+        }
+    }
+    if (snapped) {
+        in_out_transform->position[0] += correction_x;
+        in_out_transform->position[1] += correction_y;
+    }
+    return snapped;
 }
 
 bool Renderer::resolveRectHandleLocalPoint(

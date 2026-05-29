@@ -41,6 +41,7 @@ class ViewportTransformControlsHost extends ConsumerWidget {
         minSize: const Size(248, 0),
         margin: const EdgeInsets.all(12),
         shrinkWrapHeight: true,
+        initialPlacement: FloatingEditorWindowInitialPlacement.bottomRight,
         surfaceKey: const ValueKey(
           'viewport-transform-floating-window-surface',
         ),

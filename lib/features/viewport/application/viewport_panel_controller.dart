@@ -203,6 +203,7 @@ class ViewportPanelController extends _$ViewportPanelController {
       activeCompositionId: state.activeCompositionId,
       activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
       space: _toEngineTransformOverlaySpace(transformTool.space),
+      pivotCompensationEnabled: transformTool.pivotCompensationEnabled,
       snapEnabled: transformTool.snapEnabled,
       translateSnap: transformTool.translateSnap,
       rotateSnapDegrees: transformTool.rotateSnapDegrees,

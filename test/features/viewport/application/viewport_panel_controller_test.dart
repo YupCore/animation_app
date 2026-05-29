@@ -286,6 +286,7 @@ void main() {
           mode: ViewportTransformMode.scale,
           boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
           space: ViewportTransformSpace.world,
+          pivotCompensationEnabled: false,
           snapEnabled: true,
         ),
       );
@@ -296,6 +297,7 @@ void main() {
           mode: ViewportTransformMode.scale,
           boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
           space: ViewportTransformSpace.world,
+          pivotCompensationEnabled: false,
           snapEnabled: true,
         ),
       );
@@ -306,6 +308,7 @@ void main() {
           mode: ViewportTransformMode.scale,
           boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
           space: ViewportTransformSpace.world,
+          pivotCompensationEnabled: false,
           snapEnabled: true,
         ),
         force: true,
@@ -321,6 +324,7 @@ void main() {
         EngineTransformOverlayBoundsPolicy.contentBounds,
       );
       expect(first.space, EngineTransformOverlaySpace.world);
+      expect(first.pivotCompensationEnabled, isFalse);
       expect(first.snapEnabled, isTrue);
       expect(first.activeCompositionId, 1);
       expect(first.activeLayerId, 12);

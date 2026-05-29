@@ -306,7 +306,7 @@ class ViewportInputSession {
       viewportLogicalSize: context.viewportLogicalSize,
       outputPixelSize: context.outputPixelSize,
       requireInsideViewport: false,
-      clampToOutputBounds: true,
+      clampToOutputBounds: !isEngineTransformTool(context.selectedTool),
     );
     if (outputPoint == null) {
       return;
@@ -386,7 +386,7 @@ class ViewportInputSession {
         viewportLogicalSize: context.viewportLogicalSize,
         outputPixelSize: context.outputPixelSize,
         requireInsideViewport: false,
-        clampToOutputBounds: true,
+        clampToOutputBounds: !isEngineTransformTool(context.selectedTool),
       );
       if (outputPoint == null) {
         return false;
@@ -439,7 +439,7 @@ class ViewportInputSession {
         viewportLogicalSize: context.viewportLogicalSize,
         outputPixelSize: context.outputPixelSize,
         requireInsideViewport: false,
-        clampToOutputBounds: true,
+        clampToOutputBounds: !isEngineTransformTool(context.selectedTool),
       );
       if (outputPoint == null) {
         return false;

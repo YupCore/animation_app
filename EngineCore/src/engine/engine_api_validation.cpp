@@ -22,7 +22,7 @@ static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range para
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
 static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
-static_assert(sizeof(EngineTransformOverlaySettings) == 48, "Transform overlay settings wire size drifted");
+static_assert(sizeof(EngineTransformOverlaySettings) == 52, "Transform overlay settings wire size drifted");
 
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 
@@ -483,6 +483,12 @@ EngineStatus validate_transform_overlay_settings(
     if (settings->space >
         static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_SPACE_WORLD)) {
         set_engine_api_error(error_sink, prefix + ": unsupported transform space");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->pivot_compensation_enabled > 1u) {
+        set_engine_api_error(
+            error_sink,
+            prefix + ": pivot_compensation_enabled must be 0 or 1");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (settings->snap_enabled > 1u) {
