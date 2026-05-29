@@ -4,6 +4,7 @@ import 'package:animation_app/features/viewport/application/viewport_panel_contr
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,4 +262,69 @@ void main() {
       ViewportTransformMode.rect,
     );
   });
+
+  test(
+    'syncTransformOverlaySettings dedupes and supports force resync',
+    () async {
+      final overlayCalls = <EngineTransformOverlaySettingsCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            transformOverlaySettingsCalls: overlayCalls,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(viewportPanelControllerProvider.notifier);
+      notifier.applyProjectSnapshot(defaultHarnessProjectSnapshot());
+
+      await notifier.syncTransformOverlaySettings(
+        enabled: true,
+        activeLayerId: 12,
+        transformTool: ViewportTransformToolState.defaults.copyWith(
+          mode: ViewportTransformMode.scale,
+          boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
+          space: ViewportTransformSpace.world,
+          snapEnabled: true,
+        ),
+      );
+      await notifier.syncTransformOverlaySettings(
+        enabled: true,
+        activeLayerId: 12,
+        transformTool: ViewportTransformToolState.defaults.copyWith(
+          mode: ViewportTransformMode.scale,
+          boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
+          space: ViewportTransformSpace.world,
+          snapEnabled: true,
+        ),
+      );
+      await notifier.syncTransformOverlaySettings(
+        enabled: true,
+        activeLayerId: 12,
+        transformTool: ViewportTransformToolState.defaults.copyWith(
+          mode: ViewportTransformMode.scale,
+          boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
+          space: ViewportTransformSpace.world,
+          snapEnabled: true,
+        ),
+        force: true,
+      );
+
+      expect(overlayCalls, hasLength(2));
+      final first = overlayCalls.first.settings;
+      final second = overlayCalls.last.settings;
+      expect(first.enabled, isTrue);
+      expect(first.mode, EngineTransformOverlayMode.scale);
+      expect(
+        first.boundsPolicy,
+        EngineTransformOverlayBoundsPolicy.contentBounds,
+      );
+      expect(first.space, EngineTransformOverlaySpace.world);
+      expect(first.snapEnabled, isTrue);
+      expect(first.activeCompositionId, 1);
+      expect(first.activeLayerId, 12);
+      expect(second, first);
+    },
+  );
 }

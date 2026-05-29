@@ -25,6 +25,7 @@ Override readyEngineServiceOverride({
   List<EngineViewportPanCall>? viewportPanCalls,
   List<EngineViewportZoomCall>? viewportZoomCalls,
   List<EngineViewportCommandCall>? viewportCommandCalls,
+  List<EngineTransformOverlaySettingsCall>? transformOverlaySettingsCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
@@ -63,6 +64,7 @@ Override readyEngineServiceOverride({
       viewportPanCalls: viewportPanCalls,
       viewportZoomCalls: viewportZoomCalls,
       viewportCommandCalls: viewportCommandCalls,
+      transformOverlaySettingsCalls: transformOverlaySettingsCalls,
       timelineLayers: timelineLayers,
       rasterTimelines: rasterTimelines,
       activeLayerCalls: activeLayerCalls,
@@ -136,6 +138,12 @@ class EngineViewportCommandCall {
   const EngineViewportCommandCall({required this.command});
 
   final String command;
+}
+
+class EngineTransformOverlaySettingsCall {
+  const EngineTransformOverlaySettingsCall({required this.settings});
+
+  final EngineTransformOverlaySettings settings;
 }
 
 class EngineSetActiveLayerCall {
@@ -488,6 +496,7 @@ class _HarnessEngineService extends EngineService {
     required this.viewportPanCalls,
     required this.viewportZoomCalls,
     required this.viewportCommandCalls,
+    required this.transformOverlaySettingsCalls,
     required List<EngineLayerSnapshot> timelineLayers,
     required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
     required this.activeLayerCalls,
@@ -536,6 +545,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineViewportPanCall>? viewportPanCalls;
   final List<EngineViewportZoomCall>? viewportZoomCalls;
   final List<EngineViewportCommandCall>? viewportCommandCalls;
+  final List<EngineTransformOverlaySettingsCall>? transformOverlaySettingsCalls;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineSetLayerLabelSlotCall>? labelCalls;
@@ -655,7 +665,11 @@ class _HarnessEngineService extends EngineService {
   @override
   Future<void> setTransformOverlaySettings(
     EngineTransformOverlaySettings settings,
-  ) async {}
+  ) async {
+    transformOverlaySettingsCalls?.add(
+      EngineTransformOverlaySettingsCall(settings: settings),
+    );
+  }
 
   @override
   Future<void> setActiveComposition(int compositionId) async {

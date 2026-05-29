@@ -236,4 +236,26 @@ void main() {
       expectNoRebuilds(logs, ['Toolbar', 'RightSidebar', 'TopPanel']);
     },
   );
+
+  testWidgets(
+    'transform control toggles keep non-viewport chrome out of rebuild churn',
+    (tester) async {
+      final container = await pumpEditor(tester);
+      await selectTransformTool(tester, container);
+
+      final logs = await captureRebuildLogs(tester, () async {
+        final controller = container.read(
+          viewportPanelControllerProvider.notifier,
+        );
+        controller.setTransformBoundsPolicy(
+          ViewportTransformBoundsPolicy.contentBounds,
+        );
+        controller.setTransformSpace(ViewportTransformSpace.world);
+        controller.toggleTransformSnapEnabled();
+        controller.toggleTransformPivotCompensation();
+      });
+
+      expectNoRebuilds(logs, ['Toolbar', 'RightSidebar', 'TopPanel']);
+    },
+  );
 }

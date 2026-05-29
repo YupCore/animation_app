@@ -97,7 +97,12 @@ bool Renderer::setTransformOverlaySettings(
         static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
 
     if (m_rectTransformDragState.active &&
-        (!next_enabled || !next_rect_mode)) {
+        (!next_enabled ||
+         !next_rect_mode ||
+         settings.active_composition_id !=
+             m_transformOverlaySettings.active_composition_id ||
+         settings.active_layer_id !=
+             m_transformOverlaySettings.active_layer_id)) {
         if (!cancelRectTransformDrag()) {
             return false;
         }
