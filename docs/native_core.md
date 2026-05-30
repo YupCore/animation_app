@@ -6,6 +6,42 @@ This document is about `EngineCore` internals. For Dart-to-C++ communication, me
 
 Native code should not rot into AI-generated ceremony. A creative engine needs sharp ownership, small modules, visible failure, and boring hot paths. Fake abstractions are worse than direct code because they hide the actual performance and lifetime problems.
 
+## Native Investigation Workflow
+
+Use clangd MCP first when you need to understand or change C++ in `EngineCore`. It understands symbols, references, types, and call structure better than file rg/grep!
+Do NOT use rg/grep if you have clangd working and avaliable. Unless clangd proves broken/unreliable at the time, only then you can use rg/grep.
+
+All clangd MCP calls use absolute file paths and zero-based line/column positions.
+
+Tool map:
+
+- `workspace_symbol_search`: search symbols across the workspace. Use when the file name is unknown.
+- `get_document_symbols`: list the symbol tree for one file. Use before editing a dense header or implementation.
+- `get_hover`: read type and documentation at a source position. Use for overloads, templates, and ownership questions.
+- `find_definition`: jump to the declaration or definition of the symbol under the cursor.
+- `find_references`: locate all uses of a symbol before changing a contract.
+- `get_call_hierarchy`: inspect incoming callers and outgoing callees for a function. Accepts `symbol_name` (preferred) to resolve position internally, or `line`/`column` for exact cursor location (position-sensitive). Use when a render path or bridge entrypoint has surprising fan-out.
+- `get_type_hierarchy`: inspect base classes (supertypes) and derived classes (subtypes) for a type. Accepts `symbol_name` (preferred) or `line`/`column`. Use when a class hierarchy or interface contract is unclear.
+- `get_diagnostics`: surface current parse and type errors in a file before and after edits.
+
+`get_call_hierarchy` and `get_type_hierarchy` accept either `symbol_name` or `line`+`column`. Prefer `symbol_name="myFunction"` — it runs `documentSymbol` internally and resolves the exact position automatically. The old position-based path (`line`/`column`) is still supported but requires the exact cursor on the symbol name. If `get_call_hierarchy` returns no results for a position-based call, it lists nearby symbols on that line and suggests using `symbol_name` instead.
+
+Good native workflow:
+
+1. Use `workspace_symbol_search` or `get_document_symbols` to locate the right owner.
+2. Use `find_definition`, `find_references`, `get_call_hierarchy`, and `get_type_hierarchy` to understand the contract.
+3. Use `get_hover` and `get_diagnostics` when a type, overload, or compile issue is unclear.
+4. Prefer clangd navigation over manual file scanning once you are inside a C++ change.
+
+### Refreshing the clangd index after edits
+
+The clangd MCP server re-reads file content and sends `textDocument/didChange` to clangd when `ensureFileOpen` is called on an already-tracked file, so a normal save-build cycle is usually enough to refresh the index. If clangd `find_references` returns stale results after edits:
+
+1. Verify the index with `get_document_symbols` first — check that symbol names and line numbers match the current source.
+2. If symbols are stale, rebuild the file that changed and try again. clangd parses headers transitively when a `.cpp` that includes them is compiled.
+3. If nearly-identical template functions on adjacent lines produce conflated results, use `get_document_symbols` to confirm exact cursor positions, then query `find_references` at the function name column, not the `template` keyword line.
+4. As a last resort, a cmake reconfigure ensures `compile_commands.json` is current:
+
 ## Current Native Facts
 
 - `EngineCore` builds a C++17 shared library target named `AnimationAPP`.
