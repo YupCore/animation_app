@@ -122,6 +122,15 @@ void EngineInstance::readPixels(void* dst, int stride)
     m_renderer->readPixels(dst, stride);
 }
 
+bool EngineInstance::presentOutputToCurrentSurface(
+    int surface_width,
+    int surface_height)
+{
+    return m_renderer->presentOutputToCurrentSurface(
+        surface_width,
+        surface_height);
+}
+
 int EngineInstance::viewportWidth() const
 {
     return m_renderer->getViewportWidth();

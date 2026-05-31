@@ -230,6 +230,15 @@ bool Renderer::needsContinuousRendering() const
     return collectDirtyState(active_canvas, false, false).needsRenderTick();
 }
 
+bool Renderer::presentOutputToCurrentSurface(
+    int surface_width,
+    int surface_height)
+{
+    return m_presentation.presentOutputToCurrentSurface(
+        surface_width,
+        surface_height);
+}
+
 void Renderer::requestFrame()
 {
     markContentDirty();

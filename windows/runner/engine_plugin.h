@@ -8,6 +8,7 @@
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/texture_registrar.h>
 
+#include "debug_viewport_window.h"
 #include "engine_api.h"
 
 #include <atomic>
@@ -54,6 +55,18 @@ class EnginePlugin : public flutter::Plugin {
   void Resize(int width, int height);
   void Shutdown();
   bool ResizeOutputTexture(int canvas_width, int canvas_height);
+  flutter::EncodableValue ViewportDebugStateValue() const;
+  void HandleDebugViewportResize(
+      int width,
+      int height,
+      double device_pixel_ratio);
+  void HandleDebugViewportFocusChanged(bool focused);
+  void HandleDebugViewportClosed();
+  void UpdateViewportInteractionState(
+      const flutter::EncodableMap& args,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>* result);
+  bool DebugViewportInputAllowed(const EnginePointerEvent& event) const;
+  void CancelDebugViewportStroke();
 
   // GL context management
   bool CreateGLContext();
@@ -142,6 +155,12 @@ class EnginePlugin : public flutter::Plugin {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       input_channel_;
   HWND flutter_hwnd_ = nullptr;
+  bool viewport_debug_enabled_ = false;
+  bool debug_viewport_focused_ = false;
+  int debug_viewport_width_ = 0;
+  int debug_viewport_height_ = 0;
+  double debug_viewport_device_pixel_ratio_ = 1.0;
+  std::unique_ptr<DebugViewportWindow> debug_viewport_window_;
 
   // WGL / OpenGL context (offscreen; no visible window)
   HWND  gl_hwnd_ = nullptr;
@@ -179,6 +198,20 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<int> preview_target_hz_{60};
   std::chrono::steady_clock::time_point next_thumbnail_generation_time_{};
   std::atomic<int64_t> last_input_time_ms_{0};
+
+  struct DebugViewportInteractionState {
+    std::string selected_tool;
+    int active_composition_id = 0;
+    int active_layer_id = 0;
+    bool active_layer_accepts_input = false;
+    bool brush_tool_active = false;
+    bool transform_tool_active = false;
+    bool stroke_active = false;
+    int64_t stroke_pointer_id = 0;
+  };
+
+  mutable std::mutex debug_viewport_mutex_;
+  DebugViewportInteractionState debug_viewport_interaction_state_;
 
   struct PreviewRequest {
     uint64_t request_id = 0;

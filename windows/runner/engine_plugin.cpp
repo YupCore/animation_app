@@ -87,6 +87,10 @@ bool InputDebugEnabled() {
          EnvEnabled("ANIMATIONAPP_UNDO_DEBUG");
 }
 
+bool ViewportDebugEnabled() {
+  return EnvEnabled("ANIMATIONAPP_VIEWPORT_DEBUG");
+}
+
 void HostEngineLog(int level, const char* fmt, ...) {
   char message[2300];
   va_list args;
@@ -1092,7 +1096,8 @@ void EnginePlugin::RegisterWithRegistrar(
 // ---------------------------------------------------------------------------
 
 EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
-    : texture_registrar_(registrar->texture_registrar()) {
+    : texture_registrar_(registrar->texture_registrar()),
+      viewport_debug_enabled_(ViewportDebugEnabled()) {
   using namespace flutter;
   if (FlutterView* view = registrar->GetView()) {
     flutter_hwnd_ = view->GetNativeWindow();
@@ -1669,6 +1674,10 @@ void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
 }
 
 int EnginePlugin::DetectPreviewRefreshHz() const {
+  if (viewport_debug_enabled_ && debug_viewport_window_ &&
+      debug_viewport_window_->hwnd()) {
+    return DetectWindowRefreshHz(debug_viewport_window_->hwnd());
+  }
   return DetectWindowRefreshHz(flutter_hwnd_);
 }
 
@@ -1722,6 +1731,150 @@ flutter::EncodableValue EnginePlugin::PresentationStatusValue() {
       {flutter::EncodableValue("publishTimeUs"),
        flutter::EncodableValue(static_cast<int64_t>(status.last_published.publish_time_us))},
   });
+}
+
+flutter::EncodableValue EnginePlugin::ViewportDebugStateValue() const {
+  std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("enabled"),
+       flutter::EncodableValue(viewport_debug_enabled_)},
+      {flutter::EncodableValue("detachedActive"),
+       flutter::EncodableValue(
+           debug_viewport_window_ && debug_viewport_window_->active())},
+      {flutter::EncodableValue("focused"),
+       flutter::EncodableValue(debug_viewport_focused_)},
+      {flutter::EncodableValue("width"),
+       flutter::EncodableValue(debug_viewport_width_)},
+      {flutter::EncodableValue("height"),
+       flutter::EncodableValue(debug_viewport_height_)},
+      {flutter::EncodableValue("devicePixelRatio"),
+       flutter::EncodableValue(debug_viewport_device_pixel_ratio_)},
+  });
+}
+
+void EnginePlugin::HandleDebugViewportResize(
+    int width,
+    int height,
+    double device_pixel_ratio) {
+  {
+    std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+    debug_viewport_width_ = width;
+    debug_viewport_height_ = height;
+    debug_viewport_device_pixel_ratio_ = device_pixel_ratio;
+  }
+  if (!engine_ || width <= 0 || height <= 0) {
+    return;
+  }
+  PostEngineTask([this, width, height]() {
+    if (!engine_) {
+      return;
+    }
+    engine_resize(engine_, width, height);
+  });
+}
+
+void EnginePlugin::HandleDebugViewportFocusChanged(bool focused) {
+  std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+  debug_viewport_focused_ = focused;
+}
+
+void EnginePlugin::HandleDebugViewportClosed() {
+  {
+    std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+    debug_viewport_focused_ = false;
+    debug_viewport_width_ = 0;
+    debug_viewport_height_ = 0;
+  }
+  CancelDebugViewportStroke();
+}
+
+bool EnginePlugin::DebugViewportInputAllowed(
+    const EnginePointerEvent& event) const {
+  std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+  const bool brush_allowed =
+      debug_viewport_interaction_state_.brush_tool_active &&
+      debug_viewport_interaction_state_.active_layer_accepts_input;
+  const bool transform_allowed =
+      debug_viewport_interaction_state_.transform_tool_active;
+  const bool allow_tool = brush_allowed || transform_allowed;
+  switch (event.phase) {
+    case ENGINE_POINTER_DOWN:
+      return allow_tool;
+    case ENGINE_POINTER_MOVE:
+    case ENGINE_POINTER_UP:
+    case ENGINE_POINTER_CANCEL:
+      return debug_viewport_interaction_state_.stroke_active;
+    case ENGINE_POINTER_HOVER:
+      return allow_tool && !debug_viewport_interaction_state_.stroke_active;
+    default:
+      return false;
+  }
+}
+
+void EnginePlugin::CancelDebugViewportStroke() {
+  DebugViewportInteractionState state{};
+  {
+    std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+    if (!debug_viewport_interaction_state_.stroke_active) {
+      return;
+    }
+    state = debug_viewport_interaction_state_;
+    debug_viewport_interaction_state_.stroke_active = false;
+    debug_viewport_interaction_state_.stroke_pointer_id = 0;
+  }
+  if (!engine_) {
+    return;
+  }
+  EnginePointerEvent cancel = engine_pointer_event_v2_defaults();
+  cancel.coordinate_space =
+      static_cast<uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+  cancel.phase = static_cast<uint16_t>(ENGINE_POINTER_CANCEL);
+  cancel.kind = static_cast<uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+  cancel.pointer_id = state.stroke_pointer_id;
+  PostEngineTask([this, cancel]() mutable {
+    if (engine_) {
+      engine_post_movement(engine_, &cancel);
+    }
+  });
+}
+
+void EnginePlugin::UpdateViewportInteractionState(
+    const flutter::EncodableMap& args,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>* result) {
+  DebugViewportInteractionState next{};
+  next.selected_tool = GetArg<std::string>(args, "selectedTool", "");
+  next.active_composition_id = GetArg<int>(args, "activeCompositionId", 0);
+  next.active_layer_id = GetArg<int>(args, "activeLayerId", 0);
+  next.active_layer_accepts_input =
+      GetArg<bool>(args, "activeLayerAcceptsInput", false);
+  next.brush_tool_active = GetArg<bool>(args, "brushToolActive", false);
+  next.transform_tool_active = GetArg<bool>(args, "transformToolActive", false);
+
+  bool should_cancel = false;
+  {
+    std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+    const bool tool_still_allows_input =
+        (next.brush_tool_active && next.active_layer_accepts_input) ||
+        next.transform_tool_active;
+    should_cancel =
+        debug_viewport_interaction_state_.stroke_active &&
+        (!tool_still_allows_input ||
+         debug_viewport_interaction_state_.active_composition_id !=
+             next.active_composition_id ||
+         debug_viewport_interaction_state_.active_layer_id !=
+             next.active_layer_id);
+    next.stroke_active = should_cancel
+        ? false
+        : debug_viewport_interaction_state_.stroke_active;
+    next.stroke_pointer_id = should_cancel
+        ? 0
+        : debug_viewport_interaction_state_.stroke_pointer_id;
+    debug_viewport_interaction_state_ = next;
+  }
+  if (should_cancel) {
+    CancelDebugViewportStroke();
+  }
+  (*result)->Success(StatusOkValue());
 }
 
 void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
@@ -1836,7 +1989,6 @@ int64_t EnginePlugin::Init(
     const std::string& assets,
     const std::string& docs) {
   if (engine_) {
-    // Already initialised — return existing texture id.
     return default_texture_id_;
   }
 
@@ -1879,34 +2031,103 @@ int64_t EnginePlugin::Init(
   // Release context — render thread will own it from now on.
   wglMakeCurrent(nullptr, nullptr);
 
-  auto record = std::make_unique<HostTextureRecord>();
-  record->owner = this;
-  AllocateBuffers(
-      *record,
-      canvas_width,
-      canvas_height,
-      /*reset_presentation=*/true);
+  if (viewport_debug_enabled_) {
+    debug_viewport_window_ = std::make_unique<DebugViewportWindow>();
+    DebugViewportWindow::Callbacks callbacks;
+    callbacks.on_resize =
+        [this](int width, int height, double device_pixel_ratio) {
+          HandleDebugViewportResize(width, height, device_pixel_ratio);
+        };
+    callbacks.on_focus_changed =
+        [this](bool focused) { HandleDebugViewportFocusChanged(focused); };
+    callbacks.on_closed = [this]() { HandleDebugViewportClosed(); };
+    callbacks.on_pointer = [this](const EnginePointerEvent& event) {
+      if (!DebugViewportInputAllowed(event)) {
+        return;
+      }
+      {
+        std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+        if (event.phase == ENGINE_POINTER_DOWN) {
+          debug_viewport_interaction_state_.stroke_active = true;
+          debug_viewport_interaction_state_.stroke_pointer_id =
+              event.pointer_id;
+        } else if (
+            event.phase == ENGINE_POINTER_UP ||
+            event.phase == ENGINE_POINTER_CANCEL) {
+          debug_viewport_interaction_state_.stroke_active = false;
+          debug_viewport_interaction_state_.stroke_pointer_id = 0;
+        }
+      }
+      EnqueueInputEvent(event);
+    };
+    callbacks.on_pan = [this](float output_dx, float output_dy) {
+      PostEngineTask([this, output_dx, output_dy]() {
+        if (engine_) {
+          engine_pan_viewport_by(engine_, output_dx, output_dy);
+        }
+      });
+    };
+    callbacks.on_zoom =
+        [this](float anchor_output_x,
+               float anchor_output_y,
+               float zoom_factor) {
+          PostEngineTask([this,
+                          anchor_output_x,
+                          anchor_output_y,
+                          zoom_factor]() {
+            if (engine_) {
+              engine_zoom_viewport_at(
+                  engine_,
+                  anchor_output_x,
+                  anchor_output_y,
+                  zoom_factor);
+            }
+          });
+        };
+    if (!debug_viewport_window_->Create(
+            GetModuleHandleW(nullptr),
+            L"AnimationAPP Viewport Debug",
+            canvas_width,
+            canvas_height,
+            callbacks)) {
+      wglMakeCurrent(gl_hdc_, gl_ctx_);
+      engine_destroy(engine_);
+      engine_ = nullptr;
+      wglMakeCurrent(nullptr, nullptr);
+      DestroyGLContext();
+      return -1;
+    }
+    default_texture_id_ = -1;
+  } else {
+    auto record = std::make_unique<HostTextureRecord>();
+    record->owner = this;
+    AllocateBuffers(
+        *record,
+        canvas_width,
+        canvas_height,
+        /*reset_presentation=*/true);
 
-  record->texture_variant = std::make_unique<flutter::TextureVariant>(
-      flutter::PixelBufferTexture(
-          [this, record_ptr = record.get()](
-              size_t w,
-              size_t h) -> const FlutterDesktopPixelBuffer* {
-            return CopyPixelBuffer(record_ptr, w, h);
-          }));
-  record->texture_id =
-      texture_registrar_->RegisterTexture(record->texture_variant.get());
-  if (record->texture_id == -1) {
-    wglMakeCurrent(gl_hdc_, gl_ctx_);
-    engine_destroy(engine_);
-    engine_ = nullptr;
-    wglMakeCurrent(nullptr, nullptr);
-    DestroyGLContext();
-    return -1;
+    record->texture_variant = std::make_unique<flutter::TextureVariant>(
+        flutter::PixelBufferTexture(
+            [this, record_ptr = record.get()](
+                size_t w,
+                size_t h) -> const FlutterDesktopPixelBuffer* {
+              return CopyPixelBuffer(record_ptr, w, h);
+            }));
+    record->texture_id =
+        texture_registrar_->RegisterTexture(record->texture_variant.get());
+    if (record->texture_id == -1) {
+      wglMakeCurrent(gl_hdc_, gl_ctx_);
+      engine_destroy(engine_);
+      engine_ = nullptr;
+      wglMakeCurrent(nullptr, nullptr);
+      DestroyGLContext();
+      return -1;
+    }
+
+    default_texture_id_ = record->texture_id;
+    texture_record_ = std::move(record);
   }
-
-  default_texture_id_ = record->texture_id;
-  texture_record_ = std::move(record);
 
   // Start render thread.
   running_.store(true);
@@ -1925,6 +2146,12 @@ bool EnginePlugin::ResizeOutputTexture(
     int canvas_height) {
   if (!engine_ || canvas_width <= 0 || canvas_height <= 0) {
     return false;
+  }
+  if (viewport_debug_enabled_) {
+    std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+    debug_viewport_width_ = canvas_width;
+    debug_viewport_height_ = canvas_height;
+    return true;
   }
 
   const PresentationSize canvas_size =
@@ -1987,6 +2214,10 @@ void EnginePlugin::Shutdown() {
 
   // engine_destroy must be called with the context current.
   wglMakeCurrent(gl_hdc_, gl_ctx_);
+  if (viewport_debug_enabled_ && debug_viewport_window_ &&
+      debug_viewport_window_->hdc()) {
+    wglMakeCurrent(debug_viewport_window_->hdc(), gl_ctx_);
+  }
   engine_destroy(engine_);
   engine_ = nullptr;
   wglMakeCurrent(nullptr, nullptr);
@@ -2007,6 +2238,11 @@ void EnginePlugin::Shutdown() {
   }
   default_texture_id_ = -1;
 
+  if (debug_viewport_window_) {
+    debug_viewport_window_->Destroy();
+    debug_viewport_window_.reset();
+  }
+
   DestroyGLContext();
 }
 
@@ -2015,7 +2251,12 @@ void EnginePlugin::Shutdown() {
 // ---------------------------------------------------------------------------
 
 void EnginePlugin::RenderLoop() {
-  wglMakeCurrent(gl_hdc_, gl_ctx_);
+  HDC present_hdc = gl_hdc_;
+  if (viewport_debug_enabled_ && debug_viewport_window_ &&
+      debug_viewport_window_->hdc()) {
+    present_hdc = debug_viewport_window_->hdc();
+  }
+  wglMakeCurrent(present_hdc, gl_ctx_);
 
   using clock    = std::chrono::steady_clock;
   preview_target_hz_.store(DetectPreviewRefreshHz(), std::memory_order_relaxed);
@@ -2036,29 +2277,50 @@ void EnginePlugin::RenderLoop() {
       if (!running_.load()) {
         break;
       }
-      record = GetTextureRecordLocked();
-      if (record &&
-          record->active &&
-          !record->back_buf.empty() &&
-          (record->dirty ||
-           ran_tasks ||
-           had_input ||
-           render_poll_active)) {
-        render_frame_id = record->dirty ? 0u : frame_id_;
-        texture_record_rendering_ = true;
-        can_render = true;
+      if (viewport_debug_enabled_) {
+        const bool window_active =
+            debug_viewport_window_ && debug_viewport_window_->active();
+        if (window_active && (ran_tasks || had_input || render_poll_active)) {
+          render_frame_id = frame_id_;
+          can_render = true;
+        }
+      } else {
+        record = GetTextureRecordLocked();
+        if (record &&
+            record->active &&
+            !record->back_buf.empty() &&
+            (record->dirty ||
+             ran_tasks ||
+             had_input ||
+             render_poll_active)) {
+          render_frame_id = record->dirty ? 0u : frame_id_;
+          texture_record_rendering_ = true;
+          can_render = true;
+        }
       }
     }
 
     if (can_render) {
-      frame = engine_render_frame(
-          engine_,
-          render_frame_id,
-          record->back_buf.data(),
-          0);
+      if (viewport_debug_enabled_) {
+        EngineStatus present_status = engine_render_frame_to_current_surface(
+            engine_,
+            render_frame_id,
+            &frame);
+        if (present_status == ENGINE_STATUS_OK &&
+            debug_viewport_window_ &&
+            debug_viewport_window_->hdc()) {
+          SwapBuffers(debug_viewport_window_->hdc());
+        }
+      } else {
+        frame = engine_render_frame(
+            engine_,
+            render_frame_id,
+            record->back_buf.data(),
+            0);
+      }
     }
 
-    {
+    if (!viewport_debug_enabled_) {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       if (can_render && frame.rendered) {
           const bool rendered = frame.presentation_published != 0;
@@ -2151,9 +2413,12 @@ void EnginePlugin::RenderLoop() {
       lock.unlock();
       buffer_cv_.notify_all();
     }
+    else {
+      render_poll_active = frame.needs_more_frames != 0;
+    }
     ++frame_id_;
 
-    if (texture_to_mark != -1) {
+    if (!viewport_debug_enabled_ && texture_to_mark != -1) {
       texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
     }
 
@@ -2245,13 +2510,20 @@ void EnginePlugin::HandleLifecycleCall(
         h,
         assets,
         docs);
-    if (tid == -1) {
+    const bool init_succeeded =
+        tid != -1 || (viewport_debug_enabled_ && engine_ != nullptr);
+    if (!init_succeeded) {
       result->Error("INIT_FAILED", "engine_create failed");
     } else {
-      result->Success(flutter::EncodableValue(flutter::EncodableMap{
+      flutter::EncodableMap payload{
           {flutter::EncodableValue("textureId"),
            flutter::EncodableValue(tid)},
-      }));
+          {flutter::EncodableValue("initialized"),
+           flutter::EncodableValue(true)},
+          {flutter::EncodableValue("viewportDebugState"),
+           ViewportDebugStateValue()},
+      };
+      result->Success(flutter::EncodableValue(payload));
     }
 
   } else if (name == "logMessage") {
@@ -2281,6 +2553,18 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
+  } else if (name == "getViewportDebugState") {
+    result->Success(ViewportDebugStateValue());
+
+  } else if (name == "setViewportInteractionState") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setViewportInteractionState expects a map");
+      return;
+    }
+    UpdateViewportInteractionState(*args, &result);
+    return;
+
   } else if (name == "setViewportCameraContext") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) {
@@ -2304,6 +2588,17 @@ void EnginePlugin::HandleLifecycleCall(
             &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
+    }
+    if (viewport_debug_enabled_) {
+      std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+      if (debug_viewport_width_ > 0 && debug_viewport_height_ > 0) {
+        camera_context.viewport_width =
+            static_cast<uint32_t>(debug_viewport_width_);
+        camera_context.viewport_height =
+            static_cast<uint32_t>(debug_viewport_height_);
+        camera_context.device_pixel_ratio =
+            static_cast<float>(debug_viewport_device_pixel_ratio_);
+      }
     }
 
     EngineStatus status = ENGINE_STATUS_OK;

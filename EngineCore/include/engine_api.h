@@ -977,6 +977,10 @@ EngineStatus engine_get_viewport_camera_snapshot(
     EngineViewportCameraSnapshot* out_snapshot);
 
 EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
+EngineStatus engine_render_frame_to_current_surface(
+    void* handle,
+    uint64_t frame_id,
+    EngineFrameInfo* out_info);
 EngineStatus engine_render_thumbnail_rgba8(
     void* handle,
     const EngineThumbnailRequest* request,

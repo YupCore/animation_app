@@ -494,6 +494,80 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     return info;
 }
 
+EngineStatus engine_render_frame_to_current_surface(
+    void* handle,
+    uint64_t frame_id,
+    EngineFrameInfo* out_info) {
+    if (!handle) {
+        SetLastError("engine_render_frame_to_current_surface: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_info) {
+        SetLastError("engine_render_frame_to_current_surface: null output info");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    *out_info = EngineFrameInfo{};
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_render_frame_to_current_surface: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    EngineFrameInfo info{};
+    info.width = engine->viewportWidth();
+    info.height = engine->viewportHeight();
+    info.composition_id = engine->activeCompositionId();
+    info.frame_index = engine->activeFrameIndex();
+
+    if (!engine->hasActiveProject()) {
+        info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
+        *out_info = info;
+        ClearLastError();
+        return ENGINE_STATUS_OK;
+    }
+
+    const bool should_render =
+        (frame_id == 0) || engine->needsContinuousRendering();
+    AnimationAPP::RenderFrameResult frame_result =
+        AnimationAPP::RenderFrameResult::kUnchanged;
+    const auto render_start = std::chrono::steady_clock::now();
+    if (should_render) {
+        frame_result = engine->renderFrame(frame_id == 0);
+    }
+    const auto render_end = std::chrono::steady_clock::now();
+    if (frame_result.failed()) {
+        SetLastError("engine_render_frame_to_current_surface: renderer failed to render frame");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+
+    const auto present_start = std::chrono::steady_clock::now();
+    if (!engine->presentOutputToCurrentSurface(info.width, info.height)) {
+      SetLastError("engine_render_frame_to_current_surface: failed to present output");
+      return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    const auto present_end = std::chrono::steady_clock::now();
+
+    info.render_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            render_end - render_start)
+            .count());
+    info.readback_time_us = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            present_end - present_start)
+            .count());
+    info.composition_id = engine->activeCompositionId();
+    info.frame_index = engine->activeFrameIndex();
+    info.rendered = frame_result.rendered() ? 1 : 0;
+    info.content_rendered = frame_result.contentRendered() ? 1 : 0;
+    info.overlay_rendered = frame_result.overlayRendered() ? 1 : 0;
+    info.presentation_published = 1;
+    info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
+    *out_info = info;
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_render_thumbnail_rgba8(
     void* handle,
     const EngineThumbnailRequest* request,

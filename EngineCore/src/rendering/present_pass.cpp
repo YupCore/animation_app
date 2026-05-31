@@ -128,6 +128,47 @@ bool PresentPass::presentToOutput(
     return true;
 }
 
+bool PresentPass::presentToScreen(
+    const Framebuffer& source_output,
+    int screen_width,
+    int screen_height) {
+    if (!m_shader.isValid() || !m_fullscreen_triangle.isValid()) {
+        return false;
+    }
+    if (!source_output.isValid() || screen_width <= 0 || screen_height <= 0) {
+        return false;
+    }
+    const Texture* source_texture = source_output.getColorTexture();
+    if (!source_texture || !source_texture->isValid()) {
+        return false;
+    }
+
+    Framebuffer::bindDefault();
+    glViewport(0, 0, screen_width, screen_height);
+    gl_pass::setOverwriteState(false);
+
+    m_shader.use();
+    glUniform1i(m_uCanvas, 0);
+    glUniform1i(
+        m_uSamplingMode,
+        m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
+    glUniform2f(
+        m_uSourceSize,
+        static_cast<float>(source_output.getWidth()),
+        static_cast<float>(source_output.getHeight()));
+    glUniform4f(
+        m_uDestRect,
+        0.0f,
+        0.0f,
+        static_cast<float>(screen_width),
+        static_cast<float>(screen_height));
+
+    gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
+    m_fullscreen_triangle.draw();
+    render_debug_log_gl_errors("PresentPass::presentToScreen draw");
+    return true;
+}
+
 bool PresentPass::loadShader() {
     std::string vertex_source;
     std::string fragment_source;

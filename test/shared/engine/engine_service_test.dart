@@ -6,6 +6,7 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:animation_app/shared/engine/binary/binary_reader.dart';
@@ -430,6 +431,69 @@ void main() {
     expect(contextPayload?['compositionWidth'], 1920);
     expect(contextPayload?['compositionHeight'], 1080);
     expect(contextPayload?['devicePixelRatio'], 1.25);
+  });
+
+  test('viewport debug methods read and send typed payloads', () async {
+    Map<dynamic, dynamic>? interactionPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return <String, Object?>{
+            'initialized': true,
+            'textureId': -1,
+            'viewportDebugState': <String, Object?>{
+              'enabled': true,
+              'detachedActive': true,
+              'focused': false,
+              'width': 1280,
+              'height': 720,
+              'devicePixelRatio': 1.0,
+            },
+          };
+        case 'getViewportDebugState':
+          return <String, Object?>{
+            'enabled': true,
+            'detachedActive': true,
+            'focused': true,
+            'width': 1440,
+            'height': 900,
+            'devicePixelRatio': 1.25,
+          };
+        case 'setViewportInteractionState':
+          interactionPayload = call.arguments as Map<dynamic, dynamic>;
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    final debugState = await service.getViewportDebugState();
+    await service.setViewportInteractionState(
+      const EngineViewportInteractionState(
+        selectedTool: 'brush',
+        activeCompositionId: 7,
+        activeLayerId: 12,
+        activeLayerAcceptsInput: true,
+        brushToolActive: true,
+        transformToolActive: false,
+      ),
+    );
+
+    expect(debugState.detachedActive, isTrue);
+    expect(debugState.focused, isTrue);
+    expect(debugState.width, 1440);
+    expect(debugState.height, 900);
+    expect(interactionPayload?['selectedTool'], 'brush');
+    expect(interactionPayload?['activeCompositionId'], 7);
+    expect(interactionPayload?['activeLayerId'], 12);
+    expect(interactionPayload?['activeLayerAcceptsInput'], isTrue);
+    expect(interactionPayload?['brushToolActive'], isTrue);
+    expect(interactionPayload?['transformToolActive'], isFalse);
   });
 
   test(

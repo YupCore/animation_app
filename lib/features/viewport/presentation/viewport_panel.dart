@@ -17,7 +17,9 @@ import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
+import 'package:animation_app/shared/engine/viewport_debug_config.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
@@ -42,45 +44,58 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
     return _ViewportEngineHost(
       builder: (context, hostFrame) {
         final colors = ColorScheme.of(context);
+        final detachedViewport =
+            hostFrame.viewportDebugMode &&
+            hostFrame.viewportDebugState.detachedActive;
         return Column(
           children: [
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _ViewportInputSurface(
-                    viewportLogicalSize: hostFrame.viewportLogicalSize,
-                    outputPixelSize: hostFrame.outputPixelSize,
-                    child: _ViewportCompositionDropTarget(
-                      enabled: hostFrame.projectReady,
-                      child: ColoredBox(
-                        color: colors.viewport,
-                        child: ClipRect(
-                          child: Stack(
-                            children: [
-                              if (hostFrame.projectReady)
-                                Positioned.fill(
-                                  child: hostFrame.textureId != -1
-                                      ? Texture(
-                                          textureId: hostFrame.textureId,
-                                          filterQuality: FilterQuality.none,
-                                        )
-                                      : const SizedBox.expand(),
-                                )
-                              else
-                                Positioned.fill(
-                                  child: _ViewportEmptyProjectSurface(
-                                    engineInitialized:
-                                        hostFrame.engineInitialized,
+                  if (detachedViewport)
+                    ColoredBox(
+                      color: colors.viewport,
+                      child: _DetachedViewportPlaceholder(
+                        engineInitialized: hostFrame.engineInitialized,
+                        projectReady: hostFrame.projectReady,
+                        debugState: hostFrame.viewportDebugState,
+                      ),
+                    )
+                  else
+                    _ViewportInputSurface(
+                      viewportLogicalSize: hostFrame.viewportLogicalSize,
+                      outputPixelSize: hostFrame.outputPixelSize,
+                      child: _ViewportCompositionDropTarget(
+                        enabled: hostFrame.projectReady,
+                        child: ColoredBox(
+                          color: colors.viewport,
+                          child: ClipRect(
+                            child: Stack(
+                              children: [
+                                if (hostFrame.projectReady)
+                                  Positioned.fill(
+                                    child: hostFrame.textureId != -1
+                                        ? Texture(
+                                            textureId: hostFrame.textureId,
+                                            filterQuality: FilterQuality.none,
+                                          )
+                                        : const SizedBox.expand(),
+                                  )
+                                else
+                                  Positioned.fill(
+                                    child: _ViewportEmptyProjectSurface(
+                                      engineInitialized:
+                                          hostFrame.engineInitialized,
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const ViewportTransformControlsHost(),
+                  if (!detachedViewport) const ViewportTransformControlsHost(),
                 ],
               ),
             ),
@@ -182,6 +197,8 @@ class _ViewportHostFrame {
     required this.engineInitialized,
     required this.projectReady,
     required this.textureId,
+    required this.viewportDebugMode,
+    required this.viewportDebugState,
   });
 
   final Size viewportLogicalSize;
@@ -189,6 +206,8 @@ class _ViewportHostFrame {
   final bool engineInitialized;
   final bool projectReady;
   final int textureId;
+  final bool viewportDebugMode;
+  final EngineViewportDebugState viewportDebugState;
 }
 
 class _ViewportEngineHost extends ConsumerStatefulWidget {
@@ -286,6 +305,12 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
     final projectReady = ref.watch(
       engineServiceProvider.select((engineState) => engineState.projectReady),
     );
+    final viewportDebugState = ref.watch(
+      engineServiceProvider.select(
+        (engineState) => engineState.viewportDebugState,
+      ),
+    );
+    final viewportDebugMode = ref.watch(viewportDebugModeProvider);
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
@@ -302,6 +327,14 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
         (state) => state.activeCompositionId == activeCompositionId
             ? state.activeLayerId
             : 0,
+      ),
+    );
+    final activeLayerAcceptsInput = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => _activeLayerAcceptsInputForTimelineState(
+          state,
+          activeCompositionId,
+        ),
       ),
     );
     if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
@@ -350,11 +383,29 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
                 force: forceOverlaySync,
               ),
             );
+            unawaited(
+              _engine.setViewportInteractionState(
+                EngineViewportInteractionState(
+                  selectedTool: selectedTool.name,
+                  activeCompositionId: projectReady ? activeCompositionId : 0,
+                  activeLayerId: projectReady ? activeLayerId : 0,
+                  activeLayerAcceptsInput:
+                      projectReady && activeLayerAcceptsInput,
+                  brushToolActive: isEngineBrushTool(selectedTool),
+                  transformToolActive: selectedTool == ToolId.transform,
+                ),
+              ),
+            );
+            if (viewportDebugMode) {
+              unawaited(_engine.refreshViewportDebugState());
+            }
           }
           if (projectReady) {
-            unawaited(
-              _ensureViewportOutputSize(outputSize.width, outputSize.height),
-            );
+            if (!viewportDebugMode) {
+              unawaited(
+                _ensureViewportOutputSize(outputSize.width, outputSize.height),
+              );
+            }
             unawaited(_viewportController.syncViewportCameraContext());
           }
         });
@@ -366,6 +417,8 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
             engineInitialized: engineInitialized,
             projectReady: projectReady,
             textureId: textureId,
+            viewportDebugMode: viewportDebugMode,
+            viewportDebugState: viewportDebugState,
           ),
         );
       },
@@ -835,6 +888,77 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             );
           },
           child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _DetachedViewportPlaceholder extends StatelessWidget {
+  const _DetachedViewportPlaceholder({
+    required this.engineInitialized,
+    required this.projectReady,
+    required this.debugState,
+  });
+
+  final bool engineInitialized;
+  final bool projectReady;
+  final EngineViewportDebugState debugState;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final status = switch ((engineInitialized, projectReady, debugState.focused)) {
+      (false, _, _) => 'Initializing detached native viewport',
+      (true, false, _) => 'Detached native viewport ready',
+      (true, true, true) => 'Detached native viewport focused',
+      (true, true, false) => 'Detached native viewport active',
+    };
+    final sizeLabel = debugState.hasSize
+        ? '${debugState.width} x ${debugState.height}'
+        : 'Waiting for native window size';
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.editorControlSurfaceRaised.withValues(alpha: 0.9),
+            border: Border.all(color: colors.editorControlBorderStrong),
+            borderRadius: BorderRadius.circular(AppDims.radius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppDims.panelPadLg),
+            child: Column(
+              key: const ValueKey('detached-viewport-placeholder'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Viewport detached to native debug window',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: colors.foreground,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppDims.gapMd),
+                Text(
+                  status,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.mutedForeground),
+                ),
+                const SizedBox(height: AppDims.gapSm),
+                Text(
+                  sizeLabel,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: colors.foreground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

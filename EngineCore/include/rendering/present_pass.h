@@ -33,6 +33,10 @@ public:
         const Framebuffer& composition_output,
         Framebuffer& output_target,
         const PresentOutputRect* output_rect = nullptr);
+    bool presentToScreen(
+        const Framebuffer& source_output,
+        int screen_width,
+        int screen_height);
 
     void setSamplingMode(ViewportSamplingMode mode) { m_sampling_mode = mode; }
     ViewportSamplingMode samplingMode() const { return m_sampling_mode; }

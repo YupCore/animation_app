@@ -16,6 +16,7 @@ import 'engine_presentation_status.dart';
 import 'engine_project_snapshot.dart';
 import 'engine_composition_settings.dart';
 import 'engine_timeline_snapshot.dart';
+import 'engine_viewport_debug_state.dart';
 import 'engine_viewport_sampling_mode.dart';
 
 part 'engine_service.g.dart';
@@ -338,6 +339,7 @@ class EngineState {
   final String? currentFilePath;
   final EngineProjectSnapshot? projectSnapshot;
   final EngineDefaults? engineDefaults;
+  final EngineViewportDebugState viewportDebugState;
 
   const EngineState({
     required this.initialized,
@@ -345,6 +347,7 @@ class EngineState {
     this.currentFilePath,
     this.projectSnapshot,
     this.engineDefaults,
+    this.viewportDebugState = const EngineViewportDebugState.disabled(),
   });
 
   const EngineState.initial()
@@ -352,7 +355,8 @@ class EngineState {
       textureId = -1,
       currentFilePath = null,
       projectSnapshot = null,
-      engineDefaults = null;
+      engineDefaults = null,
+      viewportDebugState = const EngineViewportDebugState.disabled();
 
   bool get projectReady =>
       projectSnapshot != null && projectSnapshot!.compositions.isNotEmpty;
@@ -363,6 +367,7 @@ class EngineState {
     String? Function()? currentFilePath,
     EngineProjectSnapshot? Function()? projectSnapshot,
     EngineDefaults? Function()? engineDefaults,
+    EngineViewportDebugState? viewportDebugState,
   }) => EngineState(
     initialized: initialized ?? this.initialized,
     textureId: textureId ?? this.textureId,
@@ -375,6 +380,7 @@ class EngineState {
     engineDefaults: engineDefaults != null
         ? engineDefaults()
         : this.engineDefaults,
+    viewportDebugState: viewportDebugState ?? this.viewportDebugState,
   );
 }
 
@@ -467,12 +473,21 @@ class EngineService extends _$EngineService {
         payload['textureId'] is int ? payload['textureId'] as int : -1,
       _ => -1,
     };
-    if (textureId != -1) {
+    final initialized = switch (result) {
+      final Map<dynamic, dynamic> payload =>
+        payload['initialized'] == true || textureId != -1,
+      _ => textureId != -1,
+    };
+    final viewportDebugState = EngineViewportDebugState.fromMethodChannelResult(
+      result is Map ? result['viewportDebugState'] : null,
+    );
+    if (initialized) {
       final defaults = await _loadEngineDefaults();
       state = EngineState(
         initialized: true,
         textureId: textureId,
         engineDefaults: defaults,
+        viewportDebugState: viewportDebugState,
       );
     }
     return textureId;
@@ -541,6 +556,34 @@ class EngineService extends _$EngineService {
     await _invokeLifecycleStatus(
       'setViewportCameraContext',
       cameraContext.toMethodChannelPayload(),
+    );
+  }
+
+  Future<EngineViewportDebugState> getViewportDebugState() async {
+    if (!state.initialized) {
+      return state.viewportDebugState;
+    }
+    final result = await _lifecycle.invokeMethod<Object>(
+      'getViewportDebugState',
+    );
+    final debugState = EngineViewportDebugState.fromMethodChannelResult(result);
+    state = state.copyWith(viewportDebugState: debugState);
+    return debugState;
+  }
+
+  Future<void> refreshViewportDebugState() async {
+    await getViewportDebugState();
+  }
+
+  Future<void> setViewportInteractionState(
+    EngineViewportInteractionState interactionState,
+  ) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus(
+      'setViewportInteractionState',
+      interactionState.toMethodChannelPayload(),
     );
   }
 

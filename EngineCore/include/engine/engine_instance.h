@@ -45,6 +45,7 @@ public:
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
     void readPixels(void* dst, int stride);
+    bool presentOutputToCurrentSurface(int surface_width, int surface_height);
     int viewportWidth() const;
     int viewportHeight() const;
     std::uint32_t activeCompositionId() const;

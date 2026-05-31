@@ -9,6 +9,7 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +26,10 @@ Override readyEngineServiceOverride({
   List<EngineViewportPanCall>? viewportPanCalls,
   List<EngineViewportZoomCall>? viewportZoomCalls,
   List<EngineViewportCommandCall>? viewportCommandCalls,
+  List<EngineViewportInteractionStateCall>? viewportInteractionStateCalls,
   List<EngineTransformOverlaySettingsCall>? transformOverlaySettingsCalls,
+  EngineViewportDebugState viewportDebugState =
+      const EngineViewportDebugState.disabled(),
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
@@ -64,7 +68,9 @@ Override readyEngineServiceOverride({
       viewportPanCalls: viewportPanCalls,
       viewportZoomCalls: viewportZoomCalls,
       viewportCommandCalls: viewportCommandCalls,
+      viewportInteractionStateCalls: viewportInteractionStateCalls,
       transformOverlaySettingsCalls: transformOverlaySettingsCalls,
+      viewportDebugStateOverride: viewportDebugState,
       timelineLayers: timelineLayers,
       rasterTimelines: rasterTimelines,
       activeLayerCalls: activeLayerCalls,
@@ -138,6 +144,12 @@ class EngineViewportCommandCall {
   const EngineViewportCommandCall({required this.command});
 
   final String command;
+}
+
+class EngineViewportInteractionStateCall {
+  const EngineViewportInteractionStateCall({required this.state});
+
+  final EngineViewportInteractionState state;
 }
 
 class EngineTransformOverlaySettingsCall {
@@ -496,7 +508,9 @@ class _HarnessEngineService extends EngineService {
     required this.viewportPanCalls,
     required this.viewportZoomCalls,
     required this.viewportCommandCalls,
+    required this.viewportInteractionStateCalls,
     required this.transformOverlaySettingsCalls,
+    required this.viewportDebugStateOverride,
     required List<EngineLayerSnapshot> timelineLayers,
     required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
     required this.activeLayerCalls,
@@ -545,7 +559,9 @@ class _HarnessEngineService extends EngineService {
   final List<EngineViewportPanCall>? viewportPanCalls;
   final List<EngineViewportZoomCall>? viewportZoomCalls;
   final List<EngineViewportCommandCall>? viewportCommandCalls;
+  final List<EngineViewportInteractionStateCall>? viewportInteractionStateCalls;
   final List<EngineTransformOverlaySettingsCall>? transformOverlaySettingsCalls;
+  final EngineViewportDebugState viewportDebugStateOverride;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineSetLayerLabelSlotCall>? labelCalls;
@@ -589,6 +605,7 @@ class _HarnessEngineService extends EngineService {
         ? projectSnapshotOverride ?? defaultHarnessProjectSnapshot()
         : null,
     engineDefaults: initialized ? defaultHarnessEngineDefaults() : null,
+    viewportDebugState: viewportDebugStateOverride,
   );
 
   @override
@@ -659,6 +676,23 @@ class _HarnessEngineService extends EngineService {
   Future<void> setViewportSamplingMode(EngineViewportSamplingMode mode) async {
     viewportCommandCalls?.add(
       EngineViewportCommandCall(command: 'sampling:${mode.name}'),
+    );
+  }
+
+  @override
+  Future<EngineViewportDebugState> getViewportDebugState() async {
+    return viewportDebugStateOverride;
+  }
+
+  @override
+  Future<void> refreshViewportDebugState() async {}
+
+  @override
+  Future<void> setViewportInteractionState(
+    EngineViewportInteractionState interactionState,
+  ) async {
+    viewportInteractionStateCalls?.add(
+      EngineViewportInteractionStateCall(state: interactionState),
     );
   }
 

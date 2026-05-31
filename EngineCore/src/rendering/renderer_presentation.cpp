@@ -100,6 +100,19 @@ bool RendererPresentation::presentComposition(
         output_rect);
 }
 
+bool RendererPresentation::presentOutputToCurrentSurface(
+    int surface_width,
+    int surface_height)
+{
+    if (!outputValid()) {
+        return false;
+    }
+    return m_presentPass.presentToScreen(
+        m_outputFBO,
+        surface_width,
+        surface_height);
+}
+
 void RendererPresentation::readPixels(void* dst, int stride)
 {
     readOutputFramebufferPixels(dst, stride);

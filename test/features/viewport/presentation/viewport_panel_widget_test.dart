@@ -12,7 +12,9 @@ import 'package:animation_app/features/viewport/presentation/viewport_panel.dart
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
+import 'package:animation_app/shared/engine/viewport_debug_config.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/gestures.dart';
@@ -45,6 +47,34 @@ void main() {
     );
 
     expect(listener.behavior, HitTestBehavior.opaque);
+  });
+
+  testWidgets('viewport panel shows detached placeholder in debug mode', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        viewportDebugModeProvider.overrideWith((ref) => true),
+        readyEngineServiceOverride(
+          initialized: true,
+          viewportDebugState: const EngineViewportDebugState(
+            enabled: true,
+            detachedActive: true,
+            focused: true,
+            width: 1280,
+            height: 720,
+            devicePixelRatio: 1.0,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+
+    expect(find.byKey(const ValueKey('detached-viewport-placeholder')), findsOneWidget);
+    expect(find.byType(Texture), findsNothing);
+    expect(find.byKey(const ValueKey('viewport-input-listener-1')), findsNothing);
   });
 
   testWidgets('viewport cursor follows tool and editable input state', (
@@ -198,6 +228,7 @@ void main() {
       const ValueKey('viewport-transform-floating-window-surface'),
     );
     final before = tester.getTopLeft(surface);
+    pointerEvents.clear();
     await tester.drag(
       find.byKey(const ValueKey('viewport-transform-floating-window-titlebar')),
       const Offset(-34, -22),

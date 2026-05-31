@@ -107,6 +107,7 @@ public:
     // dst must hold at least width * height * 4 bytes.
     // stride is the row pitch in bytes; pass 0 to use width*4.
     void readPixels(void* dst, int stride);
+    bool presentOutputToCurrentSurface(int surface_width, int surface_height);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
     void requestFrame();
