@@ -475,14 +475,14 @@ namespace AnimationAPP {
         {
             auto texture_array = std::make_shared<Texture2DArray>();
             texture_array->setName(name);
-            if (!texture_array->createFromContiguousBuffer(
-                    outline.data(),
-                    width,
-                    height,
-                    layers,
-                    GL_R8,
-                    GL_RED,
-                    GL_UNSIGNED_BYTE)) {
+            TextureArrayDesc desc;
+            desc.width = width;
+            desc.height = height;
+            desc.layer_count = layers;
+            desc.internal_format = GL_R8;
+            desc.format = GL_RED;
+            desc.type = GL_UNSIGNED_BYTE;
+            if (!texture_array->create(desc, outline.data())) {
                 return false;
             }
             texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
@@ -2238,7 +2238,7 @@ namespace AnimationAPP {
         if (m_paintTargets.color_scratch) {
             m_paintTargets.color_scratch->clear(0, 0, 0, 0);
         }
-        m_paintTargets.filter_scratch_storage.clear(0, 0, 0, 0, 0);
+        m_paintTargets.filter_scratch_storage.clear(0, 0, 0, 0);
         m_paintTargets.buffer_a->bind();
         m_paintTargets.buffer_a->clear(r, g, b, a);
         m_paintTargets.buffer_b->bind();

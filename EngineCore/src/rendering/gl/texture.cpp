@@ -111,10 +111,6 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
     desc.internal_format = internalFormat;
     desc.format = format;
     desc.type = type;
-    desc.min_filter = m_desc.min_filter;
-    desc.mag_filter = m_desc.mag_filter;
-    desc.wrap_s = m_desc.wrap_s;
-    desc.wrap_t = m_desc.wrap_t;
     return create(debugName, desc, data, keepData);
 }
 
@@ -124,13 +120,10 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
     const void* data,
     bool keepData)
 {
-    if (desc.target != GL_TEXTURE_2D) {
-        ENGINE_LOG("Texture2D::create - Unsupported target: 0x%x", desc.target);
-        return false;
-    }
-    if (desc.width <= 0 || desc.height <= 0) {
+    if (!desc.isValid()) {
         ENGINE_LOG(
-            "Texture2D::create - Invalid dimensions: %dx%d",
+            "Texture2D::create - Invalid descriptor target=0x%x size=%dx%d",
+            desc.target,
             desc.width,
             desc.height);
         return false;
@@ -151,10 +144,10 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
     glBindTexture(GL_TEXTURE_2D, m_textureID);
 
     // Set parameters
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_desc.min_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, m_desc.mag_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.wrap_s);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.wrap_t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
 
     // Uploads use tightly packed CPU rows. RGB/R textures with odd widths are
     // otherwise misread by OpenGL's default 4-byte unpack alignment.
@@ -325,19 +318,19 @@ bool Texture2D::recreate()
 
 void Texture2D::setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT)
 {
-    m_desc.min_filter = minFilter;
-    m_desc.mag_filter = magFilter;
-    m_desc.wrap_s = wrapS;
-    m_desc.wrap_t = wrapT;
+    m_desc.sampler.min_filter = minFilter;
+    m_desc.sampler.mag_filter = magFilter;
+    m_desc.sampler.wrap_s = wrapS;
+    m_desc.sampler.wrap_t = wrapT;
 
     if (m_textureID == 0) return;
 
     glBindTexture(GL_TEXTURE_2D, m_textureID);
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_desc.min_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, m_desc.mag_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.wrap_s);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.wrap_t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
 }
 
 int Texture2D::getChannelCount() const

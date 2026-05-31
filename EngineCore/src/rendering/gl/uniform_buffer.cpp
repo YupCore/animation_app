@@ -7,9 +7,15 @@
 namespace AnimationAPP {
 
 UniformBufferObject::UniformBufferObject(size_t size, GLenum usage)
-    : m_size(size), m_usage(usage)
+    : UniformBufferObject(UniformBufferDesc{size, usage})
 {
-    recreate();
+}
+
+UniformBufferObject::UniformBufferObject(const UniformBufferDesc& desc)
+    : m_desc(desc)
+{
+    const bool allocated = allocateStorage();
+    (void)allocated;
 }
 
 UniformBufferObject::~UniformBufferObject()
@@ -19,10 +25,10 @@ UniformBufferObject::~UniformBufferObject()
 
 UniformBufferObject::UniformBufferObject(UniformBufferObject&& other) noexcept
     : m_rendererID(std::exchange(other.m_rendererID, 0))
-    , m_size(std::exchange(other.m_size, 0))
-    , m_usage(std::exchange(other.m_usage, GL_DYNAMIC_DRAW))
+    , m_desc(other.m_desc)
     , m_name(std::move(other.m_name))
 {
+    other.m_desc = UniformBufferDesc{};
 }
 
 UniformBufferObject& UniformBufferObject::operator=(UniformBufferObject&& other) noexcept
@@ -30,15 +36,28 @@ UniformBufferObject& UniformBufferObject::operator=(UniformBufferObject&& other)
     if (this != &other) {
         destroy();
         m_rendererID = std::exchange(other.m_rendererID, 0);
-        m_size = std::exchange(other.m_size, 0);
-        m_usage = std::exchange(other.m_usage, GL_DYNAMIC_DRAW);
+        m_desc = other.m_desc;
         m_name = std::move(other.m_name);
+        other.m_desc = UniformBufferDesc{};
     }
     return *this;
 }
 
 bool UniformBufferObject::recreate()
 {
+    ENGINE_LOG(
+        "UniformBufferObject::recreate - Base UBO does not own CPU payload and cannot restore [%s]",
+        m_name.c_str());
+    return false;
+}
+
+bool UniformBufferObject::allocateStorage()
+{
+    if (!m_desc.isValid()) {
+        ENGINE_LOG("UniformBufferObject::recreate - Invalid descriptor [%s]", m_name.c_str());
+        return false;
+    }
+
     if (m_rendererID != 0) {
         destroy();
     }
@@ -49,7 +68,7 @@ bool UniformBufferObject::recreate()
         return false;
     }
     glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
-    glBufferData(GL_UNIFORM_BUFFER, m_size, nullptr, m_usage);
+    glBufferData(GL_UNIFORM_BUFFER, m_desc.size, nullptr, m_desc.usage);
     if (!m_name.empty()) {
         render_debug_label_gl_object(GL_BUFFER, m_rendererID, m_name.c_str());
     }
@@ -97,7 +116,7 @@ void UniformBufferObject::update(const void* data, size_t size, size_t offset)
 {
     if (!isValid()) return;
 
-    if (offset + size > m_size) {
+    if (offset + size > m_desc.size) {
         ENGINE_LOG("UniformBufferObject::update - Error: Update range out of bounds");
         return;
     }

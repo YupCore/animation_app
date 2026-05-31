@@ -36,7 +36,7 @@ class TypedUniformBuffer : public UniformBufferObject {
 
 public:
     TypedUniformBuffer() 
-        : UniformBufferObject(sizeof(T)) 
+        : UniformBufferObject(UniformBufferDesc{sizeof(T), GL_DYNAMIC_DRAW}) 
     {
         std::memset(&m_cached, 0, sizeof(T));
         // Force update to initialize GPU memory with zeros.
@@ -47,7 +47,7 @@ public:
     }
 
     bool recreate() override {
-        if (!UniformBufferObject::recreate()) return false;
+        if (!allocateStorage()) return false;
         // On valid recreation, the GPU memory is uninitialized (garbage).
         // We must push our cached state back to the GPU.
         forceUpdate(m_cached);

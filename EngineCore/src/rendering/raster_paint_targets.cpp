@@ -69,8 +69,7 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
     color_scratch = &color_scratch_storage;
     if (!filter_scratch_storage.create(
             "FilterScratchFBO",
-            make_filter_result_texture_desc(width, height),
-            make_mask_texture_desc(width, height))) {
+            make_filter_scratch_desc(width, height))) {
         ENGINE_LOG("RasterPaintTargets::initialize - Failed to create filter scratch framebuffer");
         scratch = nullptr;
         return false;
@@ -121,7 +120,7 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
 
     resized_targets.coverage_scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
     resized_targets.color_scratch->clear(0.0f, 0.0f, 0.0f, 0.0f);
-    resized_targets.filter_scratch_storage.clear(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    resized_targets.filter_scratch_storage.clear(0.0f, 0.0f, 0.0f, 0.0f);
     resized_targets.buffer_a->clear(0.0f, 0.0f, 0.0f, 0.0f);
     resized_targets.buffer_b->clear(0.0f, 0.0f, 0.0f, 0.0f);
 

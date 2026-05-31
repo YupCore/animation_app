@@ -1,10 +1,43 @@
 #pragma once
 
 #include "core/gl_includes.h"
-#include <vector>
+#include "rendering/gl/texture_desc.h"
+
 #include <string>
+#include <vector>
 
 namespace AnimationAPP {
+
+struct TextureArrayDesc {
+    GLenum target = GL_TEXTURE_2D_ARRAY;
+    int width = 0;
+    int height = 0;
+    int layer_count = 0;
+    GLenum internal_format = GL_RGBA8;
+    GLenum format = GL_RGBA;
+    GLenum type = GL_UNSIGNED_BYTE;
+    TextureSamplerDesc sampler;
+    ResourceUsageIntent usage_intent = ResourceUsageIntent::SourceTexture;
+
+    [[nodiscard]] bool isValid() const
+    {
+        return target == GL_TEXTURE_2D_ARRAY &&
+            width > 0 &&
+            height > 0 &&
+            layer_count > 0;
+    }
+
+    [[nodiscard]] bool isStorageCompatibleWith(const TextureArrayDesc& other) const
+    {
+        return target == other.target &&
+            width == other.width &&
+            height == other.height &&
+            layer_count == other.layer_count &&
+            internal_format == other.internal_format &&
+            format == other.format &&
+            type == other.type;
+    }
+};
 
 /**
  * @brief 2D Texture Array for animated brush tips
@@ -24,62 +57,9 @@ public:
     Texture2DArray& operator=(Texture2DArray&& other) noexcept;
 
     /**
-     * @brief Create texture array from individual layer data
-     * @param width Width of each layer
-     * @param height Height of each layer
-     * @param layers Number of layers
-     * @param layerData Vector of pointers to pixel data for each layer
-     * @param internalFormat OpenGL internal format (e.g., GL_RGBA8)
-     * @param format Pixel data format (e.g., GL_RGBA)
-     * @param type Data type (e.g., GL_UNSIGNED_BYTE)
-     * @return true if creation successful
+     * @brief Create texture array from explicit descriptor and contiguous layer-major data
      */
-    [[nodiscard]] bool create(int width, int height, int layers,
-                              const std::vector<const void*>& layerData,
-                              GLenum internalFormat = GL_RGBA8,
-                              GLenum format = GL_RGBA,
-                              GLenum type = GL_UNSIGNED_BYTE);
-
-    /**
-     * @brief Create texture array from a single atlas image
-     * Atlas is assumed to be arranged as a grid of cells
-     * @param atlasData Full atlas pixel data
-     * @param atlasWidth Total atlas width
-     * @param atlasHeight Total atlas height
-     * @param cellWidth Width of each cell
-     * @param cellHeight Height of each cell
-     * @param cols Number of columns in the grid
-     * @param rows Number of rows in the grid
-     * @param format Pixel format
-     * @param type Data type
-     * @return true if creation successful
-     */
-    [[nodiscard]] bool createFromAtlas(const void* atlasData,
-                                       int atlasWidth, int atlasHeight,
-                                       int cellWidth, int cellHeight,
-                                       int cols, int rows,
-                                       GLenum internalFormat = GL_RGBA8,
-                                       GLenum format = GL_RGBA,
-                                       GLenum type = GL_UNSIGNED_BYTE);
-
-    /**
-     * @brief Create texture array from a single contiguous buffer
-     * Data is assumed to be arranged layer by layer (all pixels of layer 0, then layer 1, etc.)
-     * This is more efficient than individual layer pointers as it avoids intermediate copies.
-     * @param data Contiguous pixel data for all layers
-     * @param width Width of each layer
-     * @param height Height of each layer
-     * @param layers Number of layers
-     * @param internalFormat OpenGL internal format
-     * @param format Pixel data format  
-     * @param type Data type
-     * @return true if creation successful
-     */
-    [[nodiscard]] bool createFromContiguousBuffer(const void* data,
-                                                   int width, int height, int layers,
-                                                   GLenum internalFormat = GL_RGBA8,
-                                                   GLenum format = GL_RGBA,
-                                                   GLenum type = GL_UNSIGNED_BYTE);
+    [[nodiscard]] bool create(const TextureArrayDesc& desc, const void* data);
 
     /**
      * @brief Bind texture array to specified texture unit
@@ -95,14 +75,15 @@ public:
 
     // Accessors
     GLuint getID() const { return m_textureID; }
-    int getWidth() const { return m_width; }
-    int getHeight() const { return m_height; }
-    int getLayerCount() const { return m_layerCount; }
+    int getWidth() const { return m_desc.width; }
+    int getHeight() const { return m_desc.height; }
+    int getLayerCount() const { return m_desc.layer_count; }
+    const TextureArrayDesc& getDesc() const { return m_desc; }
     [[nodiscard]] bool isValid() const { return m_textureID != 0; }
 
     int getChannelCount() const {
-        if (m_format == GL_RGB) return 3;
-        if (m_format == GL_RED) return 1;
+        if (m_desc.format == GL_RGB) return 3;
+        if (m_desc.format == GL_RED) return 1;
         return 4; // Default RGBA
     }
 
@@ -119,16 +100,7 @@ public:
 
 private:
     GLuint m_textureID = 0;
-    int m_width = 0;
-    int m_height = 0;
-    int m_layerCount = 0;
-    GLenum m_internalFormat = GL_RGBA8;
-    GLenum m_format = GL_RGBA;
-    GLenum m_type = GL_UNSIGNED_BYTE;
-    GLenum m_minFilter = GL_LINEAR;
-    GLenum m_magFilter = GL_LINEAR;
-    GLenum m_wrapS = GL_CLAMP_TO_EDGE;
-    GLenum m_wrapT = GL_CLAMP_TO_EDGE;
+    TextureArrayDesc m_desc;
 
     std::string m_name;
     std::vector<uint8_t> m_backupData; // For context loss recovery

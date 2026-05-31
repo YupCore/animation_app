@@ -84,7 +84,6 @@ if(WIN32)
         ../src/rendering/renderer.cpp
         ../src/rendering/gl/texture.cpp
         ../src/rendering/gl/framebuffer.cpp
-        ../src/rendering/gl/two_attachment_framebuffer.cpp
         ../src/rendering/gl/shader.cpp
         ../src/rendering/gl/fullscreen_triangle.cpp
         ../src/rendering/gl/mesh.cpp

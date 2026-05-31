@@ -3,15 +3,13 @@
 #include "rendering/render_debug.h"
 
 #include <utility>
+#include <vector>
 
 namespace AnimationAPP {
 
 Framebuffer::Framebuffer()
     : m_fboID(0)
     , m_depthRBO(0)
-    , m_width(0)
-    , m_height(0)
-    , m_hasDepth(false)
     , m_created(false)
 {
 }
@@ -25,9 +23,7 @@ Framebuffer::Framebuffer(Framebuffer&& other) noexcept
     : m_fboID(std::exchange(other.m_fboID, 0))
     , m_depthRBO(std::exchange(other.m_depthRBO, 0))
     , m_colorTexture(std::move(other.m_colorTexture))
-    , m_width(std::exchange(other.m_width, 0))
-    , m_height(std::exchange(other.m_height, 0))
-    , m_hasDepth(other.m_hasDepth)
+    , m_additionalColorTextures(std::move(other.m_additionalColorTextures))
     , m_created(std::exchange(other.m_created, false))
     , m_desc(other.m_desc)
     , m_name(std::move(other.m_name))
@@ -43,9 +39,7 @@ Framebuffer& Framebuffer::operator=(Framebuffer&& other) noexcept
         m_fboID = std::exchange(other.m_fboID, 0);
         m_depthRBO = std::exchange(other.m_depthRBO, 0);
         m_colorTexture = std::move(other.m_colorTexture);
-        m_width = std::exchange(other.m_width, 0);
-        m_height = std::exchange(other.m_height, 0);
-        m_hasDepth = other.m_hasDepth;
+        m_additionalColorTextures = std::move(other.m_additionalColorTextures);
         m_created = std::exchange(other.m_created, false);
         m_desc = other.m_desc;
         m_name = std::move(other.m_name);
@@ -66,20 +60,21 @@ bool Framebuffer::create(const std::string& debugName, int width, int height, bo
     desc.color.internal_format = internalFormat;
     desc.color.format = format;
     desc.color.type = dataType;
-    desc.color.min_filter = filter;
-    desc.color.mag_filter = filter;
-    desc.color.wrap_s = wrap;
-    desc.color.wrap_t = wrap;
+    desc.color.sampler.min_filter = filter;
+    desc.color.sampler.mag_filter = filter;
+    desc.color.sampler.wrap_s = wrap;
+    desc.color.sampler.wrap_t = wrap;
     return create(debugName, desc);
 }
 
 bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& desc)
 {
-    if (desc.color.width <= 0 || desc.color.height <= 0) {
+    if (!desc.isValid()) {
         ENGINE_LOG(
-            "Framebuffer::create - Invalid dimensions: %dx%d",
+            "Framebuffer::create - Invalid descriptor size=%dx%d attachments=%zu",
             desc.color.width,
-            desc.color.height);
+            desc.color.height,
+            1 + desc.additional_color_attachments.size());
         return false;
     }
 
@@ -87,9 +82,6 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
 
     destroy(); // Clean up existing resources
 
-    m_width = desc.color.width;
-    m_height = desc.color.height;
-    m_hasDepth = desc.with_depth;
     m_desc = desc;
 
     // 1. Create color texture with explicit Data Type
@@ -102,16 +94,38 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     // 2. Set texture parameters (Filtering & Wrapping)
     // Now controllable via arguments rather than hardcoded
     m_colorTexture.setParameters(
-        desc.color.min_filter,
-        desc.color.mag_filter,
-        desc.color.wrap_s,
-        desc.color.wrap_t);
+        desc.color.sampler.min_filter,
+        desc.color.sampler.mag_filter,
+        desc.color.sampler.wrap_s,
+        desc.color.sampler.wrap_t);
+
+    m_additionalColorTextures.clear();
+    m_additionalColorTextures.reserve(desc.additional_color_attachments.size());
+    for (size_t i = 0; i < desc.additional_color_attachments.size(); ++i) {
+        Texture2D attachment;
+        const TextureDesc& attachment_desc = desc.additional_color_attachments[i];
+        const std::string attachment_name =
+            debugName + "_color" + std::to_string(i + 1);
+        if (!attachment.create(attachment_name, attachment_desc, nullptr)) {
+            ENGINE_LOG(
+                "Framebuffer::create - Failed to create color attachment %zu",
+                i + 1);
+            destroy();
+            return false;
+        }
+        attachment.setParameters(
+            attachment_desc.sampler.min_filter,
+            attachment_desc.sampler.mag_filter,
+            attachment_desc.sampler.wrap_s,
+            attachment_desc.sampler.wrap_t);
+        m_additionalColorTextures.push_back(std::move(attachment));
+    }
 
     // Create framebuffer object
     glGenFramebuffers(1, &m_fboID);
     if (m_fboID == 0) {
         ENGINE_LOG("Framebuffer::create - Failed to generate framebuffer");
-        m_colorTexture.destroy();
+        destroy();
         return false;
     }
 
@@ -121,9 +135,25 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     // Attach color texture
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, m_colorTexture.getID(), 0);
+    for (size_t i = 0; i < m_additionalColorTextures.size(); ++i) {
+        glFramebufferTexture2D(
+            GL_FRAMEBUFFER,
+            static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i + 1),
+            GL_TEXTURE_2D,
+            m_additionalColorTextures[i].getID(),
+            0);
+    }
+    if (!m_additionalColorTextures.empty()) {
+        std::vector<GLenum> draw_buffers;
+        draw_buffers.reserve(1 + m_additionalColorTextures.size());
+        for (size_t i = 0; i < 1 + m_additionalColorTextures.size(); ++i) {
+            draw_buffers.push_back(static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i));
+        }
+        glDrawBuffers(static_cast<GLsizei>(draw_buffers.size()), draw_buffers.data());
+    }
 
     // Create depth renderbuffer if requested
-    if (m_hasDepth) {
+    if (m_desc.with_depth) {
         glGenRenderbuffers(1, &m_depthRBO);
         if (m_depthRBO == 0) {
             ENGINE_LOG("Framebuffer::create - Failed to generate depth renderbuffer [%s]", m_name.c_str());
@@ -138,7 +168,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
         // depth precision work, so GL_DEPTH24_STENCIL8 remains a safe default.
         glRenderbufferStorage(
             GL_RENDERBUFFER,
-            GL_DEPTH24_STENCIL8,
+            m_desc.depth_stencil_internal_format,
             desc.color.width,
             desc.color.height);
 
@@ -167,8 +197,24 @@ void Framebuffer::bind(bool setViewport, int bindMode) const
 {
     if (m_fboID != 0) {
         glBindFramebuffer(bindMode, m_fboID);
+        if (bindMode == GL_FRAMEBUFFER || bindMode == GL_DRAW_FRAMEBUFFER) {
+            if (m_additionalColorTextures.empty()) {
+                const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
+                glDrawBuffers(1, &draw_buffer);
+            } else {
+                std::vector<GLenum> draw_buffers;
+                draw_buffers.reserve(1 + m_additionalColorTextures.size());
+                for (size_t i = 0; i < 1 + m_additionalColorTextures.size(); ++i) {
+                    draw_buffers.push_back(
+                        static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i));
+                }
+                glDrawBuffers(
+                    static_cast<GLsizei>(draw_buffers.size()),
+                    draw_buffers.data());
+            }
+        }
         if (setViewport) {
-            glViewport(0, 0, m_width, m_height);
+            glViewport(0, 0, m_desc.color.width, m_desc.color.height);
         }
     }
 }
@@ -187,7 +233,7 @@ void Framebuffer::clear(float r, float g, float b, float a)
     bind(false);  // Don't set viewport for clear
     glClearColor(r, g, b, a);
     GLbitfield clearBits = GL_COLOR_BUFFER_BIT;
-    if (m_hasDepth) {
+    if (m_desc.with_depth) {
         clearBits |= GL_DEPTH_BUFFER_BIT;
     }
     glClear(clearBits);
@@ -209,12 +255,16 @@ void Framebuffer::destroy()
     }
 
     m_colorTexture.destroy();
+    for (Texture2D& texture : m_additionalColorTextures) {
+        texture.destroy();
+    }
+    m_additionalColorTextures.clear();
     m_created = false;
 }
 
 bool Framebuffer::recreate()
 {
-    if (m_desc.color.width <= 0 || m_desc.color.height <= 0) {
+    if (!m_desc.isValid()) {
         ENGINE_LOG("Framebuffer::recreate - Missing descriptor for %s", m_name.c_str());
         return false;
     }
@@ -259,6 +309,37 @@ bool Framebuffer::checkStatus() const
         return false;
     }
 
+    return true;
+}
+
+Texture2D* Framebuffer::getColorTexture(size_t attachmentIndex)
+{
+    return const_cast<Texture2D*>(
+        const_cast<const Framebuffer*>(this)->getColorTexture(attachmentIndex));
+}
+
+const Texture2D* Framebuffer::getColorTexture(size_t attachmentIndex) const
+{
+    if (attachmentIndex == 0) {
+        return &m_colorTexture;
+    }
+    const size_t extra_index = attachmentIndex - 1;
+    if (extra_index >= m_additionalColorTextures.size()) {
+        return nullptr;
+    }
+    return &m_additionalColorTextures[extra_index];
+}
+
+bool Framebuffer::isValid() const
+{
+    if (m_fboID == 0 || !m_colorTexture.isValid()) {
+        return false;
+    }
+    for (const Texture2D& texture : m_additionalColorTextures) {
+        if (!texture.isValid()) {
+            return false;
+        }
+    }
     return true;
 }
 

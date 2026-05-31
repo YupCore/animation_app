@@ -90,10 +90,10 @@ TEST_F(GlLifecycleFixture, FramebufferDescriptorCreateExpectedDimensions) {
     desc.color.internal_format = GL_RGBA8;
     desc.color.format = GL_RGBA;
     desc.color.type = GL_UNSIGNED_BYTE;
-    desc.color.min_filter = GL_LINEAR;
-    desc.color.mag_filter = GL_LINEAR;
-    desc.color.wrap_s = GL_CLAMP_TO_EDGE;
-    desc.color.wrap_t = GL_CLAMP_TO_EDGE;
+    desc.color.sampler.min_filter = GL_LINEAR;
+    desc.color.sampler.mag_filter = GL_LINEAR;
+    desc.color.sampler.wrap_s = GL_CLAMP_TO_EDGE;
+    desc.color.sampler.wrap_t = GL_CLAMP_TO_EDGE;
 
     AnimationAPP::Framebuffer framebuffer;
     ASSERT_TRUE(framebuffer.create("LifecycleFramebuffer", desc));
@@ -110,10 +110,10 @@ TEST_F(GlLifecycleFixture, TextureDescriptorRecreateRestoresKeptData) {
     desc.internal_format = GL_RGBA8;
     desc.format = GL_RGBA;
     desc.type = GL_UNSIGNED_BYTE;
-    desc.min_filter = GL_NEAREST;
-    desc.mag_filter = GL_NEAREST;
-    desc.wrap_s = GL_CLAMP_TO_EDGE;
-    desc.wrap_t = GL_CLAMP_TO_EDGE;
+    desc.sampler.min_filter = GL_NEAREST;
+    desc.sampler.mag_filter = GL_NEAREST;
+    desc.sampler.wrap_s = GL_CLAMP_TO_EDGE;
+    desc.sampler.wrap_t = GL_CLAMP_TO_EDGE;
 
     const unsigned char pixels[] = {
         255, 0, 0, 255,
@@ -140,8 +140,8 @@ TEST_F(GlLifecycleFixture, TextureMovePreservesDescriptorAndRecreateData) {
     desc.internal_format = GL_RGBA8;
     desc.format = GL_RGBA;
     desc.type = GL_UNSIGNED_BYTE;
-    desc.min_filter = GL_NEAREST;
-    desc.mag_filter = GL_NEAREST;
+    desc.sampler.min_filter = GL_NEAREST;
+    desc.sampler.mag_filter = GL_NEAREST;
 
     const unsigned char pixels[] = {
         10, 20, 30, 255,
@@ -171,10 +171,10 @@ TEST_F(GlLifecycleFixture, TextureUploadUsesTightUnpackRowsForOddWidthRgb) {
     desc.internal_format = GL_RGB8;
     desc.format = GL_RGB;
     desc.type = GL_UNSIGNED_BYTE;
-    desc.min_filter = GL_NEAREST;
-    desc.mag_filter = GL_NEAREST;
-    desc.wrap_s = GL_CLAMP_TO_EDGE;
-    desc.wrap_t = GL_CLAMP_TO_EDGE;
+    desc.sampler.min_filter = GL_NEAREST;
+    desc.sampler.mag_filter = GL_NEAREST;
+    desc.sampler.wrap_s = GL_CLAMP_TO_EDGE;
+    desc.sampler.wrap_t = GL_CLAMP_TO_EDGE;
 
     const unsigned char pixels[] = {
         1, 2, 3, 4, 5, 6, 7, 8, 9,
@@ -283,8 +283,8 @@ TEST_F(GlLifecycleFixture, FramebufferMovePreservesDescriptorForRecreate) {
     desc.color.internal_format = GL_RGBA8;
     desc.color.format = GL_RGBA;
     desc.color.type = GL_UNSIGNED_BYTE;
-    desc.color.min_filter = GL_NEAREST;
-    desc.color.mag_filter = GL_NEAREST;
+    desc.color.sampler.min_filter = GL_NEAREST;
+    desc.color.sampler.mag_filter = GL_NEAREST;
 
     AnimationAPP::Framebuffer source;
     ASSERT_TRUE(source.create("MovedFramebufferSource", desc));

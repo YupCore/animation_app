@@ -139,10 +139,10 @@ bool AlphaBoundsGpuReducer::ensureResources(int source_width, int source_height)
         desc.color.internal_format = GL_RGBA32F;
         desc.color.format = GL_RGBA;
         desc.color.type = GL_FLOAT;
-        desc.color.min_filter = GL_NEAREST;
-        desc.color.mag_filter = GL_NEAREST;
-        desc.color.wrap_s = GL_CLAMP_TO_EDGE;
-        desc.color.wrap_t = GL_CLAMP_TO_EDGE;
+        desc.color.sampler.min_filter = GL_NEAREST;
+        desc.color.sampler.mag_filter = GL_NEAREST;
+        desc.color.sampler.wrap_s = GL_CLAMP_TO_EDGE;
+        desc.color.sampler.wrap_t = GL_CLAMP_TO_EDGE;
         if (!fbo.create("AlphaBoundsReduce", desc)) {
             return false;
         }

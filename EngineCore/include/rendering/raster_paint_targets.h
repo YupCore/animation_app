@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/two_attachment_framebuffer.h"
 #include <cstdint>
 
 namespace AnimationAPP {
@@ -19,7 +18,7 @@ struct RasterPaintTargets {
     Framebuffer buffer_b_storage;
     Framebuffer canvas_sample_storage;
     Framebuffer live_next_storage;
-    TwoAttachmentFramebuffer filter_scratch_storage;
+    Framebuffer filter_scratch_storage;
     Framebuffer* scratch = nullptr;
     Framebuffer* coverage_scratch = nullptr;
     Framebuffer* color_scratch = nullptr;

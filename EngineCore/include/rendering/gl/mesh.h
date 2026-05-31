@@ -20,6 +20,46 @@ struct VertexAttribute {
     GLuint divisor; // 0 for per-vertex, 1 for per-instance
 };
 
+struct MeshVertexBufferDesc {
+    std::vector<VertexAttribute> layout;
+    size_t size = 0;
+    GLenum usage = GL_STATIC_DRAW;
+
+    [[nodiscard]] bool isActive() const
+    {
+        return !layout.empty() || size > 0;
+    }
+};
+
+struct MeshIndexBufferDesc {
+    size_t size = 0;
+    GLsizei count = 0;
+    GLenum type = GL_UNSIGNED_INT;
+    GLenum usage = GL_STATIC_DRAW;
+
+    [[nodiscard]] bool isActive() const
+    {
+        return size > 0;
+    }
+};
+
+struct MeshInstanceBufferDesc {
+    std::vector<VertexAttribute> layout;
+    size_t size = 0;
+    GLenum usage = GL_DYNAMIC_DRAW;
+
+    [[nodiscard]] bool isActive() const
+    {
+        return !layout.empty() || size > 0;
+    }
+};
+
+struct MeshDesc {
+    MeshVertexBufferDesc vertex;
+    MeshIndexBufferDesc index;
+    MeshInstanceBufferDesc instance;
+};
+
 /**
  * @brief Wrapper for VAO, VBO, and EBO
  * 
@@ -93,28 +133,18 @@ public:
      */
     void drawInstanced(GLenum primitiveType, GLsizei vertexCount, GLsizei instanceCount);
 
+    const MeshDesc& getDesc() const { return m_desc; }
+
 private:
     GLuint m_vao = 0;
     GLuint m_vbo = 0;
     GLuint m_ebo = 0;
     GLuint m_instanceVbo = 0;
 
-    GLsizei m_indexCount = 0;
-    GLenum m_indexType = GL_UNSIGNED_INT;
-
     std::string m_name;
-    // Buffer configuration for potential recreation
-    struct BufferConfig {
-        std::vector<VertexAttribute> layout;
-        GLenum usage = GL_STATIC_DRAW;
-        size_t size = 0;
-        std::vector<unsigned char> backup_data;
-        bool active = false;
-    };
-
-    BufferConfig m_vboConfig;
-    BufferConfig m_eboConfig; // No layout for EBO
-    BufferConfig m_instanceConfig;
+    MeshDesc m_desc;
+    std::vector<unsigned char> m_vertexBackupData;
+    std::vector<unsigned char> m_indexBackupData;
     std::size_t m_instanceRingWriteOffset = 0;
     std::size_t m_instanceLastUploadOffset = 0;
     std::size_t m_instanceRingAlignment = 256;

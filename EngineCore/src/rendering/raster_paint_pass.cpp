@@ -104,13 +104,8 @@ GLuint texture_id(const Framebuffer* framebuffer) {
     return texture ? texture->getID() : 0;
 }
 
-GLuint texture_id(const TwoAttachmentFramebuffer* framebuffer, int attachment = 0) {
-    const Texture2D* texture = nullptr;
-    if (framebuffer) {
-        texture = attachment == 0
-            ? framebuffer->getColor0Texture()
-            : framebuffer->getColor1Texture();
-    }
+GLuint texture_id(const Framebuffer* framebuffer, int attachment) {
+    const Texture2D* texture = framebuffer ? framebuffer->getColorTexture(attachment) : nullptr;
     return texture ? texture->getID() : 0;
 }
 
@@ -761,10 +756,10 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
     gl_pass::bindTexture2D(
         gl_pass::kSourceTextureUnit,
         m_targets->work_dest->getColorTexture()->getID());
-    if (const Texture2D* result = m_targets->filter_scratch_storage.getColor0Texture()) {
+    if (const Texture2D* result = m_targets->filter_scratch_storage.getColorTexture(0)) {
         gl_pass::bindTexture2D(gl_pass::kScratchTextureUnit, result->getID());
     }
-    if (const Texture2D* mask = m_targets->filter_scratch_storage.getColor1Texture()) {
+    if (const Texture2D* mask = m_targets->filter_scratch_storage.getColorTexture(1)) {
         gl_pass::bindTexture2D(gl_pass::kNoiseTextureUnit, mask->getID());
     }
 

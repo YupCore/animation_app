@@ -6,10 +6,21 @@
 
 namespace AnimationAPP {
 
+struct UniformBufferDesc {
+    size_t size = 0;
+    GLenum usage = GL_DYNAMIC_DRAW;
+
+    [[nodiscard]] bool isValid() const
+    {
+        return size > 0;
+    }
+};
+
 /**
  * @brief Wrapper for OpenGL Uniform Buffer Objects (UBO)
  * 
- * Manages UBO creation, updates, and binding.
+ * Manages UBO allocation, updates, and binding.
+ * Base class does not own CPU-side contents for context restore.
  */
 class UniformBufferObject {
 public:
@@ -19,6 +30,7 @@ public:
      * @param usage GL usage hint (e.g. GL_DYNAMIC_DRAW)
      */
     UniformBufferObject(size_t size, GLenum usage = GL_DYNAMIC_DRAW);
+    explicit UniformBufferObject(const UniformBufferDesc& desc);
     virtual ~UniformBufferObject();
 
     UniformBufferObject(const UniformBufferObject&) = delete;
@@ -63,11 +75,14 @@ public:
      * @brief Get the GL ID
      */
     GLuint getID() const { return m_rendererID; }
+    const UniformBufferDesc& getDesc() const { return m_desc; }
+
+protected:
+    [[nodiscard]] bool allocateStorage();
 
 private:
     GLuint m_rendererID = 0;
-    size_t m_size = 0;
-    GLenum m_usage = GL_DYNAMIC_DRAW;
+    UniformBufferDesc m_desc;
     std::string m_name;
 };
 

@@ -5,6 +5,18 @@
 
 namespace AnimationAPP {
 
+struct ShaderSourceDesc {
+    std::string vertex_source;
+    std::string fragment_source;
+    std::string vertex_source_name;
+    std::string fragment_source_name;
+
+    [[nodiscard]] bool isValid() const
+    {
+        return !vertex_source.empty() && !fragment_source.empty();
+    }
+};
+
 /**
  * @brief Shader program wrapper with automatic recreation support
  * 
@@ -32,6 +44,7 @@ public:
      */
     bool loadFromSource(const char* vertexSource, const char* fragmentSource);
     bool loadFromSource(const std::string& vertexSource, const std::string& fragmentSource);
+    bool loadFromSource(const ShaderSourceDesc& source_desc);
 
     /**
      * @brief Use this shader program for subsequent draw calls
@@ -48,14 +61,15 @@ public:
 
     GLuint getProgram() const { return m_program; }
     GLuint getID() const { return m_program; }
+    const ShaderSourceDesc& getSourceDesc() const { return m_sourceDesc; }
 
     /**
      * @brief Set a name for this shader (for debugging/logging)
      */
     void setName(const std::string& name) { m_name = name; }
     void setSourceNames(const std::string& vertexSourceName, const std::string& fragmentSourceName) {
-        m_vertexSourceName = vertexSourceName;
-        m_fragmentSourceName = fragmentSourceName;
+        m_sourceDesc.vertex_source_name = vertexSourceName;
+        m_sourceDesc.fragment_source_name = fragmentSourceName;
     }
 
     /**
@@ -76,13 +90,8 @@ public:
 
 private:
     GLuint m_program;
-
-    // Stored sources for recreation
-    std::string m_vertexSource;
-    std::string m_fragmentSource;
+    ShaderSourceDesc m_sourceDesc;
     std::string m_name;
-    std::string m_vertexSourceName;
-    std::string m_fragmentSourceName;
 
     GLuint compileShader(GLenum type, const char* source);
     GLint getUniformLocation(const char* name);

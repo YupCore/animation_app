@@ -56,14 +56,15 @@ bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
     }
 
     auto texture_array = std::make_shared<Texture2DArray>();
+    TextureArrayDesc texture_array_desc;
+    texture_array_desc.width = decoded.cellWidth;
+    texture_array_desc.height = decoded.cellHeight;
+    texture_array_desc.layer_count = decoded.cellCount;
+    texture_array_desc.internal_format = internal_format;
+    texture_array_desc.format = format;
+    texture_array_desc.type = GL_UNSIGNED_BYTE;
     texture_array->setName(decoded.name);
-    if (!texture_array->createFromContiguousBuffer(decoded.layerPixels.data(),
-                                                   decoded.cellWidth,
-                                                   decoded.cellHeight,
-                                                   decoded.cellCount,
-                                                   internal_format,
-                                                   format,
-                                                   GL_UNSIGNED_BYTE)) {
+    if (!texture_array->create(texture_array_desc, decoded.layerPixels.data())) {
         return false;
     }
 

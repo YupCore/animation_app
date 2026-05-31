@@ -4,6 +4,7 @@
 #include "rendering/gl/framebuffer_desc.h"
 #include "rendering/gl/texture.h"
 #include <string>
+#include <vector>
 
 namespace AnimationAPP {
 
@@ -75,18 +76,20 @@ public:
     GLuint getID() const { return m_fboID; }
     Texture2D* getColorTexture() { return &m_colorTexture; }
     const Texture2D* getColorTexture() const { return &m_colorTexture; }
-    int getWidth() const { return m_width; }
-    int getHeight() const { return m_height; }
-    [[nodiscard]] bool isValid() const { return m_fboID != 0 && m_colorTexture.isValid(); }
+    Texture2D* getColorTexture(size_t attachmentIndex);
+    const Texture2D* getColorTexture(size_t attachmentIndex) const;
+    size_t getColorAttachmentCount() const { return 1 + m_additionalColorTextures.size(); }
+    int getWidth() const { return m_desc.color.width; }
+    int getHeight() const { return m_desc.color.height; }
+    const FramebufferDesc& getDesc() const { return m_desc; }
+    [[nodiscard]] bool isValid() const;
     void setName(const std::string& name) { m_name = name; }
 
 private:
     GLuint m_fboID;
     GLuint m_depthRBO;
     Texture2D m_colorTexture;
-    int m_width;
-    int m_height;
-    bool m_hasDepth;
+    std::vector<Texture2D> m_additionalColorTextures;
     bool m_created;
 
     FramebufferDesc m_desc;

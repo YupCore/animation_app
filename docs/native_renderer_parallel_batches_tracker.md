@@ -15,11 +15,11 @@ Status key:
 
 ## Batch A
 
-Status: `todo`
+Status: `done`
 
 Notes:
 
-- descriptor normalization
+- descriptor normalization landed with honest UBO restore semantics, shared sampler vocabulary, explicit usage intent, and desc compatibility helpers
 
 ## Batch B
 

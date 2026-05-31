@@ -84,6 +84,7 @@ namespace AnimationAPP {
         GLuint getID() const { return m_textureID; }
         int getWidth() const { return m_desc.width; }
         int getHeight() const { return m_desc.height; }
+        const TextureDesc& getDesc() const { return m_desc; }
         int getChannelCount() const;
         [[nodiscard]] bool isValid() const { return m_textureID != 0; }
 

@@ -24,7 +24,7 @@ Artifacts:
 
 ## Phase 1: GL Resource Descriptor Normalization
 
-Status: `todo`
+Status: `done`
 
 Scope:
 

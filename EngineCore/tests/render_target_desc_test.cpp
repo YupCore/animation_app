@@ -12,8 +12,9 @@ TEST(RenderTargetDescTest, OutputRgba8UsesDisplayFormat) {
     EXPECT_EQ(desc.color.internal_format, GL_RGBA8);
     EXPECT_EQ(desc.color.format, GL_RGBA);
     EXPECT_EQ(desc.color.type, GL_UNSIGNED_BYTE);
-    EXPECT_EQ(desc.color.min_filter, GL_LINEAR);
-    EXPECT_EQ(desc.color.wrap_s, GL_CLAMP_TO_EDGE);
+    EXPECT_EQ(desc.color.sampler.min_filter, GL_LINEAR);
+    EXPECT_EQ(desc.color.sampler.wrap_s, GL_CLAMP_TO_EDGE);
+    EXPECT_EQ(desc.color.usage_intent, AnimationAPP::ResourceUsageIntent::ReadbackTarget);
 }
 
 TEST(RenderTargetDescTest, LinearCanvasUsesFloatNearestStorage) {
@@ -24,7 +25,8 @@ TEST(RenderTargetDescTest, LinearCanvasUsesFloatNearestStorage) {
     EXPECT_EQ(desc.color.internal_format, GL_RGBA16F);
     EXPECT_EQ(desc.color.format, GL_RGBA);
     EXPECT_EQ(desc.color.type, GL_FLOAT);
-    EXPECT_EQ(desc.color.min_filter, GL_NEAREST);
+    EXPECT_EQ(desc.color.sampler.min_filter, GL_NEAREST);
+    EXPECT_EQ(desc.color.usage_intent, AnimationAPP::ResourceUsageIntent::WorkspaceScratch);
 }
 
 TEST(RenderTargetDescTest, CompositionOutputUsesLinearFloatStorage) {
@@ -37,7 +39,8 @@ TEST(RenderTargetDescTest, CompositionOutputUsesLinearFloatStorage) {
     EXPECT_EQ(desc.color.internal_format, GL_RGBA16F);
     EXPECT_EQ(desc.color.format, GL_RGBA);
     EXPECT_EQ(desc.color.type, GL_FLOAT);
-    EXPECT_EQ(desc.color.min_filter, GL_LINEAR);
+    EXPECT_EQ(desc.color.sampler.min_filter, GL_LINEAR);
+    EXPECT_EQ(desc.color.usage_intent, AnimationAPP::ResourceUsageIntent::TransientRenderTarget);
 }
 
 TEST(RenderTargetDescTest, ScratchFormatReflectsStoredPayload) {
