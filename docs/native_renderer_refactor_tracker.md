@@ -99,7 +99,30 @@ Exit check:
 - intermediate targets acquired by descriptor
 - readback path no longer duplicated in many forms
 
-## Phase 4: Layer Source Resolve Split
+## Phase 4: Minimal Render Graph Core
+
+Status: `todo`
+
+Scope:
+
+- add small internal `RenderPlan` / `RenderNode` IR
+- explicit resource reads/writes
+- tiny executor only
+- no public DSL, no framework sprawl
+
+Primary files:
+
+- `EngineCore/include/rendering/composition_renderer.h`
+- `EngineCore/src/rendering/composition_renderer.cpp`
+- `EngineCore/include/rendering/render_plan.h` if introduced
+- `EngineCore/src/rendering/render_plan.cpp` if introduced
+
+Exit check:
+
+- frame execution can be expressed as explicit nodes over explicit resources
+- plan remains low-ceremony and understandable in one pass
+
+## Phase 5: Layer Source Resolve Split
 
 Status: `todo`
 
@@ -120,7 +143,7 @@ Exit check:
 
 - composition traversal asks for sources through explicit small helpers/types
 
-## Phase 5: Layer Render Contracts
+## Phase 6: Layer Render Contracts
 
 Status: `todo`
 
@@ -134,14 +157,14 @@ Primary files:
 
 - `EngineCore/include/rendering/composition_renderer.h`
 - `EngineCore/src/rendering/composition_renderer.cpp`
-- new `EngineCore/include/rendering/layers/*` if introduced
-- new `EngineCore/src/rendering/layers/*` if introduced
+- avoid `layers/*` folder unless file size/responsibility truly requires it
+- prefer a small number of focused files
 
 Exit check:
 
 - raster/composition layer rendering goes through explicit per-kind contracts
 
-## Phase 6: Pass Shrink
+## Phase 7: Pass Shrink
 
 Status: `todo`
 
@@ -161,7 +184,7 @@ Exit check:
 
 - pass classes read like operations, not controllers
 
-## Phase 7: Real Cache Tiers
+## Phase 8: Real Cache Tiers
 
 Status: `todo`
 
@@ -182,7 +205,7 @@ Exit check:
 
 - layer invalidation is no longer composition-wide by default
 
-## Phase 8: Composition Cleanup
+## Phase 9: Composition Cleanup
 
 Status: `todo`
 
@@ -207,7 +230,9 @@ Exit check:
 - Do not add compatibility shims that survive multiple phases.
 - Do not add new direct `gl*` calls outside backend/resource code.
 - Do not start masks/adjustment architecture before raster/composition layers are clean.
-- Do not build frame-graph abstraction during this plan.
+- Do build only the minimal internal render graph in Phase 4.
+- Do not turn that render graph into a generic framework, DSL, or node-class taxonomy.
+- Prefer a few focused files over a forest of tiny type files.
 - If a phase reveals duplicate legacy helpers, delete them instead of aliasing them.
 
 ## Notes For Future Agents

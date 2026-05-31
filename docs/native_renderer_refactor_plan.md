@@ -8,11 +8,19 @@ Target shape:
 
 - Layer-centered renderer.
 - Explicit GPU resource descriptors and recreate contracts.
+- Minimal internal render graph / render plan IR.
 - Small GPU operations instead of fat pass/controller classes.
 - No compatibility shims kept alive just to protect temporary legacy call sites.
-- No generic frame graph yet.
+- No full generic frame graph yet.
 
 This plan is intentionally bold. Some phases may break intermediate code while the new ownership model is being established. That is acceptable. Do not preserve legacy APIs or state paths just because a future phase will replace them anyway.
+
+Low-ceremony rule:
+
+- prefer a few dense practical files over taxonomy sprawl
+- do not split code into tiny type-per-file hierarchies just to look architectural
+- if one header/cpp pair can hold a focused subsystem clearly, keep it that way
+- only split files when responsibility is actually different or file size becomes a real maintenance problem
 
 ## Inputs Used
 
@@ -136,14 +144,17 @@ Implication:
 6. Do not build a generic frame graph in this refactor.
 7. Do not keep dual legacy/new paths longer than one migration phase.
 8. If a phase needs a breaking rename or temporary compile break to eliminate old assumptions, do it.
+9. The render graph in this plan is internal IR only, not a public framework.
+10. File count is not a success metric. Low ceremony beats taxonomy.
 
 ### Explicit non-goals
 
 - No full RHI abstraction.
 - No Vulkan-style pipeline object system.
-- No generic dependency graph DSL.
+- No generic dependency graph DSL or builder-heavy graph authoring API.
 - No compatibility adapter that forwards old pass APIs to new resource/state APIs for multiple phases.
 - No attempt to solve every future layer type before raster/composition layers are clean.
+- No folder explosion like separate files for every tiny layer/resource/pass noun unless responsibility is genuinely distinct.
 
 ## Target Architecture
 
@@ -157,6 +168,11 @@ Implication:
   - composition traversal
   - layer ordering
   - render-plan assembly for current composition frame
+- `RenderPlan`
+  - minimal internal IR
+  - named resource reads/writes
+  - topological pass order for one frame intent
+  - no public DSL, no backend abstraction theater
 - `LayerRenderSystem`
   - dispatch by real layer kind
   - raster first
@@ -198,9 +214,69 @@ struct LayerRenderResult;
 class ILayerRenderer;
 class RenderTargetPool;
 class GlRenderDevice;
+
+struct RenderResourceDesc;
+struct RenderResourceRef;
+struct RenderNode;
+struct RenderPlan;
 ```
 
 Keep names practical. If existing names are good enough, reuse them.
+
+### Minimal render graph scope
+
+The renderer should gain a small internal graph after descriptors/state/pooling are in place.
+
+What it is:
+
+- a frame-local IR built by `CompositionRenderer`
+- explicit node list with read/write resource edges
+- enough structure for masks, effect chains, preview resolution tiers, precomp cache, and export path reuse
+- executor stays simple and deterministic
+
+What it is not:
+
+- not a generic engine framework
+- not a plugin API
+- not a data-driven graph editor
+- not a Vulkan-style pipeline system
+- not a universal scheduling optimizer
+
+Allowed shape:
+
+```cpp
+enum class RenderNodeKind {
+    Clear,
+    ResolveRasterSource,
+    ResolveCompositionSource,
+    ApplyMask,
+    ApplyEffect,
+    CompositeLayer,
+    Present,
+    Readback,
+};
+
+struct RenderNode {
+    RenderNodeKind kind;
+    SmallVector<RenderResourceRef> reads;
+    SmallVector<RenderResourceRef> writes;
+    bool cacheable = false;
+    // small typed params or compact variant payload
+};
+
+struct RenderPlan {
+    SmallVector<RenderNode> nodes;
+};
+```
+
+The point is to capture:
+
+- pass order
+- resource lifetime
+- output intent
+- cacheable boundaries
+
+The point is not to invent a second architecture.
 
 ## Phase Plan
 
@@ -267,7 +343,7 @@ Breaking cleanup allowed:
 Must not do yet:
 
 - no layer contract refactor
-- no pass graph work
+- no render graph work yet
 
 Exit criteria:
 
@@ -366,7 +442,65 @@ Exit criteria:
 - transient targets have one reuse policy
 - readback code no longer hardcodes pack/bind cleanup in many separate places
 
-### Phase 4: Split Source Surfaces From Operations
+### Phase 4: Add Minimal Render Graph Core
+
+Goal:
+
+- insert a small internal render-plan IR before masks/effects/preview tiers harden the current traversal shape
+
+Scope:
+
+- internal render graph only
+- one-frame plan assembly and execution
+- no generic framework
+- no public DSL
+
+Concrete work:
+
+1. Add a minimal `RenderPlan` / `RenderNode` model.
+   - node kind
+   - read resources
+   - write resources
+   - compact params
+   - cacheable boundary flag where needed
+2. Add a tiny executor.
+   - deterministic order
+   - no fancy reordering beyond dependency-safe sequence
+   - resource pool integration
+3. Make `CompositionRenderer` build a plan instead of directly owning every execution detail.
+4. Keep node vocabulary narrow and current-feature-driven.
+   - clear
+   - resolve raster source
+   - resolve composition source
+   - apply mask seam
+   - apply effect
+   - composite layer
+   - present
+   - readback
+5. Add debug visibility.
+   - textual dump/log of node order and resource refs is enough
+
+Strict anti-overengineering rules:
+
+- one subsystem, not twenty files
+- prefer one `render_plan.h/.cpp` pair over a folder full of node classes
+- no virtual class per node kind
+- no builder DSL
+- no generic “graph compiler” layer
+- no attempt to model backend barriers/synchronization
+
+Why now:
+
+- masks, preview tiers, precomp cache, export, and effect growth are near-term
+- if graph-like planning waits until after those land, they will likely weld into `CompositionRenderer` again
+
+Exit criteria:
+
+- frame execution can be described as a plan with explicit resource reads/writes
+- preview/export/full-half-quarter resolution paths can reuse the same IR shape
+- the graph stays small enough that one agent can still understand it in one pass
+
+### Phase 5: Split Source Surfaces From Operations
 
 Goal:
 
@@ -394,13 +528,14 @@ Concrete work:
 Why before layer renderers:
 
 - current composition traversal mixes source discovery, cache policy, effect policy, and blend execution in one body
+- source split lands better once the render plan exists as the place those operations are scheduled
 
 Exit criteria:
 
 - composition traversal can ask for a layer source without knowing how tiled/live/precomp assembly works internally
 - source acquisition is cache-aware and descriptor-aware
 
-### Phase 5: Introduce Layer Render Contracts
+### Phase 6: Introduce Layer Render Contracts
 
 Goal:
 
@@ -437,7 +572,7 @@ Exit criteria:
 - composition traversal dispatches per layer kind through render contracts
 - raster/composition layers stop embedding full render policy inside one monolithic traversal function
 
-### Phase 6: Shrink Passes Into GPU Procedures
+### Phase 7: Shrink Passes Into GPU Procedures
 
 Goal:
 
@@ -474,7 +609,7 @@ Exit criteria:
 - passes read like GPU verbs, not controller classes
 - composition and layer renderers own meaning
 
-### Phase 7: Make Cache Tiers Real
+### Phase 8: Make Cache Tiers Real
 
 Goal:
 
@@ -513,7 +648,7 @@ Exit criteria:
 - at least raster/composition layers can reuse cached source or post-effect results independently from full composition preview
 - cache keys are inspectable and tier-specific
 
-### Phase 8: Rebuild Composition Traversal Around Explicit Layer Outputs
+### Phase 9: Rebuild Composition Traversal Around Explicit Layer Outputs
 
 Goal:
 
@@ -522,7 +657,7 @@ Goal:
 Scope:
 
 - composition stack only
-- not a general frame graph
+- built on the minimal internal render graph, not a general framework
 
 Concrete work:
 
@@ -546,13 +681,16 @@ Priority order is strict:
 1. descriptors
 2. backend GL state authority
 3. transient target pooling
-4. layer source resolution split
-5. layer renderer contracts
-6. pass shrink
-7. cache tiers
-8. composition cleanup
+4. minimal render graph core
+5. layer source resolution split
+6. layer renderer contracts
+7. pass shrink
+8. cache tiers
+9. composition cleanup
 
-Do not pull layer framework work ahead of descriptors/state/pooling. That creates exactly the “new unit befriends legacy GL state code” mess this plan is meant to prevent.
+Do not pull render graph work ahead of descriptors/state/pooling. That creates a graph shell over unstable GL/resource ownership.
+
+Do not pull layer framework work ahead of descriptors/state/pooling/render-plan core. That creates exactly the “new unit befriends legacy GL state code” mess this plan is meant to prevent.
 
 ## Concrete Code Areas By Phase
 
@@ -571,6 +709,8 @@ Do not pull layer framework work ahead of descriptors/state/pooling. That create
 
 - [EngineCore/src/rendering/composition_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition_renderer.cpp:1069)
 - [EngineCore/include/rendering/composition_renderer.h](/D:/source/animation_app/EngineCore/include/rendering/composition_renderer.h:1)
+- new `EngineCore/include/rendering/render_plan.h` if introduced
+- new `EngineCore/src/rendering/render_plan.cpp` if introduced
 - [EngineCore/include/rendering/layer_composite_pass.h](/D:/source/animation_app/EngineCore/include/rendering/layer_composite_pass.h:1)
 - [EngineCore/include/rendering/effect_pass.h](/D:/source/animation_app/EngineCore/include/rendering/effect_pass.h:1)
 - [EngineCore/include/rendering/present_pass.h](/D:/source/animation_app/EngineCore/include/rendering/present_pass.h:1)
@@ -596,6 +736,8 @@ Do not pull layer framework work ahead of descriptors/state/pooling. That create
 
 - introducing a second GL state helper alongside `gl_pass`
 - keeping both pass-owned scratch FBOs and pooled scratch targets
+- building a huge frame graph abstraction when only a tiny internal IR is needed
+- splitting render-plan internals into dozens of node/resource class files
 - adding layer render interfaces before source/pool/backend work exists
 - extending `FrameCacheTier` names without implementing real tier behavior
 - creating “migration adapters” that survive more than one phase
@@ -606,6 +748,7 @@ Success means:
 
 - new GPU resources come from explicit descriptors
 - transient targets are pooled
+- frame execution is represented by a small inspectable render plan
 - GL state mutation is centralized
 - layer source resolution is explicit
 - raster and composition layers render through contracts
@@ -616,6 +759,7 @@ Success means:
 Failure means:
 
 - new renderer units still touch random legacy GL state helpers
+- render plan grows into generic framework ceremony before it earns that weight
 - composition traversal remains the only place that understands source/effect/cache behavior
 - resource wrappers still cannot answer recreate/compatibility ownership
 - plan stops halfway with “temporary” adapters left as permanent structure
