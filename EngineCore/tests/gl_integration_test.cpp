@@ -6965,6 +6965,205 @@ TEST_F(WglOpenGLFixture, LoadProjectFailureWithoutCurrentContextRollsBackLiveSta
     std::filesystem::remove(project_path, ec);
 }
 
+TEST_F(WglOpenGLFixture, TimelineMutationFailureWithoutCurrentContextRollsBackLiveState) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    enum class FailureCase {
+        CreateBlankFrame,
+        DuplicateDrawing,
+    };
+
+    const auto case_name = [](FailureCase failure_case) {
+        switch (failure_case) {
+            case FailureCase::CreateBlankFrame:
+                return "create_blank_frame";
+            case FailureCase::DuplicateDrawing:
+                return "duplicate_drawing";
+        }
+        return "unknown";
+    };
+
+    const std::array<FailureCase, 2u> failure_cases{{
+        FailureCase::CreateBlankFrame,
+        FailureCase::DuplicateDrawing,
+    }};
+
+    constexpr int kSize = 64;
+    for (const FailureCase failure_case : failure_cases) {
+        SCOPED_TRACE(case_name(failure_case));
+
+        AnimationAPP::EngineInstance renderer;
+        const std::string assets_base = shaderAssetsBasePath();
+        const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+        EngineInitParams params{};
+        params.viewport_width = kSize;
+        params.viewport_height = kSize;
+        params.assets_path = assets_base.c_str();
+        params.docs_path = docs_base.c_str();
+        params.log_callback = nullptr;
+        ASSERT_TRUE(renderer.initEngine(&params));
+
+        AnimationAPP::CompositionCreateParams settings{};
+        settings.width = kSize;
+        settings.height = kSize;
+        settings.fps_num = 24u;
+        settings.fps_den = 1u;
+        settings.duration_frames = 24u;
+        settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+        ASSERT_TRUE(renderer.createProject(settings));
+
+        std::uint32_t raster_layer_id = 0u;
+        ASSERT_TRUE(renderer.createRasterLayer(
+            1u,
+            AnimationAPP::ExposureCreationMode::HoldUntilNext,
+            0u,
+            &raster_layer_id));
+        ASSERT_TRUE(renderer.createBlankFrame(
+            1u,
+            raster_layer_id,
+            AnimationAPP::FrameTime{0}));
+        ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+
+        AnimationAPP::BrushSettings brush;
+        brush.name = "Timeline Rollback Guard Brush";
+        brush.type = AnimationAPP::BrushType::Standard;
+        brush.blendMode = AnimationAPP::BlendMode::Normal;
+        brush.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+        brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+        brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+        brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+        brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+        brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+        brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        renderer.setBrushSettings(brush);
+
+        auto paint_segment = [&](float start_x, float end_x, float y) {
+            auto pointer = engine_pointer_event_v2_defaults();
+            pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+            pointer.coordinate_space =
+                static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+            pointer.pressure = 1.0f;
+            pointer.x = start_x;
+            pointer.y = y;
+            pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+            ASSERT_TRUE(renderer.handlePointer(pointer));
+
+            pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+            pointer.x = end_x;
+            ASSERT_TRUE(renderer.handlePointer(pointer));
+
+            pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+            ASSERT_TRUE(renderer.handlePointer(pointer));
+            ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+        };
+
+        const auto render_alpha_at = [&](int x, int y) {
+            EXPECT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+            std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+            renderer.readPixels(pixels.data(), 0);
+            return pixels[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
+        };
+
+        struct TimelineSnapshot {
+            EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
+            std::vector<EngineRasterLayerTimeline> layers;
+            std::vector<EngineExposureSpanSummary> exposures;
+        };
+
+        auto capture_timeline = [&]() {
+            TimelineSnapshot snapshot;
+            EXPECT_TRUE(renderer.getCompositionTimeline(1u, &snapshot.timeline, nullptr, 0u, nullptr, 0u));
+            snapshot.layers.assign(
+                snapshot.timeline.raster_layer_count,
+                engine_raster_layer_timeline_defaults_v1());
+            snapshot.exposures.assign(
+                snapshot.timeline.exposure_count,
+                engine_exposure_span_summary_defaults_v1());
+            EXPECT_TRUE(renderer.getCompositionTimeline(
+                1u,
+                &snapshot.timeline,
+                snapshot.layers.data(),
+                static_cast<std::uint32_t>(snapshot.layers.size()),
+                snapshot.exposures.data(),
+                static_cast<std::uint32_t>(snapshot.exposures.size())));
+            return snapshot;
+        };
+
+        auto expect_timeline_equal = [](
+                                         const TimelineSnapshot& actual,
+                                         const TimelineSnapshot& expected) {
+            EXPECT_EQ(actual.timeline.active_layer_id, expected.timeline.active_layer_id);
+            EXPECT_EQ(actual.timeline.active_frame, expected.timeline.active_frame);
+            EXPECT_EQ(actual.timeline.raster_layer_count, expected.timeline.raster_layer_count);
+            EXPECT_EQ(actual.timeline.exposure_count, expected.timeline.exposure_count);
+            ASSERT_EQ(actual.layers.size(), expected.layers.size());
+            for (std::size_t index = 0u; index < actual.layers.size(); ++index) {
+                EXPECT_EQ(actual.layers[index].layer_id, expected.layers[index].layer_id);
+                EXPECT_EQ(
+                    actual.layers[index].exposure_start_index,
+                    expected.layers[index].exposure_start_index);
+                EXPECT_EQ(actual.layers[index].exposure_count, expected.layers[index].exposure_count);
+            }
+            ASSERT_EQ(actual.exposures.size(), expected.exposures.size());
+            for (std::size_t index = 0u; index < actual.exposures.size(); ++index) {
+                EXPECT_EQ(actual.exposures[index].layer_id, expected.exposures[index].layer_id);
+                EXPECT_EQ(actual.exposures[index].start, expected.exposures[index].start);
+                EXPECT_EQ(actual.exposures[index].length, expected.exposures[index].length);
+                EXPECT_EQ(actual.exposures[index].drawing_id, expected.exposures[index].drawing_id);
+                EXPECT_EQ(actual.exposures[index].is_blank, expected.exposures[index].is_blank);
+            }
+        };
+
+        paint_segment(18.0f, 34.0f, 32.0f);
+
+        switch (failure_case) {
+            case FailureCase::CreateBlankFrame:
+                break;
+            case FailureCase::DuplicateDrawing:
+                ASSERT_TRUE(renderer.insertHoldFrame(
+                    1u,
+                    raster_layer_id,
+                    AnimationAPP::FrameTime{1}));
+                break;
+        }
+
+        ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+        const TimelineSnapshot before_timeline = capture_timeline();
+        EXPECT_GT(render_alpha_at(26, 32), 180u);
+
+        ASSERT_TRUE(::wglMakeCurrent(nullptr, nullptr) == TRUE);
+        bool operation_result = false;
+        switch (failure_case) {
+            case FailureCase::CreateBlankFrame:
+                operation_result = renderer.createBlankFrame(
+                    1u,
+                    raster_layer_id,
+                    AnimationAPP::FrameTime{1});
+                break;
+            case FailureCase::DuplicateDrawing:
+                operation_result = renderer.duplicateDrawing(
+                    1u,
+                    raster_layer_id,
+                    AnimationAPP::FrameTime{1});
+                break;
+        }
+        EXPECT_FALSE(operation_result);
+        ASSERT_TRUE(s_context->makeCurrent());
+
+        ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+        const TimelineSnapshot after_failed_operation_timeline = capture_timeline();
+        expect_timeline_equal(after_failed_operation_timeline, before_timeline);
+        EXPECT_GT(render_alpha_at(26, 32), 180u);
+
+        paint_segment(42.0f, 52.0f, 18.0f);
+        ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+        EXPECT_GT(render_alpha_at(47, 18), 180u);
+    }
+}
+
 TEST_F(WglOpenGLFixture, DuplicateDrawingUndoRedoRestoresPinnedPixelsWhenSourceChanges) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

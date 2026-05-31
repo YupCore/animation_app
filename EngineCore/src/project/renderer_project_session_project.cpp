@@ -420,12 +420,19 @@ namespace AnimationAPP
         if (!m_hasActiveProject || !out_layer_id) {
             return false;
         }
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         Layer* layer = AnimationAPP::create_raster_layer(
             m_projectDocument,
             composition_id,
             creation_mode,
             label_slot);
         if (!layer) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
@@ -433,10 +440,12 @@ namespace AnimationAPP
             m_projectDocument,
             composition_id);
         if (!composition || !raster_content(*layer)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 

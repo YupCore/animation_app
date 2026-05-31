@@ -25,21 +25,23 @@ namespace AnimationAPP
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         std::vector<std::uint32_t> changed_composition_ids;
         if (!AnimationAPP::delete_raster_payload_references(
                 m_projectDocument,
                 drawing_id,
                 &changed_composition_ids)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
-        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         for (const std::uint32_t composition_id : changed_composition_ids) {
@@ -55,24 +57,26 @@ namespace AnimationAPP
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         std::vector<DrawingId> deleted_payloads;
         if (!AnimationAPP::delete_unused_raster_payloads(
                 m_projectDocument,
                 &deleted_payloads)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         if (deleted_payloads.empty()) {
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             return true;
         }
 
-        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         renderer.requestFrame();

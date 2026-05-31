@@ -31,12 +31,56 @@ namespace AnimationAPP
 class EngineCommandHandler;
 class EngineInstance;
 
-enum class RenderFrameResult {
-    kUnchanged,
-    kOverlayOnlyPublished,
-    kCameraOnlyPublished,
-    kPublished,
-    kFailed,
+struct RenderFrameResult {
+    enum Value {
+        kUnchanged,
+        kOverlayOnlyPublished,
+        kCameraOnlyPublished,
+        kPublished,
+        kFailed,
+    };
+
+    constexpr RenderFrameResult() = default;
+    constexpr RenderFrameResult(Value next_value) : value(next_value) {}
+
+    constexpr bool unchanged() const { return value == kUnchanged; }
+    constexpr bool failed() const { return value == kFailed; }
+    constexpr bool rendered() const { return !unchanged() && !failed(); }
+    constexpr bool contentRendered() const { return value == kPublished; }
+    constexpr bool overlayRendered() const
+    {
+        return value == kOverlayOnlyPublished ||
+               value == kCameraOnlyPublished ||
+               value == kPublished;
+    }
+    constexpr bool presentationPublished() const { return rendered(); }
+
+    constexpr bool operator==(RenderFrameResult other) const
+    {
+        return value == other.value;
+    }
+    constexpr bool operator!=(RenderFrameResult other) const
+    {
+        return !(*this == other);
+    }
+    friend constexpr bool operator==(RenderFrameResult lhs, Value rhs)
+    {
+        return lhs.value == rhs;
+    }
+    friend constexpr bool operator==(Value lhs, RenderFrameResult rhs)
+    {
+        return lhs == rhs.value;
+    }
+    friend constexpr bool operator!=(RenderFrameResult lhs, Value rhs)
+    {
+        return !(lhs == rhs);
+    }
+    friend constexpr bool operator!=(Value lhs, RenderFrameResult rhs)
+    {
+        return !(lhs == rhs);
+    }
+
+    Value value = kUnchanged;
 };
 
 class Renderer {
@@ -73,8 +117,8 @@ public:
 
     inline static ImFont* g_fontIcons = nullptr;
 
-    int& getViewportWidth() { return m_viewportWidth; }
-    int& getViewportHeight() { return m_viewportHeight; }
+    int getViewportWidth() const { return m_viewportWidth; }
+    int getViewportHeight() const { return m_viewportHeight; }
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
     RendererProjectSession& projectSession() { return m_projectSession; }
@@ -116,7 +160,28 @@ private:
     struct DirtyState {
         bool content_dirty = false;
         bool camera_dirty = false;
+        bool stroke_input_dirty = false;
         bool overlay_dirty = false;
+        bool runtime_continuous = false;
+
+        bool needsRenderTick() const
+        {
+            return content_dirty ||
+                   camera_dirty ||
+                   stroke_input_dirty ||
+                   overlay_dirty ||
+                   runtime_continuous;
+        }
+
+        bool needsPresentation() const
+        {
+            return content_dirty || camera_dirty || overlay_dirty;
+        }
+
+        bool canPublishOverlayOnly() const
+        {
+            return !content_dirty && !camera_dirty && overlay_dirty;
+        }
     };
 
     int m_viewportWidth  = 0;
@@ -159,9 +224,10 @@ private:
     void markContentDirty();
     void clearContentDirty();
     DirtyState collectDirtyState(
+        const PaintLayerRuntime* active_canvas,
         bool force_present,
         bool paint_content_dirty) const;
-    void clearDirtyState();
+    void clearDirtyState(const DirtyState& dirty_state);
     bool presentCompositionWithOverlay(const Framebuffer* composition_output);
     bool renderViewportOverlayFrame();
     bool initializeOverlay();

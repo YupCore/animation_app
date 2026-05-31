@@ -98,42 +98,46 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
     }
 
     const DirtyState dirty_state = collectDirtyState(
+        active_canvas,
         force_present,
         paint_update.painted);
-    const bool should_present =
-        dirty_state.content_dirty ||
-        dirty_state.camera_dirty ||
-        dirty_state.overlay_dirty;
-    if (!should_present) {
+    if (!dirty_state.needsPresentation()) {
         if (render_debug_enabled()) {
             ENGINE_LOG(
                 "[render.debug] Renderer::render skipped present no output change "
-                "force=%d content_dirty=%d camera_dirty=%d stroke_input_dirty=%d paint_painted=%d",
+                "force=%d content_dirty=%d camera_dirty=%d stroke_input_dirty=%d "
+                "overlay_dirty=%d runtime_continuous=%d paint_painted=%d",
                 force_present ? 1 : 0,
-                contentDirty() ? 1 : 0,
-                m_cameraController.dirty() ? 1 : 0,
-                m_brushInput.inputStrokeDirty() ? 1 : 0,
+                dirty_state.content_dirty ? 1 : 0,
+                dirty_state.camera_dirty ? 1 : 0,
+                dirty_state.stroke_input_dirty ? 1 : 0,
+                dirty_state.overlay_dirty ? 1 : 0,
+                dirty_state.runtime_continuous ? 1 : 0,
                 paint_update.painted ? 1 : 0);
         }
-        clearDirtyState();
+        clearDirtyState(dirty_state);
         Framebuffer::bindDefault();
         return RenderFrameResult::kUnchanged;
     }
 
-    if (!dirty_state.content_dirty &&
-        !dirty_state.camera_dirty &&
-        dirty_state.overlay_dirty) {
+    if (dirty_state.canPublishOverlayOnly()) {
         const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
-        if (!presentCompositionWithOverlay(composition_output)) {
-            ENGINE_LOG_ERROR(
-                "Renderer::render - failed to refresh composition underlay + overlay");
+        if (composition_output) {
+            if (!presentCompositionWithOverlay(composition_output)) {
+                ENGINE_LOG_ERROR(
+                    "Renderer::render - failed to refresh composition underlay + overlay");
+                Framebuffer::bindDefault();
+                return RenderFrameResult::kFailed;
+            }
+            clearDirtyState(dirty_state);
             Framebuffer::bindDefault();
-            return RenderFrameResult::kFailed;
+            render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
+            return RenderFrameResult::kOverlayOnlyPublished;
         }
-        clearDirtyState();
-        Framebuffer::bindDefault();
-        render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
-        return RenderFrameResult::kOverlayOnlyPublished;
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Renderer::render overlay-only fallback needs fresh composition underlay");
+        }
     }
 
     if (!renderActiveCompositionFrame()) {
@@ -141,7 +145,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
         Framebuffer::bindDefault();
         return RenderFrameResult::kFailed;
     }
-    clearDirtyState();
+    clearDirtyState(dirty_state);
 
     Framebuffer::bindDefault();
     render_debug_log_gl_errors("Renderer::render end");
@@ -185,6 +189,7 @@ void Renderer::clearContentDirty()
 }
 
 Renderer::DirtyState Renderer::collectDirtyState(
+    const PaintLayerRuntime* active_canvas,
     bool force_present,
     bool paint_content_dirty) const
 {
@@ -194,15 +199,24 @@ Renderer::DirtyState Renderer::collectDirtyState(
         contentDirty() ||
         paint_content_dirty;
     dirty_state.camera_dirty = m_cameraController.dirty();
+    dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
     dirty_state.overlay_dirty = m_brushInput.overlayDirty();
+    dirty_state.runtime_continuous =
+        active_canvas && active_canvas->needsContinuousRendering();
     return dirty_state;
 }
 
-void Renderer::clearDirtyState()
+void Renderer::clearDirtyState(const DirtyState& dirty_state)
 {
-    clearContentDirty();
-    m_cameraController.clearDirty();
-    m_brushInput.clearDirtyState();
+    if (dirty_state.content_dirty) {
+        clearContentDirty();
+    }
+    if (dirty_state.camera_dirty) {
+        m_cameraController.clearDirty();
+    }
+    if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
+        m_brushInput.clearDirtyState();
+    }
 }
 
 bool Renderer::needsContinuousRendering() const
@@ -213,11 +227,7 @@ bool Renderer::needsContinuousRendering() const
     const PaintLayerRuntime* active_canvas =
         m_projectSession.m_rasterLayerRuntimes.active(
             m_projectSession.m_projectDocument);
-    return contentDirty() ||
-           m_cameraController.dirty() ||
-           m_brushInput.inputStrokeDirty() ||
-           m_brushInput.overlayDirty() ||
-           (active_canvas && active_canvas->needsContinuousRendering());
+    return collectDirtyState(active_canvas, false, false).needsRenderTick();
 }
 
 void Renderer::requestFrame()

@@ -86,6 +86,12 @@ void log_structural_cel_zero_export(const char* label, bool success)
         if (!m_hasActiveProject) {
             return false;
         }
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         DrawingId drawing_id = kInvalidDrawingId;
         if (!AnimationAPP::create_blank_frame(
                 m_projectDocument,
@@ -93,6 +99,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
                 layer_id,
                 frame,
                 &drawing_id)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
@@ -101,14 +108,13 @@ void log_structural_cel_zero_export(const char* label, bool success)
             composition_id);
         const RasterLayer* raster =
             composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         if (!composition || !raster ||
-            !rebuildRuntimeViewForDocument(renderer, &previous_runtimes) ||
+            !rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes) ||
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
                 raster->height, &m_brushToolState)) {
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         renderer.invalidateCompositionAndParents(composition_id);
@@ -149,6 +155,12 @@ void log_structural_cel_zero_export(const char* label, bool success)
             return false;
         }
 
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         DrawingId source_drawing_id = kInvalidDrawingId;
         DrawingId new_drawing_id = kInvalidDrawingId;
         if (!AnimationAPP::duplicate_drawing_at_frame(
@@ -158,18 +170,21 @@ void log_structural_cel_zero_export(const char* label, bool success)
                 frame,
                 &source_drawing_id,
                 &new_drawing_id)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        const RasterLayer* updated_raster =
-            find_raster_layer_by_layer_id(*composition, layer_id);
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        if (!updated_raster ||
-            !rebuildRuntimeViewForDocument(renderer, &previous_runtimes) ||
+        composition = find_composition_by_id(m_projectDocument, composition_id);
+        const RasterLayer* updated_raster = composition
+            ? find_raster_layer_by_layer_id(*composition, layer_id)
+            : nullptr;
+        if (!composition ||
+            !updated_raster ||
+            !rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes) ||
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id},
                 updated_raster->width,
                 updated_raster->height, &m_brushToolState)) {
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
@@ -181,6 +196,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
                 static_cast<int>(updated_raster->width),
                 static_cast<int>(updated_raster->height),
                 true)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
@@ -199,22 +215,24 @@ void log_structural_cel_zero_export(const char* label, bool success)
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         if (!AnimationAPP::create_frame_reference_at_frame(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 frame,
                 drawing_id)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
-        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         renderer.invalidateCompositionAndParents(composition_id);
@@ -227,16 +245,27 @@ void log_structural_cel_zero_export(const char* label, bool success)
         std::uint32_t layer_id,
         FrameTime frame)
     {
-        if (!m_hasActiveProject ||
-            !AnimationAPP::insert_hold_frame(
+        if (!m_hasActiveProject) {
+            log_structural_cel_zero_export("insert_hold_frame", false);
+            return false;
+        }
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
+        if (!AnimationAPP::insert_hold_frame(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 frame)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
-        if (!rebuildRuntimeViewForDocument(renderer)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
@@ -251,16 +280,27 @@ void log_structural_cel_zero_export(const char* label, bool success)
         std::uint32_t layer_id,
         FrameTime frame)
     {
-        if (!m_hasActiveProject ||
-            !AnimationAPP::clear_exposure_at_frame(
+        if (!m_hasActiveProject) {
+            log_structural_cel_zero_export("clear_exposure", false);
+            return false;
+        }
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
+        if (!AnimationAPP::clear_exposure_at_frame(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 frame)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
-        if (!rebuildRuntimeViewForDocument(renderer)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
@@ -276,17 +316,28 @@ void log_structural_cel_zero_export(const char* label, bool success)
         FrameIndex original_start,
         FrameRange frame_range)
     {
-        if (!m_hasActiveProject ||
-            !AnimationAPP::set_raster_exposure_frame_range(
+        if (!m_hasActiveProject) {
+            log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
+            return false;
+        }
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
+        if (!AnimationAPP::set_raster_exposure_frame_range(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 original_start,
                 frame_range)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
-        if (!rebuildRuntimeViewForDocument(renderer)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
@@ -307,23 +358,25 @@ void log_structural_cel_zero_export(const char* label, bool success)
             return false;
         }
 
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        ProjectDocument previous_document = m_projectDocument;
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
+        };
         if (!AnimationAPP::batch_edit_raster_exposures(
                 m_projectDocument,
                 composition_id,
                 operation,
                 spans,
                 span_count)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
 
-        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }

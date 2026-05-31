@@ -3928,6 +3928,75 @@ TEST_F(EngineCommandFixture, ViewportCameraContextDirtiesPresentationOnly) {
     EXPECT_EQ(engine_render_frame(m_handle, 3u, pixels.data(), 0).rendered, 0);
 }
 
+TEST_F(EngineCommandFixture, TransformOverlayFirstFramePublishesFreshCompositionUnderlay) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    create_params.background_rgba[0] = 0.0f;
+    create_params.background_rgba[1] = 1.0f;
+    create_params.background_rgba[2] = 0.0f;
+    create_params.background_rgba[3] = 1.0f;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams raster_layer_params =
+        engine_layer_create_params_defaults_v1();
+    raster_layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(
+            m_handle,
+            &raster_layer_params,
+            &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, layer_id, 0}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineTransformOverlaySettings settings =
+        engine_transform_overlay_settings_defaults_v1();
+    settings.enabled = 1u;
+    settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    settings.bounds_policy =
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE);
+    settings.active_composition_id = 1u;
+    settings.active_layer_id = layer_id;
+    ASSERT_EQ(
+        engine_set_transform_overlay_settings(m_handle, &settings),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(64u * 64u * 4u, 0u);
+    const EngineFrameInfo frame = engine_render_frame(m_handle, 1u, pixels.data(), 0);
+    EXPECT_EQ(frame.rendered, 1);
+    EXPECT_EQ(frame.content_rendered, 1);
+    EXPECT_EQ(frame.overlay_rendered, 1);
+    EXPECT_EQ(frame.presentation_published, 1);
+}
+
 TEST_F(EngineCommandFixture, ViewportCameraContextAndCommandsRouteThroughAbi) {
     create_engine();
     ASSERT_EQ(engine_resize(m_handle, 100, 100), ENGINE_STATUS_OK)
@@ -5330,4 +5399,3 @@ TEST_F(EngineCommandFixture, TransformOverlayRectRetargetCancelsActiveDrag) {
 }
 
 #endif // _WIN32
-
