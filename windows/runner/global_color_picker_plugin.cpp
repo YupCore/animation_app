@@ -102,6 +102,7 @@ void BlendPixelArgb(uint32_t *pixel, uint32_t src_argb) {
   if (src_alpha == 0) {
     return;
   }
+  if (src_alpha == 255) {
     *pixel = PremultiplyArgb(src_argb);
     return;
   }
@@ -166,21 +167,11 @@ std::wstring FormatColorHex(uint32_t argb) {
 }
 
 void DrawTextLabel(HBITMAP bitmap, const std::wstring &label,
-                   uint32_t text_argb) {
-  if (!bitmap) {
-    return;
-  }
-
-  HDC text_dc = CreateCompatibleDC(nullptr);
-  if (!text_dc) {
+                   uint32_t text_argb, HDC text_dc) {
+  if (!bitmap || !text_dc) {
     return;
   }
   HGDIOBJ previous_bitmap = SelectObject(text_dc, bitmap);
-  HFONT font = CreateFontW(
-      -13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-      DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-  HGDIOBJ previous_font = font ? SelectObject(text_dc, font) : nullptr;
   SetBkMode(text_dc, TRANSPARENT);
 
   RECT text_rect{kOverlayLabelLeftPx + 4, kOverlaySwatchTopPx + 1,
@@ -199,14 +190,7 @@ void DrawTextLabel(HBITMAP bitmap, const std::wstring &label,
   DrawTextW(text_dc, label.c_str(), -1, &text_rect,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-  if (previous_font) {
-    SelectObject(text_dc, previous_font);
-  }
-  if (font) {
-    DeleteObject(font);
-  }
   SelectObject(text_dc, previous_bitmap);
-  DeleteDC(text_dc);
 }
 
 bool EnvEnabled(const char *name) {
@@ -247,20 +231,6 @@ void GlobalColorPickerPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows *registrar) {
   auto plugin = std::make_unique<GlobalColorPickerPlugin>(registrar);
   registrar->AddPlugin(std::move(plugin));
-}
-
-const char *GlobalColorPickerPlugin::CompletionKindName(CompletionKind kind) {
-  switch (kind) {
-  case CompletionKind::none:
-    return "none";
-  case CompletionKind::success:
-    return "success";
-  case CompletionKind::cancelled:
-    return "cancelled";
-  case CompletionKind::error:
-    return "error";
-  }
-  return "unknown";
 }
 
 GlobalColorPickerPlugin::GlobalColorPickerPlugin(
@@ -369,8 +339,6 @@ void GlobalColorPickerPlugin::StartPicker() {
 }
 
 void GlobalColorPickerPlugin::PickerThreadMain() {
-  picker_thread_id_ = GetCurrentThreadId();
-
   const bool overlay_available = CreateOverlayWindow();
   if (!overlay_available) {
     ColorPickerDebugLog(
@@ -471,21 +439,11 @@ void GlobalColorPickerPlugin::PickerThreadMain() {
         CompletionKind::error, 0, "PICKER_FAILED",
         "Global color picker thread ended before a color was selected.");
   }
-
-  picker_thread_id_ = 0;
 }
 
 void GlobalColorPickerPlugin::StopPickerThread() {
   picker_cancel_requested_.store(true);
   WakePickerThread();
-  const DWORD thread_id = picker_thread_id_.load();
-  if (thread_id != 0) {
-    const BOOL posted = PostThreadMessageW(thread_id, WM_QUIT, 0, 0);
-    if (!posted && GetLastError() != ERROR_INVALID_THREAD_ID) {
-      ColorPickerDebugLog("PostThreadMessageW WM_QUIT failed thread_id=%lu error=%lu",
-                          thread_id, GetLastError());
-    }
-  }
   if (picker_thread_.joinable()) {
     picker_thread_.join();
   }
@@ -528,7 +486,6 @@ bool GlobalColorPickerPlugin::CreateOverlayWindow() {
 
   overlay_state_.size_px.cx = kOverlayWidthPx;
   overlay_state_.size_px.cy = kOverlayHeightPx;
-  overlay_state_.top_left_screen_px = POINT{};
   overlay_state_.visible = false;
   overlay_state_.hwnd = CreateWindowExW(
       WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -541,6 +498,26 @@ bool GlobalColorPickerPlugin::CreateOverlayWindow() {
     overlay_state_ = PickerOverlayState{};
     return false;
   }
+
+  overlay_state_.text_dc = CreateCompatibleDC(nullptr);
+  if (!overlay_state_.text_dc) {
+    ColorPickerDebugLog("CreateOverlayWindow CreateCompatibleDC failed error=%lu",
+                        GetLastError());
+    DestroyOverlayWindow();
+    return false;
+  }
+  overlay_state_.text_font = CreateFontW(
+      -13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+      DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+  if (!overlay_state_.text_font) {
+    ColorPickerDebugLog("CreateOverlayWindow CreateFontW failed error=%lu",
+                        GetLastError());
+    DestroyOverlayWindow();
+    return false;
+  }
+  overlay_state_.previous_text_font =
+      SelectObject(overlay_state_.text_dc, overlay_state_.text_font);
 
   ColorPickerDebugLog("CreateOverlayWindow hwnd=%p size=(%ld,%ld)",
                       reinterpret_cast<void *>(overlay_state_.hwnd),
@@ -556,6 +533,15 @@ void GlobalColorPickerPlugin::DestroyOverlayWindow() {
   ColorPickerDebugLog("DestroyOverlayWindow hwnd=%p visible=%d",
                       reinterpret_cast<void *>(overlay_state_.hwnd),
                       overlay_state_.visible ? 1 : 0);
+  if (overlay_state_.text_dc) {
+    if (overlay_state_.previous_text_font) {
+      SelectObject(overlay_state_.text_dc, overlay_state_.previous_text_font);
+    }
+    DeleteDC(overlay_state_.text_dc);
+  }
+  if (overlay_state_.text_font) {
+    DeleteObject(overlay_state_.text_font);
+  }
   if (IsWindow(overlay_state_.hwnd)) {
     DestroyWindow(overlay_state_.hwnd);
   }
@@ -686,7 +672,6 @@ GlobalColorPickerPlugin::CaptureSamplePatch(POINT center_screen_px) const {
 
   const auto *captured_pixels = static_cast<const uint32_t *>(capture_bits);
   ScreenSamplePatch patch{};
-  patch.center_screen_px = center_screen_px;
   patch.width = kSamplePatchSizePx;
   patch.height = kSamplePatchSizePx;
   patch.bgra_top_down.resize(static_cast<size_t>(patch.width) * patch.height);
@@ -708,7 +693,7 @@ GlobalColorPickerPlugin::CaptureSamplePatch(POINT center_screen_px) const {
 
   const size_t center_index =
       static_cast<size_t>(half_patch) * patch.width + half_patch;
-  patch.center_argb = OpaqueArgbFromBgra(patch.bgra_top_down[center_index]);
+  patch.center_argb = patch.bgra_top_down[center_index];
 
   DeleteObject(capture_bitmap);
   DeleteDC(capture_dc);
@@ -858,7 +843,7 @@ bool GlobalColorPickerPlugin::RenderOverlayBitmap(
                 kOverlayLabelWidthPx, 1, 0x66FFFFFFu);
 
   const std::wstring label = FormatColorHex(patch.center_argb);
-  DrawTextLabel(bitmap, label, kOverlayLabelLightArgb);
+  DrawTextLabel(bitmap, label, kOverlayLabelLightArgb, overlay_state_.text_dc);
 
   *bitmap_out = bitmap;
   return true;
@@ -906,7 +891,6 @@ bool GlobalColorPickerPlugin::PresentOverlayBitmap(HBITMAP bitmap,
     return false;
   }
 
-  overlay_state_.top_left_screen_px = top_left;
   if (!overlay_state_.visible) {
     ShowWindow(overlay_state_.hwnd, SW_SHOWNOACTIVATE);
     overlay_state_.visible = true;
@@ -986,12 +970,8 @@ bool GlobalColorPickerPlugin::CancelPicker() {
     }
   }
 
-  const DWORD thread_id = picker_thread_id_.load();
   picker_cancel_requested_.store(true);
   WakePickerThread();
-  if (thread_id != 0) {
-    PostThreadMessageW(thread_id, WM_QUIT, 0, 0);
-  }
   if (should_post) {
     PostCompletionMessage("cancel");
   }

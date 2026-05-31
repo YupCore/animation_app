@@ -34,7 +34,6 @@ private:
     error,
   };
   struct ScreenSamplePatch {
-    POINT center_screen_px{};
     int width = 0;
     int height = 0;
     std::vector<uint32_t> bgra_top_down;
@@ -43,10 +42,11 @@ private:
   struct PickerOverlayState {
     HWND hwnd = nullptr;
     SIZE size_px{};
-    POINT top_left_screen_px{};
     bool visible = false;
+    HDC text_dc = nullptr;
+    HFONT text_font = nullptr;
+    HGDIOBJ previous_text_font = nullptr;
   };
-  static const char *CompletionKindName(CompletionKind kind);
 
   static constexpr UINT kCompleteMessage = WM_APP + 0x375;
 
@@ -99,7 +99,6 @@ private:
       pending_result_;
 
   std::thread picker_thread_;
-  std::atomic<DWORD> picker_thread_id_{0};
   std::atomic<bool> picker_cancel_requested_{false};
   HANDLE picker_wake_event_ = nullptr;
   PickerOverlayState overlay_state_;
