@@ -108,6 +108,9 @@ namespace AnimationAPP {
         bool m_keepData;
         std::string m_name;
         std::vector<unsigned char> m_backupData;
+
+        void updateBackupRegion(const void* data, int x, int y, int width, int height);
+        void updateBackupClear(float r, float g, float b, float a);
     };
 
 } // namespace AnimationAPP

@@ -19,9 +19,7 @@ inline bool ensure_framebuffer_target(
         return false;
     }
 
-    if (target.isValid() &&
-        target.getWidth() == desc.color.width &&
-        target.getHeight() == desc.color.height) {
+    if (target.isValid() && target.getDesc().isCompatibleWith(desc)) {
         return true;
     }
 

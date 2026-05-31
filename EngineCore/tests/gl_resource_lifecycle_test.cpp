@@ -12,6 +12,8 @@
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/raster_paint_targets.h"
+#include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 #include "utils/utilities.h"
 
 #include <gtest/gtest.h>
@@ -191,6 +193,61 @@ TEST_F(GlLifecycleFixture, TextureUploadUsesTightUnpackRowsForOddWidthRgb) {
                             pixels + sizeof(pixels)));
 }
 
+TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresUpdatedData) {
+    AnimationAPP::TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = 2;
+    desc.height = 2;
+    desc.internal_format = GL_RGBA8;
+    desc.format = GL_RGBA;
+    desc.type = GL_UNSIGNED_BYTE;
+    desc.sampler.min_filter = GL_NEAREST;
+    desc.sampler.mag_filter = GL_NEAREST;
+
+    const unsigned char initial[] = {
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+    };
+    const unsigned char updated[] = {
+        25, 50, 75, 255,
+    };
+
+    AnimationAPP::Texture texture;
+    ASSERT_TRUE(texture.create("UpdatedKeptTexture", desc, initial, true));
+    texture.update(updated, 1, 0, 1, 1);
+    ASSERT_TRUE(texture.recreate());
+
+    const std::vector<unsigned char> readback = texture.read(1, 0, 1, 1);
+    ASSERT_EQ(readback.size(), sizeof(updated));
+    EXPECT_EQ(readback, std::vector<unsigned char>(
+                            updated,
+                            updated + sizeof(updated)));
+}
+
+TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresClear) {
+    AnimationAPP::TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = 2;
+    desc.height = 1;
+    desc.internal_format = GL_R8;
+    desc.format = GL_RED;
+    desc.type = GL_UNSIGNED_BYTE;
+    desc.sampler.min_filter = GL_NEAREST;
+    desc.sampler.mag_filter = GL_NEAREST;
+
+    const unsigned char initial[] = {0, 0};
+
+    AnimationAPP::Texture texture;
+    ASSERT_TRUE(texture.create("ClearedKeptTexture", desc, initial, true));
+    texture.clear(0.5f, 0.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(texture.recreate());
+
+    const std::vector<unsigned char> readback = texture.read(0, 0, 2, 1);
+    ASSERT_EQ(readback.size(), 2u);
+    EXPECT_EQ(readback[0], 128u);
+    EXPECT_EQ(readback[1], 128u);
+}
+
 TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
     AnimationAPP::FullscreenTriangle triangle;
     ASSERT_TRUE(triangle.initialize());
@@ -274,6 +331,84 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
     EXPECT_GT(after_recreate[1], 200u);
 }
 
+TEST_F(GlLifecycleFixture, MeshRecreateRestoresLatestInstanceData) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    const char* vertex_source =
+        "#version 330 core\n"
+        "layout(location = 0) in vec2 aPos;\n"
+        "layout(location = 1) in vec2 aOffset;\n"
+        "void main() { gl_Position = vec4(aPos + aOffset, 0.0, 1.0); }\n";
+    const char* fragment_source =
+        "#version 330 core\n"
+        "layout(location = 0) out vec4 fragColor;\n"
+        "void main() { fragColor = vec4(1.0, 0.0, 0.0, 1.0); }\n";
+
+    AnimationAPP::Shader shader;
+    shader.setName("InstanceRestoreShader");
+    ASSERT_TRUE(shader.loadFromSource(vertex_source, fragment_source));
+
+    AnimationAPP::Framebuffer framebuffer;
+    ASSERT_TRUE(framebuffer.create(
+        "InstanceRestoreTarget",
+        8,
+        8,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    const float vertices[] = {
+        -0.70f, -0.70f,
+         0.70f, -0.70f,
+         0.00f,  0.70f,
+    };
+    std::vector<AnimationAPP::VertexAttribute> vertex_layout;
+    vertex_layout.push_back(AnimationAPP::VertexAttribute{
+        0u,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        static_cast<GLsizei>(2 * sizeof(float)),
+        nullptr,
+        0u});
+    std::vector<AnimationAPP::VertexAttribute> instance_layout;
+    instance_layout.push_back(AnimationAPP::VertexAttribute{
+        1u,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        static_cast<GLsizei>(2 * sizeof(float)),
+        nullptr,
+        1u});
+
+    float initial_offset[] = {0.0f, 0.0f};
+    float updated_offset[] = {0.5f, 0.0f};
+
+    AnimationAPP::Mesh mesh;
+    mesh.setName("InstanceRestoreMesh");
+    mesh.setVertexData(vertices, sizeof(vertices), vertex_layout, GL_STATIC_DRAW);
+    mesh.setInstanceData(initial_offset, sizeof(initial_offset), instance_layout, GL_DYNAMIC_DRAW);
+    mesh.updateInstanceData(updated_offset, sizeof(updated_offset));
+    ASSERT_TRUE(mesh.recreate());
+
+    framebuffer.bind(true);
+    glDisable(GL_BLEND);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    shader.use();
+    mesh.drawInstanced(GL_TRIANGLES, 3, 1);
+
+    const std::vector<unsigned char> right_pixel =
+        framebuffer.getColorTexture()->read(6, 4, 1, 1);
+    ASSERT_EQ(right_pixel.size(), 4u);
+    EXPECT_GT(right_pixel[0], 200u);
+}
+
 TEST_F(GlLifecycleFixture, FramebufferMovePreservesDescriptorForRecreate) {
     AnimationAPP::FramebufferDesc desc;
     desc.with_depth = false;
@@ -297,6 +432,26 @@ TEST_F(GlLifecycleFixture, FramebufferMovePreservesDescriptorForRecreate) {
     EXPECT_TRUE(moved.isValid());
     EXPECT_EQ(moved.getWidth(), 16);
     EXPECT_EQ(moved.getHeight(), 9);
+}
+
+TEST_F(GlLifecycleFixture, EnsureFramebufferTargetRecreatesIncompatibleSameSizeDesc) {
+    AnimationAPP::Framebuffer target;
+    const AnimationAPP::FramebufferDesc rgba8_desc =
+        AnimationAPP::make_output_rgba8_desc(8, 8);
+    ASSERT_TRUE(AnimationAPP::ensure_framebuffer_target(
+        target,
+        "DescriptorCompatibilityTarget",
+        rgba8_desc));
+    EXPECT_EQ(target.getDesc().color.internal_format, GL_RGBA8);
+
+    AnimationAPP::FramebufferDesc float_desc =
+        AnimationAPP::make_composition_output_desc(8, 8);
+    ASSERT_TRUE(AnimationAPP::ensure_framebuffer_target(
+        target,
+        "DescriptorCompatibilityTarget",
+        float_desc));
+    EXPECT_EQ(target.getDesc().color.internal_format, GL_RGBA16F);
+    EXPECT_EQ(target.getDesc().color.type, GL_FLOAT);
 }
 
 TEST_F(GlLifecycleFixture, BrushProgramSetCachesUniformLocations) {

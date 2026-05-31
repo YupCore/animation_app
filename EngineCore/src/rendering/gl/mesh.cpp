@@ -27,6 +27,7 @@ Mesh::Mesh(Mesh&& other) noexcept
     , m_desc(std::move(other.m_desc))
     , m_vertexBackupData(std::move(other.m_vertexBackupData))
     , m_indexBackupData(std::move(other.m_indexBackupData))
+    , m_instanceBackupData(std::move(other.m_instanceBackupData))
     , m_instanceRingWriteOffset(std::exchange(other.m_instanceRingWriteOffset, 0))
     , m_instanceLastUploadOffset(std::exchange(other.m_instanceLastUploadOffset, 0))
     , m_instanceRingAlignment(other.m_instanceRingAlignment)
@@ -46,6 +47,7 @@ Mesh& Mesh::operator=(Mesh&& other) noexcept
         m_desc = std::move(other.m_desc);
         m_vertexBackupData = std::move(other.m_vertexBackupData);
         m_indexBackupData = std::move(other.m_indexBackupData);
+        m_instanceBackupData = std::move(other.m_instanceBackupData);
         m_instanceRingWriteOffset = std::exchange(other.m_instanceRingWriteOffset, 0);
         m_instanceLastUploadOffset = std::exchange(other.m_instanceLastUploadOffset, 0);
         m_instanceRingAlignment = other.m_instanceRingAlignment;
@@ -105,11 +107,20 @@ bool Mesh::recreate()
             m_desc.instance.size,
             nullptr,
             m_desc.instance.usage);
+        if (!m_instanceBackupData.empty()) {
+            glBufferSubData(
+                GL_ARRAY_BUFFER,
+                0,
+                static_cast<GLsizeiptr>(m_instanceBackupData.size()),
+                m_instanceBackupData.data());
+        }
         if (!m_name.empty()) {
             const std::string label = m_name + ".instances";
             render_debug_label_gl_object(GL_BUFFER, m_instanceVbo, label.c_str());
         }
         applyLayout(m_desc.instance.layout);
+        m_instanceLastUploadOffset = 0;
+        m_instanceRingWriteOffset = alignInstanceUploadSize(m_instanceBackupData.size());
     }
 
     if (m_desc.index.isActive()) {
@@ -292,6 +303,11 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     m_desc.instance.size = size;
     m_instanceRingWriteOffset = 0;
     m_instanceLastUploadOffset = 0;
+    m_instanceBackupData.clear();
+    if (data && size > 0) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        m_instanceBackupData.assign(bytes, bytes + size);
+    }
 
 }
 
@@ -310,6 +326,9 @@ void Mesh::updateInstanceData(const void* data, size_t size)
     }
 
     if (size > 0 && data) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        m_instanceBackupData.assign(bytes, bytes + size);
+
         GLbitfield map_flags = GL_MAP_WRITE_BIT;
 #ifdef GL_MAP_INVALIDATE_RANGE_BIT
         map_flags |= GL_MAP_INVALIDATE_RANGE_BIT;

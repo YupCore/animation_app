@@ -2,6 +2,7 @@
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 #include <algorithm>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,23 @@ int channel_count(GLenum format) {
     case GL_RGBA:
     default:
         return 4;
+    }
+}
+
+bool encode_clear_component(GLenum type, float value, unsigned char* dst)
+{
+    switch (type) {
+    case GL_UNSIGNED_BYTE: {
+        const float clamped = std::max(0.0f, std::min(1.0f, value));
+        *dst = static_cast<unsigned char>(clamped * 255.0f + 0.5f);
+        return true;
+    }
+    case GL_FLOAT: {
+        std::memcpy(dst, &value, sizeof(float));
+        return true;
+    }
+    default:
+        return false;
     }
 }
 
@@ -245,6 +263,7 @@ void Texture::update(const void* data, int x, int y, int width, int height)
         const ScopedUnpackAlignment unpack_alignment(1);
         glTexSubImage2D(m_desc.target, 0, x, y, width, height, m_desc.format, m_desc.type, data);
     }
+    updateBackupRegion(data, x, y, width, height);
 
     checkGLError("Texture::update");
 }
@@ -270,6 +289,7 @@ void Texture::clear(float r, float g, float b, float a)
     
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &tempFBO);
+    updateBackupClear(r, g, b, a);
 
     checkGLError("Texture::clear");
 }
@@ -445,6 +465,75 @@ uint64_t Texture::getMemorySize() const
         static_cast<size_t>(m_desc.layer_count) *
         static_cast<size_t>(bytesPerPixel);
     return gpuSize;
+}
+
+void Texture::updateBackupRegion(const void* data, int x, int y, int width, int height)
+{
+    if (!m_keepData || !data || m_backupData.empty() || m_desc.target != GL_TEXTURE_2D) {
+        return;
+    }
+    if (x < 0 || y < 0 || width <= 0 || height <= 0 ||
+        x + width > m_desc.width || y + height > m_desc.height) {
+        return;
+    }
+
+    const int component_bytes = bytes_per_component(m_desc.type);
+    const int channels = channel_count(m_desc.format);
+    if (component_bytes <= 0 || channels <= 0) {
+        return;
+    }
+
+    const std::size_t bytes_per_pixel =
+        static_cast<std::size_t>(component_bytes) * static_cast<std::size_t>(channels);
+    const std::size_t src_stride = static_cast<std::size_t>(width) * bytes_per_pixel;
+    const std::size_t expected_size =
+        static_cast<std::size_t>(m_desc.width) *
+        static_cast<std::size_t>(m_desc.height) *
+        bytes_per_pixel;
+    if (m_backupData.size() < expected_size) {
+        return;
+    }
+    const auto* src = static_cast<const unsigned char*>(data);
+    for (int row = 0; row < height; ++row) {
+        const std::size_t dst_offset =
+            (static_cast<std::size_t>(y + row) * static_cast<std::size_t>(m_desc.width) +
+             static_cast<std::size_t>(x)) *
+            bytes_per_pixel;
+        std::copy(
+            src + static_cast<std::size_t>(row) * src_stride,
+            src + static_cast<std::size_t>(row + 1) * src_stride,
+            m_backupData.begin() + static_cast<std::ptrdiff_t>(dst_offset));
+    }
+}
+
+void Texture::updateBackupClear(float r, float g, float b, float a)
+{
+    if (!m_keepData || m_backupData.empty() || m_desc.target != GL_TEXTURE_2D) {
+        return;
+    }
+
+    const int component_bytes = bytes_per_component(m_desc.type);
+    const int channels = channel_count(m_desc.format);
+    if (component_bytes <= 0 || channels <= 0) {
+        return;
+    }
+
+    std::vector<unsigned char> pixel(
+        static_cast<std::size_t>(component_bytes) * static_cast<std::size_t>(channels));
+    const float values[] = {r, g, b, a};
+    for (int channel = 0; channel < channels; ++channel) {
+        if (!encode_clear_component(
+                m_desc.type,
+                values[channel],
+                pixel.data() + static_cast<std::size_t>(channel) *
+                    static_cast<std::size_t>(component_bytes))) {
+            return;
+        }
+    }
+
+    for (std::size_t offset = 0; offset + pixel.size() <= m_backupData.size(); offset += pixel.size()) {
+        std::copy(pixel.begin(), pixel.end(), m_backupData.begin() + static_cast<std::ptrdiff_t>(offset));
+    }
 }
 
 } // namespace AnimationAPP

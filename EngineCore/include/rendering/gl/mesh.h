@@ -145,6 +145,7 @@ private:
     MeshDesc m_desc;
     std::vector<unsigned char> m_vertexBackupData;
     std::vector<unsigned char> m_indexBackupData;
+    std::vector<unsigned char> m_instanceBackupData;
     std::size_t m_instanceRingWriteOffset = 0;
     std::size_t m_instanceLastUploadOffset = 0;
     std::size_t m_instanceRingAlignment = 256;
