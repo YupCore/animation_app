@@ -1,7 +1,7 @@
 #include "rendering/brush_tip_preview_pass.h"
 
 #include "platform/log.h"
-#include "rendering/gl/pass_state.h"
+#include "rendering/gl/gl_render_device.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -68,16 +68,28 @@ bool computePreviewBounds(
 } // namespace
 
 bool BrushTipPreviewPass::initialize() {
-    if (!m_fullscreen_triangle.initialize()) {
-        ENGINE_LOG_ERROR("BrushTipPreviewPass::initialize - failed to allocate VAO");
+    if (!m_device_acquired && !GlRenderDevice::acquireSharedState()) {
+        ENGINE_LOG_ERROR("BrushTipPreviewPass::initialize - failed to allocate shared VAO");
         return false;
     }
-    return loadShader();
+    m_device_acquired = true;
+    if (loadShader()) {
+        return true;
+    }
+    GlRenderDevice::releaseSharedState();
+    m_device_acquired = false;
+    return false;
 }
 
 bool BrushTipPreviewPass::recreate() {
-    if (!m_fullscreen_triangle.recreate()) {
-        ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to allocate VAO");
+    if (!m_device_acquired) {
+        if (!GlRenderDevice::acquireSharedState()) {
+            ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to allocate shared VAO");
+            return false;
+        }
+        m_device_acquired = true;
+    } else if (!GlRenderDevice::recreateSharedState()) {
+        ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to recreate shared VAO");
         return false;
     }
     if (m_shader.isValid()) {
@@ -92,7 +104,10 @@ bool BrushTipPreviewPass::recreate() {
 void BrushTipPreviewPass::shutdown() {
     m_underlaySnapshot.destroy();
     m_shader.destroy();
-    m_fullscreen_triangle.shutdown();
+    if (m_device_acquired) {
+        GlRenderDevice::releaseSharedState();
+        m_device_acquired = false;
+    }
     m_uTipTexture = -1;
     m_uTipTextureArray = -1;
     m_uUnderlay = -1;
@@ -114,7 +129,7 @@ bool BrushTipPreviewPass::render(
     if (!preview.visible || !output_target.isValid()) {
         return true;
     }
-    if (!m_shader.isValid() || !m_fullscreen_triangle.isValid()) {
+    if (!m_shader.isValid() || !GlRenderDevice::sharedStateReady()) {
         return false;
     }
     if (preview.output_size <= 0.0f ||
@@ -139,20 +154,8 @@ bool BrushTipPreviewPass::render(
         : (preview.outline_texture != 0u ? 1 : 0);
     const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
 
-    output_target.bind(true, GL_FRAMEBUFFER);
-    // Force explicit draw state for preview overlay. Do not rely on cached
-    // pass-state here because other passes still mutate GL state directly.
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glEnable(GL_BLEND);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-    glBlendFuncSeparate(
-        GL_SRC_ALPHA,
-        GL_ONE_MINUS_SRC_ALPHA,
-        GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA);
+    GlRenderDevice::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
+    GlRenderDevice::setAlphaOverBlendState(false);
 
     m_shader.use();
     glUniform1i(m_uTipTexture, 0);
@@ -172,18 +175,17 @@ bool BrushTipPreviewPass::render(
     glUniform1f(m_uRotation, -framebuffer_preview.rotation);
     glUniform1i(m_uTipMode, tip_mode);
     glUniform1f(m_uLayerIndex, preview.layer_index);
-    gl_pass::bindTexture2D(0u, preview.outline_texture);
-    gl_pass::bindTextureArray(1u, preview.outline_texture_array);
-    gl_pass::bindTexture2D(
+    GlRenderDevice::bindTexture2D(0u, preview.outline_texture);
+    GlRenderDevice::bindTextureArray(1u, preview.outline_texture_array);
+    GlRenderDevice::bindTexture2D(
         2u,
         has_underlay && m_underlaySnapshot.getColorTexture()
             ? m_underlaySnapshot.getColorTexture()->getID()
             : 0u);
 
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(bounds.x, bounds.y, bounds.width, bounds.height);
-    m_fullscreen_triangle.draw();
-    glDisable(GL_SCISSOR_TEST);
+    GlRenderDevice::setScissorRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    GlRenderDevice::drawFullscreenTriangle();
+    GlRenderDevice::disableScissor();
     render_debug_log_gl_errors("BrushTipPreviewPass::render");
     return true;
 }
@@ -271,8 +273,8 @@ bool BrushTipPreviewPass::copyOutputToUnderlaySnapshot(
         return false;
     }
 
-    output_target.bind(false, GL_READ_FRAMEBUFFER);
-    m_underlaySnapshot.bind(false, GL_DRAW_FRAMEBUFFER);
+    GlRenderDevice::bindFramebuffer(output_target, false, GL_READ_FRAMEBUFFER);
+    GlRenderDevice::bindFramebuffer(m_underlaySnapshot, false, GL_DRAW_FRAMEBUFFER);
     glBlitFramebuffer(
         0,
         0,

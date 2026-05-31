@@ -10,6 +10,7 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/framebuffer_desc.h"
 #include "rendering/gl/fullscreen_triangle.h"
+#include "rendering/gl/gl_render_device.h"
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
@@ -51,6 +52,15 @@ bool supports_shaders() {
     return GLAD_GL_VERSION_2_0 != 0 && glCreateShader != nullptr;
 }
 
+void reset_gl_render_device_shared_state() {
+    for (int i = 0; i < 8; ++i) {
+        AnimationAPP::GlRenderDevice::releaseSharedState();
+        if (!AnimationAPP::GlRenderDevice::sharedStateReady()) {
+            return;
+        }
+    }
+}
+
 struct LifecycleUniformLayout {
     float value[4] = {};
 };
@@ -72,8 +82,13 @@ protected:
             GTEST_SKIP() << "WGL test context unavailable";
         }
         AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
+        reset_gl_render_device_shared_state();
         while (glGetError() != GL_NO_ERROR) {
         }
+    }
+
+    void TearDown() override {
+        reset_gl_render_device_shared_state();
     }
 
     static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
@@ -348,6 +363,31 @@ TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
     EXPECT_FALSE(triangle.isValid());
 }
 
+TEST_F(GlLifecycleFixture, GlRenderDeviceSharedStateAcquireRecreateRelease) {
+    EXPECT_FALSE(AnimationAPP::GlRenderDevice::sharedStateReady());
+
+    ASSERT_TRUE(AnimationAPP::GlRenderDevice::acquireSharedState());
+    EXPECT_TRUE(AnimationAPP::GlRenderDevice::sharedStateReady());
+
+    ASSERT_TRUE(AnimationAPP::GlRenderDevice::acquireSharedState());
+    EXPECT_TRUE(AnimationAPP::GlRenderDevice::sharedStateReady());
+
+    ASSERT_TRUE(AnimationAPP::GlRenderDevice::recreateSharedState());
+    EXPECT_TRUE(AnimationAPP::GlRenderDevice::sharedStateReady());
+
+    AnimationAPP::GlRenderDevice::releaseSharedState();
+    EXPECT_TRUE(AnimationAPP::GlRenderDevice::sharedStateReady());
+
+    AnimationAPP::GlRenderDevice::releaseSharedState();
+    EXPECT_FALSE(AnimationAPP::GlRenderDevice::sharedStateReady());
+}
+
+TEST_F(GlLifecycleFixture, GlRenderDeviceDrawDoesNotImplicitlyAcquireSharedState) {
+    EXPECT_FALSE(AnimationAPP::GlRenderDevice::sharedStateReady());
+    AnimationAPP::GlRenderDevice::drawFullscreenTriangle();
+    EXPECT_FALSE(AnimationAPP::GlRenderDevice::sharedStateReady());
+}
+
 TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
     if (!supports_shaders()) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
@@ -400,7 +440,7 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
     mesh.setVertexData(vertices, sizeof(vertices), layout, GL_STATIC_DRAW);
 
     auto draw_and_read_center = [&]() {
-        framebuffer.bind(true);
+        AnimationAPP::GlRenderDevice::bindFramebuffer(framebuffer, true);
         glDisable(GL_BLEND);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -487,7 +527,7 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresLatestInstanceData) {
     mesh.updateInstanceData(updated_offset, sizeof(updated_offset));
     ASSERT_TRUE(mesh.recreate());
 
-    framebuffer.bind(true);
+    AnimationAPP::GlRenderDevice::bindFramebuffer(framebuffer, true);
     glDisable(GL_BLEND);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -709,4 +749,5 @@ TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsa
 }
 
 #endif // _WIN32
+
 

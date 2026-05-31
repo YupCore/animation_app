@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 namespace AnimationAPP {
@@ -62,11 +61,11 @@ private:
     GLint m_uSamplingMode = -1;
     GLint m_uTransparencyBackgroundMode = -1;
     GLint m_uTransparencyBackgroundColor = -1;
+    bool m_device_acquired = false;
     ViewportSamplingMode m_sampling_mode = ViewportSamplingMode::Pixelated;
     TransparencyBackgroundMode m_transparency_background_mode =
         TransparencyBackgroundMode::Checker;
     float m_transparency_background_color[3] = {0.78f, 0.80f, 0.86f};
-    FullscreenTriangle m_fullscreen_triangle;
 };
 
 } // namespace AnimationAPP

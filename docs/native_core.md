@@ -99,13 +99,13 @@ Stable conversion owners:
 - Viewport camera: `ViewportCameraController` and `viewport_camera_math` are the only native owners of `engineOutputPixels <-> canvasDocumentPixels`.
 - Active-layer paint routing: `RendererBrushInput::routePointerToActiveRasterLayer` converts `canvasDocumentPixels` to `layerLocalPixels`.
 - Layer composition: `layer_transform_math.h`, `CompositionRenderer`, and `LayerCompositePass` own layer/composition transform math.
-- GL top-left helpers: `gl_pass::enableTopLeftScissor`, `ReadbackBuffer::copy_to`, `layer_composite.frag`, and brush shader helpers are the places that intentionally cross into or out of `glFramebufferPixels`.
+- GL top-left helpers: `GlRenderDevice::enableTopLeftScissor`, `ReadbackBuffer::copy_to`, `layer_composite.frag`, and brush shader helpers are the places that intentionally cross into or out of `glFramebufferPixels`.
 
 Rules for new native coordinate work:
 
 - Function and variable names must identify the space when ambiguity is possible: prefer `output_x`, `composition_y`, `layer_point`, `workspace_rect`, `gl_y`, `uv`.
 - Do not compare or mix `gl_FragCoord` with composition, layer, or workspace points directly. Convert first with a local helper such as `targetTopLeftPointFromFragCoord()` or document why the math is GL-local.
-- Do not hand-inline top-left scissor math. Use `gl_pass::enableTopLeftScissor`.
+- Do not hand-inline top-left scissor math. Use `GlRenderDevice::enableTopLeftScissor`.
 - Do not hand-inline GL readback row flips at a call site that already uses `ReadbackBuffer`. If a custom readback is needed, name the helper for row order, for example `readLinearPaintLayerPixelsRect` plus a top-to-bottom conversion helper.
 - Bounded paint workspaces must subtract `m_workspaceRect.{x,y}` before vertex/projection math and must add that origin back before writing canonical layer tiles.
 - Shader helpers should state their expected space by name. Brush shaders use names such as `targetUvFromTopLeftPoint`, `targetTopLeftPointFromFragCoord`, and `vInstanceCenterTargetTopLeft` for this reason.
@@ -147,7 +147,7 @@ Known coordinate debt:
 
 Refactor plan:
 
-1. Keep small top-left/GL conversion helpers where duplication already exists: `gl_pass::topLeftRectToGlRect`, `gl_pass::enableTopLeftScissor`, and test readback helpers. Keep them in existing GL/render test utilities, not a new framework.
+1. Keep small top-left/GL conversion helpers where duplication already exists: `GlRenderDevice::topLeftRectToGlRect`, `GlRenderDevice::enableTopLeftScissor`, and test readback helpers. Keep them in existing GL/render test utilities, not a new framework.
 2. Preserve the explicit shader helper/varying names added for this boundary: `targetUvFromTopLeftPoint`, `targetTopLeftPointFromFragCoord`, and `vInstanceCenterTargetTopLeft`.
 3. Keep `ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS` as an internal native handoff space. Flutter should continue to send `engineOutputPixels`; only native routing should produce layer-local paint-session events.
 4. Normalize `PaintLayerRuntime` local variable names around layer/workspace/target dimensions when touching paint code. Do not rename the whole class at once; start around bounded workspace and source-driven brush paths.

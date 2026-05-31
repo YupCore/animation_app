@@ -293,7 +293,7 @@ void GizmoOverlay::render(Framebuffer& output_target) {
     drawGizmoOverlay();
     ImGui::Render();
 
-    output_target.bind(true, GL_FRAMEBUFFER);
+    GlRenderDevice::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 

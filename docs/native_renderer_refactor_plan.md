@@ -401,6 +401,13 @@ Concrete work:
    - `PresentPass`
    - `BrushTipPreviewPass`
 4. Tag remaining raw GL as migration debt with a short list, not dozens of TODOs.
+5. Finish split-authority cleanup before leaving Phase 2.
+   - `Framebuffer` may temporarily forward `bind` / `bindDefault` / `clear` into
+     `GlRenderDevice` during migration
+   - Phase 2 is not complete until those public state-entry wrappers are removed or
+     reduced to pure resource-only helpers with no competing state authority
+   - do not defer that ownership cleanup to Phase 3+; later phases may depend on one
+     state authority, but they do not own this split-authority fix
 
 Breaking cleanup allowed:
 
@@ -419,6 +426,15 @@ Exit criteria:
 - pass code no longer toggles random GL state directly
 - backend surface area is still small and concrete
 - GlRenderDevice is not duplicated per class or per pass, stays central orchestration framework 
+- 'gl_pass.' files are gone from the curernt worktree or renamed to proper gl_render_device to not keep confusion in naming
+- Phase 2 stays active while legacy `Framebuffer::bind` / `bindDefault` / `clear` wrappers still exist for migration compatibility, even if they only forward into `GlRenderDevice`
+- completion of Phase 2 requires eliminating split public state authority rather than carrying it into pooling, render-plan, or later layer phases
+
+Closure note:
+
+- Phase 2 closes once `GlRenderDevice` is the only public GL state authority for bind/default-bind/clear/draw state
+- `Framebuffer` now remains a resource wrapper only; it no longer exposes public GL state entrypoints
+- remaining specialized raw GL paths are follow-on cleanup for later phases, not a reason to reopen split-authority ownership
 
 ### Phase 3: Create Render Target And Readback Pools
 
@@ -434,7 +450,7 @@ Scope:
 
 Concrete work:
 
-1. Build `RenderTargetPool` around descriptor compatibility.
+1. Build `RenderTargetPool` around descriptors.
 2. Move scratch/output allocation out of:
    - `CompositionRenderer`
    - effect ping-pong setup
@@ -726,8 +742,8 @@ Do not pull layer framework work ahead of descriptors/state/pooling/render-plan 
 - [EngineCore/include/rendering/gl/framebuffer_desc.h](/D:/source/animation_app/EngineCore/include/rendering/gl/framebuffer_desc.h:1)
 - [EngineCore/include/rendering/gl/texture.h](/D:/source/animation_app/EngineCore/include/rendering/gl/texture.h:1)
 - [EngineCore/include/rendering/gl/framebuffer.h](/D:/source/animation_app/EngineCore/include/rendering/gl/framebuffer.h:1)
-- [EngineCore/include/rendering/gl/pass_state.h](/D:/source/animation_app/EngineCore/include/rendering/gl/pass_state.h:1)
-- [EngineCore/src/rendering/gl/pass_state.cpp](/D:/source/animation_app/EngineCore/src/rendering/gl/pass_state.cpp:1)
+- [EngineCore/include/rendering/gl/gl_render_device.h](/D:/source/animation_app/EngineCore/include/rendering/gl/gl_render_device.h:1)
+- [EngineCore/src/rendering/gl/gl_render_device.cpp](/D:/source/animation_app/EngineCore/src/rendering/gl/gl_render_device.cpp:1)
 - [EngineCore/include/rendering/render_target_desc.h](/D:/source/animation_app/EngineCore/include/rendering/render_target_desc.h:1)
 - [EngineCore/src/rendering/frame_cache.cpp](/D:/source/animation_app/EngineCore/src/rendering/frame_cache.cpp:1)
 

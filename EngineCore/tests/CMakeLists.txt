@@ -87,7 +87,7 @@ if(WIN32)
         ../src/rendering/gl/shader.cpp
         ../src/rendering/gl/fullscreen_triangle.cpp
         ../src/rendering/gl/mesh.cpp
-        ../src/rendering/gl/pass_state.cpp
+        ../src/rendering/gl/gl_render_device.cpp
         ../src/rendering/composition_renderer.cpp
         ../src/rendering/effect_pass.cpp
         ../src/rendering/frame_cache.cpp

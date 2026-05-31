@@ -2,6 +2,7 @@
 
 #include "rendering/layer_composite_pass.h"
 #include "rendering/render_target_desc.h"
+#include "rendering/gl/gl_render_device.h"
 #include "utils/utilities.h"
 #include "wgl_test_context.h"
 
@@ -308,7 +309,7 @@ TEST_F(TiledRasterRuntimeGlTest, CopyRectToFramebufferClipsSourceAndKeepsTargetO
     ASSERT_TRUE(target_framebuffer.create(
         "copy_target",
         AnimationAPP::make_linear_canvas_desc(kTargetSize, kTargetSize)));
-    target_framebuffer.clear(0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlRenderDevice::clearFramebuffer(target_framebuffer, 0.0f, 0.0f, 0.0f, 0.0f);
     ASSERT_TRUE(source_runtime.copyRectToFramebuffer(
         AnimationAPP::RasterIntRect{-2, -2, kTargetSize, kTargetSize},
         target_framebuffer,
@@ -339,7 +340,7 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesTileSourceOrigin) {
     AnimationAPP::RasterTileRuntime* tile = runtime.ensureTile({1, 1});
     ASSERT_NE(tile, nullptr);
     ASSERT_TRUE(tile->framebuffer.isValid());
-    tile->framebuffer.clear(1.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlRenderDevice::clearFramebuffer(tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
@@ -395,7 +396,7 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesSourceClipRect) {
     AnimationAPP::RasterTileRuntime* tile = runtime.ensureTile({0, 0});
     ASSERT_NE(tile, nullptr);
     ASSERT_TRUE(tile->framebuffer.isValid());
-    tile->framebuffer.clear(1.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlRenderDevice::clearFramebuffer(tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
@@ -455,3 +456,4 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesSourceClipRect) {
 }
 
 } // namespace
+

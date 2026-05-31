@@ -58,7 +58,7 @@ public:
 
     // Contract: brush stamp draw into current scratch target. Sets framebuffer
     // sRGB off and additive coverage/color blending before drawing; brush, mask,
-    // canvas, and smudge samplers use the fixed units in gl/pass_state.h.
+    // canvas, and smudge samplers use the fixed units in gl/gl_render_device.h.
     void renderBrushInstances(
         const uint32_t* words,
         std::size_t word_count,

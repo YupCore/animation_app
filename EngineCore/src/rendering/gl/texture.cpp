@@ -1,4 +1,5 @@
 #include "rendering/gl/texture.h"
+#include "rendering/gl/gl_render_device.h"
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 #include <algorithm>
@@ -214,7 +215,7 @@ bool Texture::create(
                 data);
         }
     }
-    render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
+    GlRenderDevice::labelObject(GL_TEXTURE, m_textureID, m_name.c_str());
 
     checkGLError("Texture::create");
 

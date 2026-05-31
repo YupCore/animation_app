@@ -45,31 +45,7 @@ public:
         GLint wrap = GL_CLAMP_TO_EDGE);
     [[nodiscard]] bool create(const std::string& debugName, const FramebufferDesc& desc);
 
-    /**
-     * @brief Bind framebuffer for rendering
-     * @param setViewport If true, sets glViewport to framebuffer dimensions
-	 * @param bindMode Framebuffer bind mode (GL_FRAMEBUFFER, GL_DRAW_FRAMEBUFFER, GL_READ_FRAMEBUFFER)
-     */
-    void bind(bool setViewport = true, int bindMode = GL_FRAMEBUFFER) const;
-
-    /**
-     * @brief Bind the default framebuffer (0)
-     */
-    static void bindDefault();
-
-    /**
-     * @brief Clear framebuffer
-     */
-    void clear(float r = 0.0f, float g = 0.0f, float b = 0.0f, float a = 0.0f);
-
-    /**
-     * @brief Free GPU resources
-     */
     void destroy();
-
-    /**
-     * @brief Recreate framebuffer (for context restoration)
-     */
     [[nodiscard]] bool recreate();
 
     // Getters

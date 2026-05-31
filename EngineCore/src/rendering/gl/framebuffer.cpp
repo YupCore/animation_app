@@ -1,6 +1,6 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/renderer.h"
-#include "rendering/render_debug.h"
+#include "rendering/gl/gl_render_device.h"
 
 #include <utility>
 #include <vector>
@@ -130,7 +130,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboID);
-    render_debug_label_gl_object(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
+    GlRenderDevice::labelObject(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
 
     // Attach color texture
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -162,7 +162,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
         }
         glBindRenderbuffer(GL_RENDERBUFFER, m_depthRBO);
         const std::string depth_name = m_name + "_depth";
-        render_debug_label_gl_object(GL_RENDERBUFFER, m_depthRBO, depth_name.c_str());
+        GlRenderDevice::labelObject(GL_RENDERBUFFER, m_depthRBO, depth_name.c_str());
 
         // Note: You generally don't need float depth unless you are doing specific 
         // depth precision work, so GL_DEPTH24_STENCIL8 remains a safe default.
@@ -184,62 +184,13 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     }
 
     // Restore default framebuffer
-    bindDefault();
+    GlRenderDevice::bindDefaultFramebuffer();
 
     checkGLError("Framebuffer::create");
 
     m_created = true;
 
     return true;
-}
-
-void Framebuffer::bind(bool setViewport, int bindMode) const
-{
-    if (m_fboID != 0) {
-        glBindFramebuffer(bindMode, m_fboID);
-        if (bindMode == GL_FRAMEBUFFER || bindMode == GL_DRAW_FRAMEBUFFER) {
-            if (m_additionalColorTextures.empty()) {
-                const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
-                glDrawBuffers(1, &draw_buffer);
-            } else {
-                std::vector<GLenum> draw_buffers;
-                draw_buffers.reserve(1 + m_additionalColorTextures.size());
-                for (size_t i = 0; i < 1 + m_additionalColorTextures.size(); ++i) {
-                    draw_buffers.push_back(
-                        static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i));
-                }
-                glDrawBuffers(
-                    static_cast<GLsizei>(draw_buffers.size()),
-                    draw_buffers.data());
-            }
-        }
-        if (setViewport) {
-            glViewport(0, 0, m_desc.color.width, m_desc.color.height);
-        }
-    }
-}
-
-void Framebuffer::bindDefault()
-{
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-}
-
-void Framebuffer::clear(float r, float g, float b, float a)
-{
-    if (m_fboID == 0) {
-        return;
-    }
-
-    bind(false);  // Don't set viewport for clear
-    glClearColor(r, g, b, a);
-    GLbitfield clearBits = GL_COLOR_BUFFER_BIT;
-    if (m_desc.with_depth) {
-        clearBits |= GL_DEPTH_BUFFER_BIT;
-    }
-    glClear(clearBits);
-    
-    // Restore default framebuffer to not corrupt caller's GL state
-    bindDefault();
 }
 
 void Framebuffer::destroy()

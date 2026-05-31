@@ -1,7 +1,7 @@
 #include "rendering/effect_pass.h"
 
 #include "platform/log.h"
-#include "rendering/gl/pass_state.h"
+#include "rendering/gl/gl_render_device.h"
 #include "utils/utilities.h"
 
 #include <gtc/type_ptr.hpp>
@@ -11,11 +11,17 @@
 namespace AnimationAPP {
 
 bool EffectPass::initialize() {
-  if (!m_fullscreen_triangle.initialize()) {
-    ENGINE_LOG_ERROR("EffectPass::initialize - failed to allocate fullscreen VAO");
+  if (!m_device_acquired && !GlRenderDevice::acquireSharedState()) {
+    ENGINE_LOG_ERROR("EffectPass::initialize - failed to allocate shared fullscreen VAO");
     return false;
   }
-  return loadShader();
+  m_device_acquired = true;
+  if (loadShader()) {
+    return true;
+  }
+  GlRenderDevice::releaseSharedState();
+  m_device_acquired = false;
+  return false;
 }
 
 void EffectPass::shutdown() {
@@ -23,12 +29,21 @@ void EffectPass::shutdown() {
   m_u_source_texture = -1;
   m_u_multiply = -1;
   m_u_uv_transform = -1;
-  m_fullscreen_triangle.shutdown();
+  if (m_device_acquired) {
+    GlRenderDevice::releaseSharedState();
+    m_device_acquired = false;
+  }
 }
 
 bool EffectPass::recreate() {
-  if (!m_fullscreen_triangle.recreate()) {
-    ENGINE_LOG_ERROR("EffectPass::recreate - failed to allocate fullscreen VAO");
+  if (!m_device_acquired) {
+    if (!GlRenderDevice::acquireSharedState()) {
+      ENGINE_LOG_ERROR("EffectPass::recreate - failed to allocate shared fullscreen VAO");
+      return false;
+    }
+    m_device_acquired = true;
+  } else if (!GlRenderDevice::recreateSharedState()) {
+    ENGINE_LOG_ERROR("EffectPass::recreate - failed to recreate shared fullscreen VAO");
     return false;
   }
   if (m_shader.isValid()) {
@@ -52,7 +67,7 @@ bool EffectPass::applyColorMultiply(
     Framebuffer& dst,
     const Effect& effect,
     const glm::mat4& uv_transform) {
-  if (!m_shader.isValid() || !m_fullscreen_triangle.isValid()) {
+  if (!m_shader.isValid() || !GlRenderDevice::sharedStateReady()) {
     return false;
   }
   if (!src.isValid() || !dst.isValid()) {
@@ -76,8 +91,8 @@ bool EffectPass::applyColorMultiply(
     return false;
   }
 
-  dst.bind(true);
-  gl_pass::setOverwriteState(false);
+  GlRenderDevice::bindFramebuffer(dst, true);
+  GlRenderDevice::setOverwriteState(false);
 
   m_shader.use();
   glUniform1i(m_u_source_texture, 0);
@@ -93,8 +108,9 @@ bool EffectPass::applyColorMultiply(
                                  : glm::vec4(1.0f);
   glUniform4fv(m_u_multiply, 1, glm::value_ptr(multiply));
 
-  gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, src_texture->getID());
-  m_fullscreen_triangle.draw();
+  GlRenderDevice::bindTexture2D(
+      GlRenderDevice::kSourceTextureUnit, src_texture->getID());
+  GlRenderDevice::drawFullscreenTriangle();
   return glGetError() == GL_NO_ERROR;
 }
 

@@ -1,7 +1,7 @@
 #include "rendering/thumbnail_renderer.h"
 
 #include "platform/log.h"
-#include "rendering/gl/pass_state.h"
+#include "rendering/gl/gl_render_device.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -228,8 +228,8 @@ bool ThumbnailRenderer::renderFromFramebuffer(
         return false;
     }
 
-    m_outputFBO.bind(true);
-    gl_pass::setOverwriteState(false);
+    GlRenderDevice::bindFramebuffer(m_outputFBO, true);
+    GlRenderDevice::setOverwriteState(false);
     m_shader.use();
     glUniform1i(m_canvasUniform, 0);
     glUniform2f(
@@ -246,7 +246,8 @@ bool ThumbnailRenderer::renderFromFramebuffer(
         m_sourceSizeUniform,
         static_cast<float>(source_width),
         static_cast<float>(source_height));
-    gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture->getID());
+    GlRenderDevice::bindTexture2D(
+        GlRenderDevice::kSourceTextureUnit, source_texture->getID());
     m_triangle.draw();
     render_debug_log_gl_errors("ThumbnailRenderer::renderFromFramebuffer draw");
 

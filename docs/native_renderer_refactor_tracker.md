@@ -54,7 +54,7 @@ Exit check:
 
 ## Phase 2: GL State Authority
 
-Status: `todo`
+Status: `done`
 
 Scope:
 
@@ -64,8 +64,8 @@ Scope:
 
 Primary files:
 
-- `EngineCore/include/rendering/gl/pass_state.h`
-- `EngineCore/src/rendering/gl/pass_state.cpp`
+- `EngineCore/include/rendering/gl/gl_render_device.h`
+- `EngineCore/src/rendering/gl/gl_render_device.cpp`
 - `EngineCore/src/rendering/layer_composite_pass.cpp`
 - `EngineCore/src/rendering/effect_pass.cpp`
 - `EngineCore/src/rendering/present_pass.cpp`
@@ -74,6 +74,19 @@ Primary files:
 Exit check:
 
 - new pass code does not call raw `glEnable/glDisable/glBindTexture/glScissor` directly
+
+Follow-on hotspots:
+
+- `RasterPaintPass`
+- `ThumbnailRenderer`
+- `CompositionRenderer`
+- `PaintLayerRuntime`
+
+Closure notes:
+
+- `GlRenderDevice` absorbed the old pass-state helper role
+- legacy `Framebuffer::bind` / `bindDefault` / `clear` entrypoints are removed
+- remaining GL-heavy workflows no longer represent split public state authority, so they move forward as later-phase cleanup instead of blocking Phase 2 closure
 
 ## Phase 3: Render Target And Readback Pools
 

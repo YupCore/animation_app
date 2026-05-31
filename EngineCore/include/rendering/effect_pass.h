@@ -2,7 +2,6 @@
 
 #include "project/effect.h"
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 #include <glm.hpp>
@@ -29,7 +28,7 @@ private:
   [[nodiscard]] bool loadShader();
 
   Shader m_shader;
-  FullscreenTriangle m_fullscreen_triangle;
+  bool m_device_acquired = false;
   GLint m_u_source_texture = -1;
   GLint m_u_multiply = -1;
   GLint m_u_uv_transform = -1;

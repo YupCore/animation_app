@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 #include "rendering/raster_tile.h"
 
@@ -154,7 +153,7 @@ private:
     GLint m_uDestinationColor = -1;
     GLint m_uTintMode = -1;
     GLint m_uTint = -1;
-    FullscreenTriangle m_fullscreen_triangle;
+    bool m_device_acquired = false;
 };
 
 } // namespace AnimationAPP

@@ -1,5 +1,6 @@
 #include "rendering/gl/shader.h"
 
+#include "rendering/gl/gl_render_device.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -86,7 +87,7 @@ bool Shader::loadFromSource(const ShaderSourceDesc& source_desc)
         glDeleteProgram(m_program);
     }
     m_program = glCreateProgram();
-    render_debug_label_gl_object(GL_PROGRAM, m_program, m_name.c_str());
+    GlRenderDevice::labelObject(GL_PROGRAM, m_program, m_name.c_str());
     glAttachShader(m_program, vertexShader);
     glAttachShader(m_program, fragmentShader);
     glLinkProgram(m_program);

@@ -1,7 +1,7 @@
 #include "rendering/layer_composite_pass.h"
 
 #include "platform/log.h"
-#include "rendering/gl/pass_state.h"
+#include "rendering/gl/gl_render_device.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -166,7 +166,7 @@ SourceScissorMode compute_source_scissor(
         return SourceScissorMode::SkipDraw;
     }
 
-    const gl_pass::GlRect gl_rect = gl_pass::topLeftRectToGlRect(
+    const GlRenderDevice::GlRect gl_rect = GlRenderDevice::topLeftRectToGlRect(
         target.getHeight(),
         min_x_px,
         min_y_top_px,
@@ -185,24 +185,35 @@ SourceScissorMode apply_source_scissor(const LayerCompositeState& state, const F
     if (mode != SourceScissorMode::Applied) {
         return mode;
     }
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(rect.x, rect.y, rect.width, rect.height);
+    GlRenderDevice::setScissorRect(rect.x, rect.y, rect.width, rect.height);
     return SourceScissorMode::Applied;
 }
 }
 
 bool LayerCompositePass::initialize() {
-    if (!m_fullscreen_triangle.initialize()) {
-        ENGINE_LOG_ERROR("LayerCompositePass::initialize - failed to allocate VAO");
+    if (!m_device_acquired && !GlRenderDevice::acquireSharedState()) {
+        ENGINE_LOG_ERROR("LayerCompositePass::initialize - failed to allocate shared VAO");
         return false;
     }
+    m_device_acquired = true;
 
-    return loadShader();
+    if (loadShader()) {
+        return true;
+    }
+    GlRenderDevice::releaseSharedState();
+    m_device_acquired = false;
+    return false;
 }
 
 bool LayerCompositePass::recreate() {
-    if (!m_fullscreen_triangle.recreate()) {
-        ENGINE_LOG_ERROR("LayerCompositePass::recreate - failed to allocate VAO");
+    if (!m_device_acquired) {
+        if (!GlRenderDevice::acquireSharedState()) {
+            ENGINE_LOG_ERROR("LayerCompositePass::recreate - failed to allocate shared VAO");
+            return false;
+        }
+        m_device_acquired = true;
+    } else if (!GlRenderDevice::recreateSharedState()) {
+        ENGINE_LOG_ERROR("LayerCompositePass::recreate - failed to recreate shared VAO");
         return false;
     }
 
@@ -271,13 +282,16 @@ void LayerCompositePass::shutdown() {
     m_uTintMode = -1;
     m_uTint = -1;
 
-    m_fullscreen_triangle.shutdown();
+    if (m_device_acquired) {
+        GlRenderDevice::releaseSharedState();
+        m_device_acquired = false;
+    }
 }
 
 void LayerCompositePass::beginCompositionTarget(
     Framebuffer& target,
     const glm::vec4& background_rgba) {
-    target.bind(true);
+    GlRenderDevice::bindFramebuffer(target, true);
     if (render_debug_enabled()) {
         const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         ENGINE_LOG(
@@ -291,13 +305,12 @@ void LayerCompositePass::beginCompositionTarget(
             background_rgba.b,
             background_rgba.a);
     }
-    gl_pass::setOverwriteState(false);
-    glClearColor(
+    GlRenderDevice::setOverwriteState(false);
+    GlRenderDevice::clearColorBuffer(
         background_rgba.r,
         background_rgba.g,
         background_rgba.b,
         background_rgba.a);
-    glClear(GL_COLOR_BUFFER_BIT);
     render_debug_log_gl_errors("LayerCompositePass::beginCompositionTarget");
 }
 
@@ -402,7 +415,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     const bool use_destination =
         request.destinationMode() == LayerCompositeDestinationMode::Framebuffer;
 
-    if (!m_shader.isValid() || !m_fullscreen_triangle.isValid() ||
+    if (!m_shader.isValid() || !GlRenderDevice::sharedStateReady() ||
         !target.isValid()) {
         return false;
     }
@@ -423,8 +436,8 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         }
     }
 
-    target.bind(true);
-    gl_pass::setOverwriteState(false);
+    GlRenderDevice::bindFramebuffer(target, true);
+    GlRenderDevice::setOverwriteState(false);
 
     m_shader.use();
     glUniform1i(m_uLayerTexture, 0);
@@ -467,11 +480,11 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         request.destinationColor().b,
         request.destinationColor().a);
 
-    gl_pass::bindTexture2D(
-        gl_pass::kSourceTextureUnit,
+    GlRenderDevice::bindTexture2D(
+        GlRenderDevice::kSourceTextureUnit,
         request.sourceTextureId());
-    gl_pass::bindTexture2D(
-        gl_pass::kScratchTextureUnit,
+    GlRenderDevice::bindTexture2D(
+        GlRenderDevice::kScratchTextureUnit,
         destination_texture ? destination_texture->getID() : request.sourceTextureId());
 
     const SourceScissorMode scissor_mode =
@@ -479,9 +492,9 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     if (scissor_mode == SourceScissorMode::SkipDraw) {
         return true;
     }
-    m_fullscreen_triangle.draw();
+    GlRenderDevice::drawFullscreenTriangle();
     if (scissor_mode == SourceScissorMode::Applied) {
-        glDisable(GL_SCISSOR_TEST);
+        GlRenderDevice::disableScissor();
     }
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayerInternal draw");
     return true;
@@ -559,5 +572,3 @@ bool LayerCompositePass::loadShader() {
 }
 
 } // namespace AnimationAPP
-
-
