@@ -319,7 +319,7 @@ private:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         DrawingId drawing_id,
-        std::vector<PaintStrokeTileChange> changes);
+        std::vector<PaintStrokeTileChange>& changes);
     bool captureStructuralTimelineUndoToken(
         const char* debug_label,
         const ProjectDocument& before_document,

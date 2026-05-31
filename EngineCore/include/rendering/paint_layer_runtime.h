@@ -178,6 +178,13 @@ public:
     bool usesBoundedWorkspace() const { return m_usesBoundedWorkspace; }
     void setCanonicalRuntime(TiledRasterRuntime* runtime) { m_canonicalRuntime = runtime; }
     bool refreshWorkspaceFromCanonical();
+    std::vector<PaintStrokeTileChange>& committedStrokeTileChanges() {
+        return m_committedStrokeTileChanges;
+    }
+    const std::vector<PaintStrokeTileChange>& committedStrokeTileChanges() const {
+        return m_committedStrokeTileChanges;
+    }
+    void clearCommittedStrokeTileChanges() { m_committedStrokeTileChanges.clear(); }
     std::vector<PaintStrokeTileChange> consumeCommittedStrokeTileChanges();
     const BrushSettings& getBrushSettings() const { return brushSettings(); }
     glm::vec2 getLastPointPos() const {

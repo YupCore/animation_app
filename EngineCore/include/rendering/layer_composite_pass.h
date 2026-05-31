@@ -30,14 +30,58 @@ enum class LayerCompositeTintMode : int {
     Monochrome = 2,
 };
 
-struct LayerCompositeRequest {
-    const LayerCompositeState* state = nullptr;
-    GLuint source_texture_id = 0u;
-    const Framebuffer* destination = nullptr;
-    glm::vec4 destination_color = glm::vec4(0.0f);
-    glm::vec4 tint = glm::vec4(1.0f);
-    LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
-    Framebuffer* target = nullptr;
+enum class LayerCompositeDestinationMode : std::uint8_t {
+    Framebuffer = 0,
+    SolidColor = 1,
+};
+
+class LayerCompositeRequest {
+public:
+    static LayerCompositeRequest overFramebuffer(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const Framebuffer& destination,
+        Framebuffer& target,
+        const glm::vec4& tint = glm::vec4(1.0f),
+        LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor);
+
+    static LayerCompositeRequest overColor(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        const glm::vec4& destination_color,
+        Framebuffer& target,
+        const glm::vec4& tint = glm::vec4(1.0f),
+        LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor);
+
+    const LayerCompositeState* state() const { return m_state; }
+    GLuint sourceTextureId() const { return m_source_texture_id; }
+    LayerCompositeDestinationMode destinationMode() const { return m_destination_mode; }
+    const Framebuffer* destinationFramebuffer() const { return m_destination_framebuffer; }
+    const glm::vec4& destinationColor() const { return m_destination_color; }
+    const glm::vec4& tint() const { return m_tint; }
+    LayerCompositeTintMode tintMode() const { return m_tint_mode; }
+    Framebuffer* target() const { return m_target; }
+
+private:
+    LayerCompositeRequest(
+        const LayerCompositeState& state,
+        GLuint source_texture_id,
+        LayerCompositeDestinationMode destination_mode,
+        const Framebuffer* destination_framebuffer,
+        const glm::vec4& destination_color,
+        const glm::vec4& tint,
+        LayerCompositeTintMode tint_mode,
+        Framebuffer& target);
+
+    const LayerCompositeState* m_state = nullptr;
+    GLuint m_source_texture_id = 0u;
+    LayerCompositeDestinationMode m_destination_mode =
+        LayerCompositeDestinationMode::SolidColor;
+    const Framebuffer* m_destination_framebuffer = nullptr;
+    glm::vec4 m_destination_color = glm::vec4(0.0f);
+    glm::vec4 m_tint = glm::vec4(1.0f);
+    LayerCompositeTintMode m_tint_mode = LayerCompositeTintMode::LinearColor;
+    Framebuffer* m_target = nullptr;
 };
 
 class LayerCompositePass {

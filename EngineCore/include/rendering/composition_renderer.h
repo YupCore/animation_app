@@ -29,6 +29,7 @@ struct TiledLayerSourceCache {
     Framebuffer framebuffer;
     std::uint32_t layer_id = 0u;
     DrawingId drawing_id = kInvalidDrawingId;
+    const void* runtime_identity = nullptr;
     std::uint64_t revision = 0u;
     std::size_t tile_count = 0u;
     std::uint64_t tile_coord_hash = 0u;

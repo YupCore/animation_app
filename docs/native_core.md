@@ -26,10 +26,22 @@ Tool map:
 
 `get_call_hierarchy` and `get_type_hierarchy` accept either `symbol_name` or `line`+`column`. Prefer `symbol_name="myFunction"` — it runs `documentSymbol` internally and resolves the exact position automatically. The old position-based path (`line`/`column`) is still supported but requires the exact cursor on the symbol name. If `get_call_hierarchy` returns no results for a position-based call, it lists nearby symbols on that line and suggests using `symbol_name` instead.
 
+`find_references` is stricter than that. It does not accept `symbol_name`, so the `line`/`column` should land on the exact token you want references for:
+
+- On qualified definitions, the qualifier token and the member token are different symbols.
+- Example: in `PaintEditSession::handlePointer`, cursor on `PaintEditSession` returns class references; cursor on `handlePointer` returns method references.
+- Same pattern for `Renderer::handlePointer`, `Renderer::renderFrame`, and similar `Class::method` definitions.
+- Cursor on the return type, whitespace, braces, or the wrong side of `::` may return `No references found` even when the symbol obviously has callers.
+
+The MCP server now tries to recover from some bad positions by inspecting nearby same-line symbols and retrying likely candidates. It can also return nearby-symbol suggestions when recovery fails. That makes it more agent-friendly, but it is still a fallback path, not the ideal path.
+
+Practical rule: for `find_references`, prefer the declaration in the header first, or use the exact method-name column from `workspace_symbol_search` / `get_document_symbols`. Do not guess from the line alone unless you are willing to rely on fallback recovery.
+
 Good native workflow:
 
 1. Use `workspace_symbol_search` or `get_document_symbols` to locate the right owner.
 2. Use `find_definition`, `find_references`, `get_call_hierarchy`, and `get_type_hierarchy` to understand the contract.
+   For overloaded/common names such as `handlePointer` or `renderFrame`, search with the full container when possible, such as `PaintEditSession::handlePointer`.
 3. Use `get_hover` and `get_diagnostics` when a type, overload, or compile issue is unclear.
 4. Prefer clangd navigation over manual file scanning once you are inside a C++ change.
 
@@ -38,9 +50,10 @@ Good native workflow:
 The clangd MCP server re-reads file content and sends `textDocument/didChange` to clangd when `ensureFileOpen` is called on an already-tracked file, so a normal save-build cycle is usually enough to refresh the index. If clangd `find_references` returns stale results after edits:
 
 1. Verify the index with `get_document_symbols` first — check that symbol names and line numbers match the current source.
-2. If symbols are stale, rebuild the file that changed and try again. clangd parses headers transitively when a `.cpp` that includes them is compiled.
-3. If nearly-identical template functions on adjacent lines produce conflated results, use `get_document_symbols` to confirm exact cursor positions, then query `find_references` at the function name column, not the `template` keyword line.
-4. As a last resort, a cmake reconfigure ensures `compile_commands.json` is current:
+2. Before assuming the index is stale, verify that your cursor is on the exact symbol token. For `Class::method`, try the method-name token and the header declaration before concluding clangd is wrong. If `find_references` returns nearby-symbol suggestions or reports that it recovered via a nearby symbol, use that as a hint that your original cursor was imprecise rather than that clangd indexing is broken.
+3. If symbols are stale, rebuild the file that changed and try again. clangd parses headers transitively when a `.cpp` that includes them is compiled.
+4. If nearly-identical template functions on adjacent lines produce conflated results, use `get_document_symbols` to confirm exact cursor positions, then query `find_references` at the function name column, not the `template` keyword line.
+5. As a last resort, a cmake reconfigure ensures `compile_commands.json` is current:
 
 ## Current Native Facts
 

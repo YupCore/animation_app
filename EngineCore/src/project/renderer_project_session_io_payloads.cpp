@@ -149,7 +149,17 @@ namespace AnimationAPP
                 fit_to_layer_bounds)) {
             return false;
         }
-        renderer.invalidateActiveCompositionFrameCache();
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        Layer* layer = composition
+            ? find_layer_by_id(*composition, composition->active_layer_id)
+            : nullptr;
+        if (!composition || !layer) {
+            return false;
+        }
+        markLayerPixelsChanged(*composition, *layer);
+        renderer.invalidateCompositionAndParents(composition->id);
         renderer.requestFrame();
         return true;
     }
@@ -197,7 +207,17 @@ namespace AnimationAPP
                 true)) {
             return false;
         }
-        renderer.invalidateActiveCompositionFrameCache();
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        Layer* layer = composition
+            ? find_layer_by_id(*composition, composition->active_layer_id)
+            : nullptr;
+        if (!composition || !layer) {
+            return false;
+        }
+        markLayerPixelsChanged(*composition, *layer);
+        renderer.invalidateCompositionAndParents(composition->id);
         renderer.requestFrame();
         return true;
     }

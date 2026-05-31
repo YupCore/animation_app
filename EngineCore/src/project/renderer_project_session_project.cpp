@@ -60,17 +60,6 @@ namespace AnimationAPP
             return false;
         }
 
-        std::vector<PaintStrokeTileChange> stroke_changes =
-            active_runtime.consumeCommittedStrokeTileChanges();
-        if (!captureCommittedBrushStrokeUndo(
-                renderer,
-                m_projectDocument.active_composition_id,
-                composition->active_layer_id,
-                committed_drawing_id,
-                std::move(stroke_changes))) {
-            return false;
-        }
-
         if (!active_runtime.usesBoundedWorkspace()) {
             if (RasterLayerRuntimeState* active_state =
                     m_rasterLayerRuntimes.activeState(m_projectDocument)) {
@@ -80,8 +69,20 @@ namespace AnimationAPP
             }
         }
 
+        std::vector<PaintStrokeTileChange>& stroke_changes =
+            active_runtime.committedStrokeTileChanges();
+        if (!captureCommittedBrushStrokeUndo(
+                renderer,
+                m_projectDocument.active_composition_id,
+                composition->active_layer_id,
+                committed_drawing_id,
+                stroke_changes)) {
+            return false;
+        }
+        active_runtime.clearCommittedStrokeTileChanges();
+
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateActiveCompositionFrameCache();
+        renderer.invalidateCompositionAndParents(composition->id);
         renderer.requestFrame();
         return true;
     }

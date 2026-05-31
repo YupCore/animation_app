@@ -38,7 +38,6 @@ struct LayerRenderSourceResult {
     const RasterLayerRuntimeState* runtime_state = nullptr;
     LayerRenderSourceIdentity identity;
     LayerCompositeState composite_state;
-    const Framebuffer* source_framebuffer = nullptr;
     std::vector<DrawingId> previous_onion_drawings;
     std::vector<DrawingId> next_onion_drawings;
 };
@@ -266,6 +265,47 @@ void collect_onion_drawings(
         out_next_drawings);
 }
 
+bool has_tiled_runtime_source(const RasterLayerRuntimeState& runtime) {
+    return runtime.tiled_runtime &&
+           runtime.tiled_runtime->isInitialized() &&
+           runtime.tiled_runtime->tileCount() > 0u;
+}
+
+enum class WorkspaceFramebufferStatus : std::uint8_t {
+    kUnavailable = 0u,
+    kReady = 1u,
+    kInvalid = 2u,
+};
+
+WorkspaceFramebufferStatus resolve_workspace_framebuffer_source(
+    const RasterLayerRuntimeState& runtime,
+    bool allow_idle_workspace_fallback,
+    const Framebuffer** out_source_framebuffer) {
+    if (out_source_framebuffer) {
+        *out_source_framebuffer = nullptr;
+    }
+    if (!runtime.paint_workspace ||
+        runtime.paint_workspace->usesBoundedWorkspace()) {
+        return WorkspaceFramebufferStatus::kUnavailable;
+    }
+
+    const bool prefer_workspace =
+        runtime.paint_workspace->isDrawing() ||
+        (allow_idle_workspace_fallback && !has_tiled_runtime_source(runtime));
+    if (!prefer_workspace) {
+        return WorkspaceFramebufferStatus::kUnavailable;
+    }
+
+    const Framebuffer* source_framebuffer = runtime.paint_workspace->getDisplayFramebuffer();
+    if (!source_framebuffer || !source_framebuffer->isValid()) {
+        return WorkspaceFramebufferStatus::kInvalid;
+    }
+    if (out_source_framebuffer) {
+        *out_source_framebuffer = source_framebuffer;
+    }
+    return WorkspaceFramebufferStatus::kReady;
+}
+
 bool resolve_layer_render_source(
     const Composition& composition,
     const Layer& layer,
@@ -326,10 +366,7 @@ bool resolve_layer_render_source(
     if (!runtime) {
         return false;
     }
-    const bool has_tiled_source =
-        runtime->tiled_runtime &&
-        runtime->tiled_runtime->isInitialized() &&
-        runtime->tiled_runtime->tileCount() > 0u;
+    const bool has_tiled_source = has_tiled_runtime_source(*runtime);
     const bool has_paint_source =
         runtime->paint_workspace && runtime->paint_workspace->isValid();
     if (!has_tiled_source && !has_paint_source) {
@@ -342,24 +379,6 @@ bool resolve_layer_render_source(
 
     result.runtime_state = runtime;
     result.identity.drawing_id = current_drawing_id;
-    if (runtime->paint_workspace &&
-        runtime->paint_workspace->isDrawing() &&
-        !runtime->paint_workspace->usesBoundedWorkspace()) {
-        const Framebuffer* source_framebuffer = runtime->paint_workspace->getDisplayFramebuffer();
-        if (!source_framebuffer || !source_framebuffer->isValid()) {
-            return false;
-        }
-        result.source_framebuffer = source_framebuffer;
-    } else if (!has_tiled_source &&
-               runtime->paint_workspace &&
-               !runtime->paint_workspace->usesBoundedWorkspace()) {
-        const Framebuffer* source_framebuffer = runtime->paint_workspace->getDisplayFramebuffer();
-        if (!source_framebuffer || !source_framebuffer->isValid()) {
-            return false;
-        }
-        result.source_framebuffer = source_framebuffer;
-    }
-
     *out_source = std::move(result);
     return true;
 }
@@ -422,6 +441,7 @@ TiledLayerSourceCache* ensure_tiled_layer_source_cache(
     if (size_changed) {
         cache.layer_id = 0u;
         cache.drawing_id = kInvalidDrawingId;
+        cache.runtime_identity = nullptr;
         cache.revision = 0u;
         cache.tile_count = 0u;
         cache.tile_coord_hash = 0u;
@@ -548,10 +568,12 @@ bool assemble_tiled_layer_source(
         return false;
     }
 
+    const void* runtime_identity = runtime.tiled_runtime.get();
     const bool full_rebuild =
         !cache.valid ||
         cache.layer_id != layer_id ||
         cache.drawing_id != drawing_id ||
+        cache.runtime_identity != runtime_identity ||
         cache.tile_count != runtime.tiled_runtime->tileCount() ||
         cache.tile_coord_hash != runtime.tiled_runtime->tileCoordHash() ||
         cache.revision > runtime.tiled_runtime->revision();
@@ -608,8 +630,62 @@ bool assemble_tiled_layer_source(
     cache.tile_coord_hash = runtime.tiled_runtime->tileCoordHash();
     cache.layer_id = layer_id;
     cache.drawing_id = drawing_id;
+    cache.runtime_identity = runtime_identity;
     cache.valid = true;
     return true;
+}
+
+bool resolve_runtime_framebuffer_source(
+    LayerCompositePass& composite_pass,
+    std::vector<TiledLayerSourceCache>& tiled_layer_source_by_depth,
+    std::size_t render_depth,
+    const RasterLayerRuntimeState& runtime,
+    std::uint32_t layer_id,
+    DrawingId drawing_id,
+    bool allow_invalid_workspace_source,
+    const Framebuffer** out_source_framebuffer) {
+    if (!out_source_framebuffer) {
+        return false;
+    }
+    *out_source_framebuffer = nullptr;
+
+    const Framebuffer* workspace_source = nullptr;
+    const WorkspaceFramebufferStatus live_workspace_status =
+        resolve_workspace_framebuffer_source(runtime, false, &workspace_source);
+    if (live_workspace_status == WorkspaceFramebufferStatus::kReady) {
+        *out_source_framebuffer = workspace_source;
+        return true;
+    }
+    if (live_workspace_status == WorkspaceFramebufferStatus::kInvalid) {
+        return allow_invalid_workspace_source;
+    }
+
+    if (has_tiled_runtime_source(runtime)) {
+        TiledLayerSourceCache* tiled_layer_source = ensure_tiled_layer_source_cache(
+            tiled_layer_source_by_depth,
+            render_depth,
+            runtime);
+        if (!tiled_layer_source ||
+            !assemble_tiled_layer_source(
+                composite_pass,
+                runtime,
+                layer_id,
+                drawing_id,
+                *tiled_layer_source)) {
+            return false;
+        }
+        *out_source_framebuffer = &tiled_layer_source->framebuffer;
+        return true;
+    }
+
+    const WorkspaceFramebufferStatus fallback_workspace_status =
+        resolve_workspace_framebuffer_source(runtime, true, &workspace_source);
+    if (fallback_workspace_status == WorkspaceFramebufferStatus::kReady) {
+        *out_source_framebuffer = workspace_source;
+        return true;
+    }
+    return fallback_workspace_status != WorkspaceFramebufferStatus::kInvalid ||
+           allow_invalid_workspace_source;
 }
 
 bool composite_texture(
@@ -626,19 +702,21 @@ bool composite_texture(
         return false;
     }
 
-    LayerCompositeRequest request;
-    request.state = &state;
-    request.source_texture_id = texture_id;
-    request.tint = tint;
-    request.tint_mode = tint_mode;
-    if (!cursor->has_composited_layer) {
-        request.destination_color = cursor->background;
-        request.target = cursor->current_target;
-    } else {
-        request.destination = cursor->current_target;
-        request.target = cursor->next_target;
-    }
-
+    LayerCompositeRequest request = cursor->has_composited_layer
+        ? LayerCompositeRequest::overFramebuffer(
+              state,
+              texture_id,
+              *cursor->current_target,
+              *cursor->next_target,
+              tint,
+              tint_mode)
+        : LayerCompositeRequest::overColor(
+              state,
+              texture_id,
+              cursor->background,
+              *cursor->current_target,
+              tint,
+              tint_mode);
     if (!composite_pass.composite(request)) {
         return false;
     }
@@ -781,6 +859,7 @@ void CompositionRenderer::shutdown() {
         cache.framebuffer.destroy();
         cache.layer_id = 0u;
         cache.drawing_id = kInvalidDrawingId;
+        cache.runtime_identity = nullptr;
         cache.revision = 0u;
         cache.tile_count = 0u;
         cache.tile_coord_hash = 0u;
@@ -1294,44 +1373,19 @@ bool CompositionRenderer::renderCompositionToTarget(
                     &composite_cursor);
             };
 
-            if (overlay_runtime->paint_workspace &&
-                overlay_runtime->paint_workspace->isDrawing() &&
-                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
-                const Framebuffer* overlay_source =
-                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
-                if (!overlay_source || !overlay_source->isValid()) {
-                    return true;
-                }
-                return composite_overlay_source(*overlay_source);
-            }
-
-            if (overlay_runtime->tiled_runtime &&
-                overlay_runtime->tiled_runtime->isInitialized() &&
-                overlay_runtime->tiled_runtime->tileCount() > 0u) {
-                TiledLayerSourceCache* tiled_layer_source = ensure_tiled_layer_source_cache(
+            const Framebuffer* overlay_source = nullptr;
+            if (!resolve_runtime_framebuffer_source(
+                    *m_layer_composite_pass,
                     m_tiled_layer_source_by_depth,
                     render_depth,
-                    *overlay_runtime);
-                if (!tiled_layer_source ||
-                    !assemble_tiled_layer_source(
-                        *m_layer_composite_pass,
-                        *overlay_runtime,
-                        onion_state.layer_id,
-                        drawing_id,
-                        *tiled_layer_source)) {
-                    return false;
-                }
-                return composite_overlay_source(tiled_layer_source->framebuffer);
+                    *overlay_runtime,
+                    onion_state.layer_id,
+                    drawing_id,
+                    true,
+                    &overlay_source)) {
+                return false;
             }
-
-            if (overlay_runtime->paint_workspace &&
-                overlay_runtime->paint_workspace->isValid() &&
-                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
-                const Framebuffer* overlay_source =
-                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
-                if (!overlay_source || !overlay_source->isValid()) {
-                    return true;
-                }
+            if (overlay_source && overlay_source->isValid()) {
                 return composite_overlay_source(*overlay_source);
             }
             return true;
@@ -1376,39 +1430,28 @@ bool CompositionRenderer::renderCompositionToTarget(
             }
         }
 
-        if (source.source_framebuffer) {
-            if (!composite_runtime_source(
-                    *source.source_framebuffer,
-                    state_for_source_framebuffer(
-                        source.composite_state,
-                        *source.source_framebuffer))) {
-                return false;
-            }
-        } else if (source.runtime_state &&
-                   source.runtime_state->tiled_runtime &&
-                   source.runtime_state->tiled_runtime->tileCount() > 0u) {
-            TiledLayerSourceCache* tiled_layer_source = ensure_tiled_layer_source_cache(
+        const Framebuffer* resolved_source = nullptr;
+        if (source.runtime_state &&
+            !resolve_runtime_framebuffer_source(
+                *m_layer_composite_pass,
                 m_tiled_layer_source_by_depth,
                 render_depth,
-                *source.runtime_state);
-            if (!tiled_layer_source ||
-                !assemble_tiled_layer_source(
-                    *m_layer_composite_pass,
-                    *source.runtime_state,
-                    source.identity.layer_id,
-                    source.identity.drawing_id,
-                    *tiled_layer_source)) {
-                return false;
-            }
-            if (!composite_runtime_source(
-                    tiled_layer_source->framebuffer,
-                    state_for_source_framebuffer(
-                        source.composite_state,
-                        tiled_layer_source->framebuffer))) {
-                return false;
-            }
-        } else {
+                *source.runtime_state,
+                source.identity.layer_id,
+                source.identity.drawing_id,
+                false,
+                &resolved_source)) {
+            return false;
+        }
+        if (!resolved_source) {
             return true;
+        }
+        if (!composite_runtime_source(
+                *resolved_source,
+                state_for_source_framebuffer(
+                    source.composite_state,
+                    *resolved_source))) {
+            return false;
         }
 
         if (render_debug_enabled()) {

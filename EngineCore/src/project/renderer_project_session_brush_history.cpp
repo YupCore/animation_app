@@ -151,6 +151,25 @@ bool read_u64(
         return sync_paint_workspace_from_tiled_runtime(state);
     }
 
+    void release_pending_brush_stroke_entry(
+        std::unordered_map<std::uint64_t, BrushStrokeHistoryEntry>& history,
+        const std::vector<std::uint8_t>& token)
+    {
+        if (token.empty()) {
+            return;
+        }
+        std::uint64_t pending_id = 0u;
+        std::uint64_t pending_generation = 0u;
+        if (!decode_brush_stroke_token(token, &pending_id, &pending_generation)) {
+            return;
+        }
+        auto pending_it = history.find(pending_id);
+        if (pending_it != history.end() &&
+            pending_it->second.generation == pending_generation) {
+            history.erase(pending_it);
+        }
+    }
+
 } // namespace
 
     void RendererProjectSession::clearBrushStrokeHistory()
@@ -174,24 +193,14 @@ bool read_u64(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         DrawingId drawing_id,
-        std::vector<PaintStrokeTileChange> changes)
+        std::vector<PaintStrokeTileChange>& changes)
     {
-        if (!m_pendingBrushStrokeUndoToken.empty()) {
-            std::uint64_t pending_id = 0u;
-            std::uint64_t pending_generation = 0u;
-            if (decode_brush_stroke_token(
-                    m_pendingBrushStrokeUndoToken,
-                    &pending_id,
-                    &pending_generation)) {
-                auto pending_it = m_brushStrokeHistory.find(pending_id);
-                if (pending_it != m_brushStrokeHistory.end() &&
-                    pending_it->second.generation == pending_generation) {
-                    m_brushStrokeHistory.erase(pending_it);
-                }
-            }
-        }
-        std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
+        (void)renderer;
         if (changes.empty() || drawing_id == kInvalidDrawingId) {
+            release_pending_brush_stroke_entry(
+                m_brushStrokeHistory,
+                m_pendingBrushStrokeUndoToken);
+            std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
             return true;
         }
         const Composition* composition =
@@ -199,10 +208,10 @@ bool read_u64(
         const RasterLayer* raster = composition
             ? find_raster_layer_by_layer_id(*composition, layer_id)
             : nullptr;
-        const PaintLayerRuntime* active_runtime = renderer.getActivePaintLayerRuntime();
-        if (!composition || !raster || !active_runtime) {
+        if (!composition || !raster) {
             return false;
         }
+        const BrushSettings& brush_settings = m_brushToolState.settings();
 
         BrushStrokeHistoryEntry entry;
         entry.id = m_nextBrushStrokeHistoryId++;
@@ -218,12 +227,11 @@ bool read_u64(
         entry.drawing_id = drawing_id;
         entry.layer_width = raster->width;
         entry.layer_height = raster->height;
-        entry.brush_type =
-            static_cast<std::uint32_t>(active_runtime->getBrushSettings().type);
-        entry.label = active_runtime->getBrushSettings().name;
-        entry.tiles.reserve(changes.size());
+        entry.brush_type = static_cast<std::uint32_t>(brush_settings.type);
+        entry.label = brush_settings.name;
 
-        for (PaintStrokeTileChange& change : changes) {
+        std::size_t valid_tile_count = 0u;
+        for (const PaintStrokeTileChange& change : changes) {
             if (raster_rect_empty(change.bounds)) {
                 continue;
             }
@@ -241,17 +249,31 @@ bool read_u64(
                 (change.after_present && !change.after_framebuffer.isValid())) {
                 return false;
             }
-            entry.tiles.push_back(std::move(change));
+            ++valid_tile_count;
         }
 
-        if (entry.tiles.empty()) {
+        if (valid_tile_count == 0u) {
+            release_pending_brush_stroke_entry(
+                m_brushStrokeHistory,
+                m_pendingBrushStrokeUndoToken);
+            std::vector<std::uint8_t>().swap(m_pendingBrushStrokeUndoToken);
             return true;
         }
         std::vector<std::uint8_t> token;
         if (!encode_brush_stroke_token(entry.id, entry.generation, &token)) {
             return false;
         }
+        entry.tiles.reserve(valid_tile_count);
+        for (PaintStrokeTileChange& change : changes) {
+            if (raster_rect_empty(change.bounds)) {
+                continue;
+            }
+            entry.tiles.push_back(std::move(change));
+        }
         const std::uint64_t entry_id = entry.id;
+        release_pending_brush_stroke_entry(
+            m_brushStrokeHistory,
+            m_pendingBrushStrokeUndoToken);
         m_brushStrokeHistory.emplace(entry_id, std::move(entry));
         m_pendingBrushStrokeUndoToken = std::move(token);
         return true;

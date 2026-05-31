@@ -3368,6 +3368,107 @@ TEST_F(WglOpenGLFixture, CompositionRendererCompositesMultiTileRasterAsOneLayer)
     EXPECT_GT(second[3], 240u);
 }
 
+TEST_F(WglOpenGLFixture, CompositionRendererRebuildsTiledSourceAfterRuntimeRecreation) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    composition->width = kSize;
+    composition->height = kSize;
+    composition->duration_frames = 1u;
+    composition->bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    composition->onion_skin.enabled = false;
+
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  document,
+                  composition->id,
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
+              nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->width = kSize;
+    raster->height = kSize;
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 1, 0u});
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
+    runtime_states[0].width = kSize;
+    runtime_states[0].height = kSize;
+    runtime_states[0].tiled_runtime =
+        std::make_unique<AnimationAPP::TiledRasterRuntime>();
+    ASSERT_TRUE(runtime_states[0].tiled_runtime->initialize(kSize, kSize));
+    AnimationAPP::RasterTileRuntime* first_tile =
+        runtime_states[0].tiled_runtime->ensureTile({0, 0});
+    ASSERT_NE(first_tile, nullptr);
+    first_tile->framebuffer.clear(1.0f, 0.0f, 0.0f, 1.0f);
+
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back({
+        document.active_composition_id,
+        composition->active_layer_id,
+        0u,
+        0u,
+    });
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    ASSERT_TRUE(composition_renderer.renderComposition(
+        document,
+        document.active_composition_id,
+        AnimationAPP::FrameTime{0},
+        lookup));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    const std::vector<unsigned char> first_pixel =
+        readTexturePixel(first_output->getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(first_pixel.size(), 4u);
+    EXPECT_GT(first_pixel[0], 240u);
+    EXPECT_LT(first_pixel[1], 16u);
+    EXPECT_LT(first_pixel[2], 16u);
+
+    runtime_states[0].tiled_runtime =
+        std::make_unique<AnimationAPP::TiledRasterRuntime>();
+    ASSERT_TRUE(runtime_states[0].tiled_runtime->initialize(kSize, kSize));
+    AnimationAPP::RasterTileRuntime* recreated_tile =
+        runtime_states[0].tiled_runtime->ensureTile({0, 0});
+    ASSERT_NE(recreated_tile, nullptr);
+    recreated_tile->framebuffer.clear(0.0f, 1.0f, 0.0f, 1.0f);
+
+    ASSERT_TRUE(composition_renderer.renderComposition(
+        document,
+        document.active_composition_id,
+        AnimationAPP::FrameTime{0},
+        lookup));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    const std::vector<unsigned char> second_pixel =
+        readTexturePixel(second_output->getColorTexture()->getID(), kSize / 2, kSize / 2);
+    ASSERT_EQ(second_pixel.size(), 4u);
+    EXPECT_LT(second_pixel[0], 16u);
+    EXPECT_GT(second_pixel[1], 240u);
+    EXPECT_LT(second_pixel[2], 16u);
+}
+
 TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
