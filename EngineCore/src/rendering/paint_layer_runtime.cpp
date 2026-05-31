@@ -1602,6 +1602,9 @@ namespace AnimationAPP {
                 width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
                 height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
         }
+        if (uniforms->u_instance_translation >= 0) {
+            glUniform2f(uniforms->u_instance_translation, 0.0f, 0.0f);
+        }
         const bool use_texture_array =
             runtime.brushTextureArray && runtime.brushTextureArray->isValid();
         const bool use_texture =
@@ -1616,6 +1619,21 @@ namespace AnimationAPP {
             glUniform1i(
                 uniforms->u_layer_count,
                 use_texture_array ? runtime.brushTextureArray->getLayerCount() : 0);
+        }
+        const int brush_tip_channels =
+            use_texture_array && runtime.brushTextureArray
+                ? runtime.brushTextureArray->getChannelCount()
+                : (use_texture && runtime.brushTexture
+                    ? runtime.brushTexture->getChannelCount()
+                    : 0);
+        const bool bake_uses_alpha_coverage = brush_tip_channels >= 4;
+        if (uniforms->u_tip_color_mode >= 0) {
+            glUniform1i(
+                uniforms->u_tip_color_mode,
+                (bake_uses_alpha_coverage || uses_source_image_tip_color(bake_settings)) ? 1 : 0);
+        }
+        if (uniforms->u_brush_tip_channels >= 0) {
+            glUniform1i(uniforms->u_brush_tip_channels, brush_tip_channels);
         }
         if (uniforms->u_masking_enabled >= 0) {
             glUniform1i(uniforms->u_masking_enabled, 0);

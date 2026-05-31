@@ -366,6 +366,53 @@ as the draw framebuffer. If the caller does not bind `scratch` again before the 
 draw, the brush renders into its own read-source target and the empty scratch gets
 composited back. Logs show stamp counts and GL OK, but the app shows no change.
 
+Concrete failure to remember: brush-tip preview is not only the final
+`BrushTipPreviewPass`. Texture/procedural tips are first baked into an outline texture
+by drawing a synthetic brush stamp through the normal brush shader path. In bounded
+paint workspaces, normal stroke rendering sets `uInstanceTranslation` so layer-space
+stamps are drawn relative to `m_workspaceRect`. If the outline bake reuses that shader
+program without forcing `uInstanceTranslation = vec2(0)`, the synthetic stamp is
+translated outside the small 128/256 tip-bake FBO. The source texture can be valid,
+sampler bindings can be correct, and GL can report OK, while every baked coverage
+pixel is zero. Any offscreen utility draw that reuses a production shader must set
+all non-default uniforms it depends on, including "irrelevant" uniforms left by the
+real render path.
+
+When debugging brush-tip preview regressions, trace both paths:
+
+- Display path: `Renderer::renderViewportOverlayFrame` ->
+  `RendererBrushInput::buildActiveBrushTipPreview` ->
+  `PaintLayerRuntime::buildBrushTipPreview` ->
+  `ViewportOverlay::render` -> `BrushTipPreviewPass::render`.
+- Bake path for non-analytic tips: `BrushToolState::applySettings` ->
+  `load_main_brush_runtime_resources` ->
+  `PaintLayerRuntime::refreshBrushToolState` ->
+  `rebuildBrushTipOutlineCache` -> `bakeBrushTipCoverageLayer` ->
+  cached outline texture used by `BrushTipPreviewPass`.
+
+Useful split: if `BrushTipPreviewPass::render` is called with `visible=1` and the host
+publishes frames, the bug is probably not Flutter texture publication. Check whether
+the outline texture has nonzero red coverage. If `create_outline_texture*` reports
+`nonzero=0`, debug the bake path, not the overlay pass.
+
+For brush-tip bake bugs, log or inspect:
+
+- Incoming/applied `BrushSettings`: name, type, URI, size, shape, ratio, hardness,
+  threshold, density, randomness, and rotation mode.
+- Source texture health before bake: texture id, target, dimensions, layers, channel
+  count, and a small texture summary.
+- Shader program and uniforms used by the bake: projection, `uCanvasTexelSize`,
+  `uInstanceTranslation`, texture-mode uniforms, layer count, tip color mode,
+  channel count, masking flags, and UBO binding.
+- GL state that can silently zero output: FBO, viewport, scissor, color mask, blend
+  equation/factors, current VAO, texture unit bindings, and framebuffer completeness.
+
+Add GL regressions for the actual failure mode. For brush-tip preview, include a
+bounded-workspace stroke far from the layer origin, then switch to a procedural or
+texture brush and require the cached outline preview to draw visible pixels. Centered
+standalone `PaintLayerRuntime::initialize(...)` tests can miss stale workspace-state
+bugs because `uInstanceTranslation` remains zero there.
+
 Prefer:
 
 - Pass setup that sets FBO, viewport, clear, depth/blend/scissor once.

@@ -2844,7 +2844,89 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutl
     ASSERT_TRUE(pass.initialize());
     ASSERT_TRUE(pass.render(output, preview));
 
-    EXPECT_TRUE(isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), 25, 25)));
+    int outline_pixels = 0;
+    for (int y = 20; y < 61; ++y) {
+        for (int x = 20; x < 61; ++x) {
+            if (isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), x, y))) {
+                ++outline_pixels;
+            }
+        }
+    }
+    EXPECT_GT(outline_pixels, 0);
+    EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+
+    std::error_code ignored;
+    std::filesystem::remove(tip_png, ignored);
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewRgbaAlphaMaskUsesAlphaChannelForCachedOutline) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    constexpr int kTipSize = 8;
+    AnimationAPP::ImageRgba8 image;
+    image.width = kTipSize;
+    image.height = kTipSize;
+    image.pixels.resize(static_cast<std::size_t>(kTipSize * kTipSize * 4), 0u);
+    for (int y = 1; y < kTipSize - 1; ++y) {
+        for (int x = 1; x < kTipSize - 1; ++x) {
+            const std::size_t index = static_cast<std::size_t>((y * kTipSize + x) * 4);
+            image.pixels[index + 3] = 255u;
+        }
+    }
+
+    const std::filesystem::path tip_png =
+        uniquePath("brush_preview_rgba_alpha_mask_tip", ".png");
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image, tip_png.string().c_str()));
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(80, 80));
+
+    AnimationAPP::BrushSettings settings;
+    settings.size = AnimationAPP::ParameterSettings(32.0f, AnimationAPP::InputSource::Constant);
+    settings.ratio = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.dabShape = AnimationAPP::DabShape::Ellipse;
+    settings.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    settings.precision.antiAliasing = 0.0f;
+    settings.brushTipURI = tip_png.string();
+    ASSERT_EQ(runtime.applyBrushSettings(settings), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 40.5f;
+    event.y = 40.5f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    ASSERT_NE(preview.outline_texture, 0u);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_rgba_alpha_mask_output",
+        80,
+        80,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    ASSERT_TRUE(pass.render(output, preview));
+
+    int outline_pixels = 0;
+    for (int y = 20; y < 61; ++y) {
+        for (int x = 20; x < 61; ++x) {
+            if (isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), x, y))) {
+                ++outline_pixels;
+            }
+        }
+    }
+    EXPECT_GT(outline_pixels, 0);
     EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
 
     std::error_code ignored;
@@ -2941,6 +3023,371 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewAnimatedImageBrushUsesCachedOutlineArray
 
     std::error_code ignored;
     std::filesystem::remove(tip_gih, ignored);
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewRotatedEllipseMatchesTopLeftScreenRotation) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_rotated_ellipse_output",
+        64,
+        64,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.output_position = glm::vec2(32.0f, 32.0f);
+    preview.output_size = 24.0f;
+    preview.aspect = 0.25f;
+    preview.rotation = 0.78539816339f;
+
+    ASSERT_TRUE(pass.render(output, preview));
+
+    double covariance = 0.0;
+    int contrast_pixels = 0;
+    for (int y = 16; y < 48; ++y) {
+        for (int x = 16; x < 48; ++x) {
+            if (!isCursorContrastPixel(
+                    readTexturePixelTopLeft(output.getColorTexture()->getID(), 64, x, y))) {
+                continue;
+            }
+            covariance += static_cast<double>(x - 32) * static_cast<double>(y - 32);
+            ++contrast_pixels;
+        }
+    }
+
+    EXPECT_GT(contrast_pixels, 0);
+    EXPECT_GT(covariance, 0.0);
+}
+
+TEST_F(WglOpenGLFixture, RendererBrushTipPreviewShowsPencilTextureTipOnHover) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 128;
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams composition{};
+    composition.width = kSize;
+    composition.height = kSize;
+    composition.fps_num = 24u;
+    composition.fps_den = 1u;
+    composition.duration_frames = 24u;
+    composition.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(composition));
+
+    EngineViewportCameraContext camera = engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = kSize;
+    camera.viewport_height = kSize;
+    camera.composition_width = kSize;
+    camera.composition_height = kSize;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+
+    AnimationAPP::BrushSettings pencil;
+    pencil.name = "Pencil Preview Regression";
+    pencil.type = AnimationAPP::BrushType::Texture;
+    pencil.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
+    pencil.size = AnimationAPP::ParameterSettings(60.0f, AnimationAPP::InputSource::Constant);
+    pencil.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    pencil.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    pencil.hardness = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    pencil.angle = 1.5708f;
+    pencil.rotationMode = AnimationAPP::RotationMode::StrokeDirection;
+    pencil.spacing = AnimationAPP::ParameterSettings(0.2f, AnimationAPP::InputSource::Constant);
+    pencil.density = 0.78f;
+    pencil.randomness = 0.35f;
+    pencil.accumulationMode = AnimationAPP::AccumulationMode::Normal;
+    renderer.setBrushSettings(pencil);
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    pointer.coordinate_space = static_cast<std::uint16_t>(
+        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 64.0f;
+    pointer.y = 64.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    renderer.readPixels(pixels.data(), 0);
+
+    int dark_pixels = 0;
+    for (int y = 32; y < 97; ++y) {
+        for (int x = 32; x < 97; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kSize + x) * 4);
+            if (pixels[index + 0u] < 64u &&
+                pixels[index + 1u] < 64u &&
+                pixels[index + 2u] < 64u) {
+                ++dark_pixels;
+            }
+        }
+    }
+    EXPECT_GT(dark_pixels, 0);
+}
+
+TEST_F(WglOpenGLFixture, RendererBrushTipPreviewSurvivesDryMarkerPresetSwitch) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 128;
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams composition{};
+    composition.width = kSize;
+    composition.height = kSize;
+    composition.fps_num = 24u;
+    composition.fps_den = 1u;
+    composition.duration_frames = 24u;
+    composition.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(composition));
+
+    EngineViewportCameraContext camera = engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = kSize;
+    camera.viewport_height = kSize;
+    camera.composition_width = kSize;
+    camera.composition_height = kSize;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+
+    AnimationAPP::BrushSettings pencil;
+    pencil.name = "Pencil Preview Regression";
+    pencil.type = AnimationAPP::BrushType::Texture;
+    pencil.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
+    pencil.size = AnimationAPP::ParameterSettings(60.0f, AnimationAPP::InputSource::Constant);
+    pencil.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    pencil.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    pencil.hardness = AnimationAPP::ParameterSettings(0.75f, AnimationAPP::InputSource::Constant);
+    pencil.angle = 1.5708f;
+    pencil.rotationMode = AnimationAPP::RotationMode::StrokeDirection;
+    pencil.spacing = AnimationAPP::ParameterSettings(0.2f, AnimationAPP::InputSource::Constant);
+    pencil.density = 0.78f;
+    pencil.randomness = 0.35f;
+    pencil.accumulationMode = AnimationAPP::AccumulationMode::Normal;
+
+    AnimationAPP::BrushSettings dry_marker;
+    dry_marker.name = "Dry Marker Preview Regression";
+    dry_marker.size = AnimationAPP::ParameterSettings(35.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.softness = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.sharpnessThreshold = 4.0f;
+    dry_marker.dabShape = AnimationAPP::DabShape::Rect;
+    dry_marker.ratio = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+    dry_marker.angle = 1.5708f;
+    dry_marker.rotationMode = AnimationAPP::RotationMode::Ascension;
+    dry_marker.spacing = AnimationAPP::ParameterSettings(0.06f, AnimationAPP::InputSource::Constant);
+    dry_marker.density = 0.8f;
+    dry_marker.randomness = 0.0f;
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
+    pointer.coordinate_space = static_cast<std::uint16_t>(
+        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 64.0f;
+    pointer.y = 64.0f;
+
+    renderer.setBrushSettings(pencil);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.x = 74.0f;
+    pointer.y = 74.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    renderer.setBrushSettings(dry_marker);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    renderer.setBrushSettings(pencil);
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    pointer.x = 64.0f;
+    pointer.y = 64.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    renderer.readPixels(pixels.data(), 0);
+
+    int dark_pixels = 0;
+    for (int y = 32; y < 97; ++y) {
+        for (int x = 32; x < 97; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * kSize + x) * 4);
+            if (pixels[index + 0u] < 64u &&
+                pixels[index + 1u] < 64u &&
+                pixels[index + 2u] < 64u) {
+                ++dark_pixels;
+            }
+        }
+    }
+    EXPECT_GT(dark_pixels, 0);
+}
+
+TEST_F(WglOpenGLFixture, BrushTipPreviewBakeIgnoresStaleWorkspaceInstanceTranslation) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initializeLayerWorkspace(2048, 2048));
+    AnimationAPP::TiledRasterRuntime canonical;
+    ASSERT_TRUE(canonical.initialize(2048, 2048));
+    runtime.setCanonicalRuntime(&canonical);
+
+    AnimationAPP::BrushSettings paint_brush;
+    paint_brush.name = "Workspace Translation Brush";
+    paint_brush.size = AnimationAPP::ParameterSettings(40.0f, AnimationAPP::InputSource::Constant);
+    paint_brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    paint_brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    paint_brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    paint_brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(runtime.applyBrushSettings(paint_brush), 0);
+
+    runtime.beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(1200.0f, 1100.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    runtime.continueStroke(
+        AnimationAPP::StrokePoint(
+            glm::vec2(1240.0f, 1120.0f),
+            1.0f,
+            glm::vec2(0.0f),
+            0.0f,
+            0.0f,
+            0u,
+            0.016),
+        0.016f);
+    runtime.update();
+    runtime.endStroke();
+    EXPECT_TRUE(runtime.usesBoundedWorkspace());
+    EXPECT_GT(runtime.getWorkspaceRect().x, 0);
+    EXPECT_GT(runtime.getWorkspaceRect().y, 0);
+
+    AnimationAPP::BrushSettings dry_marker;
+    dry_marker.name = "Dry Marker Preview Regression";
+    dry_marker.size = AnimationAPP::ParameterSettings(35.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.softness = AnimationAPP::ParameterSettings(0.0f, AnimationAPP::InputSource::Constant);
+    dry_marker.sharpnessThreshold = 4.0f;
+    dry_marker.dabShape = AnimationAPP::DabShape::Rect;
+    dry_marker.ratio = AnimationAPP::ParameterSettings(0.5f, AnimationAPP::InputSource::Constant);
+    dry_marker.angle = 1.5708f;
+    dry_marker.rotationMode = AnimationAPP::RotationMode::Ascension;
+    dry_marker.spacing = AnimationAPP::ParameterSettings(0.06f, AnimationAPP::InputSource::Constant);
+    dry_marker.density = 0.8f;
+    ASSERT_EQ(runtime.applyBrushSettings(dry_marker), 0);
+
+    EnginePointerEvent event = engine_pointer_event_v2_defaults();
+    event.x = 1200.0f;
+    event.y = 1100.0f;
+
+    AnimationAPP::PaintEditSessionContext context;
+    AnimationAPP::BrushTipPreview preview;
+    ASSERT_TRUE(runtime.buildBrushTipPreview(event, context, &preview));
+    ASSERT_NE(preview.outline_texture, 0u);
+    preview.output_position = glm::vec2(64.0f, 64.0f);
+    preview.output_size = 58.0f;
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "brush_preview_stale_instance_translation_output",
+        128,
+        128,
+        false,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    output.clear(0.5f, 0.5f, 0.5f, 1.0f);
+
+    AnimationAPP::BrushTipPreviewPass pass;
+    ASSERT_TRUE(pass.initialize());
+    ASSERT_TRUE(pass.render(output, preview));
+
+    int outline_pixels = 0;
+    for (int y = 24; y < 105; ++y) {
+        for (int x = 24; x < 105; ++x) {
+            if (isCursorContrastPixel(readTexturePixel(output.getColorTexture()->getID(), x, y))) {
+                ++outline_pixels;
+            }
+        }
+    }
+    EXPECT_GT(outline_pixels, 0);
 }
 
 TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {

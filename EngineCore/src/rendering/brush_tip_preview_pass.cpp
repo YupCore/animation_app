@@ -169,7 +169,7 @@ bool BrushTipPreviewPass::render(
         framebuffer_preview.output_position.y);
     glUniform1f(m_uSize, framebuffer_preview.output_size);
     glUniform1f(m_uAspect, std::max(0.05f, framebuffer_preview.aspect));
-    glUniform1f(m_uRotation, framebuffer_preview.rotation);
+    glUniform1f(m_uRotation, -framebuffer_preview.rotation);
     glUniform1i(m_uTipMode, tip_mode);
     glUniform1f(m_uLayerIndex, preview.layer_index);
     gl_pass::bindTexture2D(0u, preview.outline_texture);
