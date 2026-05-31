@@ -772,19 +772,23 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
 
     gl_pass::disableScissor();
 
-    const int gl_y0 = m_targets->height - (sc_y + sc_h);
-    const int gl_y1 = m_targets->height - sc_y;
+    const gl_pass::GlRect gl_rect = gl_pass::topLeftRectToGlRect(
+        m_targets->height,
+        sc_x,
+        sc_y,
+        sc_w,
+        sc_h);
     m_targets->live_next->bind(false, GL_READ_FRAMEBUFFER);
     m_targets->work_dest->bind(false, GL_DRAW_FRAMEBUFFER);
     glBlitFramebuffer(
-        sc_x,
-        gl_y0,
-        sc_x + sc_w,
-        gl_y1,
-        sc_x,
-        gl_y0,
-        sc_x + sc_w,
-        gl_y1,
+        gl_rect.x,
+        gl_rect.y,
+        gl_rect.x + gl_rect.width,
+        gl_rect.y + gl_rect.height,
+        gl_rect.x,
+        gl_rect.y,
+        gl_rect.x + gl_rect.width,
+        gl_rect.y + gl_rect.height,
         GL_COLOR_BUFFER_BIT,
         GL_NEAREST);
 

@@ -318,6 +318,8 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
             mapped_event.x = layer_point.x;
             mapped_event.y = layer_point.y;
         }
+        mapped_event.coordinate_space = static_cast<std::uint16_t>(
+            ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     }
 
     if (event_phase == ENGINE_POINTER_DOWN ||

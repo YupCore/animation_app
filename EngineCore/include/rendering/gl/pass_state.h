@@ -14,6 +14,13 @@ inline constexpr GLuint kCanvasStateTextureUnit = 6u;
 inline constexpr GLuint kSmudgeStateTextureUnit = 7u;
 inline constexpr GLuint kSmudgeStateValidTextureUnit = 8u;
 
+struct GlRect {
+    GLint x = 0;
+    GLint y = 0;
+    GLsizei width = 0;
+    GLsizei height = 0;
+};
+
 void setOverwriteState(bool framebuffer_srgb);
 void setAlphaOverBlendState();
 void setPremultipliedAlphaOverBlendState();
@@ -21,6 +28,7 @@ void setAdditiveBlendState();
 void setMaxBlendState();
 void bindTexture2D(GLuint unit, GLuint texture_id);
 void bindTextureArray(GLuint unit, GLuint texture_id);
+GlRect topLeftRectToGlRect(int target_height, int x, int y, int width, int height);
 void enableTopLeftScissor(int target_height, int x, int y, int width, int height);
 void disableScissor();
 

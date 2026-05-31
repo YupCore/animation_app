@@ -36,6 +36,7 @@ typedef enum {
 typedef enum {
     ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS = 0,
     ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS = 1,
+    ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS = 2,
 } EnginePointerCoordinateSpace;
 
 typedef enum {
@@ -884,7 +885,7 @@ static inline EngineStatus engine_validate_input_batch_v2(
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
         if (event.coordinate_space >
-            (uint16_t)ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
+            (uint16_t)ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS) {
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
     }
@@ -1018,4 +1019,3 @@ void engine_log_message(int level, const char* message);
 #ifdef __cplusplus
 }
 #endif
-

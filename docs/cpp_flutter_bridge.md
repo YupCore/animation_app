@@ -49,6 +49,7 @@ Use these names consistently:
 - `flutterViewportLocal`: pointer coordinates in Flutter widget-local logical pixels.
 - `canvasDocumentPixels`: composition/document raster coordinates (legacy compatibility lane).
 - `engineOutputPixels`: native output/viewport pixel coordinates used for presentation buffers.
+- `layerLocalPixels`: native-only active layer coordinates after viewport camera and layer transform mapping.
 - `devicePixels`: platform window/device pixels after DPI scaling.
 
 Current pointer contract:
@@ -58,6 +59,7 @@ Current pointer contract:
 - Pointer payloads include `coordinateSpace`, pointer id, timestamp, pressure, tilt/orientation fields, buttons, modifiers, and input flags.
 - Native maps `coordinateSpace=engineOutputPixels` through viewport camera state into composition/layer space.
 - `canvasDocumentPixels` remains accepted for compatibility tests and legacy tolerance only.
+- `layerLocalPixels` is an internal native handoff into `PaintEditSession`; Flutter should not emit it.
 
 Resize contract terms:
 
@@ -268,7 +270,7 @@ Preserve when available:
 - Modifiers.
 - Timestamp.
 - Phase: down, move, up, cancel. Hover is not currently in the binary event enum.
-- Coordinate space. Current production events use `engineOutputPixels`.
+- Coordinate space. Current production Flutter events use `engineOutputPixels`; native paint routing may convert to `layerLocalPixels`.
 - Stylus orientation/tilt flags when Flutter provides stylus input.
 
 Native should receive input data, not Flutter widget concepts. Do not leak `PointerEvent`, `BuildContext`, Riverpod providers, or UI-kit types across this boundary.

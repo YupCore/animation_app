@@ -166,10 +166,16 @@ SourceScissorMode compute_source_scissor(
         return SourceScissorMode::SkipDraw;
     }
 
-    out_rect->x = min_x_px;
-    out_rect->y = target.getHeight() - max_y_top_px;
-    out_rect->width = max_x_px - min_x_px;
-    out_rect->height = max_y_top_px - min_y_top_px;
+    const gl_pass::GlRect gl_rect = gl_pass::topLeftRectToGlRect(
+        target.getHeight(),
+        min_x_px,
+        min_y_top_px,
+        max_x_px - min_x_px,
+        max_y_top_px - min_y_top_px);
+    out_rect->x = gl_rect.x;
+    out_rect->y = gl_rect.y;
+    out_rect->width = gl_rect.width;
+    out_rect->height = gl_rect.height;
     return SourceScissorMode::Applied;
 }
 

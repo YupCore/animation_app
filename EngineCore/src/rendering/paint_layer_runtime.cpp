@@ -105,15 +105,20 @@ namespace AnimationAPP {
                 static_cast<std::size_t>(rect.width) *
                 static_cast<std::size_t>(rect.height) *
                 4u);
-            const int gl_y = framebuffer_height - rect.y - rect.height;
+            const gl_pass::GlRect gl_rect = gl_pass::topLeftRectToGlRect(
+                framebuffer_height,
+                rect.x,
+                rect.y,
+                rect.width,
+                rect.height);
             source->bind(false, GL_READ_FRAMEBUFFER);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             ++g_paintLayerGpuReadbackCount;
             glReadPixels(
-                rect.x,
-                gl_y,
-                rect.width,
-                rect.height,
+                gl_rect.x,
+                gl_rect.y,
+                gl_rect.width,
+                gl_rect.height,
                 GL_RGBA,
                 GL_FLOAT,
                 pixels.data());

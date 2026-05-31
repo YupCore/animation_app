@@ -223,7 +223,7 @@ uint32_t packRgba8(float r, float g, float b, float a) {
     return (rr << 24) | (gg << 16) | (bb << 8) | aa;
 }
 
-std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
+std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint textureId, int x, int y) {
     GLuint fbo = 0;
     glGenFramebuffers(1, &fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -248,6 +248,18 @@ std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &fbo);
     return pixel;
+}
+
+std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
+    return readTexturePixelGlBottomLeft(textureId, x, y);
+}
+
+std::vector<unsigned char> readTexturePixelTopLeft(
+    GLuint textureId,
+    int textureHeight,
+    int x,
+    int y) {
+    return readTexturePixelGlBottomLeft(textureId, x, textureHeight - 1 - y);
 }
 
 std::unique_ptr<AnimationAPP::PaintLayerRuntime> makeSolidCanvas(
@@ -2639,6 +2651,55 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewUsesCachedProceduralRectOutline) {
     }
     EXPECT_TRUE(has_rect_corner_outline);
     EXPECT_TRUE(isMidGrayPixel(readTexturePixel(output.getColorTexture()->getID(), 40, 40)));
+}
+
+TEST_F(WglOpenGLFixture, PaintEditSessionRequiresMappedLayerLocalCoordinates) {
+    if (!supportsFramebuffers() || !supportsShaders()) {
+        GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::PaintLayerRuntime runtime;
+    ASSERT_TRUE(runtime.initialize(32, 32));
+
+    AnimationAPP::BrushSettings brush;
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.size = AnimationAPP::ParameterSettings(8.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(runtime.applyBrushSettings(brush), 0);
+
+    AnimationAPP::PaintEditSession session;
+    AnimationAPP::PaintEditSessionContext context;
+    context.viewport_width = 64;
+    context.viewport_height = 64;
+
+    EnginePointerEvent output_event = engine_pointer_event_v2_defaults();
+    output_event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    output_event.coordinate_space = static_cast<std::uint16_t>(
+        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    output_event.x = 32.0f;
+    output_event.y = 32.0f;
+    const AnimationAPP::PaintEditSessionResult ignored =
+        session.handlePointer(output_event, runtime, context);
+    EXPECT_FALSE(ignored.frame_dirty);
+    EXPECT_FALSE(runtime.isDrawing());
+
+    EnginePointerEvent layer_event = engine_pointer_event_v2_defaults();
+    layer_event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    layer_event.coordinate_space = static_cast<std::uint16_t>(
+        ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
+    layer_event.x = 16.0f;
+    layer_event.y = 16.0f;
+    const AnimationAPP::PaintEditSessionResult began =
+        session.handlePointer(layer_event, runtime, context);
+    EXPECT_TRUE(began.frame_dirty);
+    EXPECT_TRUE(runtime.isDrawing());
+
+    layer_event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    const AnimationAPP::PaintEditSessionResult ended =
+        session.handlePointer(layer_event, runtime, context);
+    EXPECT_TRUE(ended.stroke_committed);
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {

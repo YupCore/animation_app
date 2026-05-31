@@ -32,7 +32,7 @@ flat in vec2 vSmudgeRadiusBlend;
 flat in vec2 vStrokeDirection;
 flat in vec2 vPreviousDabOffset;
 flat in float vInstanceSize;
-flat in vec2 vInstanceCenter;
+flat in vec2 vInstanceCenterTargetTopLeft;
 flat in float vHardness;
 flat in float vSoftness;
 flat in float vSharpness;
@@ -202,16 +202,16 @@ float softSegmentCoverage() {
     return clamp(coverage * opacityFlow.x * opacityFlow.y, 0.0, 1.0);
 }
 
-vec2 canvasUvFromPoint(vec2 point) {
+vec2 targetUvFromTopLeftPoint(vec2 point) {
     return vec2(point.x * uCanvasTexelSize.x, 1.0 - point.y * uCanvasTexelSize.y);
 }
 
-vec2 layerPointFromFragCoord() {
+vec2 targetTopLeftPointFromFragCoord() {
     float canvasHeight = uCanvasTexelSize.y > 0.0 ? (1.0 / uCanvasTexelSize.y) : 0.0;
     return vec2(gl_FragCoord.x, canvasHeight - gl_FragCoord.y);
 }
 
-vec2 canvasVectorFromStroke(vec2 vector) {
+vec2 targetUvVectorFromTopLeftVector(vec2 vector) {
     return vec2(vector.x, -vector.y);
 }
 
@@ -246,7 +246,7 @@ vec4 sampleCanvasPremul(vec2 uv) {
 }
 
 vec4 sampleCanvasAtLayerPointPremul(vec2 point) {
-    return sampleCanvasPremul(canvasUvFromPoint(point));
+    return sampleCanvasPremul(targetUvFromTopLeftPoint(point));
 }
 
 vec3 unpremulOr(vec4 c, vec3 fallback) {
@@ -366,7 +366,7 @@ vec4 filterMixPremul(vec4 dstPremul, vec4 filteredStraight, float mask) {
 }
 
 vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
+    vec2 dir = targetUvVectorFromTopLeftVector(strokeDir);
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
         dir = vec2(1.0, 0.0);
@@ -396,7 +396,7 @@ vec3 sampleSmearColor(vec2 texelSize, float lengthFactor, float radiusFactor, ve
 }
 
 vec3 sampleBlenderColor(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir, vec3 fallback) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
+    vec2 dir = targetUvVectorFromTopLeftVector(strokeDir);
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
         dir = vec2(1.0, 0.0);
@@ -425,7 +425,7 @@ vec3 sampleBlenderColor(vec2 texelSize, float lengthFactor, float radiusFactor, 
 
 vec3 sampleKritaDullColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
     float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
-    vec2 centerUv = canvasUvFromPoint(vInstanceCenter);
+    vec2 centerUv = targetUvFromTopLeftPoint(vInstanceCenterTargetTopLeft);
     vec2 radiusUv = sampleRadiusPx * texelSize;
 
     vec4 sum = sampleCanvasPremulLinear(centerUv) * 2.0;
@@ -441,7 +441,7 @@ vec3 sampleKritaDullColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
 }
 
 vec4 sampleSmearPremul(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
+    vec2 dir = targetUvVectorFromTopLeftVector(strokeDir);
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
         dir = vec2(1.0, 0.0);
@@ -479,7 +479,7 @@ vec4 sampleSmearPremul(vec2 texelSize, float lengthFactor, float radiusFactor, v
 }
 
 vec4 sampleBlenderPremul(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
+    vec2 dir = targetUvVectorFromTopLeftVector(strokeDir);
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
         dir = vec2(1.0, 0.0);
@@ -516,7 +516,7 @@ vec4 sampleBlenderPremul(vec2 texelSize, float lengthFactor, float radiusFactor,
 
 vec4 sampleKritaDullPremul(vec2 texelSize, float radiusFactor) {
     float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
-    vec2 centerUv = canvasUvFromPoint(vInstanceCenter);
+    vec2 centerUv = targetUvFromTopLeftPoint(vInstanceCenterTargetTopLeft);
     vec2 radiusUv = sampleRadiusPx * texelSize;
 
     vec4 sum = sampleCanvasPremulLinear(centerUv) * 2.0;
@@ -532,7 +532,7 @@ vec4 sampleKritaDullPremul(vec2 texelSize, float radiusFactor) {
 }
 
 vec4 sampleDirectionalDullPremul(vec2 texelSize, float lengthFactor, float radiusFactor, vec2 strokeDir) {
-    vec2 dir = canvasVectorFromStroke(strokeDir);
+    vec2 dir = targetUvVectorFromTopLeftVector(strokeDir);
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
         dir = vec2(1.0, 0.0);
@@ -543,7 +543,7 @@ vec4 sampleDirectionalDullPremul(vec2 texelSize, float lengthFactor, float radiu
     vec2 perp = vec2(-dir.y, dir.x);
     float sampleBackPx = lengthFactor * vInstanceSize * 0.25;
     float sampleRadiusPx = radiusFactor * vInstanceSize * 0.5;
-    vec2 baseUv = canvasUvFromPoint(vInstanceCenter) - dir * sampleBackPx * texelSize;
+    vec2 baseUv = targetUvFromTopLeftPoint(vInstanceCenterTargetTopLeft) - dir * sampleBackPx * texelSize;
     vec2 radiusUv = sampleRadiusPx * texelSize;
 
     if (uRealtimePreviewFast > 0.5) {
@@ -578,7 +578,7 @@ vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage, out boo
     float canvasAlpha = canvasPremul.a;
 
     #if BRUSH_SMUDGE_MODE == 3
-        vec2 srcUv = gl_FragCoord.xy * uCanvasTexelSize + canvasVectorFromStroke(vPreviousDabOffset) * uCanvasTexelSize;
+        vec2 srcUv = gl_FragCoord.xy * uCanvasTexelSize + targetUvVectorFromTopLeftVector(vPreviousDabOffset) * uCanvasTexelSize;
         vec4 previousPremul = sampleCanvasPremul(srcUv);
         vec4 trailPremul = sampleSmearPremul(
             uCanvasTexelSize,
@@ -647,7 +647,7 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
 }
 
 vec4 liquifySampleStraight(vec2 samplePoint) {
-    vec4 sampledPremul = sampleCanvasPremulLinear(canvasUvFromPoint(samplePoint));
+    vec4 sampledPremul = sampleCanvasPremulLinear(targetUvFromTopLeftPoint(samplePoint));
     return vec4(
         sampledPremul.a <= 1e-6
             ? vec3(0.0)
@@ -667,24 +667,24 @@ vec4 applyLiquify(vec4 canvasPremul, float coverage) {
     float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
     int mode = int(floor(clamp(vSmudgePickupLength.y, 0.0, 1.0) * 4.0 + 0.5));
-    vec2 fragPoint = layerPointFromFragCoord();
+    vec2 fragPoint = targetTopLeftPointFromFragCoord();
     vec2 samplePoint = fragPoint;
 
     if (mode == 1 || mode == 2) {
-        vec2 delta = fragPoint - vInstanceCenter;
+        vec2 delta = fragPoint - vInstanceCenterTargetTopLeft;
         float angle = coverage * strength * 3.14159265;
         if (mode == 1) {
             angle = -angle;
         }
         float c = cos(angle);
         float s = sin(angle);
-        samplePoint = vInstanceCenter + mat2(c, s, -s, c) * delta;
+        samplePoint = vInstanceCenterTargetTopLeft + mat2(c, s, -s, c) * delta;
     } else if (mode == 3) {
         float scale = 1.0 + coverage * strength * radiusFactor;
-        samplePoint = vInstanceCenter + (fragPoint - vInstanceCenter) * scale;
+        samplePoint = vInstanceCenterTargetTopLeft + (fragPoint - vInstanceCenterTargetTopLeft) * scale;
     } else if (mode == 4) {
         float scale = max(0.15, 1.0 - coverage * strength * radiusFactor);
-        samplePoint = vInstanceCenter + (fragPoint - vInstanceCenter) * scale;
+        samplePoint = vInstanceCenterTargetTopLeft + (fragPoint - vInstanceCenterTargetTopLeft) * scale;
     } else {
         float displacementPx = coverage * strength * vInstanceSize * radiusFactor;
         samplePoint = fragPoint - dir * displacementPx;

@@ -26,32 +26,24 @@ PaintEditSessionResult PaintEditSession::handlePointer(
     const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
     const auto event_kind = static_cast<EnginePointerKind>(event.kind);
 
-    float canvas_x = event.x;
-    float canvas_y = event.y;
-
     if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
-        if (context.viewport_width > 0 && context.viewport_height > 0) {
-            canvas_x = event.x / static_cast<float>(context.viewport_width) *
-                       static_cast<float>(runtime.getLayerWidth());
-            canvas_y = event.y / static_cast<float>(context.viewport_height) *
-                       static_cast<float>(runtime.getLayerHeight());
-        } else {
-            canvas_x = 0.0f;
-            canvas_y = 0.0f;
-        }
+        ENGINE_LOG_ERROR(
+            "PaintEditSession::handlePointer - output-space event reached paint session without viewport/layer mapping");
+        return result;
     }
+
+    const float layer_x = event.x;
+    const float layer_y = event.y;
 
     if (render_debug_enabled()) {
         ENGINE_LOG(
-            "[render.debug] PaintEditSession::pointer phase=%u kind=%u coord_space=%u raw=(%.2f,%.2f) canvas=(%.2f,%.2f) "
+            "[render.debug] PaintEditSession::pointer phase=%u kind=%u coord_space=%u layer=(%.2f,%.2f) "
             "pressure=%.3f buttons=%u active_comp=%u active_layer=%u canvas_size=%dx%d session_drawing=%d runtime_drawing=%d",
             static_cast<unsigned>(event.phase),
             static_cast<unsigned>(event.kind),
             static_cast<unsigned>(event.coordinate_space),
-            event.x,
-            event.y,
-            canvas_x,
-            canvas_y,
+            layer_x,
+            layer_y,
             event.pressure,
             event.buttons,
             context.composition_id,
@@ -75,7 +67,7 @@ PaintEditSessionResult PaintEditSession::handlePointer(
         }
         if (!m_isDrawing) {
             runtime.beginStroke(StrokePoint(
-                glm::vec2(canvas_x, canvas_y),
+                glm::vec2(layer_x, layer_y),
                 m_penPressure,
                 glm::vec2(m_penTiltX, m_penTiltY),
                 event.orientation_radians,
@@ -107,7 +99,7 @@ PaintEditSessionResult PaintEditSession::handlePointer(
         }
         if (m_isDrawing && m_penDown) {
             runtime.continueStroke(StrokePoint(
-                glm::vec2(canvas_x, canvas_y),
+                glm::vec2(layer_x, layer_y),
                 m_penPressure,
                 glm::vec2(m_penTiltX, m_penTiltY),
                 event.orientation_radians,
@@ -118,7 +110,7 @@ PaintEditSessionResult PaintEditSession::handlePointer(
             render_debug_log_gl_errors("PaintEditSession::continueStroke");
         } else {
             (void)runtime.updateHoverPosition(
-                glm::vec2(canvas_x, canvas_y),
+                glm::vec2(layer_x, layer_y),
                 context.now_seconds);
         }
         break;
@@ -126,7 +118,7 @@ PaintEditSessionResult PaintEditSession::handlePointer(
     case ENGINE_POINTER_HOVER:
         if (!m_isDrawing) {
             (void)runtime.updateHoverPosition(
-                glm::vec2(canvas_x, canvas_y),
+                glm::vec2(layer_x, layer_y),
                 context.now_seconds);
         }
         break;

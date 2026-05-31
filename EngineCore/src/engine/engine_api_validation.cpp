@@ -104,7 +104,7 @@ EngineStatus validate_pointer_event(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (event->coordinate_space >
-        static_cast<uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS)) {
+        static_cast<uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS)) {
         set_engine_api_error(error_sink, prefix + ": invalid pointer coordinate space");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

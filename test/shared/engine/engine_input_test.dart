@@ -2,6 +2,12 @@ import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('pointer coordinate space values match native ABI', () {
+    expect(EnginePointerCoordinateSpace.canvasDocumentPixels.value, 0);
+    expect(EnginePointerCoordinateSpace.engineOutputPixels.value, 1);
+    expect(EnginePointerCoordinateSpace.layerLocalPixels.value, 2);
+  });
+
   test('pointer batch payload layout matches C ABI v2', () {
     const event = EnginePointerEvent(
       type: EnginePointerEventType.move,

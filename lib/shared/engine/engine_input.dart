@@ -31,7 +31,8 @@ enum EnginePointerKind {
 
 enum EnginePointerCoordinateSpace {
   canvasDocumentPixels(0),
-  engineOutputPixels(1);
+  engineOutputPixels(1),
+  layerLocalPixels(2);
 
   const EnginePointerCoordinateSpace(this.value);
   final int value;

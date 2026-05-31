@@ -78,6 +78,81 @@ The clangd MCP server re-reads file content and sends `textDocument/didChange` t
 
 Treat existing brush/layer runtime, GL wrappers, asset loading, compression, project IO, and context-loss work as valuable. Improve boundaries gradually. Do not torch working code just to replace it with cleaner-looking scaffolding.
 
+## Native Coordinate Contract
+
+Coordinates are part of the engine ABI. Do not add a conversion unless the source and destination spaces are named.
+
+Current spaces:
+
+- `flutterViewportLocal`: Flutter logical pixels inside the viewport widget. Origin is top-left, Y goes down. Flutter pointer events start here.
+- `engineOutputPixels`: Native presentation FBO pixels. Origin is top-left at the Flutter/native boundary, Y goes down. Flutter converts `flutterViewportLocal` into this space using the current native output size before sending pointer batches.
+- `canvasDocumentPixels`: Active composition pixels. Origin is top-left, Y goes down. `ViewportCameraController` maps `engineOutputPixels` to this space using viewport size, output size, DPR, zoom, and pan.
+- `layerLocalPixels`: Raster/composition layer pixels before layer transform. Origin is top-left, Y goes down. `RendererBrushInput` maps composition points through `LayerCompositeState::composition_to_layer` before painting.
+- `workspaceLocalPixels`: Bounded paint-workspace pixels. Origin is top-left, Y goes down, relative to `PaintLayerRuntime::m_workspaceRect`. Brush stamps are stored in layer coordinates, then translated by `uInstanceTranslation` before draw.
+- `glFramebufferPixels`: OpenGL framebuffer/window pixels. Origin is bottom-left, Y goes up. `gl_FragCoord`, `glReadPixels`, `glBlitFramebuffer`, and `glScissor` use this space.
+- `textureUv`: Normalized texture coordinates. In current GL passes, `v=0` samples the bottom row unless the shader explicitly flips from top-left pixel math.
+- `displayRows`: CPU/display readback rows consumed by Flutter and file/thumbnail callers. Rows are top-to-bottom after `ReadbackBuffer::copy_to` or explicit row flips.
+
+Stable conversion owners:
+
+- Flutter viewport input: `ViewportInputSession.logicalViewportToOutputPixel` converts widget-local logical pixels to `engineOutputPixels`.
+- Viewport camera: `ViewportCameraController` and `viewport_camera_math` are the only native owners of `engineOutputPixels <-> canvasDocumentPixels`.
+- Active-layer paint routing: `RendererBrushInput::routePointerToActiveRasterLayer` converts `canvasDocumentPixels` to `layerLocalPixels`.
+- Layer composition: `layer_transform_math.h`, `CompositionRenderer`, and `LayerCompositePass` own layer/composition transform math.
+- GL top-left helpers: `gl_pass::enableTopLeftScissor`, `ReadbackBuffer::copy_to`, `layer_composite.frag`, and brush shader helpers are the places that intentionally cross into or out of `glFramebufferPixels`.
+
+Rules for new native coordinate work:
+
+- Function and variable names must identify the space when ambiguity is possible: prefer `output_x`, `composition_y`, `layer_point`, `workspace_rect`, `gl_y`, `uv`.
+- Do not compare or mix `gl_FragCoord` with composition, layer, or workspace points directly. Convert first with a local helper such as `targetTopLeftPointFromFragCoord()` or document why the math is GL-local.
+- Do not hand-inline top-left scissor math. Use `gl_pass::enableTopLeftScissor`.
+- Do not hand-inline GL readback row flips at a call site that already uses `ReadbackBuffer`. If a custom readback is needed, name the helper for row order, for example `readLinearPaintLayerPixelsRect` plus a top-to-bottom conversion helper.
+- Bounded paint workspaces must subtract `m_workspaceRect.{x,y}` before vertex/projection math and must add that origin back before writing canonical layer tiles.
+- Shader helpers should state their expected space by name. Brush shaders use names such as `targetUvFromTopLeftPoint`, `targetTopLeftPointFromFragCoord`, and `vInstanceCenterTargetTopLeft` for this reason.
+- Pointer events must not reach `PaintEditSession` in `ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS`. `RendererBrushInput` maps production input into `ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS` before the paint session.
+- Tests that read GL pixels must say whether their input coordinate is top-left or GL bottom-left. Add helpers such as `readTexturePixelGlBottomLeft` and `readTexturePixelTopLeft` instead of relying on call-site memory.
+
+Coordinate map of the current production viewport path:
+
+```text
+Flutter PointerEvent.localPosition
+  flutterViewportLocal, top-left, logical px
+    -> ViewportInputSession.logicalViewportToOutputPixel
+  engineOutputPixels, top-left, native output px
+    -> EnginePointerEvent / pointerBatch
+    -> windows/runner engine_plugin.cpp decode
+    -> Renderer::mapOutputPointerToComposition
+    -> ViewportCameraController::mapOutputPointerToComposition
+  canvasDocumentPixels, top-left, active composition px
+    -> RendererBrushInput::routePointerToActiveRasterLayer
+    -> LayerCompositeState::composition_to_layer
+  layerLocalPixels, top-left, active raster layer px
+    -> PaintEditSession::handlePointer
+    -> PaintLayerRuntime / BrushEngine stamps
+  workspaceLocalPixels, top-left, optional bounded paint target px
+    -> brush.vert subtracts uInstanceTranslation
+    -> brush.frag converts gl_FragCoord to top-left when brush math needs points
+  glFramebufferPixels / textureUv inside GL passes
+    -> ReadbackBuffer::copy_to flips rows
+  displayRows, top-to-bottom RGBA8 for Flutter
+```
+
+Known coordinate debt:
+
+- `PaintEditSession::handlePointer` now rejects `ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS`; keep it that way. Output-space events belong in `RendererBrushInput` and `ViewportCameraController`, not the paint session.
+- Brush shaders still mix GL-local sampling (`gl_FragCoord.xy * uCanvasTexelSize`) with top-left brush math. This is valid only where the operation is framebuffer-local; keep helper names explicit when adding source-driven tools.
+- `source_over.frag`, `layer_composite.frag`, and `present.frag` each perform their own top-left/bottom-left mapping. Keep the behavior, but consolidate shared GLSL helper functions or at least standardize helper names.
+- `PaintLayerRuntime` uses `m_width/m_height` for current paint target size and `m_layerWidth/m_layerHeight` for canonical layer size. In bounded mode this is easy to misuse. Prefer local names like `target_width`, `target_height`, `layer_width`, and `workspace_rect` in edited code.
+- Some tests and debug helpers still read OpenGL pixels in bottom-left order without naming that fact. Coordinate regressions should include off-center and bounded-workspace cases, not only centered strokes.
+
+Refactor plan:
+
+1. Keep small top-left/GL conversion helpers where duplication already exists: `gl_pass::topLeftRectToGlRect`, `gl_pass::enableTopLeftScissor`, and test readback helpers. Keep them in existing GL/render test utilities, not a new framework.
+2. Preserve the explicit shader helper/varying names added for this boundary: `targetUvFromTopLeftPoint`, `targetTopLeftPointFromFragCoord`, and `vInstanceCenterTargetTopLeft`.
+3. Keep `ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS` as an internal native handoff space. Flutter should continue to send `engineOutputPixels`; only native routing should produce layer-local paint-session events.
+4. Normalize `PaintLayerRuntime` local variable names around layer/workspace/target dimensions when touching paint code. Do not rename the whole class at once; start around bounded workspace and source-driven brush paths.
+5. Add coordinate regression tests for transformed active raster layers, off-center presentation rects, bounded workspace strokes, source-over underlay sampling, and GL readback row order.
+
 ## Minimum Useful Native Code Rule
 
 Write the smallest native code that expresses the current behavior clearly.

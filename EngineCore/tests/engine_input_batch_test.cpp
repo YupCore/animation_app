@@ -63,6 +63,19 @@ TEST(EngineInputBatchTest, DecodeAcceptsValidSingleEventBatch) {
   EXPECT_EQ(decoded.buttons, 1u);
 }
 
+TEST(EngineInputBatchTest, DecodeAcceptsLayerLocalCoordinateSpace) {
+  EnginePointerEvent event = engine_pointer_event_v2_defaults();
+  event.coordinate_space = static_cast<std::uint16_t>(
+      ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
+
+  const auto payload = BuildBatch({event});
+  EngineInputBatchViewV2 view{};
+  const EngineStatus status =
+      engine_validate_input_batch_v2(payload.data(), payload.size(), &view);
+
+  EXPECT_EQ(status, ENGINE_STATUS_OK);
+}
+
 TEST(EngineInputBatchTest, DecodeRejectsInvalidMagic) {
   EnginePointerEvent event = engine_pointer_event_v2_defaults();
   auto payload = BuildBatch({event});
@@ -191,7 +204,7 @@ TEST(EngineInputBatchTest, DecodeRejectsInvalidPointerKind) {
 TEST(EngineInputBatchTest, DecodeRejectsInvalidCoordinateSpace) {
   EnginePointerEvent event = engine_pointer_event_v2_defaults();
   event.coordinate_space = static_cast<std::uint16_t>(
-      ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS + 1);
+      ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS + 1);
   const auto payload = BuildBatch({event});
 
   EngineInputBatchViewV2 view{};

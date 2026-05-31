@@ -65,6 +65,20 @@ void bindTextureArray(GLuint unit, GLuint texture_id) {
     glBindTexture(GL_TEXTURE_2D_ARRAY, texture_id);
 }
 
+GlRect topLeftRectToGlRect(
+    int target_height,
+    int x,
+    int y,
+    int width,
+    int height) {
+    return GlRect{
+        static_cast<GLint>(x),
+        static_cast<GLint>(target_height - y - height),
+        static_cast<GLsizei>(width),
+        static_cast<GLsizei>(height),
+    };
+}
+
 void enableTopLeftScissor(
     int target_height,
     int x,
@@ -72,8 +86,8 @@ void enableTopLeftScissor(
     int width,
     int height) {
     set_capability(GL_SCISSOR_TEST, true);
-    const GLint scissor_y = target_height - y - height;
-    glScissor(x, scissor_y, width, height);
+    const GlRect rect = topLeftRectToGlRect(target_height, x, y, width, height);
+    glScissor(rect.x, rect.y, rect.width, rect.height);
 }
 
 void disableScissor() {
