@@ -1,6 +1,6 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-class EyeDropperButton extends StatelessWidget {
+class EyeDropperButton extends StatefulWidget {
   const EyeDropperButton({
     required this.pickColor,
     required this.onPicked,
@@ -11,19 +11,48 @@ class EyeDropperButton extends StatelessWidget {
   final ValueChanged<Color> onPicked;
 
   @override
+  State<EyeDropperButton> createState() => _EyeDropperButtonState();
+}
+
+class _EyeDropperButtonState extends State<EyeDropperButton> {
+  bool _isPicking = false;
+
+  Future<void> _pick() async {
+    final pickColor = widget.pickColor;
+    if (_isPicking || pickColor == null) {
+      return;
+    }
+
+    setState(() => _isPicking = true);
+    try {
+      final result = await pickColor();
+      if (!mounted || result == null) {
+        return;
+      }
+      widget.onPicked(result);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'color_picker',
+          context: ErrorDescription('while picking a global color'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isPicking = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 13),
       child: IconButton.outline(
         icon: const Icon(Icons.colorize),
-        onPressed: pickColor == null
-            ? null
-            : () async {
-                final result = await pickColor!();
-                if (result != null) {
-                  onPicked(result);
-                }
-              },
+        onPressed: widget.pickColor == null || _isPicking ? null : _pick,
       ),
     );
   }

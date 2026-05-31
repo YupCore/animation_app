@@ -48,6 +48,8 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
   void StartPicker();
   void PickerThreadMain();
   void StopPickerThread();
+  bool IsPickerActive();
+  bool CancelPicker();
   void CompleteFromWorker(CompletionKind kind,
                           int64_t argb,
                           std::string error_code,

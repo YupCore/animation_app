@@ -232,13 +232,51 @@ void main() {
       EditorColor.black,
     );
   });
+
+  test('color picker tool requests native cancel when clicked again', () async {
+    final picker = _CompleterGlobalColorPickerClient();
+    final container = ProviderContainer.test(
+      overrides: [globalColorPickerClientProvider.overrideWithValue(picker)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.brush);
+
+    final selection = container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.colorPicker);
+    await Future<void>.delayed(Duration.zero);
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.colorPicker);
+    await selection;
+
+    expect(picker.cancelCalls, 1);
+    expect(
+      container.read(toolbarControllerProvider).selectedTool,
+      ToolId.brush,
+    );
+  });
 }
 
 class _CompleterGlobalColorPickerClient extends GlobalColorPickerClient {
   final _completer = Completer<EditorColor?>();
+  var cancelCalls = 0;
 
   void complete(EditorColor? color) => _completer.complete(color);
 
   @override
   Future<EditorColor?> pickGlobalColor() => _completer.future;
+
+  @override
+  Future<bool> cancelGlobalColorPick() async {
+    cancelCalls += 1;
+    if (!_completer.isCompleted) {
+      _completer.complete(null);
+    }
+    return true;
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:animation_app/shared/ui/color_picker/color_text_inputs.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +96,46 @@ void main() {
     expect(commits.single.green, 0x66);
     expect(commits.single.blue, 0x99);
     expect(pickedColors.single.toColor().toARGB32(), 0xFF336699);
+  });
+
+  testWidgets('eyedropper disables while pending and reports picker errors', (
+    tester,
+  ) async {
+    final pending = Completer<Color?>();
+    var pickCalls = 0;
+    final errors = <FlutterErrorDetails>[];
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = previousOnError);
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Center(
+          child: ColorPickerPanel(
+            value: ColorDerivative.fromColor(const Color(0xFFFF0000)),
+            pickColor: () {
+              pickCalls += 1;
+              return pending.future;
+            },
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.colorize));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.colorize));
+    await tester.pump();
+
+    expect(pickCalls, 1);
+
+    pending.completeError(StateError('picker failed'));
+    await tester.pumpAndSettle();
+
+    expect(errors, hasLength(1));
+    expect(errors.single.exception, isA<StateError>());
   });
 
   testWidgets('input keeps focused draft and refreshes once unfocused', (

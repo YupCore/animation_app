@@ -59,6 +59,16 @@ GlobalColorPickerPlugin::~GlobalColorPickerPlugin() {
 void GlobalColorPickerPlugin::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "isGlobalColorPickerActive") {
+    result->Success(flutter::EncodableValue(IsPickerActive()));
+    return;
+  }
+
+  if (call.method_name() == "cancelGlobalColorPick") {
+    result->Success(flutter::EncodableValue(CancelPicker()));
+    return;
+  }
+
   if (call.method_name() != "pickGlobalColor") {
     result->NotImplemented();
     return;
@@ -146,6 +156,21 @@ void GlobalColorPickerPlugin::PickerThreadMain() {
 
   UnhookWindowsHookEx(mouse_hook);
   UnhookWindowsHookEx(keyboard_hook);
+
+  bool needs_unexpected_completion = false;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    needs_unexpected_completion =
+        picker_active_ && pending_result_ && !completion_ready_;
+  }
+  if (needs_unexpected_completion) {
+    CompleteFromWorker(
+        CompletionKind::error,
+        0,
+        "PICKER_FAILED",
+        "Global color picker thread ended before a color was selected.");
+  }
+
   SetActivePlugin(nullptr);
   picker_thread_id_ = 0;
 }
@@ -158,6 +183,38 @@ void GlobalColorPickerPlugin::StopPickerThread() {
   if (picker_thread_.joinable()) {
     picker_thread_.join();
   }
+}
+
+bool GlobalColorPickerPlugin::IsPickerActive() {
+  std::lock_guard<std::mutex> lock(state_mutex_);
+  return picker_active_ || pending_result_ != nullptr;
+}
+
+bool GlobalColorPickerPlugin::CancelPicker() {
+  bool should_post = false;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (!picker_active_ || !pending_result_) {
+      return false;
+    }
+    if (!completion_ready_) {
+      completion_kind_ = CompletionKind::cancelled;
+      completion_argb_ = 0;
+      completion_error_code_.clear();
+      completion_error_message_.clear();
+      completion_ready_ = true;
+      should_post = true;
+    }
+  }
+
+  const DWORD thread_id = picker_thread_id_.load();
+  if (thread_id != 0) {
+    PostThreadMessageW(thread_id, WM_QUIT, 0, 0);
+  }
+  if (should_post && completion_hwnd_) {
+    PostMessageW(completion_hwnd_, kCompleteMessage, 0, 0);
+  }
+  return true;
 }
 
 void GlobalColorPickerPlugin::CompleteFromWorker(
