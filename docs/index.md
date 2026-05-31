@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (260): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (257): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (151): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `test/` (51): Flutter widget and controller tests
-- `docs/` (46): repo guidance and generated project index
+- `test/` (52): Flutter widget and controller tests
+- `docs/` (49): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -27,17 +27,17 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `.metadata` (1)
 - `AGENTS.md` (1)
 - `analysis_options.yaml` (1)
+- `clangd-workspaces.json` (1)
 - `extract_icons.py` (1)
 - `llms/` (1): local reference docs used by agents
-- `pubspec.lock` (1)
-- `...` (+3 root entries)
+- `...` (+4 root entries)
 
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (260)
-  - `include/` (76)
-    - `rendering/` (43)
+- `EngineCore/` (257)
+  - `include/` (75)
+    - `rendering/` (42)
       - `gl/` (12)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -62,8 +62,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `gizmo_overlay.h`
       - `layer_composite_pass.h`
       - `layer_transform_math.h`
-      - `onion_skin_pass.h`
-      - `...` (+0 dirs, +19 files)
+      - `paint_edit_session.h`
+      - `...` (+0 dirs, +18 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -105,8 +105,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (63)
-    - `rendering/` (38)
+  - `src/` (62)
+    - `rendering/` (37)
       - `gl/` (9)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -126,10 +126,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `frame_cache.cpp`
       - `gizmo_overlay.cpp`
       - `layer_composite_pass.cpp`
-      - `onion_skin_pass.cpp`
       - `paint_edit_session.cpp`
       - `paint_layer_runtime.cpp`
-      - `...` (+0 dirs, +17 files)
+      - `present_pass.cpp`
+      - `...` (+0 dirs, +16 files)
     - `project/` (8)
       - `project_document.cpp`
       - `renderer_project_session.cpp`
@@ -162,9 +162,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `assets/` (53)
+  - `assets/` (52)
     - `brush_resources/` (37)
-    - `shaders/` (15)
+    - `shaders/` (14)
       - `alpha_common.glsl`
       - `brush.frag`
       - `brush.vert`
@@ -173,11 +173,11 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `effect_color_multiply.frag`
       - `filter_apply.frag`
       - `layer_composite.frag`
-      - `onion_skin.frag`
       - `present.frag`
       - `source_over.frag`
       - `stroke_composite.frag`
-      - `...` (+0 dirs, +3 files)
+      - `thumbnail.frag`
+      - `...` (+0 dirs, +2 files)
     - `textures/` (1)
       - `noise.png`
   - `tests/` (37)
@@ -447,9 +447,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `test/` (51)
-  - `features/` (38)
-    - `editor_shell/` (16)
+- `test/` (52)
+  - `features/` (39)
+    - `editor_shell/` (17)
       - `application/` (11)
         - `editor_color_coordinator_test.dart`
         - `editor_history_controller_test.dart`
@@ -462,9 +462,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `project_session_store_test.dart`
         - `project_startup_controller_test.dart`
         - `top_menu_controller_test.dart`
-      - `presentation/` (3)
+      - `presentation/` (4)
         - `composition_settings_form_test.dart`
         - `docked_editor_shell_widget_test.dart`
+        - `editor_preferences_window_test.dart`
         - `editor_rebuild_churn_test.dart`
       - `domain/` (2)
         - `hotkey_models_test.dart`
@@ -524,7 +525,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (46)
+- `docs/` (49)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -558,9 +559,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
+  - `global_color_picker_fix_plan.md`
   - `index.md`
   - `layer_transform_gizmo_plan.md`
+  - `layer_transform_gizmo_review_pass_plan.md`
   - `native_core.md`
+  - `native_global_color_picker_overlay_plan.md`
 - `assets/` (28)
   - `icons/` (28)
 - `windows/` (20)
@@ -601,6 +605,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `README.md`
 - `.mcp.json`
 - `analysis_options.yaml`
+- `clangd-workspaces.json`
 - `extract_icons.py`
 - `.gitattributes`
 - `.gitignore`
