@@ -453,14 +453,29 @@ or function explicitly says otherwise. Scratch targets may store coverage or
 premultiplied intermediate color, but that must be local to the pass and converted
 before writing back to paint-layer storage.
 
+UI, bridge, and serialized color values use display sRGB unless explicitly named
+linear. This includes brush color floats, composition `bg_rgba`, onion-skin tint
+RGBA, brush-tip image RGB, and imported/exported RGBA8 pixels. Decode these values
+once at the render boundary before writing into linear render targets, and encode
+linear target pixels once when exporting or presenting to RGBA8 display/readback
+buffers. CPU code should use `rendering/color_space.h`; GLSL code should include
+`color_space.glsl` instead of duplicating transfer functions.
+
 Keep these rules explicit:
 
 - Stored paint-layer pixels are straight RGBA: `rgb` is color, `a` is coverage.
+- Composition background values are durable UI/API sRGB values; clear composition
+  targets with their decoded linear equivalent.
+- Brush settings colors are UI/API sRGB values; brush shaders decode RGB before
+  compositing into linear paint targets.
 - Layer composition samples straight RGBA and uses alpha-over blending.
 - Brush/smudge/blur shaders may premultiply sampled colors locally for kernels,
   filtering, or accumulation.
 - Composite/writeback shaders must output straight RGBA when writing to canvas,
   paint-layer, or composition targets.
+- Composition and paint intermediates should use float linear formats such as
+  `GL_RGBA16F`. Final viewport/readback/thumbnail targets may use `GL_RGBA8` after
+  explicit linear-to-sRGB presentation encoding.
 - If a shader computes alpha-over manually into a straight target, it must divide by
   the resulting alpha. `mix(dst.rgb, src.rgb, srcAlpha)` is only valid when
   `dst.a == 1`; it is wrong for transparent or low-alpha paint layers.

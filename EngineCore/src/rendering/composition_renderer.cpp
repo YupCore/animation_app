@@ -1,6 +1,7 @@
 #include "rendering/composition_renderer.h"
 
 #include "platform/log.h"
+#include "rendering/color_space.h"
 #include "rendering/gl/pass_state.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/tiled_raster_runtime.h"
@@ -231,21 +232,6 @@ std::uint64_t build_composition_settings_revision(const Composition& composition
     hash = hash_combine(hash, float_bits(composition.bg_rgba[2]));
     hash = hash_combine(hash, float_bits(composition.bg_rgba[3]));
     return hash;
-}
-
-float srgb_to_linear_channel(float value) {
-    value = std::clamp(value, 0.0f, 1.0f);
-    return value <= 0.04045f
-        ? value / 12.92f
-        : std::pow((value + 0.055f) / 1.055f, 2.4f);
-}
-
-glm::vec4 srgb_to_linear_rgba(const glm::vec4& color) {
-    return glm::vec4(
-        srgb_to_linear_channel(color.r),
-        srgb_to_linear_channel(color.g),
-        srgb_to_linear_channel(color.b),
-        std::clamp(color.a, 0.0f, 1.0f));
 }
 
 void collect_onion_drawings(
@@ -1113,7 +1099,7 @@ bool CompositionRenderer::renderCompositionToTarget(
 
     const auto& bg = composition.bg_rgba;
     const glm::vec4 background =
-        srgb_to_linear_rgba(glm::vec4(bg[0], bg[1], bg[2], bg[3]));
+        color_space::srgb_to_linear_rgba(glm::vec4(bg[0], bg[1], bg[2], bg[3]));
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] CompositionRenderer::render composition=%u size=%ux%u layers=%zu raster_payloads=%zu output_fbo=%u output_size=%dx%d bg=(%.3f,%.3f,%.3f,%.3f)",

@@ -1,6 +1,7 @@
 #include "rendering/tiled_raster_runtime.h"
 
 #include "platform/log.h"
+#include "rendering/color_space.h"
 #include "rendering/render_target_desc.h"
 
 #include <algorithm>
@@ -14,22 +15,6 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::size_t kMaxDirtyHistoryPerTile = 32u;
-
-float srgb_byte_to_linear_float(std::uint8_t value) {
-    const float c = static_cast<float>(value) / 255.0f;
-    return c <= 0.04045f
-        ? c / 12.92f
-        : std::pow((c + 0.055f) / 1.055f, 2.4f);
-}
-
-std::uint8_t linear_float_to_srgb_byte(float value) {
-    const float c = std::clamp(value, 0.0f, 1.0f);
-    const float encoded = c <= 0.0031308f
-        ? c * 12.92f
-        : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
-    return static_cast<std::uint8_t>(
-        std::clamp(std::lround(encoded * 255.0f), 0l, 255l));
-}
 
 std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
     return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
@@ -343,9 +328,12 @@ bool TiledRasterRuntime::importSrgbRgba8Rect(
                         static_cast<std::size_t>((src_y * width + global_x) * 4);
                     const std::size_t dst =
                         static_cast<std::size_t>((upload_y * update_bounds.width + x) * 4);
-                    linear_update[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
-                    linear_update[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
-                    linear_update[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+                    linear_update[dst + 0u] =
+                        color_space::srgb_byte_to_linear_float(pixels[src + 0u]);
+                    linear_update[dst + 1u] =
+                        color_space::srgb_byte_to_linear_float(pixels[src + 1u]);
+                    linear_update[dst + 2u] =
+                        color_space::srgb_byte_to_linear_float(pixels[src + 2u]);
                     linear_update[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
                 }
             }
@@ -388,9 +376,12 @@ bool TiledRasterRuntime::importSrgbRgba8Rect(
                     static_cast<std::size_t>((src_y * width + global_x) * 4);
                 const std::size_t dst =
                     static_cast<std::size_t>((gl_y * tile_width + local_x) * 4);
-                linear[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
-                linear[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
-                linear[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+                linear[dst + 0u] =
+                    color_space::srgb_byte_to_linear_float(pixels[src + 0u]);
+                linear[dst + 1u] =
+                    color_space::srgb_byte_to_linear_float(pixels[src + 1u]);
+                linear[dst + 2u] =
+                    color_space::srgb_byte_to_linear_float(pixels[src + 2u]);
                 linear[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
             }
         }
@@ -484,9 +475,12 @@ bool TiledRasterRuntime::importSrgbRgba8Subrect(
                         static_cast<std::size_t>((src_y * source_width + src_x) * 4);
                     const std::size_t dst =
                         static_cast<std::size_t>((upload_y * update_bounds.width + x) * 4);
-                    linear_update[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
-                    linear_update[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
-                    linear_update[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+                    linear_update[dst + 0u] =
+                        color_space::srgb_byte_to_linear_float(pixels[src + 0u]);
+                    linear_update[dst + 1u] =
+                        color_space::srgb_byte_to_linear_float(pixels[src + 1u]);
+                    linear_update[dst + 2u] =
+                        color_space::srgb_byte_to_linear_float(pixels[src + 2u]);
                     linear_update[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
                 }
             }
@@ -529,9 +523,12 @@ bool TiledRasterRuntime::importSrgbRgba8Subrect(
                     static_cast<std::size_t>((src_y * source_width + src_x) * 4);
                 const std::size_t dst =
                     static_cast<std::size_t>((gl_y * tile_width + local_x) * 4);
-                linear[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
-                linear[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
-                linear[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+                linear[dst + 0u] =
+                    color_space::srgb_byte_to_linear_float(pixels[src + 0u]);
+                linear[dst + 1u] =
+                    color_space::srgb_byte_to_linear_float(pixels[src + 1u]);
+                linear[dst + 2u] =
+                    color_space::srgb_byte_to_linear_float(pixels[src + 2u]);
                 linear[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
             }
         }
@@ -575,14 +572,13 @@ bool TiledRasterRuntime::exportTileSrgbRgba8(
                 static_cast<std::size_t>((gl_y * tile_width + x) * 4);
             const std::size_t dst =
                 static_cast<std::size_t>((y * tile_width + x) * 4);
-            (*out_pixels)[dst + 0u] = linear_float_to_srgb_byte(linear[src + 0u]);
-            (*out_pixels)[dst + 1u] = linear_float_to_srgb_byte(linear[src + 1u]);
-            (*out_pixels)[dst + 2u] = linear_float_to_srgb_byte(linear[src + 2u]);
-            (*out_pixels)[dst + 3u] = static_cast<std::uint8_t>(
-                std::clamp(
-                    std::lround(std::clamp(linear[src + 3u], 0.0f, 1.0f) * 255.0f),
-                    0l,
-                    255l));
+            (*out_pixels)[dst + 0u] =
+                color_space::linear_float_to_srgb_byte(linear[src + 0u]);
+            (*out_pixels)[dst + 1u] =
+                color_space::linear_float_to_srgb_byte(linear[src + 1u]);
+            (*out_pixels)[dst + 2u] =
+                color_space::linear_float_to_srgb_byte(linear[src + 2u]);
+            (*out_pixels)[dst + 3u] = color_space::unorm8_from_float(linear[src + 3u]);
         }
     }
     return true;
@@ -935,9 +931,12 @@ bool TiledRasterRuntime::importTileSrgbRgba8(
         for (int x = 0; x < width; ++x) {
             const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
             const std::size_t dst = static_cast<std::size_t>((gl_y * width + x) * 4);
-            linear[dst + 0u] = srgb_byte_to_linear_float(pixels[src + 0u]);
-            linear[dst + 1u] = srgb_byte_to_linear_float(pixels[src + 1u]);
-            linear[dst + 2u] = srgb_byte_to_linear_float(pixels[src + 2u]);
+            linear[dst + 0u] =
+                color_space::srgb_byte_to_linear_float(pixels[src + 0u]);
+            linear[dst + 1u] =
+                color_space::srgb_byte_to_linear_float(pixels[src + 1u]);
+            linear[dst + 2u] =
+                color_space::srgb_byte_to_linear_float(pixels[src + 2u]);
             linear[dst + 3u] = static_cast<float>(pixels[src + 3u]) / 255.0f;
         }
     }

@@ -22,13 +22,7 @@ uniform bool uScratchStoresColor;
 out vec4 FragColor;
 
 #include "alpha_common.glsl"
-
-vec3 srgbToLinear(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    vec3 lo = c / 12.92;
-    vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
-    return mix(lo, hi, step(vec3(0.04045), c));
-}
+#include "color_space.glsl"
 
 float getLuminosity(vec3 c) {
     return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;

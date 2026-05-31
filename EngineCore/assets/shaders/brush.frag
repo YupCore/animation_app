@@ -96,6 +96,8 @@ uniform int uCanvasStatePremulLinear;
 #define BRUSH_SOFT_SEGMENT 0
 #endif
 
+#include "color_space.glsl"
+
 float activeHardness() {
 #if BRUSH_SOFT_SEGMENT
     return clamp(bufferUniformHardness, 0.0, 1.0);
@@ -258,20 +260,6 @@ vec3 unpremulOr(vec4 c, vec3 fallback) {
 
 vec3 sampleSmudgeColor(vec2 uv, vec3 fallback) {
     return unpremulOr(sampleCanvasPremul(uv), fallback);
-}
-
-vec3 srgbToLinear(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    vec3 lo = c / 12.92;
-    vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
-    return mix(lo, hi, step(vec3(0.04045), c));
-}
-
-vec3 linearToSrgb(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    vec3 lo = c * 12.92;
-    vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
-    return mix(lo, hi, step(vec3(0.0031308), c));
 }
 
 vec4 sampleCanvasLinearPremul(vec2 uv) {

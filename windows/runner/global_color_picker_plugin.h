@@ -61,6 +61,8 @@ private:
   void StopPickerThread();
   void WakePickerThread();
   void WaitForPickerInterval(DWORD timeout_ms) const;
+  void MarkPickerProgress();
+  void HideOverlayWindowFromHostIfStalled(const char *reason, bool force);
   bool CreateOverlayWindow();
   void DestroyOverlayWindow();
   void HideOverlayWindow();
@@ -101,5 +103,8 @@ private:
   std::thread picker_thread_;
   std::atomic<bool> picker_cancel_requested_{false};
   HANDLE picker_wake_event_ = nullptr;
+  std::atomic<ULONGLONG> picker_last_progress_tick_{0};
+  std::atomic<HWND> overlay_hwnd_atomic_{nullptr};
+  std::atomic<bool> overlay_visible_atomic_{false};
   PickerOverlayState overlay_state_;
 };

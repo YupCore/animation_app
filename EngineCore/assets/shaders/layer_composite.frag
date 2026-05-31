@@ -17,39 +17,12 @@ uniform int uTintMode;
 uniform vec4 uTint;
 
 #include "alpha_common.glsl"
+#include "color_space.glsl"
 
 const int TINT_MODE_LINEAR_COLOR = -1;
 const int TINT_MODE_COLOR = 0;
 const int TINT_MODE_HALF_COLOR = 1;
 const int TINT_MODE_MONOCHROME = 2;
-
-float linearToSrgbChannel(float c) {
-    c = clamp(c, 0.0, 1.0);
-    return c <= 0.0031308
-        ? 12.92 * c
-        : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-}
-
-vec3 linearToSrgb(vec3 c) {
-    return vec3(
-        linearToSrgbChannel(c.r),
-        linearToSrgbChannel(c.g),
-        linearToSrgbChannel(c.b));
-}
-
-float srgbToLinearChannel(float c) {
-    c = clamp(c, 0.0, 1.0);
-    return c <= 0.04045
-        ? c / 12.92
-        : pow((c + 0.055) / 1.055, 2.4);
-}
-
-vec3 srgbToLinear(vec3 c) {
-    return vec3(
-        srgbToLinearChannel(c.r),
-        srgbToLinearChannel(c.g),
-        srgbToLinearChannel(c.b));
-}
 
 void main() {
     vec4 destination = uUseDestination

@@ -40,7 +40,16 @@ inline FramebufferDesc make_output_rgba8_desc(int width, int height) {
 }
 
 inline FramebufferDesc make_composition_output_desc(int width, int height) {
-    return make_output_rgba8_desc(width, height);
+    FramebufferDesc desc;
+    desc.with_depth = false;
+    desc.color = make_texture_desc(
+        width,
+        height,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_LINEAR);
+    return desc;
 }
 
 inline FramebufferDesc make_linear_canvas_desc(int width, int height) {

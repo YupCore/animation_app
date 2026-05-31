@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "platform/log.h"
+#include "rendering/color_space.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/gl/pass_state.h"
 #include "rendering/render_debug.h"
@@ -26,31 +27,13 @@ namespace AnimationAPP {
     namespace {
         std::uint64_t g_paintLayerGpuReadbackCount = 0u;
 
-        float srgbByteToLinearFloat(unsigned char value)
-        {
-            const float c = static_cast<float>(value) / 255.0f;
-            return c <= 0.04045f
-                ? c / 12.92f
-                : std::pow((c + 0.055f) / 1.055f, 2.4f);
-        }
-
-        unsigned char linearFloatToSrgbByte(float value)
-        {
-            const float c = std::clamp(value, 0.0f, 1.0f);
-            const float encoded = c <= 0.0031308f
-                ? c * 12.92f
-                : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
-            return static_cast<unsigned char>(
-                std::clamp(std::lround(encoded * 255.0f), 0l, 255l));
-        }
-
         std::vector<float> srgbBytesToLinearFloats(const unsigned char* pixels, int width, int height)
         {
             std::vector<float> linear(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
             for (std::size_t i = 0; i < linear.size(); i += 4) {
-                linear[i + 0] = srgbByteToLinearFloat(pixels[i + 0]);
-                linear[i + 1] = srgbByteToLinearFloat(pixels[i + 1]);
-                linear[i + 2] = srgbByteToLinearFloat(pixels[i + 2]);
+                linear[i + 0] = color_space::srgb_byte_to_linear_float(pixels[i + 0]);
+                linear[i + 1] = color_space::srgb_byte_to_linear_float(pixels[i + 1]);
+                linear[i + 2] = color_space::srgb_byte_to_linear_float(pixels[i + 2]);
                 linear[i + 3] = static_cast<float>(pixels[i + 3]) / 255.0f;
             }
             return linear;
@@ -60,11 +43,10 @@ namespace AnimationAPP {
         {
             std::vector<unsigned char> srgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
             for (std::size_t i = 0; i < srgb.size(); i += 4) {
-                srgb[i + 0] = linearFloatToSrgbByte(pixels[i + 0]);
-                srgb[i + 1] = linearFloatToSrgbByte(pixels[i + 1]);
-                srgb[i + 2] = linearFloatToSrgbByte(pixels[i + 2]);
-                srgb[i + 3] = static_cast<unsigned char>(
-                    std::clamp(std::lround(std::clamp(pixels[i + 3], 0.0f, 1.0f) * 255.0f), 0l, 255l));
+                srgb[i + 0] = color_space::linear_float_to_srgb_byte(pixels[i + 0]);
+                srgb[i + 1] = color_space::linear_float_to_srgb_byte(pixels[i + 1]);
+                srgb[i + 2] = color_space::linear_float_to_srgb_byte(pixels[i + 2]);
+                srgb[i + 3] = color_space::unorm8_from_float(pixels[i + 3]);
             }
             return srgb;
         }
@@ -150,14 +132,10 @@ namespace AnimationAPP {
                         static_cast<std::size_t>((gl_y * width + x) * 4);
                     const std::size_t dst =
                         static_cast<std::size_t>((y * width + x) * 4);
-                    srgb[dst + 0u] = linearFloatToSrgbByte(pixels[src + 0u]);
-                    srgb[dst + 1u] = linearFloatToSrgbByte(pixels[src + 1u]);
-                    srgb[dst + 2u] = linearFloatToSrgbByte(pixels[src + 2u]);
-                    srgb[dst + 3u] = static_cast<unsigned char>(
-                        std::clamp(
-                            std::lround(std::clamp(pixels[src + 3u], 0.0f, 1.0f) * 255.0f),
-                            0l,
-                            255l));
+                    srgb[dst + 0u] = color_space::linear_float_to_srgb_byte(pixels[src + 0u]);
+                    srgb[dst + 1u] = color_space::linear_float_to_srgb_byte(pixels[src + 1u]);
+                    srgb[dst + 2u] = color_space::linear_float_to_srgb_byte(pixels[src + 2u]);
+                    srgb[dst + 3u] = color_space::unorm8_from_float(pixels[src + 3u]);
                 }
             }
             return srgb;

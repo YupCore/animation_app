@@ -34,6 +34,7 @@ constexpr int kOverlayLabelWidthPx = 74;
 constexpr int kSamplePatchSizePx = 17;
 constexpr DWORD kPickerPollIntervalMs = 8;
 constexpr ULONGLONG kOverlayFrameIntervalMs = 16;
+constexpr ULONGLONG kPickerStallHideThresholdMs = 250;
 constexpr uint32_t kOverlayShadowArgb = 0x46101010u;
 constexpr uint32_t kOverlayRimOuterArgb = 0xFFF6F1E8u;
 constexpr uint32_t kOverlayRimInnerArgb = 0xFF232323u;
@@ -241,6 +242,7 @@ GlobalColorPickerPlugin::GlobalColorPickerPlugin(
     ColorPickerDebugLog("CreateEventW failed error=%lu", GetLastError());
   }
   RefreshCompletionWindow();
+  MarkPickerProgress();
 
   window_proc_id_ = registrar_->RegisterTopLevelWindowProcDelegate(
       [this](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -332,6 +334,7 @@ GlobalColorPickerPlugin::HandleWindowProc(HWND hwnd, UINT message,
 
 void GlobalColorPickerPlugin::StartPicker() {
   picker_cancel_requested_.store(false);
+  MarkPickerProgress();
   if (picker_wake_event_ && !ResetEvent(picker_wake_event_)) {
     ColorPickerDebugLog("ResetEvent failed error=%lu", GetLastError());
   }
@@ -339,6 +342,7 @@ void GlobalColorPickerPlugin::StartPicker() {
 }
 
 void GlobalColorPickerPlugin::PickerThreadMain() {
+  MarkPickerProgress();
   const bool overlay_available = CreateOverlayWindow();
   if (!overlay_available) {
     ColorPickerDebugLog(
@@ -368,6 +372,7 @@ void GlobalColorPickerPlugin::PickerThreadMain() {
       return;
     }
     if (UpdateOverlayAtCursor(cursor)) {
+      MarkPickerProgress();
       last_overlay_cursor = cursor;
       has_last_overlay_cursor = true;
       last_overlay_tick = now;
@@ -444,6 +449,7 @@ void GlobalColorPickerPlugin::PickerThreadMain() {
 void GlobalColorPickerPlugin::StopPickerThread() {
   picker_cancel_requested_.store(true);
   WakePickerThread();
+  HideOverlayWindowFromHostIfStalled("stop", true);
   if (picker_thread_.joinable()) {
     picker_thread_.join();
   }
@@ -473,6 +479,39 @@ void GlobalColorPickerPlugin::WaitForPickerInterval(DWORD timeout_ms) const {
   }
 }
 
+void GlobalColorPickerPlugin::MarkPickerProgress() {
+  picker_last_progress_tick_.store(GetTickCount64());
+}
+
+void GlobalColorPickerPlugin::HideOverlayWindowFromHostIfStalled(
+    const char *reason, bool force) {
+  const HWND overlay_hwnd = overlay_hwnd_atomic_.load();
+  if (!overlay_hwnd || !overlay_visible_atomic_.load()) {
+    return;
+  }
+
+  const ULONGLONG last_progress = picker_last_progress_tick_.load();
+  const ULONGLONG now = GetTickCount64();
+  if (!force && last_progress != 0 &&
+      now - last_progress < kPickerStallHideThresholdMs) {
+    return;
+  }
+
+  if (!ShowWindowAsync(overlay_hwnd, SW_HIDE)) {
+    ColorPickerDebugLog("ShowWindowAsync hide failed reason=%s hwnd=%p error=%lu",
+                        reason ? reason : "<null>",
+                        reinterpret_cast<void *>(overlay_hwnd), GetLastError());
+    return;
+  }
+
+  overlay_visible_atomic_.store(false);
+  ColorPickerDebugLog("host hid stale overlay reason=%s hwnd=%p last_progress_ms=%llu",
+                      reason ? reason : "<null>",
+                      reinterpret_cast<void *>(overlay_hwnd),
+                      static_cast<unsigned long long>(
+                          now - last_progress));
+}
+
 bool GlobalColorPickerPlugin::CreateOverlayWindow() {
   if (overlay_state_.hwnd && IsWindow(overlay_state_.hwnd)) {
     return true;
@@ -498,6 +537,8 @@ bool GlobalColorPickerPlugin::CreateOverlayWindow() {
     overlay_state_ = PickerOverlayState{};
     return false;
   }
+  overlay_hwnd_atomic_.store(overlay_state_.hwnd);
+  overlay_visible_atomic_.store(false);
 
   overlay_state_.text_dc = CreateCompatibleDC(nullptr);
   if (!overlay_state_.text_dc) {
@@ -545,6 +586,8 @@ void GlobalColorPickerPlugin::DestroyOverlayWindow() {
   if (IsWindow(overlay_state_.hwnd)) {
     DestroyWindow(overlay_state_.hwnd);
   }
+  overlay_hwnd_atomic_.store(nullptr);
+  overlay_visible_atomic_.store(false);
   overlay_state_ = PickerOverlayState{};
 }
 
@@ -555,6 +598,7 @@ void GlobalColorPickerPlugin::HideOverlayWindow() {
   }
   ShowWindow(overlay_state_.hwnd, SW_HIDE);
   overlay_state_.visible = false;
+  overlay_visible_atomic_.store(false);
 }
 
 bool GlobalColorPickerPlugin::UpdateOverlayAtCursor(POINT cursor_screen_px) {
@@ -895,6 +939,7 @@ bool GlobalColorPickerPlugin::PresentOverlayBitmap(HBITMAP bitmap,
     ShowWindow(overlay_state_.hwnd, SW_SHOWNOACTIVATE);
     overlay_state_.visible = true;
   }
+  overlay_visible_atomic_.store(true);
   return true;
 }
 
@@ -972,6 +1017,7 @@ bool GlobalColorPickerPlugin::CancelPicker() {
 
   picker_cancel_requested_.store(true);
   WakePickerThread();
+  HideOverlayWindowFromHostIfStalled("cancel", true);
   if (should_post) {
     PostCompletionMessage("cancel");
   }
@@ -1001,6 +1047,7 @@ void GlobalColorPickerPlugin::CompleteFromWorker(CompletionKind kind,
 
   picker_cancel_requested_.store(true);
   WakePickerThread();
+  HideOverlayWindowFromHostIfStalled("worker", false);
 }
 
 void GlobalColorPickerPlugin::CompletePendingResult() {

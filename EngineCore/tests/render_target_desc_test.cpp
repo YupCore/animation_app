@@ -27,6 +27,19 @@ TEST(RenderTargetDescTest, LinearCanvasUsesFloatNearestStorage) {
     EXPECT_EQ(desc.color.min_filter, GL_NEAREST);
 }
 
+TEST(RenderTargetDescTest, CompositionOutputUsesLinearFloatStorage) {
+    const AnimationAPP::FramebufferDesc desc =
+        AnimationAPP::make_composition_output_desc(1920, 1080);
+
+    EXPECT_FALSE(desc.with_depth);
+    EXPECT_EQ(desc.color.width, 1920);
+    EXPECT_EQ(desc.color.height, 1080);
+    EXPECT_EQ(desc.color.internal_format, GL_RGBA16F);
+    EXPECT_EQ(desc.color.format, GL_RGBA);
+    EXPECT_EQ(desc.color.type, GL_FLOAT);
+    EXPECT_EQ(desc.color.min_filter, GL_LINEAR);
+}
+
 TEST(RenderTargetDescTest, ScratchFormatReflectsStoredPayload) {
     const AnimationAPP::FramebufferDesc coverage =
         AnimationAPP::make_scratch_desc(64, 32, false);
