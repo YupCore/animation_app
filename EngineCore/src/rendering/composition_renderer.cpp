@@ -233,6 +233,21 @@ std::uint64_t build_composition_settings_revision(const Composition& composition
     return hash;
 }
 
+float srgb_to_linear_channel(float value) {
+    value = std::clamp(value, 0.0f, 1.0f);
+    return value <= 0.04045f
+        ? value / 12.92f
+        : std::pow((value + 0.055f) / 1.055f, 2.4f);
+}
+
+glm::vec4 srgb_to_linear_rgba(const glm::vec4& color) {
+    return glm::vec4(
+        srgb_to_linear_channel(color.r),
+        srgb_to_linear_channel(color.g),
+        srgb_to_linear_channel(color.b),
+        std::clamp(color.a, 0.0f, 1.0f));
+}
+
 void collect_onion_drawings(
     const Composition& composition,
     const Layer& layer,
@@ -1097,7 +1112,8 @@ bool CompositionRenderer::renderCompositionToTarget(
     const std::size_t render_depth = recursion_stack.size() - 1u;
 
     const auto& bg = composition.bg_rgba;
-    const glm::vec4 background(bg[0], bg[1], bg[2], bg[3]);
+    const glm::vec4 background =
+        srgb_to_linear_rgba(glm::vec4(bg[0], bg[1], bg[2], bg[3]));
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] CompositionRenderer::render composition=%u size=%ux%u layers=%zu raster_payloads=%zu output_fbo=%u output_size=%dx%d bg=(%.3f,%.3f,%.3f,%.3f)",

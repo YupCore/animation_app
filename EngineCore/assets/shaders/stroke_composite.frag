@@ -24,7 +24,10 @@ out vec4 FragColor;
 #include "alpha_common.glsl"
 
 vec3 srgbToLinear(vec3 c) {
-    return pow(clamp(c, 0.0, 1.0), vec3(2.2));
+    c = clamp(c, 0.0, 1.0);
+    vec3 lo = c / 12.92;
+    vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
+    return mix(lo, hi, step(vec3(0.04045), c));
 }
 
 float getLuminosity(vec3 c) {

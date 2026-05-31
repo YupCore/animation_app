@@ -7814,6 +7814,116 @@ TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
     EXPECT_EQ(pixels[index + 3u], 255u);
 }
 
+TEST_F(WglOpenGLFixture, BrushColorMatchesSameOpaqueCompositionBackground) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 48;
+    constexpr std::uint8_t kRed = 0x67u;
+    constexpr std::uint8_t kGreen = 0x13u;
+    constexpr std::uint8_t kBlue = 0x0Cu;
+    const glm::vec4 color(
+        static_cast<float>(kRed) / 255.0f,
+        static_cast<float>(kGreen) / 255.0f,
+        static_cast<float>(kBlue) / 255.0f,
+        1.0f);
+
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {color.r, color.g, color.b, color.a};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
+
+    AnimationAPP::BrushSettings brush;
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(
+        20.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(
+        0.05f,
+        AnimationAPP::InputSource::Constant);
+    brush.color = color;
+    ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = static_cast<float>(kSize / 2);
+    pointer.y = static_cast<float>(kSize / 2);
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
+    request.source_kind = ENGINE_THUMBNAIL_SOURCE_COMPOSITION;
+    request.source_id = 1u;
+    request.output_size = kSize;
+    request.crop_mode = ENGINE_THUMBNAIL_CROP_FULL_FRAME;
+    EngineThumbnailResult result = engine_thumbnail_result_defaults_v1();
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    ASSERT_TRUE(renderer.renderThumbnailRgba8(
+        request,
+        pixels.data(),
+        pixels.size(),
+        &result));
+    ASSERT_EQ(result.width, static_cast<std::uint32_t>(kSize));
+    ASSERT_EQ(result.height, static_cast<std::uint32_t>(kSize));
+    auto pixel_at = [&](int x, int y) -> const unsigned char* {
+        return &pixels[static_cast<std::size_t>((y * kSize + x) * 4)];
+    };
+
+    const unsigned char* background = pixel_at(2, 2);
+    const unsigned char* stroke = pixel_at(kSize / 2, kSize / 2);
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_NEAR(static_cast<int>(stroke[i]), static_cast<int>(background[i]), 2);
+    }
+    EXPECT_NEAR(static_cast<int>(background[0]), static_cast<int>(kRed), 5);
+    EXPECT_NEAR(static_cast<int>(background[1]), static_cast<int>(kGreen), 5);
+    EXPECT_NEAR(static_cast<int>(background[2]), static_cast<int>(kBlue), 5);
+    EXPECT_EQ(background[3], 255u);
+    EXPECT_EQ(stroke[3], 255u);
+}
+
 TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
