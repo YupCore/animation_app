@@ -376,7 +376,7 @@ Tasks:
 - Reduce high-frequency per-frame logs unless `ANIMATIONAPP_INPUT_DEBUG` is set
   and a failure happens.
 - Re-read the final diff for fake abstractions. Inline helpers that only forward
-  one call.
+  one call. And redundant functions that aren't actually used for anything.
 
 Validation:
 

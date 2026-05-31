@@ -14,54 +14,75 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 class GlobalColorPickerPlugin : public flutter::Plugin {
- public:
-  static void RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar);
+public:
+  static void RegisterWithRegistrar(flutter::PluginRegistrarWindows *registrar);
 
-  explicit GlobalColorPickerPlugin(
-      flutter::PluginRegistrarWindows* registrar);
+  explicit GlobalColorPickerPlugin(flutter::PluginRegistrarWindows *registrar);
   ~GlobalColorPickerPlugin() override;
 
-  GlobalColorPickerPlugin(const GlobalColorPickerPlugin&) = delete;
-  GlobalColorPickerPlugin& operator=(const GlobalColorPickerPlugin&) = delete;
+  GlobalColorPickerPlugin(const GlobalColorPickerPlugin &) = delete;
+  GlobalColorPickerPlugin &operator=(const GlobalColorPickerPlugin &) = delete;
 
- private:
+private:
   enum class CompletionKind {
     none,
     success,
     cancelled,
     error,
   };
-  static const char* CompletionKindName(CompletionKind kind);
+  struct ScreenSamplePatch {
+    POINT center_screen_px{};
+    int width = 0;
+    int height = 0;
+    std::vector<uint32_t> bgra_top_down;
+    uint32_t center_argb = 0;
+  };
+  struct PickerOverlayState {
+    HWND hwnd = nullptr;
+    SIZE size_px{};
+    POINT top_left_screen_px{};
+    bool visible = false;
+  };
+  static const char *CompletionKindName(CompletionKind kind);
 
   static constexpr UINT kCompleteMessage = WM_APP + 0x375;
 
   void HandleMethodCall(
-      const flutter::MethodCall<flutter::EncodableValue>& call,
+      const flutter::MethodCall<flutter::EncodableValue> &call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
-  std::optional<LRESULT> HandleWindowProc(
-      HWND hwnd,
-      UINT message,
-      WPARAM wparam,
-      LPARAM lparam);
+  std::optional<LRESULT> HandleWindowProc(HWND hwnd, UINT message,
+                                          WPARAM wparam, LPARAM lparam);
 
   void StartPicker();
   void PickerThreadMain();
   void StopPickerThread();
+  void WakePickerThread();
+  void WaitForPickerInterval(DWORD timeout_ms) const;
+  bool CreateOverlayWindow();
+  void DestroyOverlayWindow();
+  void HideOverlayWindow();
+  bool UpdateOverlayAtCursor(POINT cursor_screen_px);
+  std::optional<ScreenSamplePatch> CaptureSamplePatch(
+      POINT center_screen_px) const;
+  POINT ChooseOverlayTopLeft(POINT cursor_screen_px,
+                             SIZE overlay_size_px) const;
+  bool RenderOverlayBitmap(const ScreenSamplePatch &patch,
+                           HBITMAP *bitmap_out) const;
+  bool PresentOverlayBitmap(HBITMAP bitmap, POINT top_left, SIZE size);
   HWND RefreshCompletionWindow();
   HWND ResolvePostTarget() const;
-  bool PostCompletionMessage(const char* reason);
+  bool PostCompletionMessage(const char *reason);
   bool IsPickerActive();
   bool CancelPicker();
-  void CompleteFromWorker(CompletionKind kind,
-                          int64_t argb,
-                          std::string error_code,
-                          std::string error_message);
+  void CompleteFromWorker(CompletionKind kind, int64_t argb,
+                          std::string error_code, std::string error_message);
   void CompletePendingResult();
   int64_t SampleScreenArgb(POINT point) const;
 
-  flutter::PluginRegistrarWindows* registrar_ = nullptr;
+  flutter::PluginRegistrarWindows *registrar_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   int window_proc_id_ = -1;
   HWND completion_hwnd_ = nullptr;
@@ -80,4 +101,6 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
   std::thread picker_thread_;
   std::atomic<DWORD> picker_thread_id_{0};
   std::atomic<bool> picker_cancel_requested_{false};
+  HANDLE picker_wake_event_ = nullptr;
+  PickerOverlayState overlay_state_;
 };
