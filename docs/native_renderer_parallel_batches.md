@@ -6,6 +6,7 @@ Primary companion docs:
 
 - [docs/native_renderer_refactor_plan.md](/D:/source/animation_app/docs/native_renderer_refactor_plan.md)
 - [docs/native_renderer_refactor_tracker.md](/D:/source/animation_app/docs/native_renderer_refactor_tracker.md)
+- [docs/native_renderer_parallel_batches_tracker.md](/D:/source/animation_app/docs/native_renderer_parallel_batches_tracker.md)
 
 ## Rules
 
