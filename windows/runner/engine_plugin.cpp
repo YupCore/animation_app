@@ -1756,20 +1756,33 @@ void EnginePlugin::HandleDebugViewportResize(
     int width,
     int height,
     double device_pixel_ratio) {
+  EngineViewportCameraContext camera_context{};
+  bool has_camera_context = false;
   {
     std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
     debug_viewport_width_ = width;
     debug_viewport_height_ = height;
     debug_viewport_device_pixel_ratio_ = device_pixel_ratio;
+    if (debug_viewport_camera_context_valid_ && width > 0 && height > 0) {
+      camera_context = debug_viewport_camera_context_;
+      camera_context.viewport_width = static_cast<uint32_t>(width);
+      camera_context.viewport_height = static_cast<uint32_t>(height);
+      camera_context.device_pixel_ratio = 1.0f;
+      debug_viewport_camera_context_ = camera_context;
+      has_camera_context = true;
+    }
   }
   if (!engine_ || width <= 0 || height <= 0) {
     return;
   }
-  PostEngineTask([this, width, height]() {
+  PostEngineTask([this, width, height, camera_context, has_camera_context]() {
     if (!engine_) {
       return;
     }
     engine_resize(engine_, width, height);
+    if (has_camera_context) {
+      engine_set_viewport_camera_context(engine_, &camera_context);
+    }
   });
 }
 
@@ -2016,6 +2029,15 @@ int64_t EnginePlugin::Init(
     wglMakeCurrent(nullptr, nullptr);
     DestroyGLContext();
     return -1;
+  }
+
+  if (viewport_debug_enabled_) {
+    engine_set_present_transparency_background(
+        engine_,
+        1,
+        0.12f,
+        0.14f,
+        0.18f);
   }
 
   const EngineStatus resize_status =
@@ -2596,9 +2618,10 @@ void EnginePlugin::HandleLifecycleCall(
             static_cast<uint32_t>(debug_viewport_width_);
         camera_context.viewport_height =
             static_cast<uint32_t>(debug_viewport_height_);
-        camera_context.device_pixel_ratio =
-            static_cast<float>(debug_viewport_device_pixel_ratio_);
+        camera_context.device_pixel_ratio = 1.0f;
       }
+      debug_viewport_camera_context_ = camera_context;
+      debug_viewport_camera_context_valid_ = true;
     }
 
     EngineStatus status = ENGINE_STATUS_OK;

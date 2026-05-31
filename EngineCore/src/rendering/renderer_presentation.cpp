@@ -87,6 +87,15 @@ bool RendererPresentation::setSamplingMode(ViewportSamplingMode mode)
     return true;
 }
 
+void RendererPresentation::setTransparencyBackground(
+    TransparencyBackgroundMode mode,
+    float r,
+    float g,
+    float b)
+{
+    m_presentPass.setTransparencyBackground(mode, r, g, b);
+}
+
 bool RendererPresentation::presentComposition(
     const Framebuffer& composition_output,
     const PresentOutputRect* output_rect)

@@ -105,6 +105,15 @@ bool EngineInstance::setViewportSamplingMode(ViewportSamplingMode mode)
     return m_renderer->setViewportSamplingMode(mode);
 }
 
+void EngineInstance::setTransparencyBackground(
+    TransparencyBackgroundMode mode,
+    float r,
+    float g,
+    float b)
+{
+    m_renderer->setTransparencyBackground(mode, r, g, b);
+}
+
 bool EngineInstance::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {

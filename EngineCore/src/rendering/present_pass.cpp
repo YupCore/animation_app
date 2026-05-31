@@ -45,7 +45,20 @@ void PresentPass::shutdown() {
     m_uSourceSize = -1;
     m_uDestRect = -1;
     m_uSamplingMode = -1;
+    m_uTransparencyBackgroundMode = -1;
+    m_uTransparencyBackgroundColor = -1;
     m_fullscreen_triangle.shutdown();
+}
+
+void PresentPass::setTransparencyBackground(
+    TransparencyBackgroundMode mode,
+    float r,
+    float g,
+    float b) {
+    m_transparency_background_mode = mode;
+    m_transparency_background_color[0] = r;
+    m_transparency_background_color[1] = g;
+    m_transparency_background_color[2] = b;
 }
 
 bool PresentPass::presentToOutput(
@@ -99,6 +112,16 @@ bool PresentPass::presentToOutput(
     glUniform1i(
         m_uSamplingMode,
         m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
+    glUniform1i(
+        m_uTransparencyBackgroundMode,
+        m_transparency_background_mode == TransparencyBackgroundMode::Solid
+            ? 1
+            : 0);
+    glUniform3f(
+        m_uTransparencyBackgroundColor,
+        m_transparency_background_color[0],
+        m_transparency_background_color[1],
+        m_transparency_background_color[2]);
     glUniform2f(
         m_uSourceSize,
         static_cast<float>(composition_output.getWidth()),
@@ -152,6 +175,16 @@ bool PresentPass::presentToScreen(
     glUniform1i(
         m_uSamplingMode,
         m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
+    glUniform1i(
+        m_uTransparencyBackgroundMode,
+        m_transparency_background_mode == TransparencyBackgroundMode::Solid
+            ? 1
+            : 0);
+    glUniform3f(
+        m_uTransparencyBackgroundColor,
+        m_transparency_background_color[0],
+        m_transparency_background_color[1],
+        m_transparency_background_color[2]);
     glUniform2f(
         m_uSourceSize,
         static_cast<float>(source_output.getWidth()),
@@ -201,10 +234,16 @@ bool PresentPass::refreshUniformLocations(const char* context) {
     m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
     m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
     m_uSamplingMode = glGetUniformLocation(m_shader.getProgram(), "uSamplingMode");
+    m_uTransparencyBackgroundMode =
+        glGetUniformLocation(m_shader.getProgram(), "uTransparencyBackgroundMode");
+    m_uTransparencyBackgroundColor =
+        glGetUniformLocation(m_shader.getProgram(), "uTransparencyBackgroundColor");
     if (m_uCanvas < 0 ||
         m_uSourceSize < 0 ||
         m_uDestRect < 0 ||
-        m_uSamplingMode < 0) {
+        m_uSamplingMode < 0 ||
+        m_uTransparencyBackgroundMode < 0 ||
+        m_uTransparencyBackgroundColor < 0) {
         ENGINE_LOG_ERROR("%s - required uniform missing", context);
         return false;
     }

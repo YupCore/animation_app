@@ -202,9 +202,8 @@ LRESULT DebugViewportWindow::HandleMessage(
     case WM_CAPTURECHANGED:
       EndGesture(true);
       return 0;
-    case WM_LBUTTONDOWN:
-    case WM_RBUTTONDOWN:
     case WM_MBUTTONDOWN:
+    case WM_LBUTTONDOWN:
       HandleMousePointer(message, wparam, lparam, ENGINE_POINTER_DOWN);
       return 0;
     case WM_MOUSEMOVE:
@@ -212,14 +211,16 @@ LRESULT DebugViewportWindow::HandleMessage(
           message,
           wparam,
           lparam,
-          (wparam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) != 0
+          stroke_active_
               ? ENGINE_POINTER_MOVE
               : ENGINE_POINTER_HOVER);
       return 0;
-    case WM_LBUTTONUP:
-    case WM_RBUTTONUP:
     case WM_MBUTTONUP:
+    case WM_LBUTTONUP:
       HandleMousePointer(message, wparam, lparam, ENGINE_POINTER_UP);
+      return 0;
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
       return 0;
   }
   return DefWindowProcW(hwnd_, message, wparam, lparam);
@@ -254,6 +255,14 @@ void DebugViewportWindow::NotifyResize() {
   }
 }
 
+bool DebugViewportWindow::IsMiddleButtonMessage(UINT message) const {
+  return message == WM_MBUTTONDOWN || message == WM_MBUTTONUP;
+}
+
+bool DebugViewportWindow::IsLeftButtonMessage(UINT message) const {
+  return message == WM_LBUTTONDOWN || message == WM_LBUTTONUP;
+}
+
 void DebugViewportWindow::EndGesture(bool cancelled) {
   if (panning_) {
     ReleaseCapture();
@@ -282,7 +291,8 @@ void DebugViewportWindow::HandleMousePointer(
     EnginePointerEventType phase) {
   POINT client_point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
 
-  if ((message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN) && space_held_) {
+  if ((message == WM_LBUTTONDOWN && space_held_) ||
+      message == WM_MBUTTONDOWN) {
     panning_ = true;
     last_pan_point_ = client_point;
     SetCapture(hwnd_);
@@ -294,16 +304,17 @@ void DebugViewportWindow::HandleMousePointer(
           static_cast<float>(client_point.x - last_pan_point_.x),
           static_cast<float>(client_point.y - last_pan_point_.y));
       last_pan_point_ = client_point;
-    } else if (
-        message == WM_LBUTTONUP || message == WM_RBUTTONUP ||
-        message == WM_MBUTTONUP) {
+    } else if (IsLeftButtonMessage(message) || IsMiddleButtonMessage(message)) {
       ReleaseCapture();
       panning_ = false;
     }
     return;
   }
 
-  if (!callbacks_.on_pointer) {
+  const bool stroke_move = message == WM_MOUSEMOVE && stroke_active_;
+  const bool hover_move = message == WM_MOUSEMOVE && phase == ENGINE_POINTER_HOVER;
+  if (!callbacks_.on_pointer ||
+      (!IsLeftButtonMessage(message) && !stroke_move && !hover_move)) {
     return;
   }
   if (phase == ENGINE_POINTER_DOWN) {
@@ -415,9 +426,6 @@ uint32_t DebugViewportWindow::ButtonMaskFromMouseWparam(WPARAM wparam) {
   }
   if ((wparam & MK_RBUTTON) != 0) {
     buttons |= 1u << 1;
-  }
-  if ((wparam & MK_MBUTTON) != 0) {
-    buttons |= 1u << 2;
   }
   return buttons;
 }

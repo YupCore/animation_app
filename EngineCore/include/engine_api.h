@@ -969,6 +969,12 @@ EngineStatus engine_set_viewport_actual_size(void* handle);
 EngineStatus engine_set_viewport_sampling_mode(
     void* handle,
     EngineViewportSamplingMode mode);
+EngineStatus engine_set_present_transparency_background(
+    void* handle,
+    int mode,
+    float r,
+    float g,
+    float b);
 EngineStatus engine_set_transform_overlay_settings(
     void* handle,
     const EngineTransformOverlaySettings* settings);

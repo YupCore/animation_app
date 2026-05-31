@@ -356,6 +356,41 @@ EngineStatus engine_set_viewport_sampling_mode(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_present_transparency_background(
+    void* handle,
+    int mode,
+    float r,
+    float g,
+    float b) {
+    if (!handle) {
+        SetLastError("engine_set_present_transparency_background: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if ((mode != 0 && mode != 1) ||
+        !std::isfinite(r) ||
+        !std::isfinite(g) ||
+        !std::isfinite(b)) {
+        SetLastError("engine_set_present_transparency_background: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError(
+            "engine_set_present_transparency_background: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    engine->setTransparencyBackground(
+        mode == 1
+            ? AnimationAPP::TransparencyBackgroundMode::Solid
+            : AnimationAPP::TransparencyBackgroundMode::Checker,
+        r,
+        g,
+        b);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_set_transform_overlay_settings(
     void* handle,
     const EngineTransformOverlaySettings* settings) {

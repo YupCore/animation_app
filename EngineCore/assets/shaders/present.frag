@@ -7,6 +7,8 @@ uniform sampler2D uCanvas;
 uniform vec2 uSourceSize;
 uniform vec4 uDestRect;
 uniform int uSamplingMode;
+uniform int uTransparencyBackgroundMode;
+uniform vec3 uTransparencyBackgroundColor;
 
 #include "color_space.glsl"
 
@@ -75,5 +77,8 @@ void main() {
         vec3(0.78, 0.80, 0.86),
         vec3(0.52, 0.55, 0.62),
         checker);
-    FragColor = vec4(mix(checkerColor, linearToSrgb(canvas.rgb), alpha), 1.0);
+    vec3 backgroundColor = uTransparencyBackgroundMode == 1
+        ? uTransparencyBackgroundColor
+        : checkerColor;
+    FragColor = vec4(mix(backgroundColor, linearToSrgb(canvas.rgb), alpha), 1.0);
 }

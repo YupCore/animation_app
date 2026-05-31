@@ -140,6 +140,11 @@ private:
     bool resetViewportCamera();
     bool setViewportActualSize();
     bool setViewportSamplingMode(ViewportSamplingMode mode);
+    void setTransparencyBackground(
+        TransparencyBackgroundMode mode,
+        float r,
+        float g,
+        float b);
     bool setTransformOverlaySettings(
         const EngineTransformOverlaySettings& settings);
     bool getViewportCameraSnapshot(

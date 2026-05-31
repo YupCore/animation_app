@@ -11,6 +11,11 @@ enum class ViewportSamplingMode {
     Filtered = 1,
 };
 
+enum class TransparencyBackgroundMode {
+    Checker = 0,
+    Solid = 1,
+};
+
 struct PresentOutputRect {
     int left = 0;
     int bottom = 0;
@@ -40,6 +45,11 @@ public:
 
     void setSamplingMode(ViewportSamplingMode mode) { m_sampling_mode = mode; }
     ViewportSamplingMode samplingMode() const { return m_sampling_mode; }
+    void setTransparencyBackground(
+        TransparencyBackgroundMode mode,
+        float r,
+        float g,
+        float b);
 
 private:
     bool loadShader();
@@ -50,7 +60,12 @@ private:
     GLint m_uSourceSize = -1;
     GLint m_uDestRect = -1;
     GLint m_uSamplingMode = -1;
+    GLint m_uTransparencyBackgroundMode = -1;
+    GLint m_uTransparencyBackgroundColor = -1;
     ViewportSamplingMode m_sampling_mode = ViewportSamplingMode::Pixelated;
+    TransparencyBackgroundMode m_transparency_background_mode =
+        TransparencyBackgroundMode::Checker;
+    float m_transparency_background_color[3] = {0.78f, 0.80f, 0.86f};
     FullscreenTriangle m_fullscreen_triangle;
 };
 

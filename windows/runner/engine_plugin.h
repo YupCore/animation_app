@@ -160,6 +160,8 @@ class EnginePlugin : public flutter::Plugin {
   int debug_viewport_width_ = 0;
   int debug_viewport_height_ = 0;
   double debug_viewport_device_pixel_ratio_ = 1.0;
+  EngineViewportCameraContext debug_viewport_camera_context_{};
+  bool debug_viewport_camera_context_valid_ = false;
   std::unique_ptr<DebugViewportWindow> debug_viewport_window_;
 
   // WGL / OpenGL context (offscreen; no visible window)

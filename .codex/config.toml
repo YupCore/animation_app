@@ -5,18 +5,12 @@ cwd = "D:/source/animation_app"
 startup_timeout_sec = 20
 tool_timeout_sec = 60
 
-[mcp_servers.chrome-devtools]
-command = "cmd"
-args = [
-    "/c",
-    "npx",
-    "-y",
-    "chrome-devtools-mcp@latest",
-	"--no-usage-statistics",
-	"--no-performance-crux"
-]
-env = { SystemRoot="C:\\Windows", PROGRAMFILES="C:\\Program Files", CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS = "1" }
-startup_timeout_ms = 20_000
+[mcp_servers.renderdoc_mcp]
+command = "python"
+args = ["-m", "renderdoc_mcp"]
+env = { RENDERDOC_MODULE_PATH = "D:/renderdoc/x64/Release/pymodules;D:/renderdoc/x64/Release" }
+startup_timeout_sec = 20
+tool_timeout_sec = 60
 
 [features]
 codex_hooks = true

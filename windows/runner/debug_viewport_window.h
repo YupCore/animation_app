@@ -55,6 +55,8 @@ class DebugViewportWindow {
   bool ConfigurePixelFormat();
   void UpdateClientMetrics();
   void NotifyResize();
+  bool IsMiddleButtonMessage(UINT message) const;
+  bool IsLeftButtonMessage(UINT message) const;
   void EndGesture(bool cancelled);
   void HandleMousePointer(
       UINT message,

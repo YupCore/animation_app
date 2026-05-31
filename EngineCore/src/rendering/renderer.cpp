@@ -239,6 +239,16 @@ bool Renderer::presentOutputToCurrentSurface(
         surface_height);
 }
 
+void Renderer::setTransparencyBackground(
+    TransparencyBackgroundMode mode,
+    float r,
+    float g,
+    float b)
+{
+    m_presentation.setTransparencyBackground(mode, r, g, b);
+    requestFrame();
+}
+
 void Renderer::requestFrame()
 {
     markContentDirty();
