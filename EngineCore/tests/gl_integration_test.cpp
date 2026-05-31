@@ -5766,6 +5766,81 @@ TEST_F(WglOpenGLFixture, LiquifyShaderModesVisiblyDifferAndPreserveAlpha) {
     }
 }
 
+TEST_F(WglOpenGLFixture, LiquifyRadialModesUseTopLeftLayerCoordinatesOffCenter) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    constexpr int kCenterX = 20;
+    constexpr int kCenterY = 14;
+    constexpr int kProbeX = 32;
+    constexpr int kProbeY = 14;
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4u;
+            pixels[index + 0u] = static_cast<std::uint8_t>(x * 4);
+            pixels[index + 1u] = static_cast<std::uint8_t>(y * 4);
+            pixels[index + 2u] = 0u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        pixels.data(),
+        kSize,
+        kSize,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::BrushSettings liquify;
+    liquify.name = "Off Center Radial Liquify";
+    liquify.type = AnimationAPP::BrushType::Liquify;
+    liquify.blendMode = AnimationAPP::BlendMode::Normal;
+    liquify.size = AnimationAPP::ParameterSettings(34.0f, AnimationAPP::InputSource::Constant);
+    liquify.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.spacing = AnimationAPP::ParameterSettings(0.12f, AnimationAPP::InputSource::Constant);
+    liquify.rotationMode = AnimationAPP::RotationMode::Fixed;
+    liquify.color = glm::vec4(0.0f);
+    liquify.liquify.mode = AnimationAPP::LiquifyMode::Pucker;
+    liquify.liquify.strength = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    liquify.liquify.radius = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    ASSERT_EQ(canvas->applyBrushSettings(liquify), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(static_cast<float>(kCenterX), static_cast<float>(kCenterY)),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(static_cast<float>(kCenterX + 1), static_cast<float>(kCenterY)),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    canvas->update();
+    canvas->endStroke();
+
+    const std::vector<unsigned char> probe =
+        readTexturePixel(canvas->getDisplayTextureID(), kProbeX, kSize - 1 - kProbeY);
+    ASSERT_EQ(probe.size(), 4u);
+    EXPECT_GT(probe[3], 220u);
+    EXPECT_LT(probe[1], 120u)
+        << "Off-center radial liquify sampled from bottom-origin coordinates instead of layer Y";
+}
+
 TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

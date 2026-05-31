@@ -331,7 +331,7 @@ void main()
     vStrokeDirection = unpackedStrokeDirection;
     vPreviousDabOffset = previousDabOffset;
     vInstanceSize = aInstanceSize;
-    vInstanceCenter = aInstancePos;
+    vInstanceCenter = aInstancePos - uInstanceTranslation;
     vHardness = materialHardnessSoftness.x;
     vSoftness = materialHardnessSoftness.y;
     vSharpness = materialSharpnessMaskRatio.x * 32.0;

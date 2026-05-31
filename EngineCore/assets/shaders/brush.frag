@@ -206,6 +206,11 @@ vec2 canvasUvFromPoint(vec2 point) {
     return vec2(point.x * uCanvasTexelSize.x, 1.0 - point.y * uCanvasTexelSize.y);
 }
 
+vec2 layerPointFromFragCoord() {
+    float canvasHeight = uCanvasTexelSize.y > 0.0 ? (1.0 / uCanvasTexelSize.y) : 0.0;
+    return vec2(gl_FragCoord.x, canvasHeight - gl_FragCoord.y);
+}
+
 vec2 canvasVectorFromStroke(vec2 vector) {
     return vec2(vector.x, -vector.y);
 }
@@ -642,7 +647,7 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
 }
 
 vec4 liquifySampleStraight(vec2 samplePoint) {
-    vec4 sampledPremul = sampleCanvasPremulLinear(samplePoint * uCanvasTexelSize);
+    vec4 sampledPremul = sampleCanvasPremulLinear(canvasUvFromPoint(samplePoint));
     return vec4(
         sampledPremul.a <= 1e-6
             ? vec3(0.0)
@@ -651,7 +656,7 @@ vec4 liquifySampleStraight(vec2 samplePoint) {
 }
 
 vec4 applyLiquify(vec4 canvasPremul, float coverage) {
-    vec2 dir = canvasVectorFromStroke(vStrokeDirection);
+    vec2 dir = vStrokeDirection;
     float lenSq = dot(dir, dir);
     if (lenSq < 1e-4) {
         dir = vec2(1.0, 0.0);
@@ -662,7 +667,7 @@ vec4 applyLiquify(vec4 canvasPremul, float coverage) {
     float strength = clamp(vSmudgePickupLength.x, 0.0, 1.0);
     float radiusFactor = clamp(vSmudgeRadiusBlend.x, 0.0, 1.0);
     int mode = int(floor(clamp(vSmudgePickupLength.y, 0.0, 1.0) * 4.0 + 0.5));
-    vec2 fragPoint = gl_FragCoord.xy;
+    vec2 fragPoint = layerPointFromFragCoord();
     vec2 samplePoint = fragPoint;
 
     if (mode == 1 || mode == 2) {

@@ -779,7 +779,10 @@ float emit_brush_stamp(const BrushSettings& settings,
         state.hasPreviousSoftMaskDab ? state.previousSoftMaskFlow : finalFlow;
 
     const bool firstSmudgeStamp =
-        settings.type == BrushType::Smudge && !state.hasPreviousSmudgeDab;
+        (settings.type == BrushType::Smudge ||
+         (settings.type == BrushType::Liquify &&
+          settings.liquify.mode == LiquifyMode::Push)) &&
+        !state.hasPreviousSmudgeDab;
     if (settings.type == BrushType::Smudge ||
         settings.type == BrushType::Blur ||
         settings.type == BrushType::Liquify) {
