@@ -294,9 +294,7 @@ bool read_u64(
         if (!state || !apply_brush_stroke_history_entry(*state, entry, false)) {
             return false;
         }
-        ++layer->render_revision;
-        ++layer->content_revision;
-        ++composition->render_revision;
+        markLayerPixelsChanged(*composition, *layer);
         renderer.resetEditPreviewState();
         renderer.invalidateCompositionAndParents(entry.composition_id);
         renderer.requestFrame();
@@ -340,9 +338,7 @@ bool read_u64(
         if (!state || !apply_brush_stroke_history_entry(*state, entry, true)) {
             return false;
         }
-        ++layer->render_revision;
-        ++layer->content_revision;
-        ++composition->render_revision;
+        markLayerPixelsChanged(*composition, *layer);
         renderer.resetEditPreviewState();
         renderer.invalidateCompositionAndParents(entry.composition_id);
         renderer.requestFrame();

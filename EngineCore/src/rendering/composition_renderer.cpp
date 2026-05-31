@@ -43,6 +43,13 @@ struct LayerRenderSourceResult {
     std::vector<DrawingId> next_onion_drawings;
 };
 
+struct LayerCompositeCursor {
+    glm::vec4 background = glm::vec4(0.0f);
+    Framebuffer* current_target = nullptr;
+    Framebuffer* next_target = nullptr;
+    bool has_composited_layer = false;
+};
+
 class RecursionStackScope {
 public:
     RecursionStackScope(
@@ -192,16 +199,16 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     return hash;
 }
 
-int onion_tint_mode_for(OnionSkinColorMode mode) {
+LayerCompositeTintMode onion_tint_mode_for(OnionSkinColorMode mode) {
     switch (mode) {
         case OnionSkinColorMode::Color:
-            return 0;
+            return LayerCompositeTintMode::Color;
         case OnionSkinColorMode::HalfColor:
-            return 1;
+            return LayerCompositeTintMode::HalfColor;
         case OnionSkinColorMode::Monochrome:
-            return 2;
+            return LayerCompositeTintMode::Monochrome;
     }
-    return 2;
+    return LayerCompositeTintMode::Monochrome;
 }
 
 float onion_opacity_for_depth(const OnionSkinSettings& settings, std::size_t depth) {
@@ -605,76 +612,78 @@ bool assemble_tiled_layer_source(
     return true;
 }
 
-bool composite_layer_texture(
+bool composite_texture(
     LayerCompositePass& composite_pass,
     const LayerCompositeState& state,
     GLuint texture_id,
-    const glm::vec4& background,
-    Framebuffer*& current_target,
-    Framebuffer*& next_target,
-    bool* has_composited_layer) {
-    if (!has_composited_layer || texture_id == 0u || !current_target || !next_target) {
+    LayerCompositeTintMode tint_mode,
+    const glm::vec4& tint,
+    LayerCompositeCursor* cursor) {
+    if (!cursor ||
+        texture_id == 0u ||
+        !cursor->current_target ||
+        !cursor->next_target) {
         return false;
     }
-    if (!*has_composited_layer) {
-        if (!composite_pass.compositeRasterLayerOverColor(
-                state,
-                texture_id,
-                background,
-                *current_target)) {
-            return false;
-        }
-        *has_composited_layer = true;
-        return true;
+
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = texture_id;
+    request.tint = tint;
+    request.tint_mode = tint_mode;
+    if (!cursor->has_composited_layer) {
+        request.destination_color = cursor->background;
+        request.target = cursor->current_target;
+    } else {
+        request.destination = cursor->current_target;
+        request.target = cursor->next_target;
     }
-    if (!composite_pass.compositeRasterLayerStraight(
-            state,
-            texture_id,
-            *current_target,
-            *next_target)) {
+
+    if (!composite_pass.composite(request)) {
         return false;
     }
-    std::swap(current_target, next_target);
+
+    if (cursor->has_composited_layer) {
+        std::swap(cursor->current_target, cursor->next_target);
+    } else {
+        cursor->has_composited_layer = true;
+    }
     return true;
 }
 
-bool composite_onion_texture(
-    LayerCompositePass& composite_pass,
-    const LayerCompositeState& state,
-    GLuint texture_id,
-    const glm::vec4& tint,
-    int tint_mode,
-    const glm::vec4& background,
-    Framebuffer*& current_target,
-    Framebuffer*& next_target,
-    bool* has_composited_layer) {
-    if (!has_composited_layer || texture_id == 0u || !current_target || !next_target) {
-        return false;
-    }
-    if (!*has_composited_layer) {
-        if (!composite_pass.compositeOnionRasterLayerOverColor(
-                state,
-                texture_id,
-                tint,
-                tint_mode,
-                background,
-                *current_target)) {
-            return false;
+void finalize_output_target(
+    bool preserve_output_target,
+    Framebuffer& output_target,
+    LayerCompositeCursor* cursor,
+    const Framebuffer** out_final_output) {
+    if (!cursor || !cursor->current_target) {
+        if (out_final_output) {
+            *out_final_output = nullptr;
         }
-        *has_composited_layer = true;
-        return true;
+        return;
     }
-    if (!composite_pass.compositeOnionRasterLayerStraight(
-            state,
-            texture_id,
-            tint,
-            tint_mode,
-            *current_target,
-            *next_target)) {
-        return false;
+
+    if (preserve_output_target && cursor->current_target != &output_target) {
+        gl_pass::setOverwriteState(false);
+        cursor->current_target->bind(false, GL_READ_FRAMEBUFFER);
+        output_target.bind(false, GL_DRAW_FRAMEBUFFER);
+        glBlitFramebuffer(
+            0,
+            0,
+            cursor->current_target->getWidth(),
+            cursor->current_target->getHeight(),
+            0,
+            0,
+            output_target.getWidth(),
+            output_target.getHeight(),
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+        cursor->current_target = &output_target;
     }
-    std::swap(current_target, next_target);
-    return true;
+
+    if (out_final_output) {
+        *out_final_output = cursor->current_target;
+    }
 }
 
 bool build_composition_layer_composite_state(
@@ -746,19 +755,14 @@ bool build_composition_layer_composite_state(
 
 CompositionRenderer::CompositionRenderer(
     LayerCompositePass* layer_composite_pass,
-    OnionSkinPass* onion_skin_pass,
+    OnionSkinPass* /*onion_skin_pass*/,
     EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
-      m_onion_skin_pass(onion_skin_pass),
       m_effect_pass(effect_pass) {}
 
 bool CompositionRenderer::initialize() {
     if (!m_layer_composite_pass) {
         ENGINE_LOG_ERROR("CompositionRenderer::initialize - layer composite pass missing");
-        return false;
-    }
-    if (!m_onion_skin_pass) {
-        ENGINE_LOG_ERROR("CompositionRenderer::initialize - onion skin pass missing");
         return false;
     }
     m_current_output = nullptr;
@@ -994,7 +998,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     bool preserve_output_target,
     const Framebuffer** out_final_output,
     std::vector<std::uint32_t>& recursion_stack) {
-    if (!m_layer_composite_pass || !m_onion_skin_pass) {
+    if (!m_layer_composite_pass) {
         return false;
     }
     if (!output_target.isValid()) {
@@ -1015,6 +1019,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     const std::size_t render_depth = recursion_stack.size() - 1u;
 
     const auto& bg = composition.bg_rgba;
+    const glm::vec4 background(bg[0], bg[1], bg[2], bg[3]);
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] CompositionRenderer::render composition=%u size=%ux%u layers=%zu raster_payloads=%zu output_fbo=%u output_size=%dx%d bg=(%.3f,%.3f,%.3f,%.3f)",
@@ -1031,9 +1036,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             bg[2],
             bg[3]);
     }
-    m_layer_composite_pass->beginCompositionTarget(
-        output_target,
-        glm::vec4(bg[0], bg[1], bg[2], bg[3]));
+    m_layer_composite_pass->beginCompositionTarget(output_target, background);
     Framebuffer* composite_scratch = ensure_depth_framebuffer(
             m_composite_scratch_by_depth,
             render_depth,
@@ -1042,124 +1045,99 @@ bool CompositionRenderer::renderCompositionToTarget(
     if (!composite_scratch) {
         return false;
     }
-    Framebuffer* current_target = &output_target;
-    Framebuffer* next_target = composite_scratch;
-    bool has_composited_layer = false;
-    TiledLayerSourceCache* tiled_layer_source = nullptr;
+    LayerCompositeCursor composite_cursor;
+    composite_cursor.background = background;
+    composite_cursor.current_target = &output_target;
+    composite_cursor.next_target = composite_scratch;
 
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
-    for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
-        const Layer& layer = composition.layers[layer_index];
-        if (!layer.visible ||
-            layer.opacity <= 0.0f ||
-            (layer.kind != LayerKind::Raster &&
-             layer.kind != LayerKind::Composition)) {
-            if (render_debug_enabled()) {
-                ENGINE_LOG(
-                    "[render.debug] CompositionRenderer::render skip layer=%u visible=%d opacity=%.3f kind=%u",
-                    layer.id,
-                    layer.visible ? 1 : 0,
-                    layer.opacity,
-                    static_cast<unsigned>(layer.kind));
-            }
-            continue;
+    auto composite_composition_layer = [&](const Layer& layer) -> bool {
+        const CompositionLayerContent* content = composition_content(layer);
+        if (!content) {
+            return false;
+        }
+        const Composition* source_composition =
+            find_composition_by_id(document, content->source_composition_id);
+        if (!source_composition) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderComposition - source composition %u not found for layer %u",
+                content->source_composition_id,
+                layer.id);
+            return false;
+        }
+        if (!layer.frame_range.contains(frame)) {
+            return true;
         }
 
-        if (layer.kind == LayerKind::Composition) {
-            const CompositionLayerContent* content = composition_content(layer);
-            if (!content) {
-                return false;
-            }
-            const Composition* source_composition =
-                find_composition_by_id(document, content->source_composition_id);
-            if (!source_composition) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - source composition %u not found for layer %u",
-                    content->source_composition_id,
-                    layer.id);
-                return false;
-            }
-            if (!layer.frame_range.contains(frame)) {
-                continue;
-            }
-            Framebuffer* composition_layer_output = ensure_depth_framebuffer(
-                    m_composition_layer_output_by_depth,
-                    recursion_stack.size(),
-                    "CompositionLayerOutput",
-                    make_composition_output_desc(
-                        static_cast<int>(source_composition->width),
-                        static_cast<int>(source_composition->height)));
-            if (!composition_layer_output) {
-                return false;
-            }
-            const Framebuffer* child_output = nullptr;
-            if (!renderCompositionToTarget(
-                    document,
-                    *source_composition,
-                    runtime_lookup,
-                    frame,
-                    *composition_layer_output,
-                    source_composition->layers.size(),
-                    false,
-                    true,
-                    &child_output,
-                    recursion_stack)) {
-                return false;
-            }
-            if (!child_output || !child_output->isValid()) {
-                return false;
-            }
-
-            LayerCompositeState child_state;
-            if (!build_composition_layer_composite_state(
-                    layer,
-                    composition,
-                    *source_composition,
-                    &child_state)) {
-                return false;
-            }
-
-            const Framebuffer* effect_source = nullptr;
-            if (!execute_layer_effect_chain(
-                    m_effect_pass,
-                    layer,
-                    *child_output,
-                    &m_effect_output,
-                    &m_effect_scratch,
-                    &effect_source)) {
-                return false;
-            }
-            if (!effect_source || !effect_source->isValid()) {
-                return false;
-            }
-            const Texture2D* source_texture = effect_source->getColorTexture();
-            const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
-            if (layer_texture == 0u) {
-                return false;
-            }
-            if (!has_composited_layer) {
-                if (!m_layer_composite_pass->compositeRasterLayerOverColor(
-                        child_state,
-                        layer_texture,
-                        glm::vec4(bg[0], bg[1], bg[2], bg[3]),
-                        *current_target)) {
-                    return false;
-                }
-                has_composited_layer = true;
-            } else {
-                if (!m_layer_composite_pass->compositeRasterLayerStraight(
-                        child_state,
-                        layer_texture,
-                        *current_target,
-                        *next_target)) {
-                    return false;
-                }
-                std::swap(current_target, next_target);
-            }
-            continue;
+        Framebuffer* composition_layer_output = ensure_depth_framebuffer(
+                m_composition_layer_output_by_depth,
+                recursion_stack.size(),
+                "CompositionLayerOutput",
+                make_composition_output_desc(
+                    static_cast<int>(source_composition->width),
+                    static_cast<int>(source_composition->height)));
+        if (!composition_layer_output) {
+            return false;
         }
 
+        const Framebuffer* child_output = nullptr;
+        if (!renderCompositionToTarget(
+                document,
+                *source_composition,
+                runtime_lookup,
+                frame,
+                *composition_layer_output,
+                source_composition->layers.size(),
+                false,
+                true,
+                &child_output,
+                recursion_stack)) {
+            return false;
+        }
+        if (!child_output || !child_output->isValid()) {
+            return false;
+        }
+
+        LayerCompositeState child_state;
+        if (!build_composition_layer_composite_state(
+                layer,
+                composition,
+                *source_composition,
+                &child_state)) {
+            return false;
+        }
+
+        const Framebuffer* effect_source = nullptr;
+        if (!execute_layer_effect_chain(
+                m_effect_pass,
+                layer,
+                *child_output,
+                &m_effect_output,
+                &m_effect_scratch,
+                &effect_source)) {
+            return false;
+        }
+        if (!effect_source || !effect_source->isValid()) {
+            return false;
+        }
+
+        const Texture2D* source_texture = effect_source->getColorTexture();
+        const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
+        if (layer_texture == 0u) {
+            return false;
+        }
+
+        return composite_texture(
+            *m_layer_composite_pass,
+            child_state,
+            layer_texture,
+            LayerCompositeTintMode::LinearColor,
+            glm::vec4(1.0f),
+            &composite_cursor);
+    };
+
+    auto composite_raster_layer = [&](const Layer& layer) -> bool {
         LayerRenderSourceResult source;
         if (!resolve_layer_render_source(composition, layer, runtime_lookup, frame, &source)) {
             ENGINE_LOG_ERROR(
@@ -1169,7 +1147,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             return false;
         }
         if (!source.layer) {
-            continue;
+            return true;
         }
 
         const glm::vec4 previous_tint(
@@ -1182,158 +1160,11 @@ bool CompositionRenderer::renderCompositionToTarget(
             composition.onion_skin.next_tint_rgba[1],
             composition.onion_skin.next_tint_rgba[2],
             composition.onion_skin.next_tint_rgba[3]);
-        const int onion_tint_mode =
+        const LayerCompositeTintMode onion_tint_mode =
             onion_tint_mode_for(composition.onion_skin.color_mode);
 
-        auto composite_onion_drawing = [&](DrawingId drawing_id,
-                                           const glm::vec4& tint,
-                                           float onion_opacity) -> bool {
-            const RasterLayerRuntimeState* overlay_runtime =
-                runtime_lookup.find(
-                    source.identity.composition_id,
-                    source.identity.layer_id,
-                    drawing_id);
-            if (!overlay_runtime) {
-                return true;
-            }
-
-            LayerCompositeState onion_state = source.composite_state;
-            onion_state.opacity =
-                std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
-
-            if (overlay_runtime->paint_workspace &&
-                overlay_runtime->paint_workspace->isDrawing() &&
-                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
-                const Framebuffer* overlay_source =
-                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
-                if (!overlay_source || !overlay_source->isValid()) {
-                    return true;
-                }
-                const Texture2D* overlay_texture = overlay_source->getColorTexture();
-                const GLuint overlay_texture_id =
-                    overlay_texture ? overlay_texture->getID() : 0u;
-                if (overlay_texture_id == 0u) {
-                    return true;
-                }
-                return composite_onion_texture(
-                    *m_layer_composite_pass,
-                    state_for_source_framebuffer(onion_state, *overlay_source),
-                    overlay_texture_id,
-                    tint,
-                    onion_tint_mode,
-                    glm::vec4(bg[0], bg[1], bg[2], bg[3]),
-                    current_target,
-                    next_target,
-                    &has_composited_layer);
-            }
-
-            if (overlay_runtime->tiled_runtime &&
-                overlay_runtime->tiled_runtime->isInitialized() &&
-                overlay_runtime->tiled_runtime->tileCount() > 0u) {
-                tiled_layer_source = ensure_tiled_layer_source_cache(
-                    m_tiled_layer_source_by_depth,
-                    render_depth,
-                    *overlay_runtime);
-                if (!tiled_layer_source ||
-                    !assemble_tiled_layer_source(
-                        *m_layer_composite_pass,
-                        *overlay_runtime,
-                        onion_state.layer_id,
-                        drawing_id,
-                        *tiled_layer_source)) {
-                    return false;
-                }
-                const Texture2D* source_texture =
-                    tiled_layer_source->framebuffer.getColorTexture();
-                const GLuint source_texture_id =
-                    source_texture ? source_texture->getID() : 0u;
-                if (source_texture_id == 0u) {
-                    return false;
-                }
-                return composite_onion_texture(
-                    *m_layer_composite_pass,
-                    state_for_source_framebuffer(
-                        onion_state,
-                        tiled_layer_source->framebuffer),
-                    source_texture_id,
-                    tint,
-                    onion_tint_mode,
-                    glm::vec4(bg[0], bg[1], bg[2], bg[3]),
-                    current_target,
-                    next_target,
-                    &has_composited_layer);
-            }
-
-            if (overlay_runtime->paint_workspace &&
-                overlay_runtime->paint_workspace->isValid() &&
-                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
-                const Framebuffer* overlay_source =
-                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
-                if (!overlay_source || !overlay_source->isValid()) {
-                    return true;
-                }
-                const Texture2D* overlay_texture = overlay_source->getColorTexture();
-                const GLuint overlay_texture_id =
-                    overlay_texture ? overlay_texture->getID() : 0u;
-                if (overlay_texture_id == 0u) {
-                    return true;
-                }
-                return composite_onion_texture(
-                    *m_layer_composite_pass,
-                    state_for_source_framebuffer(onion_state, *overlay_source),
-                    overlay_texture_id,
-                    tint,
-                    onion_tint_mode,
-                    glm::vec4(bg[0], bg[1], bg[2], bg[3]),
-                    current_target,
-                    next_target,
-                    &has_composited_layer);
-            }
-            return true;
-        };
-
-        if (include_onion_skin) {
-            for (auto it = source.previous_onion_drawings.rbegin();
-                 it != source.previous_onion_drawings.rend();
-                 ++it) {
-                const std::size_t depth =
-                    static_cast<std::size_t>(
-                        std::distance(source.previous_onion_drawings.begin(), it.base())) -
-                    1u;
-                if (!composite_onion_drawing(
-                        *it,
-                        previous_tint,
-                        onion_opacity_for_depth(composition.onion_skin, depth))) {
-                    ENGINE_LOG_ERROR(
-                        "CompositionRenderer::renderComposition - previous onion composite failed for layer %u drawing=%llu",
-                        source.identity.layer_id,
-                        static_cast<unsigned long long>(*it));
-                    return false;
-                }
-            }
-            for (auto it = source.next_onion_drawings.rbegin();
-                 it != source.next_onion_drawings.rend();
-                 ++it) {
-                const std::size_t depth =
-                    static_cast<std::size_t>(
-                        std::distance(source.next_onion_drawings.begin(), it.base())) -
-                    1u;
-                if (!composite_onion_drawing(
-                        *it,
-                        next_tint,
-                        onion_opacity_for_depth(composition.onion_skin, depth))) {
-                    ENGINE_LOG_ERROR(
-                        "CompositionRenderer::renderComposition - next onion composite failed for layer %u drawing=%llu",
-                        source.identity.layer_id,
-                        static_cast<unsigned long long>(*it));
-                    return false;
-                }
-            }
-        }
-
-        auto composite_source_framebuffer =
-            [&](const Framebuffer& source_framebuffer,
-                LayerCompositeState composite_state) -> bool {
+        auto composite_runtime_source = [&](const Framebuffer& source_framebuffer,
+                                            LayerCompositeState composite_state) -> bool {
             if (render_debug_enabled()) {
                 ENGINE_LOG(
                     "[render.debug] CompositionRenderer::resolve layer=%u drawing=%llu frame=%lld runtime=%p runtime_canvas=%p runtime_size=%ux%u source_size=%ux%u source_origin=(%.1f,%.1f) texture_size=%ux%u",
@@ -1415,14 +1246,14 @@ bool CompositionRenderer::renderCompositionToTarget(
                     effect_source->getWidth(),
                     effect_source->getHeight());
             }
-            if (!composite_layer_texture(
+
+            if (!composite_texture(
                     *m_layer_composite_pass,
                     composite_state,
                     layer_texture,
-                    glm::vec4(bg[0], bg[1], bg[2], bg[3]),
-                    current_target,
-                    next_target,
-                    &has_composited_layer)) {
+                    LayerCompositeTintMode::LinearColor,
+                    glm::vec4(1.0f),
+                    &composite_cursor)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - composite failed for layer %u",
                     source.identity.layer_id);
@@ -1431,8 +1262,122 @@ bool CompositionRenderer::renderCompositionToTarget(
             return true;
         };
 
+        auto composite_onion_drawing = [&](DrawingId drawing_id,
+                                           const glm::vec4& tint,
+                                           float onion_opacity) -> bool {
+            const RasterLayerRuntimeState* overlay_runtime =
+                runtime_lookup.find(
+                    source.identity.composition_id,
+                    source.identity.layer_id,
+                    drawing_id);
+            if (!overlay_runtime) {
+                return true;
+            }
+
+            LayerCompositeState onion_state = source.composite_state;
+            onion_state.opacity =
+                std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
+
+            auto composite_overlay_source = [&](const Framebuffer& overlay_source) -> bool {
+                const Texture2D* overlay_texture = overlay_source.getColorTexture();
+                const GLuint overlay_texture_id =
+                    overlay_texture ? overlay_texture->getID() : 0u;
+                if (overlay_texture_id == 0u) {
+                    return true;
+                }
+                return composite_texture(
+                    *m_layer_composite_pass,
+                    state_for_source_framebuffer(onion_state, overlay_source),
+                    overlay_texture_id,
+                    onion_tint_mode,
+                    tint,
+                    &composite_cursor);
+            };
+
+            if (overlay_runtime->paint_workspace &&
+                overlay_runtime->paint_workspace->isDrawing() &&
+                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
+                const Framebuffer* overlay_source =
+                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
+                if (!overlay_source || !overlay_source->isValid()) {
+                    return true;
+                }
+                return composite_overlay_source(*overlay_source);
+            }
+
+            if (overlay_runtime->tiled_runtime &&
+                overlay_runtime->tiled_runtime->isInitialized() &&
+                overlay_runtime->tiled_runtime->tileCount() > 0u) {
+                TiledLayerSourceCache* tiled_layer_source = ensure_tiled_layer_source_cache(
+                    m_tiled_layer_source_by_depth,
+                    render_depth,
+                    *overlay_runtime);
+                if (!tiled_layer_source ||
+                    !assemble_tiled_layer_source(
+                        *m_layer_composite_pass,
+                        *overlay_runtime,
+                        onion_state.layer_id,
+                        drawing_id,
+                        *tiled_layer_source)) {
+                    return false;
+                }
+                return composite_overlay_source(tiled_layer_source->framebuffer);
+            }
+
+            if (overlay_runtime->paint_workspace &&
+                overlay_runtime->paint_workspace->isValid() &&
+                !overlay_runtime->paint_workspace->usesBoundedWorkspace()) {
+                const Framebuffer* overlay_source =
+                    overlay_runtime->paint_workspace->getDisplayFramebuffer();
+                if (!overlay_source || !overlay_source->isValid()) {
+                    return true;
+                }
+                return composite_overlay_source(*overlay_source);
+            }
+            return true;
+        };
+
+        if (include_onion_skin) {
+            for (auto it = source.previous_onion_drawings.rbegin();
+                 it != source.previous_onion_drawings.rend();
+                 ++it) {
+                const std::size_t depth =
+                    static_cast<std::size_t>(
+                        std::distance(source.previous_onion_drawings.begin(), it.base())) -
+                    1u;
+                if (!composite_onion_drawing(
+                        *it,
+                        previous_tint,
+                        onion_opacity_for_depth(composition.onion_skin, depth))) {
+                    ENGINE_LOG_ERROR(
+                        "CompositionRenderer::renderComposition - previous onion composite failed for layer %u drawing=%llu",
+                        source.identity.layer_id,
+                        static_cast<unsigned long long>(*it));
+                    return false;
+                }
+            }
+            for (auto it = source.next_onion_drawings.rbegin();
+                 it != source.next_onion_drawings.rend();
+                 ++it) {
+                const std::size_t depth =
+                    static_cast<std::size_t>(
+                        std::distance(source.next_onion_drawings.begin(), it.base())) -
+                    1u;
+                if (!composite_onion_drawing(
+                        *it,
+                        next_tint,
+                        onion_opacity_for_depth(composition.onion_skin, depth))) {
+                    ENGINE_LOG_ERROR(
+                        "CompositionRenderer::renderComposition - next onion composite failed for layer %u drawing=%llu",
+                        source.identity.layer_id,
+                        static_cast<unsigned long long>(*it));
+                    return false;
+                }
+            }
+        }
+
         if (source.source_framebuffer) {
-            if (!composite_source_framebuffer(
+            if (!composite_runtime_source(
                     *source.source_framebuffer,
                     state_for_source_framebuffer(
                         source.composite_state,
@@ -1442,7 +1387,7 @@ bool CompositionRenderer::renderCompositionToTarget(
         } else if (source.runtime_state &&
                    source.runtime_state->tiled_runtime &&
                    source.runtime_state->tiled_runtime->tileCount() > 0u) {
-            tiled_layer_source = ensure_tiled_layer_source_cache(
+            TiledLayerSourceCache* tiled_layer_source = ensure_tiled_layer_source_cache(
                 m_tiled_layer_source_by_depth,
                 render_depth,
                 *source.runtime_state);
@@ -1455,7 +1400,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     *tiled_layer_source)) {
                 return false;
             }
-            if (!composite_source_framebuffer(
+            if (!composite_runtime_source(
                     tiled_layer_source->framebuffer,
                     state_for_source_framebuffer(
                         source.composite_state,
@@ -1463,7 +1408,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return false;
             }
         } else {
-            continue;
+            return true;
         }
 
         if (render_debug_enabled()) {
@@ -1474,36 +1419,50 @@ bool CompositionRenderer::renderCompositionToTarget(
                 "composition=%u after-layer=%u output",
                 composition.id,
                 source.identity.layer_id);
-            const Texture2D* output_texture = current_target->getColorTexture();
+            const Texture2D* output_texture =
+                composite_cursor.current_target->getColorTexture();
             render_debug_log_texture_summary(
                 label,
                 output_texture ? output_texture->getID() : 0u,
-                current_target->getWidth(),
-                current_target->getHeight());
+                composite_cursor.current_target->getWidth(),
+                composite_cursor.current_target->getHeight());
+        }
+        return true;
+    };
+
+    for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
+        const Layer& layer = composition.layers[layer_index];
+        if (!layer.visible ||
+            layer.opacity <= 0.0f ||
+            (layer.kind != LayerKind::Raster &&
+             layer.kind != LayerKind::Composition)) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] CompositionRenderer::render skip layer=%u visible=%d opacity=%.3f kind=%u",
+                    layer.id,
+                    layer.visible ? 1 : 0,
+                    layer.opacity,
+                    static_cast<unsigned>(layer.kind));
+            }
+            continue;
+        }
+
+        if (layer.kind == LayerKind::Composition) {
+            if (!composite_composition_layer(layer)) {
+                return false;
+            }
+            continue;
+        }
+        if (!composite_raster_layer(layer)) {
+            return false;
         }
     }
 
-    if (preserve_output_target && current_target != &output_target) {
-        gl_pass::setOverwriteState(false);
-        current_target->bind(false, GL_READ_FRAMEBUFFER);
-        output_target.bind(false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            0,
-            0,
-            current_target->getWidth(),
-            current_target->getHeight(),
-            0,
-            0,
-            output_target.getWidth(),
-            output_target.getHeight(),
-            GL_COLOR_BUFFER_BIT,
-            GL_NEAREST);
-        current_target = &output_target;
-    }
-
-    if (out_final_output) {
-        *out_final_output = current_target;
-    }
+    finalize_output_target(
+        preserve_output_target,
+        output_target,
+        &composite_cursor,
+        out_final_output);
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
     return true;

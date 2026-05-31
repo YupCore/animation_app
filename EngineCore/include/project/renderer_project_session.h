@@ -3,6 +3,7 @@
 #include "engine_api.h"
 #include "project/project_document.h"
 #include "rendering/brush_tool_state.h"
+#include "rendering/paint_edit_session.h"
 #include "rendering/raster_layer_runtime.h"
 
 #include <cstdint>
@@ -75,8 +76,25 @@ private:
     friend class Renderer;
     friend class RendererBrushInput;
 
+    struct SessionRestorePoint {
+        ProjectDocument document;
+        RasterLayerRuntimeTable runtimes;
+        PaintEditSession edit_session;
+        bool content_dirty = false;
+
+        void restore(RendererProjectSession& session, Renderer& renderer) &&;
+    };
+
     void clearBrushStrokeHistory();
     void clearNativeUndoStore();
+    bool rebuildRuntimeViewForDocument(
+        Renderer& renderer,
+        RasterLayerRuntimeTable* transfer_source = nullptr);
+    bool finalizeCommittedBrushStroke(
+        Renderer& renderer,
+        PaintLayerRuntime& active_runtime);
+    static void markLayerPixelsChanged(Composition& composition, Layer& layer);
+    static void markTimelineStructureChanged(Composition& composition);
 
     bool createProject(Renderer& renderer, const CompositionCreateParams& settings);
     bool getProjectSnapshot(

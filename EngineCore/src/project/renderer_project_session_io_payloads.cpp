@@ -37,14 +37,11 @@ namespace AnimationAPP
             return false;
         }
 
-        RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
-        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
         for (const std::uint32_t composition_id : changed_composition_ids) {
             renderer.invalidateCompositionAndParents(composition_id);
         }
@@ -73,14 +70,11 @@ namespace AnimationAPP
             return true;
         }
 
-        RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
-        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
         renderer.requestFrame();
         return true;
     }
@@ -104,16 +98,11 @@ namespace AnimationAPP
             return false;
         }
 
-        ProjectDocument previous_document = m_projectDocument;
-        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
-        PaintEditSession previous_edit_session = std::move(renderer.m_brushInput.editSession());
-        const bool previous_content_dirty = renderer.m_contentDirty;
-
-        const auto rollback = [&]() {
-            m_projectDocument = std::move(previous_document);
-            m_rasterLayerRuntimes = std::move(previous_runtimes);
-            renderer.m_brushInput.editSession() = std::move(previous_edit_session);
-            renderer.m_contentDirty = previous_content_dirty;
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.contentDirty(),
         };
 
         m_projectDocument = std::move(loaded_document);
@@ -121,19 +110,19 @@ namespace AnimationAPP
             !find_composition_by_id(
                 m_projectDocument,
                 m_projectDocument.active_composition_id)) {
-            rollback();
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
         m_rasterLayerRuntimes.clear();
         renderer.resetEditPreviewState();
-        renderer.m_contentDirty = true;
+        renderer.markContentDirty();
 
         if (!import_project_runtime_payloads(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
                 loaded_payloads) ||
             !renderer.ensureActivePaintLayerRuntime()) {
-            rollback();
+            std::move(restore_point).restore(*this, renderer);
             return false;
         }
 

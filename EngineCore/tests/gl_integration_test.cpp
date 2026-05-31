@@ -6851,6 +6851,120 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
     std::filesystem::remove(import_png, ec);
 }
 
+TEST_F(WglOpenGLFixture, LoadProjectFailureWithoutCurrentContextRollsBackLiveState) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 64;
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Load Rollback Guard Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(18.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    renderer.setBrushSettings(brush);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.x = 18.0f;
+    pointer.y = 32.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 34.0f;
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    auto export_pixels = [&](std::vector<std::uint8_t>* out_pixels) {
+        AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
+        ASSERT_NE(runtime, nullptr);
+        ASSERT_TRUE(runtime->exportSrgbRgba8(out_pixels));
+    };
+    const auto alpha_at = [&](const std::vector<std::uint8_t>& pixels, int x, int y) {
+        return pixels[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
+    };
+
+    std::vector<std::uint8_t> before_pixels;
+    export_pixels(&before_pixels);
+    EXPECT_GT(alpha_at(before_pixels, 26, 32), 180u);
+
+    const std::filesystem::path project_path =
+        uniquePath("phase11_load_project_rollback", ".aapp");
+    ASSERT_TRUE(renderer.saveProjectToFile(project_path.string()));
+
+    ASSERT_TRUE(::wglMakeCurrent(nullptr, nullptr) == TRUE);
+    EXPECT_FALSE(renderer.loadProjectFromFile(project_path.string()));
+    ASSERT_TRUE(s_context->makeCurrent());
+
+    std::vector<std::uint8_t> after_failed_load_pixels;
+    export_pixels(&after_failed_load_pixels);
+    EXPECT_EQ(after_failed_load_pixels, before_pixels);
+
+    pointer.x = 42.0f;
+    pointer.y = 18.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = 52.0f;
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    std::vector<std::uint8_t> after_repaint_pixels;
+    export_pixels(&after_repaint_pixels);
+    EXPECT_GT(alpha_at(after_repaint_pixels, 47, 18), 180u);
+    EXPECT_GT(alpha_at(after_repaint_pixels, 26, 32), 180u);
+
+    std::error_code ec;
+    std::filesystem::remove(project_path, ec);
+}
+
 TEST_F(WglOpenGLFixture, DuplicateDrawingUndoRedoRestoresPinnedPixelsWhenSourceChanges) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
@@ -8131,6 +8245,80 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     EXPECT_FALSE(renderer.undoBrushStroke(snapshot));
 }
 
+TEST_F(WglOpenGLFixture, LiveStrokeRerendersWithoutManualCacheInvalidationWhileAirbrushIsActive) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 128;
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Live Stroke Cache Guard Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(20.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(0.15f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.05f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.airbrush.enabled = true;
+    brush.airbrush.ignoreSpacing = true;
+    brush.airbrush.rate = 24.0f;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    renderer.setBrushSettings(brush);
+
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.y = 64.0f;
+    pointer.x = 48.0f;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    EXPECT_TRUE(renderer.needsContinuousRendering());
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    EXPECT_TRUE(renderer.needsContinuousRendering());
+
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    ASSERT_TRUE(renderer.handlePointer(pointer));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+}
+
 TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
     constexpr int kSize = 1024;
     AnimationAPP::EngineInstance renderer;
@@ -8379,6 +8567,123 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     EXPECT_LT(after_pixel[0], before_pixel[0]);
     EXPECT_LT(after_pixel[1], before_pixel[1]);
     EXPECT_LT(after_pixel[2], before_pixel[2]);
+}
+
+TEST_F(WglOpenGLFixture, TwoEffectChainSecondEffectChangeMissesCacheAndStableRerenderHits) {
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext), nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
+
+    composition->width = 4u;
+    composition->height = 4u;
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
+    raster.width = 4u;
+    raster.height = 4u;
+    raster.exposures.push_back({0, 1, 1u});
+
+    std::vector<std::uint8_t> white_pixels(4u * 4u * 4u, 255u);
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(4, 4));
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        white_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::RasterLayerRuntimeState runtime;
+    runtime.width = 4u;
+    runtime.height = 4u;
+    runtime.paint_workspace = std::move(canvas);
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+    runtime_states.push_back(std::move(runtime));
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back(AnimationAPP::RasterLayerBinding{
+        composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
+
+    AnimationAPP::Effect effect_one;
+    effect_one.type = AnimationAPP::EffectType::kColorMultiply;
+    effect_one.enabled = true;
+    effect_one.param0 = 0.5f;
+    effect_one.param1 = 1.0f;
+    effect_one.param2 = 1.0f;
+    effect_one.param3 = 1.0f;
+    const std::size_t effect_one_index = layer->effect_stack.add(effect_one);
+
+    AnimationAPP::Effect effect_two;
+    effect_two.type = AnimationAPP::EffectType::kColorMultiply;
+    effect_two.enabled = true;
+    effect_two.param0 = 1.0f;
+    effect_two.param1 = 0.5f;
+    effect_two.param2 = 1.0f;
+    effect_two.param3 = 1.0f;
+    const std::size_t effect_two_index = layer->effect_stack.add(effect_two);
+    ASSERT_NE(effect_one_index, effect_two_index);
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::OnionSkinPass onion_skin_pass;
+    ASSERT_TRUE(onion_skin_pass.initialize());
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(
+        &composite_pass, &onion_skin_pass, &effect_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(AnimationAPP::FrameCacheConfig{2u, 4u}));
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = composition->id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    const std::vector<unsigned char> first_pixel =
+        readTexturePixel(first_output->getColorTexture()->getID(), 2, 2);
+    ASSERT_EQ(first_pixel.size(), 4u);
+    EXPECT_EQ(cache.stats().misses, 1u);
+    EXPECT_EQ(cache.stats().stores, 1u);
+    EXPECT_EQ(cache.stats().hits, 0u);
+
+    ASSERT_TRUE(layer->effect_stack.set_params(effect_two_index, 1.0f, 0.25f, 1.0f, 1.0f));
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    const std::vector<unsigned char> second_pixel =
+        readTexturePixel(second_output->getColorTexture()->getID(), 2, 2);
+    ASSERT_EQ(second_pixel.size(), 4u);
+
+    EXPECT_EQ(second_pixel[0], first_pixel[0]);
+    EXPECT_LT(second_pixel[1], first_pixel[1]);
+    EXPECT_EQ(second_pixel[2], first_pixel[2]);
+    EXPECT_EQ(cache.stats().misses, 2u);
+    EXPECT_EQ(cache.stats().stores, 2u);
+    EXPECT_EQ(cache.stats().hits, 0u);
+
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* third_output = composition_renderer.currentOutput();
+    ASSERT_NE(third_output, nullptr);
+    const std::vector<unsigned char> third_pixel =
+        readTexturePixel(third_output->getColorTexture()->getID(), 2, 2);
+    ASSERT_EQ(third_pixel.size(), 4u);
+    EXPECT_EQ(third_pixel, second_pixel);
+    EXPECT_EQ(cache.stats().hits, 1u);
+    EXPECT_EQ(cache.stats().stores, 2u);
 }
 
 #endif

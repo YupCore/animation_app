@@ -6,7 +6,6 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_transform_math.h"
 #include "rendering/layer_composite_pass.h"
-#include "rendering/onion_skin_pass.h"
 #include "rendering/raster_layer_runtime.h"
 
 #include <algorithm>
@@ -15,6 +14,8 @@
 #include <vector>
 
 namespace AnimationAPP {
+
+class OnionSkinPass;
 
 struct CompositionRenderRequest {
     const ProjectDocument* document = nullptr;
@@ -77,7 +78,6 @@ private:
         std::vector<std::uint32_t>& recursion_stack);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
-    OnionSkinPass* m_onion_skin_pass = nullptr;
     EffectPass* m_effect_pass = nullptr;
     Framebuffer m_output;
     std::vector<Framebuffer> m_composite_scratch_by_depth;

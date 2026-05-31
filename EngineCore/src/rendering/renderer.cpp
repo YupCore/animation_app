@@ -57,7 +57,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
             m_projectSession.m_rasterLayerRuntimes.stateCount(),
             m_brushInput.isDrawing() ? 1 : 0,
             m_brushInput.penDown() ? 1 : 0,
-            m_contentDirty ? 1 : 0,
+            contentDirty() ? 1 : 0,
             m_cameraController.dirty() ? 1 : 0,
             active_canvas ? active_canvas->getLayerWidth() : 0,
             active_canvas ? active_canvas->getLayerHeight() : 0,
@@ -110,7 +110,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
                 "[render.debug] Renderer::render skipped present no output change "
                 "force=%d content_dirty=%d camera_dirty=%d stroke_input_dirty=%d paint_painted=%d",
                 force_present ? 1 : 0,
-                m_contentDirty ? 1 : 0,
+                contentDirty() ? 1 : 0,
                 m_cameraController.dirty() ? 1 : 0,
                 m_brushInput.inputStrokeDirty() ? 1 : 0,
                 paint_update.painted ? 1 : 0);
@@ -124,17 +124,9 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
         !dirty_state.camera_dirty &&
         dirty_state.overlay_dirty) {
         const Framebuffer* composition_output = m_compositionRenderer.currentOutput();
-        if (composition_output && composition_output->isValid()) {
-            const PresentOutputRect present_rect = resolvePresentOutputRect();
-            if (!m_presentation.presentComposition(*composition_output, &present_rect)) {
-                ENGINE_LOG_ERROR(
-                    "Renderer::render - failed to refresh composition underlay for overlay");
-                Framebuffer::bindDefault();
-                return RenderFrameResult::kFailed;
-            }
-        }
-        if (!renderViewportOverlayFrame()) {
-            ENGINE_LOG_ERROR("Renderer::render - failed to render viewport overlay");
+        if (!presentCompositionWithOverlay(composition_output)) {
+            ENGINE_LOG_ERROR(
+                "Renderer::render - failed to refresh composition underlay + overlay");
             Framebuffer::bindDefault();
             return RenderFrameResult::kFailed;
         }
@@ -177,6 +169,21 @@ std::int64_t Renderer::activeFrameIndex() const
     return composition ? composition->active_frame.frame_index : 0;
 }
 
+bool Renderer::contentDirty() const
+{
+    return m_contentDirty;
+}
+
+void Renderer::markContentDirty()
+{
+    m_contentDirty = true;
+}
+
+void Renderer::clearContentDirty()
+{
+    m_contentDirty = false;
+}
+
 Renderer::DirtyState Renderer::collectDirtyState(
     bool force_present,
     bool paint_content_dirty) const
@@ -184,7 +191,7 @@ Renderer::DirtyState Renderer::collectDirtyState(
     DirtyState dirty_state;
     dirty_state.content_dirty =
         force_present ||
-        m_contentDirty ||
+        contentDirty() ||
         paint_content_dirty;
     dirty_state.camera_dirty = m_cameraController.dirty();
     dirty_state.overlay_dirty = m_brushInput.overlayDirty();
@@ -193,7 +200,7 @@ Renderer::DirtyState Renderer::collectDirtyState(
 
 void Renderer::clearDirtyState()
 {
-    m_contentDirty = false;
+    clearContentDirty();
     m_cameraController.clearDirty();
     m_brushInput.clearDirtyState();
 }
@@ -206,7 +213,7 @@ bool Renderer::needsContinuousRendering() const
     const PaintLayerRuntime* active_canvas =
         m_projectSession.m_rasterLayerRuntimes.active(
             m_projectSession.m_projectDocument);
-    return m_contentDirty ||
+    return contentDirty() ||
            m_cameraController.dirty() ||
            m_brushInput.inputStrokeDirty() ||
            m_brushInput.overlayDirty() ||
@@ -215,7 +222,7 @@ bool Renderer::needsContinuousRendering() const
 
 void Renderer::requestFrame()
 {
-    m_contentDirty = true;
+    markContentDirty();
 }
 
 void Renderer::invalidateActiveCompositionFrameCache()
@@ -336,13 +343,9 @@ bool Renderer::renderActiveCompositionFrame()
             composition_output->getHeight());
     }
 
-    const PresentOutputRect present_rect = resolvePresentOutputRect();
-    if (!m_presentation.presentComposition(*composition_output, &present_rect)) {
-        ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - present pass failed");
-        return false;
-    }
-    if (!renderViewportOverlayFrame()) {
-        ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - overlay render failed");
+    if (!presentCompositionWithOverlay(composition_output)) {
+        ENGINE_LOG_ERROR(
+            "Renderer::renderActiveCompositionFrame - present/overlay pass failed");
         return false;
     }
     if (render_debug_enabled()) {
@@ -355,6 +358,17 @@ bool Renderer::renderActiveCompositionFrame()
         render_debug_log_gl_errors("Renderer::renderActiveCompositionFrame");
     }
     return true;
+}
+
+bool Renderer::presentCompositionWithOverlay(const Framebuffer* composition_output)
+{
+    if (composition_output && composition_output->isValid()) {
+        const PresentOutputRect present_rect = resolvePresentOutputRect();
+        if (!m_presentation.presentComposition(*composition_output, &present_rect)) {
+            return false;
+        }
+    }
+    return renderViewportOverlayFrame();
 }
 
 bool Renderer::renderViewportOverlayFrame()

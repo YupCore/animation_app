@@ -155,10 +155,14 @@ private:
         bool require_inside,
         bool clamp_to_bounds,
         EnginePointerEvent* out_composition_event) const;
+    bool contentDirty() const;
+    void markContentDirty();
+    void clearContentDirty();
     DirtyState collectDirtyState(
         bool force_present,
         bool paint_content_dirty) const;
     void clearDirtyState();
+    bool presentCompositionWithOverlay(const Framebuffer* composition_output);
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);

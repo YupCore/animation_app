@@ -15,9 +15,6 @@
 namespace AnimationAPP {
 
 namespace {
-constexpr int kTintModeLinearColor = -1;
-constexpr int kTintModeMonochrome = 2;
-
 struct ScissorRect {
     int x = 0;
     int y = 0;
@@ -249,15 +246,12 @@ bool LayerCompositePass::compositeRasterLayerStraight(
     GLuint source_texture_id,
     const Framebuffer& destination,
     Framebuffer& target) {
-    return compositeRasterLayerInternal(
-        state,
-        source_texture_id,
-        glm::vec4(1.0f),
-        kTintModeLinearColor,
-        true,
-        &destination,
-        glm::vec4(0.0f),
-        target);
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = source_texture_id;
+    request.destination = &destination;
+    request.target = &target;
+    return composite(request);
 }
 
 bool LayerCompositePass::compositeRasterLayerOverColor(
@@ -265,15 +259,12 @@ bool LayerCompositePass::compositeRasterLayerOverColor(
     GLuint source_texture_id,
     const glm::vec4& destination_color,
     Framebuffer& target) {
-    return compositeRasterLayerInternal(
-        state,
-        source_texture_id,
-        glm::vec4(1.0f),
-        kTintModeLinearColor,
-        false,
-        nullptr,
-        destination_color,
-        target);
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = source_texture_id;
+    request.destination_color = destination_color;
+    request.target = &target;
+    return composite(request);
 }
 
 bool LayerCompositePass::compositeTintedRasterLayerStraight(
@@ -282,15 +273,14 @@ bool LayerCompositePass::compositeTintedRasterLayerStraight(
     const glm::vec4& tint,
     const Framebuffer& destination,
     Framebuffer& target) {
-    return compositeRasterLayerInternal(
-        state,
-        source_texture_id,
-        tint,
-        kTintModeMonochrome,
-        true,
-        &destination,
-        glm::vec4(0.0f),
-        target);
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = source_texture_id;
+    request.destination = &destination;
+    request.tint = tint;
+    request.tint_mode = LayerCompositeTintMode::Monochrome;
+    request.target = &target;
+    return composite(request);
 }
 
 bool LayerCompositePass::compositeTintedRasterLayerOverColor(
@@ -299,15 +289,14 @@ bool LayerCompositePass::compositeTintedRasterLayerOverColor(
     const glm::vec4& tint,
     const glm::vec4& destination_color,
     Framebuffer& target) {
-    return compositeRasterLayerInternal(
-        state,
-        source_texture_id,
-        tint,
-        kTintModeMonochrome,
-        false,
-        nullptr,
-        destination_color,
-        target);
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = source_texture_id;
+    request.destination_color = destination_color;
+    request.tint = tint;
+    request.tint_mode = LayerCompositeTintMode::Monochrome;
+    request.target = &target;
+    return composite(request);
 }
 
 bool LayerCompositePass::compositeOnionRasterLayerStraight(
@@ -317,15 +306,14 @@ bool LayerCompositePass::compositeOnionRasterLayerStraight(
     int tint_mode,
     const Framebuffer& destination,
     Framebuffer& target) {
-    return compositeRasterLayerInternal(
-        state,
-        source_texture_id,
-        tint,
-        tint_mode,
-        true,
-        &destination,
-        glm::vec4(0.0f),
-        target);
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = source_texture_id;
+    request.destination = &destination;
+    request.tint = tint;
+    request.tint_mode = static_cast<LayerCompositeTintMode>(tint_mode);
+    request.target = &target;
+    return composite(request);
 }
 
 bool LayerCompositePass::compositeOnionRasterLayerOverColor(
@@ -335,39 +323,45 @@ bool LayerCompositePass::compositeOnionRasterLayerOverColor(
     int tint_mode,
     const glm::vec4& destination_color,
     Framebuffer& target) {
-    return compositeRasterLayerInternal(
-        state,
-        source_texture_id,
-        tint,
-        tint_mode,
-        false,
-        nullptr,
-        destination_color,
-        target);
+    LayerCompositeRequest request;
+    request.state = &state;
+    request.source_texture_id = source_texture_id;
+    request.destination_color = destination_color;
+    request.tint = tint;
+    request.tint_mode = static_cast<LayerCompositeTintMode>(tint_mode);
+    request.target = &target;
+    return composite(request);
+}
+
+bool LayerCompositePass::composite(const LayerCompositeRequest& request) {
+    return compositeRasterLayerInternal(request);
 }
 
 bool LayerCompositePass::compositeRasterLayerInternal(
-    const LayerCompositeState& state,
-    GLuint source_texture_id,
-    const glm::vec4& tint,
-    int tint_mode,
-    bool use_destination,
-    const Framebuffer* destination,
-    const glm::vec4& destination_color,
-    Framebuffer& target) {
+    const LayerCompositeRequest& request) {
+    if (!request.state || !request.target) {
+        return false;
+    }
+
+    const LayerCompositeState& state = *request.state;
+    Framebuffer& target = *request.target;
+    const bool use_destination = request.destination != nullptr;
+
     if (!m_shader.isValid() || !m_fullscreen_triangle.isValid() ||
         !target.isValid()) {
         return false;
     }
-    if (state.source_width == 0u || state.source_height == 0u || source_texture_id == 0) {
+    if (state.source_width == 0u ||
+        state.source_height == 0u ||
+        request.source_texture_id == 0u) {
         return false;
     }
     const Texture2D* destination_texture = nullptr;
     if (use_destination) {
-        if (!destination || !destination->isValid()) {
+        if (!request.destination || !request.destination->isValid()) {
             return false;
         }
-        destination_texture = destination->getColorTexture();
+        destination_texture = request.destination->getColorTexture();
         if (!destination_texture || !destination_texture->isValid()) {
             return false;
         }
@@ -380,7 +374,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     glUniform1i(m_uLayerTexture, 0);
     glUniform1i(m_uDestinationTexture, 1);
     glUniform1i(m_uUseDestination, use_destination ? 1 : 0);
-    glUniform1i(m_uTintMode, tint_mode);
+    glUniform1i(m_uTintMode, static_cast<int>(request.tint_mode));
     glUniformMatrix3fv(
         m_uCompositionToLayer,
         1,
@@ -404,18 +398,25 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         static_cast<float>(source_texture_width),
         static_cast<float>(source_texture_height));
     glUniform1f(m_uOpacity, state.opacity);
-    glUniform4f(m_uTint, tint.r, tint.g, tint.b, tint.a);
+    glUniform4f(
+        m_uTint,
+        request.tint.r,
+        request.tint.g,
+        request.tint.b,
+        request.tint.a);
     glUniform4f(
         m_uDestinationColor,
-        destination_color.r,
-        destination_color.g,
-        destination_color.b,
-        destination_color.a);
+        request.destination_color.r,
+        request.destination_color.g,
+        request.destination_color.b,
+        request.destination_color.a);
 
-    gl_pass::bindTexture2D(gl_pass::kSourceTextureUnit, source_texture_id);
+    gl_pass::bindTexture2D(
+        gl_pass::kSourceTextureUnit,
+        request.source_texture_id);
     gl_pass::bindTexture2D(
         gl_pass::kScratchTextureUnit,
-        destination_texture ? destination_texture->getID() : source_texture_id);
+        destination_texture ? destination_texture->getID() : request.source_texture_id);
 
     const SourceScissorMode scissor_mode =
         use_destination ? SourceScissorMode::None : apply_source_scissor(state, target);
@@ -493,7 +494,9 @@ bool LayerCompositePass::loadShader() {
     glUniform1i(m_uLayerTexture, 0);
     glUniform1i(m_uDestinationTexture, 1);
     glUniform1i(m_uUseDestination, 0);
-    glUniform1i(m_uTintMode, kTintModeLinearColor);
+    glUniform1i(
+        m_uTintMode,
+        static_cast<int>(LayerCompositeTintMode::LinearColor));
     glUniform4f(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
     glUniform4f(m_uTint, 1.0f, 1.0f, 1.0f, 1.0f);
     return true;

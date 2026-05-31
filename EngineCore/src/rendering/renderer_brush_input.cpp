@@ -380,57 +380,16 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
         active_runtime->clearCanvasSampleUnderlay();
     }
     if (result.stroke_committed) {
-        DrawingId committed_drawing_id = kInvalidDrawingId;
-        if (!resolve_active_raster_drawing_id(
-                renderer.m_projectSession.m_projectDocument,
-                &committed_drawing_id)) {
-            ENGINE_LOG_ERROR(
-                "RendererBrushInput::routePointerToActiveRasterLayer - failed to resolve committed drawing id");
-            return false;
-        }
-        std::vector<PaintStrokeTileChange> stroke_changes =
-            active_runtime->consumeCommittedStrokeTileChanges();
-        if (!renderer.m_projectSession.captureCommittedBrushStrokeUndo(
+        if (!renderer.m_projectSession.finalizeCommittedBrushStroke(
                 renderer,
-                renderer.m_projectSession.m_projectDocument.active_composition_id,
-                active_composition->active_layer_id,
-                committed_drawing_id,
-                std::move(stroke_changes))) {
+                *active_runtime)) {
             ENGINE_LOG_ERROR(
-                "RendererBrushInput::routePointerToActiveRasterLayer - failed to capture brush stroke undo");
+                "RendererBrushInput::routePointerToActiveRasterLayer - failed to finalize committed brush stroke");
             return false;
         }
-        if (!active_runtime->usesBoundedWorkspace()) {
-            if (RasterLayerRuntimeState* active_state =
-                    renderer.m_projectSession.m_rasterLayerRuntimes.activeState(
-                        renderer.m_projectSession.m_projectDocument)) {
-                if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
-                    ENGINE_LOG_ERROR(
-                        "RendererBrushInput::routePointerToActiveRasterLayer - failed to flush committed stroke tiles");
-                    return false;
-                }
-            }
-        }
-        Composition* composition = find_composition_by_id(
-            renderer.m_projectSession.m_projectDocument,
-            renderer.m_projectSession.m_projectDocument.active_composition_id);
-        if (composition) {
-            Layer* layer = find_layer_by_id(
-                *composition,
-                composition->active_layer_id);
-            if (layer) {
-                ++layer->render_revision;
-                ++layer->content_revision;
-            }
-            ++composition->render_revision;
-        }
-        renderer.invalidateActiveCompositionFrameCache();
     }
     if (result.frame_dirty && !result.stroke_committed) {
         m_inputStrokeDirty = true;
-    }
-    if (result.stroke_committed) {
-        renderer.requestFrame();
     }
     return true;
 }

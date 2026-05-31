@@ -123,6 +123,48 @@ AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode)
     return AnimationAPP::to_exposure_creation_mode(mode);
 }
 
+struct FramePublishResult {
+    bool unchanged = false;
+    bool failed = false;
+    bool rendered = false;
+    bool content_rendered = false;
+    bool overlay_rendered = false;
+    bool presentation_published = false;
+};
+
+FramePublishResult ResolveFramePublishResult(
+    AnimationAPP::RenderFrameResult render_result)
+{
+    FramePublishResult result;
+    switch (render_result) {
+    case AnimationAPP::RenderFrameResult::kUnchanged:
+        result.unchanged = true;
+        return result;
+    case AnimationAPP::RenderFrameResult::kOverlayOnlyPublished:
+        result.rendered = true;
+        result.overlay_rendered = true;
+        result.presentation_published = true;
+        return result;
+    case AnimationAPP::RenderFrameResult::kCameraOnlyPublished:
+        result.rendered = true;
+        result.overlay_rendered = true;
+        result.presentation_published = true;
+        return result;
+    case AnimationAPP::RenderFrameResult::kPublished:
+        result.rendered = true;
+        result.content_rendered = true;
+        result.overlay_rendered = true;
+        result.presentation_published = true;
+        return result;
+    case AnimationAPP::RenderFrameResult::kFailed:
+        result.failed = true;
+        return result;
+    }
+
+    result.failed = true;
+    return result;
+}
+
 EngineResponse HandleEngineCommand(
     AnimationAPP::EngineInstance* engine,
     EngineCommandType type,
@@ -451,27 +493,18 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     if (!shouldRender) return finish_info();
 
     const auto render_start = std::chrono::steady_clock::now();
-    const AnimationAPP::RenderFrameResult render_result =
-        engine->renderFrame(frame_id == 0);
+    const FramePublishResult frame_result = ResolveFramePublishResult(
+        engine->renderFrame(frame_id == 0));
     const auto render_end = std::chrono::steady_clock::now();
-    if (render_result == AnimationAPP::RenderFrameResult::kUnchanged) {
+    if (frame_result.unchanged) {
         return finish_info();
     }
-    if (render_result == AnimationAPP::RenderFrameResult::kFailed) {
+    if (frame_result.failed) {
         SetLastError("engine_render_frame: renderer failed to render frame");
         return info;
     }
-    const bool content_rendered =
-        render_result == AnimationAPP::RenderFrameResult::kPublished;
-    const bool overlay_rendered =
-        render_result == AnimationAPP::RenderFrameResult::kPublished ||
-        render_result ==
-            AnimationAPP::RenderFrameResult::kCameraOnlyPublished ||
-        render_result ==
-            AnimationAPP::RenderFrameResult::kOverlayOnlyPublished;
     const auto readback_start = std::chrono::steady_clock::now();
-    const bool presentation_published = content_rendered || overlay_rendered;
-    if (presentation_published) {
+    if (frame_result.presentation_published) {
         engine->readPixels(dst, stride);
     }
     const auto readback_end = std::chrono::steady_clock::now();
@@ -486,10 +519,11 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.composition_id = engine->activeCompositionId();
     info.frame_index = engine->activeFrameIndex();
 
-    info.rendered = 1;
-    info.content_rendered = content_rendered ? 1 : 0;
-    info.overlay_rendered = overlay_rendered ? 1 : 0;
-    info.presentation_published = presentation_published ? 1 : 0;
+    info.rendered = frame_result.rendered ? 1 : 0;
+    info.content_rendered = frame_result.content_rendered ? 1 : 0;
+    info.overlay_rendered = frame_result.overlay_rendered ? 1 : 0;
+    info.presentation_published =
+        frame_result.presentation_published ? 1 : 0;
     info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(

@@ -23,6 +23,23 @@ struct LayerCompositeState {
     std::uint32_t layer_id = 0u;
 };
 
+enum class LayerCompositeTintMode : int {
+    LinearColor = -1,
+    Color = 0,
+    HalfColor = 1,
+    Monochrome = 2,
+};
+
+struct LayerCompositeRequest {
+    const LayerCompositeState* state = nullptr;
+    GLuint source_texture_id = 0u;
+    const Framebuffer* destination = nullptr;
+    glm::vec4 destination_color = glm::vec4(0.0f);
+    glm::vec4 tint = glm::vec4(1.0f);
+    LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
+    Framebuffer* target = nullptr;
+};
+
 class LayerCompositePass {
 public:
     bool initialize();
@@ -34,6 +51,8 @@ public:
     void beginCompositionTarget(
         Framebuffer& target,
         const glm::vec4& background_rgba);
+
+    bool composite(const LayerCompositeRequest& request);
 
     // Contract: reads destination, computes straight-alpha over in shader, and
     // overwrites target. destination and target must be different framebuffers.
@@ -76,15 +95,7 @@ public:
 
 private:
     bool loadShader();
-    bool compositeRasterLayerInternal(
-        const LayerCompositeState& state,
-        GLuint source_texture_id,
-        const glm::vec4& tint,
-        int tint_mode,
-        bool use_destination,
-        const Framebuffer* destination,
-        const glm::vec4& destination_color,
-        Framebuffer& target);
+    bool compositeRasterLayerInternal(const LayerCompositeRequest& request);
 
     Shader m_shader;
     GLint m_uLayerTexture = -1;

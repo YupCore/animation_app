@@ -101,12 +101,14 @@ void log_structural_cel_zero_export(const char* label, bool success)
             composition_id);
         const RasterLayer* raster =
             composition ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         if (!composition || !raster ||
-            !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
+            !rebuildRuntimeViewForDocument(renderer, &previous_runtimes) ||
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
                 raster->height, &m_brushToolState)) {
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
         renderer.invalidateCompositionAndParents(composition_id);
@@ -160,12 +162,14 @@ void log_structural_cel_zero_export(const char* label, bool success)
         }
         const RasterLayer* updated_raster =
             find_raster_layer_by_layer_id(*composition, layer_id);
+        RasterLayerRuntimeTable previous_runtimes = std::move(m_rasterLayerRuntimes);
         if (!updated_raster ||
-            !m_rasterLayerRuntimes.rebuild(m_projectDocument) ||
+            !rebuildRuntimeViewForDocument(renderer, &previous_runtimes) ||
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id},
                 updated_raster->width,
                 updated_raster->height, &m_brushToolState)) {
+            m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
         RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
@@ -208,14 +212,11 @@ void log_structural_cel_zero_export(const char* label, bool success)
             return false;
         }
 
-        RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             return false;
         }
-        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
         renderer.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
@@ -235,7 +236,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer)) {
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
@@ -259,7 +260,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer)) {
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
@@ -285,7 +286,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
-        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer)) {
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
@@ -320,15 +321,12 @@ void log_structural_cel_zero_export(const char* label, bool success)
             return false;
         }
 
-        RasterLayerRuntimeTable updated_runtimes;
-        if (!updated_runtimes.rebuild(m_projectDocument)) {
+        if (!rebuildRuntimeViewForDocument(renderer, &previous_runtimes)) {
             m_projectDocument = std::move(previous_document);
             m_rasterLayerRuntimes = std::move(previous_runtimes);
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
-        updated_runtimes.transferMatchingRuntimesFrom(previous_runtimes);
-        m_rasterLayerRuntimes = std::move(updated_runtimes);
         renderer.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         log_structural_cel_zero_export("batch_edit_raster_exposures", true);
