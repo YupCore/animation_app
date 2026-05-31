@@ -51,7 +51,7 @@ class _EyeDropperButtonState extends State<EyeDropperButton> {
     return Padding(
       padding: const EdgeInsets.only(top: 13),
       child: IconButton.outline(
-        icon: const Icon(Icons.colorize),
+        icon: Icon(_isPicking ? Icons.hourglass_empty : Icons.colorize),
         onPressed: widget.pickColor == null || _isPicking ? null : _pick,
       ),
     );

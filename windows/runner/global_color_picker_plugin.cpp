@@ -3,17 +3,6 @@
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 
-namespace {
-
-std::mutex g_active_plugin_mutex;
-GlobalColorPickerPlugin* g_active_plugin = nullptr;
-
-bool IsPickerCancelKey(DWORD vk_code) {
-  return vk_code == VK_ESCAPE;
-}
-
-}  // namespace
-
 void GlobalColorPickerPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows* registrar) {
   auto plugin = std::make_unique<GlobalColorPickerPlugin>(registrar);
@@ -49,7 +38,6 @@ GlobalColorPickerPlugin::GlobalColorPickerPlugin(
 
 GlobalColorPickerPlugin::~GlobalColorPickerPlugin() {
   StopPickerThread();
-  SetActivePlugin(nullptr);
   if (registrar_ && window_proc_id_ != -1) {
     registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_id_);
   }
@@ -111,51 +99,55 @@ std::optional<LRESULT> GlobalColorPickerPlugin::HandleWindowProc(
 }
 
 void GlobalColorPickerPlugin::StartPicker() {
+  picker_cancel_requested_.store(false);
   picker_thread_ = std::thread([this]() { PickerThreadMain(); });
 }
 
 void GlobalColorPickerPlugin::PickerThreadMain() {
   picker_thread_id_ = GetCurrentThreadId();
-  SetActivePlugin(this);
-  MSG bootstrap_message;
-  PeekMessageW(&bootstrap_message, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
 
-  HHOOK mouse_hook = SetWindowsHookExW(
-      WH_MOUSE_LL,
-      &GlobalColorPickerPlugin::MouseHookProc,
-      GetModuleHandleW(nullptr),
-      0);
-  HHOOK keyboard_hook = SetWindowsHookExW(
-      WH_KEYBOARD_LL,
-      &GlobalColorPickerPlugin::KeyboardHookProc,
-      GetModuleHandleW(nullptr),
-      0);
-
-  if (!mouse_hook || !keyboard_hook) {
-    if (mouse_hook) {
-      UnhookWindowsHookEx(mouse_hook);
+  while (!picker_cancel_requested_.load()) {
+    const SHORT left_state = GetAsyncKeyState(VK_LBUTTON);
+    const SHORT right_state = GetAsyncKeyState(VK_RBUTTON);
+    if ((left_state & 0x8000) == 0 && (right_state & 0x8000) == 0) {
+      break;
     }
-    if (keyboard_hook) {
-      UnhookWindowsHookEx(keyboard_hook);
-    }
-    CompleteFromWorker(
-        CompletionKind::error,
-        0,
-        "PICKER_FAILED",
-        "Global color picker failed to install Win32 hooks.");
-    SetActivePlugin(nullptr);
-    picker_thread_id_ = 0;
-    return;
+    Sleep(8);
   }
 
-  MSG message;
-  while (GetMessageW(&message, nullptr, 0, 0) > 0) {
-    TranslateMessage(&message);
-    DispatchMessageW(&message);
-  }
+  while (!picker_cancel_requested_.load()) {
+    if ((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0) {
+      CompleteFromWorker(CompletionKind::cancelled, 0, "", "");
+      break;
+    }
 
-  UnhookWindowsHookEx(mouse_hook);
-  UnhookWindowsHookEx(keyboard_hook);
+    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) {
+      POINT point{};
+      if (!GetCursorPos(&point)) {
+        CompleteFromWorker(
+            CompletionKind::error,
+            0,
+            "PICKER_FAILED",
+            "Global color picker failed to read the cursor position.");
+        break;
+      }
+
+      const int64_t argb = SampleScreenArgb(point);
+      if (argb < 0) {
+        CompleteFromWorker(
+            CompletionKind::error,
+            0,
+            "PICKER_FAILED",
+            "Global color picker failed to read the selected screen pixel.");
+      } else {
+        CompleteFromWorker(CompletionKind::success, argb, "", "");
+      }
+      break;
+    }
+
+    Sleep(8);
+  }
 
   bool needs_unexpected_completion = false;
   {
@@ -171,11 +163,11 @@ void GlobalColorPickerPlugin::PickerThreadMain() {
         "Global color picker thread ended before a color was selected.");
   }
 
-  SetActivePlugin(nullptr);
   picker_thread_id_ = 0;
 }
 
 void GlobalColorPickerPlugin::StopPickerThread() {
+  picker_cancel_requested_.store(true);
   const DWORD thread_id = picker_thread_id_.load();
   if (thread_id != 0) {
     PostThreadMessageW(thread_id, WM_QUIT, 0, 0);
@@ -208,6 +200,7 @@ bool GlobalColorPickerPlugin::CancelPicker() {
   }
 
   const DWORD thread_id = picker_thread_id_.load();
+  picker_cancel_requested_.store(true);
   if (thread_id != 0) {
     PostThreadMessageW(thread_id, WM_QUIT, 0, 0);
   }
@@ -239,10 +232,7 @@ void GlobalColorPickerPlugin::CompleteFromWorker(
     PostMessageW(completion_hwnd_, kCompleteMessage, 0, 0);
   }
 
-  const DWORD thread_id = picker_thread_id_.load();
-  if (thread_id != 0) {
-    PostThreadMessageW(thread_id, WM_QUIT, 0, 0);
-  }
+  picker_cancel_requested_.store(true);
 }
 
 void GlobalColorPickerPlugin::CompletePendingResult() {
@@ -302,67 +292,4 @@ int64_t GlobalColorPickerPlugin::SampleScreenArgb(POINT point) const {
   const int64_t green = GetGValue(color);
   const int64_t blue = GetBValue(color);
   return 0xFF000000ll | (red << 16) | (green << 8) | blue;
-}
-
-LRESULT CALLBACK GlobalColorPickerPlugin::MouseHookProc(
-    int code,
-    WPARAM wparam,
-    LPARAM lparam) {
-  if (code == HC_ACTION &&
-      (wparam == WM_LBUTTONDOWN || wparam == WM_RBUTTONDOWN)) {
-    GlobalColorPickerPlugin* plugin = ActivePlugin();
-    if (!plugin) {
-      return CallNextHookEx(nullptr, code, wparam, lparam);
-    }
-
-    if (wparam == WM_RBUTTONDOWN) {
-      plugin->CompleteFromWorker(CompletionKind::cancelled, 0, "", "");
-      return 1;
-    }
-
-    const auto* event =
-        reinterpret_cast<const MSLLHOOKSTRUCT*>(lparam);
-    const int64_t argb = plugin->SampleScreenArgb(event->pt);
-    if (argb < 0) {
-      plugin->CompleteFromWorker(
-          CompletionKind::error,
-          0,
-          "PICKER_FAILED",
-          "Global color picker failed to read the selected screen pixel.");
-    } else {
-      plugin->CompleteFromWorker(CompletionKind::success, argb, "", "");
-    }
-    return 1;
-  }
-  return CallNextHookEx(nullptr, code, wparam, lparam);
-}
-
-LRESULT CALLBACK GlobalColorPickerPlugin::KeyboardHookProc(
-    int code,
-    WPARAM wparam,
-    LPARAM lparam) {
-  if (code == HC_ACTION &&
-      (wparam == WM_KEYDOWN || wparam == WM_SYSKEYDOWN)) {
-    const auto* event =
-        reinterpret_cast<const KBDLLHOOKSTRUCT*>(lparam);
-    if (IsPickerCancelKey(event->vkCode)) {
-      GlobalColorPickerPlugin* plugin = ActivePlugin();
-      if (plugin) {
-        plugin->CompleteFromWorker(CompletionKind::cancelled, 0, "", "");
-        return 1;
-      }
-    }
-  }
-  return CallNextHookEx(nullptr, code, wparam, lparam);
-}
-
-GlobalColorPickerPlugin* GlobalColorPickerPlugin::ActivePlugin() {
-  std::lock_guard<std::mutex> lock(g_active_plugin_mutex);
-  return g_active_plugin;
-}
-
-void GlobalColorPickerPlugin::SetActivePlugin(
-    GlobalColorPickerPlugin* plugin) {
-  std::lock_guard<std::mutex> lock(g_active_plugin_mutex);
-  g_active_plugin = plugin;
 }

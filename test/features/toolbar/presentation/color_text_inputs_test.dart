@@ -126,7 +126,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.colorize));
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.colorize));
+    expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.hourglass_empty));
     await tester.pump();
 
     expect(pickCalls, 1);
@@ -134,6 +135,7 @@ void main() {
     pending.completeError(StateError('picker failed'));
     await tester.pumpAndSettle();
 
+    FlutterError.onError = previousOnError;
     expect(errors, hasLength(1));
     expect(errors.single.exception, isA<StateError>());
   });

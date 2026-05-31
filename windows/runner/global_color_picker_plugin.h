@@ -57,13 +57,6 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
   void CompletePendingResult();
   int64_t SampleScreenArgb(POINT point) const;
 
-  static LRESULT CALLBACK MouseHookProc(int code, WPARAM wparam, LPARAM lparam);
-  static LRESULT CALLBACK KeyboardHookProc(int code,
-                                           WPARAM wparam,
-                                           LPARAM lparam);
-  static GlobalColorPickerPlugin* ActivePlugin();
-  static void SetActivePlugin(GlobalColorPickerPlugin* plugin);
-
   flutter::PluginRegistrarWindows* registrar_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   int window_proc_id_ = -1;
@@ -81,4 +74,5 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
 
   std::thread picker_thread_;
   std::atomic<DWORD> picker_thread_id_{0};
+  std::atomic<bool> picker_cancel_requested_{false};
 };
