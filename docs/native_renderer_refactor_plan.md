@@ -386,6 +386,7 @@ Concrete work:
 1. Introduce or rename backend authority.
    - likely `GlRenderDevice`
    - can absorb `gl_pass`
+   - is central, cannot be duplicated - diverges state and complicates ownership and
 2. Backend owns:
    - framebuffer bind
    - viewport/scissor
@@ -417,6 +418,7 @@ Exit criteria:
 - new simple passes use backend state APIs only
 - pass code no longer toggles random GL state directly
 - backend surface area is still small and concrete
+- GlRenderDevice is not duplicated per class or per pass, stays central orchestration framework 
 
 ### Phase 3: Create Render Target And Readback Pools
 

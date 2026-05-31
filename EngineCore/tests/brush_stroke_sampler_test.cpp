@@ -49,6 +49,27 @@ glm::vec2 unpackUnormPair(std::uint32_t word) {
         static_cast<float>(word & 0xFFFFu) / 65535.0f);
 }
 
+std::uint32_t nextStrokeRandom(std::uint32_t& rngState) {
+    std::uint32_t x = rngState;
+    if (x == 0u) {
+        x = 0x6D2B79F5u;
+    }
+    x ^= x << 13u;
+    x ^= x >> 17u;
+    x ^= x << 5u;
+    rngState = x == 0u ? 0x6D2B79F5u : x;
+    return rngState;
+}
+
+float strokeRandomFloat(std::uint32_t& rngState) {
+    return static_cast<float>(nextStrokeRandom(rngState) & 0x00FFFFFFu) /
+           static_cast<float>(0x01000000u);
+}
+
+float strokeRandomFloatSigned(std::uint32_t& rngState) {
+    return (strokeRandomFloat(rngState) - 0.5f) * 2.0f;
+}
+
 } // namespace
 
 TEST(BrushStrokeSamplerTest, CatmullSamplingEmitsCoverageStampsAndCarriesRemainder) {
@@ -494,18 +515,20 @@ TEST(BrushStrokeSamplerTest, MaskDynamicsPackPerStamp) {
     settings.maskingBrush.maskMirror.verticalEnabled = true;
     settings.maskingBrush.maskMirror.sensor = AnimationAPP::ParameterSettings(2.0f, AnimationAPP::InputSource::Constant);
 
-    const unsigned int rngSeed = 7u;
-    std::srand(rngSeed);
+    std::uint32_t rngSeed = 7u;
+    std::uint32_t expectedRngState = rngSeed;
     const glm::vec2 expectedScatter(
-        AnimationAPP::Utilities::randomFloatSigned() * 0.75f,
-        AnimationAPP::Utilities::randomFloatSigned() * 0.75f);
+        strokeRandomFloatSigned(expectedRngState) * 0.75f,
+        strokeRandomFloatSigned(expectedRngState) * 0.75f);
+    const float expectedMaskFlipH = strokeRandomFloat(expectedRngState) < 0.5f ? 1.0f : 0.0f;
+    const float expectedMaskFlipV = strokeRandomFloat(expectedRngState) < 0.5f ? 1.0f : 0.0f;
 
     AnimationAPP::BrushStrokeState state;
     AnimationAPP::reset_stroke_state(state, 256, 256);
+    state.rngState = rngSeed;
 
     std::vector<std::uint32_t> packed;
     AnimationAPP::StrokePoint samplePoint(glm::vec2(32.0f), 0.5f, glm::vec2(0.0f), 0.0f, 0.0f, 0u, 0.0);
-    std::srand(rngSeed);
     AnimationAPP::emit_brush_stamp(
         settings,
         state,
@@ -530,7 +553,7 @@ TEST(BrushStrokeSamplerTest, MaskDynamicsPackPerStamp) {
         AnimationAPP::Utilities::packSnorm2x16(expectedScatter.x / 4.0f, expectedScatter.y / 4.0f));
     EXPECT_EQ(
         packed[AnimationAPP::packed_stamp::kMaskMirrorFlagsWord],
-        AnimationAPP::Utilities::packUnorms(1.0f, 1.0f));
+        AnimationAPP::Utilities::packUnorms(expectedMaskFlipH, expectedMaskFlipV));
 }
 
 TEST(BrushStrokeSamplerTest, TextureLayerSelectionSupportsVelocityAndAngularModes) {
