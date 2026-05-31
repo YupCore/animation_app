@@ -95,7 +95,6 @@ if(WIN32)
         ../src/rendering/effect_pass.cpp
         ../src/rendering/frame_cache.cpp
         ../src/rendering/layer_composite_pass.cpp
-        ../src/rendering/onion_skin_pass.cpp
         ../src/rendering/paint_edit_session.cpp
         ../src/rendering/brush_tool_state.cpp
         ../src/rendering/brush_tip_preview_pass.cpp

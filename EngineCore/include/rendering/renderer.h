@@ -8,7 +8,6 @@
 #include "rendering/effect_pass.h"
 #include "rendering/frame_cache.h"
 #include "rendering/layer_composite_pass.h"
-#include "rendering/onion_skin_pass.h"
 #include "rendering/renderer_brush_input.h"
 #include "rendering/renderer_presentation.h"
 #include "rendering/thumbnail_renderer.h"
@@ -193,7 +192,6 @@ private:
 
     RendererProjectSession m_projectSession;
     LayerCompositePass m_layerCompositePass;
-    OnionSkinPass m_onionSkinPass;
     EffectPass m_effectPass;
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;

@@ -40,7 +40,6 @@ void Renderer::shutdown()
     m_thumbnailRenderer.shutdown();
     m_presentation.shutdown();
     m_effectPass.shutdown();
-    m_onionSkinPass.shutdown();
     m_layerCompositePass.shutdown();
 }
 
@@ -72,7 +71,6 @@ void Renderer::onContextLost()
     m_frameCache.shutdown();
     m_projectSession.m_brushToolState.releaseGpuResourcesForContextLoss();
     m_effectPass.shutdown();
-    m_onionSkinPass.shutdown();
     m_layerCompositePass.shutdown();
     m_viewportOverlay.shutdown();
 }
@@ -102,9 +100,6 @@ void Renderer::onContextRestored()
     ENGINE_LOG("Renderer::onContextRestored - recreating render passes");
     if (!m_layerCompositePass.recreate()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
-    }
-    if (!m_onionSkinPass.recreate()) {
-        ENGINE_LOG_ERROR("Renderer::onContextRestored - onion skin pass recreation failed");
     }
     if (!m_effectPass.recreate()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - effect pass recreation failed");
@@ -156,10 +151,6 @@ bool Renderer::initEngine(const EngineInitParams* params)
 
     if (!m_layerCompositePass.initialize()) {
         ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");
-        return false;
-    }
-    if (!m_onionSkinPass.initialize()) {
-        ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize onion skin pass");
         return false;
     }
     if (!m_effectPass.initialize()) {

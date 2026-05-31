@@ -14,7 +14,6 @@
 #include "rendering/frame_cache.h"
 #include "io/project_io.h"
 #include "rendering/layer_composite_pass.h"
-#include "rendering/onion_skin_pass.h"
 #include "rendering/paint_edit_session.h"
 #include "rendering/present_pass.h"
 #include "rendering/raster_paint_targets.h"
