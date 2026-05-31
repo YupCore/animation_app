@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/gl_includes.h"
+#include "rendering/gl/resource_restore_policy.h"
 
 namespace AnimationAPP {
 
@@ -37,6 +38,7 @@ struct TextureDesc {
     GLenum type = GL_UNSIGNED_BYTE;
     TextureSamplerDesc sampler;
     ResourceUsageIntent usage_intent = ResourceUsageIntent::SourceTexture;
+    GpuResourceRestorePolicy restore_policy = GpuResourceRestorePolicy::Transient;
 
     [[nodiscard]] bool isValid() const
     {

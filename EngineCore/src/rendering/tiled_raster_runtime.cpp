@@ -950,7 +950,7 @@ bool TiledRasterRuntime::importTileSrgbRgba8(
     return true;
 }
 
-void TiledRasterRuntime::backupAndReleaseGpuResourcesForContextLoss() {
+void TiledRasterRuntime::backupAndReleaseGpuResourcesForPlatformBackup() {
     for (RasterTileRuntime& tile : m_tiles) {
         tile.backup_rgba8.clear();
         (void)exportTileSrgbRgba8(tile.coord, &tile.backup_rgba8);

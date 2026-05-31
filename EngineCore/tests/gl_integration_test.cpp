@@ -2562,8 +2562,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
         pixels,
         GL_R8,
         GL_RED,
-        GL_UNSIGNED_BYTE,
-        false));
+        GL_UNSIGNED_BYTE));
     outline.setParameters(GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
 
     AnimationAPP::Framebuffer output;

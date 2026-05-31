@@ -214,7 +214,7 @@ TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
     ASSERT_NE(runtime->paint_workspace, nullptr);
     ASSERT_TRUE(runtime->paint_workspace->isValid());
 
-    runtimes.backupAndReleaseGpuResourcesForContextLoss();
+    runtimes.backupAndReleaseGpuResourcesForPlatformBackup();
     runtimes.recreateGpuResourcesForContextRestore();
 
     runtime = runtimes.find(key);

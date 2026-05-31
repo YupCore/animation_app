@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/gl_includes.h"
+#include "rendering/gl/resource_restore_policy.h"
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -58,6 +59,7 @@ struct MeshDesc {
     MeshVertexBufferDesc vertex;
     MeshIndexBufferDesc index;
     MeshInstanceBufferDesc instance;
+    GpuResourceRestorePolicy restore_policy = GpuResourceRestorePolicy::Rebuildable;
 };
 
 /**
@@ -80,6 +82,7 @@ public:
     bool isValid() const { return m_vao != 0; }
 
     void setName(const std::string& name);
+    void setRestorePolicy(GpuResourceRestorePolicy policy);
 
     /**
      * @brief Bind the VAO
@@ -134,6 +137,8 @@ public:
     void drawInstanced(GLenum primitiveType, GLsizei vertexCount, GLsizei instanceCount);
 
     const MeshDesc& getDesc() const { return m_desc; }
+    GpuResourceRestorePolicy getRestorePolicy() const { return m_desc.restore_policy; }
+    std::size_t cpuMirrorBytes() const;
 
 private:
     GLuint m_vao = 0;

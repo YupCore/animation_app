@@ -3,6 +3,8 @@
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
+#include "brush_engine/brush_runtime_resources.h"
+#include "engine/engine_instance.h"
 #include "rendering/brush_program_set.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/gl/framebuffer.h"
@@ -11,6 +13,7 @@
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
+#include "rendering/gl/uniform_buffer.h"
 #include "rendering/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -47,6 +50,10 @@ std::string shader_assets_base_path() {
 bool supports_shaders() {
     return GLAD_GL_VERSION_2_0 != 0 && glCreateShader != nullptr;
 }
+
+struct LifecycleUniformLayout {
+    float value[4] = {};
+};
 
 class GlLifecycleFixture : public ::testing::Test {
 protected:
@@ -102,6 +109,11 @@ TEST_F(GlLifecycleFixture, FramebufferDescriptorCreateExpectedDimensions) {
     EXPECT_TRUE(framebuffer.isValid());
     EXPECT_EQ(framebuffer.getWidth(), 96);
     EXPECT_EQ(framebuffer.getHeight(), 64);
+    ASSERT_NE(framebuffer.getColorTexture(), nullptr);
+    EXPECT_EQ(
+        framebuffer.getColorTexture()->getRestorePolicy(),
+        AnimationAPP::GpuResourceRestorePolicy::Transient);
+    EXPECT_EQ(framebuffer.getColorTexture()->cpuMirrorBytes(), 0u);
 }
 
 TEST_F(GlLifecycleFixture, TextureDescriptorRecreateRestoresKeptData) {
@@ -112,6 +124,7 @@ TEST_F(GlLifecycleFixture, TextureDescriptorRecreateRestoresKeptData) {
     desc.internal_format = GL_RGBA8;
     desc.format = GL_RGBA;
     desc.type = GL_UNSIGNED_BYTE;
+    desc.restore_policy = AnimationAPP::GpuResourceRestorePolicy::CpuPayload;
     desc.sampler.min_filter = GL_NEAREST;
     desc.sampler.mag_filter = GL_NEAREST;
     desc.sampler.wrap_s = GL_CLAMP_TO_EDGE;
@@ -123,7 +136,8 @@ TEST_F(GlLifecycleFixture, TextureDescriptorRecreateRestoresKeptData) {
     };
 
     AnimationAPP::Texture texture;
-    ASSERT_TRUE(texture.create("LifecycleTexture", desc, pixels, true));
+    ASSERT_TRUE(texture.create("LifecycleTexture", desc, pixels));
+    EXPECT_EQ(texture.cpuMirrorBytes(), sizeof(pixels));
     ASSERT_TRUE(texture.recreate());
 
     const std::vector<unsigned char> readback = texture.read(0, 0, 2, 1);
@@ -142,6 +156,7 @@ TEST_F(GlLifecycleFixture, TextureMovePreservesDescriptorAndRecreateData) {
     desc.internal_format = GL_RGBA8;
     desc.format = GL_RGBA;
     desc.type = GL_UNSIGNED_BYTE;
+    desc.restore_policy = AnimationAPP::GpuResourceRestorePolicy::CpuPayload;
     desc.sampler.min_filter = GL_NEAREST;
     desc.sampler.mag_filter = GL_NEAREST;
 
@@ -151,7 +166,7 @@ TEST_F(GlLifecycleFixture, TextureMovePreservesDescriptorAndRecreateData) {
     };
 
     AnimationAPP::Texture source;
-    ASSERT_TRUE(source.create("MovedTextureSource", desc, pixels, true));
+    ASSERT_TRUE(source.create("MovedTextureSource", desc, pixels));
     AnimationAPP::Texture moved = std::move(source);
     EXPECT_FALSE(source.isValid());
     ASSERT_TRUE(moved.isValid());
@@ -184,13 +199,47 @@ TEST_F(GlLifecycleFixture, TextureUploadUsesTightUnpackRowsForOddWidthRgb) {
     };
 
     AnimationAPP::Texture texture;
-    ASSERT_TRUE(texture.create("OddWidthRgbTexture", desc, pixels, true));
+    ASSERT_TRUE(texture.create("OddWidthRgbTexture", desc, pixels));
+    EXPECT_EQ(texture.cpuMirrorBytes(), 0u);
 
     const std::vector<unsigned char> readback = texture.read(0, 0, 3, 2);
     ASSERT_EQ(readback.size(), sizeof(pixels));
     EXPECT_EQ(readback, std::vector<unsigned char>(
                             pixels,
                             pixels + sizeof(pixels)));
+}
+
+TEST_F(GlLifecycleFixture, TextureDefaultPolicyDoesNotKeepCpuMirror) {
+    AnimationAPP::TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = 2;
+    desc.height = 2;
+    desc.internal_format = GL_RGBA8;
+    desc.format = GL_RGBA;
+    desc.type = GL_UNSIGNED_BYTE;
+
+    const unsigned char pixels[] = {
+        1, 2, 3, 4, 5, 6, 7, 8,
+        9, 10, 11, 12, 13, 14, 15, 16,
+    };
+
+    AnimationAPP::Texture texture;
+    ASSERT_TRUE(texture.create("TransientTexture", desc, pixels));
+    EXPECT_EQ(texture.getRestorePolicy(), AnimationAPP::GpuResourceRestorePolicy::Transient);
+    EXPECT_EQ(texture.cpuMirrorBytes(), 0u);
+    EXPECT_FALSE(texture.recreate());
+}
+
+TEST_F(GlLifecycleFixture, BrushTextureLoadsAsRebuildableWithoutCpuMirror) {
+    const std::filesystem::path brush_path =
+        engine_core_root() / "assets" / "brush_resources" / "brush_noise.png";
+
+    const std::shared_ptr<AnimationAPP::Texture> texture =
+        AnimationAPP::load_brush_texture_2d(brush_path.string());
+    ASSERT_NE(texture, nullptr);
+    EXPECT_EQ(texture->getRestorePolicy(), AnimationAPP::GpuResourceRestorePolicy::Rebuildable);
+    EXPECT_EQ(texture->cpuMirrorBytes(), 0u);
+    EXPECT_FALSE(texture->recreate());
 }
 
 TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresUpdatedData) {
@@ -201,6 +250,7 @@ TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresUpdatedData) {
     desc.internal_format = GL_RGBA8;
     desc.format = GL_RGBA;
     desc.type = GL_UNSIGNED_BYTE;
+    desc.restore_policy = AnimationAPP::GpuResourceRestorePolicy::CpuPayload;
     desc.sampler.min_filter = GL_NEAREST;
     desc.sampler.mag_filter = GL_NEAREST;
 
@@ -213,7 +263,7 @@ TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresUpdatedData) {
     };
 
     AnimationAPP::Texture texture;
-    ASSERT_TRUE(texture.create("UpdatedKeptTexture", desc, initial, true));
+    ASSERT_TRUE(texture.create("UpdatedKeptTexture", desc, initial));
     texture.update(updated, 1, 0, 1, 1);
     ASSERT_TRUE(texture.recreate());
 
@@ -232,13 +282,14 @@ TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresClear) {
     desc.internal_format = GL_R8;
     desc.format = GL_RED;
     desc.type = GL_UNSIGNED_BYTE;
+    desc.restore_policy = AnimationAPP::GpuResourceRestorePolicy::CpuPayload;
     desc.sampler.min_filter = GL_NEAREST;
     desc.sampler.mag_filter = GL_NEAREST;
 
     const unsigned char initial[] = {0, 0};
 
     AnimationAPP::Texture texture;
-    ASSERT_TRUE(texture.create("ClearedKeptTexture", desc, initial, true));
+    ASSERT_TRUE(texture.create("ClearedKeptTexture", desc, initial));
     texture.clear(0.5f, 0.0f, 0.0f, 1.0f);
     ASSERT_TRUE(texture.recreate());
 
@@ -246,6 +297,44 @@ TEST_F(GlLifecycleFixture, KeptTextureRecreateRestoresClear) {
     ASSERT_EQ(readback.size(), 2u);
     EXPECT_EQ(readback[0], 128u);
     EXPECT_EQ(readback[1], 128u);
+}
+
+TEST_F(GlLifecycleFixture, MeshDefaultPolicyDoesNotMirrorBufferData) {
+    const std::vector<float> vertices(2048u, 0.25f);
+    std::vector<AnimationAPP::VertexAttribute> layout;
+    layout.push_back(AnimationAPP::VertexAttribute{
+        0u,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        static_cast<GLsizei>(2 * sizeof(float)),
+        nullptr,
+        0u});
+
+    AnimationAPP::Mesh mesh;
+    mesh.setName("DefaultPolicyMesh");
+    EXPECT_EQ(mesh.getRestorePolicy(), AnimationAPP::GpuResourceRestorePolicy::Rebuildable);
+    mesh.setVertexData(
+        vertices.data(),
+        vertices.size() * sizeof(float),
+        layout,
+        GL_STATIC_DRAW);
+    EXPECT_EQ(mesh.cpuMirrorBytes(), 0u);
+
+    mesh.setRestorePolicy(AnimationAPP::GpuResourceRestorePolicy::CpuPayload);
+    mesh.setVertexData(
+        vertices.data(),
+        vertices.size() * sizeof(float),
+        layout,
+        GL_STATIC_DRAW);
+    EXPECT_EQ(mesh.cpuMirrorBytes(), vertices.size() * sizeof(float));
+}
+
+TEST_F(GlLifecycleFixture, UniformBufferPolicyKeepsOnlyCachedStruct) {
+    AnimationAPP::UniformBuffer<LifecycleUniformLayout> ubo;
+    EXPECT_EQ(ubo.getRestorePolicy(), AnimationAPP::GpuResourceRestorePolicy::CpuPayload);
+    EXPECT_EQ(ubo.cpuMirrorBytes(), sizeof(LifecycleUniformLayout));
+    EXPECT_EQ(ubo.getDesc().size, sizeof(LifecycleUniformLayout));
 }
 
 TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
@@ -307,6 +396,7 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
 
     AnimationAPP::Mesh mesh;
     mesh.setName("MeshLifecycleTriangle");
+    mesh.setRestorePolicy(AnimationAPP::GpuResourceRestorePolicy::CpuPayload);
     mesh.setVertexData(vertices, sizeof(vertices), layout, GL_STATIC_DRAW);
 
     auto draw_and_read_center = [&]() {
@@ -391,6 +481,7 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresLatestInstanceData) {
 
     AnimationAPP::Mesh mesh;
     mesh.setName("InstanceRestoreMesh");
+    mesh.setRestorePolicy(AnimationAPP::GpuResourceRestorePolicy::CpuPayload);
     mesh.setVertexData(vertices, sizeof(vertices), vertex_layout, GL_STATIC_DRAW);
     mesh.setInstanceData(initial_offset, sizeof(initial_offset), instance_layout, GL_DYNAMIC_DRAW);
     mesh.updateInstanceData(updated_offset, sizeof(updated_offset));
@@ -489,6 +580,52 @@ TEST_F(GlLifecycleFixture, RasterTargetsAndProgramsRecreateSmoke) {
     ASSERT_TRUE(programs.initialize());
     ASSERT_TRUE(programs.recreate());
     ASSERT_TRUE(targets.recreate(128, 96));
+}
+
+TEST_F(GlLifecycleFixture, WindowsContextLostSkipsRasterPlatformBackupReadback) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    constexpr int kSize = 64;
+    AnimationAPP::EngineInstance engine;
+    const std::string assets_base = shader_assets_base_path();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    ASSERT_TRUE(engine.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = kSize;
+    settings.height = kSize;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(engine.createProject(settings));
+
+    std::uint32_t raster_layer_id = 0u;
+    const std::uint32_t composition_id = engine.activeCompositionId();
+    ASSERT_NE(composition_id, 0u);
+    ASSERT_TRUE(engine.createRasterLayer(
+        composition_id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &raster_layer_id));
+    ASSERT_TRUE(engine.createBlankFrame(
+        composition_id,
+        raster_layer_id,
+        AnimationAPP::FrameTime{0}));
+    ASSERT_TRUE(engine.setActiveLayer(composition_id, raster_layer_id));
+    ASSERT_NE(engine.getActivePaintLayerRuntime(), nullptr);
+
+    AnimationAPP::PaintLayerRuntime::debugResetGpuReadbackCount();
+    engine.renderer().onContextLost();
+    EXPECT_EQ(AnimationAPP::PaintLayerRuntime::debugGpuReadbackCount(), 0u);
 }
 
 TEST_F(GlLifecycleFixture, BrushSettingsRejectInvalidTextureWithoutChangingSettings) {

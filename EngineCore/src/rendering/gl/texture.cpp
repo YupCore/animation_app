@@ -98,7 +98,6 @@ private:
 Texture::Texture()
     : m_textureID(0)
     , m_created(false)
-    , m_keepData(false)
 {
 }
 
@@ -111,7 +110,6 @@ Texture::Texture(Texture&& other) noexcept
     : m_textureID(std::exchange(other.m_textureID, 0))
     , m_desc(other.m_desc)
     , m_created(std::exchange(other.m_created, false))
-    , m_keepData(std::exchange(other.m_keepData, false))
     , m_name(std::move(other.m_name))
     , m_backupData(std::move(other.m_backupData))
 {
@@ -126,7 +124,6 @@ Texture& Texture::operator=(Texture&& other) noexcept
         m_textureID = std::exchange(other.m_textureID, 0);
         m_desc = other.m_desc;
         m_created = std::exchange(other.m_created, false);
-        m_keepData = std::exchange(other.m_keepData, false);
         m_name = std::move(other.m_name);
         m_backupData = std::move(other.m_backupData);
         other.m_desc = TextureDesc{};
@@ -142,7 +139,7 @@ bool Texture::create(
     GLenum internalFormat,
     GLenum format,
     GLenum type,
-    bool keepData)
+    GpuResourceRestorePolicy restore_policy)
 {
     TextureDesc desc;
     desc.width = width;
@@ -151,14 +148,14 @@ bool Texture::create(
     desc.internal_format = internalFormat;
     desc.format = format;
     desc.type = type;
-    return create(debugName, desc, data, keepData);
+    desc.restore_policy = restore_policy;
+    return create(debugName, desc, data);
 }
 
 bool Texture::create(
     const std::string& debugName,
     const TextureDesc& desc,
-    const void* data,
-    bool keepData)
+    const void* data)
 {
     if (!desc.isValid()) {
         ENGINE_LOG(
@@ -173,7 +170,6 @@ bool Texture::create(
 
     m_name = debugName;
     m_desc = desc;
-    m_keepData = keepData;
 
     glGenTextures(1, &m_textureID);
     if (m_textureID == 0) {
@@ -225,12 +221,20 @@ bool Texture::create(
     m_created = true;
 
     m_backupData.clear();
-    if (m_keepData) {
+    if (restore_policy_keeps_cpu_payload(m_desc.restore_policy)) {
         const std::size_t byte_count = texture_byte_count(m_desc);
         if (byte_count == 0) {
             ENGINE_LOG("Texture::create - Unsupported data type");
             destroy();
             return false;
+        }
+        if (byte_count > kLargeCpuMirrorWarningBytes &&
+            m_desc.restore_policy != GpuResourceRestorePolicy::PlatformBackup) {
+            ENGINE_LOG(
+                "Texture::create - CPU mirror for %s is large (%zu bytes, policy=%s)",
+                m_name.c_str(),
+                byte_count,
+                restore_policy_name(m_desc.restore_policy));
         }
         m_backupData.resize(byte_count);
         if (data) {
@@ -377,19 +381,24 @@ void Texture::destroy()
 
 bool Texture::recreate()
 {
-    const bool keep_data = m_keepData && !m_backupData.empty();
+    if (!restore_policy_keeps_cpu_payload(m_desc.restore_policy)) {
+        ENGINE_LOG(
+            "Texture::recreate - Texture [%s] is %s; owner must rebuild or recreate it",
+            m_name.c_str(),
+            restore_policy_name(m_desc.restore_policy));
+        return false;
+    }
+
+    const bool keep_data = !m_backupData.empty();
     const TextureDesc desc = m_desc;
-    const bool keep_data_flag = m_keepData;
     const std::string name = m_name;
     std::vector<unsigned char> backup = m_backupData;
     const bool recreated = create(
         m_name,
         m_desc,
-        keep_data ? backup.data() : nullptr,
-        m_keepData);
+        keep_data ? backup.data() : nullptr);
     if (!recreated) {
         m_desc = desc;
-        m_keepData = keep_data_flag;
         m_name = name;
         m_backupData = std::move(backup);
         ENGINE_LOG("Texture::recreate - Failed to recreate texture [%s]", m_name.c_str());
@@ -469,7 +478,8 @@ uint64_t Texture::getMemorySize() const
 
 void Texture::updateBackupRegion(const void* data, int x, int y, int width, int height)
 {
-    if (!m_keepData || !data || m_backupData.empty() || m_desc.target != GL_TEXTURE_2D) {
+    if (!restore_policy_keeps_cpu_payload(m_desc.restore_policy) || !data ||
+        m_backupData.empty() || m_desc.target != GL_TEXTURE_2D) {
         return;
     }
     if (x < 0 || y < 0 || width <= 0 || height <= 0 ||
@@ -508,7 +518,8 @@ void Texture::updateBackupRegion(const void* data, int x, int y, int width, int 
 
 void Texture::updateBackupClear(float r, float g, float b, float a)
 {
-    if (!m_keepData || m_backupData.empty() || m_desc.target != GL_TEXTURE_2D) {
+    if (!restore_policy_keeps_cpu_payload(m_desc.restore_policy) ||
+        m_backupData.empty() || m_desc.target != GL_TEXTURE_2D) {
         return;
     }
 

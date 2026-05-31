@@ -101,7 +101,7 @@ public:
         int height,
         bool pixels_top_to_bottom);
 
-    void backupAndReleaseGpuResourcesForContextLoss();
+    void backupAndReleaseGpuResourcesForPlatformBackup();
     bool recreateGpuResourcesForContextRestore();
 
 private:

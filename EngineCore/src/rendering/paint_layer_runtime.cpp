@@ -449,15 +449,16 @@ namespace AnimationAPP {
             std::shared_ptr<Texture>& out_texture)
         {
             auto texture = std::make_shared<Texture>();
-            if (!texture->create(
-                    name,
-                    width,
-                    height,
-                    outline.data(),
-                    GL_R8,
-                    GL_RED,
-                    GL_UNSIGNED_BYTE,
-                    true)) {
+            TextureDesc desc;
+            desc.target = GL_TEXTURE_2D;
+            desc.width = width;
+            desc.height = height;
+            desc.internal_format = GL_R8;
+            desc.format = GL_RED;
+            desc.type = GL_UNSIGNED_BYTE;
+            desc.usage_intent = ResourceUsageIntent::SourceTexture;
+            desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
+            if (!texture->create(name, desc, outline.data())) {
                 return false;
             }
             texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
@@ -482,7 +483,9 @@ namespace AnimationAPP {
             desc.internal_format = GL_R8;
             desc.format = GL_RED;
             desc.type = GL_UNSIGNED_BYTE;
-            if (!texture_array->create(name, desc, outline.data(), true)) {
+            desc.usage_intent = ResourceUsageIntent::SourceTexture;
+            desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
+            if (!texture_array->create(name, desc, outline.data())) {
                 return false;
             }
             texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
@@ -1177,7 +1180,7 @@ namespace AnimationAPP {
             GL_RGB8,
             GL_RGB,
             GL_UNSIGNED_BYTE,
-            true);
+            GpuResourceRestorePolicy::Rebuildable);
         stbi_image_free(pixels);
         if (!created) {
             return false;

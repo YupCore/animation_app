@@ -156,10 +156,10 @@ void RasterLayerRuntimeTable::shutdown() {
     clear();
 }
 
-void RasterLayerRuntimeTable::backupAndReleaseGpuResourcesForContextLoss() {
+void RasterLayerRuntimeTable::backupAndReleaseGpuResourcesForPlatformBackup() {
     for (RasterLayerRuntimeState& runtime_state : m_runtimeStates) {
         if (runtime_state.tiled_runtime) {
-            runtime_state.tiled_runtime->backupAndReleaseGpuResourcesForContextLoss();
+            runtime_state.tiled_runtime->backupAndReleaseGpuResourcesForPlatformBackup();
         }
         if (runtime_state.paint_workspace) {
             runtime_state.paint_workspace->backup();

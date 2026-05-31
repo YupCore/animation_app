@@ -37,12 +37,12 @@ namespace AnimationAPP {
          * @return true if creation successful
          */
         [[nodiscard]] bool create(const std::string& debugName, int width, int height, const void* data = nullptr, GLenum internalFormat = GL_RGBA8,
-            GLenum format = GL_RGBA, GLenum type = GL_UNSIGNED_BYTE, bool keepData = false);
+            GLenum format = GL_RGBA, GLenum type = GL_UNSIGNED_BYTE,
+            GpuResourceRestorePolicy restore_policy = GpuResourceRestorePolicy::Transient);
         [[nodiscard]] bool create(
             const std::string& debugName,
             const TextureDesc& desc,
-            const void* data = nullptr,
-            bool keepData = false);
+            const void* data = nullptr);
 
         /**
          * @brief Update texture data
@@ -90,6 +90,8 @@ namespace AnimationAPP {
         int getLayerCount() const { return m_desc.layer_count; }
         GLenum getTarget() const { return m_desc.target; }
         const TextureDesc& getDesc() const { return m_desc; }
+        GpuResourceRestorePolicy getRestorePolicy() const { return m_desc.restore_policy; }
+        std::size_t cpuMirrorBytes() const { return m_backupData.size(); }
         int getChannelCount() const;
         [[nodiscard]] bool isValid() const { return m_textureID != 0; }
 
@@ -105,7 +107,6 @@ namespace AnimationAPP {
         TextureDesc m_desc;
 
         bool m_created;
-        bool m_keepData;
         std::string m_name;
         std::vector<unsigned char> m_backupData;
 

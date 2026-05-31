@@ -8,6 +8,25 @@
 
 namespace AnimationAPP {
 
+namespace {
+
+void log_large_mesh_cpu_mirror(
+    const std::string& name,
+    GpuResourceRestorePolicy policy,
+    std::size_t bytes)
+{
+    if (bytes > kLargeCpuMirrorWarningBytes &&
+        policy != GpuResourceRestorePolicy::PlatformBackup) {
+        ENGINE_LOG(
+            "Mesh - CPU mirror for %s is large (%zu bytes, policy=%s)",
+            name.c_str(),
+            bytes,
+            restore_policy_name(policy));
+    }
+}
+
+} // namespace
+
 Mesh::Mesh()
 {
     recreate();
@@ -84,7 +103,9 @@ bool Mesh::recreate()
         glBufferData(
             GL_ARRAY_BUFFER,
             m_desc.vertex.size,
-            m_vertexBackupData.empty() ? nullptr : m_vertexBackupData.data(),
+            restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_vertexBackupData.empty()
+                ? m_vertexBackupData.data()
+                : nullptr,
             m_desc.vertex.usage);
         if (!m_name.empty()) {
             const std::string label = m_name + ".vbo";
@@ -107,7 +128,7 @@ bool Mesh::recreate()
             m_desc.instance.size,
             nullptr,
             m_desc.instance.usage);
-        if (!m_instanceBackupData.empty()) {
+        if (restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_instanceBackupData.empty()) {
             glBufferSubData(
                 GL_ARRAY_BUFFER,
                 0,
@@ -120,7 +141,9 @@ bool Mesh::recreate()
         }
         applyLayout(m_desc.instance.layout);
         m_instanceLastUploadOffset = 0;
-        m_instanceRingWriteOffset = alignInstanceUploadSize(m_instanceBackupData.size());
+        m_instanceRingWriteOffset = restore_policy_keeps_cpu_payload(m_desc.restore_policy)
+            ? alignInstanceUploadSize(m_instanceBackupData.size())
+            : 0;
     }
 
     if (m_desc.index.isActive()) {
@@ -135,7 +158,9 @@ bool Mesh::recreate()
         glBufferData(
             GL_ELEMENT_ARRAY_BUFFER,
             m_desc.index.size,
-            m_indexBackupData.empty() ? nullptr : m_indexBackupData.data(),
+            restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_indexBackupData.empty()
+                ? m_indexBackupData.data()
+                : nullptr,
             m_desc.index.usage);
         if (!m_name.empty()) {
             const std::string label = m_name + ".ebo";
@@ -147,6 +172,16 @@ bool Mesh::recreate()
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     return true;
+}
+
+void Mesh::setRestorePolicy(GpuResourceRestorePolicy policy)
+{
+    m_desc.restore_policy = policy;
+    if (!restore_policy_keeps_cpu_payload(m_desc.restore_policy)) {
+        m_vertexBackupData.clear();
+        m_indexBackupData.clear();
+        m_instanceBackupData.clear();
+    }
 }
 
 void Mesh::setName(const std::string& name)
@@ -236,9 +271,10 @@ void Mesh::setVertexData(const void* data, size_t size, const std::vector<Vertex
     m_desc.vertex.usage = usage;
     m_desc.vertex.size = size;
     m_vertexBackupData.clear();
-    if (data && size > 0) {
+    if (restore_policy_keeps_cpu_payload(m_desc.restore_policy) && data && size > 0) {
         const auto* bytes = static_cast<const unsigned char*>(data);
         m_vertexBackupData.assign(bytes, bytes + size);
+        log_large_mesh_cpu_mirror(m_name, m_desc.restore_policy, cpuMirrorBytes());
     }
 }
 
@@ -271,9 +307,10 @@ void Mesh::setIndexData(const void* data, GLsizei count, GLenum type, GLenum usa
     m_desc.index.usage = usage;
     m_desc.index.size = bufferSize;
     m_indexBackupData.clear();
-    if (data && bufferSize > 0) {
+    if (restore_policy_keeps_cpu_payload(m_desc.restore_policy) && data && bufferSize > 0) {
         const auto* bytes = static_cast<const unsigned char*>(data);
         m_indexBackupData.assign(bytes, bytes + bufferSize);
+        log_large_mesh_cpu_mirror(m_name, m_desc.restore_policy, cpuMirrorBytes());
     }
 }
 
@@ -304,9 +341,10 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     m_instanceRingWriteOffset = 0;
     m_instanceLastUploadOffset = 0;
     m_instanceBackupData.clear();
-    if (data && size > 0) {
+    if (restore_policy_keeps_cpu_payload(m_desc.restore_policy  ) && data && size > 0) {
         const auto* bytes = static_cast<const unsigned char*>(data);
         m_instanceBackupData.assign(bytes, bytes + size);
+        log_large_mesh_cpu_mirror(m_name, m_desc.restore_policy, cpuMirrorBytes());
     }
 
 }
@@ -326,8 +364,11 @@ void Mesh::updateInstanceData(const void* data, size_t size)
     }
 
     if (size > 0 && data) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        m_instanceBackupData.assign(bytes, bytes + size);
+        if (restore_policy_keeps_cpu_payload(m_desc.restore_policy)) {
+            const auto* bytes = static_cast<const unsigned char*>(data);
+            m_instanceBackupData.assign(bytes, bytes + size);
+            log_large_mesh_cpu_mirror(m_name, m_desc.restore_policy, cpuMirrorBytes());
+        }
 
         GLbitfield map_flags = GL_MAP_WRITE_BIT;
 #ifdef GL_MAP_INVALIDATE_RANGE_BIT
@@ -419,6 +460,13 @@ void Mesh::drawInstanced(GLenum primitiveType, GLsizei vertexCount, GLsizei inst
         glDrawArraysInstanced(primitiveType, 0, vertexCount, instanceCount);
     }
     glBindVertexArray(0);
+}
+
+std::size_t Mesh::cpuMirrorBytes() const
+{
+    return m_vertexBackupData.size() +
+        m_indexBackupData.size() +
+        m_instanceBackupData.size();
 }
 
 } // namespace AnimationAPP

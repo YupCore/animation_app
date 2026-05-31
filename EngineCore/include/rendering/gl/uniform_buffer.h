@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/gl_includes.h"
+#include "rendering/gl/resource_restore_policy.h"
 #include "platform/log.h"
 #include "rendering/render_debug.h"
 
@@ -15,6 +16,7 @@ namespace AnimationAPP {
 struct UniformBufferDesc {
     size_t size = 0;
     GLenum usage = GL_DYNAMIC_DRAW;
+    GpuResourceRestorePolicy restore_policy = GpuResourceRestorePolicy::CpuPayload;
 
     [[nodiscard]] bool isValid() const
     {
@@ -177,6 +179,8 @@ public:
 
     GLuint getID() const { return m_rendererID; }
     const UniformBufferDesc& getDesc() const { return m_desc; }
+    GpuResourceRestorePolicy getRestorePolicy() const { return m_desc.restore_policy; }
+    std::size_t cpuMirrorBytes() const { return sizeof(T); }
 
 private:
     [[nodiscard]] bool allocateStorage()

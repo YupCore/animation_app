@@ -64,11 +64,12 @@ bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
     texture_array_desc.internal_format = internal_format;
     texture_array_desc.format = format;
     texture_array_desc.type = GL_UNSIGNED_BYTE;
+    texture_array_desc.usage_intent = ResourceUsageIntent::SourceTexture;
+    texture_array_desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
     if (!texture_array->create(
             decoded.name,
             texture_array_desc,
-            decoded.layerPixels.data(),
-            true)) {
+            decoded.layerPixels.data())) {
         return false;
     }
 
@@ -115,16 +116,21 @@ std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path)
         internal_format = GL_RGBA8;
     }
 
+    TextureDesc desc;
+    desc.target = GL_TEXTURE_2D;
+    desc.width = width;
+    desc.height = height;
+    desc.internal_format = internal_format;
+    desc.format = format;
+    desc.type = GL_UNSIGNED_BYTE;
+    desc.usage_intent = ResourceUsageIntent::SourceTexture;
+    desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
+
     auto texture = std::make_shared<Texture>();
     const bool created = texture->create(
         std::filesystem::path(resolved_path).stem().generic_string(),
-        width,
-        height,
-        pixels,
-        internal_format,
-        format,
-        GL_UNSIGNED_BYTE,
-        true);
+        desc,
+        pixels);
     stbi_image_free(pixels);
 
     if (!created) {

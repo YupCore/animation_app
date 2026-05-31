@@ -55,10 +55,18 @@ bool Renderer::initializeOverlay()
 
 void Renderer::onContextLost()
 {
-    ENGINE_LOG("App entering background - Backing up canvas...");
     m_projectSession.clearBrushStrokeHistory();
     m_projectSession.clearNativeUndoStore();
-    m_projectSession.m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForContextLoss();
+
+#ifdef PLATFORM_ANDROID
+    ENGINE_LOG("Renderer::onContextLost - Android PlatformBackup path backing up raster runtime pixels");
+    m_projectSession.m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForPlatformBackup();
+#else
+    ENGINE_LOG_ERROR(
+        "Renderer::onContextLost - unexpected non-Android context loss; skipping raster readback backups");
+    m_transformContentBoundsCache = TransformContentBoundsCacheEntry{};
+    return;
+#endif
 
     ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
     m_presentation.releaseContextResources();
@@ -77,6 +85,12 @@ void Renderer::onContextLost()
 
 void Renderer::onContextRestored()
 {
+#ifndef PLATFORM_ANDROID
+    ENGINE_LOG_ERROR(
+        "Renderer::onContextRestored - unsupported non-Android context restore path; restart renderer");
+    return;
+#endif
+
     ENGINE_LOG("OpenGL Context Restored - Re-initializing");
 
     if (!initializeGLFunctions()) {

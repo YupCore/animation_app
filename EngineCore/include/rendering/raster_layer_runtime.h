@@ -99,7 +99,7 @@ public:
 
     void clear();
     void shutdown();
-    void backupAndReleaseGpuResourcesForContextLoss();
+    void backupAndReleaseGpuResourcesForPlatformBackup();
     void recreateGpuResourcesForContextRestore();
 
     bool rebuild(ProjectDocument& document);
